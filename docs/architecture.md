@@ -87,7 +87,7 @@ fails for a file outside it, and for an entry that calls none any more, so that 
 (#385), the recipes (#386) and the shopping list (#387) are split. Until a feature has been split its repository
 still holds both, is on the list as it is, and a new class in it should not add to that.
 
-The plan (`plan`), as its classes came out of `PlanRepository`:
+The plan (`plan`), as its classes came out of `PlanRepository`, `PrepRepository` and `Batches.kt`:
 
 | Class | What it does |
 |---|---|
@@ -101,7 +101,16 @@ The plan (`plan`), as its classes came out of `PlanRepository`:
 | `WeekShortfalls` | What the adjusted meals of a week leave later meals short of, for the shopping list and the Adjust screen's warnings |
 | `WeekCosts` | What a week costs: its prices and offers, what each meal and the week cost, the day's sums, the rests of fresh packs |
 | `WeekView` | The week as the Plan shows it (`WeekPlan`), which every change answers |
+| `Prepping` | Preps a meal: makes a batch in its meals or as sides, grows it by a side, takes a side out, removes the batch |
+| `SpareShares` | What is left of a batch in the box: the skipped shares still to eat and where, eating one in a later meal, the batches past their last day |
+| `Batch` (`Batches.kt`) | A batch with its meals as the store reads them, and what follows from them: the meal that makes it, made or not, its servings, what may be left after its last day |
 | `PlanScope` | Builds the store and these classes for one account, as they call each other; `UserScope` builds it |
+
+A feature's remaining classes, split after its first ones, go through the store the feature has, not one of their own:
+their queries are added to it, as the preps' (#407) were to `PlanStore`. The preps read and write the plan's own tables
+(`prep` and `prepPortion` go with a meal's row and are read with every week), and `PlanStore` read them before, so a
+second store would have split one set of tables between two classes. A feature gets a second store only for tables its
+store does not read, named after them, or when its store would pass about 400 lines.
 
 The recipes (`recipes`), as their classes came out of `RecipeRepository`:
 

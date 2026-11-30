@@ -22,11 +22,9 @@ class QueryCallersTest {
         "ingredients/FoodRepository.kt",
         "ingredients/IngredientRepository.kt",
         "ingredients/StockRepository.kt",
-        "plan/Batches.kt",
         "plan/MealAdjustments.kt",
         "plan/PlanStore.kt",
         "plan/PlanningRepository.kt",
-        "plan/PrepRepository.kt",
         "plan/SlotFoods.kt",
         "prices/OfferExclusionRepository.kt",
         "prices/OfferRepository.kt",
@@ -41,12 +39,15 @@ class QueryCallersTest {
         "tracking/TrackingRepository.kt",
     )
 
-    /** The classes with the plan's rules (#385): they go through [dev.tobins.mealplanner.server.plan.PlanStore], never a query. */
+    /** The classes with the plan's rules (#385, the preps #407): they go through [dev.tobins.mealplanner.server.plan.PlanStore], never a query. */
     private val planRules: Set<String> = setOf(
+        "plan/Batches.kt",
         "plan/Eating.kt",
         "plan/FoodChanges.kt",
         "plan/KeptMeals.kt",
         "plan/MealChanges.kt",
+        "plan/Prepping.kt",
+        "plan/SpareShares.kt",
         "plan/WeekCosts.kt",
         "plan/WeekMeals.kt",
         "plan/WeekPlans.kt",

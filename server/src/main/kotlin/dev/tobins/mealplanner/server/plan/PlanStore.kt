@@ -76,11 +76,32 @@ class PlanStore(private val db: Database, private val userId: Long) {
     fun holdsStock(start: LocalDate, day: Int, slot: MealSlot): Boolean =
         db.pantryQueries.selectStockUses(userId, start.toString(), day.toLong(), slot.name, MealRef.MEAL).executeAsList().isNotEmpty()
 
-    /** The batches [ids] with every meal of each, in every week ([Batch.load]); one of another account is not there. */
-    fun batches(ids: Collection<Long>): Map<Long, Batch> = Batch.load(db, userId, ids)
+    /** The batches [ids] with every meal of each, in every week ([Batch.of]); one of another account is not there. */
+    fun batches(ids: Collection<Long>): Map<Long, Batch> {
+        if (ids.isEmpty()) return emptyMap()
+        val meals = q.selectPrepMeals(userId, ids.distinct()).executeAsList().groupBy { it.prepId }
+        return ids.distinct().mapNotNull { id -> q.selectPrep(userId, id).executeAsOneOrNull() }.associate { row ->
+            row.id to Batch.of(row, meals[row.id].orEmpty())
+        }
+    }
 
     /** The batches still keeping on [start] or later, in the order they are made. */
     fun prepsKeeping(start: LocalDate): List<Prep> = q.selectPrepsKeeping(userId, start.toString()).executeAsList()
+
+    /** The batches whose last day is [lastDay], in the order they are made. */
+    fun prepsEndingOn(lastDay: LocalDate): List<Long> = q.selectPrepsEndingOn(userId, lastDay.toString()).executeAsList()
+
+    /**
+     * Stores a batch of [recipeId] made on [madeOn] that keeps until [lastDay], and answers its id. The id is the connection's
+     * last insert, so it is called inside the transaction ([writing]) that goes on to store the batch's meals.
+     */
+    fun insertPrep(recipeId: Long, madeOn: LocalDate, lastDay: LocalDate, vacuum: Boolean): Long {
+        q.insertPrep(userId, recipeId, madeOn.toString(), lastDay.toString(), if (vacuum) 1 else 0)
+        return q.lastPrepId().executeAsOne()
+    }
+
+    /** Takes batch [id] out, with the shares of its meals, sides and box. */
+    fun deletePrep(id: Long) = q.deletePrep(userId, id)
 
     /** The dinners chosen and the recipes hidden for the week starting [start] on the planning screen, in the order they were made. */
     fun picks(start: LocalDate): List<SelectPicks> = q.selectPicks(userId, start.toString()).executeAsList()
@@ -131,6 +152,25 @@ class PlanStore(private val db: Database, private val userId: Long) {
 
     /** Takes the meal in [day]'s [slot] out of its batch: the row of its own share. */
     fun deleteMealPortion(start: LocalDate, day: Int, slot: MealSlot) = q.deleteMealPortion(userId, start.toString(), day.toLong(), slot.name)
+
+    /** Takes the side next to the meal in [day]'s [slot] out of its batch; the meal stays. */
+    fun deleteSidePortion(start: LocalDate, day: Int, slot: MealSlot) = q.deleteSidePortion(userId, start.toString(), day.toLong(), slot.name)
+
+    /** Takes the share in the box under [day]'s [slot] out of its batch; the slot's meal stays. */
+    fun deleteBoxPortion(start: LocalDate, day: Int, slot: MealSlot) = q.deleteBoxPortion(userId, start.toString(), day.toLong(), slot.name)
+
+    /** The share of the skipped meal in [day]'s [slot] is 0: it is eaten in another meal. */
+    fun clearPrepShare(start: LocalDate, day: Int, slot: MealSlot) = q.clearPrepShare(userId, start.toString(), day.toLong(), slot.name)
+
+    /** The share of the skipped side next to the meal in [day]'s [slot] is 0: it is eaten next to another meal. */
+    fun clearSideShare(start: LocalDate, day: Int, slot: MealSlot) = q.clearSideShare(userId, start.toString(), day.toLong(), slot.name)
+
+    /**
+     * Moves what the meal in [day]'s [slot] of the week starting [start] ate that differs from its recipe to the meal in
+     * [toDay]'s [toSlot] of the week starting [toStart].
+     */
+    fun moveMealLines(start: LocalDate, day: Int, slot: MealSlot, toStart: LocalDate, toDay: Int, toSlot: MealSlot) =
+        q.moveMealLines(toStart.toString(), toDay.toLong(), toSlot.name, userId, start.toString(), day.toLong(), slot.name)
 
     /** Moves what the stock gave and kept under [from] to [to], as [to]'s own. */
     fun moveStockUses(from: MealRef, to: MealRef) = q.moveStockUses(
