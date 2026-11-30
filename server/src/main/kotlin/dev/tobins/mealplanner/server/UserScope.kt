@@ -2,9 +2,10 @@ package dev.tobins.mealplanner.server
 
 import dev.tobins.mealplanner.server.accounts.ProfileRepository
 import dev.tobins.mealplanner.server.db.Database
-import dev.tobins.mealplanner.server.ingredients.FoodRepository
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
-import dev.tobins.mealplanner.server.ingredients.StockRepository
+import dev.tobins.mealplanner.server.ingredients.Catalogue
+import dev.tobins.mealplanner.server.ingredients.IngredientScope
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
+import dev.tobins.mealplanner.server.ingredients.TextMappings
 import dev.tobins.mealplanner.server.plan.DueNotifications
 import dev.tobins.mealplanner.server.plan.PlanScope
 import dev.tobins.mealplanner.server.plan.StandardMealRepository
@@ -34,7 +35,7 @@ import java.time.LocalDate
 class UserScope(
     val accountId: Long,
     db: Database,
-    foods: FoodRepository,
+    foods: NevoFoods,
     offers: OfferRepository,
     prices: PriceRepository,
     generator: RecipeGenerator?,
@@ -43,8 +44,13 @@ class UserScope(
     /** Today as the household sees it; a test may set the day. */
     today: () -> LocalDate = ::serverToday,
 ) {
-    val ingredients = IngredientRepository(db, foods, accountId)
-    val stock = StockRepository(db, foods, accountId)
+    /** The ingredients' and the stock's stores and the classes with their rules ([IngredientScope]). */
+    private val ingredientScope = IngredientScope(db, foods, accountId)
+    /** The account's ingredient catalogue, as every feature reads it ([Catalogue]). */
+    val ingredients = ingredientScope.catalogue
+    /** The texts of my recipes that the account links to an ingredient by hand ([TextMappings]). */
+    val mappings = ingredientScope.mappings
+    val stock = ingredientScope.stock
     val shops = ShopsRepository(db, accountId)
     /** The recipes' store and the classes with their rules ([RecipeScope]). */
     val recipes = RecipeScope(db, ingredients, accountId, today) { from, until -> prices.pricing(ingredients, from, until, shops.inUse()) }

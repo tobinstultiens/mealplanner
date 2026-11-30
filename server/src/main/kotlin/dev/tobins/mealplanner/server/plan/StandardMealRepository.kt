@@ -10,8 +10,8 @@ import dev.tobins.mealplanner.planner.WeekPlanner
 import dev.tobins.mealplanner.server.ConflictException
 import dev.tobins.mealplanner.server.accounts.ProfileRepository
 import dev.tobins.mealplanner.server.db.Database
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
-import dev.tobins.mealplanner.server.ingredients.StockRepository
+import dev.tobins.mealplanner.server.ingredients.Catalogue
+import dev.tobins.mealplanner.server.ingredients.StockKeeping
 import dev.tobins.mealplanner.server.recipes.MyRecipes
 import dev.tobins.mealplanner.server.recipes.RecipeCandidates
 import dev.tobins.mealplanner.server.recipes.RecipeEdits
@@ -28,8 +28,8 @@ class StandardMealRepository(
     private val db: Database,
     private val recipes: RecipeCandidates,
     private val myRecipes: MyRecipes,
-    private val ingredients: IngredientRepository,
-    private val stock: StockRepository,
+    private val ingredients: Catalogue,
+    private val stock: StockKeeping,
     private val changes: MealChanges,
     private val keptMeals: KeptMeals,
     private val profiles: ProfileRepository,
@@ -80,7 +80,7 @@ class StandardMealRepository(
 
     /**
      * The ingredients of standard meal [recipeId] that the pantry has not at home ([RecipeCandidates.standardIngredients]):
-     * neither a staple, which is always there, nor on hand for the week ([atHome], [StockRepository.onHandFor]). Marking
+     * neither a staple, which is always there, nor on hand for the week ([atHome], [StockKeeping.onHandFor]). Marking
      * the meal made them all staples; one is missing when the account took it off the staples since, or the recipe has
      * gained it.
      */

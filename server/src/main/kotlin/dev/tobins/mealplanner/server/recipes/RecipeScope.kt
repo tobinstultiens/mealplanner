@@ -2,7 +2,7 @@ package dev.tobins.mealplanner.server.recipes
 
 import dev.tobins.mealplanner.pricing.Pricing
 import dev.tobins.mealplanner.server.db.Database
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
+import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.serverToday
 import java.time.LocalDate
 
@@ -14,7 +14,7 @@ import java.time.LocalDate
 class RecipeScope(
     db: Database,
     /** The catalogue the recipes' lines mean ingredients of. */
-    ingredients: IngredientRepository,
+    ingredients: Catalogue,
     userId: Long,
     /** Today as the household sees it: this week's prices, and which planned weeks are over. */
     today: () -> LocalDate = ::serverToday,

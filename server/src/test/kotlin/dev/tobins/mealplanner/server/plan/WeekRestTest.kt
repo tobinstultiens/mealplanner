@@ -14,9 +14,9 @@ import dev.tobins.mealplanner.api.WeekPlan
 import dev.tobins.mealplanner.server.accounts.Identity
 import dev.tobins.mealplanner.server.accounts.ProfileRepository
 import dev.tobins.mealplanner.server.accounts.UserRepository
-import dev.tobins.mealplanner.server.ingredients.FoodRepository
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
-import dev.tobins.mealplanner.server.ingredients.StockRepository
+import dev.tobins.mealplanner.server.ingredients.FoodStore
+import dev.tobins.mealplanner.server.ingredients.IngredientScope
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.openDatabase
 import dev.tobins.mealplanner.server.prices.OfferRepository
 import dev.tobins.mealplanner.server.prices.PriceRepository
@@ -42,13 +42,13 @@ class WeekRestTest {
     private val week = "2026-11-16"
     private val nextWeek = "2026-11-23"
     private val db = openDatabase("jdbc:sqlite::memory:").second
-    private val foods = FoodRepository(db).also { f -> f.importNevo(createTempFile().toFile().apply { writeText(nevo) }) }
+    private val foods = NevoFoods(FoodStore(db)).also { f -> f.importNevo(createTempFile().toFile().apply { writeText(nevo) }) }
     private val userId = UserRepository(db).resolve(Identity("a", "alice")).id
-    private val ingredients = IngredientRepository(db, foods, userId)
+    private val ingredients = IngredientScope(db, foods, userId).catalogue
     private val prices = PriceRepository(db, null, foods, OfferRepository(db, emptyList()))
     private val recipes = RecipeScope(db, ingredients, userId)
     private val profiles = ProfileRepository(db, userId).also { it.save(Profile(75.0, 180.0, 35, Sex.MALE, ActivityLevel.MODERATE)) }
-    private val stock = StockRepository(db, foods, userId)
+    private val stock = IngredientScope(db, foods, userId).stock
     private val cream = ingredients.create(IngredientInput("Cream", nevoCode = 9301))
     private var keepsUntilNextWeek = false
     private val plans = PlanScope(db, userId, recipes, profiles, stock, freshPacks = { prices.freshPacks(ingredients, mapOf(cream.id to keepsUntilNextWeek)) })

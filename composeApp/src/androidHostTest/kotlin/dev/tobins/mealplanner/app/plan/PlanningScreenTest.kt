@@ -240,6 +240,10 @@ class PlanningScreenTest {
         compose.onNode(buttonOfCard("Not this week", "Gochujang chicken thighs")).performClick()
 
         waitForAnswer("PUT /api/plans/$week/planning/not-this-week/21")
+        // The change asks for the suggestions again: the seventh takes the hidden one's place and pushes what is under it
+        // down. Arriving during the tap, they move "Show again" away between the finger going down and coming up, and the
+        // tap does nothing (issue 428): the test taps once they are in.
+        scrollTo("Thai green curry")
         scrollTo("Show again")
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Show again").fetchSemanticsNodes().size == 2 }
         compose.onNode(hasText("Show again") and hasAnyAncestor(hasText("Tuna pasta salad"))).performClick()

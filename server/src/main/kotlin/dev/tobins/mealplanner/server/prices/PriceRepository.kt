@@ -10,8 +10,8 @@ import dev.tobins.mealplanner.pricing.PackSize
 import dev.tobins.mealplanner.planner.Pack
 import dev.tobins.mealplanner.pricing.Pricing
 import dev.tobins.mealplanner.server.db.Database
-import dev.tobins.mealplanner.server.ingredients.FoodRepository
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
+import dev.tobins.mealplanner.server.ingredients.Catalogue
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.prices.history.RegularPriceSighting
 import dev.tobins.mealplanner.server.prices.offers.OfferMatcher
 import dev.tobins.mealplanner.server.prices.offers.StoreImages
@@ -34,7 +34,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class PriceRepository(
     private val db: Database,
     private val source: PriceSource?,
-    private val foods: FoodRepository,
+    private val foods: NevoFoods,
     private val offers: OfferRepository,
 ) {
     private val q = db.priceQueries
@@ -43,7 +43,7 @@ class PriceRepository(
     private val refreshing = AtomicBoolean(false)
 
     /** The prices for one account's catalogue. */
-    fun state(ingredients: IngredientRepository): PricesState {
+    fun state(ingredients: Catalogue): PricesState {
         val looked = q.selectPrices().executeAsList().associateBy { it.name.lowercase() }
         val all = ingredients.list().filter(::priceable)
         val prices = all.mapNotNull { i ->
@@ -62,7 +62,7 @@ class PriceRepository(
     }
 
     /** Euros per kg by the account's ingredient id. */
-    fun perKg(ingredients: IngredientRepository): Map<Long, Double> {
+    fun perKg(ingredients: Catalogue): Map<Long, Double> {
         val looked = q.selectPrices().executeAsList().associate { it.name.lowercase() to it.eurosPerKg }
         return ingredients.list().mapNotNull { i -> (i.pricePerKg ?: looked[i.name.lowercase()])?.let { i.id to it } }.toMap()
     }
@@ -73,7 +73,7 @@ class PriceRepository(
      * opened pack has left. Without a pack size in grams ([PackSize.grams]) an ingredient has no pack here, as
      * with a price set by hand: that is not a product's. A pack without a price is priced at the price per kg.
      */
-    fun freshPacks(ingredients: IngredientRepository, keeps: Map<Long, Boolean>): Map<Long, Pack> {
+    fun freshPacks(ingredients: Catalogue, keeps: Map<Long, Boolean>): Map<Long, Pack> {
         val looked = q.selectPrices().executeAsList().associateBy { it.name.lowercase() }
         return ingredients.list().mapNotNull { i ->
             if (i.pricePerKg != null || keeps[i.id] != false) return@mapNotNull null
@@ -96,7 +96,7 @@ class PriceRepository(
      * id. Ingredients with a price set by hand are left out: that price is not the product's, and
      * a hand price often means the product found was the wrong one.
      */
-    fun productImages(ingredients: IngredientRepository): Map<Long, String> {
+    fun productImages(ingredients: Catalogue): Map<Long, String> {
         val images = q.selectPrices().executeAsList().mapNotNull { row -> row.imageUrl?.let { row.name.lowercase() to it } }.toMap()
         return ingredients.list().filter { it.pricePerKg == null }.mapNotNull { i -> images[i.name.lowercase()]?.let { i.id to it } }.toMap()
     }
@@ -105,14 +105,14 @@ class PriceRepository(
      * Offers valid at some point between [from] and [until] for one account's ingredients, by
      * ingredient id, at every store; each with its [Offer.paidShare] against the ingredient's regular price.
      */
-    fun offers(ingredients: IngredientRepository, from: LocalDate, until: LocalDate): Map<Long, List<Offer>> =
+    fun offers(ingredients: Catalogue, from: LocalDate, until: LocalDate): Map<Long, List<Offer>> =
         offersWithShares(ingredients, perKg(ingredients), from, until)
 
     /**
      * One account's prices with the discounts of offers valid at some point between [from] and
      * [until], at the stores in [shops] only: an offer where the account never shops saves it nothing.
      */
-    fun pricing(ingredients: IngredientRepository, from: LocalDate, until: LocalDate, shops: Set<Store> = Store.entries.toSet()): Pricing {
+    fun pricing(ingredients: Catalogue, from: LocalDate, until: LocalDate, shops: Set<Store> = Store.entries.toSet()): Pricing {
         val perKg = perKg(ingredients)
         val discounts = offersWithShares(ingredients, perKg, from, until).mapNotNull { (id, onOffer) ->
             bestOffer(onOffer.filter { it.store in shops })?.paidShare?.let { id to it }
@@ -120,7 +120,7 @@ class PriceRepository(
         return Pricing(perKg, discounts)
     }
 
-    private fun offersWithShares(ingredients: IngredientRepository, perKg: Map<Long, Double>, from: LocalDate, until: LocalDate): Map<Long, List<Offer>> {
+    private fun offersWithShares(ingredients: Catalogue, perKg: Map<Long, Double>, from: LocalDate, until: LocalDate): Map<Long, List<Offer>> {
         val byId = ingredients.list().associateBy { it.id }
         return offers.byIngredient(from, until, ingredients.matchTerms()).mapValues { (id, onOffer) ->
             val ingredient = byId[id]

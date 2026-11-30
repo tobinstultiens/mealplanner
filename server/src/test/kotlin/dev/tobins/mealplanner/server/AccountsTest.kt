@@ -15,10 +15,10 @@ import dev.tobins.mealplanner.server.accounts.FakeDirectory
 import dev.tobins.mealplanner.server.accounts.Identity
 import dev.tobins.mealplanner.server.accounts.UserRepository
 import dev.tobins.mealplanner.server.accounts.assetLinks
-import dev.tobins.mealplanner.server.ingredients.FoodRepository
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
+import dev.tobins.mealplanner.server.ingredients.FoodStore
+import dev.tobins.mealplanner.server.ingredients.IngredientScope
 import dev.tobins.mealplanner.server.ingredients.MealRef
-import dev.tobins.mealplanner.server.ingredients.StockRepository
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.ingredients.StockSource
 import dev.tobins.mealplanner.server.plan.Batch
 import dev.tobins.mealplanner.server.prices.DealVerdicts
@@ -269,7 +269,7 @@ class AccountsTest {
             val egg = client.post("/api/ingredients") { setBody(IngredientInput("Egg", gramsPerPiece = 60.0)) }.body<Ingredient>()
             val stew = client.post("/api/recipes") { setBody(recipe) }.body<RecipeDetail>().summary
             val id = db.userQueries.selectBySubject("sub-$name").executeAsOne().id
-            StockRepository(db, FoodRepository(db), id).putOnHandFrom(egg.id, java.time.LocalDate.parse(week), grams = 600.0, source = StockSource.STOCK_UP)
+            IngredientScope(db, NevoFoods(FoodStore(db)), id).stock.putOnHandFrom(egg.id, java.time.LocalDate.parse(week), grams = 600.0, source = StockSource.STOCK_UP)
             Triple(client, id, stew to egg)
         }
         val (alice, aliceId, aliceMeal) = accounts.getValue("alice")
@@ -848,7 +848,7 @@ class AccountsTest {
             val planned = client.get("/api/plans/$week").body<WeekPlan>().days.flatMap { it.meals }
             val servings = made.days.flatMap { it.meals }.first { it.prep != null }.prep!!.portions + planned.filter { it.prep == null }.sumOf { it.portions }
             val id = db.userQueries.selectBySubject("sub-$name").executeAsOne().id
-            StockRepository(db, FoodRepository(db), id).putOnHandFrom(beef.id, java.time.LocalDate.parse(week), grams = 200.0 * servings, source = StockSource.STOCK_UP)
+            IngredientScope(db, NevoFoods(FoodStore(db)), id).stock.putOnHandFrom(beef.id, java.time.LocalDate.parse(week), grams = 200.0 * servings, source = StockSource.STOCK_UP)
             client.put("$eatFirst/status") { setBody(MealStatus.EATEN) }
             val friday = planned.single { it.day == 4 }
             client.put("${path("2026-11-20")}/lines") { setBody(MealAdjustment(listOf(MealLineChange(beef.id, 200.0 * friday.portions + extra)))) }
@@ -1313,19 +1313,19 @@ class AccountsTest {
     @Test
     fun eatingAMealUsesUpOnlyTheAccountsOwnStock() {
         val db = openDatabase("jdbc:sqlite::memory:").second
-        val foods = FoodRepository(db)
+        val foods = NevoFoods(FoodStore(db))
         val users = UserRepository(db)
         val aliceId = users.resolve(Identity("sub-alice", "alice")).id
         val bobId = users.resolve(Identity("sub-bob", "bob")).id
-        val alice = StockRepository(db, foods, aliceId)
-        val bob = StockRepository(db, foods, bobId)
+        val alice = IngredientScope(db, foods, aliceId).stock
+        val bob = IngredientScope(db, foods, bobId).stock
         val week = java.time.LocalDate.parse("2026-11-23")
         // Both have a dinner on Monday: the same place in the plan, so the same key for what it took.
         val dinner = MealRef(week, 0, MealSlot.DINNER)
         for (id in listOf(aliceId, bobId)) {
             db.planQueries.upsertMeal(id, week.toString(), 0, "DINNER", 1, "Stew", 2.0, 800.0, 40.0, 0, 0, "EATEN")
         }
-        val chicken = IngredientRepository(db, foods, aliceId).create(IngredientInput("Chicken thigh"))
+        val chicken = IngredientScope(db, foods, aliceId).catalogue.create(IngredientInput("Chicken thigh"))
         alice.putOnHandFrom(chicken.id, week, grams = 1000.0, source = StockSource.STOCK_UP)
         fun left() = db.pantryQueries.selectStock(aliceId, week.toString(), listOf(chicken.id)).executeAsOneOrNull()?.grams
 
@@ -1353,10 +1353,10 @@ class AccountsTest {
         val users = UserRepository(db)
         val aliceId = users.resolve(Identity("sub-alice", "alice")).id
         val bobId = users.resolve(Identity("sub-bob", "bob")).id
-        val alice = StockRepository(db, FoodRepository(db), aliceId)
+        val alice = IngredientScope(db, NevoFoods(FoodStore(db)), aliceId).stock
         val week = "2026-11-23"
-        val chicken = IngredientRepository(db, FoodRepository(db), aliceId).create(IngredientInput("Chicken thigh")).id
-        val rice = IngredientRepository(db, FoodRepository(db), aliceId).create(IngredientInput("Rice")).id
+        val chicken = IngredientScope(db, NevoFoods(FoodStore(db)), aliceId).catalogue.create(IngredientInput("Chicken thigh")).id
+        val rice = IngredientScope(db, NevoFoods(FoodStore(db)), aliceId).catalogue.create(IngredientInput("Rice")).id
         alice.putOnHandFrom(chicken, java.time.LocalDate.parse(week), grams = 1000.0, source = StockSource.STOCK_UP)
         alice.setOnHand(rice, true)
         val p = db.pantryQueries
@@ -1392,7 +1392,7 @@ class AccountsTest {
             val stew = client.post("/api/recipes") { setBody(recipe) }.body<RecipeDetail>().summary
             val id = db.userQueries.selectBySubject("sub-$name").executeAsOne().id
             db.planQueries.upsertMeal(id, week, 0, "DINNER", stew.id, stew.title, 2.0, 800.0, 40.0, 0, 0, "PLANNED")
-            StockRepository(db, FoodRepository(db), id).putOnHandFrom(beef.id, java.time.LocalDate.parse(week), grams = 1000.0, source = StockSource.STOCK_UP)
+            IngredientScope(db, NevoFoods(FoodStore(db)), id).stock.putOnHandFrom(beef.id, java.time.LocalDate.parse(week), grams = 1000.0, source = StockSource.STOCK_UP)
             Triple(client, id, beef.id)
         }
         fun left(name: String): Double? {
@@ -1493,7 +1493,7 @@ class AccountsTest {
             val stew = client.post("/api/recipes") { setBody(recipe) }.body<RecipeDetail>().summary
             val id = db.userQueries.selectBySubject("sub-$name").executeAsOne().id
             for (day in 0L..1L) db.planQueries.upsertMeal(id, week, day, "DINNER", stew.id, stew.title, 2.0, 800.0, 40.0, 0, 0, "PLANNED")
-            if (name == "alice") StockRepository(db, FoodRepository(db), id).putOnHandFrom(beef.id, java.time.LocalDate.parse(week), grams = 500.0, source = StockSource.STOCK_UP)
+            if (name == "alice") IngredientScope(db, NevoFoods(FoodStore(db)), id).stock.putOnHandFrom(beef.id, java.time.LocalDate.parse(week), grams = 500.0, source = StockSource.STOCK_UP)
             client
         }
         // What each is told the meals to come need, and what is at home: their own amounts only.

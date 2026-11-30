@@ -9,7 +9,8 @@ import dev.tobins.mealplanner.api.SuggestionGround
 import dev.tobins.mealplanner.server.UserScope
 import dev.tobins.mealplanner.server.accounts.Identity
 import dev.tobins.mealplanner.server.accounts.UserRepository
-import dev.tobins.mealplanner.server.ingredients.FoodRepository
+import dev.tobins.mealplanner.server.ingredients.FoodStore
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.ingredients.parseDelimited
 import dev.tobins.mealplanner.server.openDatabase
 import dev.tobins.mealplanner.server.prices.OfferRepository
@@ -44,7 +45,7 @@ class PlanningSuggestionsMeasurementTest {
             return
         }
         val db = openDatabase("jdbc:sqlite::memory:").second
-        val foods = FoodRepository(db).also { it.importNevo(nevo) }
+        val foods = NevoFoods(FoodStore(db)).also { it.importNevo(nevo) }
         val offers = OfferRepository(db, emptyList())
         val prices = PriceRepository(db, null, foods, offers)
         val account = UserScope(UserRepository(db).resolve(Identity("measure", "measure")).id, db, foods, offers, prices, null, createTempDirectory("pictures").toFile(), today = { week })

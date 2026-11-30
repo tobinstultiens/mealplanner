@@ -8,8 +8,8 @@ import dev.tobins.mealplanner.api.RecipeSource
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.server.ConflictException
 import dev.tobins.mealplanner.server.accounts.ProfileRepository
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
-import dev.tobins.mealplanner.server.ingredients.StockRepository
+import dev.tobins.mealplanner.server.ingredients.Catalogue
+import dev.tobins.mealplanner.server.ingredients.StockKeeping
 import dev.tobins.mealplanner.server.plan.WeekMeals
 import dev.tobins.mealplanner.server.prices.OfferRepository
 import dev.tobins.mealplanner.server.recipes.generation.GeneratedRecipe
@@ -27,8 +27,8 @@ class GenerationService(
     private val edits: RecipeEdits,
     private val view: RecipeView,
     private val mine: MyRecipes,
-    private val ingredients: IngredientRepository,
-    private val stock: StockRepository,
+    private val ingredients: Catalogue,
+    private val stock: StockKeeping,
     private val profiles: ProfileRepository,
     private val weekMeals: WeekMeals,
     private val offers: OfferRepository,

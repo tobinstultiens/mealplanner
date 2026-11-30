@@ -4,7 +4,8 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import dev.tobins.mealplanner.api.RecipeSource
 import dev.tobins.mealplanner.server.accounts.UserRepository
 import dev.tobins.mealplanner.server.db.Database
-import dev.tobins.mealplanner.server.ingredients.FoodRepository
+import dev.tobins.mealplanner.server.ingredients.FoodStore
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.prices.OfferRepository
 import dev.tobins.mealplanner.server.prices.PriceRepository
 import java.io.File
@@ -116,7 +117,7 @@ class RecipeBankRealDataTest {
         assertEquals(listOf("0", "0"), query(url, "SELECT (SELECT count(*) FROM recipeIngredient WHERE ingredientId IS NOT NULL) UNION ALL SELECT count(*) FROM recipe WHERE editedAt IS NOT NULL"))
 
         val (driver, db) = openDatabase(url)
-        val foods = FoodRepository(db)
+        val foods = NevoFoods(FoodStore(db))
         val offers = OfferRepository(db, emptyList())
         for (account in UserRepository(db).all()) {
             val recipes = UserScope(account, db, foods, offers, PriceRepository(db, null, foods, offers), null, createTempDirectory("pictures").toFile()).recipes
@@ -156,7 +157,7 @@ class RecipeBankRealDataTest {
         assertEquals(listOf("0"), query(url, "SELECT count(*) FROM ingredient WHERE labelBasis IS NOT NULL OR labelKcal IS NOT NULL OR labelSource IS NOT NULL"))
 
         val (driver, db) = openDatabase(url)
-        val foods = FoodRepository(db)
+        val foods = NevoFoods(FoodStore(db))
         val offers = OfferRepository(db, emptyList())
         for (account in UserRepository(db).all()) {
             val scope = UserScope(account, db, foods, offers, PriceRepository(db, null, foods, offers), null, createTempDirectory("pictures").toFile())
@@ -205,7 +206,7 @@ class RecipeBankRealDataTest {
         assertEquals(listOf("0", "0"), query(url, "SELECT count(*) FROM recipe WHERE slotFoods != 0 UNION ALL SELECT count(*) FROM planMeal WHERE foodsId IS NOT NULL"))
 
         val (driver, db) = openDatabase(url)
-        val foods = FoodRepository(db)
+        val foods = NevoFoods(FoodStore(db))
         val offers = OfferRepository(db, emptyList())
         for (account in accounts) {
             val scope = UserScope(account, db, foods, offers, PriceRepository(db, null, foods, offers), null, createTempDirectory("pictures").toFile())
@@ -257,7 +258,7 @@ class RecipeBankRealDataTest {
         assertEquals(listOf("0"), query(url, "SELECT count(*) FROM foodLog WHERE fibreG IS NOT NULL OR ingredientId IS NOT NULL OR foodName IS NOT NULL OR counted != 1"))
 
         val (driver, db) = openDatabase(url)
-        val foods = FoodRepository(db)
+        val foods = NevoFoods(FoodStore(db))
         val offers = OfferRepository(db, emptyList())
         for (account in accounts) {
             val scope = UserScope(account, db, foods, offers, PriceRepository(db, null, foods, offers), null, createTempDirectory("pictures").toFile())

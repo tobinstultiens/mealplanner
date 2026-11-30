@@ -8,8 +8,7 @@ import dev.tobins.mealplanner.api.ShoppingRowKey
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.server.ConflictException
 import dev.tobins.mealplanner.server.NotFoundException
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
-import dev.tobins.mealplanner.server.ingredients.StockRepository
+import dev.tobins.mealplanner.server.ingredients.StockKeeping
 import dev.tobins.mealplanner.server.ingredients.StockSource
 import dev.tobins.mealplanner.server.plan.WeekMeals.Companion.DAYS
 import dev.tobins.mealplanner.server.plan.parseWeekStart
@@ -27,7 +26,7 @@ class Ticking(
     private val store: ShoppingStore,
     private val view: ShoppingListView,
     private val ownItems: OwnItems,
-    private val stock: StockRepository,
+    private val stock: StockKeeping,
     /** The stores the account shops at: only their offers count for what a tick saves. */
     private val shops: () -> Set<Store>,
     /** Whether a store was recorded with an offer for an ingredient (by name) valid on a day of the range: the store a late tick names must have had one. */
@@ -38,7 +37,7 @@ class Ticking(
     /**
      * Ticks an item off, or back on. A buy-ahead item ticked is on hand from next week, a stock-up
      * item from this week, in the amount the list advises buying ([boughtGrams]); un-ticking takes
-     * that back (see [StockRepository.putOnHandFrom]). An own item ticked off is bought in this
+     * that back (see [StockKeeping.putOnHandFrom]). An own item ticked off is bought in this
      * week ([OwnItems.setBought]).
      * A row of what the meals need remembers what it says as it is ticked ([ShoppingListView.neededRow]), and what its
      * offer saves then ([savingNow]): at the moment the server stores the tick, except for one the app
@@ -123,7 +122,7 @@ class Ticking(
     /**
      * Puts a bought item no meal needs any more ([ShoppingList.noLongerNeeded], key `i<id>`) on hand
      * and takes it out of that group, in one step. What its tick remembers was bought is stock from
-     * the list's week on ([StockRepository.addToStock]), which meals eat from and the pantry and
+     * the list's week on ([StockKeeping.addToStock]), which meals eat from and the pantry and
      * the list count; without a remembered weight it is put on hand by hand, as the pantry does. Then
      * the tick goes: the pantry has it now. Only an item of that group is used up: another kind of
      * key is refused (400), one the meals need again is a 409, as it is a row of the list then, and
@@ -142,7 +141,7 @@ class Ticking(
             }
             // The group lists ticks only, read in this same transaction.
             val tick = view.ticks(start).getValue(key)
-            val grams = tick.grams?.takeIf { it >= IngredientRepository.USED_UP_GRAMS }
+            val grams = tick.grams?.takeIf { it >= StockKeeping.USED_UP_GRAMS }
             // Both refuse an ingredient of another account (NotFoundException), and the transaction takes it all back.
             if (grams == null) stock.setOnHand(key.id, true) else stock.addToStock(key.id, start, grams)
             store.deleteCheck(start, key)

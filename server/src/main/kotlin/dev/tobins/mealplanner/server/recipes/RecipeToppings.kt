@@ -7,7 +7,7 @@ import dev.tobins.mealplanner.api.ToppingsInput
 import dev.tobins.mealplanner.server.NotFoundException
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.db.SelectRecipeMealLines
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
+import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.plan.MealAdjustments
 import dev.tobins.mealplanner.server.writing
 
@@ -19,7 +19,7 @@ import dev.tobins.mealplanner.server.writing
 class RecipeToppings(
     private val db: Database,
     private val userId: Long,
-    private val ingredients: IngredientRepository,
+    private val ingredients: Catalogue,
     private val view: RecipeView,
     private val candidates: RecipeCandidates,
 ) {

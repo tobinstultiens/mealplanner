@@ -28,7 +28,8 @@ import dev.tobins.mealplanner.server.accounts.Identity
 import dev.tobins.mealplanner.server.accounts.TokenVerifier
 import dev.tobins.mealplanner.server.accounts.UserRepository
 import dev.tobins.mealplanner.server.db.Database
-import dev.tobins.mealplanner.server.ingredients.FoodRepository
+import dev.tobins.mealplanner.server.ingredients.FoodStore
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.prices.OfferRepository
 import dev.tobins.mealplanner.server.prices.PriceRepository
 import dev.tobins.mealplanner.server.shopping.ShoppingKey
@@ -96,7 +97,7 @@ class WriteLockTest {
         dir.deleteRecursively()
     }
 
-    /** Another connection's write, to run once inside [within] ("StockRepository.useUp"), right after a read there. */
+    /** Another connection's write, to run once inside [within] ("StockKeeping.useUp"), right after a read there. */
     private class Meddling(val within: String, val write: () -> Unit) {
         fun isIn(stack: Array<StackTraceElement>): Boolean {
             val (type, function) = within.split('.')
@@ -195,19 +196,19 @@ class WriteLockTest {
         val beef = http.get("/api/ingredients").body<List<Ingredient>>().first { it.name == "Beef raw" }.id
         val dinner = http.get("/api/recipes").body<List<RecipeSummary>>().first { it.title == "Dinner 1" }
 
-        // The plan (WeekPlans, Eating), and a stock change joined from inside it (StockRepository.useUp, giveBack).
+        // The plan (WeekPlans, Eating), and a stock change joined from inside it (StockKeeping.useUp, giveBack).
         whileAnotherWrites("a replan", "WeekPlans.generate") { http.post("/api/plans/$week/generate") }
         whileAnotherWrites("eating a meal", "Eating.setStatus") { http.put("/api/plans/$week/meals/1/dinner/status") { setBody(MealStatus.EATEN) } }
         whileAnotherWrites("un-eating it", "Eating.setStatus") { http.put("/api/plans/$week/meals/1/dinner/status") { setBody(MealStatus.PLANNED) } }
 
-        // The stock on its own (StockRepository) and from the shopping list (Ticking).
+        // The stock on its own (StockKeeping) and from the shopping list (Ticking).
         val stockUp = ShoppingKey.Stock(beef).toString()
-        whileAnotherWrites("a stock-up tick", "StockRepository.putOnHandFrom") { http.put("/api/plans/$week/shopping") { setBody(ShoppingCheck(stockUp, true, grams = 500.0)) } }
-        whileAnotherWrites("taking it back", "StockRepository.takeBackOnHand") { http.put("/api/plans/$week/shopping") { setBody(ShoppingCheck(stockUp, false)) } }
-        whileAnotherWrites("on hand by hand", "StockRepository.setOnHand") { http.put("/api/pantry/on-hand/$beef") }
-        whileAnotherWrites("off hand by hand", "StockRepository.setOnHand") { http.delete("/api/pantry/on-hand/$beef") }
+        whileAnotherWrites("a stock-up tick", "StockKeeping.putOnHandFrom") { http.put("/api/plans/$week/shopping") { setBody(ShoppingCheck(stockUp, true, grams = 500.0)) } }
+        whileAnotherWrites("taking it back", "StockKeeping.takeBackOnHand") { http.put("/api/plans/$week/shopping") { setBody(ShoppingCheck(stockUp, false)) } }
+        whileAnotherWrites("on hand by hand", "StockKeeping.setOnHand") { http.put("/api/pantry/on-hand/$beef") }
+        whileAnotherWrites("off hand by hand", "StockKeeping.setOnHand") { http.delete("/api/pantry/on-hand/$beef") }
 
-        // A bought item no meal needs any more, used up (Ticking.useUp, StockRepository.addToStock).
+        // A bought item no meal needs any more, used up (Ticking.useUp, StockKeeping.addToStock).
         val later = "2026-11-23"
         http.put("/api/plans/$later/meals/0/dinner") { setBody(MealChoice(dinner.id)) }
         http.put("/api/plans/$later/shopping") { setBody(ShoppingCheck(ShoppingKey.Ingredient(beef).toString(), true)) }
@@ -215,8 +216,8 @@ class WriteLockTest {
         http.delete("/api/plans/$later/meals/0/dinner")
         whileAnotherWrites("using up what was bought", "Ticking.useUp") { http.post("/api/plans/$later/shopping/use-up") { setBody(ShoppingRowKey("i$beef")) } }
 
-        // The catalogue (IngredientRepository.linking) and the recipes (RecipeEdits, MyRecipes, BankSync).
-        whileAnotherWrites("a new ingredient", "IngredientRepository.linking") { http.post("/api/ingredients") { setBody(IngredientInput("Pepper")) } }
+        // The catalogue (Catalogue.linking) and the recipes (RecipeEdits, MyRecipes, BankSync).
+        whileAnotherWrites("a new ingredient", "Catalogue.linking") { http.post("/api/ingredients") { setBody(IngredientInput("Pepper")) } }
         val own = http.post("/api/recipes") { setBody(RecipeInput("Beef bowl", 1, "300 | g | beef")) }.body<RecipeDetail>().summary
         whileAnotherWrites("editing a recipe", "RecipeEdits.update") { http.put("/api/recipes/${own.id}") { setBody(RecipeInput("Beef bowl", 2, "300 | g | beef")) } }
         whileAnotherWrites("taking it out of the rotation", "MyRecipes.changeRotation") { http.put("/api/recipes/${own.id}/rotation") { setBody(RotationInput(false)) } }
@@ -438,7 +439,7 @@ class WriteLockTest {
      */
     @Test
     fun writersOfSeveralAccountsAtOnceEachKeepTheirOwn() = onEither { db, users, _ ->
-        val foods = FoodRepository(db)
+        val foods = NevoFoods(FoodStore(db))
         val offers = OfferRepository(db, emptyList())
         val prices = PriceRepository(db, null, foods, offers)
         val pictures = File(dir, "pictures")

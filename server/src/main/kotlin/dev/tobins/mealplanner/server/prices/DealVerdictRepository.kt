@@ -14,7 +14,7 @@ import dev.tobins.mealplanner.api.VerdictMeasure
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.db.OfferHistory
 import dev.tobins.mealplanner.server.db.RegularPriceHistory
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
+import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.prices.history.CurrentOffer
 import dev.tobins.mealplanner.server.prices.history.DealVerdict
 import dev.tobins.mealplanner.server.prices.history.LOOKBACK_WEEKS
@@ -54,7 +54,7 @@ import java.time.LocalDate
 class DealVerdictRepository(
     private val db: Database,
     private val offers: OfferRepository,
-    private val ingredients: IngredientRepository,
+    private val ingredients: Catalogue,
     private val shops: () -> Set<Store>,
 ) {
     private val history = PriceHistoryRepository(db)

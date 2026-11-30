@@ -7,8 +7,10 @@ import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.server.RefusingWrites
 import dev.tobins.mealplanner.server.accounts.Identity
 import dev.tobins.mealplanner.server.accounts.UserRepository
-import dev.tobins.mealplanner.server.ingredients.FoodRepository
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
+import dev.tobins.mealplanner.server.ingredients.Catalogue
+import dev.tobins.mealplanner.server.ingredients.FoodStore
+import dev.tobins.mealplanner.server.ingredients.IngredientScope
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.openDatabase
 import dev.tobins.mealplanner.server.prices.offers.OfferSource
 import kotlinx.coroutines.runBlocking
@@ -70,13 +72,14 @@ class PricesTest {
     @Test
     fun lookupPricesIngredientsAndOffersLowerTheirCost() = runBlocking {
         val db = openDatabase("jdbc:sqlite::memory:").second
-        val foods = FoodRepository(db)
+        val foods = NevoFoods(FoodStore(db))
         val users = UserRepository(db)
-        val ingredients = IngredientRepository(db, foods, users.resolve(Identity("a", "alice")).id)
+        val scope = IngredientScope(db, foods, users.resolve(Identity("a", "alice")).id)
+        val ingredients = scope.catalogue
         val chicken = ingredients.create(IngredientInput("Chicken fillet"))
-        ingredients.map(MappingRequest("kipfilet", ingredientId = chicken.id))
+        scope.mappings.map(MappingRequest("kipfilet", ingredientId = chicken.id))
         val onion = ingredients.create(IngredientInput("Onion", gramsPerPiece = 100.0))
-        ingredients.map(MappingRequest("ui", ingredientId = onion.id))
+        scope.mappings.map(MappingRequest("ui", ingredientId = onion.id))
         val tofu = ingredients.create(IngredientInput("Tofu", pricePerKg = 6.0))
         ingredients.create(IngredientInput("Saffron"))
         val store = FakeStore(
@@ -127,7 +130,7 @@ class PricesTest {
 
         // Prices are shared: another account's ingredient of the same name gets the same one,
         // and its own hand-set price stays its own.
-        val bob = IngredientRepository(db, foods, users.resolve(Identity("b", "bob")).id)
+        val bob = IngredientScope(db, foods, users.resolve(Identity("b", "bob")).id).catalogue
         val bobsChicken = bob.create(IngredientInput("chicken fillet"))
         bob.create(IngredientInput("Tofu", pricePerKg = 9.0))
         assertEquals(12.0, prices.state(bob).prices.single { it.ingredientId == bobsChicken.id }.eurosPerKg)
@@ -137,9 +140,9 @@ class PricesTest {
     @Test
     fun theLookupKeepsThePricedProductsPictureFromTheStoresImageHostOnly() = runBlocking {
         val db = openDatabase("jdbc:sqlite::memory:").second
-        val foods = FoodRepository(db)
+        val foods = NevoFoods(FoodStore(db))
         val users = UserRepository(db)
-        val alice = IngredientRepository(db, foods, users.resolve(Identity("a", "alice")).id)
+        val alice = IngredientScope(db, foods, users.resolve(Identity("a", "alice")).id).catalogue
         val chicken = alice.create(IngredientInput("Kipfilet"))
         val onion = alice.create(IngredientInput("Uien"))
         val tofu = alice.create(IngredientInput("Tofu", pricePerKg = 6.0))
@@ -158,7 +161,7 @@ class PricesTest {
         assertEquals(mapOf(chicken.id to chickenPicture), prices.productImages(alice), "not the onion's foreign picture, nor tofu priced by hand")
         assertEquals(null, db.priceQueries.selectPrices().executeAsList().single { it.name == "Uien" }.imageUrl, "never stored")
         // Shared like the price: Bob's tofu has no hand price, so the product's picture is his.
-        val bob = IngredientRepository(db, foods, users.resolve(Identity("b", "bob")).id)
+        val bob = IngredientScope(db, foods, users.resolve(Identity("b", "bob")).id).catalogue
         val bobsTofu = bob.create(IngredientInput("Tofu"))
         assertEquals(tofuPicture, prices.productImages(bob)[bobsTofu.id])
         assertNull(prices.productImages(alice)[tofu.id], "Alice's hand price still holds for her")
@@ -168,8 +171,8 @@ class PricesTest {
     @Test
     fun aStoreThatKeepsFailingStopsTheLookup() = runBlocking {
         val db = openDatabase("jdbc:sqlite::memory:").second
-        val foods = FoodRepository(db)
-        val ingredients = IngredientRepository(db, foods, UserRepository(db).resolve(Identity("a")).id)
+        val foods = NevoFoods(FoodStore(db))
+        val ingredients = IngredientScope(db, foods, UserRepository(db).resolve(Identity("a")).id).catalogue
         (1..8).forEach { ingredients.create(IngredientInput("Thing $it")) }
         val broken = object : PriceSource {
             override val store = Store.AH
@@ -195,7 +198,7 @@ class PricesTest {
         val writes = RefusingWrites(opened.first)
         val db = writes.database
         val (ingredients, products) = tenNames(db)
-        val prices = PriceRepository(db, FakeStore(products), FoodRepository(db), OfferRepository(db, emptyList()))
+        val prices = PriceRepository(db, FakeStore(products), NevoFoods(FoodStore(db)), OfferRepository(db, emptyList()))
         // Only the first save finds the database busy.
         var first = true
         writes.refuse = { sql -> "INSERT" in sql && "price" in sql.lowercase() && first.also { first = false } }
@@ -207,8 +210,8 @@ class PricesTest {
         opened.first.close()
     }
 
-    private fun tenNames(db: dev.tobins.mealplanner.server.db.Database): Pair<IngredientRepository, Map<String, List<StoreProduct>>> {
-        val ingredients = IngredientRepository(db, FoodRepository(db), UserRepository(db).resolve(Identity("a")).id)
+    private fun tenNames(db: dev.tobins.mealplanner.server.db.Database): Pair<Catalogue, Map<String, List<StoreProduct>>> {
+        val ingredients = IngredientScope(db, NevoFoods(FoodStore(db)), UserRepository(db).resolve(Identity("a")).id).catalogue
         val names = listOf("Kipfilet", "Uien", "Wortel", "Prei", "Courgette", "Paprika", "Tomaat", "Komkommer", "Spinazie", "Champignons")
         names.forEach { ingredients.create(IngredientInput(it)) }
         return ingredients to names.associate { it.lowercase() to listOf(StoreProduct("AH $it", "1 kg", 2.0, null, null, imageUrl = "https://static.ah.nl/dam/product/$it.png")) }
@@ -217,7 +220,7 @@ class PricesTest {
     @Test
     fun aSearchThatFindsNothingForAnyNameKeepsEveryPriceAndDoesNotMoveFetchedAt() = runBlocking {
         val db = openDatabase("jdbc:sqlite::memory:").second
-        val foods = FoodRepository(db)
+        val foods = NevoFoods(FoodStore(db))
         val (ingredients, products) = tenNames(db)
         PriceRepository(db, FakeStore(products), foods, OfferRepository(db, emptyList())).refresh(now = Instant.parse("2026-11-13T10:00:00Z"), pause = Duration.ZERO)
         val before = db.priceQueries.selectPrices().executeAsList()
@@ -233,7 +236,7 @@ class PricesTest {
     @Test
     fun aNameThatFindsNothingWhileMostDoLosesItsPrice() = runBlocking {
         val db = openDatabase("jdbc:sqlite::memory:").second
-        val foods = FoodRepository(db)
+        val foods = NevoFoods(FoodStore(db))
         val (_, products) = tenNames(db)
         PriceRepository(db, FakeStore(products), foods, OfferRepository(db, emptyList())).refresh(now = Instant.parse("2026-11-13T10:00:00Z"), pause = Duration.ZERO)
 
