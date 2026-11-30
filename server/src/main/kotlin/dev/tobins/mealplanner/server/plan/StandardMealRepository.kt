@@ -8,14 +8,12 @@ import dev.tobins.mealplanner.api.StandardMeal
 import dev.tobins.mealplanner.api.StandardMeals
 import dev.tobins.mealplanner.planner.WeekPlanner
 import dev.tobins.mealplanner.server.ConflictException
-import dev.tobins.mealplanner.server.accounts.ProfileRepository
-import dev.tobins.mealplanner.server.db.Database
+import dev.tobins.mealplanner.server.accounts.Profiles
 import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.ingredients.StockKeeping
 import dev.tobins.mealplanner.server.recipes.MyRecipes
 import dev.tobins.mealplanner.server.recipes.RecipeCandidates
 import dev.tobins.mealplanner.server.recipes.RecipeEdits
-import dev.tobins.mealplanner.server.writing
 import java.time.LocalDate
 
 /**
@@ -25,14 +23,14 @@ import java.time.LocalDate
  * See README, "Standard meals".
  */
 class StandardMealRepository(
-    private val db: Database,
+    private val store: PlanStore,
     private val recipes: RecipeCandidates,
     private val myRecipes: MyRecipes,
     private val ingredients: Catalogue,
     private val stock: StockKeeping,
     private val changes: MealChanges,
     private val keptMeals: KeptMeals,
-    private val profiles: ProfileRepository,
+    private val profiles: Profiles,
 ) {
     /**
      * The standard meals for each of the slots they are set to be planned as ([StandardMeal]), each at the portion
@@ -66,7 +64,7 @@ class StandardMealRepository(
      */
     fun choose(weekStart: String, day: Int, slot: MealSlot, choice: StandardChoice): StandardChosen {
         val start = parseWeekStart(weekStart)
-        return db.writing {
+        return store.writing {
             val row = myRecipes.requireMine(choice.recipeId)
             val candidate = recipes.standardMeals().firstOrNull { it.recipeId == choice.recipeId }
                 ?: throw ConflictException("\"${row.title}\" is not one of your standard meals")

@@ -16,8 +16,9 @@ import dev.tobins.mealplanner.server.ConflictException
 import dev.tobins.mealplanner.server.ServerConfig
 import dev.tobins.mealplanner.server.TestTokens
 import dev.tobins.mealplanner.server.UserScope
+import dev.tobins.mealplanner.server.accounts.AccountStore
 import dev.tobins.mealplanner.server.accounts.Identity
-import dev.tobins.mealplanner.server.accounts.UserRepository
+import dev.tobins.mealplanner.server.accounts.Logins
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
@@ -296,7 +297,7 @@ class ShoppingExtrasTest {
         val foods = NevoFoods(FoodStore(db))
         val priceScope = PriceScope(db, emptyList(), null, foods)
         val offers = priceScope.offers
-        val userId = UserRepository(db).resolve(Identity("sub-t", "t")).id
+        val userId = Logins(AccountStore(db)).resolve(Identity("sub-t", "t")).id
         val shopping = UserScope(userId, db, foods, offers, priceScope.prices, null, pictures).shopping.ownItems
         repeat(ShoppingExtraInput.MAX_OPEN - 2) { shopping.addExtra(week, ShoppingExtraInput("Item $it")) }
 

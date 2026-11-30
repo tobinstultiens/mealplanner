@@ -10,7 +10,7 @@ import dev.tobins.mealplanner.planner.PlanCandidate
 import dev.tobins.mealplanner.planner.PlanRequest
 import dev.tobins.mealplanner.planner.WeekPlanner
 import dev.tobins.mealplanner.server.ConflictException
-import dev.tobins.mealplanner.server.accounts.ProfileRepository
+import dev.tobins.mealplanner.server.accounts.Profiles
 import dev.tobins.mealplanner.server.ingredients.StockKeeping
 import dev.tobins.mealplanner.server.plan.WeekMeals.Companion.DAYS
 import dev.tobins.mealplanner.server.plan.WeekMeals.Companion.dinnerOf
@@ -32,7 +32,7 @@ class WeekPlans(
     private val view: WeekView,
     private val recipes: RecipeCandidates,
     private val myRecipes: MyRecipes,
-    private val profiles: ProfileRepository,
+    private val profiles: Profiles,
     private val stock: StockKeeping,
     /** The packs of the account's fresh ingredients, by ingredient id: the planner uses up the rest of an opened one. */
     private val freshPacks: () -> Map<Long, Pack>,
@@ -133,7 +133,7 @@ class WeekPlans(
 }
 
 /** The account's daily targets, which the planner plans with; a [ConflictException] until the profile is set up. */
-internal fun ProfileRepository.planTargets() = state().targets
+internal fun Profiles.planTargets() = state().targets
     ?: throw ConflictException("Set up your profile first: the planner needs daily targets")
 
 /**

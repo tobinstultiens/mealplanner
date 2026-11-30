@@ -9,8 +9,9 @@ import dev.tobins.mealplanner.api.ShoppingList
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.VerdictKind
 import dev.tobins.mealplanner.api.VerdictMeasure
+import dev.tobins.mealplanner.server.accounts.AccountStore
 import dev.tobins.mealplanner.server.accounts.Identity
-import dev.tobins.mealplanner.server.accounts.UserRepository
+import dev.tobins.mealplanner.server.accounts.Logins
 import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.IngredientScope
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
@@ -32,7 +33,7 @@ import kotlin.test.assertEquals
 class DealVerdictRepositoryTest {
     private val db = openDatabase("jdbc:sqlite::memory:").second
     private val foods = NevoFoods(FoodStore(db))
-    private val users = UserRepository(db)
+    private val users = Logins(AccountStore(db))
 
     private fun night(n: Int): Instant = Instant.parse("2026-09-14T03:00:00Z").plus(Duration.ofDays(n.toLong()))
 

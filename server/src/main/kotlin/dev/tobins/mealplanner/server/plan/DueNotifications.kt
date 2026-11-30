@@ -9,10 +9,10 @@ import dev.tobins.mealplanner.api.PlannedMeal
 import dev.tobins.mealplanner.api.ShoppingItem
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.WeighInDue
-import dev.tobins.mealplanner.server.accounts.ProfileRepository
+import dev.tobins.mealplanner.server.accounts.Profiles
 import dev.tobins.mealplanner.server.serverToday
 import dev.tobins.mealplanner.server.shopping.ShoppingListView
-import dev.tobins.mealplanner.server.tracking.TrackingRepository
+import dev.tobins.mealplanner.server.tracking.Weights
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -27,8 +27,8 @@ class DueNotifications(
     private val shopping: ShoppingListView,
     private val weekMeals: WeekMeals,
     private val spares: SpareShares,
-    private val tracking: TrackingRepository,
-    private val profiles: ProfileRepository,
+    private val weights: Weights,
+    private val profiles: Profiles,
     /** The stores the account shops at: an offer elsewhere is no reason to hurry. */
     private val shops: () -> Set<Store>,
     private val today: () -> LocalDate = ::serverToday,
@@ -96,7 +96,7 @@ class DueNotifications(
     /** The newest weigh-in, when it is a week old or older and there is a profile its weight goes to. */
     private fun weighIn(day: LocalDate): WeighInDue? {
         if (profiles.profile() == null) return null
-        val last = tracking.lastWeighed() ?: return null
+        val last = weights.lastWeighed() ?: return null
         val days = ChronoUnit.DAYS.between(last, day)
         return if (days >= WEIGH_IN_AFTER_DAYS) WeighInDue(last.toString(), days.toInt()) else null
     }

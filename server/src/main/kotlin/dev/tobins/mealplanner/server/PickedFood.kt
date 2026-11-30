@@ -10,11 +10,11 @@ import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.recipes.toIngredientLine
 import dev.tobins.mealplanner.server.plan.MealAdjustments
 import dev.tobins.mealplanner.server.plan.SlotFoods
-import dev.tobins.mealplanner.server.tracking.TrackingRepository
+import dev.tobins.mealplanner.server.tracking.FoodLogging
 
 /*
  * A food of the account's catalogue picked in an amount of one of its units: what a slot of the plan holds (issue 358,
- * [SlotFoods]) and what the log of food eaten outside the plan records (issue 362, [TrackingRepository]). Both check and
+ * [SlotFoods]) and what the log of food eaten outside the plan records (issue 362, [FoodLogging]). Both check and
  * count it alike, so that a bar in the log counts what the same bar in a slot does.
  */
 

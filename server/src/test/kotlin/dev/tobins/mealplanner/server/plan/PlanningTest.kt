@@ -27,8 +27,9 @@ import dev.tobins.mealplanner.server.NotFoundException
 import dev.tobins.mealplanner.server.ServerConfig
 import dev.tobins.mealplanner.server.TestTokens
 import dev.tobins.mealplanner.server.UserScope
+import dev.tobins.mealplanner.server.accounts.AccountStore
 import dev.tobins.mealplanner.server.accounts.Identity
-import dev.tobins.mealplanner.server.accounts.UserRepository
+import dev.tobins.mealplanner.server.accounts.Logins
 import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.module
@@ -90,7 +91,7 @@ class PlanningTest {
 
     /** The repositories of the account [subject], as a request gets them: made anew each time, as after a restart. */
     private fun scope(subject: String) =
-        UserScope(UserRepository(db).resolve(Identity(subject, subject)).id, db, foods, offers, prices, null, createTempDirectory("pictures").toFile(), today = { today })
+        UserScope(Logins(AccountStore(db)).resolve(Identity(subject, subject)).id, db, foods, offers, prices, null, createTempDirectory("pictures").toFile(), today = { today })
 
     private val alice = scope("alice")
 

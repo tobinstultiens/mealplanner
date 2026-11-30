@@ -1,13 +1,15 @@
 package dev.tobins.mealplanner.server
 
 import dev.tobins.mealplanner.server.accounts.Account
+import dev.tobins.mealplanner.server.accounts.AccountStore
 import dev.tobins.mealplanner.server.accounts.DirectoryHelper
 import dev.tobins.mealplanner.server.accounts.HttpDirectoryHelper
+import dev.tobins.mealplanner.server.accounts.Logins
 import dev.tobins.mealplanner.server.accounts.NoLogin
 import dev.tobins.mealplanner.server.accounts.OidcVerifier
+import dev.tobins.mealplanner.server.accounts.RegistrationStore
 import dev.tobins.mealplanner.server.accounts.Registrations
 import dev.tobins.mealplanner.server.accounts.TokenVerifier
-import dev.tobins.mealplanner.server.accounts.UserRepository
 import dev.tobins.mealplanner.server.accounts.requireMember
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.ingredients.FoodStore
@@ -177,7 +179,7 @@ fun Application.module(
 ) {
     if (config.oidcIssuer == null && verifier === NoLogin) log.error("MEALPLANNER_OIDC_ISSUER is not set: nobody can log in")
     if (config.openFoodFactsContact == null) log.info("MEALPLANNER_OPENFOODFACTS_CONTACT is not set: a barcode is looked up at AH only")
-    val registrations = directory?.let { Registrations(database, it) }
+    val registrations = directory?.let { Registrations(RegistrationStore(database), it) }
     val registrationOpen = config.registration && registrations != null && config.oidcGroup != null
     if (config.registration && !registrationOpen) {
         log.error(
@@ -186,13 +188,15 @@ fun Application.module(
         )
     }
     // The owner's account decides on the requests for an account, on a server with the helper set up; no other does.
-    fun approves(account: Account) = registrations != null && UserRepository.isOwner(account, config.owner)
+    fun approves(account: Account) = registrations != null && Logins.isOwner(account, config.owner)
     // Shared by every account: nutrition data, store offers and regular prices.
     val foods = NevoFoods(FoodStore(database))
     val priceScope = PriceScope(database, offerSources, priceSource, foods)
     val offers = priceScope.offers
     val prices = priceScope.prices
-    val users = UserRepository(database)
+    // The accounts, which belong to none, and logging in.
+    val users = AccountStore(database)
+    val logins = Logins(users)
     // Everything else belongs to one account and is reached through its scope.
     fun scope(accountId: Long) = UserScope(accountId, database, foods, offers, prices, generator, config.imageDir, today)
     val serverSite = CookingSync.serverSite(config.cookingRepo, config.cookingRepoUrl, config.dataDir)
@@ -246,9 +250,9 @@ fun Application.module(
                     registrations?.isWaiting { identity.username ?: verifier.userinfo(credential.token)?.username } == true
                 }
                 // Access tokens may not carry names; ask once, when the account is new.
-                val known = database.userQueries.selectBySubject(identity.subject).executeAsOneOrNull() != null
+                val known = logins.isKnown(identity)
                 val named = if (identity.username == null && !known) verifier.userinfo(credential.token) ?: identity else identity
-                users.resolve(named, config.owner) { accountId -> scope(accountId).ingredients.applySeed() }
+                logins.resolve(named, config.owner) { accountId -> scope(accountId).ingredients.applySeed() }
             }
         }
     }
@@ -287,7 +291,7 @@ private val CallScope = io.ktor.util.AttributeKey<UserScope>("userScope")
 /** The calling account's id; only inside `authenticate`. */
 val io.ktor.server.application.ApplicationCall.accountId: Long get() = principal<Account>()!!.id
 
-/** The calling account's repositories, made once per call. */
+/** The calling account's stores and the classes with their rules, made once per call. */
 val io.ktor.server.application.ApplicationCall.user: UserScope
     get() = attributes.computeIfAbsent(CallScope) { application.attributes[ScopeFactory](accountId) }
 

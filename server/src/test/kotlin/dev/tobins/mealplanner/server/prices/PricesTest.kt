@@ -5,8 +5,9 @@ import dev.tobins.mealplanner.api.MappingRequest
 import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.server.RefusingWrites
+import dev.tobins.mealplanner.server.accounts.AccountStore
 import dev.tobins.mealplanner.server.accounts.Identity
-import dev.tobins.mealplanner.server.accounts.UserRepository
+import dev.tobins.mealplanner.server.accounts.Logins
 import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.IngredientScope
@@ -73,7 +74,7 @@ class PricesTest {
     fun lookupPricesIngredientsAndOffersLowerTheirCost() = runBlocking {
         val db = openDatabase("jdbc:sqlite::memory:").second
         val foods = NevoFoods(FoodStore(db))
-        val users = UserRepository(db)
+        val users = Logins(AccountStore(db))
         val scope = IngredientScope(db, foods, users.resolve(Identity("a", "alice")).id)
         val ingredients = scope.catalogue
         val chicken = ingredients.create(IngredientInput("Chicken fillet"))
@@ -144,7 +145,7 @@ class PricesTest {
     fun theLookupKeepsThePricedProductsPictureFromTheStoresImageHostOnly() = runBlocking {
         val db = openDatabase("jdbc:sqlite::memory:").second
         val foods = NevoFoods(FoodStore(db))
-        val users = UserRepository(db)
+        val users = Logins(AccountStore(db))
         val alice = IngredientScope(db, foods, users.resolve(Identity("a", "alice")).id).catalogue
         val chicken = alice.create(IngredientInput("Kipfilet"))
         val onion = alice.create(IngredientInput("Uien"))
@@ -175,7 +176,7 @@ class PricesTest {
     fun aStoreThatKeepsFailingStopsTheLookup() = runBlocking {
         val db = openDatabase("jdbc:sqlite::memory:").second
         val foods = NevoFoods(FoodStore(db))
-        val ingredients = IngredientScope(db, foods, UserRepository(db).resolve(Identity("a")).id).catalogue
+        val ingredients = IngredientScope(db, foods, Logins(AccountStore(db)).resolve(Identity("a")).id).catalogue
         (1..8).forEach { ingredients.create(IngredientInput("Thing $it")) }
         val broken = object : PriceSource {
             override val store = Store.AH
@@ -216,7 +217,7 @@ class PricesTest {
     }
 
     private fun tenNames(db: dev.tobins.mealplanner.server.db.Database): Pair<Catalogue, Map<String, List<StoreProduct>>> {
-        val ingredients = IngredientScope(db, NevoFoods(FoodStore(db)), UserRepository(db).resolve(Identity("a")).id).catalogue
+        val ingredients = IngredientScope(db, NevoFoods(FoodStore(db)), Logins(AccountStore(db)).resolve(Identity("a")).id).catalogue
         val names = listOf("Kipfilet", "Uien", "Wortel", "Prei", "Courgette", "Paprika", "Tomaat", "Komkommer", "Spinazie", "Champignons")
         names.forEach { ingredients.create(IngredientInput(it)) }
         return ingredients to names.associate { it.lowercase() to listOf(StoreProduct("AH $it", "1 kg", 2.0, null, null, imageUrl = "https://static.ah.nl/dam/product/$it.png")) }

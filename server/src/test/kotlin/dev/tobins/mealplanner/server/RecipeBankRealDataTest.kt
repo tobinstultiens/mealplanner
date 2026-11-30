@@ -2,7 +2,7 @@ package dev.tobins.mealplanner.server
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import dev.tobins.mealplanner.api.RecipeSource
-import dev.tobins.mealplanner.server.accounts.UserRepository
+import dev.tobins.mealplanner.server.accounts.AccountStore
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
@@ -119,7 +119,7 @@ class RecipeBankRealDataTest {
         val foods = NevoFoods(FoodStore(db))
         val priceScope = PriceScope(db, emptyList(), null, foods)
         val offers = priceScope.offers
-        for (account in UserRepository(db).all()) {
+        for (account in AccountStore(db).all()) {
             val recipes = UserScope(account, db, foods, offers, priceScope.prices, null, createTempDirectory("pictures").toFile()).recipes
             val taken = recipes.view.list().filter { it.source == RecipeSource.COOKING_SITE }.associate { it.id to recipes.view.find(it.id) }
             val result = recipes.bankSync.syncCookingSite(emptyList())
@@ -160,7 +160,7 @@ class RecipeBankRealDataTest {
         val foods = NevoFoods(FoodStore(db))
         val priceScope = PriceScope(db, emptyList(), null, foods)
         val offers = priceScope.offers
-        for (account in UserRepository(db).all()) {
+        for (account in AccountStore(db).all()) {
             val scope = UserScope(account, db, foods, offers, priceScope.prices, null, createTempDirectory("pictures").toFile())
             assertTrue(scope.ingredients.list().all { it.label == null && it.portions.isEmpty() && it.removedPortions.isEmpty() }, "account $account")
             val recipes = scope.recipes.view.list()
@@ -267,7 +267,7 @@ class RecipeBankRealDataTest {
             val scope = UserScope(account, db, foods, offers, priceScope.prices, null, createTempDirectory("pictures").toFile())
             val dates = query(url, "SELECT DISTINCT date FROM foodLog WHERE userId = $account ORDER BY date")
             val read = dates.flatMap { date ->
-                scope.tracking.day(date).extras.map { entry ->
+                scope.tracking.foodLog.day(date).extras.map { entry ->
                     assertTrue(entry.food == null && entry.fibreG == null, "account $account, $date: $entry")
                     "${entry.date} ${entry.id} ${entry.description} ${"%.3f".format(java.util.Locale.ROOT, entry.kcal)} ${"%.3f".format(java.util.Locale.ROOT, entry.proteinG)}"
                 }

@@ -20,7 +20,7 @@ a change to it touches is in one place, and what several features share is in a 
 
 `server/src/main/kotlin/dev/tobins/mealplanner/server/` has the root package and one package per
 feature (`plan`, `shopping`, `recipes`, `ingredients`, `prices`, `tracking`, `accounts`). A feature's
-routes, rules and database code are in its package: its `*Routes.kt`, its repositories, the classes with
+routes, rules and database code are in its package: its `*Routes.kt`, its stores, the classes with
 its rules. Packages a feature had for one outside source go under it, and keep their name:
 `prices.offers` (the stores' offers), `prices.history` (price history and verdicts), `shopping.sections`
 (a shop's sections), `recipes.generation` (the recipe writer), `ingredients.products` (label and barcode
@@ -35,7 +35,7 @@ Only what starts the server, or what several features share:
 |---|---|
 | `Application.kt` | Starts the server and puts the routes together; the login (`call.user`, `call.accountId`) |
 | `Database.kt` | Opens the database and the write lock every feature's changes take |
-| `UserScope.kt` | Builds one account's repositories, so it names every feature |
+| `UserScope.kt` | Builds one account's stores and the classes with their rules, so it names every feature |
 | `Errors.kt` | The errors every route maps to an answer |
 | `BackgroundJobs.kt` | The scheduled loops that refresh the shared data and sync the cooking sites |
 | `BuildInfo.kt` | What version and commit run |
@@ -82,10 +82,17 @@ query by it, so no rule and no route passes an account's id. A change that must 
 that takes the write lock: a rule opens it with its store's `writing` (`Database.kt`), which joins a transaction the
 thread has open already, so a rule that calls another rule's change still makes one transaction of the two.
 
-`QueryCallersTest` holds the list of files under `server/src/main` that may call a query (`db.planQueries`, ...) and
-fails for a file outside it, and for an entry that calls none any more, so that the list only gets shorter. The plan
-(#385), the recipes (#386), the shopping list (#387), the ingredients (#409) and the prices (#410) are split. Until a feature has been split its repository
-still holds both, is on the list as it is, and a new class in it should not add to that.
+`QueryCallersTest` holds this as a rule on every file under `server/src/main`, by its name and its text, with no list
+of files, so that a new file is checked as it is added:
+
+- a file calls a query (`db.planQueries`, ...) only when it is a store, named `<Name>Store.kt`, or `Database.kt`;
+- a file that is no store holds no database (it does not import the generated `Database`), unless it builds the
+  stores and the classes with rules from it: `Database.kt`, `Application.kt` and the `*Scope.kt` classes. The one
+  other file that may is `DealVerdictRepository` (below), written down in the test with its reason;
+- a store names no class with rules, which the test takes to be a class built on a store, or on another such class.
+
+Every feature is split so: the plan (#385), the recipes (#386), the shopping list (#387), the ingredients (#409), the
+prices (#410), and the tracking and the accounts (#412).
 
 The plan (`plan`), as its classes came out of `PlanRepository`, `PrepRepository`, `Batches.kt`, `PlanningRepository`,
 `MealAdjustments` and `SlotFoods`:
@@ -118,6 +125,9 @@ second store would have split one set of tables between two classes. A feature g
 store does not read, named after them, or when its store would pass about 400 lines. The recipes of the slots' foods
 (#408, `recipe.slotFoods` and their lines in `Recipe.sq`) went to `PlanStore` for that reason: a meal's row points at
 them, and the store read `recipe` already for the planning screen's rows.
+
+`StandardMealRepository` (the standard meals) and `DueNotifications` (what is due today) were classes of their own
+before and call no query; choosing a standard meal opens its transaction with `PlanStore`'s `writing`.
 
 The recipes (`recipes`), as their classes came out of `RecipeRepository`, `RecipeToppings` and `RecipePictures`:
 
@@ -198,14 +208,47 @@ in `PriceScope`; `IngredientPrices` is given an account's `Catalogue` with every
 own: `OfferExclusionStore` is built for one account, and `ExcludedOffers` with it, in `UserScope`. (`IngredientStore`
 reads the same table, to leave the excluded offers out of the account's matches.) Every other feature takes
 `WeeklyOffers`, `IngredientPrices` or `PriceHistory`, as it took the repositories before. `DealVerdictRepository` calls
-no query; it reads the history through `PriceHistory`, and is not split yet.
+no query: it reads the history through `PriceHistory` on a `PriceStore` of its own, and holds the database only to
+make those reads one transaction, so that every verdict of a request is judged on one snapshot.
+
+The tracking (`tracking`), as its classes came out of `TrackingRepository`:
+
+| Class | What it does |
+|---|---|
+| `TrackingStore` | The store: reads and writes the food eaten outside the plan (`foodLog`) and the weighings (`weight`, both `Tracking.sq`) for one account, and opens their transactions |
+| `FoodLogging` | What was eaten: a day with its planned meals, the log and the totals against the targets; logs a typed entry or a food in an amount, recounts or types one over, removes one |
+| `Weights` | What was weighed: the weighings with their trend and the targets they suggest, and the profile's weight, which follows the newest weighing in the transaction that records or removes it |
+| `TrackingScope` | Builds the store and these classes for one account; `UserScope` builds it |
+
+`DueNotifications` (the weigh-in that is due) takes `Weights`, as it took the repository before.
+
+The accounts (`accounts`), as their classes came out of `UserRepository`, `Registrations` and `ProfileRepository`:
+
+| Class | What it does |
+|---|---|
+| `AccountStore` | The accounts' store: reads and writes the accounts (`appUser`) and their small settings by account (`userMeta`, both `User.sq`); shared by every account |
+| `RegistrationStore` | The requests' store: reads and writes the requests for an account that wait for the owner (`accountRequest`, `Registration.sq`), and whether an account has a user name; shared by every account |
+| `ProfileStore` | The profile's store: reads and writes the account's profile, one JSON value in `userMeta`, for one account |
+| `Logins` | Logging in: the account of an identity the provider vouched for, made or claimed (the data from before accounts) on its first login, its names kept as the provider says them; whether an identity is an account already; which account is the owner's |
+| `Registrations` | The requests for an account: asking, with its limits, approving and rejecting, which the directory's helper carries out, and the expiry |
+| `Profiles` | The account's profile, with the targets and the portion range it gives, as every feature reads it; saving it, keeping what an older app does not send |
+
+The accounts have three stores, by the rule above. The accounts themselves belong to no account: `AccountStore` is built
+once for the server, as `PriceStore` is, and so names an account where a setting is one's; `Logins` is built on it once,
+in `Application.kt`, and the cooking sites' sync (`CookingSync`, which reads and writes every account's cooking-site
+settings) is given it, as are the start and the NEVO import, which read every account's id from it. The requests for an account are
+in a table `AccountStore` does not read and are no account's either: `RegistrationStore` is built once beside it, and
+`Registrations` on it, only on a server with the registration helper. The profile is the account's own: `ProfileStore`
+is built for one account, and `Profiles` with it, in `UserScope`, as `OfferExclusionStore` is beside `PriceStore`. Every
+other feature takes `Profiles`, as it took the repository before. The login (`Auth.kt`), the directory's helper
+(`DirectoryHelper.kt`) and the app's login pages (`AppLogin.kt`) call no query and were classes of their own before.
 
 A store is a class, not an interface: no test needs another store. The tests run on an in-memory SQLite database, and
 a write that fails halfway is made by the driver (`RefusingWrites`, as `MealChangesTest`, `RecipeEditsTest` and
 `TickingTest` do). An
 interface goes in front of a store only when a test needs one.
 
-A new query of a split feature goes in its store; a new rule goes in the class of what a person does with it.
+A new query goes in its feature's store; a new rule goes in the class of what a person does with it.
 
 ## The app
 

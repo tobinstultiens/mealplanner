@@ -10,7 +10,7 @@ import dev.tobins.mealplanner.api.WeekPlan
 import dev.tobins.mealplanner.planner.WeekPlanner
 import dev.tobins.mealplanner.server.ConflictException
 import dev.tobins.mealplanner.server.NotFoundException
-import dev.tobins.mealplanner.server.accounts.ProfileRepository
+import dev.tobins.mealplanner.server.accounts.Profiles
 import dev.tobins.mealplanner.server.recipes.MyRecipes
 import dev.tobins.mealplanner.server.recipes.RecipeCandidates
 import dev.tobins.mealplanner.server.serverToday
@@ -29,7 +29,7 @@ class Prepping(
     private val view: WeekView,
     private val recipes: RecipeCandidates,
     private val myRecipes: MyRecipes,
-    private val profiles: ProfileRepository,
+    private val profiles: Profiles,
     /** Today as the household sees it: a batch is never made on a day that has passed. */
     private val today: () -> LocalDate = ::serverToday,
 ) {
