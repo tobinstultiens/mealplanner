@@ -7,7 +7,8 @@ import dev.tobins.mealplanner.api.PlannedMeal
 import dev.tobins.mealplanner.api.PrepMeal
 import dev.tobins.mealplanner.api.PrepPastLastDay
 import dev.tobins.mealplanner.api.PrepSlot
-import dev.tobins.mealplanner.server.db.Database
+import dev.tobins.mealplanner.server.db.SelectPrep
+import dev.tobins.mealplanner.server.db.SelectPrepMeals
 import dev.tobins.mealplanner.server.ingredients.MealRef
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -29,6 +30,9 @@ class BatchMeal(val week: LocalDate, val meal: PlannedMeal, val share: Double, v
     val ref: MealRef get() = MealRef(week, meal.day, meal.slot, side, boxed)
 
     fun isAt(date: LocalDate, slot: MealSlot): Boolean = this.date == date && meal.slot == slot
+
+    /** Whether [date]'s [slot] comes after this meal: a share is eaten, and a side added, only in a later meal. */
+    fun isBefore(date: LocalDate, slot: MealSlot): Boolean = date > this.date || (date == this.date && slot.ordinal > meal.slot.ordinal)
 
     /** Whether this is [meal]'s own share in [week] ([side] false) or that of the side next to it ([side] true). */
     fun isOf(week: LocalDate, meal: PlannedMeal, side: Boolean): Boolean =
@@ -133,32 +137,30 @@ class Batch(
     fun laterMealsText(): String = meals.drop(1).joinToString(", ") { slotName(it.date, it.meal.slot) + if (it.side) " (a side)" else "" }
 
     companion object {
-        /** Reads the batches [ids] of [userId] with every meal of each, in every week; a batch of another account is not there. */
-        fun load(db: Database, userId: Long, ids: Collection<Long>): Map<Long, Batch> {
-            if (ids.isEmpty()) return emptyMap()
-            val meals = db.planQueries.selectPrepMeals(userId, ids.distinct()).executeAsList().groupBy { it.prepId }
-            return ids.distinct().mapNotNull { id -> db.planQueries.selectPrep(userId, id).executeAsOneOrNull() }.associate { row ->
-                val rows = meals[row.id].orEmpty()
-                // The recipe's title as stored, else that of a meal of it, which the plan keeps when the recipe goes.
-                val title = row.recipeTitle ?: rows.firstOrNull { it.role == MealRef.MEAL }?.title.orEmpty()
-                val ofBatch = rows.map { m ->
-                    val meal = PlannedMeal(
-                        day = m.day.toInt(), slot = MealSlot.valueOf(m.slot), recipeId = m.recipeId, title = m.title, portions = m.portions,
-                        kcal = m.kcal, proteinG = m.proteinG, locked = m.locked != 0L, status = MealStatus.valueOf(m.status),
-                    )
-                    val week = LocalDate.parse(m.weekStart)
-                    when (m.role) {
-                        MealRef.SIDE -> BatchMeal(week, meal, m.share ?: m.portions, side = true)
-                        // The slot's meal is the standard meal that took its place: the skipped meal is the batch's own.
-                        MealRef.BOX -> {
-                            val skipped = PlannedMeal(meal.day, meal.slot, row.recipeId, title, m.share ?: 0.0, 0.0, 0.0, locked = true, status = MealStatus.SKIPPED)
-                            BatchMeal(week, skipped, m.share ?: 0.0, boxed = true)
-                        }
-                        else -> BatchMeal(week, meal.copy(locked = true), m.share ?: m.portions)
+        /**
+         * The batch stored as [row], with [rows], its meals, sides and shares in the box in every week, as [PlanStore.batches]
+         * reads them: a meal of a batch is locked, and a share in the box is the skipped meal it was.
+         */
+        fun of(row: SelectPrep, rows: List<SelectPrepMeals>): Batch {
+            // The recipe's title as stored, else that of a meal of it, which the plan keeps when the recipe goes.
+            val title = row.recipeTitle ?: rows.firstOrNull { it.role == MealRef.MEAL }?.title.orEmpty()
+            val ofBatch = rows.map { m ->
+                val meal = PlannedMeal(
+                    day = m.day.toInt(), slot = MealSlot.valueOf(m.slot), recipeId = m.recipeId, title = m.title, portions = m.portions,
+                    kcal = m.kcal, proteinG = m.proteinG, locked = m.locked != 0L, status = MealStatus.valueOf(m.status),
+                )
+                val week = LocalDate.parse(m.weekStart)
+                when (m.role) {
+                    MealRef.SIDE -> BatchMeal(week, meal, m.share ?: m.portions, side = true)
+                    // The slot's meal is the standard meal that took its place: the skipped meal is the batch's own.
+                    MealRef.BOX -> {
+                        val skipped = PlannedMeal(meal.day, meal.slot, row.recipeId, title, m.share ?: 0.0, 0.0, 0.0, locked = true, status = MealStatus.SKIPPED)
+                        BatchMeal(week, skipped, m.share ?: 0.0, boxed = true)
                     }
-                }.sortedWith(compareBy({ it.date }, { it.meal.slot.ordinal }))
-                row.id to Batch(row.id, row.recipeId, title, LocalDate.parse(row.madeOn), LocalDate.parse(row.lastDay), row.vacuum != 0L, ofBatch)
-            }
+                    else -> BatchMeal(week, meal.copy(locked = true), m.share ?: m.portions)
+                }
+            }.sortedWith(compareBy({ it.date }, { it.meal.slot.ordinal }))
+            return Batch(row.id, row.recipeId, title, LocalDate.parse(row.madeOn), LocalDate.parse(row.lastDay), row.vacuum != 0L, ofBatch)
         }
 
         /** `Friday 20 November`: a day as a refusal names it. */

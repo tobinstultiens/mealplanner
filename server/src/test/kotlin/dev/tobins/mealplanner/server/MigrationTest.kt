@@ -1217,7 +1217,7 @@ class MigrationTest {
         assertTrue(meals.none { it.prep != null })
         assertEquals(listOf(2.0, 0.0, 1.0), meals.map { it.cookPortions })
         alice.recipes.edits.setKeeps(1, RecipeKeeps(days = 2))
-        val prepped = alice.preps.create(week, PrepInput(1, "2026-11-20", meals = listOf(PrepSlot("2026-11-20", MealSlot.DINNER), PrepSlot("2026-11-21", MealSlot.LUNCH))))
+        val prepped = alice.plan.prepping.create(week, PrepInput(1, "2026-11-20", meals = listOf(PrepSlot("2026-11-20", MealSlot.DINNER), PrepSlot("2026-11-21", MealSlot.LUNCH))))
         assertEquals(listOf(null, null, null, 1L, 1L), prepped.days.flatMap { it.meals }.map { it.prep?.id })
         assertEquals("1", single(url, "SELECT count(*) FROM planMeal WHERE userId = 2"), "Bob's plan as it was")
         driver.close()
@@ -1296,7 +1296,7 @@ class MigrationTest {
 
         // A side of the salad next to Thursday's dinner and Friday's: eaten with Thursday's, its lettuce is kept apart from the stew's beef.
         alice.plan.changes.place(week, 4, MealSlot.DINNER, alice.recipes.candidates.candidate(1)!!)
-        alice.preps.create(week, PrepInput(2, "2026-11-19", meals = listOf(PrepSlot("2026-11-19", MealSlot.DINNER), PrepSlot("2026-11-20", MealSlot.DINNER)), side = 0.5))
+        alice.plan.prepping.create(week, PrepInput(2, "2026-11-19", meals = listOf(PrepSlot("2026-11-19", MealSlot.DINNER), PrepSlot("2026-11-20", MealSlot.DINNER)), side = 0.5))
         alice.stock.putOnHandFrom(2, LocalDate.parse(week), 1000.0, StockSource.STOCK_UP)
         alice.plan.eating.setStatus(week, 3, MealSlot.DINNER, MealStatus.EATEN)
         assertEquals("MEAL:1:200.0,SIDE:2:50.0", single(url, "SELECT role || ':' || ingredientId || ':' || grams FROM stockUse WHERE userId = 1 AND day = 3 ORDER BY role"))
@@ -1371,7 +1371,7 @@ class MigrationTest {
         // The toast's own 0.75 servings of beef apart from the share's, which stays taken.
         assertEquals("BOX:1:200.0,MEAL:1:75.0", single(url, "SELECT role || ':' || ingredientId || ':' || grams FROM stockUse WHERE userId = 1 AND day = 2 ORDER BY role"))
         assertEquals("1", single(url, "SELECT count(*) FROM stockUse WHERE userId = 1 AND day = 1"), "Tuesday's as it was")
-        assertEquals(1.0, alice.preps.spare("2026-11-18").single().portions)
+        assertEquals(1.0, alice.plan.spares.spare("2026-11-18").single().portions)
         assertEquals("0", single(url, "SELECT isStaple FROM ingredient WHERE id = 3"), "Bob's beef is no staple")
         driver.close()
     }
