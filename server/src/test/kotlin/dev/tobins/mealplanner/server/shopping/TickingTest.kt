@@ -15,7 +15,8 @@ import dev.tobins.mealplanner.server.RefusingWrites
 import dev.tobins.mealplanner.server.UserScope
 import dev.tobins.mealplanner.server.accounts.Identity
 import dev.tobins.mealplanner.server.accounts.UserRepository
-import dev.tobins.mealplanner.server.ingredients.FoodRepository
+import dev.tobins.mealplanner.server.ingredients.FoodStore
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.openDatabase
 import dev.tobins.mealplanner.server.prices.OfferRepository
 import dev.tobins.mealplanner.server.prices.PriceRepository
@@ -40,7 +41,7 @@ class TickingTest {
     private val meddling = Interleaving(openDatabase("jdbc:sqlite::memory:").first)
     private val writes = RefusingWrites(meddling)
     private val db = writes.database
-    private val foods = FoodRepository(db)
+    private val foods = NevoFoods(FoodStore(db))
     private val offers = OfferRepository(db, emptyList())
     private val alice = UserScope(
         UserRepository(db).resolve(Identity("alice", "alice")).id, db, foods, offers, PriceRepository(db, null, foods, offers), null,

@@ -7,8 +7,9 @@ import dev.tobins.mealplanner.pricing.DealTerms
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
 import dev.tobins.mealplanner.server.db.Database
-import dev.tobins.mealplanner.server.ingredients.FoodRepository
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
+import dev.tobins.mealplanner.server.ingredients.FoodStore
+import dev.tobins.mealplanner.server.ingredients.IngredientScope
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.openDatabase
 import dev.tobins.mealplanner.server.prices.history.LOOKBACK_WEEKS
 import dev.tobins.mealplanner.server.prices.history.normalised
@@ -118,7 +119,7 @@ class DealVerdictRealDataTest {
 
     private class Opened(val driver: SqlDriver, val db: Database, val account: Long, val now: Instant) {
         fun verdicts(): DealVerdicts {
-            val ingredients = IngredientRepository(db, FoodRepository(db), account)
+            val ingredients = IngredientScope(db, NevoFoods(FoodStore(db)), account).catalogue
             val repository = DealVerdictRepository(db, OfferRepository(db, emptyList()), ingredients, ShopsRepository(db, account)::inUse)
             lateinit var verdicts: DealVerdicts
             val ms = measureTimeMillis { verdicts = repository.current(now) }
@@ -128,7 +129,7 @@ class DealVerdictRealDataTest {
 
         /** Today's offers as the app gets them (`/api/offers`), with what their verdicts would show and how long they took. */
         fun forTheApp(): OffersState {
-            val ingredients = IngredientRepository(db, FoodRepository(db), account)
+            val ingredients = IngredientScope(db, NevoFoods(FoodStore(db)), account).catalogue
             val repository = DealVerdictRepository(db, OfferRepository(db, emptyList()), ingredients, ShopsRepository(db, account)::inUse)
             val state = OfferRepository(db, emptyList()).state(serverDay(now), ingredients.matchTerms(), ingredients.list().associate { it.id to it.name })
             lateinit var judged: OffersState
@@ -217,7 +218,7 @@ class DealVerdictRealDataTest {
      * Returns which offer shows which verdict.
      */
     private fun madeUpHistory(db: Database, account: Long, first: Instant): List<Pair<String, Offer>> {
-        val ingredients = IngredientRepository(db, FoodRepository(db), account)
+        val ingredients = IngredientScope(db, NevoFoods(FoodStore(db)), account).catalogue
         val stores = ShopsRepository(db, account).inUse()
         val ours = OfferRepository(db, emptyList()).state(serverDay(first), ingredients.matchTerms(), ingredients.list().associate { it.id to it.name }).offers
             .filter { it.ingredientId != null && it.store in stores }.sortedWith(compareBy({ it.store }, { it.title })).distinctBy { it.store to normalised(it.title) }

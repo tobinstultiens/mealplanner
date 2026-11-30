@@ -36,8 +36,9 @@ import dev.tobins.mealplanner.server.accounts.Identity
 import dev.tobins.mealplanner.server.accounts.UserRepository
 import dev.tobins.mealplanner.server.addWholeBank
 import dev.tobins.mealplanner.server.db.Database
-import dev.tobins.mealplanner.server.ingredients.FoodRepository
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
+import dev.tobins.mealplanner.server.ingredients.FoodStore
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
+import dev.tobins.mealplanner.server.ingredients.StockKeeping
 import dev.tobins.mealplanner.server.ingredients.StockSource
 import dev.tobins.mealplanner.server.module
 import dev.tobins.mealplanner.server.openDatabase
@@ -144,7 +145,7 @@ class BuyAheadTest {
 
     /** The test account's repositories, in this process: for what the API leaves to chance (the planner's seed) or doesn't show. */
     private fun scope(): UserScope {
-        val foods = FoodRepository(db)
+        val foods = NevoFoods(FoodStore(db))
         val offers = OfferRepository(db, emptyList())
         val id = UserRepository(db).resolve(Identity("sub-t", "t", "T")).id
         return UserScope(id, db, foods, offers, PriceRepository(db, null, foods, offers), null, createTempDirectory("pictures").toFile())
@@ -475,14 +476,14 @@ class BuyAheadTest {
             http.eat(nextWeek, dinner)
             http.eat(nextWeek, dinner) // marked eaten twice, it is eaten once
             left -= 1200.0 * (dinner.portions + leftovers.sumOf { it.portions }) / 4
-            assertEquals(left >= IngredientRepository.USED_UP_GRAMS, "Chicken fillet" in http.onHand(), "$left g left after ${dinner.title}")
+            assertEquals(left >= StockKeeping.USED_UP_GRAMS, "Chicken fillet" in http.onHand(), "$left g left after ${dinner.title}")
             if (dinner == dinners.first()) {
                 assertTrue("Chicken fillet" in http.onHand(), "the first of its meals leaves the rest")
                 assertTrue("White rice" in http.onHand(), "a meal uses 200 g of the bag at most")
             }
             // Its leftovers were cooked with it.
             leftovers.forEach { http.eat(nextWeek, it) }
-            assertEquals(left >= IngredientRepository.USED_UP_GRAMS, "Chicken fillet" in http.onHand(), "$left g left after the leftovers")
+            assertEquals(left >= StockKeeping.USED_UP_GRAMS, "Chicken fillet" in http.onHand(), "$left g left after the leftovers")
         }
     }
 

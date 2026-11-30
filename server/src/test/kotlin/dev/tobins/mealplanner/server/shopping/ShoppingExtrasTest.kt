@@ -19,7 +19,8 @@ import dev.tobins.mealplanner.server.UserScope
 import dev.tobins.mealplanner.server.accounts.Identity
 import dev.tobins.mealplanner.server.accounts.UserRepository
 import dev.tobins.mealplanner.server.db.Database
-import dev.tobins.mealplanner.server.ingredients.FoodRepository
+import dev.tobins.mealplanner.server.ingredients.FoodStore
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.module
 import dev.tobins.mealplanner.server.openDatabase
 import dev.tobins.mealplanner.server.prices.OfferRepository
@@ -293,7 +294,7 @@ class ShoppingExtrasTest {
 
     /** Fills the list up to two below the limit, then adds eight at once; what became of each, counted. */
     private fun addAtOnce(db: Database, pictures: File): Map<String, Int> {
-        val foods = FoodRepository(db)
+        val foods = NevoFoods(FoodStore(db))
         val offers = OfferRepository(db, emptyList())
         val userId = UserRepository(db).resolve(Identity("sub-t", "t")).id
         val shopping = UserScope(userId, db, foods, offers, PriceRepository(db, null, foods, offers), null, pictures).shopping.ownItems

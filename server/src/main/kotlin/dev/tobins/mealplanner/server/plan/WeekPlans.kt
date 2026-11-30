@@ -11,7 +11,7 @@ import dev.tobins.mealplanner.planner.PlanRequest
 import dev.tobins.mealplanner.planner.WeekPlanner
 import dev.tobins.mealplanner.server.ConflictException
 import dev.tobins.mealplanner.server.accounts.ProfileRepository
-import dev.tobins.mealplanner.server.ingredients.StockRepository
+import dev.tobins.mealplanner.server.ingredients.StockKeeping
 import dev.tobins.mealplanner.server.plan.WeekMeals.Companion.DAYS
 import dev.tobins.mealplanner.server.plan.WeekMeals.Companion.dinnerOf
 import dev.tobins.mealplanner.server.recipes.MyRecipes
@@ -33,7 +33,7 @@ class WeekPlans(
     private val recipes: RecipeCandidates,
     private val myRecipes: MyRecipes,
     private val profiles: ProfileRepository,
-    private val stock: StockRepository,
+    private val stock: StockKeeping,
     /** The packs of the account's fresh ingredients, by ingredient id: the planner uses up the rest of an opened one. */
     private val freshPacks: () -> Map<Long, Pack>,
 ) {

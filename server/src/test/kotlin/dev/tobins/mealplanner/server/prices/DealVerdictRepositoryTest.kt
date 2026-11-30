@@ -11,8 +11,9 @@ import dev.tobins.mealplanner.api.VerdictKind
 import dev.tobins.mealplanner.api.VerdictMeasure
 import dev.tobins.mealplanner.server.accounts.Identity
 import dev.tobins.mealplanner.server.accounts.UserRepository
-import dev.tobins.mealplanner.server.ingredients.FoodRepository
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
+import dev.tobins.mealplanner.server.ingredients.FoodStore
+import dev.tobins.mealplanner.server.ingredients.IngredientScope
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.openDatabase
 import dev.tobins.mealplanner.server.prices.history.Measure
 import dev.tobins.mealplanner.server.prices.history.Verdict
@@ -30,7 +31,7 @@ import kotlin.test.assertEquals
  */
 class DealVerdictRepositoryTest {
     private val db = openDatabase("jdbc:sqlite::memory:").second
-    private val foods = FoodRepository(db)
+    private val foods = NevoFoods(FoodStore(db))
     private val users = UserRepository(db)
 
     private fun night(n: Int): Instant = Instant.parse("2026-09-14T03:00:00Z").plus(Duration.ofDays(n.toLong()))
@@ -66,12 +67,12 @@ class DealVerdictRepositoryTest {
     }
 
     private fun verdicts(accountId: Long, shops: Set<Store> = Store.entries.toSet()) =
-        DealVerdictRepository(db, OfferRepository(db, emptyList()), IngredientRepository(db, foods, accountId), { shops }).current(night(TODAY)).verdicts
+        DealVerdictRepository(db, OfferRepository(db, emptyList()), IngredientScope(db, foods, accountId).catalogue, { shops }).current(night(TODAY)).verdicts
 
     @Test
     fun anOfferIsJudgedByItsProductsRecordedHistory() {
         val alice = users.resolve(Identity("sub-alice", "alice")).id
-        IngredientRepository(db, foods, alice).create(IngredientInput("Zeekraal"))
+        IngredientScope(db, foods, alice).catalogue.create(IngredientInput("Zeekraal"))
         recordTenWeeks()
 
         val verdict = verdicts(alice).single()
@@ -92,7 +93,7 @@ class DealVerdictRepositoryTest {
     fun eachAccountGoesByItsOwnNamesAndStoresNotTheOnesStoredWithTheHistory() {
         val alice = users.resolve(Identity("sub-alice", "alice")).id
         val bob = users.resolve(Identity("sub-bob", "bob")).id
-        IngredientRepository(db, foods, alice).create(IngredientInput("Zeekraal"))
+        IngredientScope(db, foods, alice).catalogue.create(IngredientInput("Zeekraal"))
         recordTenWeeks()
         val samphire = db.priceHistoryQueries.selectOfferHistory().executeAsList().filter { it.title.contains("Zeekraal") && it.category != "Vleeswaren" }
         assertEquals(listOf("Zeekraal"), samphire.map { it.ingredient }.distinct())
@@ -100,7 +101,7 @@ class DealVerdictRepositoryTest {
         // The history's rows name Alice's ingredient; Bob has none like it, so he gets no verdict on it.
         assertEquals(emptyList(), verdicts(bob))
         // His own name for it finds it, and the verdict is his.
-        IngredientRepository(db, foods, bob).run { map(MappingRequest("zeekraal", ingredientId = create(IngredientInput("Samphire")).id)) }
+        IngredientScope(db, foods, bob).run { mappings.map(MappingRequest("zeekraal", ingredientId = catalogue.create(IngredientInput("Samphire")).id)) }
         assertEquals(listOf("Samphire" to Verdict.WORSE_THAN_USUAL), verdicts(bob).map { it.ingredient to it.verdict })
         // Only at the stores he shops at.
         assertEquals(emptyList(), verdicts(bob, shops = setOf(Store.JUMBO, Store.LIDL)))
@@ -110,9 +111,9 @@ class DealVerdictRepositoryTest {
     @Test
     fun offersCarryTheirVerdictsAndOnesNotOnTheAccountsOffersKeepNone() {
         val alice = users.resolve(Identity("sub-alice", "alice")).id
-        IngredientRepository(db, foods, alice).create(IngredientInput("Zeekraal"))
+        IngredientScope(db, foods, alice).catalogue.create(IngredientInput("Zeekraal"))
         recordTenWeeks()
-        val repository = DealVerdictRepository(db, OfferRepository(db, emptyList()), IngredientRepository(db, foods, alice), { Store.entries.toSet() })
+        val repository = DealVerdictRepository(db, OfferRepository(db, emptyList()), IngredientScope(db, foods, alice).catalogue, { Store.entries.toSet() })
         val today = OfferRepository(db, emptyList()).state(serverDay(night(TODAY))).offers
         val judged = repository.onOffers(today, night(TODAY))
         assertEquals(today.size, judged.size)
@@ -131,11 +132,11 @@ class DealVerdictRepositoryTest {
     fun anOfferTheAccountSaidIsNotItsIngredientIsJudgedForNoneOrForTheOneItIsInstead() {
         val alice = users.resolve(Identity("sub-alice", "alice")).id
         val bob = users.resolve(Identity("sub-bob", "bob")).id
-        val catalogue = IngredientRepository(db, foods, alice)
+        val catalogue = IngredientScope(db, foods, alice).catalogue
         val samphire = catalogue.create(IngredientInput("Zeekraal")).id
         // The longer term wins: before the exclusion the offer is this one's.
-        val seaVegetables = catalogue.create(IngredientInput("Sea vegetables")).id.also { catalogue.map(MappingRequest("ah zeekraal", ingredientId = it)) }
-        IngredientRepository(db, foods, bob).create(IngredientInput("Zeekraal"))
+        val seaVegetables = catalogue.create(IngredientInput("Sea vegetables")).id.also { IngredientScope(db, foods, alice).mappings.map(MappingRequest("ah zeekraal", ingredientId = it)) }
+        IngredientScope(db, foods, bob).catalogue.create(IngredientInput("Zeekraal"))
         recordTenWeeks()
         val exclusions = OfferExclusionRepository(db, alice, catalogue)
         assertEquals(listOf("Sea vegetables"), verdicts(alice).map { it.ingredient })
@@ -154,7 +155,7 @@ class DealVerdictRepositoryTest {
     @Test
     fun aPriceTheStoreReplacedMidWeekIsNoLongerOnOffer() {
         val alice = users.resolve(Identity("sub-alice", "alice")).id
-        IngredientRepository(db, foods, alice).create(IngredientInput("Kipfilet"))
+        IngredientScope(db, foods, alice).catalogue.create(IngredientInput("Kipfilet"))
         // Lidl: chicken for 2,29 on Thursday and Friday, then 2,49 on the same dates (nights 66 to 72).
         recordTenWeeks(Store.LIDL) { n ->
             val chicken = when (n) {
@@ -196,7 +197,7 @@ class DealVerdictRepositoryTest {
     fun anOfferRecordedWithMarkupInItsTitleIsHistoryOfTheCleanedOffer() {
         // issue 320: weeks 2, 5 and 8 were recorded before the titles were cleaned; tonight's offer is read clean.
         val alice = users.resolve(Identity("sub-alice", "alice")).id
-        IngredientRepository(db, foods, alice).create(IngredientInput("Roomijs"))
+        IngredientScope(db, foods, alice).catalogue.create(IngredientInput("Roomijs"))
         recordTenWeeks(Store.AH) { n ->
             val monday = serverDay(night(n - n % 7)).toString()
             val sunday = serverDay(night(n - n % 7 + 6)).toString()
@@ -217,7 +218,7 @@ class DealVerdictRepositoryTest {
     @Test
     fun aPackWrittenAnotherWayEachWeekIsStillOnePack() {
         val alice = users.resolve(Identity("sub-alice", "alice")).id
-        IngredientRepository(db, foods, alice).create(IngredientInput("Kipfilet"))
+        IngredientScope(db, foods, alice).catalogue.create(IngredientInput("Kipfilet"))
         recordChickenWeighedEachWeek()
 
         val verdict = verdicts(alice).single()
@@ -230,7 +231,7 @@ class DealVerdictRepositoryTest {
     @Test
     fun theAppGetsTheVerdictsWithTheOffersAndTheShoppingList() {
         val alice = users.resolve(Identity("sub-alice", "alice")).id
-        val ingredients = IngredientRepository(db, foods, alice)
+        val ingredients = IngredientScope(db, foods, alice).catalogue
         ingredients.create(IngredientInput("Kipfilet"))
         recordChickenWeighedEachWeek()
         val repository = DealVerdictRepository(db, OfferRepository(db, emptyList()), ingredients) { Store.entries.toSet() }
@@ -262,7 +263,7 @@ class DealVerdictRepositoryTest {
     @Test
     fun aVerdictThatCannotBeWorkedOutLeavesTheAnswerAsItWas() {
         val alice = users.resolve(Identity("sub-alice", "alice")).id
-        val ingredients = IngredientRepository(db, foods, alice)
+        val ingredients = IngredientScope(db, foods, alice).catalogue
         ingredients.create(IngredientInput("Kipfilet"))
         recordChickenWeighedEachWeek()
         val broken = DealVerdictRepository(db, OfferRepository(db, emptyList()), ingredients) { error("the stores could not be read") }

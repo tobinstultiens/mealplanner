@@ -21,8 +21,9 @@ import dev.tobins.mealplanner.recipes.HugoRecipeParser
 import dev.tobins.mealplanner.server.ServerConfig
 import dev.tobins.mealplanner.server.TestTokens
 import dev.tobins.mealplanner.server.db.Database
-import dev.tobins.mealplanner.server.ingredients.FoodRepository
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
+import dev.tobins.mealplanner.server.ingredients.FoodStore
+import dev.tobins.mealplanner.server.ingredients.IngredientScope
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.module
 import dev.tobins.mealplanner.server.openDatabase
 import io.ktor.client.HttpClient
@@ -154,7 +155,7 @@ class RecipeToppingsTest {
     fun aSyncOfTheCookingSiteNeverChangesTheToppings() = testApplication {
         val http = start()
         val k = http.kitchen()
-        val recipes = RecipeScope(db, IngredientRepository(db, FoodRepository(db), k.userId), k.userId)
+        val recipes = RecipeScope(db, IngredientScope(db, NevoFoods(FoodStore(db)), k.userId).catalogue, k.userId)
         fun page(hash: String, rice: Int) = SitePage(HugoRecipeParser().parse("recipes/bowl.md", "---\ntitle: Site bowl\n---\n```ingredients\nservings: 2\n$rice | g | top rice\n```"), hash)
         recipes.bankSync.syncCookingSite(listOf(page("h1", 200)))
         val site = recipes.view.bank().single()

@@ -7,7 +7,7 @@ import dev.tobins.mealplanner.api.SuggestionGround
 import dev.tobins.mealplanner.api.SuggestionOffer
 import dev.tobins.mealplanner.planner.DinnerPool
 import dev.tobins.mealplanner.pricing.Pricing
-import dev.tobins.mealplanner.server.ingredients.StockRepository
+import dev.tobins.mealplanner.server.ingredients.StockKeeping
 import dev.tobins.mealplanner.server.recipes.RecipeCandidates
 import dev.tobins.mealplanner.server.recipes.RecipeLines
 import java.time.LocalDate
@@ -20,7 +20,7 @@ import java.time.LocalDate
 class SuggestedDinners(
     private val planning: Planning,
     private val costs: WeekCosts,
-    private val stock: StockRepository,
+    private val stock: StockKeeping,
     private val recipes: RecipeCandidates,
 ) {
     /**

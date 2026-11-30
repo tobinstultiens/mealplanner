@@ -8,7 +8,7 @@ import dev.tobins.mealplanner.api.PlannedMeal
 import dev.tobins.mealplanner.api.WeekPlan
 import dev.tobins.mealplanner.server.ConflictException
 import dev.tobins.mealplanner.server.ingredients.MealRef
-import dev.tobins.mealplanner.server.ingredients.StockRepository
+import dev.tobins.mealplanner.server.ingredients.StockKeeping
 import dev.tobins.mealplanner.server.plan.WeekMeals.Companion.dinnerOf
 import dev.tobins.mealplanner.server.plan.WeekMeals.Companion.leftoversOf
 import dev.tobins.mealplanner.server.plan.WeekMeals.Companion.mealAt
@@ -30,7 +30,7 @@ class Eating(
     private val adjustments: MealAdjustments,
     private val foods: SlotFoods,
     private val recipes: RecipeCandidates,
-    private val stock: StockRepository,
+    private val stock: StockKeeping,
 ) {
     /**
      * Marks a meal eaten, skipped or planned again. Eating it is eating from what was bought ahead or
@@ -103,7 +103,7 @@ class Eating(
     }
 
     /**
-     * Takes from the stock what eating [meal] used ([StockRepository.useUp]), each share kept
+     * Takes from the stock what eating [meal] used ([StockKeeping.useUp]), each share kept
      * under the meal whose portions it is for. A dinner is cooked with its leftovers, so it takes the
      * next day's leftover lunch's share too, unless that lunch was eaten already and took its own. A
      * leftover lunch takes its own share only when its dinner was not eaten: then it was cooked for
@@ -159,7 +159,7 @@ class Eating(
      * puts it back to its recipe. Any meal that is not skipped can be adjusted, eaten or still to eat, as
      * toppings are often decided while cooking; a skipped one counts for nothing, so that is a
      * [ConflictException]. When the meal's share of the stock was taken already ([WeekMeals.shareTaken]), the stock
-     * moves by the difference ([StockRepository.retake]), and un-eating it later gives back what it holds
+     * moves by the difference ([StockKeeping.retake]), and un-eating it later gives back what it holds
      * then. A leftover lunch is adjusted on its own: its dinner keeps its lines. A slot of foods alone (issue 358) has
      * no recipe to adjust, a [ConflictException]: its foods are changed themselves ([FoodChanges.changeFood]).
      */
@@ -177,7 +177,7 @@ class Eating(
 
     /**
      * Runs [change] of what [meal] (of [week], starting [start]) eats. When its share of the stock was taken already
-     * ([WeekMeals.shareTaken]), the stock moves by the difference ([StockRepository.retake]), and un-eating it later gives back what
+     * ([WeekMeals.shareTaken]), the stock moves by the difference ([StockKeeping.retake]), and un-eating it later gives back what
      * it holds then. The meal is read again after [change], which may have given it foods.
      */
     internal fun retakingStock(start: LocalDate, meal: PlannedMeal, week: List<PlannedMeal>, change: () -> Unit) {

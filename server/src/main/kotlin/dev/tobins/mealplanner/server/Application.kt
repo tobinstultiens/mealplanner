@@ -10,7 +10,8 @@ import dev.tobins.mealplanner.server.accounts.TokenVerifier
 import dev.tobins.mealplanner.server.accounts.UserRepository
 import dev.tobins.mealplanner.server.accounts.requireMember
 import dev.tobins.mealplanner.server.db.Database
-import dev.tobins.mealplanner.server.ingredients.FoodRepository
+import dev.tobins.mealplanner.server.ingredients.FoodStore
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.prices.OfferRepository
 import dev.tobins.mealplanner.server.prices.PriceRepository
 import dev.tobins.mealplanner.server.recipes.CookingSync
@@ -188,7 +189,7 @@ fun Application.module(
     // The owner's account decides on the requests for an account, on a server with the helper set up; no other does.
     fun approves(account: Account) = registrations != null && UserRepository.isOwner(account, config.owner)
     // Shared by every account: nutrition data, store offers and regular prices.
-    val foods = FoodRepository(database)
+    val foods = NevoFoods(FoodStore(database))
     val offers = OfferRepository(database, offerSources)
     val prices = PriceRepository(database, priceSource, foods, offers)
     val users = UserRepository(database)
