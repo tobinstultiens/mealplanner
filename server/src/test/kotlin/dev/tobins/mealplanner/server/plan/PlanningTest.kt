@@ -142,7 +142,7 @@ class PlanningTest {
     private fun creamy(i: Int) = recipe("Creamy $i", "${1400 + i * 40} | g | Beef\n400 | g | Cream")
 
     private fun suggest(scope: UserScope = alice, seen: Set<Long> = emptySet(), count: Int = 6, query: String? = null, weekStart: String = week) =
-        scope.planning.suggestions(weekStart, seen, count, query).suggestions
+        scope.plan.suggested.suggestions(weekStart, seen, count, query).suggestions
 
     private fun WeekPlan.meals(): List<PlannedMeal> = days.flatMap { it.meals }
 
@@ -181,10 +181,10 @@ class PlanningTest {
         alice.plan.eating.setStatus(week, 1, MealSlot.DINNER, MealStatus.EATEN)
 
         val generated = alice.plan.weeks.generate(week, seed = 42)
-        val done = alice.planning.done(week, seed = 42)
+        val done = alice.plan.planning.done(week, seed = 42)
 
         assertEquals(generated, done)
-        assertTrue((43L..60L).any { alice.planning.done(week, seed = it).meals() != generated.meals() }, "another seed plans another week: the comparison means something")
+        assertTrue((43L..60L).any { alice.plan.planning.done(week, seed = it).meals() != generated.meals() }, "another seed plans another week: the comparison means something")
         assertEquals(generated, alice.plan.weeks.generate(week, seed = 42))
     }
 
@@ -244,8 +244,8 @@ class PlanningTest {
         assertTrue(untried.all { it.weeksSinceEaten == null })
         assertEquals(rated, first.first { SuggestionGround.NOT_TRIED_YET in it.grounds }.recipeId, "rated first among them")
         assertTrue(first.count { SuggestionGround.ON_OFFER in it.grounds } in 1..3, "the offers have their turns, no more: $first")
-        alice.planning.pick(week, unrated)
-        alice.planning.done(week, seed = 1)
+        alice.plan.planning.pick(week, unrated)
+        alice.plan.planning.done(week, seed = 1)
         assertTrue(suggest(weekStart = nextWeek, count = 50).none { it.recipeId == unrated && SuggestionGround.NOT_TRIED_YET in it.grounds }, "planned once, it is tried")
     }
 
@@ -269,25 +269,25 @@ class PlanningTest {
         val dinners = (0..7).map { chickenDish(it).also { id -> alice.recipes.edits.setRating(id, 5) } }
         val hidden = suggest().first().recipeId
 
-        val planning = alice.planning.hide(week, hidden)
+        val planning = alice.plan.planning.hide(week, hidden)
 
         assertEquals(listOf(hidden), planning.notThisWeek.map { it.recipeId })
         assertTrue(suggest(count = 20).none { it.recipeId == hidden })
         assertTrue(suggest(count = 20, weekStart = nextWeek).any { it.recipeId == hidden }, "next week it is there")
         assertTrue(alice.recipes.view.list().single { it.id == hidden }.inRotation)
         // "Fill the rest" does not plan it either: the user does not want it this week.
-        assertTrue(alice.planning.done(week, seed = 3).meals().none { it.recipeId == hidden })
-        assertTrue(alice.planning.get(week).notThisWeek.isNotEmpty(), "still hidden after planning the week")
+        assertTrue(alice.plan.planning.done(week, seed = 3).meals().none { it.recipeId == hidden })
+        assertTrue(alice.plan.planning.get(week).notThisWeek.isNotEmpty(), "still hidden after planning the week")
 
-        alice.planning.unhide(week, hidden)
+        alice.plan.planning.unhide(week, hidden)
         assertTrue(suggest(count = 20).any { it.recipeId == hidden })
 
-        alice.planning.hide(week, hidden)
-        alice.planning.pick(week, dinners.last())
+        alice.plan.planning.hide(week, hidden)
+        alice.plan.planning.pick(week, dinners.last())
         today = start.plusDays(7)
-        alice.planning.hide(nextWeek, dinners.first())
+        alice.plan.planning.hide(nextWeek, dinners.first())
         assertEquals("0", db.planQueries.countPicks(alice.accountId, week).executeAsOne().toString(), "the week is over")
-        assertEquals(emptyList(), alice.planning.get(week).notThisWeek)
+        assertEquals(emptyList(), alice.plan.planning.get(week).notThisWeek)
     }
 
     @Test
@@ -297,7 +297,7 @@ class PlanningTest {
         fun rankOf(id: Long) = suggest(count = 50).indexOfFirst { it.recipeId == id }
         val before = rankOf(finisher)
 
-        alice.planning.pick(week, opener)
+        alice.plan.planning.pick(week, opener)
 
         val after = suggest(count = 50)
         assertTrue(after.none { it.recipeId == opener }, "a chosen recipe is not suggested again")
@@ -314,16 +314,16 @@ class PlanningTest {
         val salad = recipe("Lettuce", "400 | g | Lettuce")
         val feast = recipe("Feast", "6000 | g | Beef")
 
-        alice.planning.pick(week, salad)
-        alice.planning.pick(week, feast)
+        alice.plan.planning.pick(week, salad)
+        alice.plan.planning.pick(week, feast)
 
         // Read through repositories made anew, as after a restart of the server or the app.
         val again = scope("alice")
-        assertEquals(listOf(salad, feast), again.planning.get(week).picks.map { it.recipeId })
+        assertEquals(listOf(salad, feast), again.plan.planning.get(week).picks.map { it.recipeId })
         assertEquals(2, again.plan.view.get(week).dinnersChosen)
         assertEquals(0, again.plan.view.get(nextWeek).dinnersChosen)
-        alice.planning.unpick(week, salad)
-        assertEquals(listOf(feast), again.planning.get(week).picks.map { it.recipeId })
+        alice.plan.planning.unpick(week, salad)
+        assertEquals(listOf(feast), again.plan.planning.get(week).picks.map { it.recipeId })
     }
 
     @Test
@@ -331,10 +331,10 @@ class PlanningTest {
         val dinners = (0..2).map(::chickenDish) + (0..1).map(::creamy) + (0..1).map(::beefDish)
         // Monday's lunch chosen by hand, and no breakfast or snack recipes: the chosen dinners and their lunches are the whole week.
         alice.plan.changes.choose(week, 0, MealSlot.LUNCH, recipe("Lunch", "1600 | g | Beef"))
-        dinners.forEach { alice.planning.pick(week, it) }
+        dinners.forEach { alice.plan.planning.pick(week, it) }
 
-        val planning = alice.planning.get(week)
-        val plan = alice.planning.done(week, seed = 5)
+        val planning = alice.plan.planning.get(week)
+        val plan = alice.plan.planning.done(week, seed = 5)
 
         val totals = planning.totals
         assertEquals(plan.meals().size, totals.meals)
@@ -371,10 +371,10 @@ class PlanningTest {
         val before = alice.plan.view.get(week).meals()
         val staying = before.filter { it.slot == MealSlot.DINNER && it.day in setOf(1, 3, 4) } + before.single { it.day == 5 && it.slot == MealSlot.LUNCH }
         // Chosen with the two creamy dinners first and last.
-        listOf(creamA, chickenDinner, creamB).forEach { alice.planning.pick(week, it) }
-        assertEquals(listOf(0, 2, 5, 6), alice.planning.get(week).openDays)
+        listOf(creamA, chickenDinner, creamB).forEach { alice.plan.planning.pick(week, it) }
+        assertEquals(listOf(0, 2, 5, 6), alice.plan.planning.get(week).openDays)
 
-        val plan = alice.planning.done(week, seed = 9)
+        val plan = alice.plan.planning.done(week, seed = 9)
 
         val dinners = plan.meals().filter { it.slot == MealSlot.DINNER }
         val dayOf = listOf(creamA, chickenDinner, creamB).associateWith { id -> dinners.single { it.recipeId == id && it.locked }.day }
@@ -382,7 +382,7 @@ class PlanningTest {
         assertTrue(abs(dayOf.getValue(creamA) - dayOf.getValue(creamB)) <= OpenPacks.WINDOW_DAYS, "within the days the cream keeps: $dayOf")
         for (meal in staying) assertEquals(meal, plan.meals().single { it.day == meal.day && it.slot == meal.slot }.copy(cost = meal.cost, cookPortions = meal.cookPortions, fibreG = meal.fibreG))
         assertEquals(0, plan.dinnersChosen)
-        assertEquals(emptyList(), alice.planning.get(week).picks)
+        assertEquals(emptyList(), alice.plan.planning.get(week).picks)
         assertEquals(7, dinners.size, "and the free day the planner's")
     }
 
@@ -390,28 +390,28 @@ class PlanningTest {
     fun aChosenDinnerWhoseRecipeLostItsAmountsIsListedAsNotPlannableUntilItIsTakenOut() {
         (0..3).forEach(::beefDish)
         val (kept, lost) = listOf("Kept", "Lost").map { recipe(it, "1600 | g | Beef") }
-        listOf(kept, lost).forEach { alice.planning.pick(week, it) }
+        listOf(kept, lost).forEach { alice.plan.planning.pick(week, it) }
 
         alice.recipes.edits.update(lost, RecipeInput("Lost", 4, "| | salt to taste", "Cook.", mealSlots = listOf(MealSlot.LUNCH, MealSlot.DINNER)))
 
-        val planning = alice.planning.get(week)
+        val planning = alice.plan.planning.get(week)
         assertEquals(listOf(kept to true, lost to false), planning.picks.map { it.recipeId to it.plannable })
         assertEquals(listOf(0.0, 0.0, 0.0), planning.picks[1].let { listOf(it.portions, it.kcal, it.proteinG) })
         assertEquals(2, alice.plan.view.get(week).dinnersChosen)
-        val refused = assertFailsWith<ConflictException> { alice.planning.done(week) }
+        val refused = assertFailsWith<ConflictException> { alice.plan.planning.done(week) }
         assertEquals("\"Lost\" has no amounts to plan with: take it out first", refused.message)
 
-        alice.planning.unpick(week, lost)
-        assertTrue(alice.planning.done(week, seed = 1).meals().any { it.recipeId == kept && it.slot == MealSlot.DINNER && it.locked })
+        alice.plan.planning.unpick(week, lost)
+        assertTrue(alice.plan.planning.done(week, seed = 1).meals().any { it.recipeId == kept && it.slot == MealSlot.DINNER && it.locked })
     }
 
     @Test
     fun hidingTheRecipeOfAKeptDinnerKeepsItsLeftoverLunchAndPlansItNowhereElse() {
         val dinners = (0..7).map(::beefDish)
         alice.plan.changes.choose(week, 2, MealSlot.DINNER, dinners[0])
-        alice.planning.hide(week, dinners[0])
+        alice.plan.planning.hide(week, dinners[0])
 
-        val plan = alice.planning.done(week, seed = 4)
+        val plan = alice.plan.planning.done(week, seed = 4)
 
         val thursday = plan.meals().single { it.day == 3 && it.slot == MealSlot.LUNCH }
         assertEquals(dinners[0] to true, thursday.recipeId to thursday.leftover, "Wednesday's dinner, kept, leaves its leftovers")
@@ -424,12 +424,12 @@ class PlanningTest {
         // Opened on Thursday: Monday to Wednesday have passed.
         today = start.plusDays(3)
 
-        assertEquals(listOf(3, 4, 5, 6), alice.planning.get(week).openDays)
-        assertEquals((0..6).toList(), alice.planning.get(nextWeek).openDays, "a week wholly ahead is as before")
-        dinners.take(4).forEach { alice.planning.pick(week, it) }
-        assertTrue(assertFailsWith<ConflictException> { alice.planning.pick(week, dinners[4]) }.message!!.contains("4 days from today on"))
+        assertEquals(listOf(3, 4, 5, 6), alice.plan.planning.get(week).openDays)
+        assertEquals((0..6).toList(), alice.plan.planning.get(nextWeek).openDays, "a week wholly ahead is as before")
+        dinners.take(4).forEach { alice.plan.planning.pick(week, it) }
+        assertTrue(assertFailsWith<ConflictException> { alice.plan.planning.pick(week, dinners[4]) }.message!!.contains("4 days from today on"))
 
-        val plan = alice.planning.done(week, seed = 6)
+        val plan = alice.plan.planning.done(week, seed = 6)
 
         val dinnersOf = plan.meals().filter { it.slot == MealSlot.DINNER }
         assertEquals(dinners.take(4).toSet(), dinnersOf.filter { it.locked }.mapTo(HashSet()) { it.recipeId })
@@ -458,30 +458,30 @@ class PlanningTest {
         val (stew, hidden) = (0..1).map(::beefDish)
         alice.plan.changes.choose(week, 0, MealSlot.DINNER, stew)
         alice.plan.changes.setLocked(week, 0, MealSlot.DINNER, false)
-        alice.planning.hide(week, hidden)
+        alice.plan.planning.hide(week, hidden)
 
         // The hidden recipe is the only other one: there is none to give, as for a week with nothing else that fits.
         val refused = assertFailsWith<ConflictException> { alice.plan.changes.reroll(week, 0, MealSlot.DINNER, seed = 1) }
         assertEquals("No other recipe fits this meal", refused.message)
-        alice.planning.unhide(week, hidden)
+        alice.plan.planning.unhide(week, hidden)
         assertEquals(hidden, alice.plan.changes.reroll(week, 0, MealSlot.DINNER, seed = 1).meals().single { it.day == 0 && it.slot == MealSlot.DINNER }.recipeId)
     }
 
     @Test
     fun noMoreDinnersCanBeChosenThanThereAreDaysToPutThemOn() {
         val dinners = (0..7).map(::beefDish)
-        dinners.take(6).forEach { alice.planning.pick(week, it) }
+        dinners.take(6).forEach { alice.plan.planning.pick(week, it) }
         alice.plan.changes.choose(week, 0, MealSlot.DINNER, dinners[6])
-        assertEquals(6, alice.planning.get(week).openDays.size)
+        assertEquals(6, alice.plan.planning.get(week).openDays.size)
 
-        val refused = assertFailsWith<ConflictException> { alice.planning.pick(week, dinners[7]) }
+        val refused = assertFailsWith<ConflictException> { alice.plan.planning.pick(week, dinners[7]) }
         assertTrue(refused.message!!.contains("take one out first"), refused.message)
-        alice.planning.pick(week, dinners[0])
+        alice.plan.planning.pick(week, dinners[0])
 
         // A seventh dinner kept after they were chosen leaves one too many: Done says so and changes nothing.
         alice.plan.changes.choose(week, 1, MealSlot.DINNER, dinners[7])
         val before = alice.plan.view.get(week)
-        val tooMany = assertFailsWith<ConflictException> { alice.planning.done(week) }
+        val tooMany = assertFailsWith<ConflictException> { alice.plan.planning.done(week) }
         assertTrue(tooMany.message!!.contains("6 dinners are chosen for 5 days"), tooMany.message)
         assertEquals(before, alice.plan.view.get(week))
     }

@@ -7,7 +7,6 @@ import dev.tobins.mealplanner.api.PlannedMeal
 import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.server.NotFoundException
 import dev.tobins.mealplanner.server.countOf
-import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.db.RecipeIngredient
 import dev.tobins.mealplanner.server.foodLine
 import dev.tobins.mealplanner.server.ingredients.IngredientRepository
@@ -25,9 +24,7 @@ import java.time.Instant
  * a recipe; next to a recipe the foods count with it ([withFoods]). Which meal holds them, and the stock, is
  * [WeekMeals]' and [FoodChanges]'.
  */
-class SlotFoods(private val db: Database, private val userId: Long, private val recipes: RecipeCandidates) {
-    private val q = db.recipeQueries
-
+class SlotFoods(private val store: PlanStore, private val recipes: RecipeCandidates) {
     /** [input] as the line of a food ([foodLine]): the account's ingredient (another's is not there, 404). */
     fun lineOf(input: MealFoodInput): IngredientLine {
         val ingredient = recipes.ingredients.find(input.ingredientId) ?: throw NotFoundException("No ingredient with id ${input.ingredientId}")
@@ -36,9 +33,8 @@ class SlotFoods(private val db: Database, private val userId: Long, private val 
 
     /** Makes the recipe of a slot's foods with [line] as its first, and answers its id. In the caller's transaction. */
     fun create(line: IngredientLine): Long {
-        q.insertSlotFoods(userId, title(listOf(line.item)), Instant.now().toString())
-        val id = q.lastInsertId().executeAsOne()
-        insert(id, line, position = 0)
+        val id = store.insertSlotFoods(title(listOf(line.item)), Instant.now())
+        store.insertSlotFood(id, line, position = 0)
         return id
     }
 
@@ -46,21 +42,21 @@ class SlotFoods(private val db: Database, private val userId: Long, private val 
     fun add(foodsId: Long, line: IngredientLine) {
         val rows = rowsOf(foodsId)
         require(rows.size < MAX_FOODS) { "a slot holds at most $MAX_FOODS foods" }
-        insert(foodsId, line, position = (rows.maxOfOrNull { it.position } ?: -1L) + 1)
+        store.insertSlotFood(foodsId, line, position = (rows.maxOfOrNull { it.position } ?: -1L) + 1)
         retitle(foodsId)
     }
 
     /** Replaces food [foodId] of [foodsId] with [line]; a food that is not there is a [NotFoundException]. */
     fun change(foodsId: Long, foodId: Long, line: IngredientLine) {
         requireFood(foodsId, foodId)
-        q.updateSlotFood(line.amount, line.unit, line.dimension?.name, line.baseAmount, line.item, line.ingredientId, foodId, userId, foodsId)
+        store.updateSlotFood(foodsId, foodId, line)
         retitle(foodsId)
     }
 
     /** Takes food [foodId] out of [foodsId]; answers how many are left. A food that is not there is a [NotFoundException]. */
     fun remove(foodsId: Long, foodId: Long): Int {
         requireFood(foodsId, foodId)
-        q.deleteSlotFood(foodId, userId, foodsId)
+        store.deleteSlotFood(foodsId, foodId)
         retitle(foodsId)
         return rowsOf(foodsId).size
     }
@@ -77,7 +73,7 @@ class SlotFoods(private val db: Database, private val userId: Long, private val 
      * slot's foods ([WeekMeals.save]). Across the account and
      * idempotent, so a write that missed it leaves nothing for longer than the next one.
      */
-    fun dropUnused() = q.deleteUnusedSlotFoods(userId)
+    fun dropUnused() = store.deleteUnusedSlotFoods()
 
     /**
      * [meals] with their foods and the numbers they count (issue 358): those of a slot of foods alone are its foods' own, as
@@ -143,17 +139,14 @@ class SlotFoods(private val db: Database, private val userId: Long, private val 
     )
 
     /** The foods' lines, in their order. [foodsId] is read from the account's plan, or was just made for it. */
-    private fun rowsOf(foodsId: Long): List<RecipeIngredient> = q.selectIngredients(foodsId).executeAsList()
-
-    private fun insert(foodsId: Long, line: IngredientLine, position: Long) =
-        q.insertIngredient(foodsId, position, line.amount, line.unit, line.dimension?.name, line.baseAmount, line.item, null, line.ingredientId)
+    private fun rowsOf(foodsId: Long): List<RecipeIngredient> = store.slotFoods(foodsId)
 
     private fun requireFood(foodsId: Long, foodId: Long) {
         if (foodId !in idsOf(foodsId)) throw NotFoundException("No food with id $foodId in this meal")
     }
 
     /** The recipe's title after a change, and when it changed, which makes its units the last picked ([IngredientRepository.list]). */
-    private fun retitle(foodsId: Long) = q.setSlotFoodsTitle(titleOf(foodsId), Instant.now().toString(), userId, foodsId)
+    private fun retitle(foodsId: Long) = store.setSlotFoodsTitle(foodsId, titleOf(foodsId), Instant.now())
 
     companion object {
         /** More foods than a slot holds: a list made by mistake. */
