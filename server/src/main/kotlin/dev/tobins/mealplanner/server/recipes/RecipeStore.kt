@@ -4,9 +4,12 @@ import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.api.RecipeKind
 import dev.tobins.mealplanner.api.RecipeSource
 import dev.tobins.mealplanner.api.Routines
+import dev.tobins.mealplanner.api.ToppingInput
 import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.db.Recipe
+import dev.tobins.mealplanner.server.db.SelectBankPictures
+import dev.tobins.mealplanner.server.db.SelectRecipeMealLines
 import dev.tobins.mealplanner.server.db.SelectSynced
 import dev.tobins.mealplanner.server.db.SelectToppings
 import dev.tobins.mealplanner.server.writing
@@ -18,12 +21,12 @@ import java.time.LocalDate
 private const val ROUTINES_KEY = "routines"
 
 /**
- * What the recipes' rules read and write in the database for one account: the recipes and their lines (`Recipe.sq`;
- * writing toppings is [RecipeToppings]' and the pictures are [RecipePictures]'), the routines among the account's
- * settings, and where a recipe is planned (`Plan.sq`). Rows in, values out, and no rule of what may change. It is built for the account [userId], so a
+ * What the recipes' rules read and write in the database for one account: the recipes with their lines, toppings and
+ * what is stored of their pictures (`Recipe.sq`), the routines among the account's settings, and where a recipe is
+ * planned and what its meals had in them (`Plan.sq`). Rows in, values out, and no rule of what may change. It is built for the account [userId], so a
  * caller never names one, and every query it runs is of that account only; a recipe's lines are read and written by
  * the recipe's id, which callers read with the account's id first. The rules ([RecipeView], [MyRecipes],
- * [RecipeEdits], ...) call it and no query.
+ * [RecipeEdits], [RecipeToppings], [RecipePictures], ...) call it and no query.
  */
 class RecipeStore(private val db: Database, private val userId: Long) {
     private val q = db.recipeQueries
@@ -69,6 +72,27 @@ class RecipeStore(private val db: Database, private val userId: Long) {
 
     /** The toppings of recipe [recipeId] ([RecipeToppings]), in their order. */
     fun toppings(recipeId: Long): List<SelectToppings> = q.selectToppings(userId, recipeId).executeAsList()
+
+    /** Recipe [recipeId]'s toppings become [toppings], in their order, in place of those it had. */
+    fun replaceToppings(recipeId: Long, toppings: List<ToppingInput>) {
+        q.deleteToppings(userId, recipeId)
+        toppings.forEachIndexed { position, topping -> q.insertTopping(userId, recipeId, topping.ingredientId, position.toLong(), topping.grams) }
+    }
+
+    /** What the account's meals of recipe [recipeId] had in them, in every week and in no order: where its add-ons come from. */
+    fun mealLinesOf(recipeId: Long): List<SelectRecipeMealLines> = db.planQueries.selectRecipeMealLines(userId, recipeId).executeAsList()
+
+    /** The bank's recipes, the cooking-site ones still on the site that the account has not added, with what is stored of their pictures. */
+    fun bankPictures(): List<SelectBankPictures> = q.selectBankPictures(userId).executeAsList()
+
+    /** The ids of the account's recipes that have a copy of a picture: the files to keep. */
+    fun keptPictures(): List<Long> = q.selectKeptPictures(userId).executeAsList()
+
+    /** Stores what recipe [id]'s picture is now: the [hash] of its file, and the [version] of its copy when it has one. */
+    fun setPicture(id: Long, hash: String?, version: String?) = q.setPicture(hash, version, userId, id)
+
+    /** The recipes only in the bank forget their pictures; the account's own keep theirs. */
+    fun clearBankPictures() = q.clearBankPictures(userId)
 
     /** Writes a new recipe with these values, without its lines or slots, and gives its id. */
     fun insert(

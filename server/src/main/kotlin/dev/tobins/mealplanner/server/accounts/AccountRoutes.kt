@@ -46,9 +46,9 @@ fun Route.accountRoutes(cooking: CookingSync, approves: (Account) -> Boolean) {
     put("/api/shops") { call.respond(call.user.shops.save(call.receive<ShopsSetting>())) }
 
     // Whether the shopping list advises buying ahead for next week and stocking up.
-    get("/api/shopping-advice") { call.respond(call.user.shoppingAdvice.setting()) }
+    get("/api/shopping-advice") { call.respond(call.user.shopping.advice.setting()) }
 
-    put("/api/shopping-advice") { call.respond(call.user.shoppingAdvice.save(call.receive<ShoppingAdvice>())) }
+    put("/api/shopping-advice") { call.respond(call.user.shopping.advice.save(call.receive<ShoppingAdvice>())) }
 
     get("/api/sync/cooking") { call.respond(cooking.status(call.accountId)) }
 

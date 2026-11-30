@@ -1154,9 +1154,9 @@ class MigrationTest {
         fun scope(id: Long) = UserScope(id, db, foods, offers, priceScope.prices, null, createTempDirectory("pictures").toFile())
         val alice = scope(1)
         assertEquals(emptyList(), alice.recipes.view.find(1)!!.toppings)
-        assertEquals(listOf("Egg" to 60.0), alice.toppings.addOns(1).map { it.name to it.grams })
-        assertEquals(listOf("Egg"), alice.toppings.set(1, ToppingsInput(listOf(ToppingInput(2, 60.0)))).toppings.map { it.name })
-        assertEquals(emptyList(), scope(2).toppings.addOns(2))
+        assertEquals(listOf("Egg" to 60.0), alice.recipes.toppings.addOns(1).map { it.name to it.grams })
+        assertEquals(listOf("Egg"), alice.recipes.toppings.set(1, ToppingsInput(listOf(ToppingInput(2, 60.0)))).toppings.map { it.name })
+        assertEquals(emptyList(), scope(2).recipes.toppings.addOns(2))
         driver.close()
     }
 
