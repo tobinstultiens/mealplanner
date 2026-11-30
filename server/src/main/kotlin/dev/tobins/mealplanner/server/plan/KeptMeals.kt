@@ -28,6 +28,9 @@ class KeptMeals(private val store: PlanStore, private val weekMeals: WeekMeals) 
         }
     }
 
+    /** The meals of the week starting [start] that planning it keeps ([kept]), of the week as it is stored ([WeekMeals.of]). */
+    internal fun kept(start: LocalDate): List<PlannedMeal> = kept(start, weekMeals.of(start))
+
     /**
      * Why [meal] keeps its recipe and its place in the plan, or null when it may be replaced or removed.
      * The stock went down for it: it was eaten, or it is the leftover lunch of a dinner that was eaten

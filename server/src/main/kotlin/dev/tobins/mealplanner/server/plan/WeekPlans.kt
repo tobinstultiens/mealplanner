@@ -22,7 +22,7 @@ import kotlin.random.Random
 /**
  * Planning a week with [WeekPlanner] and storing the result: every meal that is not kept ([KeptMeals.kept]) is replaced by
  * a newly planned one ([generate]), and the planning screen plans the week around the dinners chosen there
- * ([PlanningRepository.done], [fillWeek]). What the planner is given for a week ([request]) is here too.
+ * ([Planning.done], [fillWeek]). What the planner is given for a week ([request]) is here too.
  */
 class WeekPlans(
     private val store: PlanStore,

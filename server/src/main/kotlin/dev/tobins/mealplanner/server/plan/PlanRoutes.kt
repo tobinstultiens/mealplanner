@@ -73,22 +73,22 @@ fun Route.planRoutes() {
         // The planning screen (issue 255): the dinners chosen for the week and the recipes hidden for it, each change
         // answering the WeekPlanning as it is then; the suggestions; and "Done", which plans the week with the chosen dinners.
         route("/planning") {
-            get { call.respond(call.user.planning.get(call.week())) }
+            get { call.respond(call.user.plan.planning.get(call.week())) }
             // ?seen=12,15 leaves out what the screen showed already ("Show others"); ?q=pasta searches every meal of mine.
             get("/suggestions") {
                 val count = call.request.queryParameters["count"]?.let { it.toIntOrNull() ?: throw IllegalArgumentException("count must be a number") }
                     ?: DEFAULT_SUGGESTIONS
-                call.respond(call.user.planning.suggestions(call.week(), call.seen(), count, call.request.queryParameters["q"]))
+                call.respond(call.user.plan.suggested.suggestions(call.week(), call.seen(), count, call.request.queryParameters["q"]))
             }
             route("/picks/{recipeId}") {
-                put { call.respond(call.user.planning.pick(call.week(), call.recipeId())) }
-                delete { call.respond(call.user.planning.unpick(call.week(), call.recipeId())) }
+                put { call.respond(call.user.plan.planning.pick(call.week(), call.recipeId())) }
+                delete { call.respond(call.user.plan.planning.unpick(call.week(), call.recipeId())) }
             }
             route("/not-this-week/{recipeId}") {
-                put { call.respond(call.user.planning.hide(call.week(), call.recipeId())) }
-                delete { call.respond(call.user.planning.unhide(call.week(), call.recipeId())) }
+                put { call.respond(call.user.plan.planning.hide(call.week(), call.recipeId())) }
+                delete { call.respond(call.user.plan.planning.unhide(call.week(), call.recipeId())) }
             }
-            post("/done") { call.respond(call.user.planning.done(call.week())) }
+            post("/done") { call.respond(call.user.plan.planning.done(call.week())) }
         }
 
         route("/meals/{day}/{slot}") {
