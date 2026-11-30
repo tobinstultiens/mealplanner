@@ -1,7 +1,7 @@
 -- What the stores offered over time, shared by every account like the offers. One row per period in
 -- which a product was offered the same way: a refresh that sees it again unchanged only moves lastSeen,
 -- a change (price, price before, deal) starts a new row, and so does an offer that comes back after a
--- refresh without it. A product is its store, title and pack size, normalised (PriceHistoryRepository).
+-- refresh without it. A product is its store, title and pack size, normalised (PriceHistory).
 -- The last three columns came later (14.sqm): rows recorded before then have them NULL.
 CREATE TABLE offerHistory (
     id INTEGER PRIMARY KEY,

@@ -18,8 +18,7 @@ import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.IngredientScope
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.openDatabase
-import dev.tobins.mealplanner.server.prices.OfferRepository
-import dev.tobins.mealplanner.server.prices.PriceRepository
+import dev.tobins.mealplanner.server.prices.PriceScope
 import dev.tobins.mealplanner.server.recipes.RecipeScope
 import java.time.LocalDate
 import kotlin.io.path.createTempFile
@@ -45,7 +44,7 @@ class WeekRestTest {
     private val foods = NevoFoods(FoodStore(db)).also { f -> f.importNevo(createTempFile().toFile().apply { writeText(nevo) }) }
     private val userId = UserRepository(db).resolve(Identity("a", "alice")).id
     private val ingredients = IngredientScope(db, foods, userId).catalogue
-    private val prices = PriceRepository(db, null, foods, OfferRepository(db, emptyList()))
+    private val prices = PriceScope(db, emptyList(), null, foods).prices
     private val recipes = RecipeScope(db, ingredients, userId)
     private val profiles = ProfileRepository(db, userId).also { it.save(Profile(75.0, 180.0, 35, Sex.MALE, ActivityLevel.MODERATE)) }
     private val stock = IngredientScope(db, foods, userId).stock

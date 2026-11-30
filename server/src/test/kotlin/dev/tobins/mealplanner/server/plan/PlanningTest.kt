@@ -33,8 +33,7 @@ import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.module
 import dev.tobins.mealplanner.server.openDatabase
-import dev.tobins.mealplanner.server.prices.OfferRepository
-import dev.tobins.mealplanner.server.prices.PriceRepository
+import dev.tobins.mealplanner.server.prices.PriceScope
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -82,8 +81,9 @@ class PlanningTest {
     private val start: LocalDate = LocalDate.parse(week)
     private val db = openDatabase("jdbc:sqlite::memory:").second
     private val foods = NevoFoods(FoodStore(db)).also { f -> f.importNevo(createTempFile().toFile().apply { writeText(nevo) }) }
-    private val offers = OfferRepository(db, emptyList())
-    private val prices = PriceRepository(db, null, foods, offers)
+    private val priceScope = PriceScope(db, emptyList(), null, foods)
+    private val offers = priceScope.offers
+    private val prices = priceScope.prices
 
     /** The server's today: the Monday of [week] unless a test moves it. */
     private var today: LocalDate = start

@@ -10,9 +10,10 @@ import dev.tobins.mealplanner.server.plan.DueNotifications
 import dev.tobins.mealplanner.server.plan.PlanScope
 import dev.tobins.mealplanner.server.plan.StandardMealRepository
 import dev.tobins.mealplanner.server.prices.DealVerdictRepository
-import dev.tobins.mealplanner.server.prices.OfferExclusionRepository
-import dev.tobins.mealplanner.server.prices.OfferRepository
-import dev.tobins.mealplanner.server.prices.PriceRepository
+import dev.tobins.mealplanner.server.prices.ExcludedOffers
+import dev.tobins.mealplanner.server.prices.IngredientPrices
+import dev.tobins.mealplanner.server.prices.OfferExclusionStore
+import dev.tobins.mealplanner.server.prices.WeeklyOffers
 import dev.tobins.mealplanner.server.recipes.GenerationService
 import dev.tobins.mealplanner.server.recipes.RecipePictures
 import dev.tobins.mealplanner.server.recipes.RecipeScope
@@ -36,8 +37,8 @@ class UserScope(
     val accountId: Long,
     db: Database,
     foods: NevoFoods,
-    offers: OfferRepository,
-    prices: PriceRepository,
+    offers: WeeklyOffers,
+    prices: IngredientPrices,
     generator: RecipeGenerator?,
     /** Where recipe pictures are kept, for every account (see [RecipePictures]). */
     imageDir: File,
@@ -62,7 +63,7 @@ class UserScope(
     val dealVerdicts = DealVerdictRepository(db, offers, ingredients, shops::inUse)
     /** The verdicts on today's offers, judged once for the request: the shopping list's advice and its answer share them. */
     val judgement by lazy { dealVerdicts.judgement(Instant.now()) }
-    val offerExclusions = OfferExclusionRepository(db, accountId, ingredients)
+    val offerExclusions = ExcludedOffers(OfferExclusionStore(db, accountId), ingredients)
     /** The plan's store and the classes with its rules ([PlanScope]). */
     val plan by lazy {
         PlanScope(

@@ -16,8 +16,7 @@ import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.openDatabase
-import dev.tobins.mealplanner.server.prices.OfferRepository
-import dev.tobins.mealplanner.server.prices.PriceRepository
+import dev.tobins.mealplanner.server.prices.PriceScope
 import dev.tobins.mealplanner.server.prices.PriceSource
 import dev.tobins.mealplanner.server.prices.StoreProduct
 import dev.tobins.mealplanner.server.releasedJson
@@ -73,8 +72,9 @@ class ShopSectionsTest {
         val foodRepo = NevoFoods(FoodStore(db))
         val csv = (listOf(header) + foods.mapIndexed { i, (group, name) -> "NEVO-Online 2025 9.0|x|$group|${i + 1}|$name|$name||per 100g|100|1|1|1|1|1|1|1" })
         foodRepo.importNevo(createTempFile("nevo", ".csv").toFile().apply { writeText(csv.joinToString("\r\n")) })
-        val offers = OfferRepository(db, emptyList())
-        val prices = PriceRepository(db, null, foodRepo, offers)
+        val priceScope = PriceScope(db, emptyList(), null, foodRepo)
+        val offers = priceScope.offers
+        val prices = priceScope.prices
         val accountId = UserRepository(db).resolve(Identity("a", "alice")).id
         val user = UserScope(accountId, db, foodRepo, offers, prices, null, createTempDirectory("pictures").toFile())
 
@@ -168,8 +168,8 @@ class ShopSectionsTest {
 
         // Editing the ingredient and a new price lookup leave it alone.
         user.ingredients.update(gouda.id, IngredientInput("Gouda", nevoCode = gouda.food!!.nevoCode, gramsPerPiece = 20.0))
-        val prices = PriceRepository(setup.db, OneProductStore(StoreProduct("AH Jong belegen Gouda", "500 g", 6.0, null, "Kaas", "Goudse kaas")), NevoFoods(FoodStore(setup.db)), OfferRepository(setup.db, emptyList()))
-        prices.refresh(pause = Duration.ZERO)
+        val lookup = PriceScope(setup.db, emptyList(), OneProductStore(StoreProduct("AH Jong belegen Gouda", "500 g", 6.0, null, "Kaas", "Goudse kaas")), NevoFoods(FoodStore(setup.db))).lookup
+        lookup.refresh(pause = Duration.ZERO)
         assertEquals("Albert Heijn: Kaas › Goudse kaas", gouda().source, "the store's category, now known, comes before the food group")
         assertEquals(ShopSection.DAIRY.name, gouda().section)
         assertEquals("Dairy and eggs", user.shopping.view.get(setup.week).items.single { it.name == "Gouda" }.category)

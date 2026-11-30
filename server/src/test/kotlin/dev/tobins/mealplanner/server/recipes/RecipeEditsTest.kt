@@ -16,8 +16,7 @@ import dev.tobins.mealplanner.server.accounts.UserRepository
 import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.openDatabase
-import dev.tobins.mealplanner.server.prices.OfferRepository
-import dev.tobins.mealplanner.server.prices.PriceRepository
+import dev.tobins.mealplanner.server.prices.PriceScope
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -38,9 +37,10 @@ class RecipeEditsTest {
     private val writes = RefusingWrites(meddling)
     private val db = writes.database
     private val foods = NevoFoods(FoodStore(db))
-    private val offers = OfferRepository(db, emptyList())
+    private val priceScope = PriceScope(db, emptyList(), null, foods)
+    private val offers = priceScope.offers
     private val alice = UserScope(
-        UserRepository(db).resolve(Identity("alice", "alice")).id, db, foods, offers, PriceRepository(db, null, foods, offers), null,
+        UserRepository(db).resolve(Identity("alice", "alice")).id, db, foods, offers, priceScope.prices, null,
         createTempDirectory("pictures").toFile(),
     )
 

@@ -43,8 +43,7 @@ import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.ingredients.StockSource
 import dev.tobins.mealplanner.server.module
 import dev.tobins.mealplanner.server.openDatabase
-import dev.tobins.mealplanner.server.prices.OfferRepository
-import dev.tobins.mealplanner.server.prices.PriceRepository
+import dev.tobins.mealplanner.server.prices.PriceScope
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -449,8 +448,9 @@ class StandardMealsTest {
         // Its ingredients are staples already, so that marking changes nothing but the switch.
         for (ingredient in listOf(k.egg, k.bread, k.butter)) http.put("/api/pantry/staples/${ingredient.id}")
         val foods = NevoFoods(FoodStore(db))
-        val offers = OfferRepository(db, emptyList())
-        val scope = UserScope(k.userId, db, foods, offers, PriceRepository(db, null, foods, offers), null, createTempDirectory("pictures").toFile(), today = { today })
+        val priceScope = PriceScope(db, emptyList(), null, foods)
+        val offers = priceScope.offers
+        val scope = UserScope(k.userId, db, foods, offers, priceScope.prices, null, createTempDirectory("pictures").toFile(), today = { today })
         fun meals() = scope.plan.view.get(week).days.flatMap { day -> day.meals.map { listOf(day.date, it.slot, it.recipeId, it.portions) } }
 
         val plans = listOf(false, true, false).map { standard ->

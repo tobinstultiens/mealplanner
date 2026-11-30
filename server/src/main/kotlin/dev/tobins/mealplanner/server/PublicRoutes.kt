@@ -2,8 +2,8 @@ package dev.tobins.mealplanner.server
 
 import dev.tobins.mealplanner.Health
 import dev.tobins.mealplanner.DataHealth
-import dev.tobins.mealplanner.server.prices.OfferRepository
-import dev.tobins.mealplanner.server.prices.PriceRepository
+import dev.tobins.mealplanner.server.prices.PriceLookup
+import dev.tobins.mealplanner.server.prices.WeeklyOffers
 import dev.tobins.mealplanner.server.accounts.TokenVerifier
 import dev.tobins.mealplanner.server.accounts.appIntentUrl
 import dev.tobins.mealplanner.server.accounts.appReturnPage
@@ -21,7 +21,7 @@ import io.ktor.server.routing.get
 import java.time.Instant
 
 /** What needs no login: the web client, the readiness probe, where and how clients log in, and the Android app links. */
-fun Route.publicRoutes(config: ServerConfig, verifier: TokenVerifier, offers: OfferRepository, prices: PriceRepository) {
+fun Route.publicRoutes(config: ServerConfig, verifier: TokenVerifier, offers: WeeklyOffers, priceLookup: PriceLookup) {
     // The web client, when the jar includes it (see server/build.gradle.kts). Public: it holds no data,
     // and asks for the token itself.
     staticResources("/", "web")
@@ -35,7 +35,7 @@ fun Route.publicRoutes(config: ServerConfig, verifier: TokenVerifier, offers: Of
     get("/health/data") {
         val problems = if (config.fetchOffers) {
             val now = Instant.now()
-            offers.problems(now) + listOfNotNull(prices.problem(now))
+            offers.problems(now) + listOfNotNull(priceLookup.problem(now))
         } else {
             emptyList()
         }

@@ -35,8 +35,7 @@ import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.module
 import dev.tobins.mealplanner.server.openDatabase
-import dev.tobins.mealplanner.server.prices.OfferRepository
-import dev.tobins.mealplanner.server.prices.PriceRepository
+import dev.tobins.mealplanner.server.prices.PriceScope
 import dev.tobins.mealplanner.server.prices.offers.OfferSource
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -98,8 +97,9 @@ class NotificationsTest {
     /** What is due for the account of [token] when the server's today is [day]. */
     private fun facts(day: String, token: String = "t"): NotificationFacts {
         val foods = NevoFoods(FoodStore(db))
-        val offers = OfferRepository(db, emptyList())
-        val prices = PriceRepository(db, null, foods, offers)
+        val priceScope = PriceScope(db, emptyList(), null, foods)
+        val offers = priceScope.offers
+        val prices = priceScope.prices
         return UserScope(accountId(token), db, foods, offers, prices, null, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(day) })
             .notifications.facts()
     }

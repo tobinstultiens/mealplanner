@@ -59,7 +59,7 @@ class DealVerdictRepositoryTest {
             var night = 0
             override suspend fun fetch() = offersOn(night)
         }
-        val offers = OfferRepository(db, listOf(source))
+        val offers = sharedOffers(db, listOf(source))
         for (n in 0..TODAY) {
             source.night = n
             runBlocking { offers.refresh(now = night(n)) }
@@ -67,7 +67,7 @@ class DealVerdictRepositoryTest {
     }
 
     private fun verdicts(accountId: Long, shops: Set<Store> = Store.entries.toSet()) =
-        DealVerdictRepository(db, OfferRepository(db, emptyList()), IngredientScope(db, foods, accountId).catalogue, { shops }).current(night(TODAY)).verdicts
+        DealVerdictRepository(db, sharedOffers(db, emptyList()), IngredientScope(db, foods, accountId).catalogue, { shops }).current(night(TODAY)).verdicts
 
     @Test
     fun anOfferIsJudgedByItsProductsRecordedHistory() {
@@ -113,8 +113,8 @@ class DealVerdictRepositoryTest {
         val alice = users.resolve(Identity("sub-alice", "alice")).id
         IngredientScope(db, foods, alice).catalogue.create(IngredientInput("Zeekraal"))
         recordTenWeeks()
-        val repository = DealVerdictRepository(db, OfferRepository(db, emptyList()), IngredientScope(db, foods, alice).catalogue, { Store.entries.toSet() })
-        val today = OfferRepository(db, emptyList()).state(serverDay(night(TODAY))).offers
+        val repository = DealVerdictRepository(db, sharedOffers(db, emptyList()), IngredientScope(db, foods, alice).catalogue, { Store.entries.toSet() })
+        val today = sharedOffers(db, emptyList()).state(serverDay(night(TODAY))).offers
         val judged = repository.onOffers(today, night(TODAY))
         assertEquals(today.size, judged.size)
         assertEquals(
@@ -138,7 +138,7 @@ class DealVerdictRepositoryTest {
         val seaVegetables = catalogue.create(IngredientInput("Sea vegetables")).id.also { IngredientScope(db, foods, alice).mappings.map(MappingRequest("ah zeekraal", ingredientId = it)) }
         IngredientScope(db, foods, bob).catalogue.create(IngredientInput("Zeekraal"))
         recordTenWeeks()
-        val exclusions = OfferExclusionRepository(db, alice, catalogue)
+        val exclusions = ExcludedOffers(OfferExclusionStore(db, alice), catalogue)
         assertEquals(listOf("Sea vegetables"), verdicts(alice).map { it.ingredient })
 
         exclusions.exclude(OfferExclusionRequest(Store.AH, "AH Zeekraal 200 gram", seaVegetables))
@@ -234,8 +234,8 @@ class DealVerdictRepositoryTest {
         val ingredients = IngredientScope(db, foods, alice).catalogue
         ingredients.create(IngredientInput("Kipfilet"))
         recordChickenWeighedEachWeek()
-        val repository = DealVerdictRepository(db, OfferRepository(db, emptyList()), ingredients) { Store.entries.toSet() }
-        val state = OfferRepository(db, emptyList()).state(serverDay(night(TODAY)))
+        val repository = DealVerdictRepository(db, sharedOffers(db, emptyList()), ingredients) { Store.entries.toSet() }
+        val state = sharedOffers(db, emptyList()).state(serverDay(night(TODAY)))
         val chicken = state.offers.single { it.title == "Jumbo Kipfilet" }
 
         val judged = repository.on(state, night(TODAY)).offers.associate { it.title to it.verdict }
@@ -266,8 +266,8 @@ class DealVerdictRepositoryTest {
         val ingredients = IngredientScope(db, foods, alice).catalogue
         ingredients.create(IngredientInput("Kipfilet"))
         recordChickenWeighedEachWeek()
-        val broken = DealVerdictRepository(db, OfferRepository(db, emptyList()), ingredients) { error("the stores could not be read") }
-        val state = OfferRepository(db, emptyList()).state(serverDay(night(TODAY)))
+        val broken = DealVerdictRepository(db, sharedOffers(db, emptyList()), ingredients) { error("the stores could not be read") }
+        val state = sharedOffers(db, emptyList()).state(serverDay(night(TODAY)))
 
         assertEquals(state, broken.on(state, night(TODAY)))
     }

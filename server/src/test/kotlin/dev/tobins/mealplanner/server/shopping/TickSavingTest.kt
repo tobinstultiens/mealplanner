@@ -24,9 +24,9 @@ import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.module
 import dev.tobins.mealplanner.server.openDatabase
-import dev.tobins.mealplanner.server.prices.OfferRepository
-import dev.tobins.mealplanner.server.prices.PriceHistoryRepository
-import dev.tobins.mealplanner.server.prices.PriceRepository
+import dev.tobins.mealplanner.server.prices.PriceHistory
+import dev.tobins.mealplanner.server.prices.PriceScope
+import dev.tobins.mealplanner.server.prices.PriceStore
 import dev.tobins.mealplanner.server.prices.offers.OfferSource
 import dev.tobins.mealplanner.server.releasedJson
 import dev.tobins.mealplanner.shopping.PREFER_FITTING_OFFER
@@ -100,7 +100,7 @@ class TickSavingTest {
         post("/api/offers/refresh")
         val chicken = post("/api/ingredients") { setBody(IngredientInput("Kipfilet", pricePerKg = 10.0)) }.body<Ingredient>()
         // What a late tick's store is checked by: the offer as recorded on Monday, when it ran (a refresh records at the real day).
-        PriceHistoryRepository(db).recordOffers(Store.JUMBO, listOf(chickenOffer), { "Kipfilet" }, Instant.parse("2026-11-16T10:00:00Z"))
+        PriceHistory(PriceStore(db)).recordOffers(Store.JUMBO, listOf(chickenOffer), { "Kipfilet" }, Instant.parse("2026-11-16T10:00:00Z"))
         for (day in listOf(0, 3)) dine(day, 500.0)
         chicken
     }
@@ -121,8 +121,9 @@ class TickSavingTest {
     /** Ticking the account's shopping list as the server is on [day]: the day a tick's saving is worked out for. */
     private fun shopping(day: String, user: Long = userId()): Ticking {
         val foods = NevoFoods(FoodStore(db))
-        val offers = OfferRepository(db, emptyList())
-        val prices = PriceRepository(db, null, foods, offers)
+        val priceScope = PriceScope(db, emptyList(), null, foods)
+        val offers = priceScope.offers
+        val prices = priceScope.prices
         return UserScope(user, db, foods, offers, prices, null, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(day) }).shopping.ticking
     }
 
