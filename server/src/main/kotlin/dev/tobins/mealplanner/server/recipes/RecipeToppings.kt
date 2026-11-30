@@ -5,11 +5,9 @@ import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.ToppingsInput
 import dev.tobins.mealplanner.server.NotFoundException
-import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.db.SelectRecipeMealLines
 import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.plan.MealAdjustments
-import dev.tobins.mealplanner.server.writing
 
 /**
  * One account's optional toppings of its recipes, and the quick add-ons of a recipe's meals (issue 226).
@@ -17,14 +15,11 @@ import dev.tobins.mealplanner.server.writing
  * never changes it, and nothing counts it (nutrition, cost, shopping) until a meal has it added.
  */
 class RecipeToppings(
-    private val db: Database,
-    private val userId: Long,
+    private val store: RecipeStore,
     private val ingredients: Catalogue,
     private val view: RecipeView,
     private val candidates: RecipeCandidates,
 ) {
-    private val q = db.recipeQueries
-
     /**
      * Replaces recipe [recipeId]'s toppings with [input]'s, in their order, and answers the recipe. Any recipe of
      * the account's, in the bank or one of mine; another account's is a [NotFoundException], as is an ingredient
@@ -40,13 +35,12 @@ class RecipeToppings(
                 "grams must be above 0 and at most ${MealAdjustments.MAX_GRAMS.toInt()}"
             }
         }
-        db.writing {
+        store.writing {
             requireRecipe(recipeId)
             for (topping in toppings) {
                 ingredients.find(topping.ingredientId) ?: throw NotFoundException("No ingredient with id ${topping.ingredientId}")
             }
-            q.deleteToppings(userId, recipeId)
-            toppings.forEachIndexed { position, topping -> q.insertTopping(userId, recipeId, topping.ingredientId, position.toLong(), topping.grams) }
+            store.replaceToppings(recipeId, toppings)
         }
         return view.find(recipeId)!!
     }
@@ -63,7 +57,7 @@ class RecipeToppings(
         requireRecipe(recipeId)
         val toppings = view.toppings(recipeId)
         val inRecipe = candidates.linesWithIngredients(listOf(recipeId))[recipeId]?.lines.orEmpty().mapNotNullTo(HashSet()) { it.second?.id }
-        val added = db.planQueries.selectRecipeMealLines(userId, recipeId).executeAsList()
+        val added = store.mealLinesOf(recipeId)
             .filter { it.ingredientId !in inRecipe }
             .groupBy { it.ingredientId }
         val first = toppings.map { AddOn(it.ingredientId, it.name, it.grams, it.gramsPerPiece, topping = true, times = added[it.ingredientId]?.size ?: 0) }
@@ -81,7 +75,7 @@ class RecipeToppings(
 
     /** Fails unless [id] is one of the account's recipes, so another account's answers 404. */
     private fun requireRecipe(id: Long) {
-        q.selectById(userId, id).executeAsOneOrNull() ?: throw NotFoundException("No recipe with id $id")
+        store.byId(id) ?: throw NotFoundException("No recipe with id $id")
     }
 
     companion object {

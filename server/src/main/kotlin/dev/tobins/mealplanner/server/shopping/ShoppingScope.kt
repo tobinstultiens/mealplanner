@@ -15,13 +15,17 @@ import dev.tobins.mealplanner.server.serverToday
 import java.time.LocalDate
 
 /**
- * One account's shopping list: its store ([ShoppingStore]) and the classes with its rules, built together as they
- * call each other. The account's id goes to the store alone, so every rule reads and writes that account's list and no
- * other. See docs/architecture.md for what each class does.
+ * One account's shopping list: the classes with its rules, built together as they call each other, on its [store].
+ * The account's id goes to the store alone, so every rule reads and writes that account's list and no other. See
+ * docs/architecture.md for what each class does.
  */
 class ShoppingScope(
+    /**
+     * The account's [ShoppingStore], built by `UserScope`: the stores the account shops at ([ShopChoice]) are read
+     * through it by the plan and the recipes, which the list's rules need before they can be built.
+     */
+    val store: ShoppingStore,
     db: Database,
-    userId: Long,
     plan: PlanScope,
     recipes: RecipeScope,
     profiles: ProfileRepository,
@@ -30,7 +34,6 @@ class ShoppingScope(
     /** The prices and offers of the account's ingredients, which are shared. */
     prices: IngredientPrices,
     sections: ShopSections,
-    shoppingAdvice: ShoppingAdviceRepository,
     /** The stores the account shops at: only their offers count for the advice and for what a tick saves. */
     shops: () -> Set<Store>,
     /** Offers with the price verdicts on them, for the stock-up advice. */
@@ -38,10 +41,9 @@ class ShoppingScope(
     /** Today as the household sees it: the day a tick's saving is worked out for. */
     today: () -> LocalDate = ::serverToday,
 ) {
-    val store = ShoppingStore(db, userId)
     val needs = WeekNeeds(store, plan.weekMeals, plan.shortfalls, recipes.candidates, ingredients, sections::byIngredient)
     val buyingAhead = BuyingAhead(plan.weekMeals, plan.costs, recipes.candidates, profiles, stock)
-    val advice = ListAdvice(buyingAhead, ingredients, shoppingAdvice::setting, shops, sections::keepsByIngredient, withVerdicts)
+    val advice = ListAdvice(store, buyingAhead, ingredients, shops, sections::keepsByIngredient, withVerdicts)
     val view = ShoppingListView(
         store, needs, advice, ingredients, stock,
         offersByIngredient = { from, until -> prices.offers(ingredients, from, until) },

@@ -25,13 +25,13 @@ internal class Advice(
 /**
  * The advice a week's shopping list gives next to its rows ([dev.tobins.mealplanner.api.ShoppingList.buyAhead] and
  * [dev.tobins.mealplanner.api.ShoppingList.stockUp]), unless the account switched it off or dismissed it for the week:
- * which offers of the account's stores it goes by, and what [ShoppingAdvisor] and [BuyingAhead] make of them.
+ * which advice the account chose, which offers of the account's stores it goes by, and what [ShoppingAdvisor] and
+ * [BuyingAhead] make of them.
  */
 class ListAdvice(
+    private val store: ShoppingStore,
     private val buyingAhead: BuyingAhead,
     private val ingredients: Catalogue,
-    /** Which advice the account's shopping list gives. */
-    private val advice: () -> ShoppingAdvice,
     /** The stores the account shops at: only their offers count for the advice. */
     private val shops: () -> Set<Store>,
     /** Whether each ingredient keeps until next week, by id, given the shop section of each. */
@@ -39,6 +39,15 @@ class ListAdvice(
     /** Offers with the price verdicts on them, for the stock-up advice; as they are when the verdicts are not to hand. */
     private val withVerdicts: (List<Offer>) -> List<Offer>,
 ) {
+    /** Which advice the account's shopping list gives (buy ahead, stock up); an account that never chose gets both. */
+    fun setting(): ShoppingAdvice = store.shoppingAdvice()
+
+    /** Saves which advice the account's shopping list gives, and answers it as stored. */
+    fun save(advice: ShoppingAdvice): ShoppingAdvice {
+        store.writing { store.saveShoppingAdvice(advice) }
+        return setting()
+    }
+
     /**
      * The advice for the week starting [start] whose list holds [rows] for [needs], with the week's [checked] ticks,
      * the ingredients [onHand], every store's [offers], the regular [perKg] prices, the product [images] and the
@@ -56,7 +65,7 @@ class ListAdvice(
         images: Map<Long, String>,
         catalogue: List<Ingredient>,
     ): Advice {
-        val wanted = if (advised) advice() else ShoppingAdvice(buyAhead = false, stockUp = false)
+        val wanted = if (advised) setting() else ShoppingAdvice(buyAhead = false, stockUp = false)
         val buyAheadDismissed = ShoppingKey.Dismissed(ShoppingAdviceGroup.BUY_AHEAD) in checked
         val stockUpDismissed = ShoppingKey.Dismissed(ShoppingAdviceGroup.STOCK_UP) in checked
         // Advice goes by the offers of the stores the account shops at only: it is about saving money there.

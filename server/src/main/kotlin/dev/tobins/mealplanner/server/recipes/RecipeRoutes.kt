@@ -94,9 +94,9 @@ fun Route.recipeRoutes(cooking: CookingSync) {
         put("/added") { call.respond(call.user.recipes.mine.setAdded(call.id(), call.receive<AddedInput>())) }
         put("/rotation") { call.respond(call.user.recipes.mine.setRotation(call.id(), call.receive<RotationInput>())) }
         // Optional toppings (issue 226), body {"toppings": [{"ingredientId": 7, "grams": 60}]}: all of them, replacing those before.
-        put("/toppings") { call.respond(call.user.toppings.set(call.id(), call.receive<ToppingsInput>())) }
+        put("/toppings") { call.respond(call.user.recipes.toppings.set(call.id(), call.receive<ToppingsInput>())) }
         // What a meal of the recipe can have added with one tap: its toppings, then what its meals had added before.
-        get("/add-ons") { call.respond(call.user.toppings.addOns(call.id())) }
+        get("/add-ons") { call.respond(call.user.recipes.toppings.addOns(call.id())) }
         // The recipe's picture, at the URL in its summary. That URL changes with the picture, so
         // clients may keep it for good; private, since it is this account's.
         get("/image") {
