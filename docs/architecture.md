@@ -87,8 +87,7 @@ of files, so that a new file is checked as it is added:
 
 - a file calls a query (`db.planQueries`, ...) only when it is a store, named `<Name>Store.kt`, or `Database.kt`;
 - a file that is no store holds no database (it does not import the generated `Database`), unless it builds the
-  stores and the classes with rules from it: `Database.kt`, `Application.kt` and the `*Scope.kt` classes. The one
-  other file that may is `DealVerdictRepository` (below), written down in the test with its reason;
+  stores and the classes with rules from it: `Database.kt`, `Application.kt` and the `*Scope.kt` classes;
 - a store names no class with rules, which the test takes to be a class built on a store, or on another such class.
 
 Every feature is split so: the plan (#385), the recipes (#386), the shopping list (#387), the ingredients (#409), the
@@ -208,8 +207,8 @@ in `PriceScope`; `IngredientPrices` is given an account's `Catalogue` with every
 own: `OfferExclusionStore` is built for one account, and `ExcludedOffers` with it, in `UserScope`. (`IngredientStore`
 reads the same table, to leave the excluded offers out of the account's matches.) Every other feature takes
 `WeeklyOffers`, `IngredientPrices` or `PriceHistory`, as it took the repositories before. `DealVerdictRepository` calls
-no query: it reads the history through `PriceHistory` on a `PriceStore` of its own, and holds the database only to
-make those reads one transaction, so that every verdict of a request is judged on one snapshot.
+no query: it reads the history through `PriceHistory`, in one transaction of `PriceStore`'s `reading`, so that every
+verdict of a request is judged on one snapshot.
 
 The tracking (`tracking`), as its classes came out of `TrackingRepository`:
 

@@ -3,7 +3,6 @@ package dev.tobins.mealplanner.server
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -13,7 +12,7 @@ import kotlin.test.assertTrue
  * - a file calls a query (`db.planQueries`, `userQueries`, ...) only when it is a feature's store, named `*Store.kt`, or
  *   `Database.kt`, which takes the write lock;
  * - a file that is no store holds no database (it does not import the generated `Database`), unless it builds things
- *   from it: `Database.kt`, `Application.kt` and the `*Scope.kt` classes, and the few in [HOLDERS];
+ *   from it: `Database.kt`, `Application.kt` and the `*Scope.kt` classes;
  * - a store holds no rule: it names no class with rules, which is a class built on a store, or on another such class.
  *
  * It reads the source files outside comments, nothing more: the name of a generated queries class (`planQueries`), the
@@ -36,17 +35,7 @@ class QueryCallersTest {
     @Test
     fun aFileThatIsNoStoreHoldsNoDatabase() {
         val holding = sources.filter { (path, text) -> !isStore(path) && !buildsFromTheDatabase(path) && DATABASE.containsMatchIn(text) }.keys
-        assertEquals(emptySet(), holding - HOLDERS.keys, "files that hold the database but are no store: let them go through the feature's store")
-    }
-
-    /** An exception that names something no longer there, or no longer needed, would hide what it was for. */
-    @Test
-    fun theExceptionsAreStillNeeded() {
-        for (path in HOLDERS.keys) {
-            val text = assertNotNull(sources[path], "HOLDERS names $path, which is gone: take it off the list")
-            assertTrue(DATABASE.containsMatchIn(text), "HOLDERS names $path, which holds no database any more: take it off the list")
-            assertTrue(!isStore(path) && !buildsFromTheDatabase(path), "HOLDERS names $path, which the rule allows already: take it off the list")
-        }
+        assertEquals(emptySet(), holding, "files that hold the database but are no store: let them go through the feature's store")
     }
 
     @Test
@@ -71,16 +60,6 @@ class QueryCallersTest {
     }
 
     private companion object {
-        /**
-         * Files that are no store and hold the database, each with the reason. Only for what cannot go through a store;
-         * a file that builds stores is allowed by its name ([buildsFromTheDatabase]).
-         */
-        val HOLDERS = mapOf(
-            "prices/DealVerdictRepository.kt" to
-                "reads the price history in one transaction, so that every verdict of a request is judged on one snapshot; " +
-                "the reading itself goes through PriceHistory and its PriceStore",
-        )
-
         val QUERY = Regex("""\b[a-z][A-Za-z]*Queries\b""")
         val DATABASE = Regex("""\bdev\.tobins\.mealplanner\.server\.db\.(Database\b|\*)""")
         val CLASS = Regex("""\bclass\s+([A-Z]\w*)\s*(?:<[^>]*>\s*)?(?:(?:private|internal|public|protected)\s+)?(?:constructor\s*)?\(""")

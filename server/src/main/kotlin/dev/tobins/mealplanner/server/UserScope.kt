@@ -14,6 +14,7 @@ import dev.tobins.mealplanner.server.prices.DealVerdictRepository
 import dev.tobins.mealplanner.server.prices.ExcludedOffers
 import dev.tobins.mealplanner.server.prices.IngredientPrices
 import dev.tobins.mealplanner.server.prices.OfferExclusionStore
+import dev.tobins.mealplanner.server.prices.PriceStore
 import dev.tobins.mealplanner.server.prices.WeeklyOffers
 import dev.tobins.mealplanner.server.recipes.GenerationService
 import dev.tobins.mealplanner.server.recipes.RecipePictures
@@ -65,7 +66,7 @@ class UserScope(
     val profiles = Profiles(ProfileStore(db, accountId))
     val pictures = RecipePictures(recipes.store, imageDir, accountId)
     val sections = ShopSections(ingredients, prices)
-    val dealVerdicts = DealVerdictRepository(db, offers, ingredients, shops::inUse)
+    val dealVerdicts = DealVerdictRepository(PriceStore(db), offers, ingredients, shops::inUse)
     /** The verdicts on today's offers, judged once for the request: the shopping list's advice and its answer share them. */
     val judgement by lazy { dealVerdicts.judgement(Instant.now()) }
     val offerExclusions = ExcludedOffers(OfferExclusionStore(db, accountId), ingredients)

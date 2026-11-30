@@ -68,7 +68,7 @@ class DealVerdictRepositoryTest {
     }
 
     private fun verdicts(accountId: Long, shops: Set<Store> = Store.entries.toSet()) =
-        DealVerdictRepository(db, sharedOffers(db, emptyList()), IngredientScope(db, foods, accountId).catalogue, { shops }).current(night(TODAY)).verdicts
+        DealVerdictRepository(PriceStore(db), sharedOffers(db, emptyList()), IngredientScope(db, foods, accountId).catalogue, { shops }).current(night(TODAY)).verdicts
 
     @Test
     fun anOfferIsJudgedByItsProductsRecordedHistory() {
@@ -114,7 +114,7 @@ class DealVerdictRepositoryTest {
         val alice = users.resolve(Identity("sub-alice", "alice")).id
         IngredientScope(db, foods, alice).catalogue.create(IngredientInput("Zeekraal"))
         recordTenWeeks()
-        val repository = DealVerdictRepository(db, sharedOffers(db, emptyList()), IngredientScope(db, foods, alice).catalogue, { Store.entries.toSet() })
+        val repository = DealVerdictRepository(PriceStore(db), sharedOffers(db, emptyList()), IngredientScope(db, foods, alice).catalogue, { Store.entries.toSet() })
         val today = sharedOffers(db, emptyList()).state(serverDay(night(TODAY))).offers
         val judged = repository.onOffers(today, night(TODAY))
         assertEquals(today.size, judged.size)
@@ -235,7 +235,7 @@ class DealVerdictRepositoryTest {
         val ingredients = IngredientScope(db, foods, alice).catalogue
         ingredients.create(IngredientInput("Kipfilet"))
         recordChickenWeighedEachWeek()
-        val repository = DealVerdictRepository(db, sharedOffers(db, emptyList()), ingredients) { Store.entries.toSet() }
+        val repository = DealVerdictRepository(PriceStore(db), sharedOffers(db, emptyList()), ingredients) { Store.entries.toSet() }
         val state = sharedOffers(db, emptyList()).state(serverDay(night(TODAY)))
         val chicken = state.offers.single { it.title == "Jumbo Kipfilet" }
 
@@ -267,7 +267,7 @@ class DealVerdictRepositoryTest {
         val ingredients = IngredientScope(db, foods, alice).catalogue
         ingredients.create(IngredientInput("Kipfilet"))
         recordChickenWeighedEachWeek()
-        val broken = DealVerdictRepository(db, sharedOffers(db, emptyList()), ingredients) { error("the stores could not be read") }
+        val broken = DealVerdictRepository(PriceStore(db), sharedOffers(db, emptyList()), ingredients) { error("the stores could not be read") }
         val state = sharedOffers(db, emptyList()).state(serverDay(night(TODAY)))
 
         assertEquals(state, broken.on(state, night(TODAY)))
