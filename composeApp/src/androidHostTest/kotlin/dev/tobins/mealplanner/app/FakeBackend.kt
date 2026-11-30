@@ -78,6 +78,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
 
 /**
@@ -86,6 +87,15 @@ import kotlin.concurrent.thread
  * [TODAY]; [emptyWeek] leaves it without meals, and [emptyOffers], [emptyPrices] and [emptyRecipes]
  * leave those lists empty, for the empty states. The offers and prices are shared data that a
  * running server always has, so only a fake can show those states.
+ *
+ * The server's threads change what it holds ([changes], [requests], [rows], ...) while a test reads it on its own
+ * thread, polling it in `compose.waitUntil` or asserting on it. So every list here is a [CopyOnWriteArrayList] and
+ * every map changed in place a `ConcurrentHashMap`: a read that walks one (`filter`, `any`, `in`, `toList`) walks it
+ * as it was when the read began, and never throws because a call is recorded meanwhile. What is replaced whole
+ * ([lineChanges], [toppings]) is a read-only value in a `@Volatile` var. A `Collections.synchronizedList` is not
+ * enough: it locks each single call but not a walk, and a test that forgot to lock it failed now and then (issue 405).
+ * Elements are taken out with `removeIf`, one step for the list, not Kotlin's `removeAll { }`, which moves them one
+ * at a time and lets a read see the steps in between.
  */
 class FakeBackend(
     internal val emptyWeek: Boolean = false,
@@ -150,16 +160,16 @@ class FakeBackend(
     internal val loggedFoods: Boolean = false,
 ) : AutoCloseable {
     /** Every call that changed something, as `PUT /api/recipes/7/rotation {"inRotation":false}`, for a test to read. */
-    val changes: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
+    val changes: MutableList<String> = CopyOnWriteArrayList()
 
     /** Every call the server got, as `GET /api/recipes/bank`, for a test to tell that something was asked (or not). */
-    val requests: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
+    val requests: MutableList<String> = CopyOnWriteArrayList()
 
     /**
      * The calls of [requests] once their answer is sent: what the server sends from then on is no longer in it, so a test
      * can change the data after an answer and know that only a later call can tell. The app may not have read it yet.
      */
-    val answered: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
+    val answered: MutableList<String> = CopyOnWriteArrayList()
 
     /**
      * The free lunch or dinner the server proposes for the share in the box ([spare]): none, as every slot of its room holds a
@@ -183,14 +193,14 @@ class FakeBackend(
     @Volatile
     var registrationRefusal: Pair<Int, String>? = null
 
-    val registered: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
+    val registered: MutableList<String> = CopyOnWriteArrayList()
 
     /** Whether the account is the owner's, which decides on [accountRequests] (issue 314); every other is refused them. */
     @Volatile
     var owner = false
 
     /** The requests for an account that wait for the owner, oldest first; a decision takes one out. */
-    val accountRequests: MutableList<AccountRequest> = java.util.Collections.synchronizedList(mutableListOf())
+    val accountRequests: MutableList<AccountRequest> = CopyOnWriteArrayList()
 
     /** A sentence that makes every change of recipes answer 409, as the server does for a recipe planned on Friday. */
     @Volatile
@@ -386,8 +396,8 @@ class FakeBackend(
      * piece where one is counted in pieces, the oil's density; salt left out of the nutrition. Ingredients made from a
      * food picked in the editor are added.
      */
-    internal val catalogue: MutableList<Ingredient> = java.util.Collections.synchronizedList(
-        mutableListOf(
+    internal val catalogue: MutableList<Ingredient> = CopyOnWriteArrayList(
+        listOf(
             Ingredient(1, "Chicken thigh fillet", nevo(1, "Chicken thigh fillet raw", "Kipdijfilet rauw", 180.0, 18.0), 110.0, null, null, null, false),
             Ingredient(3, "Greek yoghurt", nevo(3, "Yoghurt Greek", "Yoghurt Grieks", 120.0, 4.5), null, null, null, null, false),
             Ingredient(5, "Olive oil", nevo(5, "Olive oil", "Olijfolie", 884.0, 0.0), null, 0.91, null, null, isStaple = true),
@@ -452,20 +462,22 @@ class FakeBackend(
      * and the shakshuka are out of the rotation (the shakshuka's file has left the cooking site), the lentil soup
      * is in it with a ingredient not linked yet, and the peanut sauce is a sauce, not a meal.
      */
-    internal val rows = mutableListOf(
-        // Two recipes have a photo, like the real ones where a few do; the others show how the screens look without.
-        summary(1, "Overnight oats with blueberries", "Breakfast", 460.0, 24.0, 4, listOf("quick", "vegetarian"), photo = true),
-        summary(2, "Chickpea salad with feta and roasted peppers", "Lunch", 640.0, 42.0, 5, listOf("vegetarian")),
-        summary(3, "Tuna pasta salad", "Lunch", 610.0, 38.0, null, inRotation = false),
-        summary(4, "Slow-cooked chicken thighs with coconut, lemon and spinach", "Dinner", 810.0, 55.0, 5, listOf("meal prep", "gluten free"), photo = true, keeps = 3 to 6),
-        summary(5, "Lentil soup", "Dinner", 520.0, 31.0, 3, uncounted = listOf("red lentils")),
-        summary(6, "Shakshuka", "Dinner", 560.0, 29.0, 4, listOf("vegetarian", "eggs"), inRotation = false, removedFromSite = true),
-        summary(7, "Peanut sauce", "", 180.0, 6.0, null, source = RecipeSource.MANUAL, kind = RecipeKind.COMPONENT),
-        summary(8, "Miso aubergine with sesame rice", "Dinner", 590.0, 18.0, null, listOf("vegan"), added = false, inRotation = false),
-        summary(9, "Greek yoghurt pancakes", "Breakfast", 430.0, 28.0, null, listOf("quick", "vegetarian"), photo = true, added = false, inRotation = false),
-        summary(10, "Harissa chickpea stew", "Dinner", 540.0, 22.0, null, listOf("vegan", "spicy"), added = false, inRotation = false, uncounted = listOf("harissa", "preserved lemon")),
-        summary(11, "Soba noodle salad", "Lunch", 480.0, 20.0, null, listOf("vegan"), added = false, inRotation = false),
-        summary(12, "Banana oat cookies", "Snack", 210.0, 5.0, null, listOf("vegan"), added = false, inRotation = false),
+    internal val rows = CopyOnWriteArrayList(
+        listOf(
+            // Two recipes have a photo, like the real ones where a few do; the others show how the screens look without.
+            summary(1, "Overnight oats with blueberries", "Breakfast", 460.0, 24.0, 4, listOf("quick", "vegetarian"), photo = true),
+            summary(2, "Chickpea salad with feta and roasted peppers", "Lunch", 640.0, 42.0, 5, listOf("vegetarian")),
+            summary(3, "Tuna pasta salad", "Lunch", 610.0, 38.0, null, inRotation = false),
+            summary(4, "Slow-cooked chicken thighs with coconut, lemon and spinach", "Dinner", 810.0, 55.0, 5, listOf("meal prep", "gluten free"), photo = true, keeps = 3 to 6),
+            summary(5, "Lentil soup", "Dinner", 520.0, 31.0, 3, uncounted = listOf("red lentils")),
+            summary(6, "Shakshuka", "Dinner", 560.0, 29.0, 4, listOf("vegetarian", "eggs"), inRotation = false, removedFromSite = true),
+            summary(7, "Peanut sauce", "", 180.0, 6.0, null, source = RecipeSource.MANUAL, kind = RecipeKind.COMPONENT),
+            summary(8, "Miso aubergine with sesame rice", "Dinner", 590.0, 18.0, null, listOf("vegan"), added = false, inRotation = false),
+            summary(9, "Greek yoghurt pancakes", "Breakfast", 430.0, 28.0, null, listOf("quick", "vegetarian"), photo = true, added = false, inRotation = false),
+            summary(10, "Harissa chickpea stew", "Dinner", 540.0, 22.0, null, listOf("vegan", "spicy"), added = false, inRotation = false, uncounted = listOf("harissa", "preserved lemon")),
+            summary(11, "Soba noodle salad", "Lunch", 480.0, 20.0, null, listOf("vegan"), added = false, inRotation = false),
+            summary(12, "Banana oat cookies", "Snack", 210.0, 5.0, null, listOf("vegan"), added = false, inRotation = false),
+        ),
     )
 
     /** The recipes saved by the editor while [writing], by id. */
@@ -476,7 +488,7 @@ class FakeBackend(
      * Settings. Like the server it answers each change with the list; unlike it, the offers and the shopping list stay as they
      * are, so what a screen shows of a change is the app's own doing.
      */
-    val exclusions: MutableList<OfferExclusion> = java.util.Collections.synchronizedList(madeBefore.toMutableList())
+    val exclusions: MutableList<OfferExclusion> = CopyOnWriteArrayList(madeBefore)
 
     /** The names of the ingredients an exclusion can be of: those of the offers and of the two made before. */
     internal val excludable by lazy {
@@ -492,9 +504,9 @@ class FakeBackend(
     )
 
     /** The recipes chosen for the week's dinners, in the order they were, and those hidden for it. */
-    val picks: MutableList<Long> = java.util.Collections.synchronizedList(mutableListOf(5L, 6L))
+    val picks: MutableList<Long> = CopyOnWriteArrayList(listOf(5L, 6L))
 
-    internal val hidden: MutableList<Long> = java.util.Collections.synchronizedList(mutableListOf(3L))
+    internal val hidden: MutableList<Long> = CopyOnWriteArrayList(listOf(3L))
 
     /** While set, Done answers 409 with this sentence, as the server does when a chosen dinner can no longer be planned. */
     @Volatile

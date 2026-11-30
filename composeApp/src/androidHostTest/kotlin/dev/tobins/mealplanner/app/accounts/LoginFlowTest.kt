@@ -42,8 +42,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
-import java.util.Collections
 import java.util.TimeZone
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -70,8 +70,11 @@ class LoginFlowTest {
     private val restoration by lazy { StateRestorationTester(compose) }
     private val storage = MemorySettingsStorage().apply { saveAppLanguage(AppLanguage.ENGLISH) }
 
-    /** The login pages the app opened (the Custom Tab on Android). */
-    private val opened: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    /**
+     * The login pages the app opened (the Custom Tab on Android). This list and [tokenRequests] are filled on the app's
+     * and the provider's threads while a test reads them, so they are copy-on-write; [FakeBackend] says why.
+     */
+    private val opened: MutableList<String> = CopyOnWriteArrayList()
     private val launcher = object : LoginLauncher {
         override fun redirectUri(serverUrl: String) = "$serverUrl/app/login"
 
@@ -81,7 +84,7 @@ class LoginFlowTest {
     }
 
     /** The token requests the provider got; a login's waits for [gate], a renewal is answered [refreshStatus]. */
-    private val tokenRequests: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    private val tokenRequests: MutableList<String> = CopyOnWriteArrayList()
     private val gate = CompletableDeferred<Unit>()
     @Volatile private var refreshStatus = HttpStatusCode.BadRequest
 

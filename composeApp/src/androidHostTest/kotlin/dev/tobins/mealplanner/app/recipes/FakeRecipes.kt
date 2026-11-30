@@ -193,7 +193,7 @@ internal fun FakeBackend.changeRecipes(method: String, parts: List<String>, sent
     }
     changes += "$method /${parts.joinToString("/")} $sent"
     if (method == "DELETE" && parts.size == 3) {
-        rows.removeAll { it.id == parts[2].toLong() }
+        rows.removeIf { it.id == parts[2].toLong() }
         return ""
     }
     val editing = method == "PUT" && parts.size == 3 && parts[2].toLongOrNull() != null

@@ -82,11 +82,8 @@ class LoggedFoodsScreenTest {
         waitFor("Also eaten")
     }
 
-    /** The changes the fake server got so far, copied under the list's lock: its thread adds to it while the test reads. */
-    private fun changes(): List<String> = synchronized(backend.changes) { backend.changes.toList() }
-
     /** The body of the one change that starts with [start]. */
-    private inline fun <reified T> sent(start: String): T = Json.decodeFromString(changes().single { it.startsWith("$start ") }.substringAfter("$start "))
+    private inline fun <reified T> sent(start: String): T = Json.decodeFromString(backend.changes.single { it.startsWith("$start ") }.substringAfter("$start "))
 
     /** Scrolls Today to the node [matcher] finds and taps it. */
     private fun tap(matcher: SemanticsMatcher) {
@@ -128,7 +125,7 @@ class LoggedFoodsScreenTest {
         compose.onNodeWithText("Save").performClick()
         waitFor("Also eaten")
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText(two, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
-        val put = changes().single { it.startsWith("PUT /api/log/") }
+        val put = backend.changes.single { it.startsWith("PUT /api/log/") }
         assertEquals(MealFoodInput(40, 1.0, "bar"), Json.decodeFromString(put.substringAfter("/food ")))
     }
 
@@ -146,9 +143,9 @@ class LoggedFoodsScreenTest {
         compose.onNode(kcal).performTextReplacement("150")
         compose.onNode(hasText("Save") and hasAnyAncestor(isDialog())).performClick()
 
-        compose.waitUntil(timeoutMillis = 10_000) { changes().any { it.startsWith("PUT /api/log/") } }
+        compose.waitUntil(timeoutMillis = 10_000) { backend.changes.any { it.startsWith("PUT /api/log/") } }
         // `PUT /api/log/{id} {body}`: the entry typed over, no longer a food.
-        val put = changes().single { it.startsWith("PUT /api/log/") }
+        val put = backend.changes.single { it.startsWith("PUT /api/log/") }
         assertEquals(LogTextInput("1 bar Muesli bar", 150.0, 2.5), Json.decodeFromString(put.substringAfter("PUT ").substringAfter(" ")))
         // Back on Today as a typed entry, with the typed numbers.
         waitFor("150 kcal · 3 g protein")
@@ -171,7 +168,7 @@ class LoggedFoodsScreenTest {
         // Back on Today without a request: the entry as it was.
         waitFor("Also eaten")
         waitFor(kept)
-        assertEquals(emptyList(), changes().filter { it.startsWith("PUT /api/log/") })
+        assertEquals(emptyList(), backend.changes.filter { it.startsWith("PUT /api/log/") })
 
         // Two bars: what the values of now give, shown before saving, and sent.
         tap(hasText(kept, substring = true) and hasClickAction())
@@ -181,7 +178,7 @@ class LoggedFoodsScreenTest {
         waitFor("Protein bar chocolate · 90 g · 342 kcal")
         compose.onNodeWithText("Save").performClick()
         waitFor(unbrokenParts("2 bar · 342 kcal · 28 g protein"))
-        val put = changes().single { it.startsWith("PUT /api/log/") }
+        val put = backend.changes.single { it.startsWith("PUT /api/log/") }
         assertEquals(MealFoodInput(40, 2.0, "bar"), Json.decodeFromString(put.substringAfter("/food ")))
     }
 }

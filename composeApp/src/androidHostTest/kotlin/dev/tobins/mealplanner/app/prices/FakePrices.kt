@@ -32,13 +32,12 @@ internal fun FakeBackend.changeExclusions(method: String, sent: String, query: M
         else -> null
     }
     if (request != null) {
-        changes += "$method /api/offers/exclusions ${request.store} ${request.title} ${request.ingredientId}"
         val key = OfferExclusion.titleKey(request.title)
-        exclusions.removeAll { it.store == request.store && it.titleKey == key && it.ingredientId == request.ingredientId }
-        if (method == "PUT") {
-            val name = excludable[request.ingredientId] ?: throw Refusal(404, "No ingredient with id ${request.ingredientId}")
-            exclusions.add(0, OfferExclusion(request.store, request.title, key, request.ingredientId, name, "${TODAY}T10:30:00Z"))
-        }
+        val name = if (method == "PUT") excludable[request.ingredientId] ?: throw Refusal(404, "No ingredient with id ${request.ingredientId}") else null
+        exclusions.removeIf { it.store == request.store && it.titleKey == key && it.ingredientId == request.ingredientId }
+        if (name != null) exclusions.add(0, OfferExclusion(request.store, request.title, key, request.ingredientId, name, "${TODAY}T10:30:00Z"))
+        // Recorded once made: a test that waits for the change in [changes] and then reads [exclusions] finds it there.
+        changes += "$method /api/offers/exclusions ${request.store} ${request.title} ${request.ingredientId}"
     }
     return json.encodeToString(OfferExclusions(exclusions.toList()))
 }
