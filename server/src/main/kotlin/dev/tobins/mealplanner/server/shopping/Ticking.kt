@@ -127,20 +127,21 @@ class Ticking(
      * the list count; without a remembered weight it is put on hand by hand, as the pantry does. Then
      * the tick goes: the pantry has it now. Only an item of that group is used up: another kind of
      * key is refused (400), one the meals need again is a 409, as it is a row of the list then, and
-     * any other (not bought in that week, a staple, another account's ingredient) a 404.
+     * any other (not bought in that week, a staple, another account's ingredient) a 404. That is checked in the
+     * transaction that uses it up, so a plan changed by another request just before, which needs it again, keeps it.
      */
     fun useUp(weekStart: String, input: ShoppingRowKey): ShoppingList {
         val start = parseWeekStart(weekStart)
         val key = ShoppingKey.parse(input.key) as? ShoppingKey.Ingredient
             ?: throw IllegalArgumentException("Only ingredients of the catalogue are put on hand, not ${input.key}")
-        // Only what the group lists, by its own rules: not a plain tick from before ticks remembered their row, nor a staple.
-        if (view.get(weekStart).noLongerNeeded.none { it.key == input.key }) {
-            if (view.neededRow(start, key) != null) throw ConflictException("The meals of the week of $start need ${input.key} again")
-            throw NotFoundException("Nothing bought of ${input.key} in the week of $start that no meal needs")
-        }
         store.writing {
-            // Un-ticked by another request in the meantime.
-            val tick = view.ticks(start)[key] ?: throw NotFoundException("Nothing bought of ${input.key} in the week of $start")
+            // Only what the group lists, by its own rules: not a plain tick from before ticks remembered their row, nor a staple.
+            if (view.get(weekStart).noLongerNeeded.none { it.key == input.key }) {
+                if (view.neededRow(start, key) != null) throw ConflictException("The meals of the week of $start need ${input.key} again")
+                throw NotFoundException("Nothing bought of ${input.key} in the week of $start that no meal needs")
+            }
+            // The group lists ticks only, read in this same transaction.
+            val tick = view.ticks(start).getValue(key)
             val grams = tick.grams?.takeIf { it >= IngredientRepository.USED_UP_GRAMS }
             // Both refuse an ingredient of another account (NotFoundException), and the transaction takes it all back.
             if (grams == null) stock.setOnHand(key.id, true) else stock.addToStock(key.id, start, grams)

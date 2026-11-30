@@ -235,7 +235,8 @@ The cooking site is a bank of recipes to choose from, not the list of what an ac
   (`{"added": false}`) returns it to the bank with its rating, kind and slots kept for when it is added
   again; that is refused (409, naming the days) while it is planned this week or later, and while it is
   the breakfast or snack routine. A recipe made in the app has no bank to go back to: it is deleted
-  (`DELETE /api/recipes/{id}`), and putting it back is refused. Ingredient amounts may be written with a decimal
+  (`DELETE /api/recipes/{id}`), and putting it back is refused. Deleting a recipe that is a routine unpins it, so
+  the planner fills that slot from the rotation again. Ingredient amounts may be written with a decimal
   comma (`0,5 | kg | banaan`); a line that cannot be read is refused (400) with `Unreadable ingredient line: ...`,
   one per line of the error, and the app shows those lines. A bank recipe whose file leaves the site is hidden
   until the file is back.
@@ -1417,7 +1418,7 @@ with `shopping/dismissed/{group}` and the account's own items, `POST shopping/ex
 `DELETE shopping/extras/{id}`, rows of the list with keys `x:<id>`; see `docs/data-sources.md`, "Own items on the shopping list";
 `PUT shopping/again` and `POST shopping/use-up` with `{"key": "i12"}` tick a row that needs more again and put a bought item
 no meal needs on hand, see "What the app shows of it" there,
-and per meal `reroll`, `lock`, `status` and delete; `PUT meals/{day}/{slot}` with `{"recipeId": 12}` puts the account's recipe there,
+and per meal `reroll`, `lock`, `status` and delete, the first three 404 for a slot without a meal; `PUT meals/{day}/{slot}` with `{"recipeId": 12}` puts the account's recipe there,
 locked, and a skipped meal leaves the day's and the week's totals; a meal that was eaten, or the leftover lunch of an eaten
 dinner, keeps its recipe and its place: `reroll`, `PUT` and delete answer 409, `POST meals/{day}/{slot}/generate` 422, and
 `generate` keeps it; see `docs/data-sources.md`, "Un-eating"; `preps` and `preps/{id}` with `preps/{id}/spare` for prepped
