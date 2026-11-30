@@ -154,6 +154,9 @@ class AdjustMealScreenTest {
         compose.onNodeWithText("How much Feta?").assertExists()
         typeAmount("30")
         waitForChanges(*start.toTypedArray(), MealLineChange(2, 30.0))
+        // The server holds the feta before its answer is back. Until the feta's line shows, the screen is still saving
+        // and Reset can't be tapped: a tap then is lost and the reset never sent (issue 403).
+        waitFor("added · 30 g")
 
         scrollTo("Reset to recipe").performClick()
         waitForChanges()
