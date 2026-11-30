@@ -22,7 +22,9 @@ import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.AppError
 import dev.tobins.mealplanner.app.ui.Load
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -71,6 +73,9 @@ class PlanStateTest {
         }
 
         private fun week(start: String) = weeks.getValue(start)
+
+        /** The weeks as the server holds them now. */
+        fun weeks(): Map<String, WeekPlan> = weeks
 
         /** Puts [meal] in the answer for [start], as a change the server made. */
         fun change(start: String, change: (WeekPlan) -> WeekPlan): WeekPlan = change(week(start)).also { weeks[start] = it }
@@ -160,7 +165,7 @@ class PlanStateTest {
 
         screen.state.reroll(lunch)
         runCurrent()
-        assertTrue(screen.state.busy, "the screen greys what starts a change while it runs")
+        assertTrue(screen.state.busy, "the screen shows a change is on its way while it runs")
         advanceUntilIdle()
 
         assertEquals("Swapped", screen.state.shownMeals().single().title)
@@ -186,7 +191,7 @@ class PlanStateTest {
     }
 
     @Test
-    fun aSecondChangeWhileOneRunsIsIgnoredAndOneAfterwardsGoesThrough() = runTest {
+    fun aChangeTappedWhileAnotherRunsIsSentAfterItHasEndedInTheOrderTapped() = runTest {
         val screen = screen(server(lunch))
         screen.state.refresh()
         screen.server.asked.clear()
@@ -195,18 +200,20 @@ class PlanStateTest {
         runCurrent()
         screen.state.reroll(lunch)
         screen.state.move(lunch, 3)
+        runCurrent()
+        assertEquals(listOf("lock 1 LUNCH true"), screen.server.asked, "the others wait for the first")
+        assertTrue(screen.state.busy)
         advanceUntilIdle()
 
-        assertEquals(listOf("lock 1 LUNCH true", "spares $monday", "standard $monday"), screen.server.asked)
-        assertTrue(screen.state.shownMeals().single().locked)
-
-        screen.state.reroll(lunch)
-        advanceUntilIdle()
+        val each = listOf("spares $monday", "standard $monday")
+        assertEquals(listOf("lock 1 LUNCH true") + each + "reroll 1 LUNCH" + each + "move 1 3" + each, screen.server.asked)
         assertEquals("Swapped", screen.state.shownMeals().single().title)
+        assertTrue(screen.state.shownMeals().single().locked)
+        assertFalse(screen.state.busy)
     }
 
     @Test
-    fun theScreenStaysBusyWhileTheSentenceOfAFailureShows() = runTest {
+    fun theButtonsWorkAgainOnceAFailedChangeHasEndedThoughItsSentenceStillShows() = runTest {
         val server = server(lunch)
         val screen = screen(server, shownFor = 4000)
         screen.state.refresh()
@@ -217,13 +224,13 @@ class PlanStateTest {
         // The answer is in and the sentence is showing.
         advanceTimeBy(1000)
         assertEquals(listOf("This meal was eaten already."), screen.said)
-        assertTrue(screen.state.busy)
+        assertFalse(screen.state.busy, "the call has ended")
         screen.state.reroll(lunch)
         runCurrent()
-        assertEquals(listOf("lock 1 LUNCH true"), server.asked, "no other change while the sentence shows")
+        assertEquals(listOf("lock 1 LUNCH true", "reroll 1 LUNCH"), server.asked, "a change goes while the sentence shows")
 
         advanceUntilIdle()
-        assertFalse(screen.state.busy)
+        assertEquals("Swapped", screen.state.shownMeals().single().title)
     }
 
     @Test
@@ -366,5 +373,229 @@ class PlanStateTest {
         server.failing.clear()
         assertNull(screen.state.makePrep(input) { closed = true })
         assertTrue(closed)
+    }
+
+    // --- Issue 399: changes one after another, what follows them, and the week they are for
+
+    @Test
+    fun aFirstChangeThatFailsSaysSoAndTheOneTappedAfterItIsStillSent() = runTest {
+        val server = server(lunch)
+        val screen = screen(server)
+        screen.state.refresh()
+        server.failing["lock 1 LUNCH true"] = AppError("This meal was eaten already.")
+        server.asked.clear()
+
+        screen.state.toggleLock(lunch)
+        runCurrent()
+        screen.state.reroll(lunch)
+        advanceUntilIdle()
+
+        assertEquals(listOf("This meal was eaten already."), screen.said)
+        assertEquals(listOf("lock 1 LUNCH true", "reroll 1 LUNCH", "spares $monday", "standard $monday"), server.asked)
+        // The second as it was tapped, on the plan as it is: the failed lock is not in it.
+        val meal = screen.state.shownMeals().single()
+        assertEquals("Swapped", meal.title)
+        assertFalse(meal.locked)
+    }
+
+    @Test
+    fun aChangeQueuedForAWeekLeftMeanwhileIsSentForThatWeekAndNotShownInTheNewOne() = runTest {
+        val server = server(lunch)
+        val screen = screen(server)
+        screen.state.refresh()
+
+        screen.state.toggleLock(lunch)
+        runCurrent()
+        screen.state.reroll(lunch)
+        screen.state.show(nextMonday)
+        screen.state.refresh()
+        advanceUntilIdle()
+
+        assertEquals(nextMonday, (screen.state.plan as Load.Ready).value.weekStart, "the week stepped to shows its own")
+        assertTrue(screen.state.shownMeals().isEmpty())
+        // Both went to the week they were tapped in, which shows them when the person steps back.
+        assertEquals("Swapped", server.weeks().getValue(monday).days.single().meals.single().title)
+        screen.state.show(monday)
+        val meal = screen.state.shownMeals().single()
+        assertEquals("Swapped", meal.title)
+        assertTrue(meal.locked)
+    }
+
+    @Test
+    fun aChangeThatEndsAfterSteppingAwayAndBackShowsInTheWeekShownAgain() = runTest {
+        val screen = screen(server(lunch))
+        screen.state.refresh()
+
+        screen.state.toggleLock(lunch)
+        runCurrent()
+        screen.state.show(nextMonday)
+        screen.state.show(monday)
+        advanceUntilIdle()
+
+        assertTrue(screen.state.shownMeals().single().locked)
+    }
+
+    /** Starts [change] as a dialog does, steps to the week after before its answer is in, and lets it end. */
+    private fun TestScope.stepAwayDuring(screen: Screen, change: suspend () -> Unit) {
+        launch { runCatching { change() } }
+        runCurrent()
+        screen.state.show(nextMonday)
+        advanceUntilIdle()
+    }
+
+    /** The week shown is the one stepped to, still loading: nothing of the week left was written into it. */
+    private fun Screen.assertNothingWrittenIntoTheWeekStepped() {
+        assertEquals(nextMonday, state.weekStart)
+        assertEquals(Load.Loading, state.plan)
+    }
+
+    @Test
+    fun aRecipeChosenAsThePersonStepsToAnotherWeekIsNotWrittenIntoThatWeek() = runTest {
+        val server = server(lunch)
+        server.recipeAnswer = weekOf(monday, lunch.copy(title = "Rice"))
+        val screen = screen(server)
+        screen.state.refresh()
+
+        stepAwayDuring(screen) { screen.state.choose(1, MealSlot.LUNCH, 9, emptySet()) {} }
+
+        screen.assertNothingWrittenIntoTheWeekStepped()
+        screen.state.show(monday)
+        assertEquals("Rice", screen.state.shownMeals().single().title, "its own week has it")
+    }
+
+    @Test
+    fun aPrepASideOrARecipeWrittenAsThePersonStepsToAnotherWeekIsNotWrittenIntoThatWeek() = runTest {
+        val server = server(lunch)
+        val screen = screen(server)
+        screen.state.refresh()
+
+        stepAwayDuring(screen) { screen.state.makePrep(PrepInput(8, monday, meals = emptyList())) {} }
+        screen.assertNothingWrittenIntoTheWeekStepped()
+
+        screen.state.show(monday)
+        stepAwayDuring(screen) { screen.state.addSide(3, PrepSlot(monday, MealSlot.LUNCH)) {} }
+        screen.assertNothingWrittenIntoTheWeekStepped()
+
+        screen.state.show(monday)
+        stepAwayDuring(screen) { screen.state.generate(lunch, GenerateRequest()) }
+        screen.assertNothingWrittenIntoTheWeekStepped()
+    }
+
+    @Test
+    fun choosingARecipeAsksForTheSharesAndStandardMealsAgainThoughThePickerClosedFirst() = runTest {
+        val server = server(lunch)
+        server.recipeAnswer = weekOf(monday, lunch.copy(title = "Rice"))
+        val screen = screen(server)
+        screen.state.refresh()
+        server.asked.clear()
+
+        // Closing the picker ends its coroutine, the one the choice was made in.
+        lateinit var picker: Job
+        picker = launch { screen.state.choose(1, MealSlot.LUNCH, 9, emptySet()) { picker.cancel() } }
+        advanceUntilIdle()
+
+        assertEquals(listOf("choose 1 LUNCH 9", "spares $monday", "standard $monday"), server.asked)
+        assertEquals("Rice", screen.state.shownMeals().single().title)
+    }
+
+    @Test
+    fun makingAPrepAsksForTheSharesAndStandardMealsAgainThoughTheDialogClosedFirst() = runTest {
+        val server = server(lunch)
+        val screen = screen(server)
+        screen.state.refresh()
+        server.asked.clear()
+
+        lateinit var dialog: Job
+        dialog = launch { screen.state.makePrep(PrepInput(8, monday, meals = emptyList())) { dialog.cancel() } }
+        advanceUntilIdle()
+
+        assertEquals(listOf("create prep", "spares $monday", "standard $monday"), server.asked)
+    }
+
+    @Test
+    fun addingASideAsksForTheSharesAndStandardMealsAgain() = runTest {
+        val server = server(lunch)
+        val screen = screen(server)
+        screen.state.refresh()
+        server.asked.clear()
+
+        lateinit var dialog: Job
+        dialog = launch { screen.state.addSide(3, PrepSlot(monday, MealSlot.LUNCH)) { dialog.cancel() } }
+        advanceUntilIdle()
+
+        assertEquals(listOf("add side 3", "spares $monday", "standard $monday"), server.asked)
+    }
+
+    @Test
+    fun aWeekPlannedOnThePlanningScreenAsksForTheSharesAndStandardMealsAgain() = runTest {
+        val server = server(lunch)
+        val screen = screen(server)
+        screen.state.refresh()
+        server.asked.clear()
+
+        screen.state.showPlanned(weekOf(monday, lunch.copy(title = "Planned")))
+        advanceUntilIdle()
+
+        assertEquals("Planned", screen.state.shownMeals().single().title)
+        assertEquals(listOf("spares $monday", "standard $monday"), server.asked)
+    }
+
+    @Test
+    fun aRecipeWrittenIntoThePlanAsksForTheSharesAndStandardMealsAgain() = runTest {
+        val server = server(lunch)
+        val screen = screen(server)
+        screen.state.refresh()
+        server.asked.clear()
+
+        screen.state.generate(lunch, GenerateRequest())
+        advanceUntilIdle()
+
+        assertEquals(listOf("generate 1 LUNCH", "spares $monday", "standard $monday"), server.asked)
+    }
+
+    @Test
+    fun theStandardMealsOfferedForASkippedMealAreKeptForARecreatedScreen() = runTest {
+        val server = server(lunch)
+        server.standard = StandardMeals(monday, listOf(StandardMeal(5, "Eggs", MealSlot.LUNCH, 1.0, 500.0, 30.0, 4.0)))
+        val screen = screen(server)
+        screen.state.refresh()
+        screen.state.refreshStandard()
+        screen.state.toggleSkipped(lunch)
+        advanceUntilIdle()
+        val offer = assertNotNull(screen.state.skipped)
+
+        val again = screen(server, place = screen.state.place)
+
+        assertEquals(offer, again.state.skipped)
+    }
+
+    @Test
+    fun aShareInTheBoxWaitsWhileItIsBeingEatenSoASecondTapCannotEatItTwice() = runTest {
+        val spare = SparePortion(3, 8, "Stew", 1.0, PrepSlot(monday, MealSlot.LUNCH), monday, emptyList())
+        val screen = screen(server(lunch))
+        screen.state.refresh()
+
+        screen.state.eatSpare(spare, PrepSlot(monday, MealSlot.DINNER))
+        runCurrent()
+        assertEquals(setOf(spare), screen.state.eating)
+
+        advanceUntilIdle()
+        assertTrue(screen.state.eating.isEmpty())
+    }
+
+    @Test
+    fun aSkipWhoseWeekCannotBeFetchedAfterItShowsTheMealSkipped() = runTest {
+        val server = server(lunch)
+        val screen = screen(server)
+        screen.state.refresh()
+        server.failing["plan $monday"] = IOException("Unable to resolve host")
+
+        screen.state.toggleSkipped(lunch)
+        advanceUntilIdle()
+
+        assertEquals(MealStatus.SKIPPED, screen.state.shownMeals().single().status)
+        // The line at the bottom says the week shown may be out of date, with Retry; no snackbar says the skip failed.
+        assertTrue(screen.state.loaded.refreshFailed)
+        assertTrue(screen.said.isEmpty(), screen.said.toString())
     }
 }

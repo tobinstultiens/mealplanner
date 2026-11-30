@@ -43,6 +43,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -101,6 +103,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.PairSerializer
 import kotlinx.serialization.builtins.nullable
 import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.serializer
 import kotlin.math.roundToInt
 
 /** The week plan: one card per day with its meals and totals against the targets. */
@@ -145,14 +148,15 @@ fun PlanScreen(
     val emptyRotation = myRecipes?.let(::rotationIsEmpty) == true
     // The meal a new recipe is being written for.
     var generatingFor by remember { mutableStateOf<PlannedMeal?>(null) }
-    // The slot a recipe is being chosen for: a planned meal's or an empty one's.
-    var choosingFor by remember { mutableStateOf<Pair<Int, MealSlot>?>(null) }
+    // The slot a recipe is being chosen for: a planned meal's or an empty one's. The picker stays open across a re-created
+    // activity, as the dialogs below do (issue 399).
+    var choosingFor by rememberSaveable(stateSaver = jsonSaver(serializer<Pair<Int, MealSlot>?>())) { mutableStateOf(null) }
     // The prep being made (issue 234) and the prep being removed with the title of its recipe.
     // The dialogs stay open across a re-created activity, as the screen keeps its place (issue 263).
     var prepping by rememberSaveable(stateSaver = jsonSaver(PrepChoice.serializer().nullable)) { mutableStateOf(null) }
     LaunchedEffect(prepping != null) { if (prepping != null) state.prepStarted() }
     // The meal the user asked to take out of the plan, until they confirm: it may be a standard meal the planner put there.
-    var removingStandard by remember { mutableStateOf<PlannedMeal?>(null) }
+    var removingStandard by rememberSaveable(stateSaver = jsonSaver(PlannedMeal.serializer().nullable)) { mutableStateOf(null) }
     var removingPrep by rememberSaveable(stateSaver = jsonSaver(PairSerializer(String.serializer(), MealPrep.serializer()).nullable)) { mutableStateOf(null) }
     // The meal a side is being added to from a batch still to make (issue 269), with those batches and the new prep instead.
     var addingSide by rememberSaveable(stateSaver = jsonSaver(AddingSide.serializer().nullable)) { mutableStateOf(null) }
@@ -250,7 +254,7 @@ fun PlanScreen(
     }
 
     state.skipped?.let { (meal, choices) ->
-        SkipSheet(meal.shownTitle(t), choices, enabled = !state.busy, onDismiss = state::dismissSkipped) { choice ->
+        SkipSheet(meal.shownTitle(t), choices, onDismiss = state::dismissSkipped) { choice ->
             state.chooseInPlaceOfSkipped(meal, choice)
         }
     }
@@ -296,17 +300,26 @@ fun PlanScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    PeriodStepper(
-                        label = t(CommonMsg.WEEK_OF, dayMonthLabel(weekStart, t.locale)),
-                        previous = t(CommonMsg.PREVIOUS_WEEK),
-                        next = t(CommonMsg.NEXT_WEEK),
-                        onPrevious = { show(plusDays(weekStart, -7)) },
-                        onNext = { show(plusDays(weekStart, 7)) },
+            Box {
+                TopAppBar(
+                    title = {
+                        PeriodStepper(
+                            label = t(CommonMsg.WEEK_OF, dayMonthLabel(weekStart, t.locale)),
+                            previous = t(CommonMsg.PREVIOUS_WEEK),
+                            next = t(CommonMsg.NEXT_WEEK),
+                            onPrevious = { show(plusDays(weekStart, -7)) },
+                            onNext = { show(plusDays(weekStart, 7)) },
+                        )
+                    },
+                )
+                // A change on its way: the buttons stay usable, and one tapped meanwhile is sent after it (issue 399). The line
+                // lies over the bar's lower edge, so nothing moves when it comes and goes.
+                if (state.busy) {
+                    LinearProgressIndicator(
+                        Modifier.fillMaxWidth().align(Alignment.BottomCenter).semantics { contentDescription = t(PlanMsg.PLAN_SAVING) },
                     )
-                },
-            )
+                }
+            }
         },
         // The line has a place of its own: the content ends above it, and snackbars show above it.
         bottomBar = { RefreshNotice(state.loaded) { state.reload() } },
@@ -360,12 +373,12 @@ fun PlanScreen(
                             }
                             restLine(plan.rest, t)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                             // The planning screen (issue 255) in place of planning in one go; with dinners chosen and not on days yet, it goes on.
-                            Button(enabled = !state.busy, onClick = { planningWeek = weekStart }) {
+                            Button(onClick = { planningWeek = weekStart }) {
                                 Text(if (plan.dinnersChosen > 0) t.plural(PlanPlural.CONTINUE_PLANNING, plan.dinnersChosen) else t(PlanMsg.PLAN_THE_WEEK))
                             }
                             // A prep is made today or later: a week that is over has no day for it.
                             val days = prepDays(weekStart, today)
-                            TextButton(enabled = !state.busy && days.isNotEmpty(), onClick = { prepping = newPrep(preppable, days, today) }) {
+                            TextButton(enabled = days.isNotEmpty(), onClick = { prepping = newPrep(preppable, days, today) }) {
                                 Text(t(PlanMsg.PREP_A_RECIPE))
                             }
                             if (plan.emptySlots.isNotEmpty() && emptyRotation) {
@@ -387,7 +400,7 @@ fun PlanScreen(
                     }
                     for (spare in sparesShown(state.spares, weekStart, today)) {
                         item(key = "spare:${spare.prepId}:${spare.skipped.date}:${spare.skipped.slot}") {
-                            SpareCard(spare, today, enabled = !state.busy) { slot -> state.eatSpare(spare, slot) }
+                            SpareCard(spare, today, enabled = spare !in state.eating) { slot -> state.eatSpare(spare, slot) }
                         }
                     }
                     if (!hasMeals) {
@@ -404,7 +417,6 @@ fun PlanScreen(
                                 targets = plan.targets,
                                 // A slot is offered on every day that has no meal in it.
                                 missingSlots = MealSlot.entries.filter { slot -> day.meals.none { it.slot == slot } },
-                                enabled = !state.busy,
                                 pictures = pictures,
                                 preppable = preppable.mapTo(HashSet()) { it.id },
                                 growable = { meal -> growable(plan, meal, today) },
@@ -463,7 +475,6 @@ private fun DayCard(
     today: String,
     targets: DailyTargets,
     missingSlots: List<MealSlot>,
-    enabled: Boolean,
     pictures: Map<Long, String>,
     /** The recipes a prep can be made of, by id. */
     preppable: Set<Long>,
@@ -525,7 +536,7 @@ private fun DayCard(
                             )
                             // Foods alone stand where a recipe's title does, each by its name and amount, each opening itself.
                             if (meal.foodsOnly) {
-                                FoodRows(meal.foods, enabled) { onOpenFood(meal, it) }
+                                FoodRows(meal.foods) { onOpenFood(meal, it) }
                             } else {
                                 Text(
                                     meal.title,
@@ -548,7 +559,7 @@ private fun DayCard(
                                 if (meal.locked) t(PlanMsg.UNLOCK_SLOT, t.slot(meal.slot)) else t(PlanMsg.LOCK_SLOT, t.slot(meal.slot)),
                                 onClick = { onToggleLock(meal) },
                                 // A prepped meal stays locked: the batch is made for it.
-                                enabled = enabled && meal.prep == null,
+                                enabled = meal.prep == null,
                             )
                         }
                         Box {
@@ -557,7 +568,6 @@ private fun DayCard(
                                 AppIcons.Swap,
                                 t(PlanMsg.SWAP_SLOT, t.slot(meal.slot)),
                                 onClick = { menu = true },
-                                enabled = enabled,
                             )
                             // Only what the server does for this meal: one that keeps its recipe ([kept]) says why it has no other, rather than offer what is refused.
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -631,10 +641,10 @@ private fun DayCard(
                     }
                     MealNumbers(meal.macrosText(t), meal.cost?.let { "≈ ${formatEuro(it, t.locale)}" }, Modifier.padding(bottom = 4.dp))
                     // Foods next to a recipe are listed under its numbers.
-                    if (!meal.foodsOnly && meal.foods.isNotEmpty()) FoodRows(meal.foods, enabled) { onOpenFood(meal, it) }
+                    if (!meal.foodsOnly && meal.foods.isNotEmpty()) FoodRows(meal.foods) { onOpenFood(meal, it) }
                     // A slot with foods takes another right there (issue 358).
                     if (meal.foods.isNotEmpty() && takesFoods(meal)) {
-                        TextButton(enabled = enabled, onClick = { onAddFood(meal.day, meal.slot) }) { Text(t(PlanMsg.PLAN_ADD_ANOTHER_FOOD)) }
+                        TextButton(onClick = { onAddFood(meal.day, meal.slot) }) { Text(t(PlanMsg.PLAN_ADD_ANOTHER_FOOD)) }
                     }
                     meal.side?.let { side -> SideRow(meal, side, day.date, onOpen = { onOpenSide(meal, side) }, Modifier.padding(bottom = 4.dp)) }
                 }
@@ -642,8 +652,8 @@ private fun DayCard(
             // A recipe for an empty slot; foods for any slot that takes them, empty or not (issue 358). Each asks which slot.
             val foodSlots = MealSlot.entries.filter { slot -> takesFoods(day.meals.firstOrNull { it.slot == slot }) }
             FlowRow {
-                if (missingSlots.isNotEmpty()) SlotChoice(t(PlanMsg.PLAN_ADD_MEAL), missingSlots, enabled) { onChoose(dayIndex, it) }
-                if (foodSlots.isNotEmpty()) SlotChoice(t(PlanMsg.PLAN_ADD_FOOD), foodSlots, enabled) { onAddFood(dayIndex, it) }
+                if (missingSlots.isNotEmpty()) SlotChoice(t(PlanMsg.PLAN_ADD_MEAL), missingSlots) { onChoose(dayIndex, it) }
+                if (foodSlots.isNotEmpty()) SlotChoice(t(PlanMsg.PLAN_ADD_FOOD), foodSlots) { onAddFood(dayIndex, it) }
             }
         }
     }
@@ -651,11 +661,11 @@ private fun DayCard(
 
 /** A button named [label] that opens the [slots] to choose from, one of which [onChoose] gets. */
 @Composable
-private fun SlotChoice(label: String, slots: List<MealSlot>, enabled: Boolean, onChoose: (MealSlot) -> Unit) {
+private fun SlotChoice(label: String, slots: List<MealSlot>, onChoose: (MealSlot) -> Unit) {
     val t = LocalStrings.current
     Box {
         var menu by remember { mutableStateOf(false) }
-        TextButton(enabled = enabled, onClick = { menu = true }) { Text(label) }
+        TextButton(onClick = { menu = true }) { Text(label) }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             for (slot in slots) {
                 DropdownMenuItem(text = { Text(t.slot(slot, capitalised = true)) }, onClick = { menu = false; onChoose(slot) })

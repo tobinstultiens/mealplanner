@@ -190,6 +190,9 @@ enum class PlanMsg(override val english: String, override val dutch: String) : M
         "De server kan nog geen gekozen recept in het plan zetten. Hij wordt 's nachts bijgewerkt; probeer het morgen opnieuw.",
     ),
 
+    // --- The plan's changes, one after another (issue 399): what the line under the bar says while one is on its way
+    PLAN_SAVING("Saving your change…", "Je wijziging wordt opgeslagen…"),
+
     // --- Recipes: my recipes, the rotation and the bank
     ROTATION_EMPTY_PLAN(
         "Your rotation is empty, so the planner has nothing to pick from. Put recipes in it on the Recipes tab.",

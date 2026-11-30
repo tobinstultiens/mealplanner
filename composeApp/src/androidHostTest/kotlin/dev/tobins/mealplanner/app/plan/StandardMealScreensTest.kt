@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -71,8 +72,11 @@ class StandardMealScreensTest {
         api = ApiClient(backend.settings)
     }
 
+    private val restoration by lazy { StateRestorationTester(compose) }
+
+    /** Shows [content] so that a test can make the activity again ([restoration]), as turning the phone does. */
     private fun show(content: @androidx.compose.runtime.Composable () -> Unit) =
-        compose.setContent { CompositionLocalProvider(LocalStrings provides Strings.English) { content() } }
+        restoration.setContent { CompositionLocalProvider(LocalStrings provides Strings.English) { content() } }
 
     private fun waitFor(text: String) =
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
@@ -233,6 +237,47 @@ class StandardMealScreensTest {
         compose.onNodeWithText("Leave it empty").performClick()
         compose.waitUntil(timeoutMillis = 10_000) { count("Eat one of your standard meals instead?") == 0 }
         assertEquals(emptyList(), chosen())
+    }
+
+    @Test
+    fun theSkipSheetStaysOpenWhenTheActivityIsMadeAgainAndStillPutsAMealThere() {
+        openMenuOnPlan("Mon 16 Nov", "dinner")
+        compose.onNodeWithText("Not eating this").performClick()
+        waitFor("Eat one of your standard meals instead?")
+
+        // Rotation, font size or dark mode: Android makes the activity again (issue 399).
+        restoration.emulateSavedInstanceStateRestore()
+        waitFor("Eat one of your standard meals instead?")
+        assertEquals(1, count("Skipped: Slow-cooked chicken thighs"), "the sheet of the meal that was skipped")
+
+        compose.onNodeWithText("Tuna pasta salad · 610", substring = true).performClick()
+        compose.waitUntil(timeoutMillis = 10_000) { chosen().isNotEmpty() }
+        assertEquals("PUT /api/plans/${FakeBackend.WEEK_START}/meals/0/DINNER/standard {\"recipeId\":3,\"eaten\":false}", chosen().single())
+    }
+
+    @Test
+    fun theQuestionBeforeRemovingAStandardMealStaysOpenWhenTheActivityIsMadeAgain() {
+        openMenuOnPlan("Tue 17 Nov", "lunch")
+        waitFor("Remove from the plan")
+        compose.onNodeWithText("Remove from the plan").performClick()
+        waitFor("Remove Tuna pasta salad from the plan?")
+
+        restoration.emulateSavedInstanceStateRestore()
+        waitFor("Remove Tuna pasta salad from the plan?")
+        assertTrue(backend.changes.none { it.startsWith("DELETE") }, "nothing is removed before the user confirms")
+        compose.onNodeWithText("Remove").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) { backend.changes.any { it == "DELETE /api/plans/${FakeBackend.WEEK_START}/meals/1/LUNCH" } }
+    }
+
+    @Test
+    fun thePickerStaysOpenWhenTheActivityIsMadeAgain() {
+        openMenuOnPlan("Mon 16 Nov", "dinner")
+        compose.onNodeWithText("Choose a recipe…").performClick()
+        waitFor("Recipe for dinner on Mon 16 Nov")
+
+        restoration.emulateSavedInstanceStateRestore()
+        waitFor("Recipe for dinner on Mon 16 Nov")
+        waitFor("My standard meals")
     }
 
     @Test

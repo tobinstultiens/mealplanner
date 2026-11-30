@@ -559,6 +559,16 @@ The planner knows the recipes of locked meals that are not in the rotation (`Pla
 chosen by hand, leaves its leftovers for the next lunch when the week is planned again, as a dinner of the rotation
 does. It never picks them by itself.
 
+**Changes on the Plan, one after another** (issue 399). The app sends the Plan's changes one at a time, in the order they
+were made: a tap while one is on its way is sent after it, not dropped, so the buttons stay usable and a line under the
+bar ("Saving your change…" to a screen reader) shows that one is being saved. Only a share in the box being eaten waits,
+so a second tap cannot eat it twice. A change is sent for the week shown when it was made, and its answer goes to that
+week even when another is shown by then. A failed change says why in a snackbar, and the next one does not wait for the
+snackbar to go. After every change (a dialog's too, once it has closed) the app asks again for the shares in the box and
+the week's standard meals. A meal marked skipped whose week cannot be fetched afterwards shows skipped, with the line
+that the week shown may be out of date. The skip sheet, the question before removing a standard meal and the recipe
+picker stay open when the phone turns.
+
 ## Prepped meals
 
 A recipe can be made once and eaten over several days (issue 234), as the meals themselves, as a side next to

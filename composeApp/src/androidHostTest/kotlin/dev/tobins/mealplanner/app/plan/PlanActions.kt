@@ -1,6 +1,5 @@
 package dev.tobins.mealplanner.app.plan
 
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyChild
@@ -46,14 +45,16 @@ internal fun ComposeTestRule.openSwapMenu(day: String, slot: String) {
 }
 
 /**
- * Waits until a change made on the Plan is done, including what follows it (asking for the standard meals again, the
- * skip sheet): the meals' buttons are greyed while it runs. A tap that starts a change greys them at once, so this
- * cannot return before the change has started.
+ * Waits until the changes made on the Plan are done, including what follows them (asking for the standard meals again,
+ * the skip sheet): the line under the bar says one is being saved while one runs or waits its turn. A tap that starts a
+ * change shows the line at once, so this cannot return before the change has started.
  */
 internal fun ComposeTestRule.waitUntilPlanIsIdle() = waitUntil(timeoutMillis = 10_000) {
-    val swaps = onAllNodes(hasContentDescription("Swap ", substring = true)).fetchSemanticsNodes()
-    swaps.isNotEmpty() && swaps.none { SemanticsProperties.Disabled in it.config }
+    onAllNodes(hasContentDescription("Swap ", substring = true)).fetchSemanticsNodes().isNotEmpty() && !isSavingAChange()
 }
+
+/** Whether the Plan's line under the bar says a change is being saved. */
+internal fun ComposeTestRule.isSavingAChange(): Boolean = onAllNodes(hasContentDescription("Saving your change…")).fetchSemanticsNodes().isNotEmpty()
 
 private fun ComposeTestRule.waitForText(text: String) =
     waitUntil(timeoutMillis = 10_000) { onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }

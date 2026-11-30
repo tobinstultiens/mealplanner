@@ -227,12 +227,26 @@ class FakeBackend(
     /** Opens when a quick add-ons request is held by [addOnsAnswer], so that a test knows it was asked for. */
     val addOnsHeld = java.util.concurrent.CountDownLatch(1)
 
+    /**
+     * While set, marking a meal (eaten, skipped, planned) is answered once it opens, so that a test can tap again while the
+     * first is still being sent; the other calls are answered meanwhile.
+     */
+    @Volatile
+    var statusAnswer: java.util.concurrent.CountDownLatch? = null
+
+    /** Opens when a marking is held by [statusAnswer], so that a test knows it was sent. */
+    val statusHeld = java.util.concurrent.CountDownLatch(1)
+
     internal val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
         createContext("/") { exchange ->
             val held = standardMealsAnswer
             val choice = standardChoiceAnswer
             val addOns = addOnsAnswer
-            if (held != null && exchange.requestURI.path.endsWith("/standard-meals")) {
+            val status = statusAnswer
+            if (status != null && exchange.requestMethod == "PUT" && exchange.requestURI.path.endsWith("/status")) {
+                statusHeld.countDown()
+                thread { status.await(10, java.util.concurrent.TimeUnit.SECONDS); exchange.respond() }
+            } else if (held != null && exchange.requestURI.path.endsWith("/standard-meals")) {
                 thread { held.await(10, java.util.concurrent.TimeUnit.SECONDS); exchange.respond() }
             } else if (choice != null && exchange.requestMethod == "PUT" && exchange.requestURI.path.endsWith("/standard")) {
                 thread { choice.await(10, java.util.concurrent.TimeUnit.SECONDS); exchange.respond() }
