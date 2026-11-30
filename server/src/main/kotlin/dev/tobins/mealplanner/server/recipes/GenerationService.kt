@@ -11,7 +11,7 @@ import dev.tobins.mealplanner.server.accounts.ProfileRepository
 import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.ingredients.StockKeeping
 import dev.tobins.mealplanner.server.plan.WeekMeals
-import dev.tobins.mealplanner.server.prices.OfferRepository
+import dev.tobins.mealplanner.server.prices.WeeklyOffers
 import dev.tobins.mealplanner.server.recipes.generation.GeneratedRecipe
 import dev.tobins.mealplanner.server.recipes.generation.GenerationContext
 import dev.tobins.mealplanner.server.recipes.generation.RecipeGenerator
@@ -31,7 +31,7 @@ class GenerationService(
     private val stock: StockKeeping,
     private val profiles: ProfileRepository,
     private val weekMeals: WeekMeals,
-    private val offers: OfferRepository,
+    private val offers: WeeklyOffers,
     /** The stores the account shops at: recipes are written around their offers only. */
     private val shops: () -> Set<Store> = { Store.entries.toSet() },
 ) {

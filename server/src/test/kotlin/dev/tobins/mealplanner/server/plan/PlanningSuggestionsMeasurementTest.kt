@@ -13,8 +13,7 @@ import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.ingredients.parseDelimited
 import dev.tobins.mealplanner.server.openDatabase
-import dev.tobins.mealplanner.server.prices.OfferRepository
-import dev.tobins.mealplanner.server.prices.PriceRepository
+import dev.tobins.mealplanner.server.prices.PriceScope
 import dev.tobins.mealplanner.server.recipes.CookingSiteReader
 import java.io.File
 import java.sql.DriverManager
@@ -46,8 +45,9 @@ class PlanningSuggestionsMeasurementTest {
         }
         val db = openDatabase("jdbc:sqlite::memory:").second
         val foods = NevoFoods(FoodStore(db)).also { it.importNevo(nevo) }
-        val offers = OfferRepository(db, emptyList())
-        val prices = PriceRepository(db, null, foods, offers)
+        val priceScope = PriceScope(db, emptyList(), null, foods)
+        val offers = priceScope.offers
+        val prices = priceScope.prices
         val account = UserScope(UserRepository(db).resolve(Identity("measure", "measure")).id, db, foods, offers, prices, null, createTempDirectory("pictures").toFile(), today = { week })
         account.ingredients.applySeed()
         loadRegularPrices(db)

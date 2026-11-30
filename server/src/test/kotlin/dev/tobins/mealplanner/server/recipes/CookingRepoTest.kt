@@ -15,8 +15,7 @@ import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.module
 import dev.tobins.mealplanner.server.openDatabase
-import dev.tobins.mealplanner.server.prices.OfferRepository
-import dev.tobins.mealplanner.server.prices.PriceRepository
+import dev.tobins.mealplanner.server.prices.PriceScope
 import dev.tobins.mealplanner.units.Dimension
 import dev.tobins.mealplanner.units.UnitTable
 import io.ktor.client.call.body
@@ -304,8 +303,9 @@ class CookingRepoTest {
         val writes = RefusingWrites(opened.first)
         private val db = writes.database
         private val foods = NevoFoods(FoodStore(db))
-        private val offers = OfferRepository(db, emptyList())
-        private val prices = PriceRepository(db, null, foods, offers)
+        private val priceScope = PriceScope(db, emptyList(), null, foods)
+        private val offers = priceScope.offers
+        private val prices = priceScope.prices
         private val images = tempDir("images")
         private val data = tempDir("data")
         private val users = UserRepository(db)

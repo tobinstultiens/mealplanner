@@ -5,9 +5,7 @@ import dev.tobins.mealplanner.api.OfferExclusionRequest
 import dev.tobins.mealplanner.api.OfferExclusions
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.server.NotFoundException
-import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.ingredients.Catalogue
-import dev.tobins.mealplanner.server.writing
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
@@ -15,19 +13,17 @@ import java.time.temporal.ChronoUnit
  * The offers one account said are not one of its ingredients ("Not this ingredient", issue 316), kept by store, the
  * offer's [OfferExclusion.titleKey] and the ingredient. They take effect where the account's offers are matched
  * ([Catalogue.matchTerms]); the shared offers and price history stay as they are, so another account is
- * not affected. Every request is idempotent: the app may send one twice, or late from a phone that was offline.
+ * not affected. Every request is idempotent: the app may send one twice, or late from a phone that was offline. They are
+ * read and written through [stored], which is built for the account, as is its [ingredients] catalogue.
  */
-class OfferExclusionRepository(
-    private val db: Database,
-    private val userId: Long,
+class ExcludedOffers(
+    private val stored: OfferExclusionStore,
     private val ingredients: Catalogue,
     private val now: () -> Instant = Instant::now,
 ) {
-    private val q = db.offerExclusionQueries
-
     /** The account's exclusions, the latest first (by the second, then in the order they were made). */
     fun list(): OfferExclusions = OfferExclusions(
-        q.selectExclusions(userId).executeAsList().map {
+        stored.exclusions().map {
             OfferExclusion(Store.valueOf(it.store), it.title, it.titleKey, it.ingredientId, it.ingredientName, it.excludedAt)
         },
     )
@@ -39,9 +35,9 @@ class OfferExclusionRepository(
      */
     fun exclude(request: OfferExclusionRequest): OfferExclusions {
         val key = keyOf(request.title)
-        db.writing {
+        stored.writing {
             ingredients.find(request.ingredientId) ?: throw NotFoundException("No ingredient with id ${request.ingredientId}")
-            q.insertExclusion(userId, request.store.name, key, request.ingredientId, request.title.trim(), now().truncatedTo(ChronoUnit.SECONDS).toString())
+            stored.insert(request.store.name, key, request.ingredientId, request.title.trim(), now().truncatedTo(ChronoUnit.SECONDS).toString())
         }
         return list()
     }
@@ -49,7 +45,7 @@ class OfferExclusionRepository(
     /** Takes an exclusion back; one the account does not have (taken back already) changes nothing. */
     fun takeBack(request: OfferExclusionRequest): OfferExclusions {
         val key = keyOf(request.title)
-        db.writing { q.deleteExclusion(userId, request.store.name, key, request.ingredientId) }
+        stored.writing { stored.delete(request.store.name, key, request.ingredientId) }
         return list()
     }
 

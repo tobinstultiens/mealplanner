@@ -23,10 +23,8 @@ class QueryCallersTest {
         "ingredients/IngredientStore.kt",
         "ingredients/StockStore.kt",
         "plan/PlanStore.kt",
-        "prices/OfferExclusionRepository.kt",
-        "prices/OfferRepository.kt",
-        "prices/PriceHistoryRepository.kt",
-        "prices/PriceRepository.kt",
+        "prices/OfferExclusionStore.kt",
+        "prices/PriceStore.kt",
         "recipes/RecipePictures.kt",
         "recipes/RecipeStore.kt",
         "recipes/RecipeToppings.kt",
@@ -91,6 +89,18 @@ class QueryCallersTest {
         "ingredients/TextMappings.kt",
     )
 
+    /**
+     * The classes with the prices' rules (#410): the shared ones go through [dev.tobins.mealplanner.server.prices.PriceStore],
+     * an account's exclusions through [dev.tobins.mealplanner.server.prices.OfferExclusionStore], never a query.
+     */
+    private val priceRules: Set<String> = setOf(
+        "prices/ExcludedOffers.kt",
+        "prices/IngredientPrices.kt",
+        "prices/PriceHistory.kt",
+        "prices/PriceLookup.kt",
+        "prices/WeeklyOffers.kt",
+    )
+
     private val sourceRoot = File("src/main/kotlin/dev/tobins/mealplanner/server")
     private val query = Regex("\\b[a-z][A-Za-z]*Queries\\b")
 
@@ -121,6 +131,9 @@ class QueryCallersTest {
     @Test
     fun theRulesOfTheIngredientsAreNotOnTheListAndHoldNoDatabase() =
         assertRules(ingredientRules, "the ingredients'", "IngredientStore, StockStore or FoodStore")
+
+    @Test
+    fun theRulesOfThePricesAreNotOnTheListAndHoldNoDatabase() = assertRules(priceRules, "the prices'", "PriceStore or OfferExclusionStore")
 
     /** The files [rules], of the classes with [whose] rules, are there, are not on the list, and reach the database through [store] only. */
     private fun assertRules(rules: Set<String>, whose: String, store: String) {

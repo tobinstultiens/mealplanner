@@ -7,7 +7,6 @@ import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.pricing.DealKind
 import dev.tobins.mealplanner.pricing.Discounts
 import dev.tobins.mealplanner.server.DatabaseBusyException
-import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.prices.offers.LidlGuard
 import dev.tobins.mealplanner.server.prices.offers.OfferMatcher
@@ -16,25 +15,25 @@ import dev.tobins.mealplanner.server.prices.offers.OfferTerms
 import dev.tobins.mealplanner.server.prices.offers.StoreImages
 import dev.tobins.mealplanner.server.serverDay
 import dev.tobins.mealplanner.server.serverToday
-import dev.tobins.mealplanner.server.writing
 import kotlinx.coroutines.CancellationException
 import org.slf4j.LoggerFactory
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 
-/** Weekly store offers: fetching them per store and keeping the latest successful result. */
-class OfferRepository(private val db: Database, private val sources: List<OfferSource>) {
-    private val q = db.planQueries
-    private val history = PriceHistoryRepository(db)
-    private val log = LoggerFactory.getLogger(OfferRepository::class.java)
+/**
+ * Weekly store offers: fetching them per store and keeping the latest successful result, which is shared by every
+ * account. They are read and written through [stored], and what a store offered is kept in the [history].
+ */
+class WeeklyOffers(private val stored: PriceStore, private val history: PriceHistory, private val sources: List<OfferSource>) {
+    private val log = LoggerFactory.getLogger(WeeklyOffers::class.java)
 
     /**
      * Offers valid at some point between [from] and [until], grouped by the catalogue
      * ingredient they are for. [terms] are one account's ([Catalogue.matchTerms]).
      */
     fun byIngredient(from: LocalDate, until: LocalDate, terms: OfferTerms): Map<Long, List<Offer>> =
-        OfferMatcher(terms).group(q.selectOffersOverlapping(until = until.toString(), from = from.toString()).executeAsList().map { it.toOffer() })
+        OfferMatcher(terms).group(stored.offersOverlapping(until = until.toString(), from = from.toString()).map { it.toOffer() })
 
     /**
      * Offers valid on [date] with the store statuses. With [terms] (see [byIngredient])
@@ -42,10 +41,10 @@ class OfferRepository(private val db: Database, private val sources: List<OfferS
      */
     fun state(date: LocalDate = serverToday(), terms: OfferTerms? = null, names: Map<Long, String> = emptyMap()): OffersState {
         val matcher = terms?.let { OfferMatcher(it) }
-        val counts = q.countOffers().executeAsList().associate { it.store to it.n.toInt() }
-        val recorded = q.selectSources().executeAsList().associateBy { it.store }
+        val counts = stored.offerCounts().associate { it.store to it.n.toInt() }
+        val recorded = stored.sources().associateBy { it.store }
         return OffersState(
-            offers = q.selectOffersValidOn(date.toString()).executeAsList().map { row ->
+            offers = stored.offersValidOn(date.toString()).map { row ->
                 val offer = row.toOffer()
                 matcher?.match(offer)?.let { offer.copy(ingredientId = it, ingredientName = names[it]) } ?: offer
             },
@@ -69,7 +68,7 @@ class OfferRepository(private val db: Database, private val sources: List<OfferS
      * A store with nothing recorded yet is not a problem: a new server fills in within hours.
      */
     fun problems(now: Instant): List<String> {
-        val stale = q.selectSources().executeAsList().mapNotNull { row ->
+        val stale = stored.sources().mapNotNull { row ->
             val store = Store.valueOf(row.store)
             val last = row.fetchedAt?.let(Instant::parse)
             val because = row.error?.let { " (${publicText(it)})" }.orEmpty()
@@ -88,7 +87,7 @@ class OfferRepository(private val db: Database, private val sources: List<OfferS
 
     private fun lidlWarning(date: LocalDate): String? {
         // The widest range: the guard needs the ended offers too.
-        val ends = q.selectOffersOverlapping(until = "9999-12-31", from = "0000-01-01").executeAsList()
+        val ends = stored.offersOverlapping(until = "9999-12-31", from = "0000-01-01")
             .filter { it.store == Store.LIDL.name }.map { LocalDate.parse(it.validUntil) }
         return LidlGuard.warning(ends, date)
     }
@@ -104,7 +103,7 @@ class OfferRepository(private val db: Database, private val sources: List<OfferS
      * nothing there either.
      */
     suspend fun refresh(olderThan: Duration? = null, now: Instant = Instant.now()): OffersState {
-        val fetched = q.selectSources().executeAsList().associate { it.store to it.fetchedAt }
+        val fetched = stored.sources().associate { it.store to it.fetchedAt }
         val ingredientOf by lazy { history.ingredientNames() }
         for (source in sources) {
             val last = fetched[source.store.name]?.let(Instant::parse)
@@ -112,19 +111,19 @@ class OfferRepository(private val db: Database, private val sources: List<OfferS
             try {
                 val offers = source.fetch()
                 val today = serverDay(now)
-                refusal(source.store, offers.size, q.selectOffersValidOn(today.toString()).executeAsList().count { it.store == source.store.name })
+                refusal(source.store, offers.size, stored.offersValidOn(today.toString()).count { it.store == source.store.name })
                     ?.let { throw RefusedResult(it) }
-                db.writing {
-                    q.deleteOffers(source.store.name)
+                stored.writing {
+                    stored.deleteOffers(source.store.name)
                     offers.forEach {
-                        q.insertOffer(
+                        stored.insertOffer(
                             it.store.name, it.title, it.deal, it.price, it.originalPrice, it.packSize, it.category, it.validFrom, it.validUntil, it.url,
                             // The apps load it: only a picture on a store's image host, whatever the page said.
                             StoreImages.accept(it.imageUrl),
                         )
                     }
-                    q.ensureSource(source.store.name)
-                    q.recordSuccess(now.toString(), source.store.name)
+                    stored.ensureSource(source.store.name)
+                    stored.recordSuccess(now.toString(), source.store.name)
                 }
                 log.info("Fetched ${offers.size} offers from ${source.store.label}")
                 unreadDeals(source.store, offers)?.let { log.warn(it) }
@@ -154,9 +153,9 @@ class OfferRepository(private val db: Database, private val sources: List<OfferS
      */
     private fun recordFailure(store: Store, message: String) {
         try {
-            db.writing {
-                q.ensureSource(store.name)
-                q.recordFailure(message, store.name)
+            stored.writing {
+                stored.ensureSource(store.name)
+                stored.recordFailure(message, store.name)
             }
         } catch (e: CancellationException) {
             throw e
@@ -190,7 +189,7 @@ class OfferRepository(private val db: Database, private val sources: List<OfferS
      */
     private fun recordHistory(store: Store, offers: List<Offer>, ingredientOf: (Offer) -> String?, now: Instant) {
         try {
-            db.writing {
+            stored.writing {
                 history.pruneOffers(now)
                 history.recordOffers(store, offers, ingredientOf, now)
             }

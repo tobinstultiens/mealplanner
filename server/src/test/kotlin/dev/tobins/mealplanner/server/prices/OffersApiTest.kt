@@ -126,7 +126,7 @@ class OffersApiTest {
     fun aRefusedRefreshEndsNoPeriodInThePriceHistory() = runBlocking {
         val db = openDatabase("jdbc:sqlite::memory:").second
         val source = FakeSource(Store.AH, many(Store.AH, "Offer", 40))
-        val offers = OfferRepository(db, listOf(source))
+        val offers = sharedOffers(db, listOf(source))
         offers.refresh(now = Instant.now())
         val before = db.priceHistoryQueries.selectOfferHistory().executeAsList()
         val recordedBefore = db.priceHistoryQueries.selectOfferRecordings("AH", "", "~").executeAsList()
@@ -199,7 +199,7 @@ class OffersApiTest {
                 return listOf(offer(Store.JUMBO, "Rundergehakt", "2026-11-16", "2026-11-22"))
             }
         }
-        val repository = OfferRepository(db, listOf(ah, jumbo))
+        val repository = sharedOffers(db, listOf(ah, jumbo))
         val now = Instant.parse("2026-11-19T10:00:00Z")
 
         val state = repository.refresh(now = now)
@@ -218,7 +218,7 @@ class OffersApiTest {
     fun warnsAboutLidlOffersThatStoppedBeingRenewed() = runBlocking {
         val ah = FakeSource(Store.AH, listOf(offer(Store.AH, "Kipfilet", "2026-11-16", "2026-11-22")))
         val lidl = FakeSource(Store.LIDL, listOf(offer(Store.LIDL, "Rundergehakt", "2026-11-16", "2026-11-22")))
-        val repository = OfferRepository(openDatabase("jdbc:sqlite::memory:").second, listOf(ah, lidl))
+        val repository = sharedOffers(openDatabase("jdbc:sqlite::memory:").second, listOf(ah, lidl))
         repository.refresh(now = Instant.parse("2026-11-18T10:00:00Z"))
 
         assertEquals(emptyList(), repository.warnings(LocalDate.parse("2026-11-18")), "Wednesday: current")
@@ -260,7 +260,7 @@ class OffersApiTest {
     fun scheduledRefreshSkipsStoresFetchedRecently() = runBlocking {
         val ah = FakeSource(Store.AH, listOf(offer(Store.AH, "Kipfilet")))
         val lidl = FakeSource(Store.LIDL)
-        val repository = OfferRepository(openDatabase("jdbc:sqlite::memory:").second, listOf(ah, lidl))
+        val repository = sharedOffers(openDatabase("jdbc:sqlite::memory:").second, listOf(ah, lidl))
         val now = Instant.parse("2026-11-12T10:00:00Z")
 
         repository.refresh(olderThan = Duration.ofHours(24), now = now)

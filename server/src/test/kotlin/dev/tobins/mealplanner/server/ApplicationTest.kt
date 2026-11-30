@@ -6,8 +6,7 @@ import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
-import dev.tobins.mealplanner.server.prices.OfferRepository
-import dev.tobins.mealplanner.server.prices.PriceRepository
+import dev.tobins.mealplanner.server.prices.PriceScope
 import dev.tobins.mealplanner.server.prices.PriceSource
 import dev.tobins.mealplanner.server.prices.StoreProduct
 import java.time.Duration
@@ -188,19 +187,18 @@ class ApplicationTest {
     @Test
     fun pricesLookedUpThreeWeeksAgoAreAProblem() {
         val db = openDatabase("jdbc:sqlite::memory:").second
-        val offers = OfferRepository(db, emptyList())
         val lookup = object : PriceSource {
             override val store = Store.AH
             override suspend fun search(term: String) = emptyList<StoreProduct>()
         }
-        val prices = PriceRepository(db, lookup, NevoFoods(FoodStore(db)), offers)
+        val prices = PriceScope(db, emptyList(), lookup, NevoFoods(FoodStore(db))).lookup
         val now = Instant.now()
         assertEquals(null, prices.problem(now), "nothing looked up yet")
         db.foodQueries.upsertMeta("pricesFetchedAt", now.minus(Duration.ofDays(13)).toString())
         assertEquals(null, prices.problem(now))
         db.foodQueries.upsertMeta("pricesFetchedAt", now.minus(Duration.ofDays(21)).toString())
         assertTrue(prices.problem(now)!!.contains("regular prices"))
-        assertEquals(null, PriceRepository(db, null, NevoFoods(FoodStore(db)), offers).problem(now), "no lookup configured")
+        assertEquals(null, PriceScope(db, emptyList(), null, NevoFoods(FoodStore(db))).lookup.problem(now), "no lookup configured")
     }
 
     @Test

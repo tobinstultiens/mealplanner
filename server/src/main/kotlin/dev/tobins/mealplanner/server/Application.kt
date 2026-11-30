@@ -12,8 +12,7 @@ import dev.tobins.mealplanner.server.accounts.requireMember
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
-import dev.tobins.mealplanner.server.prices.OfferRepository
-import dev.tobins.mealplanner.server.prices.PriceRepository
+import dev.tobins.mealplanner.server.prices.PriceScope
 import dev.tobins.mealplanner.server.recipes.CookingSync
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
@@ -190,8 +189,9 @@ fun Application.module(
     fun approves(account: Account) = registrations != null && UserRepository.isOwner(account, config.owner)
     // Shared by every account: nutrition data, store offers and regular prices.
     val foods = NevoFoods(FoodStore(database))
-    val offers = OfferRepository(database, offerSources)
-    val prices = PriceRepository(database, priceSource, foods, offers)
+    val priceScope = PriceScope(database, offerSources, priceSource, foods)
+    val offers = priceScope.offers
+    val prices = priceScope.prices
     val users = UserRepository(database)
     // Everything else belongs to one account and is reached through its scope.
     fun scope(accountId: Long) = UserScope(accountId, database, foods, offers, prices, generator, config.imageDir, today)
@@ -210,7 +210,7 @@ fun Application.module(
             repeatEvery(6.hours, "Offer round") {
                 logged("Offer refresh") { offers.refresh(olderThan = Duration.ofHours(24)) }
                 // Regular prices barely move; a weekly lookup (a few minutes of searches) is enough.
-                logged("Price lookup") { prices.refresh(olderThan = Duration.ofDays(7)) }
+                logged("Price lookup") { priceScope.lookup.refresh(olderThan = Duration.ofDays(7)) }
             }
         }
     }
@@ -256,7 +256,7 @@ fun Application.module(
     attributes.put(ScopeFactory, ::scope)
 
     routing {
-        publicRoutes(config, verifier, offers, prices)
+        publicRoutes(config, verifier, offers, priceScope.lookup)
         registrationRoutes(registrationOpen, registrations)
         authenticate("api") {
             accountRequestRoutes(registrations, ::approves)
@@ -267,7 +267,7 @@ fun Application.module(
             shoppingRoutes()
             trackingRoutes()
             notificationRoutes { account -> registrations?.takeIf { approves(account) }?.waiting().orEmpty().map { it.username } }
-            offerRoutes(offers, prices)
+            offerRoutes(offers, prices, priceScope.lookup)
             productRoutes(products)
         }
     }

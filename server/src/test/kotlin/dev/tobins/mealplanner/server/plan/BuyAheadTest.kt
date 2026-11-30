@@ -42,8 +42,8 @@ import dev.tobins.mealplanner.server.ingredients.StockKeeping
 import dev.tobins.mealplanner.server.ingredients.StockSource
 import dev.tobins.mealplanner.server.module
 import dev.tobins.mealplanner.server.openDatabase
-import dev.tobins.mealplanner.server.prices.OfferRepository
-import dev.tobins.mealplanner.server.prices.PriceRepository
+import dev.tobins.mealplanner.server.prices.PriceScope
+import dev.tobins.mealplanner.server.prices.sharedOffers
 import dev.tobins.mealplanner.server.recipes.GenerationService
 import dev.tobins.mealplanner.server.recipes.RecipeLines
 import dev.tobins.mealplanner.server.recipes.generation.GeneratedRecipe
@@ -146,9 +146,10 @@ class BuyAheadTest {
     /** The test account's repositories, in this process: for what the API leaves to chance (the planner's seed) or doesn't show. */
     private fun scope(): UserScope {
         val foods = NevoFoods(FoodStore(db))
-        val offers = OfferRepository(db, emptyList())
+        val priceScope = PriceScope(db, emptyList(), null, foods)
+        val offers = priceScope.offers
         val id = UserRepository(db).resolve(Identity("sub-t", "t", "T")).id
-        return UserScope(id, db, foods, offers, PriceRepository(db, null, foods, offers), null, createTempDirectory("pictures").toFile())
+        return UserScope(id, db, foods, offers, priceScope.prices, null, createTempDirectory("pictures").toFile())
     }
 
     private fun write(name: String, text: String) = File(repo, "content/recipes/$name.md").apply { parentFile.mkdirs() }.writeText(text)
@@ -556,7 +557,7 @@ class BuyAheadTest {
         val notCalled = object : RecipeGenerator {
             override suspend fun generate(context: GenerationContext): GeneratedRecipe = error("only the context is asked for")
         }
-        val generation = GenerationService(notCalled, user.recipes.edits, user.recipes.view, user.recipes.mine, user.ingredients, user.stock, user.profiles, user.plan.weekMeals, OfferRepository(db, emptyList()))
+        val generation = GenerationService(notCalled, user.recipes.edits, user.recipes.view, user.recipes.mine, user.ingredients, user.stock, user.profiles, user.plan.weekMeals, sharedOffers(db, emptyList()))
         val wednesday = LocalDate.parse(week).plusDays(2)
 
         // The chicken is in the freezer for next week's meals: not something to use up now.

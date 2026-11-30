@@ -4,7 +4,6 @@ import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.pricing.DealKind
 import dev.tobins.mealplanner.pricing.DealTerms
-import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.db.OfferHistory
 import dev.tobins.mealplanner.server.db.OfferRecording
 import dev.tobins.mealplanner.server.db.RegularPriceHistory
@@ -17,7 +16,6 @@ import dev.tobins.mealplanner.server.prices.history.normalised
 import dev.tobins.mealplanner.server.prices.offers.OfferMatcher
 import dev.tobins.mealplanner.server.prices.offers.storeText
 import dev.tobins.mealplanner.server.serverDay
-import dev.tobins.mealplanner.server.writing
 import org.slf4j.LoggerFactory
 import java.net.URI
 import java.time.Instant
@@ -29,11 +27,10 @@ import java.time.temporal.ChronoUnit
  * The price history: what the stores offered and what the regular prices were, over time, so that a
  * later step can tell a good deal from an ordinary one. Shared by every account, like the offers and
  * prices it is recorded from, and written only by the server's own refreshes. Only changes are written
- * (see [changes]); docs/data-sources.md, "Price history", says what that means.
+ * (see [changes]); docs/data-sources.md, "Price history", says what that means. It reads and writes through [stored].
  */
-class PriceHistoryRepository(private val db: Database) {
-    private val q = db.priceHistoryQueries
-    private val log = LoggerFactory.getLogger(PriceHistoryRepository::class.java)
+class PriceHistory(private val stored: PriceStore) {
+    private val log = LoggerFactory.getLogger(PriceHistory::class.java)
 
     /**
      * The catalogue ingredient each offer is for, by name: every account's ingredients, one per name, known
@@ -41,9 +38,8 @@ class PriceHistoryRepository(private val db: Database) {
      * By name, like the regular prices, because the history is shared and ingredient ids are an account's.
      */
     fun ingredientNames(): (Offer) -> String? {
-        val iq = db.ingredientQueries
-        val aliases = iq.selectEveryAlias().executeAsList().groupBy({ it.ingredientId }, { it.text })
-        val byName = iq.selectEveryIngredient().executeAsList().filter { it.negligible == 0L }.groupBy { it.name.lowercase() }.values.toList()
+        val aliases = stored.everyAlias().groupBy({ it.ingredientId }, { it.text })
+        val byName = stored.everyIngredient().filter { it.negligible == 0L }.groupBy { it.name.lowercase() }.values.toList()
         val matcher = OfferMatcher(
             byName.withIndex().associate { (index, rows) -> index.toLong() to (listOf(rows.first().name) + rows.flatMap { aliases[it.id].orEmpty() }).distinct() },
         )
@@ -67,9 +63,9 @@ class PriceHistoryRepository(private val db: Database) {
      * adds later. The category, address and price per litre are not part of what a period is (see
      * [OfferIdentity]): a continued period gets them only where it has none yet, and keeps the ones it has.
      */
-    fun recordOffers(store: Store, offers: List<Offer>, ingredientOf: (Offer) -> String?, now: Instant): Unit = db.writing {
+    fun recordOffers(store: Store, offers: List<Offer>, ingredientOf: (Offer) -> String?, now: Instant): Unit = stored.writing {
         val seen = seen(now)
-        val last = q.lastOfferRecording(store.name).executeAsOne().lastSeen
+        val last = stored.lastOfferRecording(store.name)
         if (last != null && last >= seen) return@writing
         offers.filterNot(OfferSighting::readable).takeIf { it.isNotEmpty() }?.let { unreadable ->
             val example = unreadable.first()
@@ -80,12 +76,12 @@ class PriceHistoryRepository(private val db: Database) {
         }
         val saw = OfferSighting.of(offers, serverDay(now))
         if (saw.isEmpty()) return@writing
-        val open = last?.let { q.selectOpenOffers(store.name, it).executeAsList() }.orEmpty().associateBy { it.id }
+        val open = last?.let { stored.openOffers(store.name, it) }.orEmpty().associateBy { it.id }
         val (continued, started) = changes(open.values.map { it.id to it.identity() }, saw) { it.identity }
         for ((id, sighting) in continued) {
             val offer = sighting.offer
             val ingredient = open.getValue(id).ingredient ?: ingredientOf(offer)
-            q.continueOfferPeriod(
+            stored.continueOfferPeriod(
                 lastSeen = seen,
                 validFrom = offer.validFrom,
                 validUntil = offer.validUntil,
@@ -97,7 +93,7 @@ class PriceHistoryRepository(private val db: Database) {
             )
         }
         for (sighting in started) insert(sighting, ingredientOf(sighting.offer), seen)
-        q.insertOfferRecording(store.name, seen, saw.size.toLong())
+        stored.insertOfferRecording(store.name, seen, saw.size.toLong())
     }
 
     private fun insert(sighting: OfferSighting, ingredient: String?, seen: String) {
@@ -105,7 +101,7 @@ class PriceHistoryRepository(private val db: Database) {
         val key = sighting.identity.product
         val terms = DealTerms.of(offer)
         val kind = terms.kind
-        q.insertOfferPeriod(
+        stored.insertOfferPeriod(
             store = offer.store.name,
             productKey = key.title,
             packKey = key.pack,
@@ -148,12 +144,12 @@ class PriceHistoryRepository(private val db: Database) {
      * when the previous lookup found this name's price (`ingredientPrice.fetchedAt`), null when it found none:
      * a period continues only from that lookup, so a name the lookup could not find for a while starts again.
      */
-    fun recordRegularPrice(price: RegularPriceSighting, lastFound: Instant?, now: Instant): Unit = db.writing {
-        val open = lastFound?.let { q.selectOpenRegularPrice(price.name, price.store.name, seen(it)).executeAsOneOrNull() }
+    fun recordRegularPrice(price: RegularPriceSighting, lastFound: Instant?, now: Instant): Unit = stored.writing {
+        val open = lastFound?.let { stored.openRegularPrice(price.name, price.store.name, seen(it)) }
         val (continued, started) = changes(listOfNotNull(open).map { it.id to it.identity() }, listOf(price)) { it.identity }
         val seen = seen(now)
-        for ((id, _) in continued) q.continueRegularPrice(seen, id)
-        for (p in started) q.insertRegularPrice(p.name, p.store.name, p.product, p.packSize, p.packPrice, p.eurosPerKg, seen, seen)
+        for ((id, _) in continued) stored.continueRegularPrice(seen, id)
+        for (p in started) stored.insertRegularPrice(p.name, p.store.name, p.product, p.packSize, p.packPrice, p.eurosPerKg, seen, seen)
     }
 
     private fun RegularPriceHistory.identity() =
@@ -168,13 +164,13 @@ class PriceHistoryRepository(private val db: Database) {
         if (products.isEmpty()) return emptyList()
         val wanted = products.toSet()
         // Rows recorded with the store's markup in the title are found by the title they have once cleaned (issue 320).
-        val marked = q.selectMarkedOfferPeriods(store.name, seen(from), seen(until)).executeAsList().filter { it.productKey !in wanted && storeText(it.productKey) in wanted }
-        return q.selectOfferPeriods(store.name, wanted.toList(), seen(from), seen(until)).executeAsList() + marked
+        val marked = stored.markedOfferPeriods(store.name, seen(from), seen(until)).filter { it.productKey !in wanted && storeText(it.productKey) in wanted }
+        return stored.offerPeriods(store.name, wanted.toList(), seen(from), seen(until)) + marked
     }
 
     /** When [store]'s offers were recorded from [from] to [until] (both included), oldest first. */
     fun recordings(store: Store, from: Instant, until: Instant): List<OfferRecording> =
-        q.selectOfferRecordings(store.name, seen(from), seen(until)).executeAsList()
+        stored.offerRecordings(store.name, seen(from), seen(until))
 
     /**
      * Whether [store] was recorded with an offer for the catalogue [ingredient] (by name, any case) that saves
@@ -182,20 +178,20 @@ class PriceHistoryRepository(private val db: Database) {
      * store is believed by (see [savingFor]).
      */
     fun offered(store: Store, ingredient: String, from: LocalDate, until: LocalDate): Boolean =
-        q.selectOfferedBetween(store.name, ingredient, from.toString(), until.toString()).executeAsOne()
+        stored.offeredBetween(store.name, ingredient, from.toString(), until.toString())
 
     /** The regular prices of the ingredient [names] (any case) at every store, last seen from [from] on. */
     fun regularPrices(names: Collection<String>, from: Instant): List<RegularPriceHistory> =
-        if (names.isEmpty()) emptyList() else q.selectRegularPrices(names.distinct(), seen(from)).executeAsList()
+        if (names.isEmpty()) emptyList() else stored.regularPriceHistory(names.distinct(), seen(from))
 
     /** Removes the offers, and the recordings, last seen more than [KEEP_YEARS] years before [now]. */
-    fun pruneOffers(now: Instant): Unit = db.writing {
-        q.pruneOffers(cutoff(now))
-        q.pruneOfferRecordings(cutoff(now))
+    fun pruneOffers(now: Instant): Unit = stored.writing {
+        stored.pruneOffers(cutoff(now))
+        stored.pruneOfferRecordings(cutoff(now))
     }
 
     /** Removes the regular prices last seen more than [KEEP_YEARS] years before [now]. */
-    fun pruneRegularPrices(now: Instant): Unit = db.writing { q.pruneRegularPrices(cutoff(now)) }
+    fun pruneRegularPrices(now: Instant): Unit = stored.writing { stored.pruneRegularPrices(cutoff(now)) }
 
     private fun cutoff(now: Instant) = seen(now.atZone(ZoneOffset.UTC).minusYears(KEEP_YEARS).toInstant())
 

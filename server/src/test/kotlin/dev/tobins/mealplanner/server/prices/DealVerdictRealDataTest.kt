@@ -82,7 +82,7 @@ class DealVerdictRealDataTest {
     private fun cost(year: Opened) {
         val from = year.now.minus(Duration.ofDays(LOOKBACK_WEEKS * 7)).toString()
         val rows = year.db.priceHistoryQueries.selectOfferHistory().executeAsList().size
-        val recordings = Store.entries.sumOf { PriceHistoryRepository(year.db).recordings(it, year.now.minus(Duration.ofDays(400)), year.now).size }
+        val recordings = Store.entries.sumOf { PriceHistory(PriceStore(year.db)).recordings(it, year.now.minus(Duration.ofDays(400)), year.now).size }
         println("History: $rows rows, $recordings recordings")
         val wholeYear = "SELECT * FROM offerHistory WHERE store IN ('AH', 'JUMBO', 'LIDL') AND lastSeen >= ? AND firstSeen <= ?"
         repeat(3) {
@@ -108,7 +108,7 @@ class DealVerdictRealDataTest {
         repeat(3) {
             var read = 0
             val ms = measureTimeMillis {
-                read = products.entries.sumOf { (store, titles) -> PriceHistoryRepository(year.db).offerPeriods(store, titles, Instant.parse(from), year.now).size }
+                read = products.entries.sumOf { (store, titles) -> PriceHistory(PriceStore(year.db)).offerPeriods(store, titles, Instant.parse(from), year.now).size }
             }
             println("Reading the rows of all ${products.values.sumOf { it.size }} products valid today: $read rows in $ms ms")
         }
@@ -120,7 +120,7 @@ class DealVerdictRealDataTest {
     private class Opened(val driver: SqlDriver, val db: Database, val account: Long, val now: Instant) {
         fun verdicts(): DealVerdicts {
             val ingredients = IngredientScope(db, NevoFoods(FoodStore(db)), account).catalogue
-            val repository = DealVerdictRepository(db, OfferRepository(db, emptyList()), ingredients, ShopsRepository(db, account)::inUse)
+            val repository = DealVerdictRepository(db, sharedOffers(db, emptyList()), ingredients, ShopsRepository(db, account)::inUse)
             lateinit var verdicts: DealVerdicts
             val ms = measureTimeMillis { verdicts = repository.current(now) }
             println("Read ${verdicts.verdicts.size} verdicts in $ms ms")
@@ -130,8 +130,8 @@ class DealVerdictRealDataTest {
         /** Today's offers as the app gets them (`/api/offers`), with what their verdicts would show and how long they took. */
         fun forTheApp(): OffersState {
             val ingredients = IngredientScope(db, NevoFoods(FoodStore(db)), account).catalogue
-            val repository = DealVerdictRepository(db, OfferRepository(db, emptyList()), ingredients, ShopsRepository(db, account)::inUse)
-            val state = OfferRepository(db, emptyList()).state(serverDay(now), ingredients.matchTerms(), ingredients.list().associate { it.id to it.name })
+            val repository = DealVerdictRepository(db, sharedOffers(db, emptyList()), ingredients, ShopsRepository(db, account)::inUse)
+            val state = sharedOffers(db, emptyList()).state(serverDay(now), ingredients.matchTerms(), ingredients.list().associate { it.id to it.name })
             lateinit var judged: OffersState
             val ms = measureTimeMillis { judged = repository.on(state, now) }
             val verdicts = judged.offers.mapNotNull { it.verdict }
@@ -155,7 +155,7 @@ class DealVerdictRealDataTest {
             .max().plusSeconds(60).truncatedTo(ChronoUnit.SECONDS)
         before(db, account, first)
         val stored = storedOffers(db)
-        val offers = OfferRepository(db, stored.groupBy { it.store }.map { (store, offers) -> Replay(store, offers) })
+        val offers = sharedOffers(db, stored.groupBy { it.store }.map { (store, offers) -> Replay(store, offers) })
         for (n in 0 until 5) runBlocking { offers.refresh(now = first.plus(Duration.ofMinutes(n * 10L))) }
         val now = next?.let { replayNext(db, it, after = first.plus(Duration.ofMinutes(40))) } ?: first
         return Opened(driver, db, account, now.plus(Duration.ofMinutes(50)))
@@ -178,7 +178,7 @@ class DealVerdictRealDataTest {
         val fetched = later.planQueries.selectSources().executeAsList().mapNotNull { it.fetchedAt?.let(Instant::parse) }.max()
         driver.close()
         val at = maxOf(fetched, after.plusSeconds(60)).truncatedTo(ChronoUnit.SECONDS)
-        runBlocking { OfferRepository(db, offers.groupBy { it.store }.map { (store, them) -> Replay(store, them) }).refresh(now = at) }
+        runBlocking { sharedOffers(db, offers.groupBy { it.store }.map { (store, them) -> Replay(store, them) }).refresh(now = at) }
         println("Replayed ${offers.size} offers of ${next.name} as fetched at $at")
         return at
     }
@@ -220,7 +220,7 @@ class DealVerdictRealDataTest {
     private fun madeUpHistory(db: Database, account: Long, first: Instant): List<Pair<String, Offer>> {
         val ingredients = IngredientScope(db, NevoFoods(FoodStore(db)), account).catalogue
         val stores = ShopsRepository(db, account).inUse()
-        val ours = OfferRepository(db, emptyList()).state(serverDay(first), ingredients.matchTerms(), ingredients.list().associate { it.id to it.name }).offers
+        val ours = sharedOffers(db, emptyList()).state(serverDay(first), ingredients.matchTerms(), ingredients.list().associate { it.id to it.name }).offers
             .filter { it.ingredientId != null && it.store in stores }.sortedWith(compareBy({ it.store }, { it.title })).distinctBy { it.store to normalised(it.title) }
         fun night(n: Int) = first.minus(Duration.ofDays(n.toLong()))
         val h = db.priceHistoryQueries

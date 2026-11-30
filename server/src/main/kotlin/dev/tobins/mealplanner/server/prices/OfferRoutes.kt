@@ -19,7 +19,7 @@ import dev.tobins.mealplanner.server.logged
 import kotlinx.coroutines.launch
 
 /** Store offers and regular prices, and fetching them now. */
-fun Route.offerRoutes(offers: OfferRepository, prices: PriceRepository) {
+fun Route.offerRoutes(offers: WeeklyOffers, prices: IngredientPrices, lookup: PriceLookup) {
     get("/api/offers") {
         val date = call.request.queryParameters["date"]?.let {
             runCatching { LocalDate.parse(it) }.getOrElse { throw IllegalArgumentException("date must be an ISO date") }
@@ -44,7 +44,7 @@ fun Route.offerRoutes(offers: OfferRepository, prices: PriceRepository) {
     get("/api/prices") { call.respond(prices.state(call.user.ingredients)) }
     // A lookup takes minutes: it runs in the background and the app polls GET /api/prices.
     post("/api/prices/refresh") {
-        call.application.launch { logged("Price lookup") { prices.refresh() } }
+        call.application.launch { logged("Price lookup") { lookup.refresh() } }
         call.respond(prices.state(call.user.ingredients).copy(refreshing = true))
     }
 }

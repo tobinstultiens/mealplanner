@@ -23,8 +23,7 @@ import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.module
 import dev.tobins.mealplanner.server.openDatabase
-import dev.tobins.mealplanner.server.prices.OfferRepository
-import dev.tobins.mealplanner.server.prices.PriceRepository
+import dev.tobins.mealplanner.server.prices.PriceScope
 import dev.tobins.mealplanner.server.recipes.generation.GenerationContext
 import dev.tobins.mealplanner.server.recipes.generation.RecipeGenerator
 import dev.tobins.mealplanner.server.prices.offers.OfferSource
@@ -154,12 +153,13 @@ class ShopsTest {
     fun recipesAreWrittenAroundOffersAtStoresInUseOnly() = runBlocking {
         val db = openDatabase("jdbc:sqlite::memory:").second
         val foods = NevoFoods(FoodStore(db))
-        val offers = OfferRepository(db, listOf(FixedOffers(Store.JUMBO, listOf(Offer(Store.JUMBO, "Jumbo Kipfilet 1 kg", "70% korting", validFrom = week, validUntil = "2026-11-22")))))
+        val priceScope = PriceScope(db, listOf(FixedOffers(Store.JUMBO, listOf(Offer(Store.JUMBO, "Jumbo Kipfilet 1 kg", "70% korting", validFrom = week, validUntil = "2026-11-22")))), null, foods)
+        val offers = priceScope.offers
         offers.refresh()
         val notCalled = object : RecipeGenerator {
             override suspend fun generate(context: GenerationContext) = error("only the context is checked")
         }
-        val user = UserScope(UserRepository(db).resolve(Identity("sub-a", "a")).id, db, foods, offers, PriceRepository(db, null, foods, offers), notCalled, createTempDirectory("images").toFile())
+        val user = UserScope(UserRepository(db).resolve(Identity("sub-a", "a")).id, db, foods, offers, priceScope.prices, notCalled, createTempDirectory("images").toFile())
         val chicken = user.ingredients.create(IngredientInput("Chicken fillet"))
         user.mappings.map(MappingRequest("kipfilet", ingredientId = chicken.id))
         user.profiles.save(Profile(90.0, 180.0, 30, Sex.MALE, ActivityLevel.LIGHT))

@@ -102,7 +102,7 @@ class PriceHistoryRealDataTest {
         val first = (query(url, "SELECT max(fetchedAt) FROM offerSource") + query(url, "SELECT max(lastSeen) FROM offerHistory"))
             .filterNotNull().maxOf(Instant::parse).plusSeconds(60)
         val sources = stored.groupBy { it.store }.map { (store, offers) -> Replay(store, offers) }
-        val offers = OfferRepository(db, sources)
+        val offers = sharedOffers(db, sources)
         val history = { query(url, "SELECT count(*) FROM offerHistory").single() }
         for (n in 0 until 5) {
             val ms = measureTimeMillis { runBlocking { offers.refresh(now = first.plus(Duration.ofMinutes(n * 10L))) } }

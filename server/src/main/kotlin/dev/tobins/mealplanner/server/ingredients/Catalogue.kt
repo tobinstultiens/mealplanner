@@ -10,7 +10,7 @@ import dev.tobins.mealplanner.api.Portion
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.server.NotFoundException
-import dev.tobins.mealplanner.server.prices.OfferExclusionRepository
+import dev.tobins.mealplanner.server.prices.ExcludedOffers
 import dev.tobins.mealplanner.server.prices.offers.ExcludedMatch
 import dev.tobins.mealplanner.server.prices.offers.OfferTerms
 import dev.tobins.mealplanner.server.recipes.MyRecipes
@@ -87,7 +87,7 @@ class Catalogue(private val store: IngredientStore, private val foods: NevoFoods
 
     /**
      * What the account's store offers are matched with: per ingredient, the names it is known by, and the offers the
-     * account said are not the ingredient ([OfferExclusionRepository]). Negligible ingredients (spices and the like) are
+     * account said are not the ingredient ([ExcludedOffers]). Negligible ingredients (spices and the like) are
      * left out.
      */
     fun matchTerms(): OfferTerms {
