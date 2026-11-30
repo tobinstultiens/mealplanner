@@ -183,6 +183,19 @@ class FakeBackend(
     var keepsAnswer: java.util.concurrent.CountDownLatch? = null
 
     /**
+     * While set, every change of a recipe or of the routines waits for it to open (a minute at most) before it is read and
+     * answered, and every request after it waits behind it: the server handles one request at a time, so this is a server
+     * that stopped (SIGSTOP), as the emulator checks do it. A wait longer than the client's own time-out makes the app give
+     * up on the change while the server still makes it once it goes on.
+     */
+    @Volatile
+    var changesHeld: java.util.concurrent.CountDownLatch? = null
+
+    /** The routines as the account has them (the oats are the breakfast of every day); a PUT replaces them. */
+    @Volatile
+    var routines = Routines(breakfast = 1)
+
+    /**
      * Asking for an account (issue 314): null is a server from before registration, which has no such routes; else whether
      * it takes requests now. A request is answered as taken, or with [registrationRefusal] (the status and the reason);
      * [registered] has each request's body as sent.
@@ -254,6 +267,12 @@ class FakeBackend(
                 addOnsHeld.countDown()
                 thread { addOns.await(10, java.util.concurrent.TimeUnit.SECONDS); exchange.respond() }
             } else {
+                val frozen = changesHeld
+                val path = exchange.requestURI.path
+                // Waits on the server's only thread, so that the requests after it wait too.
+                if (frozen != null && exchange.requestMethod != "GET" && (path.startsWith("/api/recipes/") || path == "/api/routines")) {
+                    frozen.await(1, java.util.concurrent.TimeUnit.MINUTES)
+                }
                 exchange.respond()
             }
         }
@@ -335,7 +354,13 @@ class FakeBackend(
             parts.size == 4 && parts[1] == "recipes" && parts[3] == "add-ons" -> json.encodeToString(addOns(parts[2].toLong()))
             path == "/api/profile" -> profileJson(method, sent)
             method == "PUT" && path.startsWith("/api/plans/") && path.endsWith("/status") -> { changes += "PUT $path $sent"; "{}" }
-            path == "/api/routines" -> json.encodeToString(Routines(breakfast = 1))
+            path == "/api/routines" -> {
+                if (method == "PUT") {
+                    changes += "PUT $path $sent"
+                    routines = json.decodeFromString(sent)
+                }
+                json.encodeToString(routines)
+            }
             // A sync that found three new recipes (in the bank on a server that has one) and changed one.
             method == "PUT" && path == "/api/sync/cooking/repo" -> json.encodeToString(
                 CookingSyncStatus(

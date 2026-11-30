@@ -157,13 +157,22 @@ internal class RecipeState(
      * there is nothing to send, as what it asks is so already; [done] gets the answer. A failure is said with [failed]
      * beside the line of changes, so the next one does not wait for the sentence to go, and the recipe stays as it was.
      * Nothing is sent once the recipe was deleted here.
+     *
+     * A change whose answer never came (the connection was lost, or the app gave up waiting: 10 s on Android) may have
+     * been made all the same, by a server that was only slow or stopped for a while. So the recipe and the routines are
+     * asked for again in the same turn: a change waiting behind it is then worked out from what the server has, not from
+     * what the page showed before, which would undo it (issue 401). When that fails too, the page keeps what it showed
+     * and says it may be out of date ([LoadState.refresh]).
      */
     private fun <T : Any> change(failed: Msg, send: suspend () -> T?, done: suspend (T) -> Unit) {
         changes.inTurn<Unit> {
             if (gone) return@inTurn
             when (val result = load { send() }) {
                 is Load.Ready -> result.value?.let { done(it) }
-                is Load.Failed -> scope.launch { voice.say(failureSentence(result, failed)) }
+                is Load.Failed -> {
+                    scope.launch { voice.say(failureSentence(result, failed)) }
+                    if (result.lostConnection) refresh()
+                }
                 Load.Loading -> Unit
             }
         }

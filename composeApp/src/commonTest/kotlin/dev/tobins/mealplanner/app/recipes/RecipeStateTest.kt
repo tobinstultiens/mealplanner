@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -51,6 +52,9 @@ class RecipeStateTest {
         var routines = Routines()
         var staples = emptyList<String>()
 
+        /** The calls, by name, that are made but whose answer is lost on the way back, as when the app gives up waiting first. */
+        val lostAnswers = mutableSetOf<String>()
+
         /** How many calls ran at once, at most: one when every change waited for the one before it. */
         var mostAtOnce = 0
         private var running = 0
@@ -62,7 +66,7 @@ class RecipeStateTest {
             try {
                 delay(latency)
                 failing[name]?.let { throw it }
-                return answer()
+                return answer().also { if (name in lostAnswers) throw IOException("timeout") }
             } finally {
                 running--
             }
@@ -512,7 +516,7 @@ class RecipeStateTest {
         page.state.setInRotation(false)
         advanceUntilIdle()
 
-        assertEquals(listOf("rate 2", "rotation false"), server.asked)
+        assertEquals(listOf("rate 2", "recipe 4", "routines", "rotation false"), server.asked, "the recipe asked for again after a lost answer")
         assertEquals(1, server.mostAtOnce)
         assertNull(page.state.shown().rating)
         assertFalse(page.state.shown().inRotation)
@@ -642,7 +646,7 @@ class RecipeStateTest {
         page.state.planAs(MealSlot.DINNER, on = true)
         advanceUntilIdle()
 
-        assertEquals(listOf("settings [LUNCH]", "settings [DINNER]"), server.asked)
+        assertEquals(listOf("settings [LUNCH]", "recipe 4", "routines", "settings [DINNER]"), server.asked)
         assertEquals(listOf(MealSlot.DINNER), page.state.shown().mealSlots)
         assertEquals(listOf("Could not change which meals it is planned as: the server could not be reached."), page.voice.said)
     }
@@ -716,5 +720,52 @@ class RecipeStateTest {
         assertEquals(Routines(breakfast = 4, snack = 7), Routines(breakfast = 2, snack = 7).pinning(4, MealSlot.BREAKFAST, pinned = true))
         assertEquals(Routines(snack = 7), Routines(breakfast = 4, snack = 7).pinning(4, MealSlot.BREAKFAST, pinned = false))
         assertEquals(Routines(breakfast = 2), Routines(breakfast = 2).pinning(4, MealSlot.BREAKFAST, pinned = false), "another recipe's stays")
+    }
+
+    @Test
+    fun aChangeMadeFromADialogOrMenuThatClosesAtOnceIsStillSentInItsTurn() = runTest {
+        val server = FakeServer(detail())
+        val page = page(server)
+        page.state.refresh()
+        server.asked.clear()
+
+        page.state.rate(2)
+        runCurrent()
+        // The topping's dialog, the keeping time's menu and the routine's chip, each in a coroutine of its own that ends
+        // as it closes, while the rating is still on its way.
+        val closing = launch {
+            page.state.setTopping(9, 20.0)
+            page.state.setKeeps { it.copy(days = 3) }
+            page.state.setRoutine(MealSlot.SNACK, pinned = true)
+        }
+        runCurrent()
+        closing.cancel()
+        advanceUntilIdle()
+
+        assertEquals(listOf("rate 2", "toppings 1", "keeps 3 null", "save routines"), server.asked)
+        assertEquals(listOf(9L), page.state.toppings().map { it.ingredientId })
+        assertEquals(3, page.state.shown().keepsDays)
+        assertEquals(Routines(snack = 4), page.state.routines)
+    }
+
+    @Test
+    fun aChangeWaitingBehindOneWhoseAnswerWasLostIsWorkedOutFromWhatTheServerHasThen() = runTest {
+        val server = FakeServer(detail())
+        val page = page(server)
+        page.state.refresh()
+        server.asked.clear()
+        // The server keeps it 3 days, but the app gives up waiting for the answer.
+        server.lostAnswers += "keeps 3 null"
+
+        page.state.setKeeps { it.copy(days = 3) }
+        runCurrent()
+        page.state.setKeeps { it.copy(vacuumDays = 5) }
+        advanceUntilIdle()
+
+        // Asked again before the second is worked out: it keeps the 3 days the server has, and the page shows what it has.
+        assertEquals(listOf("keeps 3 null", "recipe 4", "routines", "keeps 3 5"), server.asked)
+        assertEquals(3, page.state.shown().keepsDays)
+        assertEquals(5, page.state.shown().keepsVacuumDays)
+        assertEquals(listOf("Could not save how long it keeps."), page.voice.said)
     }
 }

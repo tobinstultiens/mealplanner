@@ -1071,7 +1071,9 @@ sent after it, not dropped, with the controls usable and a line under the bar ("
 Each is worked out from the recipe as the server last answered when its turn comes, so two "Plan as" chips, both keeping
 times, two toppings or the breakfast and the snack routine tapped quickly all count, and one tapped after a change that
 failed does not carry that change along. Every change that fails says why in a snackbar, the rating, "Plan as" and the
-routines too. A second "Add to my recipes" before the first is answered sends nothing more; what was tapped while the
+routines too. A change whose answer never came (the app gives up after 10 seconds on Android) may still be made by a
+server that was only slow or stopped for a while, so the app then asks for the recipe and the routines again before the
+next change is worked out. A second "Add to my recipes" before the first is answered sends nothing more; what was tapped while the
 recipe was being deleted is not sent once it is gone; what was tapped while it went back to the bank is sent for it there
 (the server refuses, with its sentence, what a bank recipe cannot have). The snackbar with "Undo" after adding a recipe or
 putting it back stays when the phone turns, for the time it had left (a long snackbar's 10 seconds, or longer when the

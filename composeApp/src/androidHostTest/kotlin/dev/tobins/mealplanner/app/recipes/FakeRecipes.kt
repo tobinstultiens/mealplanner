@@ -6,6 +6,7 @@ import dev.tobins.mealplanner.api.ManyAddedInput
 import dev.tobins.mealplanner.api.ManyRotationInput
 import dev.tobins.mealplanner.api.MappedLine
 import dev.tobins.mealplanner.api.MealSlot
+import dev.tobins.mealplanner.api.RatingInput
 import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.api.RecipeCost
 import dev.tobins.mealplanner.api.RecipeDetail
@@ -14,6 +15,7 @@ import dev.tobins.mealplanner.api.RecipeKeeps
 import dev.tobins.mealplanner.api.RecipeKind
 import dev.tobins.mealplanner.api.RecipeLineInput
 import dev.tobins.mealplanner.api.RecipeNutrition
+import dev.tobins.mealplanner.api.RecipeSettings
 import dev.tobins.mealplanner.api.RecipeSource
 import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.api.RecipeTopping
@@ -220,6 +222,18 @@ internal fun FakeBackend.changeRecipes(method: String, parts: List<String>, sent
                 val ingredient = names.getValue(input.ingredientId)
                 RecipeTopping(ingredient.id, ingredient.name, input.grams, ingredient.gramsPerPiece)
             })
+            detailJson(id)
+        }
+        "rating" -> {
+            val id = parts[2].toLong()
+            val rating = json.decodeFromString<RatingInput>(sent).rating
+            rows.replaceAll { if (it.id == id) it.copy(rating = rating) else it }
+            detailJson(id)
+        }
+        "settings" -> {
+            val id = parts[2].toLong()
+            val settings = json.decodeFromString<RecipeSettings>(sent)
+            rows.replaceAll { if (it.id == id) it.copy(kind = settings.kind, mealSlots = settings.mealSlots) else it }
             detailJson(id)
         }
         "keeps" -> {
