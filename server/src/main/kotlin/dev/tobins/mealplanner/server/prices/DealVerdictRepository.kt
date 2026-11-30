@@ -53,11 +53,11 @@ import java.time.LocalDate
  */
 class DealVerdictRepository(
     private val db: Database,
-    private val offers: OfferRepository,
+    private val offers: WeeklyOffers,
     private val ingredients: Catalogue,
     private val shops: () -> Set<Store>,
 ) {
-    private val history = PriceHistoryRepository(db)
+    private val history = PriceHistory(PriceStore(db))
 
     /** The verdicts on the account's offers valid at [now], by store, verdict and title. */
     fun current(now: Instant): DealVerdicts =

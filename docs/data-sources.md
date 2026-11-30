@@ -185,7 +185,7 @@ back. The plan's cost and the planning suggestions come from the server, so they
 ## Regular prices (AH)
 
 Offers only say how much is taken off; to know what a meal costs, and so which offers make it
-cheap, the server keeps a regular price per kg for each ingredient (`PriceRepository`, `prices/`).
+cheap, the server keeps a regular price per kg for each ingredient (`PriceLookup`, `prices/`).
 
 - Once a week it searches AH's product search (`/mobile-services/product/search/v2?query=…`, an
   anonymous token as the offers get, kept for half an hour and shared with the product lookup, `AhApp`)
@@ -215,7 +215,7 @@ cheap, the server keeps a regular price per kg for each ingredient (`PriceReposi
 The pack size and pack price of the product a regular price comes from (`IngredientPrice.packSize`,
 `packPrice`) also tell the planner which recipes go well together: a fresh ingredient (one that does not keep
 until next week, by its shop section or by hand) is bought in a pack, and what a meal leaves of it is
-thrown away if no meal uses it in the days after. `PriceRepository.freshPacks` gives each such ingredient its
+thrown away if no meal uses it in the days after. `IngredientPrices.freshPacks` gives each such ingredient its
 pack, read by `PackSize.grams` (an ingredient whose size is no weight, or with a price by hand, has none); a
 recipe's `PlanCandidate.freshUses` lists the grams a serving takes of each, leaving out ingredients on hand.
 `WeekPlanner` replays the week's meals so far (`OpenPacks`): the rest of a pack counts for a meal on the day of the
@@ -313,7 +313,7 @@ app says so.
 
 So that a later step can tell a good deal from an ordinary one ("this 2+1 pays 67 %, and it is 1+1 about
 every four weeks"), the server keeps what the stores offered and what the regular prices were, over time
-(`PriceHistory.sq`, `PriceHistoryRepository`, `prices/history/PriceChanges.kt`). It is shared by every account like
+(`PriceHistory.sq`, `PriceHistory`, `prices/history/PriceChanges.kt`). It is shared by every account like
 the offers and prices, written only by the server's own refreshes, and read only for the verdicts on offers (below,
 "Is it a good deal?").
 History starts on the first refresh after version 13 of the database; nothing from before is kept.
@@ -390,7 +390,7 @@ that account's own matcher, and not trust `ingredient`; rows from before version
 check against.
 
 Reading the history (the queries `selectOfferPeriods` and `selectOfferRecordings`,
-`PriceHistoryRepository.offerPeriods` and `recordings`): the rows of some products (by normalised title) of a
+`PriceHistory.offerPeriods` and `recordings`): the rows of some products (by normalised title) of a
 store seen between two instants (begun by the end, last seen from the start on), and the recordings of a store
 between two instants, both on an index. The verdicts below read them.
 

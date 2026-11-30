@@ -6,8 +6,7 @@ import dev.tobins.mealplanner.server.accounts.UserRepository
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
-import dev.tobins.mealplanner.server.prices.OfferRepository
-import dev.tobins.mealplanner.server.prices.PriceRepository
+import dev.tobins.mealplanner.server.prices.PriceScope
 import java.io.File
 import java.sql.DriverManager
 import java.util.Properties
@@ -118,9 +117,10 @@ class RecipeBankRealDataTest {
 
         val (driver, db) = openDatabase(url)
         val foods = NevoFoods(FoodStore(db))
-        val offers = OfferRepository(db, emptyList())
+        val priceScope = PriceScope(db, emptyList(), null, foods)
+        val offers = priceScope.offers
         for (account in UserRepository(db).all()) {
-            val recipes = UserScope(account, db, foods, offers, PriceRepository(db, null, foods, offers), null, createTempDirectory("pictures").toFile()).recipes
+            val recipes = UserScope(account, db, foods, offers, priceScope.prices, null, createTempDirectory("pictures").toFile()).recipes
             val taken = recipes.view.list().filter { it.source == RecipeSource.COOKING_SITE }.associate { it.id to recipes.view.find(it.id) }
             val result = recipes.bankSync.syncCookingSite(emptyList())
             println("Account $account: ${taken.size} taken, ${recipes.view.list().size} mine; a sync of no file hides ${result.removed}")
@@ -158,9 +158,10 @@ class RecipeBankRealDataTest {
 
         val (driver, db) = openDatabase(url)
         val foods = NevoFoods(FoodStore(db))
-        val offers = OfferRepository(db, emptyList())
+        val priceScope = PriceScope(db, emptyList(), null, foods)
+        val offers = priceScope.offers
         for (account in UserRepository(db).all()) {
-            val scope = UserScope(account, db, foods, offers, PriceRepository(db, null, foods, offers), null, createTempDirectory("pictures").toFile())
+            val scope = UserScope(account, db, foods, offers, priceScope.prices, null, createTempDirectory("pictures").toFile())
             assertTrue(scope.ingredients.list().all { it.label == null && it.portions.isEmpty() && it.removedPortions.isEmpty() }, "account $account")
             val recipes = scope.recipes.view.list()
             println("Account $account: ${recipes.size} recipes, ${recipes.count { it.nutrition?.complete == true }} counted in full")
@@ -207,9 +208,10 @@ class RecipeBankRealDataTest {
 
         val (driver, db) = openDatabase(url)
         val foods = NevoFoods(FoodStore(db))
-        val offers = OfferRepository(db, emptyList())
+        val priceScope = PriceScope(db, emptyList(), null, foods)
+        val offers = priceScope.offers
         for (account in accounts) {
-            val scope = UserScope(account, db, foods, offers, PriceRepository(db, null, foods, offers), null, createTempDirectory("pictures").toFile())
+            val scope = UserScope(account, db, foods, offers, priceScope.prices, null, createTempDirectory("pictures").toFile())
             val weeks = query(url, "SELECT DISTINCT weekStart FROM planMeal WHERE userId = $account ORDER BY weekStart").map(java.time.LocalDate::parse)
             val read = weeks.flatMap { week ->
                 scope.plan.weekMeals.of(week).sortedWith(compareBy({ it.day }, { it.slot.name })).map { meal ->
@@ -259,9 +261,10 @@ class RecipeBankRealDataTest {
 
         val (driver, db) = openDatabase(url)
         val foods = NevoFoods(FoodStore(db))
-        val offers = OfferRepository(db, emptyList())
+        val priceScope = PriceScope(db, emptyList(), null, foods)
+        val offers = priceScope.offers
         for (account in accounts) {
-            val scope = UserScope(account, db, foods, offers, PriceRepository(db, null, foods, offers), null, createTempDirectory("pictures").toFile())
+            val scope = UserScope(account, db, foods, offers, priceScope.prices, null, createTempDirectory("pictures").toFile())
             val dates = query(url, "SELECT DISTINCT date FROM foodLog WHERE userId = $account ORDER BY date")
             val read = dates.flatMap { date ->
                 scope.tracking.day(date).extras.map { entry ->

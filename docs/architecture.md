@@ -84,7 +84,7 @@ thread has open already, so a rule that calls another rule's change still makes 
 
 `QueryCallersTest` holds the list of files under `server/src/main` that may call a query (`db.planQueries`, ...) and
 fails for a file outside it, and for an entry that calls none any more, so that the list only gets shorter. The plan
-(#385), the recipes (#386), the shopping list (#387) and the ingredients (#409) are split. Until a feature has been split its repository
+(#385), the recipes (#386), the shopping list (#387), the ingredients (#409) and the prices (#410) are split. Until a feature has been split its repository
 still holds both, is on the list as it is, and a new class in it should not add to that.
 
 The plan (`plan`), as its classes came out of `PlanRepository`, `PrepRepository`, `Batches.kt`, `PlanningRepository`,
@@ -169,6 +169,30 @@ The ingredients have three stores, by the rule above. `StockStore` has the table
 `IngredientStore` does not read: the stock was a class of its own, kept apart from the catalogue, and stays so.
 `FoodStore` has the NEVO foods, which are not an account's: it is built once for the server, while the other two are
 built for one account. Every other feature takes `Catalogue` or `StockKeeping`, as it took the repositories before.
+
+The prices (`prices`), as their classes came out of `PriceRepository`, `OfferRepository`, `PriceHistoryRepository` and
+`OfferExclusionRepository`:
+
+| Class | What it does |
+|---|---|
+| `PriceStore` | The shared prices' store: reads and writes the stores' offers and when each was fetched (`Plan.sq`), the regular prices and when they were last looked up (`Price.sq`) and the price history (`PriceHistory.sq`), reads every account's ingredient names and aliases to match offers and products by, and opens their transactions; shared by every account |
+| `OfferExclusionStore` | The exclusions' store: reads and writes the offers the account said are not one of its ingredients (`OfferExclusion.sq`), for one account |
+| `WeeklyOffers` | The stores' weekly offers: fetches them per store and keeps the latest good result (a result that cannot be the store's real week is refused), the offers of a day or a week matched to an account's ingredients, and what is wrong with them for the health check |
+| `PriceLookup` | Looks up the regular price of every ingredient name of every account in the store's product search, weekly or when asked, keeping the stored prices when most names find none; whether a lookup runs, and whether the prices have gone stale |
+| `IngredientPrices` | What one account's ingredients cost, given its catalogue: their prices, looked up or set by hand, per kg, the packs of the fresh ones, their aisles and pictures, and the offers on them with the share of the regular price each pays |
+| `PriceHistory` | The price history: records what the stores offered and the regular prices found, as they change, removes what is older than two years, and reads it back for the deal verdicts and a late tick's saving |
+| `ExcludedOffers` | "Not this ingredient": lists, adds and takes back the offers the account said are not one of its ingredients |
+| `PriceScope` | Builds the shared store and the shared classes once for the server, as they call each other; `Application.kt` builds it |
+
+The prices have two stores, by the rule above. The offers, the regular prices and their history belong to no account
+and are read and written together: a looked-up price goes into the history in the transaction that stores it, an
+offers' refresh records what it stored, and an account's prices read the offers with the regular prices. So they are
+one store, `PriceStore`, built once for the server as `FoodStore` is, and the classes with their rules are built once
+in `PriceScope`; `IngredientPrices` is given an account's `Catalogue` with every call. What an account excluded is its
+own: `OfferExclusionStore` is built for one account, and `ExcludedOffers` with it, in `UserScope`. (`IngredientStore`
+reads the same table, to leave the excluded offers out of the account's matches.) Every other feature takes
+`WeeklyOffers`, `IngredientPrices` or `PriceHistory`, as it took the repositories before. `DealVerdictRepository` calls
+no query; it reads the history through `PriceHistory`, and is not split yet.
 
 A store is a class, not an interface: no test needs another store. The tests run on an in-memory SQLite database, and
 a write that fails halfway is made by the driver (`RefusingWrites`, as `MealChangesTest`, `RecipeEditsTest` and

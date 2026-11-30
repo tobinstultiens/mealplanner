@@ -30,8 +30,7 @@ import dev.tobins.mealplanner.server.accounts.UserRepository
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
-import dev.tobins.mealplanner.server.prices.OfferRepository
-import dev.tobins.mealplanner.server.prices.PriceRepository
+import dev.tobins.mealplanner.server.prices.PriceScope
 import dev.tobins.mealplanner.server.shopping.ShoppingKey
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -440,8 +439,9 @@ class WriteLockTest {
     @Test
     fun writersOfSeveralAccountsAtOnceEachKeepTheirOwn() = onEither { db, users, _ ->
         val foods = NevoFoods(FoodStore(db))
-        val offers = OfferRepository(db, emptyList())
-        val prices = PriceRepository(db, null, foods, offers)
+        val priceScope = PriceScope(db, emptyList(), null, foods)
+        val offers = priceScope.offers
+        val prices = priceScope.prices
         val pictures = File(dir, "pictures")
         val nevoFile = File(dir, "nevo.csv").apply { writeText(nevo) }
         fun scope(account: Long) = UserScope(account, db, foods, offers, prices, null, pictures)

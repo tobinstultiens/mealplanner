@@ -23,8 +23,7 @@ import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.module
 import dev.tobins.mealplanner.server.openDatabase
-import dev.tobins.mealplanner.server.prices.OfferRepository
-import dev.tobins.mealplanner.server.prices.PriceRepository
+import dev.tobins.mealplanner.server.prices.PriceScope
 import dev.tobins.mealplanner.server.prices.offers.OfferSource
 import dev.tobins.mealplanner.shopping.ShopSection
 import io.ktor.client.HttpClient
@@ -295,9 +294,10 @@ class ShoppingExtrasTest {
     /** Fills the list up to two below the limit, then adds eight at once; what became of each, counted. */
     private fun addAtOnce(db: Database, pictures: File): Map<String, Int> {
         val foods = NevoFoods(FoodStore(db))
-        val offers = OfferRepository(db, emptyList())
+        val priceScope = PriceScope(db, emptyList(), null, foods)
+        val offers = priceScope.offers
         val userId = UserRepository(db).resolve(Identity("sub-t", "t")).id
-        val shopping = UserScope(userId, db, foods, offers, PriceRepository(db, null, foods, offers), null, pictures).shopping.ownItems
+        val shopping = UserScope(userId, db, foods, offers, priceScope.prices, null, pictures).shopping.ownItems
         repeat(ShoppingExtraInput.MAX_OPEN - 2) { shopping.addExtra(week, ShoppingExtraInput("Item $it")) }
 
         val start = CountDownLatch(1)

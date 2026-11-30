@@ -7,8 +7,9 @@ import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.ingredients.StockKeeping
 import dev.tobins.mealplanner.server.plan.PlanScope
-import dev.tobins.mealplanner.server.prices.PriceHistoryRepository
-import dev.tobins.mealplanner.server.prices.PriceRepository
+import dev.tobins.mealplanner.server.prices.IngredientPrices
+import dev.tobins.mealplanner.server.prices.PriceHistory
+import dev.tobins.mealplanner.server.prices.PriceStore
 import dev.tobins.mealplanner.server.recipes.RecipeScope
 import dev.tobins.mealplanner.server.serverToday
 import java.time.LocalDate
@@ -27,7 +28,7 @@ class ShoppingScope(
     ingredients: Catalogue,
     stock: StockKeeping,
     /** The prices and offers of the account's ingredients, which are shared. */
-    prices: PriceRepository,
+    prices: IngredientPrices,
     sections: ShopSections,
     shoppingAdvice: ShoppingAdviceRepository,
     /** The stores the account shops at: only their offers count for the advice and for what a tick saves. */
@@ -48,5 +49,5 @@ class ShoppingScope(
         productImages = { prices.productImages(ingredients) },
     )
     val ownItems = OwnItems(store, view)
-    val ticking = Ticking(store, view, ownItems, stock, shops, PriceHistoryRepository(db)::offered, today)
+    val ticking = Ticking(store, view, ownItems, stock, shops, PriceHistory(PriceStore(db))::offered, today)
 }

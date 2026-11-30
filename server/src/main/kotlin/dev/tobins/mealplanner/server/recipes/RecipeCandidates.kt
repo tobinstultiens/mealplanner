@@ -13,7 +13,7 @@ import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.ingredients.StockKeeping
 import dev.tobins.mealplanner.server.plan.MealAdjustments
 import dev.tobins.mealplanner.server.plan.MealChanges
-import dev.tobins.mealplanner.server.prices.PriceRepository
+import dev.tobins.mealplanner.server.prices.IngredientPrices
 import kotlinx.serialization.json.Json
 
 /** A recipe's base yield and its lines, each with the ingredient it means (null when unknown). */
@@ -71,7 +71,7 @@ class RecipeCandidates(
      * @param dislikes words for ingredients never to plan; a recipe with a line whose text
      *   or linked ingredient name contains one of them as a word (or its plural) is left out.
      * @param onHand the ingredients on hand in the week being planned ([StockKeeping.onHandFor]).
-     * @param freshPacks the packs of the fresh ingredients ([PriceRepository.freshPacks]); a recipe's
+     * @param freshPacks the packs of the fresh ingredients ([IngredientPrices.freshPacks]); a recipe's
      *   [PlanCandidate.freshUses] are those of its ingredients that have one and are not on hand.
      * @param everyMeal every one of my recipes that is a meal with amounts, in the rotation or not, disliked or not and
      *   with complete nutrition or not: those the user may put in a plan by hand ([MealChanges.choose]), as the planning

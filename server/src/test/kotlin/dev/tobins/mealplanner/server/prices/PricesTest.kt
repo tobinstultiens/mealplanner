@@ -96,14 +96,17 @@ class PricesTest {
             ),
         )
         val week = LocalDate.of(2026, 11, 16)
-        val offers = OfferRepository(
+        val priceScope = PriceScope(
             db,
             listOf(FixedOffers(listOf(Offer(Store.AH, "AH Kipfilet", "25% korting", validFrom = "2026-11-16", validUntil = "2026-11-22")))),
+            store,
+            foods,
         )
+        val offers = priceScope.offers
         offers.refresh()
-        val prices = PriceRepository(db, store, foods, offers)
+        val prices = priceScope.prices
 
-        prices.refresh(pause = Duration.ZERO)
+        priceScope.lookup.refresh(pause = Duration.ZERO)
         val state = prices.state(ingredients)
 
         // The middle of the three cheapest chicken fillets per kg; one search per name, duplicates once.
@@ -125,7 +128,7 @@ class PricesTest {
 
         // A second call within the week does nothing.
         store.searched.clear()
-        prices.refresh(olderThan = Duration.ofDays(7), pause = Duration.ZERO)
+        priceScope.lookup.refresh(olderThan = Duration.ofDays(7), pause = Duration.ZERO)
         assertEquals(emptyList(), store.searched)
 
         // Prices are shared: another account's ingredient of the same name gets the same one,
@@ -155,8 +158,8 @@ class PricesTest {
                 "tofu" to listOf(StoreProduct("AH Tofu naturel", "375 g", 2.5, null, null, imageUrl = tofuPicture)),
             ),
         )
-        PriceRepository(db, store, foods, OfferRepository(db, emptyList())).refresh(pause = Duration.ZERO)
-        val prices = PriceRepository(db, null, foods, OfferRepository(db, emptyList()))
+        PriceScope(db, emptyList(), store, foods).lookup.refresh(pause = Duration.ZERO)
+        val prices = PriceScope(db, emptyList(), null, foods).prices
 
         assertEquals(mapOf(chicken.id to chickenPicture), prices.productImages(alice), "not the onion's foreign picture, nor tofu priced by hand")
         assertEquals(null, db.priceQueries.selectPrices().executeAsList().single { it.name == "Uien" }.imageUrl, "never stored")
@@ -182,9 +185,10 @@ class PricesTest {
                 error("AH answered 503")
             }
         }
-        val prices = PriceRepository(db, broken, foods, OfferRepository(db, emptyList()))
+        val priceScope = PriceScope(db, emptyList(), broken, foods)
+        val prices = priceScope.prices
 
-        prices.refresh(now = Instant.parse("2026-11-13T10:00:00Z"), pause = Duration.ZERO)
+        priceScope.lookup.refresh(now = Instant.parse("2026-11-13T10:00:00Z"), pause = Duration.ZERO)
         val state = prices.state(ingredients)
 
         assertEquals(5, broken.calls)
@@ -198,12 +202,13 @@ class PricesTest {
         val writes = RefusingWrites(opened.first)
         val db = writes.database
         val (ingredients, products) = tenNames(db)
-        val prices = PriceRepository(db, FakeStore(products), NevoFoods(FoodStore(db)), OfferRepository(db, emptyList()))
+        val priceScope = PriceScope(db, emptyList(), FakeStore(products), NevoFoods(FoodStore(db)))
+        val prices = priceScope.prices
         // Only the first save finds the database busy.
         var first = true
         writes.refuse = { sql -> "INSERT" in sql && "price" in sql.lowercase() && first.also { first = false } }
 
-        prices.refresh(now = Instant.parse("2026-11-13T10:00:00Z"), pause = Duration.ZERO)
+        priceScope.lookup.refresh(now = Instant.parse("2026-11-13T10:00:00Z"), pause = Duration.ZERO)
 
         assertEquals(9, prices.state(ingredients).prices.size, "the nine others are priced")
         assertNotNull(prices.state(ingredients).fetchedAt, "the lookup ran to its end")
@@ -222,12 +227,13 @@ class PricesTest {
         val db = openDatabase("jdbc:sqlite::memory:").second
         val foods = NevoFoods(FoodStore(db))
         val (ingredients, products) = tenNames(db)
-        PriceRepository(db, FakeStore(products), foods, OfferRepository(db, emptyList())).refresh(now = Instant.parse("2026-11-13T10:00:00Z"), pause = Duration.ZERO)
+        PriceScope(db, emptyList(), FakeStore(products), foods).lookup.refresh(now = Instant.parse("2026-11-13T10:00:00Z"), pause = Duration.ZERO)
         val before = db.priceQueries.selectPrices().executeAsList()
         assertEquals(10, before.size)
 
-        val prices = PriceRepository(db, FakeStore(emptyMap()), foods, OfferRepository(db, emptyList()))
-        prices.refresh(now = Instant.parse("2026-11-14T10:00:00Z"), pause = Duration.ZERO)
+        val priceScope = PriceScope(db, emptyList(), FakeStore(emptyMap()), foods)
+        val prices = priceScope.prices
+        priceScope.lookup.refresh(now = Instant.parse("2026-11-14T10:00:00Z"), pause = Duration.ZERO)
 
         assertEquals(before, db.priceQueries.selectPrices().executeAsList(), "prices, aisles and pictures as they were")
         assertEquals("2026-11-13T10:00:00Z", prices.state(ingredients).fetchedAt, "the next round tries again")
@@ -238,9 +244,9 @@ class PricesTest {
         val db = openDatabase("jdbc:sqlite::memory:").second
         val foods = NevoFoods(FoodStore(db))
         val (_, products) = tenNames(db)
-        PriceRepository(db, FakeStore(products), foods, OfferRepository(db, emptyList())).refresh(now = Instant.parse("2026-11-13T10:00:00Z"), pause = Duration.ZERO)
+        PriceScope(db, emptyList(), FakeStore(products), foods).lookup.refresh(now = Instant.parse("2026-11-13T10:00:00Z"), pause = Duration.ZERO)
 
-        PriceRepository(db, FakeStore(products - "uien"), foods, OfferRepository(db, emptyList())).refresh(now = Instant.parse("2026-11-14T10:00:00Z"), pause = Duration.ZERO)
+        PriceScope(db, emptyList(), FakeStore(products - "uien"), foods).lookup.refresh(now = Instant.parse("2026-11-14T10:00:00Z"), pause = Duration.ZERO)
 
         assertEquals(9, db.priceQueries.selectPrices().executeAsList().size)
         assertTrue(db.priceQueries.selectPrices().executeAsList().none { it.name == "Uien" })

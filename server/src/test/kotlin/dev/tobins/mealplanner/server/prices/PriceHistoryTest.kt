@@ -44,7 +44,7 @@ class PriceHistoryTest {
 
     private fun history(): List<OfferHistory> = db.priceHistoryQueries.selectOfferHistory().executeAsList()
 
-    private fun refresh(source: FakeSource, n: Int) = runBlocking { OfferRepository(db, listOf(source)).refresh(now = night(n)) }
+    private fun refresh(source: FakeSource, n: Int) = runBlocking { sharedOffers(db, listOf(source)).refresh(now = night(n)) }
 
     /** Each product's periods in the history, by title: when each was first and last seen, as nights. */
     private fun periods(): Map<String, List<Pair<Int, Int>>> {
@@ -73,7 +73,7 @@ class PriceHistoryTest {
     @Test
     fun anOfferWithDatesTheHistoryCannotReadIsLeftOutOfItAndCostsTheStoreNoOffers() {
         val ah = FakeSource(Store.AH, listOf(offer("Kaas"), offer("Ham").copy(validUntil = "29-11-2026")))
-        val warned = warningsOf(PriceHistoryRepository::class.java) { refresh(ah, 0) }
+        val warned = warningsOf(PriceHistory::class.java) { refresh(ah, 0) }
 
         assertEquals(listOf("Ham", "Kaas") to listOf(night(0).toString() to null), stored(), "the store's offers are refreshed")
         assertEquals(2, db.planQueries.countOffers().executeAsOne().n, "both offers are stored, as always")
@@ -107,7 +107,7 @@ class PriceHistoryTest {
         // Whatever the history cannot write (here: the database refuses every new row) is the history's alone.
         opened.first.execute(null, "CREATE TRIGGER broken BEFORE INSERT ON offerHistory BEGIN SELECT RAISE(ABORT, 'no new rows'); END", 0)
         ah.offers = listOf(offer("Kaas"), offer("Ham"))
-        val warned = warningsOf(OfferRepository::class.java) { refresh(ah, 1) }
+        val warned = warningsOf(WeeklyOffers::class.java) { refresh(ah, 1) }
 
         assertEquals(listOf("Ham", "Kaas") to listOf(night(1).toString() to null), stored(), "the offers are refreshed")
         assertTrue(warned.single().contains("price history"), "$warned")
@@ -233,9 +233,9 @@ class PriceHistoryTest {
         ah.offers = listOf(offer("Kaas"))
         refresh(ah, 1)
 
-        val recordings = PriceHistoryRepository(db).recordings(Store.AH, night(0), night(10)).map { it.seenAt to it.offers }
+        val recordings = PriceHistory(PriceStore(db)).recordings(Store.AH, night(0), night(10)).map { it.seenAt to it.offers }
         assertEquals(listOf(night(0).toString() to 2L, night(2).toString() to 3L), recordings, "the same offer twice is one sighting")
-        assertEquals(emptyList(), PriceHistoryRepository(db).recordings(Store.JUMBO, night(0), night(10)), "per store")
+        assertEquals(emptyList(), PriceHistory(PriceStore(db)).recordings(Store.JUMBO, night(0), night(10)), "per store")
     }
 
     @Test
@@ -245,7 +245,7 @@ class PriceHistoryTest {
         opened.first.execute(null, "CREATE TRIGGER broken BEFORE INSERT ON offerHistory BEGIN SELECT RAISE(ABORT, 'no new rows'); END", 0)
         ah.offers = listOf(offer("Kaas"), offer("Ham"))
         refresh(ah, 1)
-        assertEquals(listOf(night(0).toString()), PriceHistoryRepository(db).recordings(Store.AH, night(0), night(10)).map { it.seenAt })
+        assertEquals(listOf(night(0).toString()), PriceHistory(PriceStore(db)).recordings(Store.AH, night(0), night(10)).map { it.seenAt })
     }
 
     @Test
@@ -260,7 +260,7 @@ class PriceHistoryTest {
         ah.offers = listOf(offer("Kaas", "1+1 gratis"))
         refresh(ah, 6)
 
-        val history = PriceHistoryRepository(db)
+        val history = PriceHistory(PriceStore(db))
         val products = listOf("kaas", "ham", "brood")
         fun titles(store: Store, from: Int, until: Int, of: List<String> = products) =
             history.offerPeriods(store, of, night(from), night(until)).map { "${it.title} ${it.deal}" }.sorted()
@@ -299,7 +299,7 @@ class PriceHistoryTest {
     fun storesAreRecordedApartAndTheirFailuresStayApart() {
         val ah = FakeSource(Store.AH, listOf(offer("Kaas")))
         val jumbo = FakeSource(Store.JUMBO, listOf(offer("Kaas", store = Store.JUMBO)))
-        val offers = OfferRepository(db, listOf(ah, jumbo))
+        val offers = sharedOffers(db, listOf(ah, jumbo))
         runBlocking { offers.refresh(now = night(0)) }
         jumbo.offers = null
         runBlocking { offers.refresh(now = night(1)) }
@@ -389,13 +389,13 @@ class PriceHistoryTest {
     @Test
     fun rowsLastSeenOverTwoYearsAgoArePruned() {
         val ah = FakeSource(Store.AH, listOf(offer("Old").copy(validUntil = "9999-12-31")))
-        runBlocking { OfferRepository(db, listOf(ah)).refresh(now = Instant.parse("2024-11-01T03:00:00Z")) }
+        runBlocking { sharedOffers(db, listOf(ah)).refresh(now = Instant.parse("2024-11-01T03:00:00Z")) }
         ah.offers = listOf(offer("Recent").copy(validUntil = "9999-12-31"))
-        runBlocking { OfferRepository(db, listOf(ah)).refresh(now = Instant.parse("2024-11-30T03:00:00Z")) }
+        runBlocking { sharedOffers(db, listOf(ah)).refresh(now = Instant.parse("2024-11-30T03:00:00Z")) }
         ah.offers = listOf(offer("Now"))
         refresh(ah, 0)
         assertEquals(listOf("Now", "Recent"), history().map { it.title }.sorted())
-        val recorded = PriceHistoryRepository(db).recordings(Store.AH, Instant.parse("2024-01-01T00:00:00Z"), night(0)).map { it.seenAt }
+        val recorded = PriceHistory(PriceStore(db)).recordings(Store.AH, Instant.parse("2024-01-01T00:00:00Z"), night(0)).map { it.seenAt }
         assertEquals(listOf("2024-11-30T03:00:00Z", night(0).toString()), recorded, "the recordings go with them")
     }
 
@@ -405,7 +405,7 @@ class PriceHistoryTest {
     }
 
     private fun lookUp(store: FakeStore, at: Instant) = runBlocking {
-        PriceRepository(db, store, NevoFoods(FoodStore(db)), OfferRepository(db, emptyList())).refresh(now = at, pause = Duration.ZERO)
+        PriceScope(db, emptyList(), store, NevoFoods(FoodStore(db))).lookup.refresh(now = at, pause = Duration.ZERO)
     }
 
     @Test

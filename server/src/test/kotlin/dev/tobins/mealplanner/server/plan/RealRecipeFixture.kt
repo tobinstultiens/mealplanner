@@ -9,8 +9,7 @@ import dev.tobins.mealplanner.server.ingredients.IngredientScope
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.ingredients.parseDelimited
 import dev.tobins.mealplanner.server.openDatabase
-import dev.tobins.mealplanner.server.prices.OfferRepository
-import dev.tobins.mealplanner.server.prices.PriceRepository
+import dev.tobins.mealplanner.server.prices.PriceScope
 import dev.tobins.mealplanner.server.recipes.CookingSiteReader
 import dev.tobins.mealplanner.server.recipes.RecipeScope
 import dev.tobins.mealplanner.server.shopping.ShopSections
@@ -41,8 +40,9 @@ object RealRecipeFixture {
         val userId = UserRepository(db).resolve(Identity("measure", "measure")).id
         val ingredients = IngredientScope(db, foods, userId).catalogue
         ingredients.applySeed()
-        val offers = OfferRepository(db, emptyList())
-        val prices = PriceRepository(db, null, foods, offers)
+        val priceScope = PriceScope(db, emptyList(), null, foods)
+        val offers = priceScope.offers
+        val prices = priceScope.prices
         val rows = parseDelimited(checkNotNull(javaClass.getResource("/prices/ah-regular-prices-2026-11-19.csv")).readText(), ',').drop(1)
         for (row in rows) {
             val (name, packSize, packPrice, perKg) = row

@@ -13,12 +13,12 @@ class UnreadDealsTest {
 
     @Test
     fun nothingIsSaidWhenEveryDealTextIsRead() {
-        assertNull(OfferRepository.unreadDeals(Store.JUMBO, listOf(offer("25% korting"), offer("voor 1,00"), offer(null, price = 2.0))))
+        assertNull(WeeklyOffers.unreadDeals(Store.JUMBO, listOf(offer("25% korting"), offer("voor 1,00"), offer(null, price = 2.0))))
     }
 
     @Test
     fun theUnreadTextsAreCountedAgainstAllOffersOfTheStore() {
-        val message = OfferRepository.unreadDeals(
+        val message = WeeklyOffers.unreadDeals(
             Store.JUMBO,
             listOf(offer("25% korting"), offer("Tot 25% korting"), offer("Tot 25% korting"), offer("Gratis bezorging"), offer(null)),
         )!!
@@ -31,6 +31,6 @@ class UnreadDealsTest {
     @Test
     fun onlyTheMostCommonTextsAreListed() {
         val offers = (1..8).map { offer("Wording $it") }
-        assertEquals(5, OfferRepository.unreadDeals(Store.JUMBO, offers)!!.split(" x1").size - 1)
+        assertEquals(5, WeeklyOffers.unreadDeals(Store.JUMBO, offers)!!.split(" x1").size - 1)
     }
 }

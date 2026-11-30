@@ -9,6 +9,7 @@ import dev.tobins.mealplanner.api.SyncResult
 import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.module
+import dev.tobins.mealplanner.server.prices.PriceScope
 import dev.tobins.mealplanner.server.recipes.PictureFixtures.jpeg
 import dev.tobins.mealplanner.server.recipes.PictureFixtures.page
 import dev.tobins.mealplanner.server.recipes.PictureFixtures.png
@@ -21,8 +22,6 @@ import dev.tobins.mealplanner.server.accounts.Account
 import dev.tobins.mealplanner.server.accounts.Identity
 import dev.tobins.mealplanner.server.accounts.UserRepository
 import dev.tobins.mealplanner.server.openDatabase
-import dev.tobins.mealplanner.server.prices.OfferRepository
-import dev.tobins.mealplanner.server.prices.PriceRepository
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
@@ -214,8 +213,9 @@ class RecipePicturesTest {
         val images: File = createTempDirectory("images").toFile()
         private val db = openDatabase("jdbc:sqlite::memory:").second
         private val foods = NevoFoods(FoodStore(db))
-        private val offers = OfferRepository(db, emptyList())
-        val user = UserScope(UserRepository(db).resolve(Identity("a", "alice")).id, db, foods, offers, PriceRepository(db, null, foods, offers), null, images)
+        private val priceScope = PriceScope(db, emptyList(), null, foods)
+        private val offers = priceScope.offers
+        val user = UserScope(UserRepository(db).resolve(Identity("a", "alice")).id, db, foods, offers, priceScope.prices, null, images)
 
         fun sync(): RecipePictures.Outcome {
             val pages = CookingSiteReader(dir).readAll()!!

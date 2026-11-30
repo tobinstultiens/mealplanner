@@ -12,8 +12,8 @@ import dev.tobins.mealplanner.server.ServerConfig
 import dev.tobins.mealplanner.server.TestTokens
 import dev.tobins.mealplanner.server.module
 import dev.tobins.mealplanner.server.openDatabase
-import dev.tobins.mealplanner.server.prices.OfferRepository
 import dev.tobins.mealplanner.server.prices.offers.OfferSource
+import dev.tobins.mealplanner.server.prices.sharedOffers
 import dev.tobins.mealplanner.server.serverToday
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -79,7 +79,7 @@ class ShoppingListVerdictTest {
             override suspend fun fetch() = listOf(Offer(Store.JUMBO, "Jumbo Rijst 1 kg", "10% korting", packSize = "1 kg", validFrom = week, validUntil = monday.plusDays(6).toString()))
         }
         if (recorded) {
-            val history = OfferRepository(db, listOf(ah))
+            val history = sharedOffers(db, listOf(ah))
             for (n in 0 until nightsBefore) {
                 ah.night = n
                 history.refresh(now = night(n))
