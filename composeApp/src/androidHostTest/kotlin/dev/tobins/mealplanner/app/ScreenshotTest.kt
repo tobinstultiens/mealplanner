@@ -385,7 +385,7 @@ private val sampleStandardMeals = listOf(
 private fun skipSheet() {
     Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(LocalStrings.current(PlanMsg.SKIP_SHEET_TITLE, "Chickpea salad with feta and roasted peppers"), style = MaterialTheme.typography.headlineSmall)
-        SkipSheetBody(sampleStandardMeals, enabled = true) {}
+        SkipSheetBody(sampleStandardMeals) {}
     }
 }
 

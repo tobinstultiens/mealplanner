@@ -303,9 +303,16 @@ How the plan screen's is made:
   `PlanState.Place` (the week shown) is what a re-created activity keeps, the rest is loaded again.
 - **What it holds** is what the screen draws and nothing of Compose's drawing: the week as `LoadState` (so
   that it is kept in `ScreenMemory` and a failed refresh keeps what was shown), the shares in the box, the
-  standard meals, my recipes, whether a change is running (`busy`) and the offer after a skipped meal. Which
-  dialog is open and what is chosen in it stays in the composable: it is what the person is doing, not what
-  was loaded.
+  standard meals, my recipes, whether a change is on its way (`busy`) and the offer after a skipped meal (kept
+  with `Place`, so it stays open as the activity is made again). Which other dialog is open and what is chosen
+  in it stays in the composable, saved with `rememberSaveable`: it is what the person is doing, not what was
+  loaded.
+- **Changes one after another.** Every change of the plan, a tap or a dialog's, takes its turn behind a
+  `Mutex` (`inTurn`), in the order it was made, and runs in the state's scope, so a dialog closing does not end
+  what follows it. A change made while another runs is sent after that one, not dropped: the buttons stay
+  usable and a line under the bar shows a change is on its way. A change is sent for the week shown when it was
+  made and its answer goes to that week (`Turn`), never into another week stepped to meanwhile. A failure is
+  said beside the queue, so the next change does not wait for the snackbar to go.
 - **What it is told.** The composable calls a function for what the person did (`reroll`, `move`,
   `toggleLock`, `makePrep`, ...) and runs the loads in `LaunchedEffect`s keyed as before (`refresh`,
   `refreshSpares`, ...): when to load stays with the composable, how stays with the class. A sentence for the
