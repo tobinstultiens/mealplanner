@@ -9,12 +9,10 @@ import dev.tobins.mealplanner.api.PlannedMeal
 import dev.tobins.mealplanner.nutrition.NutritionCalculator
 import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.server.NotFoundException
-import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.ingredients.IngredientRepository
 import dev.tobins.mealplanner.server.recipes.RecipeLines
 import dev.tobins.mealplanner.server.recipes.RecipeCandidates
 import dev.tobins.mealplanner.server.shopping.gramsUsed
-import dev.tobins.mealplanner.server.writing
 import dev.tobins.mealplanner.units.Dimension
 import java.time.LocalDate
 import kotlin.math.abs
@@ -26,22 +24,15 @@ import kotlin.math.abs
  * meal may be adjusted, and moving the stock when it was eaten already, is [Eating.adjust]'s.
  */
 class MealAdjustments(
-    private val db: Database,
-    private val userId: Long,
+    private val store: PlanStore,
     private val recipes: RecipeCandidates,
     private val catalogue: IngredientRepository,
 ) {
-    private val q = db.planQueries
-
     /** [meal]'s changes, grams eaten by ingredient id; empty for a meal eaten as its recipe. */
-    fun changesOf(start: LocalDate, meal: PlannedMeal): Map<Long, Double> =
-        q.selectMealLines(userId, start.toString(), meal.day.toLong(), meal.slot.name).executeAsList().associate { it.ingredientId to it.grams }
+    fun changesOf(start: LocalDate, meal: PlannedMeal): Map<Long, Double> = store.mealLines(start, meal.day, meal.slot)
 
     /** The changes of every adjusted meal of the week starting [start], by day and slot; grams eaten by ingredient id. */
-    fun changesIn(start: LocalDate): Map<Pair<Int, MealSlot>, Map<Long, Double>> =
-        q.selectWeekLines(userId, start.toString()).executeAsList()
-            .groupBy({ it.day.toInt() to MealSlot.valueOf(it.slot) }, { it.ingredientId to it.grams })
-            .mapValues { (_, lines) -> lines.toMap() }
+    fun changesIn(start: LocalDate): Map<Pair<Int, MealSlot>, Map<Long, Double>> = store.weekLines(start)
 
     /**
      * [meals] of one week as [shortfalls] walks them: what each one's recipe gives it and what
@@ -175,9 +166,9 @@ class MealAdjustments(
                 else -> true
             }
         }
-        db.writing {
-            q.deleteMealLines(userId, start.toString(), meal.day.toLong(), meal.slot.name)
-            for (change in kept) q.insertMealLine(userId, start.toString(), meal.day.toLong(), meal.slot.name, change.ingredientId, change.grams)
+        store.writing {
+            store.deleteMealLines(start, meal.day, meal.slot)
+            for (change in kept) store.insertMealLine(start, meal.day, meal.slot, change.ingredientId, change.grams)
         }
     }
 

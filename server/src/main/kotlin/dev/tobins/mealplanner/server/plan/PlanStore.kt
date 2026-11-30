@@ -3,23 +3,29 @@ package dev.tobins.mealplanner.server.plan
 import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.api.MealStatus
 import dev.tobins.mealplanner.api.PlannedMeal
+import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.db.Prep
+import dev.tobins.mealplanner.server.db.RecipeIngredient
 import dev.tobins.mealplanner.server.db.SelectBoxPortion
+import dev.tobins.mealplanner.server.db.SelectLastEaten
 import dev.tobins.mealplanner.server.db.SelectPicks
 import dev.tobins.mealplanner.server.db.SelectSidePortion
 import dev.tobins.mealplanner.server.ingredients.MealRef
 import dev.tobins.mealplanner.server.writing
+import java.time.Instant
 import java.time.LocalDate
 
 /**
- * What the plan's rules read and write in the database for one account (the tables of `Plan.sq`, and what the stock
- * gave a meal, `stockUse` of `Pantry.sq`, which [holdsStock] reads and [moveStockUses] moves): rows in, values
- * out, and no rule of what may change. It is built for the account [userId], so a caller never names one, and every
- * query it runs is of that account only. The rules ([WeekMeals], [MealChanges], [Eating], ...) call it and no query.
+ * What the plan's rules read and write in the database for one account (the tables of `Plan.sq`; what the stock gave a
+ * meal, `stockUse` of `Pantry.sq`, which [holdsStock] reads and [moveStockUses] moves; and the recipes of the slots'
+ * foods with their lines in `Recipe.sq`, which a meal's row points at): rows in, values out, and no rule of what may
+ * change. It is built for the account [userId], so a caller never names one, and every query it runs is of that account
+ * only. The rules ([WeekMeals], [MealChanges], [Eating], ...) call it and no query.
  */
 class PlanStore(private val db: Database, private val userId: Long) {
     private val q = db.planQueries
+    private val recipeQ = db.recipeQueries
 
     /**
      * Runs [body] in a transaction that holds the write lock ([writing]); inside another one on this thread it joins
@@ -110,6 +116,26 @@ class PlanStore(private val db: Database, private val userId: Long) {
     fun countPicks(start: LocalDate): Int = q.countPicks(userId, start.toString()).executeAsOne().toInt()
 
     /**
+     * Chooses recipe [recipeId] for the week starting [start] on the planning screen, or hides it there when [refused],
+     * in place of the row of it, as the last of the week's rows.
+     */
+    fun upsertPick(start: LocalDate, recipeId: Long, refused: Boolean) =
+        q.upsertPick(userId, start.toString(), recipeId, if (refused) 1 else 0)
+
+    /** Takes recipe [recipeId] out of the dinners chosen for the week starting [start], or with [refused] out of those hidden. */
+    fun deletePick(start: LocalDate, recipeId: Long, refused: Boolean) =
+        q.deletePick(userId, start.toString(), recipeId, if (refused) 1 else 0)
+
+    /** Takes the dinners chosen for the week starting [start] out; the recipes hidden for it stay. */
+    fun deletePicksPlaced(start: LocalDate) = q.deletePicksPlaced(userId, start.toString())
+
+    /** Takes out the rows of the planning screen, chosen and hidden, of every week that started before [start]. */
+    fun deletePicksBefore(start: LocalDate) = q.deletePicksEnded(userId, start.toString())
+
+    /** The week each recipe was last eaten in before the week starting [start]: skipped meals, leftovers and foods alone left out. */
+    fun lastEaten(start: LocalDate): List<SelectLastEaten> = q.selectLastEaten(userId, start.toString()).executeAsList()
+
+    /**
      * Writes [meal] in its slot of the week starting [start], in place of the row there, without foods. The rows that
      * belong to the slot's old meal (its share of a batch, its side, a share in the box, what the stock gave it, what was
      * in it) go with that row.
@@ -135,6 +161,20 @@ class PlanStore(private val db: Database, private val userId: Long) {
 
     fun setStatus(start: LocalDate, day: Int, slot: MealSlot, status: MealStatus) =
         q.setStatus(status.name, userId, start.toString(), day.toLong(), slot.name)
+
+    /** What the meal in [day]'s [slot] of the week starting [start] ate that differs from its recipe, grams eaten by ingredient id. */
+    fun mealLines(start: LocalDate, day: Int, slot: MealSlot): Map<Long, Double> =
+        q.selectMealLines(userId, start.toString(), day.toLong(), slot.name).executeAsList().associate { it.ingredientId to it.grams }
+
+    /** What each meal of the week starting [start] ate that differs from its recipe, by day and slot; grams eaten by ingredient id. */
+    fun weekLines(start: LocalDate): Map<Pair<Int, MealSlot>, Map<Long, Double>> =
+        q.selectWeekLines(userId, start.toString()).executeAsList()
+            .groupBy({ it.day.toInt() to MealSlot.valueOf(it.slot) }, { it.ingredientId to it.grams })
+            .mapValues { (_, lines) -> lines.toMap() }
+
+    /** Takes out what the meal in [day]'s [slot] ate that differs from its recipe: it is eaten as its recipe. */
+    fun deleteMealLines(start: LocalDate, day: Int, slot: MealSlot) =
+        q.deleteMealLines(userId, start.toString(), day.toLong(), slot.name)
 
     /** What the meal in [day]'s [slot] ate of ingredient [ingredientId] that differs from its recipe. */
     fun insertMealLine(start: LocalDate, day: Int, slot: MealSlot, ingredientId: Long, grams: Double) =
@@ -176,4 +216,34 @@ class PlanStore(private val db: Database, private val userId: Long) {
     fun moveStockUses(from: MealRef, to: MealRef) = q.moveStockUses(
         to.week.toString(), to.day.toLong(), to.slot.name, to.role, userId, from.week.toString(), from.day.toLong(), from.slot.name, from.role,
     )
+
+    /**
+     * Stores the recipe of a slot's foods (`recipe.slotFoods`), titled [title] and edited at [editedAt], and answers its
+     * id. The id is the connection's last insert, so it is called inside the transaction that goes on to store its foods.
+     */
+    fun insertSlotFoods(title: String, editedAt: Instant): Long {
+        recipeQ.insertSlotFoods(userId, title, editedAt.toString())
+        return recipeQ.lastInsertId().executeAsOne()
+    }
+
+    /** The foods of [foodsId], the lines of its recipe, in their order. [foodsId] is read from the account's plan, or was just made for it. */
+    fun slotFoods(foodsId: Long): List<RecipeIngredient> = recipeQ.selectIngredients(foodsId).executeAsList()
+
+    /** Stores [line] as the food at [position] of [foodsId], which is read from the account's plan or was just made for it. */
+    fun insertSlotFood(foodsId: Long, line: IngredientLine, position: Long) =
+        recipeQ.insertIngredient(foodsId, position, line.amount, line.unit, line.dimension?.name, line.baseAmount, line.item, null, line.ingredientId)
+
+    /** Food [foodId] of [foodsId] becomes [line]; nothing when [foodsId] is not the recipe of a slot's foods of this account. */
+    fun updateSlotFood(foodsId: Long, foodId: Long, line: IngredientLine) =
+        recipeQ.updateSlotFood(line.amount, line.unit, line.dimension?.name, line.baseAmount, line.item, line.ingredientId, foodId, userId, foodsId)
+
+    /** Takes food [foodId] out of [foodsId]; nothing when [foodsId] is not the recipe of a slot's foods of this account. */
+    fun deleteSlotFood(foodsId: Long, foodId: Long) = recipeQ.deleteSlotFood(foodId, userId, foodsId)
+
+    /** The title of the recipe of foods [foodsId], and when it was edited. */
+    fun setSlotFoodsTitle(foodsId: Long, title: String, editedAt: Instant) =
+        recipeQ.setSlotFoodsTitle(title, editedAt.toString(), userId, foodsId)
+
+    /** Deletes the recipes of foods that no meal of the plan holds any more, with their lines. */
+    fun deleteUnusedSlotFoods() = recipeQ.deleteUnusedSlotFoods(userId)
 }

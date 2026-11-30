@@ -13,8 +13,8 @@ import java.time.LocalDate
 
 /**
  * One account's plan: its store ([PlanStore]) and the classes with its rules, built together as they call each other.
- * The account's id goes to the store and to the classes of [MealAdjustments] and [SlotFoods] only, so every rule reads
- * and writes that account's plan and no other. See docs/architecture.md for what each class does.
+ * The account's id goes to the store only, so every rule reads and writes that account's plan and no other. See
+ * docs/architecture.md for what each class does.
  */
 class PlanScope(
     db: Database,
@@ -31,14 +31,14 @@ class PlanScope(
     /** The packs of the account's fresh ingredients, by ingredient id: the planner uses up the rest of an opened one. */
     freshPacks: () -> Map<Long, Pack> = { emptyMap() },
     /**
-     * Today as the household sees it: a dinner moves only between today and the days after it (issue 255), and a batch is
-     * made, or grows by a side, today or later.
+     * Today as the household sees it: a dinner moves only between today and the days after it (issue 255), a batch is
+     * made, or grows by a side, today or later, and the planning screen forgets the weeks that are over.
      */
     today: () -> LocalDate = ::serverToday,
 ) {
     val store = PlanStore(db, userId)
-    val adjustments = MealAdjustments(db, userId, recipes.candidates, recipes.candidates.ingredients)
-    val foods = SlotFoods(db, userId, recipes.candidates)
+    val adjustments = MealAdjustments(store, recipes.candidates, recipes.candidates.ingredients)
+    val foods = SlotFoods(store, recipes.candidates)
     val weekMeals = WeekMeals(store, recipes.candidates, stock, adjustments, foods)
     val keptMeals = KeptMeals(store, weekMeals)
     val costs = WeekCosts(weekMeals, recipes.candidates, stock, adjustments, foods, offersByIngredient, pricing, shops, freshPacks)
@@ -50,4 +50,6 @@ class PlanScope(
     val foodChanges = FoodChanges(store, weekMeals, changes, eating, view, foods)
     val prepping = Prepping(store, weekMeals, keptMeals, view, recipes.candidates, recipes.mine, profiles, today)
     val spares = SpareShares(store, weekMeals, keptMeals, view, recipes.candidates)
+    val planning = Planning(store, keptMeals, weeks, costs, view, recipes.candidates, recipes.mine, today)
+    val suggested = SuggestedDinners(planning, costs, stock, recipes.candidates)
 }

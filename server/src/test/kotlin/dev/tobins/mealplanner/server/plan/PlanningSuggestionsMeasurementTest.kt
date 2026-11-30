@@ -58,21 +58,21 @@ class PlanningSuggestionsMeasurementTest {
         val stores = account.shops.inUse()
         println("$copied offers of the week, stores ${stores.joinToString()}; ${account.plan.weeks.candidates(week).size} recipes in the rotation")
 
-        val pool = account.planning.suggestions(week.toString(), emptySet(), PlanningRepository.MAX_SUGGESTIONS).suggestions
-        val meals = account.planning.suggestions(week.toString(), emptySet(), PlanningRepository.MAX_SUGGESTIONS, query = "").suggestions
+        val pool = account.plan.suggested.suggestions(week.toString(), emptySet(), SuggestedDinners.MAX_SUGGESTIONS).suggestions
+        val meals = account.plan.suggested.suggestions(week.toString(), emptySet(), SuggestedDinners.MAX_SUGGESTIONS, query = "").suggestions
         fun List<DinnerSuggestion>.byGround() = SuggestionGround.entries.joinToString { ground -> "$ground ${count { ground in it.grounds }}" }
         println("${pool.size} recipes are suggested; ${pool.byGround()}")
         println(
             "Of ${meals.size} meals of mine, ${meals.count { it.grounds.isNotEmpty() }} have a ground (${meals.byGround()}); weeks since eaten of the rest: " +
                 meals.filter { it.grounds.isEmpty() }.groupingBy { it.weeksSinceEaten }.eachCount().toSortedMap(nullsLast()),
         )
-        val first = account.planning.suggestions(week.toString(), emptySet(), 6).suggestions
-        val second = account.planning.suggestions(week.toString(), first.map { it.recipeId }.toSet(), 6)
+        val first = account.plan.suggested.suggestions(week.toString(), emptySet(), 6).suggestions
+        val second = account.plan.suggested.suggestions(week.toString(), first.map { it.recipeId }.toSet(), 6)
         print("Screen 1", first)
         print("Screen 2 (Show others)", second.suggestions)
-        account.planning.pick(week.toString(), first.first().recipeId)
-        print("Screen 1 after choosing \"${first.first().title}\"", account.planning.suggestions(week.toString(), emptySet(), 6).suggestions)
-        val strip = account.planning.get(week.toString()).totals
+        account.plan.planning.pick(week.toString(), first.first().recipeId)
+        print("Screen 1 after choosing \"${first.first().title}\"", account.plan.suggested.suggestions(week.toString(), emptySet(), 6).suggestions)
+        val strip = account.plan.planning.get(week.toString()).totals
         println("Strip: %d meal(s), €%.2f (without offers €%.2f), %.0f of %.0f kcal".format(strip.meals, strip.cost, strip.costWithoutOffers, strip.kcal, strip.targetKcal))
 
         assertTrue((first + second.suggestions).all { it.grounds.isNotEmpty() })

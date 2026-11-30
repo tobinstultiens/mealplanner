@@ -137,11 +137,11 @@ private val HANGS_OFF = mapOf(
 private val ALLOWED = mapOf(
     ("Recipe.sq" to "selectIngredients") to
         "takes a recipe id that the recipes' rules read with the account's id first (RecipeStore: selectById(userId, id), selectMine(userId) or selectBank(userId)), " +
-            "or SlotFoods one of the account's planMeal rows holds (selectWeek(userId, ...)) or that it just inserted for it",
+            "or PlanStore.slotFoods one of the account's planMeal rows holds (selectWeek(userId, ...)) or that it just inserted for it",
     ("Recipe.sq" to "deleteIngredients") to
         "RecipeStore.replaceLines, called only with a recipe id read with the account's id or just inserted for it",
     ("Recipe.sq" to "insertIngredient") to
-        "RecipeStore.replaceLines and SlotFoods.add, called only with a recipe id read with the account's id or just inserted for it",
+        "RecipeStore.replaceLines and PlanStore.insertSlotFood, called only with a recipe id read with the account's id or just inserted for it",
     ("Ingredient.sq" to "selectEveryIngredient") to
         "the shared price lookup and price history read every account's ingredient names on purpose",
     ("Ingredient.sq" to "selectEveryAlias") to

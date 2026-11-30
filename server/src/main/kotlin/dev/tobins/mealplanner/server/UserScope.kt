@@ -7,7 +7,6 @@ import dev.tobins.mealplanner.server.ingredients.IngredientRepository
 import dev.tobins.mealplanner.server.ingredients.StockRepository
 import dev.tobins.mealplanner.server.plan.DueNotifications
 import dev.tobins.mealplanner.server.plan.PlanScope
-import dev.tobins.mealplanner.server.plan.PlanningRepository
 import dev.tobins.mealplanner.server.plan.StandardMealRepository
 import dev.tobins.mealplanner.server.prices.DealVerdictRepository
 import dev.tobins.mealplanner.server.prices.OfferExclusionRepository
@@ -69,7 +68,6 @@ class UserScope(
             today = today,
         )
     }
-    val planning by lazy { PlanningRepository(db, accountId, plan.weekMeals, plan.keptMeals, plan.weeks, plan.costs, plan.view, recipes.candidates, recipes.mine, stock, today) }
     val standardMeals by lazy { StandardMealRepository(db, recipes.candidates, recipes.mine, ingredients, stock, plan.changes, plan.keptMeals, profiles) }
     /** The shopping list's store and the classes with its rules ([ShoppingScope]). */
     val shopping by lazy {

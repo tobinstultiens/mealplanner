@@ -18,7 +18,7 @@ import java.time.LocalDate
 /**
  * What a week costs and gives: the prices and offers of the week at the account's stores, what each meal and the whole
  * week cost with them, the kcal, protein and fibre of a day, and the small rests of fresh packs the week's shopping
- * leaves. The Plan ([WeekView]) and the planning screen ([PlanningRepository]) count with the same rules here.
+ * leaves. The Plan ([WeekView]) and the planning screen ([Planning]) count with the same rules here.
  */
 class WeekCosts(
     private val weekMeals: WeekMeals,

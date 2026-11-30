@@ -87,11 +87,12 @@ fails for a file outside it, and for an entry that calls none any more, so that 
 (#385), the recipes (#386) and the shopping list (#387) are split. Until a feature has been split its repository
 still holds both, is on the list as it is, and a new class in it should not add to that.
 
-The plan (`plan`), as its classes came out of `PlanRepository`, `PrepRepository` and `Batches.kt`:
+The plan (`plan`), as its classes came out of `PlanRepository`, `PrepRepository`, `Batches.kt`, `PlanningRepository`,
+`MealAdjustments` and `SlotFoods`:
 
 | Class | What it does |
 |---|---|
-| `PlanStore` | The store: reads and writes the plan's tables (`Plan.sq`, and what the stock gave a meal) for one account, and opens its transactions |
+| `PlanStore` | The store: reads and writes the plan's tables (`Plan.sq`, what the stock gave a meal, and the recipes of the slots' foods with their lines) for one account, and opens its transactions |
 | `WeekMeals` | Reads a week's meals with their batches and sides, as the shopping list and the stock count them, and stores a meal in a slot with what stays there (its side, a share in the box, its foods) |
 | `KeptMeals` | Which meals stay as they are, and why: those planning keeps, a meal the stock went down for or that makes a batch, a side that stays, the slots no standard meal can take |
 | `WeekPlans` | Plans a week with the planner (Generate, and Done on the planning screen), and what the planner is given for a week |
@@ -103,6 +104,10 @@ The plan (`plan`), as its classes came out of `PlanRepository`, `PrepRepository`
 | `WeekView` | The week as the Plan shows it (`WeekPlan`), which every change answers |
 | `Prepping` | Preps a meal: makes a batch in its meals or as sides, grows it by a side, takes a side out, removes the batch |
 | `SpareShares` | What is left of a batch in the box: the skipped shares still to eat and where, eating one in a later meal, the batches past their last day |
+| `Planning` | The planning screen: chooses dinners for a week and hides recipes for it, the days still open and the totals, and Done, which plans the week with the chosen dinners |
+| `SuggestedDinners` | The dinners the planning screen suggests for a week, or finds for a search, with what each card says of its grounds (offers, on hand, the rests of packs) |
+| `MealAdjustments` | What a meal ate that differs from its recipe: its lines, its numbers and what eating it takes, and storing those changes |
+| `SlotFoods` | The foods in a slot as the recipe the plan makes for it: adds, changes and takes out a food, their title, and the numbers they count |
 | `Batch` (`Batches.kt`) | A batch with its meals as the store reads them, and what follows from them: the meal that makes it, made or not, its servings, what may be left after its last day |
 | `PlanScope` | Builds the store and these classes for one account, as they call each other; `UserScope` builds it |
 
@@ -110,7 +115,9 @@ A feature's remaining classes, split after its first ones, go through the store 
 their queries are added to it, as the preps' (#407) were to `PlanStore`. The preps read and write the plan's own tables
 (`prep` and `prepPortion` go with a meal's row and are read with every week), and `PlanStore` read them before, so a
 second store would have split one set of tables between two classes. A feature gets a second store only for tables its
-store does not read, named after them, or when its store would pass about 400 lines.
+store does not read, named after them, or when its store would pass about 400 lines. The recipes of the slots' foods
+(#408, `recipe.slotFoods` and their lines in `Recipe.sq`) went to `PlanStore` for that reason: a meal's row points at
+them, and the store read `recipe` already for the planning screen's rows.
 
 The recipes (`recipes`), as their classes came out of `RecipeRepository`:
 
