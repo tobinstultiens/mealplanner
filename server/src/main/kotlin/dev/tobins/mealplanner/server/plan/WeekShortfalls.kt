@@ -5,7 +5,7 @@ import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.api.MealStatus
 import dev.tobins.mealplanner.api.PlannedMeal
 import dev.tobins.mealplanner.server.ingredients.MealRef
-import dev.tobins.mealplanner.server.ingredients.StockRepository
+import dev.tobins.mealplanner.server.ingredients.StockKeeping
 import dev.tobins.mealplanner.server.plan.WeekMeals.Companion.dinnerOf
 import dev.tobins.mealplanner.server.plan.WeekMeals.Companion.mealAt
 import dev.tobins.mealplanner.server.recipes.RecipeLines
@@ -24,11 +24,11 @@ class WeekShortfalls(
     private val weekMeals: WeekMeals,
     private val adjustments: MealAdjustments,
     private val recipes: RecipeCandidates,
-    private val stock: StockRepository,
+    private val stock: StockKeeping,
 ) {
     /**
      * What the adjustments of the week starting [start] leave its meals still to cook short of (issue 226,
-     * [dev.tobins.mealplanner.server.plan.shortfalls]), from what was at home for them ([StockRepository.atHome]).
+     * [dev.tobins.mealplanner.server.plan.shortfalls]), from what was at home for them ([StockKeeping.atHome]).
      * The meals walked are those cooked ([WeekMeals.shareTaken]) or still to cook ([WeekMeals.stillToCook]), in the order they
      * are cooked ([cookingOrder]). An ingredient the week's list has no weighed row for ([withoutWeighedRow]:
      * a staple, one to taste, one some line of the week can't weigh) counts as not known at home, so it is
@@ -51,7 +51,7 @@ class WeekShortfalls(
 
     /**
      * The meals and sides of batches eaten across two weeks, for what was at home for the meals of the week starting
-     * [start] ([StockRepository.atHome]): first those of this week of a batch made in the week before, then those of the
+     * [start] ([StockKeeping.atHome]): first those of this week of a batch made in the week before, then those of the
      * next week of a batch made in this one. A batch is cooked from the stock of the week it is made in ([Eating]).
      */
     private fun cookedAcrossWeeks(start: LocalDate): Pair<Set<MealRef>, List<MealRef>> {

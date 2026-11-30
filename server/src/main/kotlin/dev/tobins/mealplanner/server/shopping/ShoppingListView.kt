@@ -4,8 +4,8 @@ import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.ShoppingItem
 import dev.tobins.mealplanner.api.ShoppingList
 import dev.tobins.mealplanner.api.Store
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
-import dev.tobins.mealplanner.server.ingredients.StockRepository
+import dev.tobins.mealplanner.server.ingredients.Catalogue
+import dev.tobins.mealplanner.server.ingredients.StockKeeping
 import dev.tobins.mealplanner.server.plan.WeekMeals.Companion.DAYS
 import dev.tobins.mealplanner.server.plan.parseWeekStart
 import dev.tobins.mealplanner.shopping.ShopSection
@@ -32,8 +32,8 @@ class ShoppingListView(
     private val store: ShoppingStore,
     private val weekNeeds: WeekNeeds,
     private val listAdvice: ListAdvice,
-    private val ingredients: IngredientRepository,
-    private val stock: StockRepository,
+    private val ingredients: Catalogue,
+    private val stock: StockKeeping,
     /** Offers valid between two dates at every store, grouped by ingredient id. */
     private val offersByIngredient: (LocalDate, LocalDate) -> Map<Long, List<Offer>>,
     /** Regular euros per kg of the account's ingredients, by id; without the offers. */

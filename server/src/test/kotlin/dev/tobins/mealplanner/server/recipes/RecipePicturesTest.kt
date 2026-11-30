@@ -6,6 +6,8 @@ import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeInput
 import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.api.SyncResult
+import dev.tobins.mealplanner.server.ingredients.FoodStore
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.module
 import dev.tobins.mealplanner.server.recipes.PictureFixtures.jpeg
 import dev.tobins.mealplanner.server.recipes.PictureFixtures.page
@@ -18,7 +20,6 @@ import dev.tobins.mealplanner.server.UserScope
 import dev.tobins.mealplanner.server.accounts.Account
 import dev.tobins.mealplanner.server.accounts.Identity
 import dev.tobins.mealplanner.server.accounts.UserRepository
-import dev.tobins.mealplanner.server.ingredients.FoodRepository
 import dev.tobins.mealplanner.server.openDatabase
 import dev.tobins.mealplanner.server.prices.OfferRepository
 import dev.tobins.mealplanner.server.prices.PriceRepository
@@ -212,7 +213,7 @@ class RecipePicturesTest {
     private class Account(val dir: File) {
         val images: File = createTempDirectory("images").toFile()
         private val db = openDatabase("jdbc:sqlite::memory:").second
-        private val foods = FoodRepository(db)
+        private val foods = NevoFoods(FoodStore(db))
         private val offers = OfferRepository(db, emptyList())
         val user = UserScope(UserRepository(db).resolve(Identity("a", "alice")).id, db, foods, offers, PriceRepository(db, null, foods, offers), null, images)
 

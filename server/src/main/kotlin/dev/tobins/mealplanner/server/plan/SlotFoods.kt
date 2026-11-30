@@ -9,7 +9,7 @@ import dev.tobins.mealplanner.server.NotFoundException
 import dev.tobins.mealplanner.server.countOf
 import dev.tobins.mealplanner.server.db.RecipeIngredient
 import dev.tobins.mealplanner.server.foodLine
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
+import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.recipes.RecipeCandidates
 import dev.tobins.mealplanner.server.shopping.gramsUsed
 import dev.tobins.mealplanner.units.Dimension
@@ -145,7 +145,7 @@ class SlotFoods(private val store: PlanStore, private val recipes: RecipeCandida
         if (foodId !in idsOf(foodsId)) throw NotFoundException("No food with id $foodId in this meal")
     }
 
-    /** The recipe's title after a change, and when it changed, which makes its units the last picked ([IngredientRepository.list]). */
+    /** The recipe's title after a change, and when it changed, which makes its units the last picked ([Catalogue.list]). */
     private fun retitle(foodsId: Long) = store.setSlotFoodsTitle(foodsId, titleOf(foodsId), Instant.now())
 
     companion object {

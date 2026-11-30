@@ -4,19 +4,16 @@ import dev.tobins.mealplanner.api.Food
 import dev.tobins.mealplanner.api.FoodBasis
 import dev.tobins.mealplanner.api.FoodDataset
 import dev.tobins.mealplanner.api.Nutrition
-import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.ingredients.products.basisOf
-import dev.tobins.mealplanner.server.writing
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
-import dev.tobins.mealplanner.server.db.Food as FoodRow
 
 /**
- * The NEVO reference foods. NEVO's conditions of use require the data to be used
- * unchanged and with a source reference, so this class only imports and reads.
+ * The NEVO reference foods: looked up, searched and imported. NEVO's conditions of use require the data to be used
+ * unchanged and with a source reference, so this class only imports and reads. They are shared by every account, and
+ * read and written through [store].
  */
-class FoodRepository(private val db: Database) {
-    private val q = db.foodQueries
+class NevoFoods(private val store: FoodStore) {
 
     /** The foods as loaded, by NEVO code too; [version] counts the imports, so a load from before one is never kept. */
     private class Loaded(val version: Long, val all: List<Food>?) {
@@ -32,7 +29,7 @@ class FoodRepository(private val db: Database) {
     private fun loaded(): Loaded {
         val current = cache.get()
         if (current.all != null) return current
-        val fresh = Loaded(current.version, q.selectAllFoods().executeAsList().map { it.toFood() })
+        val fresh = Loaded(current.version, store.all())
         // Kept only when no import finished meanwhile: then it might be from before that import.
         cache.compareAndSet(current, fresh)
         return fresh
@@ -41,8 +38,8 @@ class FoodRepository(private val db: Database) {
     fun all(): List<Food> = loaded().all.orEmpty()
 
     fun dataset(): FoodDataset = FoodDataset(
-        foodCount = q.countFoods().executeAsOne().toInt(),
-        reference = q.selectMeta(VERSION_KEY).executeAsOneOrNull()?.let(::referenceFor),
+        foodCount = store.count(),
+        reference = store.version()?.let(::referenceFor),
     )
 
     fun find(nevoCode: Int): Food? = loaded().byCode[nevoCode]
@@ -102,41 +99,28 @@ class FoodRepository(private val db: Database) {
         }
         // Validate every row before touching the table.
         rows.forEach(::basisOf)
-        db.writing {
-            q.deleteAllFoods()
+        store.writing {
+            store.deleteAll()
             for (row in rows) {
                 val values = nutrients.map { row[it].replace(',', '.').toDoubleOrNull() }
-                q.insertFood(
+                store.insert(
                     nevoCode = row[code].toLong(),
                     nameNl = row[nameNl],
                     nameEn = row[nameEn],
                     synonym = row[synonym].ifBlank { null },
                     groupNl = row[groupNl],
                     groupEn = row[groupEn],
-                    basis = basisOf(row).name,
-                    kcal = values[0], protein = values[1], fat = values[2], saturatedFat = values[3],
-                    carbs = values[4], sugar = values[5], fibre = values[6], sodiumMg = values[7],
+                    basis = basisOf(row),
+                    per100 = Nutrition(values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7]),
                 )
             }
-            rows.firstOrNull()?.let { q.upsertMeta(VERSION_KEY, it[version]) }
+            rows.firstOrNull()?.let { store.setVersion(it[version]) }
         }
         cache.updateAndGet { Loaded(it.version + 1, null) }
         return rows.size
     }
 
-    private fun FoodRow.toFood() = Food(
-        nevoCode = nevoCode.toInt(),
-        nameNl = nameNl,
-        nameEn = nameEn,
-        synonym = synonym,
-        groupEn = groupEn,
-        basis = FoodBasis.valueOf(basis),
-        per100 = Nutrition(kcal, protein, fat, saturatedFat, carbs, sugar, fibre, sodiumMg),
-    )
-
     companion object {
-        private const val VERSION_KEY = "nevoVersion"
-
         /** `NEVO-Online 2025 9.0` -> the reference wording RIVM prescribes. */
         fun referenceFor(version: String): String {
             val match = Regex("(\\d{4})\\s+(\\d+(?:\\.\\d+)?)").find(version)

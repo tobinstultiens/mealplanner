@@ -29,7 +29,8 @@ import dev.tobins.mealplanner.server.TestTokens
 import dev.tobins.mealplanner.server.UserScope
 import dev.tobins.mealplanner.server.accounts.Identity
 import dev.tobins.mealplanner.server.accounts.UserRepository
-import dev.tobins.mealplanner.server.ingredients.FoodRepository
+import dev.tobins.mealplanner.server.ingredients.FoodStore
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.module
 import dev.tobins.mealplanner.server.openDatabase
 import dev.tobins.mealplanner.server.prices.OfferRepository
@@ -80,7 +81,7 @@ class PlanningTest {
     private val nextWeek = "2026-11-23"
     private val start: LocalDate = LocalDate.parse(week)
     private val db = openDatabase("jdbc:sqlite::memory:").second
-    private val foods = FoodRepository(db).also { f -> f.importNevo(createTempFile().toFile().apply { writeText(nevo) }) }
+    private val foods = NevoFoods(FoodStore(db)).also { f -> f.importNevo(createTempFile().toFile().apply { writeText(nevo) }) }
     private val offers = OfferRepository(db, emptyList())
     private val prices = PriceRepository(db, null, foods, offers)
 

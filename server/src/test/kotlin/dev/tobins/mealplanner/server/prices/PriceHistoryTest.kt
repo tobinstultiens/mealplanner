@@ -12,8 +12,9 @@ import dev.tobins.mealplanner.server.accounts.Identity
 import dev.tobins.mealplanner.server.accounts.UserRepository
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.db.OfferHistory
-import dev.tobins.mealplanner.server.ingredients.FoodRepository
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
+import dev.tobins.mealplanner.server.ingredients.FoodStore
+import dev.tobins.mealplanner.server.ingredients.IngredientScope
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.openDatabase
 import dev.tobins.mealplanner.server.prices.offers.OfferSource
 import kotlinx.coroutines.runBlocking
@@ -366,10 +367,10 @@ class PriceHistoryTest {
 
     @Test
     fun theIngredientAnOfferMatchesIsKeptByNameFromAnyAccount() {
-        val foods = FoodRepository(db)
+        val foods = NevoFoods(FoodStore(db))
         val users = UserRepository(db)
-        IngredientRepository(db, foods, users.resolve(Identity("a", "alice")).id).create(IngredientInput("Kipfilet"))
-        IngredientRepository(db, foods, users.resolve(Identity("b", "bob")).id).create(IngredientInput("Gouda"))
+        IngredientScope(db, foods, users.resolve(Identity("a", "alice")).id).catalogue.create(IngredientInput("Kipfilet"))
+        IngredientScope(db, foods, users.resolve(Identity("b", "bob")).id).catalogue.create(IngredientInput("Gouda"))
         val ah = FakeSource(Store.AH, listOf(offer("AH Kipfilet 500 gram"), offer("AH Jong belegen Gouda"), offer("AH Wasmiddel")))
         refresh(ah, 0)
         assertEquals(mapOf("AH Kipfilet 500 gram" to "Kipfilet", "AH Jong belegen Gouda" to "Gouda", "AH Wasmiddel" to null), history().associate { it.title to it.ingredient })
@@ -380,7 +381,7 @@ class PriceHistoryTest {
         val ah = FakeSource(Store.AH, listOf(offer("AH Kipfilet 500 gram")))
         refresh(ah, 0)
         assertNull(history().single().ingredient)
-        IngredientRepository(db, FoodRepository(db), UserRepository(db).resolve(Identity("a", "alice")).id).create(IngredientInput("Kipfilet"))
+        IngredientScope(db, NevoFoods(FoodStore(db)), UserRepository(db).resolve(Identity("a", "alice")).id).catalogue.create(IngredientInput("Kipfilet"))
         refresh(ah, 1)
         assertEquals("Kipfilet" to night(1).toString(), history().single().let { it.ingredient to it.lastSeen })
     }
@@ -404,12 +405,12 @@ class PriceHistoryTest {
     }
 
     private fun lookUp(store: FakeStore, at: Instant) = runBlocking {
-        PriceRepository(db, store, FoodRepository(db), OfferRepository(db, emptyList())).refresh(now = at, pause = Duration.ZERO)
+        PriceRepository(db, store, NevoFoods(FoodStore(db)), OfferRepository(db, emptyList())).refresh(now = at, pause = Duration.ZERO)
     }
 
     @Test
     fun aRegularPriceIsANewRowOnlyWhenItOrTheProductChanges() {
-        IngredientRepository(db, FoodRepository(db), UserRepository(db).resolve(Identity("a", "alice")).id).create(IngredientInput("Kipfilet"))
+        IngredientScope(db, NevoFoods(FoodStore(db)), UserRepository(db).resolve(Identity("a", "alice")).id).catalogue.create(IngredientInput("Kipfilet"))
         val store = FakeStore(listOf(StoreProduct("AH Kipfilet", "500 g", 6.0, null, null)))
         lookUp(store, night(0))
         lookUp(store, night(7))

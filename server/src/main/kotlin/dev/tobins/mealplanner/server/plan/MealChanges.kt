@@ -14,7 +14,7 @@ import dev.tobins.mealplanner.server.accounts.ProfileRepository
 import dev.tobins.mealplanner.server.db.SelectBoxPortion
 import dev.tobins.mealplanner.server.db.SelectStockUses
 import dev.tobins.mealplanner.server.ingredients.MealRef
-import dev.tobins.mealplanner.server.ingredients.StockRepository
+import dev.tobins.mealplanner.server.ingredients.StockKeeping
 import dev.tobins.mealplanner.server.plan.WeekMeals.Companion.DAYS
 import dev.tobins.mealplanner.server.plan.WeekMeals.Companion.leftoversOf
 import dev.tobins.mealplanner.server.plan.WeekMeals.Companion.mealAt
@@ -41,7 +41,7 @@ class MealChanges(
     private val recipes: RecipeCandidates,
     private val myRecipes: MyRecipes,
     private val profiles: ProfileRepository,
-    private val stock: StockRepository,
+    private val stock: StockKeeping,
     /** Today as the household sees it: a dinner moves only between today and the days after it (issue 255). */
     private val today: () -> LocalDate = ::serverToday,
 ) {

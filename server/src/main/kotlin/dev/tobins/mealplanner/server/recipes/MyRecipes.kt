@@ -11,7 +11,7 @@ import dev.tobins.mealplanner.api.Routines
 import dev.tobins.mealplanner.server.ConflictException
 import dev.tobins.mealplanner.server.NotFoundException
 import dev.tobins.mealplanner.server.db.Recipe
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
+import dev.tobins.mealplanner.server.ingredients.Catalogue
 import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -28,7 +28,7 @@ import java.util.Locale
 class MyRecipes(
     private val store: RecipeStore,
     private val view: RecipeView,
-    private val ingredients: IngredientRepository,
+    private val ingredients: Catalogue,
     /** Today as the household sees it: which planned weeks are over. */
     private val today: () -> LocalDate,
 ) {

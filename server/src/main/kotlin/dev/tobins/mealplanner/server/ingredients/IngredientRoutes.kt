@@ -22,7 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** The ingredient catalogue: its shop sections, the pantry, the mappings of recipe lines, and the NEVO foods behind it. */
-fun Route.ingredientRoutes(config: ServerConfig, foods: FoodRepository, users: UserRepository, scope: (Long) -> UserScope) {
+fun Route.ingredientRoutes(config: ServerConfig, foods: NevoFoods, users: UserRepository, scope: (Long) -> UserScope) {
     get("/api/ingredients") { call.respond(call.user.ingredients.list()) }
 
     post("/api/ingredients") {
@@ -71,15 +71,15 @@ fun Route.ingredientRoutes(config: ServerConfig, foods: FoodRepository, users: U
     // Recipe line texts that still need an ingredient, with suggestions.
     get("/api/mappings/unmapped") {
         val limit = call.request.queryParameters["limit"]?.toIntOrNull()?.coerceIn(1, 1000) ?: 50
-        call.respond(call.user.ingredients.unmapped(limit))
+        call.respond(call.user.mappings.unmapped(limit))
     }
 
-    put("/api/mappings") { call.respond(call.user.ingredients.map(call.receive<MappingRequest>())) }
+    put("/api/mappings") { call.respond(call.user.mappings.map(call.receive<MappingRequest>())) }
 
     delete("/api/mappings") {
         val text = call.request.queryParameters["text"]
             ?: throw IllegalArgumentException("Query parameter text is required")
-        call.user.ingredients.unmap(text)
+        call.user.mappings.unmap(text)
         call.respond(HttpStatusCode.NoContent)
     }
 

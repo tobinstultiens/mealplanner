@@ -4,7 +4,7 @@ import dev.tobins.mealplanner.api.PlannedMeal
 import dev.tobins.mealplanner.api.PlannedSlot
 import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.server.db.ShoppingExtra
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
+import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.plan.Batch
 import dev.tobins.mealplanner.server.plan.Shortfalls
 import dev.tobins.mealplanner.server.plan.WeekMeals
@@ -24,7 +24,7 @@ class WeekNeeds(
     private val weekMeals: WeekMeals,
     private val weekShortfalls: WeekShortfalls,
     private val recipes: RecipeCandidates,
-    private val ingredients: IngredientRepository,
+    private val ingredients: Catalogue,
     /** The shop section of each of the account's ingredients, by id. */
     private val sections: () -> Map<Long, ShopSection>,
 ) {

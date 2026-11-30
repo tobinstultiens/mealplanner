@@ -9,8 +9,8 @@ import dev.tobins.mealplanner.planner.Pack
 import dev.tobins.mealplanner.planner.PlanCandidate
 import dev.tobins.mealplanner.pricing.Pricing
 import dev.tobins.mealplanner.recipes.IngredientLine
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
-import dev.tobins.mealplanner.server.ingredients.StockRepository
+import dev.tobins.mealplanner.server.ingredients.Catalogue
+import dev.tobins.mealplanner.server.ingredients.StockKeeping
 import dev.tobins.mealplanner.server.plan.MealAdjustments
 import dev.tobins.mealplanner.server.plan.MealChanges
 import dev.tobins.mealplanner.server.prices.PriceRepository
@@ -26,7 +26,7 @@ data class RecipeLines(val servings: Int, val lines: List<Pair<IngredientLine, I
 class RecipeCandidates(
     private val store: RecipeStore,
     /** The catalogue the recipes' lines mean ingredients of; also what a planned meal's own lines name ([MealAdjustments]). */
-    val ingredients: IngredientRepository,
+    val ingredients: Catalogue,
 ) {
     /**
      * One recipe as a plan candidate, even with incomplete nutrition (used when the user
@@ -70,7 +70,7 @@ class RecipeCandidates(
      *
      * @param dislikes words for ingredients never to plan; a recipe with a line whose text
      *   or linked ingredient name contains one of them as a word (or its plural) is left out.
-     * @param onHand the ingredients on hand in the week being planned ([StockRepository.onHandFor]).
+     * @param onHand the ingredients on hand in the week being planned ([StockKeeping.onHandFor]).
      * @param freshPacks the packs of the fresh ingredients ([PriceRepository.freshPacks]); a recipe's
      *   [PlanCandidate.freshUses] are those of its ingredients that have one and are not on hand.
      * @param everyMeal every one of my recipes that is a meal with amounts, in the rotation or not, disliked or not and

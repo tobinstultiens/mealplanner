@@ -15,7 +15,7 @@ import dev.tobins.mealplanner.recipes.toIngredientLine
 import dev.tobins.mealplanner.server.ConflictException
 import dev.tobins.mealplanner.server.NotFoundException
 import dev.tobins.mealplanner.server.db.Recipe
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
+import dev.tobins.mealplanner.server.ingredients.Catalogue
 import kotlinx.serialization.json.Json
 import java.time.Instant
 
@@ -31,7 +31,7 @@ class RecipeEdits(
     private val view: RecipeView,
     private val mine: MyRecipes,
     private val candidates: RecipeCandidates,
-    private val ingredients: IngredientRepository,
+    private val ingredients: Catalogue,
 ) {
     /** Creates a recipe of the user's own, or one generated for them ([source] GENERATED): one of mine, in the rotation. */
     fun create(input: RecipeInput, source: RecipeSource = RecipeSource.MANUAL): RecipeDetail = store.writing {
@@ -218,7 +218,7 @@ class RecipeEdits(
      */
     private fun keepingIngredients(lines: List<IngredientLine>, before: List<IngredientLine>): List<IngredientLine> {
         val kept = HashMap<String, Long>()
-        for (line in before) line.ingredientId?.let { kept.putIfAbsent(IngredientRepository.normalise(line.ingredientText), it) }
-        return lines.map { it.copy(ingredientId = kept[IngredientRepository.normalise(it.ingredientText)]) }
+        for (line in before) line.ingredientId?.let { kept.putIfAbsent(Catalogue.normalise(line.ingredientText), it) }
+        return lines.map { it.copy(ingredientId = kept[Catalogue.normalise(it.ingredientText)]) }
     }
 }

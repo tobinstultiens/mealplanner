@@ -21,7 +21,7 @@ import dev.tobins.mealplanner.server.countOf
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.db.FoodLog
 import dev.tobins.mealplanner.server.foodLine
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
+import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.plan.WeekMeals
 import dev.tobins.mealplanner.server.writing
 import dev.tobins.mealplanner.tracking.Weighing
@@ -42,7 +42,7 @@ class TrackingRepository(
     private val userId: Long,
     private val weekMeals: WeekMeals,
     private val profiles: ProfileRepository,
-    private val ingredients: IngredientRepository,
+    private val ingredients: Catalogue,
 ) {
     private val q = db.trackingQueries
 

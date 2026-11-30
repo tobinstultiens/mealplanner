@@ -7,7 +7,7 @@ import dev.tobins.mealplanner.api.ShoppingItem
 import dev.tobins.mealplanner.nutrition.NutritionCalculator
 import dev.tobins.mealplanner.nutrition.inPortionOf
 import dev.tobins.mealplanner.recipes.IngredientLine
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
+import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.recipes.RecipeLines
 import dev.tobins.mealplanner.shopping.ShopSection
 import dev.tobins.mealplanner.shopping.bestOffer
@@ -110,7 +110,7 @@ fun shoppingNeeds(recipes: List<PlannedRecipe>, lines: Map<Long, RecipeLines>, s
                 continue
             }
             val key = ingredient?.let { ShoppingKey.Ingredient(it.id) }
-                ?: ShoppingKey.Text(IngredientRepository.normalise(IngredientLine.coreText(line.ingredientText)))
+                ?: ShoppingKey.Text(Catalogue.normalise(IngredientLine.coreText(line.ingredientText)))
             val need = needs.getOrPut(key) {
                 ShoppingNeed(
                     key = key,

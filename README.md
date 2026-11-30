@@ -276,7 +276,7 @@ the catalogue ingredient it is (issue 340). A line with one is that ingredient w
 the account's links of texts (`/api/mappings`) say; a line without one is looked up by its text as before: the
 account's link for the text, then an ingredient of that name. Nutrition, cost, the shopping list, the stock, what a
 meal had in it, standard meals, toppings, the planner's dislikes and "Link ingredients" all read a line's ingredient
-through that one lookup (`IngredientRepository.resolver`), so a linked line counts everywhere and is never listed to
+through that one lookup (`Catalogue.resolver`), so a linked line counts everywhere and is never listed to
 link. A line's ingredient is one of the account's own: another account's is refused (404). Lines read from the
 cooking site carry none.
 

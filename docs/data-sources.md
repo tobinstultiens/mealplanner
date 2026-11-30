@@ -925,7 +925,7 @@ rules above; an added ingredient that is in stock is eaten from it like any othe
 taken when its dinner is eaten, is the lunch as adjusted, added toppings included. Adjusting a meal whose
 share was taken already (eaten, the leftover lunch of an eaten dinner, or one that keeps a share) moves the
 stock by the difference: for each ingredient whose amount changed, what the meal took of it goes back into
-the entries it came from and the new amount is taken as eating it would take it (`StockRepository.retake`);
+the entries it came from and the new amount is taken as eating it would take it (`StockKeeping.retake`);
 what it took of the others stays. What the meal holds is then kept under it as before, so un-eating it
 gives back exactly that and the pantry is as it was before the meal was eaten. Adjusting a meal still to
 eat changes nothing in the stock until it is eaten. The new amount of an eaten meal is taken from the stock
@@ -939,7 +939,7 @@ pantry; the one exception is below.
 **A later meal left short** (issue 226). An adjusted meal that has more of an ingredient than its recipe may
 eat what was at home for a meal still to cook later that week. Then the Adjust screen names that meal and the
 amount it is short (`MealLines.shortfalls`), and the shopping list asks for that amount again. What was at
-home for the week's meals is what the server knows of (`StockRepository.atHome`): the larger of what the stock
+home for the week's meals is what the server knows of (`StockKeeping.atHome`): the larger of what the stock
 gave the week (the stock that counts from the week, `onHandGramsFor`, with what the week's eaten meals took of
 it already, as it was there for them) and the grams the tick of its row on the week's list remembers. Not their
 sum: a tick remembers what the row said then, the week's whole need, and the row asked to buy only what the

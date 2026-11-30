@@ -84,7 +84,7 @@ thread has open already, so a rule that calls another rule's change still makes 
 
 `QueryCallersTest` holds the list of files under `server/src/main` that may call a query (`db.planQueries`, ...) and
 fails for a file outside it, and for an entry that calls none any more, so that the list only gets shorter. The plan
-(#385), the recipes (#386) and the shopping list (#387) are split. Until a feature has been split its repository
+(#385), the recipes (#386), the shopping list (#387) and the ingredients (#409) are split. Until a feature has been split its repository
 still holds both, is on the list as it is, and a new class in it should not add to that.
 
 The plan (`plan`), as its classes came out of `PlanRepository`, `PrepRepository`, `Batches.kt`, `PlanningRepository`,
@@ -149,6 +149,26 @@ The shopping list (`shopping`), as its classes came out of `ShoppingListReposito
 
 `ShoppingNeeds`, `ShoppingAdvisor`, `ShoppingKey` and `ShopSections` were classes of their own before and call no
 query; `ShopsRepository` and `ShoppingAdviceRepository` were too, and are not split yet.
+
+The ingredients (`ingredients`), as their classes came out of `IngredientRepository`, `StockRepository` and
+`FoodRepository`:
+
+| Class | What it does |
+|---|---|
+| `IngredientStore` | The store: reads and writes the account's ingredients with their labels, portions and marks, the links from line texts to them and the lines of my recipes (`Ingredient.sq`), the offers the account said are not an ingredient, and the ticks of the list's text rows a link moves, for one account, and opens their transactions |
+| `StockStore` | The stock's store: reads and writes what is on hand by hand, the stock and what meals took from it (`Pantry.sq`), with a week's ticks and whether an ingredient is the account's, for one account |
+| `FoodStore` | The NEVO foods' store: reads them and the release they came from, and replaces them all (`Food.sq`); shared by every account |
+| `Catalogue` | The account's ingredients as every feature reads them: the list, one ingredient, the one a recipe line means, the names offers are matched by, the ingredients my recipes use; the marks other features set (a staple, keeps, a shop section); adding and changing an ingredient, the default catalogue and the texts linked by a NEVO food's exact name, each moving the ticks of the texts it linked |
+| `IngredientEdits` | Checks and writes an ingredient's values: its name, NEVO food, weights, label and portions, new or replaced |
+| `TextMappings` | The texts the account links by hand: links one to an ingredient (made from a NEVO food if asked), takes a link back, and lists the texts still to link with suggestions |
+| `StockKeeping` | The stock: the pantry, what is at home for a week, what a tick puts there or takes back, what a meal eats from it and gives back |
+| `NevoFoods` | The NEVO foods: looks one up, searches them, imports a release; built once for every account |
+| `IngredientScope` | Builds the account's stores and these classes, as they call each other; `UserScope` builds it |
+
+The ingredients have three stores, by the rule above. `StockStore` has the tables of `Pantry.sq`, which
+`IngredientStore` does not read: the stock was a class of its own, kept apart from the catalogue, and stays so.
+`FoodStore` has the NEVO foods, which are not an account's: it is built once for the server, while the other two are
+built for one account. Every other feature takes `Catalogue` or `StockKeeping`, as it took the repositories before.
 
 A store is a class, not an interface: no test needs another store. The tests run on an in-memory SQLite database, and
 a write that fails halfway is made by the driver (`RefusingWrites`, as `MealChangesTest`, `RecipeEditsTest` and

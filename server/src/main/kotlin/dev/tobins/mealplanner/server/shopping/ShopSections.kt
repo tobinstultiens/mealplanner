@@ -5,7 +5,7 @@ import dev.tobins.mealplanner.api.IngredientSection
 import dev.tobins.mealplanner.api.KeepsChoice
 import dev.tobins.mealplanner.api.SectionChoice
 import dev.tobins.mealplanner.server.NotFoundException
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
+import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.prices.PriceRepository
 import dev.tobins.mealplanner.server.prices.StoreAisle
 import dev.tobins.mealplanner.server.shopping.sections.FoodSections
@@ -21,7 +21,7 @@ import dev.tobins.mealplanner.shopping.ShopSection
  * Whether an ingredient keeps until next week follows from its section's shelf life, unless the
  * account set it by hand: the same kind of correction, for buying ahead.
  */
-class ShopSections(private val ingredients: IngredientRepository, private val prices: PriceRepository) {
+class ShopSections(private val ingredients: Catalogue, private val prices: PriceRepository) {
     /**
      * Every ingredient that can be on the shopping list, with its section. Negligible ones
      * (spices and the like) never are, so they have no section to correct.

@@ -6,7 +6,7 @@ import dev.tobins.mealplanner.api.ShoppingAdvice
 import dev.tobins.mealplanner.api.ShoppingAdviceGroup
 import dev.tobins.mealplanner.api.ShoppingItem
 import dev.tobins.mealplanner.api.Store
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
+import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.shopping.ShopSection
 import java.time.LocalDate
 
@@ -29,7 +29,7 @@ internal class Advice(
  */
 class ListAdvice(
     private val buyingAhead: BuyingAhead,
-    private val ingredients: IngredientRepository,
+    private val ingredients: Catalogue,
     /** Which advice the account's shopping list gives. */
     private val advice: () -> ShoppingAdvice,
     /** The stores the account shops at: only their offers count for the advice. */

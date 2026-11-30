@@ -32,10 +32,10 @@ import dev.tobins.mealplanner.server.ServerConfig
 import dev.tobins.mealplanner.server.TestTokens
 import dev.tobins.mealplanner.server.accounts.ProfileRepository
 import dev.tobins.mealplanner.server.addWholeBank
-import dev.tobins.mealplanner.server.ingredients.FoodRepository
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
+import dev.tobins.mealplanner.server.ingredients.FoodStore
+import dev.tobins.mealplanner.server.ingredients.IngredientScope
 import dev.tobins.mealplanner.server.ingredients.MealRef
-import dev.tobins.mealplanner.server.ingredients.StockRepository
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.ingredients.StockSource
 import dev.tobins.mealplanner.server.module
 import dev.tobins.mealplanner.server.openDatabase
@@ -347,7 +347,7 @@ class PlanTest {
     private suspend fun HttpClient.stockUpBeef(): () -> Double {
         val beef = get("/api/ingredients").body<List<Ingredient>>().first { it.name == "Beef raw" }.id
         val userId = db.userQueries.selectBySubject("sub-t").executeAsOne().id
-        StockRepository(db, FoodRepository(db), userId).putOnHandFrom(beef, LocalDate.parse(week), grams = 20_000.0, source = StockSource.STOCK_UP)
+        IngredientScope(db, NevoFoods(FoodStore(db)), userId).stock.putOnHandFrom(beef, LocalDate.parse(week), grams = 20_000.0, source = StockSource.STOCK_UP)
         return { db.pantryQueries.selectStock(userId, week, listOf(beef)).executeAsOne().grams!! }
     }
 
@@ -635,8 +635,8 @@ class PlanTest {
             var change = ""
             var writer: Thread? = null
             val userId = userId()
-            val ingredients = IngredientRepository(db, FoodRepository(db), userId)
-            val plans = PlanScope(db, userId, RecipeScope(db, ingredients, userId), ProfileRepository(db, userId), StockRepository(db, FoodRepository(db), userId), pricing = { _, _ ->
+            val ingredients = IngredientScope(db, NevoFoods(FoodStore(db)), userId).catalogue
+            val plans = PlanScope(db, userId, RecipeScope(db, ingredients, userId), ProfileRepository(db, userId), IngredientScope(db, NevoFoods(FoodStore(db)), userId).stock, pricing = { _, _ ->
                 if (writer == null) writer = thread { other.planQueries.recordFailure("written during $change", "AH") }.apply { join(500) }
                 Pricing.NONE
             })
@@ -1254,7 +1254,7 @@ class PlanTest {
         val beef = http.get("/api/ingredients").body<List<Ingredient>>().first { it.name == "Beef raw" }.id
         val userId = userId()
         val stocked = 100_000.0 // more than both weeks can eat, so every eaten meal records what it took
-        StockRepository(db, FoodRepository(db), userId).putOnHandFrom(beef, LocalDate.parse(week), stocked, StockSource.STOCK_UP)
+        IngredientScope(db, NevoFoods(FoodStore(db)), userId).stock.putOnHandFrom(beef, LocalDate.parse(week), stocked, StockSource.STOCK_UP)
         val dinners = http.get("/api/recipes").body<List<RecipeSummary>>().filter { it.title.startsWith("Dinner") }
         val slots = listOf(MealSlot.LUNCH, MealSlot.DINNER)
         val recipes = HashMap<Long, RecipeDetail>()

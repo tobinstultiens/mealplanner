@@ -20,8 +20,9 @@ import dev.tobins.mealplanner.api.WeekPlan
 import dev.tobins.mealplanner.server.ServerConfig
 import dev.tobins.mealplanner.server.TestTokens
 import dev.tobins.mealplanner.server.db.Database
-import dev.tobins.mealplanner.server.ingredients.FoodRepository
-import dev.tobins.mealplanner.server.ingredients.StockRepository
+import dev.tobins.mealplanner.server.ingredients.FoodStore
+import dev.tobins.mealplanner.server.ingredients.IngredientScope
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.ingredients.StockSource
 import dev.tobins.mealplanner.server.module
 import dev.tobins.mealplanner.server.openDatabase
@@ -113,7 +114,7 @@ class MealAdjustmentTest {
         db.planQueries.upsertMeal(userId, week, day.toLong(), slot.name, bowl.id, bowl.title, portions, bowlKcal * portions, bowlProtein * portions, if (leftover) 1 else 0, 0, "PLANNED")
 
     private fun Kitchen.stockUp(ingredient: Ingredient, grams: Double) =
-        StockRepository(db, FoodRepository(db), userId).putOnHandFrom(ingredient.id, LocalDate.parse(week), grams, StockSource.STOCK_UP)
+        IngredientScope(db, NevoFoods(FoodStore(db)), userId).stock.putOnHandFrom(ingredient.id, LocalDate.parse(week), grams, StockSource.STOCK_UP)
 
     /** What is left in the stock, by ingredient name, of every entry. */
     private fun Kitchen.stock(): Map<String, Double?> {
