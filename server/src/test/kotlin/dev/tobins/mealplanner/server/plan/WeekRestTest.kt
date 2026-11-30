@@ -52,7 +52,7 @@ class WeekRestTest {
     private val cream = ingredients.create(IngredientInput("Cream", nevoCode = 9301))
     private var keepsUntilNextWeek = false
     private val plans = PlanScope(db, userId, recipes, profiles, stock, freshPacks = { prices.freshPacks(ingredients, mapOf(cream.id to keepsUntilNextWeek)) })
-    private val preps = PrepRepository(db, userId, plans.weekMeals, plans.keptMeals, plans.view, recipes.candidates, recipes.mine, profiles) { LocalDate.parse(week) }
+    private val preps = Prepping(plans.store, plans.weekMeals, plans.keptMeals, plans.view, recipes.candidates, recipes.mine, profiles) { LocalDate.parse(week) }
 
     /** A pack of cream of [size], at 2 euros per 100 g. */
     private fun sellCream(size: String, euros: Double) =

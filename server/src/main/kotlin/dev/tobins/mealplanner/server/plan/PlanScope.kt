@@ -30,7 +30,10 @@ class PlanScope(
     shops: () -> Set<Store> = { Store.entries.toSet() },
     /** The packs of the account's fresh ingredients, by ingredient id: the planner uses up the rest of an opened one. */
     freshPacks: () -> Map<Long, Pack> = { emptyMap() },
-    /** Today as the household sees it: a dinner moves only between today and the days after it (issue 255). */
+    /**
+     * Today as the household sees it: a dinner moves only between today and the days after it (issue 255), and a batch is
+     * made, or grows by a side, today or later.
+     */
     today: () -> LocalDate = ::serverToday,
 ) {
     val store = PlanStore(db, userId)
@@ -45,4 +48,6 @@ class PlanScope(
     val eating = Eating(store, weekMeals, view, shortfalls, adjustments, foods, recipes.candidates, stock)
     val changes = MealChanges(store, weekMeals, keptMeals, weeks, eating, view, adjustments, foods, recipes.candidates, recipes.mine, profiles, stock, today)
     val foodChanges = FoodChanges(store, weekMeals, changes, eating, view, foods)
+    val prepping = Prepping(store, weekMeals, keptMeals, view, recipes.candidates, recipes.mine, profiles, today)
+    val spares = SpareShares(store, weekMeals, keptMeals, view, recipes.candidates)
 }

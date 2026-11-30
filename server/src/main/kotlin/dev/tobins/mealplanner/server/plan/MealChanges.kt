@@ -256,7 +256,7 @@ class MealChanges(
     /**
      * Puts the share of [meal], a skipped later meal of a prepped batch, in the box under its slot (issue 265), with what
      * the stock gave for it: the standard meal that takes the slot next is no meal of the batch, and the share stays in
-     * the batch, in the box, until it is eaten elsewhere ([PrepRepository.eatSpare]). What was in the skipped meal goes
+     * the batch, in the box, until it is eaten elsewhere ([SpareShares.eatSpare]). What was in the skipped meal goes
      * with it ([WeekMeals.save]): a share in the box is eaten as its recipe has it.
      */
     private fun boxShare(start: LocalDate, meal: PlannedMeal) {

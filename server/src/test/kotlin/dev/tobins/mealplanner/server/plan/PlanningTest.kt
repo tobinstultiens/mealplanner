@@ -367,7 +367,7 @@ class PlanningTest {
         val chickenDinner = chickenDish(0)
         alice.plan.eating.setStatus(week, 1, MealSlot.DINNER, MealStatus.EATEN)
         alice.plan.changes.setLocked(week, 3, MealSlot.DINNER, true)
-        alice.preps.create(week, PrepInput(batch, "2026-11-20", meals = listOf(PrepSlot("2026-11-20", MealSlot.DINNER), PrepSlot("2026-11-21", MealSlot.LUNCH))))
+        alice.plan.prepping.create(week, PrepInput(batch, "2026-11-20", meals = listOf(PrepSlot("2026-11-20", MealSlot.DINNER), PrepSlot("2026-11-21", MealSlot.LUNCH))))
         val before = alice.plan.view.get(week).meals()
         val staying = before.filter { it.slot == MealSlot.DINNER && it.day in setOf(1, 3, 4) } + before.single { it.day == 5 && it.slot == MealSlot.LUNCH }
         // Chosen with the two creamy dinners first and last.
@@ -536,7 +536,7 @@ class PlanningTest {
         val batch = recipe("Batch", "1600 | g | Beef").also { alice.recipes.edits.setKeeps(it, RecipeKeeps(days = 3)) }
         alice.plan.weeks.generate(week, seed = 2)
         alice.plan.eating.setStatus(week, 1, MealSlot.DINNER, MealStatus.EATEN)
-        alice.preps.create(week, PrepInput(batch, "2026-11-20", meals = listOf(PrepSlot("2026-11-20", MealSlot.DINNER), PrepSlot("2026-11-21", MealSlot.DINNER))))
+        alice.plan.prepping.create(week, PrepInput(batch, "2026-11-20", meals = listOf(PrepSlot("2026-11-20", MealSlot.DINNER), PrepSlot("2026-11-21", MealSlot.DINNER))))
         val before = alice.plan.view.get(week)
 
         fun refusal(day: Int, toDay: Int) = assertFailsWith<ConflictException> { alice.plan.changes.moveDinner(week, day, toDay) }.message!!
