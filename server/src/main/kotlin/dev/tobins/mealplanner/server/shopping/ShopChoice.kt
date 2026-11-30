@@ -2,15 +2,12 @@ package dev.tobins.mealplanner.server.shopping
 
 import dev.tobins.mealplanner.api.ShopsSetting
 import dev.tobins.mealplanner.api.Store
-import dev.tobins.mealplanner.server.db.Database
-import dev.tobins.mealplanner.server.writing
-import kotlinx.serialization.json.Json
 
 /**
- * The stores one account shops at, kept with its other small settings in `userMeta`, so no table
- * changes. Stored as a JSON list of store names; an account without one shops everywhere.
+ * The stores one account shops at, which it chooses in the app. Stored ([ShoppingStore]) as a list of store names; an
+ * account without one shops everywhere.
  */
-class ShopsRepository(private val db: Database, private val userId: Long) {
+class ShopChoice(private val store: ShoppingStore) {
     fun setting(): ShopsSetting = ShopsSetting(stored())
 
     /** The stores whose offers count for this account's plans and costs. */
@@ -20,11 +17,11 @@ class ShopsRepository(private val db: Database, private val userId: Long) {
     fun save(setting: ShopsSetting): ShopsSetting {
         val stores = setting.stores
         require(stores == null || stores.isNotEmpty()) { "Choose at least one store" }
-        db.writing {
+        store.writing {
             if (stores == null) {
-                db.userQueries.deleteUserMeta(userId, KEY)
+                store.deleteShopNames()
             } else {
-                db.userQueries.upsertUserMeta(userId, KEY, Json.encodeToString(stores.distinct().sortedBy { it.ordinal }.map { it.name }))
+                store.saveShopNames(stores.distinct().sortedBy { it.ordinal }.map { it.name })
             }
         }
         return setting()
@@ -32,12 +29,7 @@ class ShopsRepository(private val db: Database, private val userId: Long) {
 
     /** Null when never chosen. A name this version doesn't know (a store dropped later) is skipped. */
     private fun stored(): List<Store>? {
-        val names = db.userQueries.selectUserMeta(userId, KEY).executeAsOneOrNull()?.let { Json.decodeFromString<List<String>>(it) }
-            ?: return null
+        val names = store.shopNames() ?: return null
         return Store.entries.filter { it.name in names }.ifEmpty { null }
-    }
-
-    private companion object {
-        const val KEY = "shops"
     }
 }

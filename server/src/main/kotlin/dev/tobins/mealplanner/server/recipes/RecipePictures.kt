@@ -1,7 +1,5 @@
 package dev.tobins.mealplanner.server.recipes
 
-import dev.tobins.mealplanner.server.db.Database
-import dev.tobins.mealplanner.server.writing
 import org.slf4j.LoggerFactory
 import java.io.File
 import java.io.IOException
@@ -12,10 +10,10 @@ import java.security.MessageDigest
 /**
  * One account's recipe pictures: web-sized copies ([WebPicture]) of the pictures its cooking-site
  * pages show, kept as `<root>/<account id>/<recipe id>.jpg`. Those names come from ids in the
- * database, never from a request or a page.
+ * database, never from a request or a page. What is stored of each picture is read and written through [store], built
+ * for the same account; [userId] names its folder and its lines in the log.
  */
-class RecipePictures(private val db: Database, root: File, private val userId: Long) {
-    private val q = db.recipeQueries
+class RecipePictures(private val store: RecipeStore, root: File, private val userId: Long) {
     private val dir = File(root, userId.toString())
 
     /** What a sync did, for the log. */
@@ -36,7 +34,7 @@ class RecipePictures(private val db: Database, root: File, private val userId: L
         var stored = 0
         var unchanged = 0
         var skipped = 0
-        for (row in q.selectBankPictures(userId).executeAsList()) {
+        for (row in store.bankPictures()) {
             val source = row.sourcePath?.let(pictures::get)
             if (source == null) {
                 if (row.imageSourceHash != null) setPicture(row.id, null, null)
@@ -69,7 +67,7 @@ class RecipePictures(private val db: Database, root: File, private val userId: L
 
     /** The copy of the picture of recipe [recipeId]; null when this account has no such recipe, or it has no picture. */
     fun find(recipeId: Long): File? {
-        val row = q.selectById(userId, recipeId).executeAsOneOrNull() ?: return null
+        val row = store.byId(recipeId) ?: return null
         if (row.removedAt != null || row.imageVersion == null) return null
         return copyOf(recipeId).takeIf { it.isFile }
     }
@@ -79,7 +77,7 @@ class RecipePictures(private val db: Database, root: File, private val userId: L
      * the old site among them, keep theirs (issue 340).
      */
     fun removeBank() {
-        db.writing { q.clearBankPictures(userId) }
+        store.writing { store.clearBankPictures() }
         removeStrays()
     }
 
@@ -90,7 +88,7 @@ class RecipePictures(private val db: Database, root: File, private val userId: L
 
     /** Stores what recipe [recipeId]'s picture is now: the [hash] of its file, and the [version] of its copy when it has one. */
     private fun setPicture(recipeId: Long, hash: String?, version: String?) {
-        db.writing { q.setPicture(hash, version, userId, recipeId) }
+        store.writing { store.setPicture(recipeId, hash, version) }
     }
 
     private fun copyOf(recipeId: Long) = File(dir, "$recipeId.jpg")
@@ -109,7 +107,7 @@ class RecipePictures(private val db: Database, root: File, private val userId: L
      * cleans up after a sync that stopped half-way.
      */
     private fun removeStrays(): Int {
-        val kept = q.selectKeptPictures(userId).executeAsList().mapTo(HashSet()) { "$it.jpg" }
+        val kept = store.keptPictures().mapTo(HashSet()) { "$it.jpg" }
         return dir.listFiles().orEmpty().count { it.isFile && it.name !in kept && it.delete() }
     }
 

@@ -119,36 +119,42 @@ store does not read, named after them, or when its store would pass about 400 li
 (#408, `recipe.slotFoods` and their lines in `Recipe.sq`) went to `PlanStore` for that reason: a meal's row points at
 them, and the store read `recipe` already for the planning screen's rows.
 
-The recipes (`recipes`), as their classes came out of `RecipeRepository`:
+The recipes (`recipes`), as their classes came out of `RecipeRepository`, `RecipeToppings` and `RecipePictures`:
 
 | Class | What it does |
 |---|---|
-| `RecipeStore` | The store: reads and writes the recipes, their lines and the routines for one account, where a recipe is planned (which keeps it from being deleted or put back), and opens their transactions |
+| `RecipeStore` | The store: reads and writes the recipes, their lines, toppings and what is stored of their pictures, and the routines for one account, where a recipe is planned (which keeps it from being deleted or put back) and what its meals had in them, and opens their transactions |
 | `RecipeView` | The recipes as the app shows them: my recipes, the bank, one recipe with its lines, toppings, nutrition and this week's cost, which every change answers |
 | `MyRecipes` | Which recipes are mine: adds them from the bank and puts them back, the rotation, the routines, deleting one; a recipe of another account or only in the bank is refused here (404, 409) |
 | `RecipeEdits` | Writes a recipe: a new one, an edit, the lines of one being edited as they would be saved, its rating, kind and slots, how long it keeps, a standard meal or not |
 | `RecipeCandidates` | The recipes as the plan, the planner and the shopping list read them: candidates to plan, the standard meals, their lines with their ingredients, fibre and cost |
 | `BankSync` | Brings the account's bank in line with its cooking site as `CookingSync` read it: new, changed and removed recipes |
-| `RecipeScope` | Builds the store and these classes for one account, as they call each other; `UserScope` builds it |
+| `RecipeToppings` | A recipe's toppings, which nothing counts until a meal has one added, and the add-ons a meal of it is offered: its toppings, then what its earlier meals had added |
+| `RecipePictures` | The web-sized copies of the bank's pictures in the account's folder: brings them in line with the cooking site, finds one, forgets the bank's or a deleted recipe's |
+| `RecipeScope` | Builds the store and these classes but `RecipePictures` for one account, as they call each other; `UserScope` builds it, and `RecipePictures` on its store, as that needs the pictures' folder too |
 
-`RecipeToppings`, `RecipePictures`, `CookingSync` and `GenerationService` were classes of their own before, and are
-not split yet.
+`CookingSync` and `GenerationService` were classes of their own before and call no query.
 
-The shopping list (`shopping`), as its classes came out of `ShoppingListRepository`:
+The shopping list (`shopping`), as its classes came out of `ShoppingListRepository`, `ShopsRepository` and
+`ShoppingAdviceRepository`:
 
 | Class | What it does |
 |---|---|
-| `ShoppingStore` | The store: reads and writes a week's ticks, the dismissed advice groups among them, and the own items (`Shopping.sq`) for one account, and opens their transactions |
+| `ShoppingStore` | The store: reads and writes a week's ticks, the dismissed advice groups among them, and the own items (`Shopping.sq`), and which advice the list gives and which stores the account shops at (`userMeta`), for one account, and opens their transactions |
 | `ShoppingListView` | The week's list as the app shows it (`ShoppingList`), which every change answers: its rows with their ticks, stock and offers, what was bought that no meal needs any more, and the advice next to it |
 | `WeekNeeds` | What a week's list is to hold, row by row in its shop section: what the planned meals need, all of them and those still to cook, and the own items |
-| `ListAdvice` | The advice next to the list, unless switched off or dismissed: which offers of the account's stores it goes by, stocking up, and buying ahead |
+| `ListAdvice` | The advice next to the list, unless switched off or dismissed: which advice the account chose, which offers of the account's stores it goes by, stocking up, and buying ahead |
 | `BuyingAhead` | What to buy this week for next week's meals: those planned, or a provisional pick when next week has no plan yet |
 | `Ticking` | Ticks a row off or back on with what it remembers and puts on hand, ticks a row again, uses up a bought item no meal needs any more, hides an advice group |
 | `OwnItems` | Adds an own item, ticks it off as bought in a week, deletes it |
-| `ShoppingScope` | Builds the store and these classes for one account, as they call each other; `UserScope` builds it |
+| `ShopChoice` | The stores the account shops at, which every feature's offers go by: at least one, or all of them |
+| `ShoppingScope` | Builds these classes for one account on its store, as they call each other; `UserScope` builds it |
 
-`ShoppingNeeds`, `ShoppingAdvisor`, `ShoppingKey` and `ShopSections` were classes of their own before and call no
-query; `ShopsRepository` and `ShoppingAdviceRepository` were too, and are not split yet.
+`UserScope` builds the store and `ShopChoice`, before the list's other classes: the recipes, the plan and the deal
+verdicts read the stores the account shops at, and the list's rules are built from those features. The advice and the
+shops are two of the account's settings in `userMeta`, as the routines are in `RecipeStore`: a few values read with the
+list, so they are in the list's store rather than one of their own. `ShoppingNeeds`, `ShoppingAdvisor`, `ShoppingKey`
+and `ShopSections` were classes of their own before and call no query.
 
 The ingredients (`ingredients`), as their classes came out of `IngredientRepository`, `StockRepository` and
 `FoodRepository`:

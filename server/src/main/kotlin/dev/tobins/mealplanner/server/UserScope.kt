@@ -17,12 +17,11 @@ import dev.tobins.mealplanner.server.prices.WeeklyOffers
 import dev.tobins.mealplanner.server.recipes.GenerationService
 import dev.tobins.mealplanner.server.recipes.RecipePictures
 import dev.tobins.mealplanner.server.recipes.RecipeScope
-import dev.tobins.mealplanner.server.recipes.RecipeToppings
 import dev.tobins.mealplanner.server.recipes.generation.RecipeGenerator
+import dev.tobins.mealplanner.server.shopping.ShopChoice
 import dev.tobins.mealplanner.server.shopping.ShopSections
-import dev.tobins.mealplanner.server.shopping.ShoppingAdviceRepository
 import dev.tobins.mealplanner.server.shopping.ShoppingScope
-import dev.tobins.mealplanner.server.shopping.ShopsRepository
+import dev.tobins.mealplanner.server.shopping.ShoppingStore
 import dev.tobins.mealplanner.server.tracking.TrackingRepository
 import java.io.File
 import java.time.Instant
@@ -52,14 +51,18 @@ class UserScope(
     /** The texts of my recipes that the account links to an ingredient by hand ([TextMappings]). */
     val mappings = ingredientScope.mappings
     val stock = ingredientScope.stock
-    val shops = ShopsRepository(db, accountId)
+    /**
+     * The shopping list's store, built before the list's rules: the stores the account shops at ([shops]) are read
+     * through it, and the recipes, the plan and the deal verdicts need those first.
+     */
+    private val shoppingStore = ShoppingStore(db, accountId)
+    /** The stores the account shops at ([ShopChoice]). */
+    val shops = ShopChoice(shoppingStore)
     /** The recipes' store and the classes with their rules ([RecipeScope]). */
     val recipes = RecipeScope(db, ingredients, accountId, today) { from, until -> prices.pricing(ingredients, from, until, shops.inUse()) }
     val profiles = ProfileRepository(db, accountId)
-    val toppings = RecipeToppings(db, accountId, ingredients, recipes.view, recipes.candidates)
-    val pictures = RecipePictures(db, imageDir, accountId)
+    val pictures = RecipePictures(recipes.store, imageDir, accountId)
     val sections = ShopSections(ingredients, prices)
-    val shoppingAdvice = ShoppingAdviceRepository(db, accountId)
     val dealVerdicts = DealVerdictRepository(db, offers, ingredients, shops::inUse)
     /** The verdicts on today's offers, judged once for the request: the shopping list's advice and its answer share them. */
     val judgement by lazy { dealVerdicts.judgement(Instant.now()) }
@@ -76,10 +79,10 @@ class UserScope(
         )
     }
     val standardMeals by lazy { StandardMealRepository(db, recipes.candidates, recipes.mine, ingredients, stock, plan.changes, plan.keptMeals, profiles) }
-    /** The shopping list's store and the classes with its rules ([ShoppingScope]). */
+    /** The classes with the shopping list's rules, on its store ([ShoppingScope]). */
     val shopping by lazy {
         ShoppingScope(
-            db, accountId, plan, recipes, profiles, ingredients, stock, prices, sections, shoppingAdvice,
+            shoppingStore, db, plan, recipes, profiles, ingredients, stock, prices, sections,
             shops = shops::inUse,
             withVerdicts = { judgement.onOffers(it) },
             today = today,

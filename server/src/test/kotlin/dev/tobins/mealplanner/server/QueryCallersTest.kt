@@ -25,12 +25,8 @@ class QueryCallersTest {
         "plan/PlanStore.kt",
         "prices/OfferExclusionStore.kt",
         "prices/PriceStore.kt",
-        "recipes/RecipePictures.kt",
         "recipes/RecipeStore.kt",
-        "recipes/RecipeToppings.kt",
-        "shopping/ShoppingAdviceRepository.kt",
         "shopping/ShoppingStore.kt",
-        "shopping/ShopsRepository.kt",
         "tracking/TrackingRepository.kt",
     )
 
@@ -57,20 +53,29 @@ class QueryCallersTest {
         "plan/WeekView.kt",
     )
 
-    /** The classes with the recipes' rules (#386): they go through [dev.tobins.mealplanner.server.recipes.RecipeStore], never a query. */
+    /**
+     * The classes with the recipes' rules (#386, the toppings and pictures #411): they go through
+     * [dev.tobins.mealplanner.server.recipes.RecipeStore], never a query.
+     */
     private val recipeRules: Set<String> = setOf(
         "recipes/BankSync.kt",
         "recipes/MyRecipes.kt",
         "recipes/RecipeCandidates.kt",
         "recipes/RecipeEdits.kt",
+        "recipes/RecipePictures.kt",
+        "recipes/RecipeToppings.kt",
         "recipes/RecipeView.kt",
     )
 
-    /** The classes with the shopping list's rules (#387): they go through [dev.tobins.mealplanner.server.shopping.ShoppingStore], never a query. */
+    /**
+     * The classes with the shopping list's rules (#387, the shops #411): they go through
+     * [dev.tobins.mealplanner.server.shopping.ShoppingStore], never a query.
+     */
     private val shoppingRules: Set<String> = setOf(
         "shopping/BuyingAhead.kt",
         "shopping/ListAdvice.kt",
         "shopping/OwnItems.kt",
+        "shopping/ShopChoice.kt",
         "shopping/ShoppingListView.kt",
         "shopping/Ticking.kt",
         "shopping/WeekNeeds.kt",
