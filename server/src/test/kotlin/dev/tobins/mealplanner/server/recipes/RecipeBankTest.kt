@@ -237,4 +237,27 @@ class RecipeBankTest {
         assertEquals(Routines(snack = stew.id), http.get("/api/routines").body<Routines>())
         assertEquals(HttpStatusCode.NotFound, http.put("/api/routines") { setBody(Routines(breakfast = 99999)) }.status)
     }
+
+    @Test
+    fun aDeletedRoutineIsNoLongerPinnedAndTheRoutinesStillSave() = testApplication {
+        val http = start()
+        val stew = http.add("Stew").body<RecipeDetail>().summary
+        val porridge = http.post("/api/recipes") { setBody(RecipeInput("Porridge", 1, "80 | g | beef")) }.body<RecipeDetail>().summary
+        val bar = http.post("/api/recipes") { setBody(RecipeInput("Beef bar", 1, "40 | g | beef")) }.body<RecipeDetail>().summary
+
+        // Deleted as breakfast, then as snack: the routines read afterwards save again, as the app saves them when one
+        // routine is changed, and name neither; the other routine stays.
+        for ((pinned, deleted, left) in listOf(
+            Triple(Routines(breakfast = porridge.id, snack = stew.id), porridge.id, Routines(snack = stew.id)),
+            Triple(Routines(breakfast = stew.id, snack = bar.id), bar.id, Routines(breakfast = stew.id)),
+        )) {
+            http.put("/api/routines") { setBody(pinned) }
+            assertEquals(HttpStatusCode.NoContent, http.delete("/api/recipes/$deleted").status)
+            val read = http.get("/api/routines").body<Routines>()
+            val saved = http.put("/api/routines") { setBody(read) }
+            assertEquals(HttpStatusCode.OK, saved.status, "saving $read after deleting $deleted")
+            assertEquals(left, saved.body<Routines>())
+            assertEquals(left, http.get("/api/routines").body<Routines>())
+        }
+    }
 }

@@ -3,7 +3,12 @@ package dev.tobins.mealplanner.server.recipes
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.api.RecipeInput
+import dev.tobins.mealplanner.api.RecipeKeeps
+import dev.tobins.mealplanner.api.RecipeKind
+import dev.tobins.mealplanner.api.RecipeSettings
 import dev.tobins.mealplanner.server.DatabaseBusyException
+import dev.tobins.mealplanner.server.Interleaving
+import dev.tobins.mealplanner.server.NotFoundException
 import dev.tobins.mealplanner.server.RefusingWrites
 import dev.tobins.mealplanner.server.UserScope
 import dev.tobins.mealplanner.server.accounts.Identity
@@ -16,14 +21,20 @@ import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * A change of a recipe that writes several rows is one transaction: when it fails halfway, none of it is stored. Saving
  * an edited recipe writes its title and servings, its slots, and its lines one after the other; the database refuses
  * the second line here, as it would a write that waited too long for its turn.
+ *
+ * A change that answers the recipe as it is then reads it after its transaction: another request may have deleted the
+ * recipe in between, which is the 404 of a recipe that is not there (issue 398), not a server error.
  */
 class RecipeEditsTest {
-    private val writes = RefusingWrites(openDatabase("jdbc:sqlite::memory:").first)
+    private val meddling = Interleaving(openDatabase("jdbc:sqlite::memory:").first)
+    private val writes = RefusingWrites(meddling)
     private val db = writes.database
     private val foods = FoodRepository(db)
     private val offers = OfferRepository(db, emptyList())
@@ -53,5 +64,25 @@ class RecipeEditsTest {
         assertEquals(before, alice.recipes.view.find(id), "neither its title, servings, slots nor lines changed")
         val saved = alice.recipes.edits.update(id, edit)
         assertEquals("Beef and rice" to listOf("beef", "rice"), saved.summary.title to saved.ingredients.map { it.line.item }, "the same edit goes through once nothing refuses it")
+    }
+
+    @Test
+    fun aRecipeDeletedWhileItsRatingKeepsSettingsOrStandardMarkIsSavedIsNotFound() {
+        val changes = mapOf<String, (Long) -> Unit>(
+            "rating" to { alice.recipes.edits.setRating(it, 4) },
+            "keeping time" to { alice.recipes.edits.setKeeps(it, RecipeKeeps(days = 3)) },
+            "settings" to { alice.recipes.edits.updateSettings(it, RecipeSettings(RecipeKind.MEAL, listOf(MealSlot.LUNCH))) },
+            "standard-meal mark" to { alice.recipes.edits.setStandard(it, false) },
+        )
+        val answers = changes.mapValues { (what, change) ->
+            val id = alice.recipes.edits.create(RecipeInput("Beef bowl", 2, "300 | g | beef", "Cook.")).summary.id
+            // Deleted by another request once the change is stored, before the recipe it answers is read.
+            meddling.once(at = { it.startsWith("SELECT") && "FROM recipe WHERE userId = ? AND id = ?" in it }) { alice.recipes.mine.delete(id) }
+            val thrown = runCatching { change(id) }.exceptionOrNull()
+            assertTrue(meddling.ran, "the recipe was deleted while its $what was saved")
+            assertNull(alice.recipes.view.find(id))
+            thrown?.let { it::class.simpleName }
+        }
+        assertEquals(changes.keys.associateWith { NotFoundException::class.simpleName }, answers)
     }
 }

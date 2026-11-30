@@ -17,6 +17,7 @@ import dev.tobins.mealplanner.server.ingredients.MealRef
 import dev.tobins.mealplanner.server.ingredients.StockRepository
 import dev.tobins.mealplanner.server.plan.WeekMeals.Companion.DAYS
 import dev.tobins.mealplanner.server.plan.WeekMeals.Companion.leftoversOf
+import dev.tobins.mealplanner.server.plan.WeekMeals.Companion.mealAt
 import dev.tobins.mealplanner.server.recipes.MyRecipes
 import dev.tobins.mealplanner.server.recipes.RecipeCandidates
 import dev.tobins.mealplanner.server.serverToday
@@ -269,13 +270,14 @@ class MealChanges(
     /**
      * Locks a meal or unlocks it. A prepped meal is always locked: the batch is made for it, so unlocking it is a
      * [ConflictException]; so is a slot of foods alone (issue 358), which the planner leaves alone whatever a lock says.
+     * A slot without a meal has nothing to lock: a [NotFoundException] (issue 398), as for marking it ([Eating.setStatus]).
      */
     fun setLocked(weekStart: String, day: Int, slot: MealSlot, locked: Boolean): WeekPlan {
         val start = parseWeekStart(weekStart)
         store.writing {
-            val meal = weekMeals.of(start).firstOrNull { it.day == day && it.slot == slot }
-            if (!locked && meal?.prep != null) throw ConflictException("A prepped meal stays in the plan: remove it or the prep instead")
-            if (!locked && meal?.foodsOnly == true) throw ConflictException("A meal of foods stays in the plan: remove it instead")
+            val meal = mealAt(weekMeals.of(start), day, slot)
+            if (!locked && meal.prep != null) throw ConflictException("A prepped meal stays in the plan: remove it or the prep instead")
+            if (!locked && meal.foodsOnly) throw ConflictException("A meal of foods stays in the plan: remove it instead")
             store.setLocked(start, day, slot, locked)
         }
         return view.of(start)

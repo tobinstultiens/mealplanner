@@ -799,6 +799,22 @@ class PlanTest {
     }
 
     @Test
+    fun markingOrLockingAnEmptySlotIsNotFoundAndChangesNothing() = testApplication {
+        val http = start().ready()
+        http.post("/api/plans/$week/generate")
+        val before = http.delete("/api/plans/$week/meals/0/lunch").body<WeekPlan>()
+        assertEquals(null, before.meal(0, MealSlot.LUNCH))
+
+        val at = "/api/plans/$week/meals/0/lunch"
+        val answers = mapOf(
+            "lock" to http.put("$at/lock"),
+            "unlock" to http.delete("$at/lock"),
+        ) + MealStatus.entries.associate { status -> "mark $status" to http.put("$at/status") { setBody(status) } }
+        for ((what, response) in answers) assertEquals(HttpStatusCode.NotFound, response.status, "$what: ${response.bodyAsText()}")
+        assertEquals(before, http.get("/api/plans/$week").body<WeekPlan>(), "the week is as it was")
+    }
+
+    @Test
     fun ownRecipesFillBreakfastAndSnackAndCanBeEdited() = testApplication {
         val http = start().ready()
         val created = http.post("/api/recipes") {

@@ -36,7 +36,8 @@ class Eating(
      * Marks a meal eaten, skipped or planned again. Eating it is eating from what was bought ahead or
      * stocked up for it ([eatFromStock]); marking it skipped or planned again puts that back
      * ([giveBackToStock]), and marking it eaten when it already is takes nothing more. Its side is eaten,
-     * skipped or planned with it, which may make its batch or un-make it ([settle]).
+     * skipped or planned with it, which may make its batch or un-make it ([settle]). A slot without a meal has nothing to
+     * mark: a [dev.tobins.mealplanner.server.NotFoundException] (issue 398).
      */
     fun setStatus(weekStart: String, day: Int, slot: MealSlot, status: MealStatus): WeekPlan {
         val start = parseWeekStart(weekStart)
@@ -48,14 +49,14 @@ class Eating(
     internal fun markStatus(start: LocalDate, day: Int, slot: MealSlot, status: MealStatus) {
         store.writing {
             val week = weekMeals.of(start)
-            val meal = week.firstOrNull { it.day == day && it.slot == slot }
-            val batch = meal?.let { weekMeals.batchesOf(listOf(it)).values.singleOrNull() }
-            val sideBatch = meal?.side?.let { store.batches(listOf(it.prep.id)).values.singleOrNull() }
+            val meal = mealAt(week, day, slot)
+            val batch = weekMeals.batchesOf(listOf(meal)).values.singleOrNull()
+            val sideBatch = meal.side?.let { store.batches(listOf(it.prep.id)).values.singleOrNull() }
             if (batch != null) {
                 setBatchStatus(batch, batch.mealAt(start.plusDays(day.toLong()), slot)!!, status)
             } else {
                 store.setStatus(start, day, slot, status)
-                if (meal != null && (meal.status == MealStatus.EATEN) != (status == MealStatus.EATEN)) {
+                if ((meal.status == MealStatus.EATEN) != (status == MealStatus.EATEN)) {
                     if (status == MealStatus.EATEN) eatFromStock(start, meal, week) else giveBackToStock(start, meal, week)
                 }
             }

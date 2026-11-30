@@ -803,7 +803,8 @@ class AccountsTest {
 
         // Bob is told nothing of it and can neither mark her meals (his own slot has none) nor remove her batch.
         assertEquals(emptyList(), bob.facts().prepsPastLastDay)
-        bob.put("${mealPath(dates[2])}/status") { setBody(MealStatus.EATEN) }
+        assertEquals(HttpStatusCode.NotFound, bob.put("${mealPath(dates[2])}/status") { setBody(MealStatus.EATEN) }.status)
+        assertEquals(HttpStatusCode.NotFound, bob.put("${mealPath(dates[2])}/lock").status)
         assertEquals(hers, alice.facts().prepsPastLastDay)
         assertEquals(HttpStatusCode.NotFound, bob.delete("/api/plans/${Batch.mondayOf(madeOn)}/preps/${hers.single().prepId}").status)
         // His own batch in the same dinners, eaten completely, leaves hers as it is and tells him nothing.
