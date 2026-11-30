@@ -137,7 +137,7 @@ class MyRecipes(
     /**
      * Deletes one of my recipes ([requireMine]), also one taken from the cooking site: the site's file is then in the bank
      * again after the next sync, as a file the account never took. A bank recipe is the site's and is not deleted (409).
-     * The route deletes its picture too ([RecipePictures.forget]).
+     * A routine it was pinned as is unpinned ([unpin]). The route deletes its picture too ([RecipePictures.forget]).
      */
     fun delete(id: Long): Unit = store.writing {
         requireMine(id)
@@ -146,6 +146,18 @@ class MyRecipes(
             throw ConflictException("Planned on ${days.joinToString(", ", transform = ::dayName)}: choose another recipe there first")
         }
         store.deleteMine(id)
+        unpin(id)
+    }
+
+    /**
+     * Takes recipe [id], being deleted, out of the routines. Left pinned, the routines would name a recipe that is not
+     * there, and saving them as read, as the app does when either routine changes, would be refused (404). The planner
+     * then fills that slot from the rotation, as when no routine was pinned.
+     */
+    private fun unpin(id: Long) {
+        val pinned = routines()
+        val left = Routines(breakfast = pinned.breakfast.takeIf { it != id }, snack = pinned.snack.takeIf { it != id })
+        if (left != pinned) store.saveRoutines(left)
     }
 
     /**
