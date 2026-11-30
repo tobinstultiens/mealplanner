@@ -71,11 +71,11 @@ fun MealFood.amountText(t: Strings): String {
 
 /** The foods of a slot under its meal, a row each: the name and [amountText]; with [onOpen], a tap opens one. */
 @Composable
-fun FoodRows(foods: List<MealFood>, enabled: Boolean = true, onOpen: ((MealFood) -> Unit)? = null) {
+fun FoodRows(foods: List<MealFood>, onOpen: ((MealFood) -> Unit)? = null) {
     val t = LocalStrings.current
     Column(Modifier.fillMaxWidth()) {
         for (food in foods) {
-            val row = Modifier.fillMaxWidth().let { if (onOpen != null) it.clickable(enabled = enabled) { onOpen(food) } else it }
+            val row = Modifier.fillMaxWidth().let { if (onOpen != null) it.clickable { onOpen(food) } else it }
             Column(row.padding(vertical = 4.dp)) {
                 Text(food.name, style = MaterialTheme.typography.bodyMedium)
                 Text(

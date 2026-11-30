@@ -90,25 +90,26 @@ fun StandardChips(choices: List<StandardMeal>, enabled: Boolean, onPick: (Standa
 
 /**
  * The skip sheet of the Plan: a meal was just skipped ([title]), and the standard meals for its slot ([choices]) are
- * offered at once, one tap each; leaving it empty is the skip as it was.
+ * offered at once, one tap each; leaving it empty is the skip as it was. A tap closes it, so a chip is never tapped twice;
+ * one tapped while another change of the plan runs is sent after it.
  */
 @Composable
-fun SkipSheet(title: String, choices: List<StandardMeal>, enabled: Boolean, onDismiss: () -> Unit, onPick: (StandardMeal) -> Unit) {
+fun SkipSheet(title: String, choices: List<StandardMeal>, onDismiss: () -> Unit, onPick: (StandardMeal) -> Unit) {
     val t = LocalStrings.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(t(PlanMsg.SKIP_SHEET_TITLE, title)) },
-        text = { SkipSheetBody(choices, enabled, onPick) },
+        text = { SkipSheetBody(choices, onPick) },
         confirmButton = { TextButton(onClick = onDismiss) { Text(t(PlanMsg.SKIP_SHEET_LEAVE)) } },
     )
 }
 
 /** The skip sheet's question and chips; split from the dialog so a screenshot can show it. */
 @Composable
-fun SkipSheetBody(choices: List<StandardMeal>, enabled: Boolean, onPick: (StandardMeal) -> Unit) {
+fun SkipSheetBody(choices: List<StandardMeal>, onPick: (StandardMeal) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Related)) {
         Text(LocalStrings.current(PlanMsg.SKIP_SHEET_TEXT))
-        StandardChips(choices, enabled, onPick)
+        StandardChips(choices, enabled = true, onPick)
     }
 }
 
