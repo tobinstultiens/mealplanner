@@ -8,6 +8,7 @@ import dev.tobins.mealplanner.api.RecipeKind
 import dev.tobins.mealplanner.api.RecipeSettings
 import dev.tobins.mealplanner.api.RecipeSource
 import dev.tobins.mealplanner.api.RecipeSummary
+import dev.tobins.mealplanner.api.RecipeTopping
 import dev.tobins.mealplanner.api.Routines
 import dev.tobins.mealplanner.api.StandardSwitch
 import dev.tobins.mealplanner.api.ToppingInput
@@ -20,6 +21,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -49,11 +51,21 @@ class RecipeStateTest {
         var routines = Routines()
         var staples = emptyList<String>()
 
+        /** How many calls ran at once, at most: one when every change waited for the one before it. */
+        var mostAtOnce = 0
+        private var running = 0
+
         private suspend fun <T> call(name: String, answer: () -> T): T {
             asked += name
-            delay(latency)
-            failing[name]?.let { throw it }
-            return answer()
+            running++
+            mostAtOnce = maxOf(mostAtOnce, running)
+            try {
+                delay(latency)
+                failing[name]?.let { throw it }
+                return answer()
+            } finally {
+                running--
+            }
         }
 
         private fun change(change: (RecipeSummary) -> RecipeSummary) = held.copy(summary = change(held.summary)).also { held = it }
@@ -74,32 +86,46 @@ class RecipeStateTest {
             call("settings ${settings.mealSlots}") { change { it.copy(kind = settings.kind, mealSlots = settings.mealSlots) } }
         override suspend fun setRecipeKeeps(id: Long, keeps: RecipeKeeps) =
             call("keeps ${keeps.days} ${keeps.vacuumDays}") { change { it.copy(keepsDays = keeps.days, keepsVacuumDays = keeps.vacuumDays) } }
-        override suspend fun setRecipeToppings(id: Long, toppings: List<ToppingInput>) = call("toppings ${toppings.size}") { held }
+        override suspend fun setRecipeToppings(id: Long, toppings: List<ToppingInput>) =
+            call("toppings ${toppings.size}") { held.copy(toppings = toppings.map { RecipeTopping(it.ingredientId, "Topping ${it.ingredientId}", it.grams) }).also { held = it } }
         override suspend fun saveRoutines(routines: Routines) = call("save routines") { routines.also { this.routines = it } }
     }
 
-    /** The sentences the page said, and what it announced, with the answer a person gives to "Undo". */
+    /**
+     * The sentences the page said, and what it announced, with the answer a person gives to "Undo" after [shownFor] ms;
+     * [showing] counts the offers of "Undo" on screen now.
+     */
     private class FakeVoice(val shownFor: Long = 4000) : RecipeVoice {
         val said = mutableListOf<String>()
         val announced = mutableListOf<Pair<String, Int>>()
         val offered = mutableListOf<String>()
         var undoTapped = false
+        var showing = 0
+        override val undoMillis = 10_000L
 
         override suspend fun say(sentence: String) {
             said += sentence
             delay(shownFor)
         }
 
-        override suspend fun announceAdded(message: String, unlinked: Int, onUndo: suspend () -> Unit) {
+        override suspend fun announceAdded(message: String, unlinked: Int): Boolean {
             announced += message to unlinked
-            delay(shownFor)
-            if (undoTapped) onUndo()
+            return answer()
         }
 
         override suspend fun offerUndo(message: String): Boolean {
             offered += message
-            delay(shownFor)
-            return undoTapped
+            return answer()
+        }
+
+        private suspend fun answer(): Boolean {
+            showing++
+            try {
+                delay(shownFor)
+                return undoTapped
+            } finally {
+                showing--
+            }
         }
     }
 
@@ -113,6 +139,8 @@ class RecipeStateTest {
     ) = Page(server, RecipeState(server, scope, memory, 4, { Strings.English }, voice), voice, memory)
 
     private fun RecipeState.shown() = (recipe as Load.Ready).value.summary
+
+    private fun RecipeState.toppings() = (recipe as Load.Ready).value.toppings
 
     @Test
     fun aRecipeLoadsWithTheRoutinesAndIsKeptForThePageThatComesBack() = runTest {
@@ -170,14 +198,14 @@ class RecipeStateTest {
 
         page.state.add(inRotation = false)
         runCurrent()
-        assertTrue(page.state.acting, "the button is greyed while it goes")
+        assertTrue(page.state.busy, "a line shows it is on its way")
         advanceUntilIdle()
 
         assertEquals(listOf("added true false"), server.asked)
         assertTrue(page.state.shown().added)
         assertFalse(page.state.shown().inRotation, "the planner was told not to pick it")
         assertEquals(listOf("“Pasta” added" to 0), page.voice.announced)
-        assertFalse(page.state.acting)
+        assertFalse(page.state.busy)
     }
 
     @Test
@@ -202,7 +230,7 @@ class RecipeStateTest {
         server.asked.clear()
         var remembered: Boolean? = null
 
-        page.state.putBack("Pasta", wasInRotation = false) { remembered = it }
+        page.state.putBack { remembered = it }
         advanceUntilIdle()
 
         assertFalse(page.state.shown().added)
@@ -218,7 +246,7 @@ class RecipeStateTest {
         page.state.refresh()
         server.asked.clear()
 
-        page.state.putBack("Pasta", wasInRotation = false) {}
+        page.state.putBack {}
         advanceUntilIdle()
 
         assertEquals(listOf("added false true", "added true false"), server.asked)
@@ -239,7 +267,7 @@ class RecipeStateTest {
         assertFalse(page.state.shown().added, "the recipe stays as it was")
         assertEquals(listOf("Could not add: the server could not be reached."), page.voice.said)
         assertTrue(page.voice.announced.isEmpty())
-        assertFalse(page.state.acting)
+        assertFalse(page.state.busy)
     }
 
     @Test
@@ -250,7 +278,7 @@ class RecipeStateTest {
         server.failing["added false true"] = AppError("It is in this week's plan.")
         var remembered: Boolean? = null
 
-        page.state.putBack("Pasta", wasInRotation = true) { remembered = it }
+        page.state.putBack { remembered = it }
         advanceUntilIdle()
 
         assertTrue(page.state.shown().added)
@@ -260,7 +288,7 @@ class RecipeStateTest {
     }
 
     @Test
-    fun aSecondActionWhileOneRunsIsIgnoredAndOneAfterwardsGoesThrough() = runTest {
+    fun aSecondAddWhileTheFirstRunsSendsNothingMoreAndWhatIsTappedAfterItIsSentInTurn() = runTest {
         val server = FakeServer(detail(summary(added = false)))
         val page = page(server)
         page.state.refresh()
@@ -269,14 +297,13 @@ class RecipeStateTest {
         page.state.add(inRotation = true)
         runCurrent()
         page.state.add(inRotation = true)
-        page.state.putBack("Pasta", true) {}
+        page.state.putBack {}
         page.state.markEaten(MealPlace("2026-11-16", 1, MealSlot.DINNER)) {}
         advanceUntilIdle()
-        assertEquals(listOf("added true true"), server.asked)
-
-        page.state.putBack("Pasta", true) {}
-        advanceUntilIdle()
-        assertEquals(listOf("added true true", "added false true"), server.asked)
+        // The second adding finds the recipe mine already; the removal and the meal go after the first, one at a time.
+        assertEquals(listOf("added true true", "added false true", "status 2026-11-16 1 DINNER EATEN"), server.asked)
+        assertEquals(1, server.mostAtOnce)
+        assertEquals(listOf("“Pasta” added" to 0), page.voice.announced)
     }
 
     @Test
@@ -320,7 +347,7 @@ class RecipeStateTest {
     }
 
     @Test
-    fun theRotationTheKeepsAndTheStandardMealAreSavedWhileTheControlsAreGreyed() = runTest {
+    fun theRotationTheKeepsAndTheStandardMealAreSavedWhileALineShowsTheyAreOnTheirWay() = runTest {
         val server = FakeServer(detail())
         server.staples = listOf("rice")
         val page = page(server)
@@ -328,11 +355,11 @@ class RecipeStateTest {
 
         page.state.setInRotation(false)
         runCurrent()
-        assertTrue(page.state.acting)
+        assertTrue(page.state.busy)
         advanceUntilIdle()
         assertFalse(page.state.shown().inRotation)
 
-        page.state.setKeeps(RecipeKeeps(days = 3, vacuumDays = 5))
+        page.state.setKeeps { RecipeKeeps(days = 3, vacuumDays = 5) }
         advanceUntilIdle()
         assertEquals(3, page.state.shown().keepsDays)
         assertEquals(5, page.state.shown().keepsVacuumDays)
@@ -345,7 +372,7 @@ class RecipeStateTest {
         page.state.setStandard(false)
         advanceUntilIdle()
         assertNull(page.state.standardMarked)
-        assertFalse(page.state.acting)
+        assertFalse(page.state.busy)
     }
 
     @Test
@@ -360,32 +387,23 @@ class RecipeStateTest {
 
         assertTrue(page.state.shown().inRotation)
         assertEquals(listOf("Could not change the rotation: the server could not be reached."), page.voice.said)
-        assertFalse(page.state.acting)
+        assertFalse(page.state.busy)
     }
 
     @Test
-    fun theRatingTheSettingsAndTheRoutinesAreSavedAndSayNothingWhenTheyFail() = runTest {
+    fun theRatingTheSettingsAndTheRoutinesAreSaved() = runTest {
         val server = FakeServer(detail())
         val page = page(server)
         page.state.refresh()
 
         page.state.rate(4)
-        page.state.saveSettings(RecipeSettings(RecipeKind.MEAL, listOf(MealSlot.LUNCH)))
-        page.state.saveRoutines(Routines(snack = 4))
+        page.state.planAs(MealSlot.LUNCH, on = true)
+        page.state.setRoutine(MealSlot.SNACK, pinned = true)
         advanceUntilIdle()
         assertEquals(4, page.state.shown().rating)
         assertEquals(listOf(MealSlot.LUNCH), page.state.shown().mealSlots)
         assertEquals(Routines(snack = 4), page.state.routines)
-        assertFalse(page.state.acting, "none of them greys the controls")
-
-        server.failing["rate null"] = IOException("Unable to resolve host")
-        server.failing["save routines"] = IOException("Unable to resolve host")
-        page.state.rate(null)
-        page.state.saveRoutines(Routines())
-        advanceUntilIdle()
-        assertEquals(4, page.state.shown().rating)
-        assertEquals(Routines(snack = 4), page.state.routines)
-        assertTrue(page.voice.said.isEmpty())
+        assertFalse(page.state.busy)
     }
 
     @Test
@@ -393,14 +411,15 @@ class RecipeStateTest {
         val server = FakeServer(detail())
         val page = page(server)
         page.state.refresh()
-        val toppings = listOf(ToppingInput(9, 20.0))
 
-        page.state.toppingsSaved(page.state.saveToppings(toppings))
+        page.state.setTopping(9, 20.0)
+        advanceUntilIdle()
         assertEquals(listOf("recipe 4", "routines", "toppings 1"), server.asked)
         assertTrue(page.voice.said.isEmpty())
 
-        server.failing["toppings 1"] = IOException("Unable to resolve host")
-        page.state.toppingsSaved(page.state.saveToppings(toppings))
+        server.failing["toppings 0"] = IOException("Unable to resolve host")
+        page.state.removeTopping(9)
+        advanceUntilIdle()
         assertEquals("Pasta", page.state.shown().title)
         assertEquals(1, page.voice.said.size)
     }
@@ -419,5 +438,283 @@ class RecipeStateTest {
 
         assertFalse(page.state.shown().added, "the answer of a page that was left is not shown")
         assertTrue(page.voice.announced.isEmpty())
+    }
+
+    @Test
+    fun aRatingThePlannerSettingsOrTheRoutinesThatCannotBeSavedSaySo() = runTest {
+        val server = FakeServer(detail())
+        val page = page(server)
+        page.state.refresh()
+        listOf("rate 4", "settings [LUNCH]", "save routines").forEach { server.failing[it] = IOException("Unable to resolve host") }
+
+        page.state.rate(4)
+        page.state.planAs(MealSlot.LUNCH, on = true)
+        page.state.setRoutine(MealSlot.SNACK, pinned = true)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(
+                "Could not save the rating: the server could not be reached.",
+                "Could not change which meals it is planned as: the server could not be reached.",
+                "Could not save the breakfast or snack of every day: the server could not be reached.",
+            ),
+            page.voice.said,
+        )
+        assertNull(page.state.shown().rating, "the recipe stays as it was")
+        assertTrue(page.state.shown().mealSlots.isEmpty())
+        assertEquals(Routines(), page.state.routines)
+    }
+
+    @Test
+    fun aChangeTappedWhileAnotherRunsIsSentAfterItHasEndedInTheOrderTappedForEveryControl() = runTest {
+        val server = FakeServer(detail())
+        val page = page(server)
+        page.state.refresh()
+        server.asked.clear()
+
+        page.state.rate(2)
+        runCurrent()
+        page.state.planAs(MealSlot.LUNCH, on = true)
+        page.state.setInRotation(false)
+        page.state.setStandard(true)
+        page.state.setKeeps { it.copy(days = 3) }
+        page.state.setRoutine(MealSlot.BREAKFAST, pinned = true)
+        page.state.setTopping(9, 20.0)
+        runCurrent()
+        assertTrue(page.state.busy, "a line shows that changes are on their way")
+        advanceUntilIdle()
+
+        assertEquals(listOf("rate 2", "settings [LUNCH]", "rotation false", "standard true", "keeps 3 null", "save routines", "toppings 1"), server.asked)
+        assertEquals(1, server.mostAtOnce, "one change at a time")
+        with(page.state.shown()) {
+            assertEquals(2, rating)
+            assertEquals(listOf(MealSlot.LUNCH), mealSlots)
+            assertFalse(inRotation)
+            assertTrue(standardMeal)
+            assertEquals(3, keepsDays)
+        }
+        assertEquals(listOf(9L), page.state.toppings().map { it.ingredientId })
+        assertEquals(Routines(breakfast = 4), page.state.routines)
+        assertTrue(page.voice.said.isEmpty())
+        assertFalse(page.state.busy)
+    }
+
+    @Test
+    fun aFirstChangeThatFailsSaysSoAndTheOneTappedAfterItIsStillSent() = runTest {
+        val server = FakeServer(detail())
+        val page = page(server)
+        page.state.refresh()
+        server.asked.clear()
+        server.failing["rate 2"] = IOException("Unable to resolve host")
+
+        page.state.rate(2)
+        runCurrent()
+        page.state.setInRotation(false)
+        advanceUntilIdle()
+
+        assertEquals(listOf("rate 2", "rotation false"), server.asked)
+        assertEquals(1, server.mostAtOnce)
+        assertNull(page.state.shown().rating)
+        assertFalse(page.state.shown().inRotation)
+        assertEquals(listOf("Could not save the rating: the server could not be reached."), page.voice.said)
+    }
+
+    @Test
+    fun aChangeThatEndsAfterThePageWasLeftOrAnotherRecipeOpenedWritesNothingIntoTheRecipeShownThen() = runTest {
+        val server = FakeServer(detail())
+        val memory = ScreenMemory()
+        val left = Job(coroutineContext[Job])
+        val first = page(server, memory, scope = CoroutineScope(coroutineContext + left))
+        first.state.refresh()
+        first.state.rate(5)
+        runCurrent()
+        left.cancel()
+        // The same recipe opened again shows what the server has; the page that was left says and writes nothing.
+        val again = page(server, memory)
+        again.state.refresh()
+        advanceUntilIdle()
+        assertNull(again.state.shown().rating)
+        assertTrue(first.voice.said.isEmpty())
+
+        // Another recipe opened while a change of this one runs keeps its own; the answer goes to the recipe it was made for.
+        again.state.rate(3)
+        runCurrent()
+        val soupServer = FakeServer(detail(summary().copy(id = 7, title = "Soup")))
+        val soup = RecipeState(soupServer, this, memory, 7, { Strings.English }, FakeVoice())
+        soup.refresh()
+        advanceUntilIdle()
+        assertEquals("Soup", soup.shown().title)
+        assertNull(soup.shown().rating)
+        assertEquals(3, page(server, memory).state.shown().rating, "kept for the recipe it was made for")
+    }
+
+    @Test
+    fun aChangeMadeWhileTheRecipeIsDeletedIsNotSentOnceTheRecipeIsGone() = runTest {
+        val server = FakeServer(detail())
+        val page = page(server)
+        page.state.refresh()
+        server.asked.clear()
+        var left = false
+
+        page.state.delete { left = true }
+        runCurrent()
+        page.state.rate(3)
+        advanceUntilIdle()
+
+        assertTrue(left)
+        assertEquals(listOf("delete 4"), server.asked, "a deleted recipe has nothing to rate")
+        assertTrue(page.voice.said.isEmpty())
+    }
+
+    @Test
+    fun aChangeMadeWhileADeletionThatFailsRunsIsSentAfterIt() = runTest {
+        val server = FakeServer(detail())
+        val page = page(server)
+        page.state.refresh()
+        server.asked.clear()
+        server.failing["delete 4"] = AppError("It is in this week's plan.")
+        var left = false
+
+        page.state.delete { left = true }
+        runCurrent()
+        page.state.rate(3)
+        advanceUntilIdle()
+
+        assertFalse(left)
+        assertEquals(listOf("delete 4", "rate 3"), server.asked)
+        assertEquals(1, server.mostAtOnce)
+        assertEquals(3, page.state.shown().rating)
+        assertEquals(listOf("Could not delete: It is in this week's plan."), page.voice.said)
+    }
+
+    @Test
+    fun aChangeMadeWhileTheRecipeIsPutBackIsSentAfterItForTheRecipeNowInTheBank() = runTest {
+        val server = FakeServer(detail())
+        val page = page(server)
+        page.state.refresh()
+        server.asked.clear()
+
+        page.state.putBack {}
+        runCurrent()
+        page.state.rate(3)
+        advanceUntilIdle()
+
+        assertEquals(listOf("added false true", "rate 3"), server.asked)
+        assertEquals(1, server.mostAtOnce)
+        assertFalse(page.state.shown().added, "the answer of the rating is the bank's recipe")
+        assertEquals(3, page.state.shown().rating)
+        assertEquals(listOf("“Pasta” is back in the bank"), page.voice.offered)
+    }
+
+    @Test
+    fun twoChoicesMadeQuicklyOfTheMealsTheKeepsTheToppingsOrTheRoutinesBothCount() = runTest {
+        val server = FakeServer(detail())
+        val page = page(server)
+        page.state.refresh()
+
+        page.state.planAs(MealSlot.LUNCH, on = true)
+        page.state.planAs(MealSlot.DINNER, on = true)
+        page.state.setKeeps { it.copy(days = 3) }
+        page.state.setKeeps { it.copy(vacuumDays = 5) }
+        page.state.setTopping(9, 20.0)
+        page.state.setTopping(10, 30.0)
+        page.state.setRoutine(MealSlot.BREAKFAST, pinned = true)
+        page.state.setRoutine(MealSlot.SNACK, pinned = true)
+        advanceUntilIdle()
+
+        // Each was worked out from the answer to the one before it, not from what the page showed when it was tapped.
+        assertEquals(listOf(MealSlot.LUNCH, MealSlot.DINNER), page.state.shown().mealSlots)
+        assertEquals(3, page.state.shown().keepsDays)
+        assertEquals(5, page.state.shown().keepsVacuumDays)
+        assertEquals(listOf(9L, 10L), page.state.toppings().map { it.ingredientId })
+        assertEquals(Routines(breakfast = 4, snack = 4), page.state.routines)
+    }
+
+    @Test
+    fun aChoiceAfterOneThatFailedDoesNotCarryTheFailedOneAlong() = runTest {
+        val server = FakeServer(detail())
+        val page = page(server)
+        page.state.refresh()
+        server.asked.clear()
+        server.failing["settings [LUNCH]"] = IOException("Unable to resolve host")
+
+        page.state.planAs(MealSlot.LUNCH, on = true)
+        page.state.planAs(MealSlot.DINNER, on = true)
+        advanceUntilIdle()
+
+        assertEquals(listOf("settings [LUNCH]", "settings [DINNER]"), server.asked)
+        assertEquals(listOf(MealSlot.DINNER), page.state.shown().mealSlots)
+        assertEquals(listOf("Could not change which meals it is planned as: the server could not be reached."), page.voice.said)
+    }
+
+    @Test
+    fun theUndoOnOfferIsKeptWithTheTimeItHasLeftAndOfferedAgainForThatTime() = runTest {
+        val server = FakeServer(detail(summary(added = false)))
+        val memory = ScreenMemory()
+        val page = page(server, memory, voice = FakeVoice(shownFor = Long.MAX_VALUE))
+        page.state.refresh()
+
+        page.state.add(inRotation = true)
+        advanceTimeBy(100 + 4_000)
+        runCurrent()
+        val kept = page.state.offered
+        assertEquals(UndoOffer.Added("Pasta", 0, 6_000), kept, "a long snackbar's 10 s, 4 s of them gone")
+
+        // The activity is made again: a new page offers the same "Undo" for the time it had left.
+        val voice = FakeVoice(shownFor = Long.MAX_VALUE)
+        val again = RecipeState(server, this, memory, 4, { Strings.English }, voice, kept)
+        again.offerKept()
+        runCurrent()
+        assertEquals(listOf("“Pasta” added" to 0), voice.announced)
+        advanceTimeBy(5_900)
+        assertEquals(1, voice.showing)
+        advanceTimeBy(200)
+        assertEquals(0, voice.showing, "gone when the 10 s are up")
+        assertNull(again.offered)
+    }
+
+    @Test
+    fun theUndoOfferedAgainTakesTheAddingBackThoughTheRecipeHasNotLoadedAgainYet() = runTest {
+        val server = FakeServer(detail(summary(added = true)))
+        val voice = FakeVoice().apply { undoTapped = true }
+        val page = RecipeState(server, this, ScreenMemory(), 4, { Strings.English }, voice, UndoOffer.Added("Pasta", 0, 6_000))
+
+        page.offerKept()
+        advanceUntilIdle()
+
+        assertEquals(listOf("added false true"), server.asked)
+        assertFalse(page.shown().added)
+    }
+
+    @Test
+    fun aNewUndoTakesThePlaceOfOneThatShows() = runTest {
+        val server = FakeServer(detail())
+        val voice = FakeVoice(shownFor = Long.MAX_VALUE)
+        val page = page(server, voice = voice)
+        page.state.refresh()
+
+        page.state.putBack {}
+        advanceTimeBy(1_000)
+        page.state.add(inRotation = false)
+        advanceTimeBy(1_000)
+        runCurrent()
+
+        assertEquals(1, voice.showing)
+        assertEquals(UndoOffer.Added("Pasta", 0, 9_100), page.state.offered)
+    }
+
+    @Test
+    fun theMealsAndTheRoutinesAreWorkedOutFromWhatTheRecipeHasThen() {
+        val meal = summary().copy(mealSlots = listOf(MealSlot.LUNCH))
+        assertEquals(RecipeSettings(RecipeKind.MEAL, listOf(MealSlot.LUNCH, MealSlot.DINNER)), meal.settingsWith(MealSlot.DINNER, on = true))
+        assertEquals(RecipeSettings(RecipeKind.MEAL, listOf(MealSlot.LUNCH)), meal.settingsWith(MealSlot.LUNCH, on = true))
+        assertEquals(RecipeSettings(RecipeKind.COMPONENT, emptyList()), meal.settingsWith(MealSlot.LUNCH, on = false))
+        // A building block's slots do not count: choosing one makes it a meal of that slot only.
+        val block = meal.copy(kind = RecipeKind.COMPONENT)
+        assertEquals(RecipeSettings(RecipeKind.MEAL, listOf(MealSlot.DINNER)), block.settingsWith(MealSlot.DINNER, on = true))
+
+        assertEquals(Routines(breakfast = 4, snack = 7), Routines(breakfast = 2, snack = 7).pinning(4, MealSlot.BREAKFAST, pinned = true))
+        assertEquals(Routines(snack = 7), Routines(breakfast = 4, snack = 7).pinning(4, MealSlot.BREAKFAST, pinned = false))
+        assertEquals(Routines(breakfast = 2), Routines(breakfast = 2).pinning(4, MealSlot.BREAKFAST, pinned = false), "another recipe's stays")
     }
 }

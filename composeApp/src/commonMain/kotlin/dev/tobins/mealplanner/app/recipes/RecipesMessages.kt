@@ -157,6 +157,10 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     REMOVE_FROM_MINE("Remove from my recipes", "Uit mijn recepten halen"),
     REMOVED_ONE("“{0}” is back in the bank", "“{0}” staat weer in de receptenbank"),
     ROTATION_FAILED("Could not change the rotation: {0}", "De rotatie aanpassen is niet gelukt: {0}"),
+    RATING_FAILED("Could not save the rating: {0}", "De beoordeling opslaan is niet gelukt: {0}"),
+    PLAN_AS_FAILED("Could not change which meals it is planned as: {0}", "Aanpassen voor welke maaltijden het gepland wordt is niet gelukt: {0}"),
+    ROUTINES_FAILED("Could not save the breakfast or snack of every day: {0}", "Het ontbijt of tussendoortje van elke dag opslaan is niet gelukt: {0}"),
+    RECIPE_SAVING("Saving your change…", "Je wijziging wordt opgeslagen…"),
     REMOVE_FAILED("Could not remove: {0}", "Uit mijn recepten halen is niet gelukt: {0}"),
     NOTHING_TO_REMOVE(
         "Nothing was removed: recipes made or changed in the app have no bank to go back to. Delete them from their own screen.",

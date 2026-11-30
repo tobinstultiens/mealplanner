@@ -46,6 +46,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.AccessibilityManager
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.tobins.mealplanner.api.MealSlot
@@ -55,7 +57,6 @@ import dev.tobins.mealplanner.api.RecipeKeeps
 import dev.tobins.mealplanner.api.RecipeKind
 import dev.tobins.mealplanner.api.RecipeCost
 import dev.tobins.mealplanner.api.RecipeNutrition
-import dev.tobins.mealplanner.api.RecipeSettings
 import dev.tobins.mealplanner.api.Routines
 import dev.tobins.mealplanner.api.RecipeSource
 import dev.tobins.mealplanner.api.RecipeSummary
@@ -194,11 +195,14 @@ fun RecipeDetailScreen(
     val latestOpenMapping by rememberUpdatedState(onOpenMapping)
     val memory = rememberScreenMemory()
     val server = remember(api) { api.recipeServer() }
-    val voice = remember(snackbar) { SnackbarVoice(snackbar, { latestStrings }, { latestOpenMapping() }) }
-    val page = remember(server, memory, recipeId) { RecipeState(server, scope, memory, recipeId, { latestStrings }, voice) }
+    val accessibility = LocalAccessibilityManager.current
+    val voice = remember(snackbar, accessibility) { SnackbarVoice(snackbar, accessibility, { latestStrings }, { latestOpenMapping() }) }
+    // The "Undo" on offer is kept for a re-created activity (issue 401); the rest is loaded again.
+    val page = rememberSaveable(server, memory, recipeId, saver = RecipeState.saver { RecipeState(server, scope, memory, recipeId, { latestStrings }, voice, it) }) {
+        RecipeState(server, scope, memory, recipeId, { latestStrings }, voice)
+    }
     val state = page.recipe
     val routines = page.routines
-    val acting = page.acting
     // A recipe of the bank is read-only until it is added: whether the planner may pick it is asked for with the adding.
     var pickOnAdd by rememberSaveable(recipeId) { mutableStateOf(true) }
     var confirmingDelete by remember { mutableStateOf(false) }
@@ -208,6 +212,7 @@ fun RecipeDetailScreen(
     var eaten by rememberSaveable(recipeId) { mutableStateOf(false) }
     BackHandler(enabled = cookMode) { cookMode = false }
     LaunchedEffect(page.loaded, page.reloads, frontReturns) { page.refresh() }
+    LaunchedEffect(page) { page.offerKept() }
 
     val opened = (state as? Load.Ready)?.value?.summary
     if (confirmingDelete && opened != null) {
@@ -223,13 +228,15 @@ fun RecipeDetailScreen(
 
     KeepScreenOn(cookMode)
     // Back from cook mode goes to the recipe, back from the recipe leaves it.
-    SubScreen(opened?.title ?: t(RecipesMsg.RECIPE), if (cookMode) ({ cookMode = false }) else onBack, snackbar = snackbar, notice = { RefreshNotice(page.loaded, aboveSystemBar = true) { page.reload() } }, actions = {
+    // A change on its way: the controls stay usable, and one tapped meanwhile is sent after it (issue 401).
+    val saving = t(RecipesMsg.RECIPE_SAVING).takeIf { page.busy }
+    SubScreen(opened?.title ?: t(RecipesMsg.RECIPE), if (cookMode) ({ cookMode = false }) else onBack, snackbar = snackbar, notice = { RefreshNotice(page.loaded, aboveSystemBar = true) { page.reload() } }, saving = saving, actions = {
         // Every one of my recipes is edited in the app (issue 342), also one taken from the cooking site; the bank's is the site's.
         if (opened != null && opened.added) {
             BarAction(AppIcons.Edit, t(RecipesMsg.EDIT_RECIPE), onEdit)
             // What leaves a recipe: one of the cooking site not changed in the app goes back to the bank, any other is deleted.
             if (opened.hasBank()) {
-                OverflowMenu(MenuAction(AppIcons.Close, t(RecipesMsg.REMOVE_FROM_MINE)) { page.putBack(opened.title, opened.inRotation) { pickOnAdd = it } })
+                OverflowMenu(MenuAction(AppIcons.Close, t(RecipesMsg.REMOVE_FROM_MINE)) { page.putBack { pickOnAdd = it } })
             } else {
                 OverflowMenu(MenuAction(AppIcons.Close, t(RecipesMsg.DELETE)) { confirmingDelete = true })
             }
@@ -289,27 +296,33 @@ fun RecipeDetailScreen(
                         Text(t(RecipesMsg.REMOVED_FROM_SITE), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (!recipe.summary.added) {
-                        AddFromBank(pickOnAdd, acting, onPick = { pickOnAdd = it }, onAdd = { page.add(pickOnAdd) })
+                        AddFromBank(pickOnAdd, onPick = { pickOnAdd = it }, onAdd = { page.add(pickOnAdd) })
                     }
                     recipe.summary.nutrition?.let { NutritionCard(it, nutritionSource) }
                     recipe.summary.cost?.let { CostCard(it) }
                     // Rating, the rotation, "Plan as" and the routines are about one of my recipes: none until it is added.
                     if (recipe.summary.added) {
+                        // Each control sends what it shows it will do; one tapped while a change is on its way goes after it.
                         RatingRow(recipe.summary.rating) { rating -> page.rate(rating) }
-                        RotationRow(recipe.summary.inRotation, enabled = !acting) { inRotation -> page.setInRotation(inRotation) }
-                        // A building block is no standard meal (issue 265). Busy while saving, as for the rotation.
+                        RotationRow(recipe.summary.inRotation) { inRotation -> page.setInRotation(inRotation) }
+                        // A building block is no standard meal (issue 265).
                         if (recipe.summary.kind == RecipeKind.MEAL) {
-                            StandardMealRow(recipe.summary.standardMeal, page.standardMarked, enabled = !acting) { standard -> page.setStandard(standard) }
+                            StandardMealRow(recipe.summary.standardMeal, page.standardMarked, enabled = true) { standard -> page.setStandard(standard) }
                         }
-                        PlannerSettings(recipe.summary) { settings -> page.saveSettings(settings) }
-                        // Only a meal can be prepped, not a building block. Busy while saving, so a second choice is made on
-                        // the answer to the first and does not send the other number as the screen last drew it.
+                        PlannerSettings(recipe.summary) { slot, on -> page.planAs(slot, on) }
+                        // Only a meal can be prepped, not a building block. A choice changes its own number only, so a second
+                        // one made before the first is answered does not send the other number as the screen last drew it.
                         if (recipe.summary.kind == RecipeKind.MEAL) {
-                            KeepsSettings(RecipeKeeps(recipe.summary.keepsDays, recipe.summary.keepsVacuumDays), enabled = !acting) { keeps -> page.setKeeps(keeps) }
+                            KeepsSettings(
+                                RecipeKeeps(recipe.summary.keepsDays, recipe.summary.keepsVacuumDays),
+                                enabled = true,
+                                onDays = { days -> page.setKeeps { it.copy(days = days) } },
+                                onVacuumDays = { days -> page.setKeeps { it.copy(vacuumDays = days) } },
+                            )
                         }
-                        ToppingsSettings(api, recipe, save = page::saveToppings, onSaved = page::toppingsSaved)
+                        ToppingsSettings(api, recipe, onSet = page::setTopping, onRemove = page::removeTopping)
                         routines?.let { current ->
-                            RoutineButtons(recipe.summary, current) { updated -> page.saveRoutines(updated) }
+                            RoutineButtons(recipe.summary, current) { slot, pinned -> page.setRoutine(slot, pinned) }
                         }
                     }
                     if (cooking != null && servings != null) {
@@ -365,9 +378,14 @@ fun RecipeDetailScreen(
     }
 }
 
-/** The recipe page's [RecipeVoice]: snackbars on [snackbar], in the language [strings] gives, with [openMapping] for the link to unlinked ingredients. */
+/**
+ * The recipe page's [RecipeVoice]: snackbars on [snackbar], in the language [strings] gives, with [openMapping] for the
+ * link to unlinked ingredients. "Undo" shows until the state stops waiting for it, which counts its time itself so that a
+ * re-created page offers it for the time it has left; that time is a long snackbar's, as [accessibility] adjusts it.
+ */
 private class SnackbarVoice(
     private val snackbar: SnackbarHostState,
+    private val accessibility: AccessibilityManager?,
     private val strings: () -> Strings,
     private val openMapping: () -> Unit,
 ) : RecipeVoice {
@@ -375,11 +393,24 @@ private class SnackbarVoice(
         snackbar.showSnackbar(sentence)
     }
 
-    override suspend fun announceAdded(message: String, unlinked: Int, onUndo: suspend () -> Unit) =
-        snackbar.announceAdded(strings(), message, unlinked, openMapping, onUndo)
+    // As Material's snackbar host times a long snackbar with an action.
+    override val undoMillis: Long
+        get() = accessibility?.calculateRecommendedTimeoutMillis(LONG_SNACKBAR_MILLIS, containsIcons = true, containsText = true, containsControls = true)
+            ?: LONG_SNACKBAR_MILLIS
+
+    override suspend fun announceAdded(message: String, unlinked: Int): Boolean {
+        var tapped = false
+        snackbar.announceAdded(strings(), message, unlinked, openMapping, SnackbarDuration.Indefinite) { tapped = true }
+        return tapped
+    }
 
     override suspend fun offerUndo(message: String): Boolean =
-        snackbar.showSnackbar(message, actionLabel = strings()(CommonMsg.UNDO), duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed
+        snackbar.showSnackbar(message, actionLabel = strings()(CommonMsg.UNDO), duration = SnackbarDuration.Indefinite) == SnackbarResult.ActionPerformed
+
+    private companion object {
+        /** How long Material shows a [SnackbarDuration.Long] snackbar. */
+        const val LONG_SNACKBAR_MILLIS = 10_000L
+    }
 }
 
 /** The switch that shows the amounts as the recipe is written ([servings] of it) instead of scaled to what is cooked now. */
@@ -397,10 +428,10 @@ private fun AsWrittenRow(servings: Int, asWritten: Boolean, onChange: (Boolean) 
  * the button the choice whether the planner may pick it ([pick], on by default).
  */
 @Composable
-private fun AddFromBank(pick: Boolean, busy: Boolean, onPick: (Boolean) -> Unit, onAdd: () -> Unit) {
+private fun AddFromBank(pick: Boolean, onPick: (Boolean) -> Unit, onAdd: () -> Unit) {
     val t = LocalStrings.current
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Related)) {
-        Button(onClick = onAdd, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(t(RecipesMsg.ADD_TO_MY_RECIPES)) }
+        Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text(t(RecipesMsg.ADD_TO_MY_RECIPES)) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(t(RecipesMsg.LET_PLANNER_PICK), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
             Switch(checked = pick, onCheckedChange = onPick)
@@ -410,10 +441,10 @@ private fun AddFromBank(pick: Boolean, busy: Boolean, onPick: (Boolean) -> Unit,
 
 /** The switch that puts one of my recipes in the rotation the planner picks from, with a line on what that means. */
 @Composable
-private fun RotationRow(inRotation: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+private fun RotationRow(inRotation: Boolean, onChange: (Boolean) -> Unit) {
     val t = LocalStrings.current
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Tight)) {
-        SwitchRow(t(RecipesMsg.IN_MY_ROTATION), inRotation, enabled, onChange)
+        SwitchRow(t(RecipesMsg.IN_MY_ROTATION), inRotation, enabled = true, onChange)
         Text(
             t(if (inRotation) RecipesMsg.ROTATION_ON_HINT else RecipesMsg.ROTATION_OFF_HINT),
             style = MaterialTheme.typography.bodySmall,
@@ -441,10 +472,10 @@ private fun RatingRow(rating: Int?, onRate: (Int?) -> Unit) {
     }
 }
 
-/** Pins the recipe as the breakfast or snack eaten every day, for the slots it is planned as. */
+/** Pins the recipe as the breakfast or snack eaten every day, for the slots it is planned as; [onChange] gets the slot and whether to pin it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RoutineButtons(summary: RecipeSummary, routines: Routines, onChange: (Routines) -> Unit) {
+private fun RoutineButtons(summary: RecipeSummary, routines: Routines, onChange: (MealSlot, Boolean) -> Unit) {
     val t = LocalStrings.current
     val canBreakfast = summary.kind == RecipeKind.MEAL && MealSlot.BREAKFAST in summary.mealSlots
     val canSnack = summary.kind == RecipeKind.MEAL && MealSlot.SNACK in summary.mealSlots
@@ -453,24 +484,24 @@ private fun RoutineButtons(summary: RecipeSummary, routines: Routines, onChange:
         if (canBreakfast || routines.breakfast == summary.id) {
             FilterChip(
                 selected = routines.breakfast == summary.id,
-                onClick = { onChange(routines.copy(breakfast = if (routines.breakfast == summary.id) null else summary.id)) },
+                onClick = { onChange(MealSlot.BREAKFAST, routines.breakfast != summary.id) },
                 label = { Text(t(RecipesMsg.EVERY_DAY_BREAKFAST)) },
             )
         }
         if (canSnack || routines.snack == summary.id) {
             FilterChip(
                 selected = routines.snack == summary.id,
-                onClick = { onChange(routines.copy(snack = if (routines.snack == summary.id) null else summary.id)) },
+                onClick = { onChange(MealSlot.SNACK, routines.snack != summary.id) },
                 label = { Text(t(RecipesMsg.EVERY_DAY_SNACK)) },
             )
         }
     }
 }
 
-/** Chips that set which meals the planner may use the recipe for; none selected means never. */
+/** Chips that set which meals the planner may use the recipe for; none selected means never. [onChange] gets a slot and whether it is chosen. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PlannerSettings(summary: RecipeSummary, onChange: (RecipeSettings) -> Unit) {
+private fun PlannerSettings(summary: RecipeSummary, onChange: (MealSlot, Boolean) -> Unit) {
     val t = LocalStrings.current
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Tight)) {
         Text(t(RecipesMsg.PLAN_AS), style = MaterialTheme.typography.labelLarge)
@@ -480,10 +511,7 @@ private fun PlannerSettings(summary: RecipeSummary, onChange: (RecipeSettings) -
                 val selected = isMeal && slot in summary.mealSlots
                 FilterChip(
                     selected = selected,
-                    onClick = {
-                        val slots = if (selected) summary.mealSlots - slot else (if (isMeal) summary.mealSlots else emptyList()) + slot
-                        onChange(RecipeSettings(if (slots.isEmpty()) RecipeKind.COMPONENT else RecipeKind.MEAL, slots))
-                    },
+                    onClick = { onChange(slot, !selected) },
                     label = { Text(t.slot(slot, capitalised = true)) },
                 )
             }
@@ -501,17 +529,17 @@ private fun PlannerSettings(summary: RecipeSummary, onChange: (RecipeSettings) -
 /**
  * How many days the recipe keeps once made, in a box and vacuum sealed (issue 234): what a prep of it may span. Each a
  * button that opens the choices, "not prepped" and 1 to [RecipeKeeps.MAX_DAYS] days; a server from before preps has
- * neither, and then both read "not prepped".
+ * neither, and then both read "not prepped". A choice goes to [onDays] or [onVacuumDays], for its own number only.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun KeepsSettings(keeps: RecipeKeeps, enabled: Boolean, onChange: (RecipeKeeps) -> Unit) {
+internal fun KeepsSettings(keeps: RecipeKeeps, enabled: Boolean, onDays: (Int?) -> Unit, onVacuumDays: (Int?) -> Unit) {
     val t = LocalStrings.current
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Tight)) {
         Text(t(RecipesMsg.KEEPS_ONCE_MADE), style = MaterialTheme.typography.labelLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Related)) {
-            KeepsChoice(RecipesMsg.KEEPS_IN_A_BOX, keeps.days, enabled) { onChange(keeps.copy(days = it)) }
-            KeepsChoice(RecipesMsg.KEEPS_VACUUM, keeps.vacuumDays, enabled) { onChange(keeps.copy(vacuumDays = it)) }
+            KeepsChoice(RecipesMsg.KEEPS_IN_A_BOX, keeps.days, enabled, onDays)
+            KeepsChoice(RecipesMsg.KEEPS_VACUUM, keeps.vacuumDays, enabled, onVacuumDays)
         }
     }
 }

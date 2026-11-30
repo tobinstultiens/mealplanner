@@ -138,15 +138,22 @@ internal fun siteSetting(choice: SiteChoice, url: String, serverSite: Boolean): 
 
 /**
  * Tells that recipes were added, with "Undo" and, when ingredients of them are not linked to a food yet,
- * how many and a way to link them ([onLink]). Runs [onUndo] when "Undo" is tapped. Returns when the
- * snackbar is gone.
+ * how many and a way to link them ([onLink]), for [duration]. Runs [onUndo] when "Undo" is tapped. Returns
+ * when the snackbar is gone.
  */
-internal suspend fun SnackbarHostState.announceAdded(t: Strings, message: String, unlinked: Int, onLink: () -> Unit, onUndo: suspend () -> Unit) {
+internal suspend fun SnackbarHostState.announceAdded(
+    t: Strings,
+    message: String,
+    unlinked: Int,
+    onLink: () -> Unit,
+    duration: SnackbarDuration = SnackbarDuration.Long,
+    onUndo: suspend () -> Unit,
+) {
     val undo = t(CommonMsg.UNDO)
     val result = if (unlinked > 0) {
-        showSnackbar(TwoActionSnackbar("$message. " + t.plural(CommonPlural.INGREDIENTS_TO_LINK, unlinked) + ".", undo, t(RecipesMsg.LINK_SHORT), onLink))
+        showSnackbar(TwoActionSnackbar("$message. " + t.plural(CommonPlural.INGREDIENTS_TO_LINK, unlinked) + ".", undo, t(RecipesMsg.LINK_SHORT), onLink, duration))
     } else {
-        showSnackbar(message, actionLabel = undo, duration = SnackbarDuration.Long)
+        showSnackbar(message, actionLabel = undo, duration = duration)
     }
     if (result == SnackbarResult.ActionPerformed) onUndo()
 }

@@ -58,7 +58,7 @@ class ToppingsSettingsTest {
 
     /**
      * Waits until the server holds [toppings] for the chicken dinner, in this order, and the screen shows the
-     * answer: until then the screen is still saving, and its buttons are off.
+     * answer: until then the screen is still saving, and a tap would build on what is not answered yet.
      */
     private fun waitForToppings(vararg toppings: RecipeTopping) {
         compose.waitUntil(timeoutMillis = 10_000) { backend.toppings[4] == toppings.toList() }

@@ -25,18 +25,15 @@ import dev.tobins.mealplanner.app.ScreenMemory
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.followedDate
 import dev.tobins.mealplanner.app.ui.AppError
+import dev.tobins.mealplanner.app.ui.ChangeQueue
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.failureSentence
 import dev.tobins.mealplanner.app.ui.load
 import dev.tobins.mealplanner.app.ui.plusDays
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.PairSerializer
 import kotlinx.serialization.builtins.nullable
@@ -55,9 +52,9 @@ import kotlinx.serialization.json.Json
  * the activity is made again. Which other dialog is open and what is chosen in it stays with the composable.
  *
  * Changes go to the server one at a time, in the order the person made them: one made while another runs waits its
- * turn ([inTurn]) and is sent once that one has ended, so the plan's buttons stay usable and [busy] only shows that
- * a change is on its way (issue 399). Each is sent for the week shown when it was made, and its answer goes to that
- * week though the person steps to another meanwhile ([Turn]). What went wrong with a change is said with [say]
+ * turn ([ChangeQueue.inTurn]) and is sent once that one has ended, so the plan's buttons stay usable and [busy] only
+ * shows that a change is on its way (issue 399). Each is sent for the week shown when it was made, and its answer goes
+ * to that week though the person steps to another meanwhile ([Turn]). What went wrong with a change is said with [say]
  * beside the line of changes, so the next one does not wait for the sentence to go. A failed refresh keeps what was
  * shown (see [LoadState.refresh]).
  */
@@ -92,14 +89,11 @@ internal class PlanState(
     /** What the screen shows of the week: the spinner, the plan, or why there is none. */
     val plan: Load<WeekPlan> get() = loaded.value
 
-    /** How many changes were made and have not ended: the one running and those waiting their turn. */
-    private var unfinished by mutableIntStateOf(0)
+    /** The changes on their way, one at a time in the order they were made. */
+    private val changes = ChangeQueue(scope)
 
     /** True while a change runs or waits its turn; the screen shows that one is on its way. */
-    val busy: Boolean get() = unfinished > 0
-
-    /** Held by the change that runs; the others wait for it in the order they were made ([inTurn]). */
-    private val saving = Mutex()
+    val busy: Boolean get() = changes.busy
 
     /** The shares of skipped prepped meals in the box today. */
     var spares: List<SparePortion> by mutableStateOf(emptyList())
@@ -229,22 +223,8 @@ internal class PlanState(
         suspend fun refresh() = target.refresh { server.plan(week) }
     }
 
-    /**
-     * Runs [block] once the changes made before it have ended, in the state's own [scope]: a dialog that closes when its
-     * change went through ends its own coroutine, and what follows the change must still run. It starts at once, not
-     * dispatched, so its place in the line is the moment it was made. [block] catches what the server throws, as a
-     * failure here would end the scope.
-     */
-    private fun <T> inTurn(block: suspend () -> T): Deferred<T> {
-        unfinished++
-        return scope.async(start = CoroutineStart.UNDISPATCHED) {
-            try {
-                saving.withLock { block() }
-            } finally {
-                unfinished--
-            }
-        }
-    }
+    /** Runs [block] once the changes made before it have ended ([ChangeQueue.inTurn]). */
+    private fun <T> inTurn(block: suspend () -> T): Deferred<T> = changes.inTurn(block)
 
     /** Asks again for what a change of the plan may change beside it: the shares in the box and the week's standard meals. */
     private suspend fun refreshBeside() {
