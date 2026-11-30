@@ -20,8 +20,9 @@ import dev.tobins.mealplanner.api.ShoppingList
 import dev.tobins.mealplanner.server.ServerConfig
 import dev.tobins.mealplanner.server.TestTokens
 import dev.tobins.mealplanner.server.db.Database
-import dev.tobins.mealplanner.server.ingredients.FoodRepository
-import dev.tobins.mealplanner.server.ingredients.StockRepository
+import dev.tobins.mealplanner.server.ingredients.FoodStore
+import dev.tobins.mealplanner.server.ingredients.IngredientScope
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.ingredients.StockSource
 import dev.tobins.mealplanner.server.module
 import dev.tobins.mealplanner.server.openDatabase
@@ -104,7 +105,7 @@ class LaterMealsTest {
     }
 
     private fun Kitchen.stockUp(ingredient: Ingredient, grams: Double) =
-        StockRepository(db, FoodRepository(db), userId).putOnHandFrom(ingredient.id, LocalDate.parse(week), grams, StockSource.STOCK_UP)
+        IngredientScope(db, NevoFoods(FoodStore(db)), userId).stock.putOnHandFrom(ingredient.id, LocalDate.parse(week), grams, StockSource.STOCK_UP)
 
     private suspend fun HttpClient.adjust(day: Int, vararg changes: Pair<Ingredient, Double>): MealLines {
         val response = put("/api/plans/$week/meals/$day/DINNER/lines") { setBody(MealAdjustment(changes.map { (ingredient, grams) -> MealLineChange(ingredient.id, grams) })) }

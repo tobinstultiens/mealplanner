@@ -22,8 +22,9 @@ import app.cash.sqldelight.db.SqlDriver
 import dev.tobins.mealplanner.server.ServerConfig
 import dev.tobins.mealplanner.server.TestTokens
 import dev.tobins.mealplanner.server.db.Database
-import dev.tobins.mealplanner.server.ingredients.FoodRepository
-import dev.tobins.mealplanner.server.ingredients.StockRepository
+import dev.tobins.mealplanner.server.ingredients.FoodStore
+import dev.tobins.mealplanner.server.ingredients.IngredientScope
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.ingredients.StockSource
 import dev.tobins.mealplanner.server.module
 import dev.tobins.mealplanner.server.openDatabase
@@ -132,7 +133,7 @@ class FoodLogTest {
         val k = http.kitchen("alice")
         // A banana planned as Monday's snack, not eaten yet: 108 kcal, 1.2 g protein, 2.4 g fibre.
         ok(http.post("/api/plans/$week/meals/0/SNACK/foods") { setBody(MealFoodInput(k.banana.id, 1.0, "piece")) })
-        val stock = StockRepository(db, FoodRepository(db), k.userId)
+        val stock = IngredientScope(db, NevoFoods(FoodStore(db)), k.userId).stock
         stock.putOnHandFrom(k.bar.id, LocalDate.parse(week), 90.0, StockSource.STOCK_UP)
 
         // One bar of 45 g: 180 kcal, 13.5 g protein, 2.25 g fibre, eaten; and in the day's forecast with the planned banana.

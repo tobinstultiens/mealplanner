@@ -6,8 +6,9 @@ import dev.tobins.mealplanner.planner.FreshUse
 import dev.tobins.mealplanner.planner.Pack
 import dev.tobins.mealplanner.server.accounts.Identity
 import dev.tobins.mealplanner.server.accounts.UserRepository
-import dev.tobins.mealplanner.server.ingredients.FoodRepository
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
+import dev.tobins.mealplanner.server.ingredients.FoodStore
+import dev.tobins.mealplanner.server.ingredients.IngredientScope
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.openDatabase
 import dev.tobins.mealplanner.server.prices.OfferRepository
 import dev.tobins.mealplanner.server.prices.PriceRepository
@@ -25,9 +26,9 @@ class FreshPacksTest {
     ).joinToString("\r\n")
 
     private val db = openDatabase("jdbc:sqlite::memory:").second
-    private val foods = FoodRepository(db).also { f -> f.importNevo(createTempFile().toFile().apply { writeText(nevo) }) }
+    private val foods = NevoFoods(FoodStore(db)).also { f -> f.importNevo(createTempFile().toFile().apply { writeText(nevo) }) }
     private val userId = UserRepository(db).resolve(Identity("a", "alice")).id
-    private val ingredients = IngredientRepository(db, foods, userId)
+    private val ingredients = IngredientScope(db, foods, userId).catalogue
     private val prices = PriceRepository(db, null, foods, OfferRepository(db, emptyList()))
     private val recipes = RecipeScope(db, ingredients, userId)
 

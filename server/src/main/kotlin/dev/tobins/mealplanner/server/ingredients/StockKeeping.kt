@@ -2,14 +2,11 @@ package dev.tobins.mealplanner.server.ingredients
 
 import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.api.Pantry
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository.Companion.USED_UP_GRAMS
 import dev.tobins.mealplanner.server.NotFoundException
-import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.db.SelectStockOfAccount
 import dev.tobins.mealplanner.server.db.SelectStockUses
 import dev.tobins.mealplanner.server.db.Stock
 import dev.tobins.mealplanner.server.shopping.ShoppingKey
-import dev.tobins.mealplanner.server.writing
 import java.time.LocalDate
 
 /**
@@ -62,14 +59,12 @@ enum class StockSource {
 
 /**
  * One account's stock: what is on hand by hand, what ticks of the shopping list put at home, and
- * what eaten meals took from it. Kept apart from the catalogue ([IngredientRepository]) so that work
- * on either does not touch the other. It reads the catalogue only for the ingredients the pantry
- * names, through one it builds with its own account id, so the two can never be different accounts'.
+ * what eaten meals took from it. Kept apart from the [catalogue] so that work on either does not
+ * touch the other; it reads the catalogue only for the ingredients the pantry names. It reads and
+ * writes through [store]; [IngredientScope] builds both for one account, so the two can never be
+ * different accounts'.
  */
-class StockRepository(private val db: Database, foods: FoodRepository, private val userId: Long) {
-    private val pantry = db.pantryQueries
-    private val catalogue = IngredientRepository(db, foods, userId)
-
+class StockKeeping(private val store: StockStore, private val catalogue: Catalogue) {
     /**
      * The staples and what is on hand, with the grams left of each ingredient whose amount is known
      * (all its entries added up) and the week its stock counts from: also what was bought ahead for
@@ -83,11 +78,11 @@ class StockRepository(private val db: Database, foods: FoodRepository, private v
     fun pantry(): Pantry {
         val all = catalogue.list()
         val byId = all.associateBy { it.id }
-        val stock = pantry.selectStockOfAccount(userId).executeAsList()
+        val stock = store.entries()
         val weeks = stock.groupBy({ it.ingredientId }, { it.fromWeek }).mapValues { (_, weeks) -> weeks.distinct().sorted() }
         return Pantry(
             staples = all.filter { it.isStaple },
-            onHand = pantry.selectOnHand(userId).executeAsList().mapNotNull(byId::get),
+            onHand = store.onHand().mapNotNull(byId::get),
             onHandGrams = gramsIn(stock).mapNotNull { (id, grams) -> grams?.let { id to it } }.toMap(),
             onHandFrom = weeks.mapValues { (_, weeks) -> weeks.first() },
             onHandWeeks = weeks,
@@ -101,12 +96,12 @@ class StockRepository(private val db: Database, foods: FoodRepository, private v
      * Either way the owner says what is at home, so un-eating a meal no longer puts back what it
      * took from the stock ([giveBack]): taken off, it would come back; on hand, it is there already.
      */
-    fun setOnHand(id: Long, onHand: Boolean): Unit = db.writing {
+    fun setOnHand(id: Long, onHand: Boolean): Unit = store.writing {
         requireIngredient(id)
         // Before the stock goes: an ingredient in stock keeps its place in the pantry's list.
-        if (onHand) pantry.insertOnHand(id, java.time.Instant.now().toString(), userId) else pantry.deleteOnHand(id, userId)
-        pantry.deleteStockOf(id, userId)
-        pantry.deleteStockUsesOf(userId, id)
+        if (onHand) store.insertOnHand(id, java.time.Instant.now().toString()) else store.deleteOnHand(id)
+        store.deleteEntriesOf(id)
+        store.deleteAllUsesOf(id)
     }
 
     /**
@@ -123,8 +118,8 @@ class StockRepository(private val db: Database, foods: FoodRepository, private v
      * must not read null as zero.
      */
     fun onHandGramsFor(week: LocalDate): Map<Long, Double?> {
-        val stock = pantry.selectStockOfAccount(userId).executeAsList().filter { LocalDate.parse(it.fromWeek) <= week }
-        return gramsIn(stock) + pantry.selectOnHandByHand(userId).executeAsList().associateWith { null }
+        val stock = store.entries().filter { LocalDate.parse(it.fromWeek) <= week }
+        return gramsIn(stock) + store.onHandByHand().associateWith { null }
     }
 
     /**
@@ -148,17 +143,17 @@ class StockRepository(private val db: Database, foods: FoodRepository, private v
      * batch made in this one, took was.
      */
     fun atHome(week: LocalDate, cookedElsewhere: Set<MealRef> = emptySet(), cookedHere: List<MealRef> = emptyList()): Map<Long, Double?> {
-        val ofWeek = pantry.selectWeekStockUses(userId, week.toString()).executeAsList()
+        val ofWeek = store.usesIn(week)
             .filter { MealRef.of(week, it.day.toInt(), MealSlot.valueOf(it.slot), it.role) !in cookedElsewhere }
             .map { it.ingredientId to it.grams }
-        val taken = (ofWeek + cookedHere.flatMap(::uses).map { it.ingredientId to it.grams })
+        val taken = (ofWeek + cookedHere.flatMap(store::uses).map { it.ingredientId to it.grams })
             .groupBy({ it.first }, { it.second })
             .mapValues { (_, grams) -> grams.takeIf { null !in it }?.sumOf { it!! } }
         val stocked = listOf(onHandGramsFor(week), taken)
         val stock = stocked.flatMapTo(HashSet()) { it.keys }.associateWith { id ->
             stocked.filter { id in it }.map { it[id] }.takeIf { null !in it }?.sumOf { it!! }
         }
-        val ticked = db.shoppingQueries.selectChecks(userId, week.toString()).executeAsList().mapNotNull { tick ->
+        val ticked = store.ticks(week).mapNotNull { tick ->
             (ShoppingKey.parseOrNull(tick.itemKey) as? ShoppingKey.Ingredient)?.let { it.id to tick.grams }
         }.toMap()
         return (stock.keys + ticked.keys).associateWith { id ->
@@ -177,9 +172,9 @@ class StockRepository(private val db: Database, foods: FoodRepository, private v
      * stays as it was, as a tick of a ticked item changes nothing. An ingredient on hand by hand gets
      * none, so un-ticking never takes away what was put there by hand.
      */
-    fun putOnHandFrom(id: Long, week: LocalDate, grams: Double?, source: StockSource): Unit = db.writing {
+    fun putOnHandFrom(id: Long, week: LocalDate, grams: Double?, source: StockSource): Unit = store.writing {
         requireIngredient(id)
-        pantry.insertStock(week.toString(), source.name, java.time.Instant.now().toString(), grams, id, userId)
+        store.insertEntry(id, week.toString(), source.name, java.time.Instant.now().toString(), grams)
     }
 
     /**
@@ -189,9 +184,9 @@ class StockRepository(private val db: Database, foods: FoodRepository, private v
      * leaves it; used up twice in one week, the second adds to the first. An ingredient on hand by
      * hand stays as it is, as for [putOnHandFrom].
      */
-    fun addToStock(id: Long, week: LocalDate, grams: Double): Unit = db.writing {
+    fun addToStock(id: Long, week: LocalDate, grams: Double): Unit = store.writing {
         requireIngredient(id)
-        if (pantry.addToStock(grams, id, week.toString(), StockSource.USE_UP.name, userId).value == 0L) {
+        if (store.addToEntry(id, week.toString(), StockSource.USE_UP.name, grams) == 0L) {
             putOnHandFrom(id, week, grams, StockSource.USE_UP)
         }
     }
@@ -201,10 +196,10 @@ class StockRepository(private val db: Database, foods: FoodRepository, private v
      * its own entry ([source]) and nothing else. What was not bought was not eaten either, so
      * un-eating a meal that took from it puts nothing back.
      */
-    fun takeBackOnHand(id: Long, week: LocalDate, source: StockSource): Unit = db.writing {
+    fun takeBackOnHand(id: Long, week: LocalDate, source: StockSource): Unit = store.writing {
         requireIngredient(id)
-        pantry.deleteStock(id, week.toString(), source.name, userId)
-        pantry.deleteStockUsesFrom(userId, id, week.toString(), source.name)
+        store.deleteEntry(id, week.toString(), source.name)
+        store.deleteUsesFrom(id, week.toString(), source.name)
     }
 
     /**
@@ -217,8 +212,8 @@ class StockRepository(private val db: Database, foods: FoodRepository, private v
      */
     fun useUp(meal: MealRef, grams: Map<Long, Double>, cookedIn: LocalDate = meal.week) {
         if (grams.isEmpty()) return
-        db.writing {
-            if (uses(meal).isNotEmpty()) return@writing
+        store.writing {
+            if (store.uses(meal).isNotEmpty()) return@writing
             take(meal, grams, cookedIn)
         }
     }
@@ -232,9 +227,9 @@ class StockRepository(private val db: Database, foods: FoodRepository, private v
      */
     fun retake(meal: MealRef, grams: Map<Long, Double>) {
         if (grams.isEmpty()) return
-        db.writing {
-            for (use in uses(meal).filter { it.ingredientId in grams }) putBack(use)
-            for (id in grams.keys) pantry.deleteStockUsesOfMeal(userId, meal.week.toString(), meal.day.toLong(), meal.slot.name, meal.role, id)
+        store.writing {
+            for (use in store.uses(meal).filter { it.ingredientId in grams }) putBack(use)
+            for (id in grams.keys) store.deleteUsesOf(meal, id)
             take(meal, grams.filterValues { it > 0.0 })
         }
     }
@@ -242,15 +237,13 @@ class StockRepository(private val db: Database, foods: FoodRepository, private v
     /** Takes [grams] of each ingredient for [meal] from the stock that counts from [cookedIn] or before, oldest first, and keeps what was taken under it. */
     private fun take(meal: MealRef, grams: Map<Long, Double>, cookedIn: LocalDate = meal.week) {
         if (grams.isEmpty()) return
-        val stock = pantry.selectStock(userId, cookedIn.toString(), grams.keys).executeAsList().groupBy { it.ingredientId }
+        val stock = store.entriesFor(cookedIn, grams.keys).groupBy { it.ingredientId }
         for ((id, entries) in stock) {
             var wanted = grams.getValue(id)
             for (entry in entries) {
                 if (wanted <= 0.0) break
                 val taken = takeFrom(entry, wanted)
-                pantry.insertStockUse(
-                    userId, meal.week.toString(), meal.day.toLong(), meal.slot.name, meal.role, id, entry.fromWeek, entry.source, entry.addedAt, taken,
-                )
+                store.insertUse(meal, id, entry.fromWeek, entry.source, entry.addedAt, taken)
                 // An entry of unknown amount covers what is wanted, as far as anyone can tell.
                 wanted = taken?.let { wanted - it } ?: 0.0
             }
@@ -266,10 +259,10 @@ class StockRepository(private val db: Database, foods: FoodRepository, private v
     private fun takeFrom(entry: Stock, wanted: Double): Double? {
         val left = entry.grams?.minus(wanted)
         if (left != null && left >= USED_UP_GRAMS) {
-            pantry.setStockGrams(left, entry.ingredientId, entry.fromWeek, entry.source, userId)
+            store.setEntryGrams(entry.ingredientId, entry.fromWeek, entry.source, left)
             return wanted
         }
-        pantry.deleteStock(entry.ingredientId, entry.fromWeek, entry.source, userId)
+        store.deleteEntry(entry.ingredientId, entry.fromWeek, entry.source)
         return entry.grams
     }
 
@@ -279,33 +272,28 @@ class StockRepository(private val db: Database, foods: FoodRepository, private v
      * added; one the meal used up comes back as it was. An ingredient put on hand by hand in the
      * meantime stays as it is.
      */
-    fun giveBack(meal: MealRef): Unit = db.writing {
-        uses(meal).forEach(::putBack)
-        pantry.deleteStockUses(userId, meal.week.toString(), meal.day.toLong(), meal.slot.name, meal.role)
+    fun giveBack(meal: MealRef): Unit = store.writing {
+        store.uses(meal).forEach(::putBack)
+        store.deleteUses(meal)
     }
 
     /** Puts what one [use] took back into the entry it came from, or brings that entry back as it was when the meal used it up. */
     private fun putBack(use: SelectStockUses) {
-        if (pantry.addToStock(use.grams, use.ingredientId, use.fromWeek, use.source, userId).value == 0L) {
-            pantry.insertStock(use.fromWeek, use.source, use.addedAt, use.grams, use.ingredientId, userId)
+        if (store.addToEntry(use.ingredientId, use.fromWeek, use.source, use.grams) == 0L) {
+            store.insertEntry(use.ingredientId, use.fromWeek, use.source, use.addedAt, use.grams)
         }
     }
 
-    private fun uses(meal: MealRef) =
-        pantry.selectStockUses(userId, meal.week.toString(), meal.day.toLong(), meal.slot.name, meal.role).executeAsList()
-
     /** What [meal] took from the stock and keeps, for [keep] to keep again once its slot's row was replaced. */
-    fun taken(meal: MealRef): List<SelectStockUses> = uses(meal)
+    fun taken(meal: MealRef): List<SelectStockUses> = store.uses(meal)
 
     /**
      * Keeps [uses] under [meal] again as they were ([taken]): the stock stays as it is, as they were never given back. For
      * a side whose meal's main was replaced (issue 234), which takes the rows kept under the meal's slot with it.
      */
-    fun keep(meal: MealRef, uses: List<SelectStockUses>): Unit = db.writing {
+    fun keep(meal: MealRef, uses: List<SelectStockUses>): Unit = store.writing {
         for (use in uses) {
-            pantry.insertStockUse(
-                userId, meal.week.toString(), meal.day.toLong(), meal.slot.name, meal.role, use.ingredientId, use.fromWeek, use.source, use.addedAt, use.grams,
-            )
+            store.insertUse(meal, use.ingredientId, use.fromWeek, use.source, use.addedAt, use.grams)
         }
     }
 
@@ -313,6 +301,12 @@ class StockRepository(private val db: Database, foods: FoodRepository, private v
      * Fails unless [id] is one of the account's ingredients: the stock's statements name the account,
      * and this check, as in the catalogue, turns another account's ingredient into a 404.
      */
-    private fun requireIngredient(id: Long) =
-        db.ingredientQueries.selectIngredient(userId, id).executeAsOneOrNull() ?: throw NotFoundException("No ingredient with id $id")
+    private fun requireIngredient(id: Long) {
+        if (!store.isIngredient(id)) throw NotFoundException("No ingredient with id $id")
+    }
+
+    companion object {
+        /** Less than this left of what was bought ahead is a scrap, not something to plan or shop around. */
+        const val USED_UP_GRAMS = 1.0
+    }
 }

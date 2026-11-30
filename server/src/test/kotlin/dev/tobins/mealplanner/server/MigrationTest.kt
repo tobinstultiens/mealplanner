@@ -27,10 +27,10 @@ import app.cash.sqldelight.db.SqlSchema
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import dev.tobins.mealplanner.recipes.HugoRecipeParser
 import dev.tobins.mealplanner.server.db.Database
-import dev.tobins.mealplanner.server.ingredients.FoodRepository
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
+import dev.tobins.mealplanner.server.ingredients.FoodStore
+import dev.tobins.mealplanner.server.ingredients.IngredientScope
 import dev.tobins.mealplanner.server.ingredients.MealRef
-import dev.tobins.mealplanner.server.ingredients.StockRepository
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.ingredients.StockSource
 import dev.tobins.mealplanner.server.prices.OfferRepository
 import dev.tobins.mealplanner.server.prices.PriceRepository
@@ -459,11 +459,11 @@ class MigrationTest {
         for (table in listOf("ingredient", "onHand")) {
             assertEquals(columns(fresh, table), columns(url, table), "table $table after migration")
         }
-        val ingredients = IngredientRepository(db, FoodRepository(db), 1)
+        val ingredients = IngredientScope(db, NevoFoods(FoodStore(db)), 1).catalogue
         assertEquals(emptyMap(), ingredients.keepsByHand(), "by the section until set by hand")
         assertEquals("MEAT", db.ingredientQueries.selectIngredientByName(1, "Chicken fillet").executeAsOne().section)
         // What was on hand was put there by hand: it counts at once, in any week.
-        assertEquals(setOf(2L), StockRepository(db, FoodRepository(db), 1).onHandFor(LocalDate.parse("2026-11-16")))
+        assertEquals(setOf(2L), IngredientScope(db, NevoFoods(FoodStore(db)), 1).stock.onHandFor(LocalDate.parse("2026-11-16")))
         assertEquals(listOf(2L), db.pantryQueries.selectOnHandByHand(1).executeAsList())
         driver.close()
     }
@@ -493,7 +493,7 @@ class MigrationTest {
         val fresh = "jdbc:sqlite:${createTempFile("fresh", ".db").toFile().apply { delete() }.path}"
         openDatabase(fresh).first.close()
         assertEquals(columns(fresh, "onHand"), columns(url, "onHand"), "table onHand after migration")
-        val ingredients = StockRepository(db, FoodRepository(db), 1)
+        val ingredients = IngredientScope(db, NevoFoods(FoodStore(db)), 1).stock
         val week = LocalDate.parse("2026-11-23")
         assertEquals(setOf(1L, 2L), ingredients.onHandFor(week))
         assertEquals(setOf(2L), ingredients.onHandFor(week.minusDays(7)), "the tick still counts from its week")
@@ -567,7 +567,7 @@ class MigrationTest {
         val fresh = "jdbc:sqlite:${createTempFile("fresh", ".db").toFile().apply { delete() }.path}"
         openDatabase(fresh).first.close()
         assertEquals(columns(fresh, "stockUse"), columns(url, "stockUse"), "table stockUse after migration")
-        val ingredients = StockRepository(db, FoodRepository(db), 1)
+        val ingredients = IngredientScope(db, NevoFoods(FoodStore(db)), 1).stock
         val week = LocalDate.parse("2026-11-23")
         fun left(id: Long) = db.pantryQueries.selectStock(1, week.toString(), listOf(id)).executeAsOneOrNull()?.grams
         // Monday's dinner was eaten before what it took was kept: un-eating it gives nothing back.
@@ -619,7 +619,7 @@ class MigrationTest {
         assertTrue(ticks.all { it.name == null && it.grams == null && it.pieces == null }, "nothing is known of what was bought")
 
         // The week's stew needs beef (no catalogue here, so its row is "t:beef") and no leek any more.
-        val foods = FoodRepository(db)
+        val foods = NevoFoods(FoodStore(db))
         val offers = OfferRepository(db, emptyList())
         val scope = UserScope(1, db, foods, offers, PriceRepository(db, null, foods, offers), null, createTempDirectory("pictures").toFile())
         val stew = scope.recipes.edits.create(RecipeInput("Stew", 2, "400 | g | beef")).summary
@@ -746,14 +746,14 @@ class MigrationTest {
         )
         val uses = single(url, "SELECT ingredientId || ':' || source || ':' || grams FROM stockUse ORDER BY ingredientId")
         assertEquals("2:STOCK_UP:100.0,3:USE_UP:50.0", uses)
-        val ingredients = StockRepository(db, FoodRepository(db), 1)
+        val ingredients = IngredientScope(db, NevoFoods(FoodStore(db)), 1).stock
         assertEquals(listOf(4L, 5L, 1L, 2L, 3L), ingredients.pantry().onHand.map { it.id }, "in the order they came, as before")
 
         // Un-ticking now takes back that tick's entry alone, and what meals took from it stays taken.
         ingredients.takeBackOnHand(2, LocalDate.parse(week), StockSource.STOCK_UP)
         ingredients.giveBack(MealRef(LocalDate.parse(week), 0, MealSlot.DINNER))
         assertEquals(mapOf(1L to 3600.0, 3L to 150.0, 5L to 800.0), ingredients.pantry().onHandGrams)
-        assertEquals(mapOf(6L to 500.0), StockRepository(db, FoodRepository(db), 2).pantry().onHandGrams, "Bob's stock is his")
+        assertEquals(mapOf(6L to 500.0), IngredientScope(db, NevoFoods(FoodStore(db)), 2).stock.pantry().onHandGrams, "Bob's stock is his")
         driver.close()
     }
 
@@ -812,7 +812,7 @@ class MigrationTest {
             single(url, "SELECT ingredientId || ':' || source FROM stockUse ORDER BY ingredientId, day"),
             "a use of an entry that is gone gets the tick that put it there",
         )
-        val ingredients = StockRepository(db, FoodRepository(db), 1)
+        val ingredients = IngredientScope(db, NevoFoods(FoodStore(db)), 1).stock
         val ref = { weekStart: String, day: Int, slot: MealSlot -> MealRef(LocalDate.parse(weekStart), day, slot) }
 
         // Un-eaten, each meal gives back what it took, the used-up stock coming back as it was.
@@ -941,7 +941,7 @@ class MigrationTest {
 
         // Alice's chicken is still ticked with what it said, and nothing is known of what it saved: the app
         // works that out as before.
-        val foods = FoodRepository(db)
+        val foods = NevoFoods(FoodStore(db))
         val offers = OfferRepository(db, emptyList())
         val scope = UserScope(1, db, foods, offers, PriceRepository(db, null, foods, offers), null, createTempDirectory("pictures").toFile())
         val chicken = scope.recipes.edits.create(RecipeInput("Chicken", 1, "1000 | g | kipfilet")).summary
@@ -1010,7 +1010,7 @@ class MigrationTest {
         )
 
         // The installed app lists what it listed before: every recipe but the one that had left the site.
-        val foods = FoodRepository(db)
+        val foods = NevoFoods(FoodStore(db))
         val offers = OfferRepository(db, emptyList())
         fun scope(id: Long) = UserScope(id, db, foods, offers, PriceRepository(db, null, foods, offers), null, createTempDirectory("pictures").toFile())
         val alice = scope(1).recipes
@@ -1083,7 +1083,7 @@ class MigrationTest {
         assertEquals("0", single(url, "SELECT count(*) FROM mealLine"))
 
         // Alice's meals count their recipes as stored; her lunch can be adjusted, and its share moves by the egg it gets.
-        val foods = FoodRepository(db)
+        val foods = NevoFoods(FoodStore(db))
         val offers = OfferRepository(db, emptyList())
         val alice = UserScope(1, db, foods, offers, PriceRepository(db, null, foods, offers), null, createTempDirectory("pictures").toFile())
         alice.profiles.save(Profile(80.0, 180.0, 30, Sex.MALE, ActivityLevel.LIGHT))
@@ -1144,7 +1144,7 @@ class MigrationTest {
         assertEquals("0", single(url, "SELECT count(*) FROM recipeTopping"))
 
         // Alice's bowl has no toppings yet; its add-ons are the egg its meal had, and a topping can be set.
-        val foods = FoodRepository(db)
+        val foods = NevoFoods(FoodStore(db))
         val offers = OfferRepository(db, emptyList())
         fun scope(id: Long) = UserScope(id, db, foods, offers, PriceRepository(db, null, foods, offers), null, createTempDirectory("pictures").toFile())
         val alice = scope(1)
@@ -1209,7 +1209,7 @@ class MigrationTest {
         assertEquals("0,0,0", listOf("prep", "prepPortion", "recipe WHERE keepsDays IS NOT NULL OR keepsVacuumDays IS NOT NULL").joinToString(",") { single(url, "SELECT count(*) FROM $it") })
 
         // Alice's meals are of no batch; the dinner still cooks its leftover lunch, and a prep of the stew can be made.
-        val foods = FoodRepository(db)
+        val foods = NevoFoods(FoodStore(db))
         val offers = OfferRepository(db, emptyList())
         val alice = UserScope(1, db, foods, offers, PriceRepository(db, null, foods, offers), null, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(week) })
         alice.profiles.save(Profile(80.0, 180.0, 30, Sex.MALE, ActivityLevel.LIGHT))
@@ -1285,7 +1285,7 @@ class MigrationTest {
         assertEquals("MEAL", single(url, "SELECT group_concat(DISTINCT role) FROM stockUse"), "each the share of its meal itself")
 
         // Alice's eaten dinner un-eaten gives back its beef; the batch un-made gives back both its meals'.
-        val foods = FoodRepository(db)
+        val foods = NevoFoods(FoodStore(db))
         val offers = OfferRepository(db, emptyList())
         val alice = UserScope(1, db, foods, offers, PriceRepository(db, null, foods, offers), null, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(week) })
         alice.profiles.save(Profile(80.0, 180.0, 30, Sex.MALE, ActivityLevel.LIGHT))
@@ -1362,7 +1362,7 @@ class MigrationTest {
         assertEquals("0", single(url, "SELECT group_concat(DISTINCT standardMeal) FROM recipe"), "no recipe is a standard meal")
 
         // Alice marks her toast and eats it in place of the skipped lunch: the share stays in the box with its beef, Bob's as it was.
-        val foods = FoodRepository(db)
+        val foods = NevoFoods(FoodStore(db))
         val offers = OfferRepository(db, emptyList())
         val alice = UserScope(1, db, foods, offers, PriceRepository(db, null, foods, offers), null, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(week) })
         alice.profiles.save(Profile(80.0, 180.0, 30, Sex.MALE, ActivityLevel.LIGHT))
@@ -1426,7 +1426,7 @@ class MigrationTest {
         assertEquals("0", single(url, "SELECT count(*) FROM planPick"), "no dinner chosen, no recipe hidden")
 
         // Alice chooses her soup and hides her stew; deleting the soup takes its pick along, and Bob has none.
-        val foods = FoodRepository(db)
+        val foods = NevoFoods(FoodStore(db))
         val offers = OfferRepository(db, emptyList())
         val alice = UserScope(1, db, foods, offers, PriceRepository(db, null, foods, offers), null, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(week) })
         alice.profiles.save(Profile(80.0, 180.0, 30, Sex.MALE, ActivityLevel.LIGHT))
@@ -1472,7 +1472,7 @@ class MigrationTest {
         assertEquals("0", single(url, "SELECT count(*) FROM offerExclusion"), "no exclusion yet")
 
         // Alice says Jumbo's Hela curry is no curry powder; Bob's match stays.
-        val foods = FoodRepository(db)
+        val foods = NevoFoods(FoodStore(db))
         val offers = OfferRepository(db, emptyList())
         fun scope(id: Long) = UserScope(id, db, foods, offers, PriceRepository(db, null, foods, offers), null, createTempDirectory("pictures").toFile())
         scope(1).offerExclusions.exclude(OfferExclusionRequest(Store.JUMBO, "Hela curry", 1))
@@ -1587,7 +1587,7 @@ class MigrationTest {
         assertEquals("", single(url, "SELECT group_concat(id) FROM recipe WHERE editedAt IS NOT NULL"), "none saved in the app")
 
         // Alice's site: the stew changed, the soup still gone, the curry changed, the old one back.
-        val foods = FoodRepository(db)
+        val foods = NevoFoods(FoodStore(db))
         val offers = OfferRepository(db, emptyList())
         fun scope(id: Long) = UserScope(id, db, foods, offers, PriceRepository(db, null, foods, offers), null, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(week) })
         val alice = scope(1)
@@ -1684,7 +1684,7 @@ class MigrationTest {
         assertEquals("0", single(url, "SELECT count(*) FROM ingredient WHERE " + labelColumns.joinToString(" OR ") { "$it IS NOT NULL" }), "no values of its own")
         assertEquals("0", single(url, "SELECT count(*) FROM ingredientPortion"), "no portions")
 
-        val foods = FoodRepository(db)
+        val foods = NevoFoods(FoodStore(db))
         val offers = OfferRepository(db, emptyList())
         fun scope(id: Long) = UserScope(id, db, foods, offers, PriceRepository(db, null, foods, offers), null, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(week) })
         assertTrue(listOf(1L, 2L).flatMap { scope(it).ingredients.list() }.all { it.label == null && it.portions.isEmpty() && it.removedPortions.isEmpty() })
@@ -1759,7 +1759,7 @@ class MigrationTest {
         assertEquals("3:0", single(url, "SELECT count(*) || ':' || sum(slotFoods) FROM recipe"), "no recipe is the foods of a slot")
         assertEquals("4:0", single(url, "SELECT count(*) || ':' || count(foodsId) FROM planMeal"), "no meal has foods")
 
-        val foods = FoodRepository(db)
+        val foods = NevoFoods(FoodStore(db))
         val offers = OfferRepository(db, emptyList())
         fun scope(id: Long) = UserScope(id, db, foods, offers, PriceRepository(db, null, foods, offers), null, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(week) })
         val alice = scope(1)
@@ -1819,7 +1819,7 @@ class MigrationTest {
             "every entry a typed one, counted",
         )
 
-        val foods = FoodRepository(db)
+        val foods = NevoFoods(FoodStore(db))
         val offers = OfferRepository(db, emptyList())
         fun scope(id: Long) = UserScope(id, db, foods, offers, PriceRepository(db, null, foods, offers), null, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(date) })
         val alice = scope(1).tracking.day(date)

@@ -6,7 +6,7 @@ import dev.tobins.mealplanner.api.OfferExclusions
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.server.NotFoundException
 import dev.tobins.mealplanner.server.db.Database
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
+import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.writing
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -14,13 +14,13 @@ import java.time.temporal.ChronoUnit
 /**
  * The offers one account said are not one of its ingredients ("Not this ingredient", issue 316), kept by store, the
  * offer's [OfferExclusion.titleKey] and the ingredient. They take effect where the account's offers are matched
- * ([IngredientRepository.matchTerms]); the shared offers and price history stay as they are, so another account is
+ * ([Catalogue.matchTerms]); the shared offers and price history stay as they are, so another account is
  * not affected. Every request is idempotent: the app may send one twice, or late from a phone that was offline.
  */
 class OfferExclusionRepository(
     private val db: Database,
     private val userId: Long,
-    private val ingredients: IngredientRepository,
+    private val ingredients: Catalogue,
     private val now: () -> Instant = Instant::now,
 ) {
     private val q = db.offerExclusionQueries

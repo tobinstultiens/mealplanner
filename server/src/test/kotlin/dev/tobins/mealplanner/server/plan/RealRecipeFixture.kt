@@ -4,8 +4,9 @@ import dev.tobins.mealplanner.api.ManyAddedInput
 import dev.tobins.mealplanner.planner.PlanCandidate
 import dev.tobins.mealplanner.server.accounts.Identity
 import dev.tobins.mealplanner.server.accounts.UserRepository
-import dev.tobins.mealplanner.server.ingredients.FoodRepository
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
+import dev.tobins.mealplanner.server.ingredients.FoodStore
+import dev.tobins.mealplanner.server.ingredients.IngredientScope
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.ingredients.parseDelimited
 import dev.tobins.mealplanner.server.openDatabase
 import dev.tobins.mealplanner.server.prices.OfferRepository
@@ -35,10 +36,10 @@ object RealRecipeFixture {
             return null
         }
         val db = openDatabase("jdbc:sqlite::memory:").second
-        val foods = FoodRepository(db)
+        val foods = NevoFoods(FoodStore(db))
         foods.importNevo(nevo)
         val userId = UserRepository(db).resolve(Identity("measure", "measure")).id
-        val ingredients = IngredientRepository(db, foods, userId)
+        val ingredients = IngredientScope(db, foods, userId).catalogue
         ingredients.applySeed()
         val offers = OfferRepository(db, emptyList())
         val prices = PriceRepository(db, null, foods, offers)

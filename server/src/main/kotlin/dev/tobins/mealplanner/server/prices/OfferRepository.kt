@@ -8,7 +8,7 @@ import dev.tobins.mealplanner.pricing.DealKind
 import dev.tobins.mealplanner.pricing.Discounts
 import dev.tobins.mealplanner.server.DatabaseBusyException
 import dev.tobins.mealplanner.server.db.Database
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
+import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.prices.offers.LidlGuard
 import dev.tobins.mealplanner.server.prices.offers.OfferMatcher
 import dev.tobins.mealplanner.server.prices.offers.OfferSource
@@ -31,7 +31,7 @@ class OfferRepository(private val db: Database, private val sources: List<OfferS
 
     /**
      * Offers valid at some point between [from] and [until], grouped by the catalogue
-     * ingredient they are for. [terms] are one account's ([IngredientRepository.matchTerms]).
+     * ingredient they are for. [terms] are one account's ([Catalogue.matchTerms]).
      */
     fun byIngredient(from: LocalDate, until: LocalDate, terms: OfferTerms): Map<Long, List<Offer>> =
         OfferMatcher(terms).group(q.selectOffersOverlapping(until = until.toString(), from = from.toString()).executeAsList().map { it.toOffer() })

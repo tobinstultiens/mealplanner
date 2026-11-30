@@ -9,7 +9,7 @@ import dev.tobins.mealplanner.api.PlannedMeal
 import dev.tobins.mealplanner.nutrition.NutritionCalculator
 import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.server.NotFoundException
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
+import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.recipes.RecipeLines
 import dev.tobins.mealplanner.server.recipes.RecipeCandidates
 import dev.tobins.mealplanner.server.shopping.gramsUsed
@@ -26,7 +26,7 @@ import kotlin.math.abs
 class MealAdjustments(
     private val store: PlanStore,
     private val recipes: RecipeCandidates,
-    private val catalogue: IngredientRepository,
+    private val catalogue: Catalogue,
 ) {
     /** [meal]'s changes, grams eaten by ingredient id; empty for a meal eaten as its recipe. */
     fun changesOf(start: LocalDate, meal: PlannedMeal): Map<Long, Double> = store.mealLines(start, meal.day, meal.slot)

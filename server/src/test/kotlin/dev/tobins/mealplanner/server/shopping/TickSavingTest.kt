@@ -20,7 +20,8 @@ import dev.tobins.mealplanner.server.ServerConfig
 import dev.tobins.mealplanner.server.TestTokens
 import dev.tobins.mealplanner.server.UserScope
 import dev.tobins.mealplanner.server.db.Database
-import dev.tobins.mealplanner.server.ingredients.FoodRepository
+import dev.tobins.mealplanner.server.ingredients.FoodStore
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.module
 import dev.tobins.mealplanner.server.openDatabase
 import dev.tobins.mealplanner.server.prices.OfferRepository
@@ -119,7 +120,7 @@ class TickSavingTest {
 
     /** Ticking the account's shopping list as the server is on [day]: the day a tick's saving is worked out for. */
     private fun shopping(day: String, user: Long = userId()): Ticking {
-        val foods = FoodRepository(db)
+        val foods = NevoFoods(FoodStore(db))
         val offers = OfferRepository(db, emptyList())
         val prices = PriceRepository(db, null, foods, offers)
         return UserScope(user, db, foods, offers, prices, null, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(day) }).shopping.ticking

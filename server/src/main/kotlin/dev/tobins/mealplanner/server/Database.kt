@@ -3,7 +3,7 @@ package dev.tobins.mealplanner.server
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import dev.tobins.mealplanner.server.db.Database
-import dev.tobins.mealplanner.server.ingredients.StockRepository
+import dev.tobins.mealplanner.server.ingredients.StockKeeping
 import dev.tobins.mealplanner.server.plan.Eating
 import dev.tobins.mealplanner.server.shopping.Ticking
 import org.slf4j.LoggerFactory
@@ -87,7 +87,7 @@ private class HolderStack(thread: Thread) : RuntimeException("The writer holding
 /**
  * The turn of [writing] in one database. Reentrant, as writers call others: marking a meal eaten or not
  * ([Eating.setStatus]) and using up a bought item ([Ticking.useUp]) change the stock
- * ([StockRepository]) inside their own. A thread's turn suits [writing], whose body does not suspend: the
+ * ([StockKeeping]) inside their own. A thread's turn suits [writing], whose body does not suspend: the
  * transaction is the thread's too, and on a file database so is its connection.
  *
  * Fair, first come first served: with a wait limit, a writer must not be passed over until it gives up while

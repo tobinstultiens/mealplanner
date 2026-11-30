@@ -5,7 +5,7 @@ import dev.tobins.mealplanner.api.PlannedMeal
 import dev.tobins.mealplanner.api.ShoppingItem
 import dev.tobins.mealplanner.planner.BuyAhead
 import dev.tobins.mealplanner.server.accounts.ProfileRepository
-import dev.tobins.mealplanner.server.ingredients.StockRepository
+import dev.tobins.mealplanner.server.ingredients.StockKeeping
 import dev.tobins.mealplanner.server.plan.WeekCosts
 import dev.tobins.mealplanner.server.plan.WeekMeals
 import dev.tobins.mealplanner.server.plan.WeekMeals.Companion.DAYS
@@ -24,7 +24,7 @@ class BuyingAhead(
     private val costs: WeekCosts,
     private val recipes: RecipeCandidates,
     private val profiles: ProfileRepository,
-    private val stock: StockRepository,
+    private val stock: StockKeeping,
 ) {
     /**
      * What to buy now for next week's meals. When next week is planned already, those are its

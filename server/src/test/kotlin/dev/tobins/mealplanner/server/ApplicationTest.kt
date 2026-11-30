@@ -4,7 +4,8 @@ import dev.tobins.mealplanner.DataHealth
 import dev.tobins.mealplanner.Health
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.server.db.Database
-import dev.tobins.mealplanner.server.ingredients.FoodRepository
+import dev.tobins.mealplanner.server.ingredients.FoodStore
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.prices.OfferRepository
 import dev.tobins.mealplanner.server.prices.PriceRepository
 import dev.tobins.mealplanner.server.prices.PriceSource
@@ -192,14 +193,14 @@ class ApplicationTest {
             override val store = Store.AH
             override suspend fun search(term: String) = emptyList<StoreProduct>()
         }
-        val prices = PriceRepository(db, lookup, FoodRepository(db), offers)
+        val prices = PriceRepository(db, lookup, NevoFoods(FoodStore(db)), offers)
         val now = Instant.now()
         assertEquals(null, prices.problem(now), "nothing looked up yet")
         db.foodQueries.upsertMeta("pricesFetchedAt", now.minus(Duration.ofDays(13)).toString())
         assertEquals(null, prices.problem(now))
         db.foodQueries.upsertMeta("pricesFetchedAt", now.minus(Duration.ofDays(21)).toString())
         assertTrue(prices.problem(now)!!.contains("regular prices"))
-        assertEquals(null, PriceRepository(db, null, FoodRepository(db), offers).problem(now), "no lookup configured")
+        assertEquals(null, PriceRepository(db, null, NevoFoods(FoodStore(db)), offers).problem(now), "no lookup configured")
     }
 
     @Test

@@ -32,8 +32,9 @@ import dev.tobins.mealplanner.api.WeekPlan
 import dev.tobins.mealplanner.server.ServerConfig
 import dev.tobins.mealplanner.server.TestTokens
 import dev.tobins.mealplanner.server.db.Database
-import dev.tobins.mealplanner.server.ingredients.FoodRepository
-import dev.tobins.mealplanner.server.ingredients.StockRepository
+import dev.tobins.mealplanner.server.ingredients.FoodStore
+import dev.tobins.mealplanner.server.ingredients.IngredientScope
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.ingredients.StockSource
 import dev.tobins.mealplanner.server.module
 import dev.tobins.mealplanner.server.openDatabase
@@ -161,7 +162,7 @@ class PrepTest {
         db.pantryQueries.selectStockOfAccount(userId).executeAsList().filter { it.ingredientId == ingredient.id }.sumOf { it.grams ?: 0.0 }
 
     private fun Kitchen.stockUp(ingredient: Ingredient, grams: Double, fromWeek: String = week) =
-        StockRepository(db, FoodRepository(db), userId).putOnHandFrom(ingredient.id, LocalDate.parse(fromWeek), grams, StockSource.STOCK_UP)
+        IngredientScope(db, NevoFoods(FoodStore(db)), userId).stock.putOnHandFrom(ingredient.id, LocalDate.parse(fromWeek), grams, StockSource.STOCK_UP)
 
     private suspend fun HttpClient.chickenRow(weekStart: String = week) =
         get("/api/plans/$weekStart/shopping").body<ShoppingList>().items.firstOrNull { it.name == "Prep chicken" }

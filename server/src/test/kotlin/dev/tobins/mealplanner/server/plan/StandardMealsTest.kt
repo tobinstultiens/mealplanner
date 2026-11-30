@@ -37,8 +37,9 @@ import dev.tobins.mealplanner.server.ServerConfig
 import dev.tobins.mealplanner.server.TestTokens
 import dev.tobins.mealplanner.server.UserScope
 import dev.tobins.mealplanner.server.db.Database
-import dev.tobins.mealplanner.server.ingredients.FoodRepository
-import dev.tobins.mealplanner.server.ingredients.StockRepository
+import dev.tobins.mealplanner.server.ingredients.FoodStore
+import dev.tobins.mealplanner.server.ingredients.IngredientScope
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.ingredients.StockSource
 import dev.tobins.mealplanner.server.module
 import dev.tobins.mealplanner.server.openDatabase
@@ -184,7 +185,7 @@ class StandardMealsTest {
         db.pantryQueries.selectStockOfAccount(userId).executeAsList().filter { it.ingredientId == ingredient.id }.sumOf { it.grams ?: 0.0 }
 
     private fun Kitchen.stockUp(ingredient: Ingredient, grams: Double) =
-        StockRepository(db, FoodRepository(db), userId).putOnHandFrom(ingredient.id, LocalDate.parse(week), grams, StockSource.STOCK_UP)
+        IngredientScope(db, NevoFoods(FoodStore(db)), userId).stock.putOnHandFrom(ingredient.id, LocalDate.parse(week), grams, StockSource.STOCK_UP)
 
     // --- Marking
 
@@ -447,7 +448,7 @@ class StandardMealsTest {
         val k = http.kitchen()
         // Its ingredients are staples already, so that marking changes nothing but the switch.
         for (ingredient in listOf(k.egg, k.bread, k.butter)) http.put("/api/pantry/staples/${ingredient.id}")
-        val foods = FoodRepository(db)
+        val foods = NevoFoods(FoodStore(db))
         val offers = OfferRepository(db, emptyList())
         val scope = UserScope(k.userId, db, foods, offers, PriceRepository(db, null, foods, offers), null, createTempDirectory("pictures").toFile(), today = { today })
         fun meals() = scope.plan.view.get(week).days.flatMap { day -> day.meals.map { listOf(day.date, it.slot, it.recipeId, it.portions) } }

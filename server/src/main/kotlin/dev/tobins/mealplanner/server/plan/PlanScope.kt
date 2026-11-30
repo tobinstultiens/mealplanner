@@ -6,7 +6,7 @@ import dev.tobins.mealplanner.planner.Pack
 import dev.tobins.mealplanner.pricing.Pricing
 import dev.tobins.mealplanner.server.accounts.ProfileRepository
 import dev.tobins.mealplanner.server.db.Database
-import dev.tobins.mealplanner.server.ingredients.StockRepository
+import dev.tobins.mealplanner.server.ingredients.StockKeeping
 import dev.tobins.mealplanner.server.recipes.RecipeScope
 import dev.tobins.mealplanner.server.serverToday
 import java.time.LocalDate
@@ -21,7 +21,7 @@ class PlanScope(
     userId: Long,
     recipes: RecipeScope,
     profiles: ProfileRepository,
-    stock: StockRepository,
+    stock: StockKeeping,
     /** Offers valid between two dates at every store, grouped by ingredient id. */
     offersByIngredient: (LocalDate, LocalDate) -> Map<Long, List<Offer>> = { _, _ -> emptyMap() },
     /** Prices with the offers valid between two dates, at the stores the account shops at. */

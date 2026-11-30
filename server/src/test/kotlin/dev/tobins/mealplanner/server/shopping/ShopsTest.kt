@@ -19,7 +19,8 @@ import dev.tobins.mealplanner.server.UserScope
 import dev.tobins.mealplanner.server.accounts.Identity
 import dev.tobins.mealplanner.server.accounts.UserRepository
 import dev.tobins.mealplanner.server.addWholeBank
-import dev.tobins.mealplanner.server.ingredients.FoodRepository
+import dev.tobins.mealplanner.server.ingredients.FoodStore
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.module
 import dev.tobins.mealplanner.server.openDatabase
 import dev.tobins.mealplanner.server.prices.OfferRepository
@@ -152,7 +153,7 @@ class ShopsTest {
     @Test
     fun recipesAreWrittenAroundOffersAtStoresInUseOnly() = runBlocking {
         val db = openDatabase("jdbc:sqlite::memory:").second
-        val foods = FoodRepository(db)
+        val foods = NevoFoods(FoodStore(db))
         val offers = OfferRepository(db, listOf(FixedOffers(Store.JUMBO, listOf(Offer(Store.JUMBO, "Jumbo Kipfilet 1 kg", "70% korting", validFrom = week, validUntil = "2026-11-22")))))
         offers.refresh()
         val notCalled = object : RecipeGenerator {
@@ -160,7 +161,7 @@ class ShopsTest {
         }
         val user = UserScope(UserRepository(db).resolve(Identity("sub-a", "a")).id, db, foods, offers, PriceRepository(db, null, foods, offers), notCalled, createTempDirectory("images").toFile())
         val chicken = user.ingredients.create(IngredientInput("Chicken fillet"))
-        user.ingredients.map(MappingRequest("kipfilet", ingredientId = chicken.id))
+        user.mappings.map(MappingRequest("kipfilet", ingredientId = chicken.id))
         user.profiles.save(Profile(90.0, 180.0, 30, Sex.MALE, ActivityLevel.LIGHT))
         val today = LocalDate.parse(week)
 

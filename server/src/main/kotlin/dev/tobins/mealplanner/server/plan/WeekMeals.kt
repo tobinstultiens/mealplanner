@@ -8,7 +8,7 @@ import dev.tobins.mealplanner.planner.PlanCandidate
 import dev.tobins.mealplanner.server.NotFoundException
 import dev.tobins.mealplanner.server.db.SelectBoxPortion
 import dev.tobins.mealplanner.server.ingredients.MealRef
-import dev.tobins.mealplanner.server.ingredients.StockRepository
+import dev.tobins.mealplanner.server.ingredients.StockKeeping
 import dev.tobins.mealplanner.server.recipes.RecipeCandidates
 import dev.tobins.mealplanner.server.shopping.ShoppingListView
 import java.time.DayOfWeek
@@ -24,7 +24,7 @@ import java.time.temporal.TemporalAdjusters
 class WeekMeals(
     private val store: PlanStore,
     private val recipes: RecipeCandidates,
-    private val stock: StockRepository,
+    private val stock: StockKeeping,
     private val adjustments: MealAdjustments,
     private val foods: SlotFoods,
 ) {

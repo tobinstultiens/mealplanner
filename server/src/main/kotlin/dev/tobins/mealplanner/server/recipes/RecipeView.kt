@@ -14,7 +14,7 @@ import dev.tobins.mealplanner.nutrition.NutritionCalculator
 import dev.tobins.mealplanner.pricing.Pricing
 import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.server.db.Recipe
-import dev.tobins.mealplanner.server.ingredients.IngredientRepository
+import dev.tobins.mealplanner.server.ingredients.Catalogue
 import kotlinx.serialization.json.Json
 import java.time.LocalDate
 
@@ -24,7 +24,7 @@ import java.time.LocalDate
  */
 class RecipeView(
     private val store: RecipeStore,
-    private val ingredients: IngredientRepository,
+    private val ingredients: Catalogue,
     /** Today as the household sees it: this week's prices. */
     private val today: () -> LocalDate,
     /** Prices with the offers valid between two dates. */
@@ -42,7 +42,7 @@ class RecipeView(
     /**
      * The bank: the cooking-site recipes on the site that the account has not added. Their nutrition is
      * worked out from what the account has linked, which for texts only bank recipes use is often nothing
-     * yet ([IngredientRepository.autoLink] runs when one is added), so it is often incomplete and says so.
+     * yet ([Catalogue.autoLink] runs when one is added), so it is often incomplete and says so.
      */
     fun bank(): List<RecipeSummary> = summaries(store.bank())
 

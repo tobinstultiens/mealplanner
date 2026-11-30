@@ -13,7 +13,8 @@ import dev.tobins.mealplanner.server.UserScope
 import dev.tobins.mealplanner.server.accounts.Identity
 import dev.tobins.mealplanner.server.accounts.UserRepository
 import dev.tobins.mealplanner.server.db.Database
-import dev.tobins.mealplanner.server.ingredients.FoodRepository
+import dev.tobins.mealplanner.server.ingredients.FoodStore
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.openDatabase
 import dev.tobins.mealplanner.server.prices.OfferRepository
 import dev.tobins.mealplanner.server.prices.PriceRepository
@@ -69,7 +70,7 @@ class ShopSectionsTest {
      */
     private fun setup(): Setup {
         val db = openDatabase("jdbc:sqlite::memory:").second
-        val foodRepo = FoodRepository(db)
+        val foodRepo = NevoFoods(FoodStore(db))
         val csv = (listOf(header) + foods.mapIndexed { i, (group, name) -> "NEVO-Online 2025 9.0|x|$group|${i + 1}|$name|$name||per 100g|100|1|1|1|1|1|1|1" })
         foodRepo.importNevo(createTempFile("nevo", ".csv").toFile().apply { writeText(csv.joinToString("\r\n")) })
         val offers = OfferRepository(db, emptyList())
@@ -167,7 +168,7 @@ class ShopSectionsTest {
 
         // Editing the ingredient and a new price lookup leave it alone.
         user.ingredients.update(gouda.id, IngredientInput("Gouda", nevoCode = gouda.food!!.nevoCode, gramsPerPiece = 20.0))
-        val prices = PriceRepository(setup.db, OneProductStore(StoreProduct("AH Jong belegen Gouda", "500 g", 6.0, null, "Kaas", "Goudse kaas")), FoodRepository(setup.db), OfferRepository(setup.db, emptyList()))
+        val prices = PriceRepository(setup.db, OneProductStore(StoreProduct("AH Jong belegen Gouda", "500 g", 6.0, null, "Kaas", "Goudse kaas")), NevoFoods(FoodStore(setup.db)), OfferRepository(setup.db, emptyList()))
         prices.refresh(pause = Duration.ZERO)
         assertEquals("Albert Heijn: Kaas › Goudse kaas", gouda().source, "the store's category, now known, comes before the food group")
         assertEquals(ShopSection.DAIRY.name, gouda().section)
