@@ -26,7 +26,7 @@ import java.time.temporal.ChronoUnit
 class DueNotifications(
     private val shopping: ShoppingListView,
     private val weekMeals: WeekMeals,
-    private val preps: PrepRepository,
+    private val spares: SpareShares,
     private val tracking: TrackingRepository,
     private val profiles: ProfileRepository,
     /** The stores the account shops at: an offer elsewhere is no reason to hurry. */
@@ -43,7 +43,7 @@ class DueNotifications(
             weighIn = weighIn(day),
             dinner = meals.firstOrNull { it.slot == MealSlot.DINNER && it.status == MealStatus.PLANNED }?.let { dinner(it, weekStart, index) },
             mealsToMark = meals.count { it.status == MealStatus.PLANNED },
-            prepsPastLastDay = preps.pastLastDay(day),
+            prepsPastLastDay = spares.pastLastDay(day),
         )
     }
 

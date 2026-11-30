@@ -59,11 +59,11 @@ fun Route.planRoutes() {
         // meals; eat the share of one of its skipped meals in a later meal, body {"from": {...}, "to": {"date": ..., "slot": ...}};
         // grow one still to make by a side next to a later meal (issue 269), body {"date": ..., "slot": ..., "side": 0.5}.
         route("/preps") {
-            post { call.respond(call.user.preps.create(call.week(), call.receive<PrepInput>())) }
+            post { call.respond(call.user.plan.prepping.create(call.week(), call.receive<PrepInput>())) }
             route("/{id}") {
-                delete { call.respond(call.user.preps.remove(call.week(), call.prepId())) }
-                post("/spare") { call.respond(call.user.preps.eatSpare(call.week(), call.prepId(), call.receive<SpareMove>())) }
-                post("/sides") { call.respond(call.user.preps.addSide(call.week(), call.prepId(), call.receive<PrepSlot>())) }
+                delete { call.respond(call.user.plan.prepping.remove(call.week(), call.prepId())) }
+                post("/spare") { call.respond(call.user.plan.spares.eatSpare(call.week(), call.prepId(), call.receive<SpareMove>())) }
+                post("/sides") { call.respond(call.user.plan.prepping.addSide(call.week(), call.prepId(), call.receive<PrepSlot>())) }
             }
         }
 
@@ -120,7 +120,7 @@ fun Route.planRoutes() {
                 call.unprocessableOnConflict(kept) { plan.changes.place(week, day, slot, candidate) }?.let { call.respond(it) }
             }
             // Takes the side next to the meal out of its batch (issue 234); the meal keeps its main.
-            delete("/side") { call.respond(call.user.preps.removeSide(call.week(), call.day(), call.slot())) }
+            delete("/side") { call.respond(call.user.plan.prepping.removeSide(call.week(), call.day(), call.slot())) }
             // Body: "EATEN", "SKIPPED" or "PLANNED".
             put("/status") {
                 call.respond(call.user.plan.eating.setStatus(call.week(), call.day(), call.slot(), call.receive<MealStatus>()))
@@ -148,7 +148,7 @@ fun Route.planRoutes() {
     }
 
     // The shares of skipped prepped meals still in the box on a date, with where each can still be eaten.
-    get("/api/preps/spare/{date}") { call.respond(call.user.preps.spare(call.parameters["date"]!!)) }
+    get("/api/preps/spare/{date}") { call.respond(call.user.plan.spares.spare(call.parameters["date"]!!)) }
 }
 
 private fun RoutingCall.prepId() = parameters["id"]?.toLongOrNull() ?: throw IllegalArgumentException("Prep id must be a number")
