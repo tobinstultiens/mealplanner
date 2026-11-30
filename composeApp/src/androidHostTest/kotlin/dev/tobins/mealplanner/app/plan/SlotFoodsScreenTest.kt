@@ -87,11 +87,8 @@ class SlotFoodsScreenTest {
         waitFor("Amount")
     }
 
-    /** The changes the fake server got so far, copied under the list's lock: its thread adds to it while the test reads. */
-    private fun changes(): List<String> = synchronized(backend.changes) { backend.changes.toList() }
-
     /** The foods the app sent to [day]'s snack, in the order it sent them. */
-    private fun sent(day: Int): List<MealFoodInput> = changes()
+    private fun sent(day: Int): List<MealFoodInput> = backend.changes
         .filter { it.startsWith("POST /api/plans/${FakeBackend.WEEK_START}/meals/$day/SNACK/foods ") }
         .map { Json.decodeFromString(it.substringAfter("/foods ")) }
 
@@ -151,7 +148,7 @@ class SlotFoodsScreenTest {
         }
         compose.onNode(hasText("Adjust what was in it") and hasAnyAncestor(isPopup())).assertIsNotEnabled()
         compose.onNode(hasText("Remove from the plan") and hasAnyAncestor(isPopup())).performClick()
-        compose.waitUntil(timeoutMillis = 10_000) { "DELETE /api/plans/${FakeBackend.WEEK_START}/meals/0/SNACK" in changes() }
+        compose.waitUntil(timeoutMillis = 10_000) { "DELETE /api/plans/${FakeBackend.WEEK_START}/meals/0/SNACK" in backend.changes }
     }
 
     @Test
@@ -173,9 +170,9 @@ class SlotFoodsScreenTest {
         // The row shows once the account's ingredients are loaded.
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(hasContentDescription("Remove Egg")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(hasContentDescription("Remove Egg")).performClick()
-        compose.waitUntil(timeoutMillis = 10_000) { changes().any { it.startsWith("DELETE /api/plans/${FakeBackend.WEEK_START}/meals/0/SNACK/foods/2") } }
+        compose.waitUntil(timeoutMillis = 10_000) { backend.changes.any { it.startsWith("DELETE /api/plans/${FakeBackend.WEEK_START}/meals/0/SNACK/foods/2") } }
 
-        val put = changes().single { it.startsWith("PUT /api/plans/${FakeBackend.WEEK_START}/meals/0/SNACK/foods/2 ") }
+        val put = backend.changes.single { it.startsWith("PUT /api/plans/${FakeBackend.WEEK_START}/meals/0/SNACK/foods/2 ") }
         assertEquals(MealFoodInput(12, 2.0, "piece"), Json.decodeFromString(put.substringAfter("/foods/2 ")))
     }
 }

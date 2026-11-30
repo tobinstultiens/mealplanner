@@ -54,8 +54,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
-import java.util.Collections
 import java.util.TimeZone
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -79,8 +79,12 @@ class RegistrationScreensTest {
     private val backend = FakeBackend()
     private val restoration by lazy { StateRestorationTester(compose) }
 
-    /** The device's storage, keeping every value ever written to it, for a test to look for what must never be there. */
-    private val written: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    /**
+     * The device's storage, keeping every value ever written to it, for a test to look for what must never be there. This
+     * list and [opened] are filled on the app's threads while a test reads them, so they are copy-on-write;
+     * [FakeBackend] says why.
+     */
+    private val written: MutableList<String> = CopyOnWriteArrayList()
     private val storage = object : SettingsStorage {
         private val inner = MemorySettingsStorage()
 
@@ -94,7 +98,7 @@ class RegistrationScreensTest {
         override fun remove(key: String) = inner.remove(key)
     }.apply { saveAppLanguage(AppLanguage.ENGLISH) }
 
-    private val opened: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    private val opened: MutableList<String> = CopyOnWriteArrayList()
     private val launcher = object : LoginLauncher {
         override fun redirectUri(serverUrl: String) = "$serverUrl/app/login"
 
