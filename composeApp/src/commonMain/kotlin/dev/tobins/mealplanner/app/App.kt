@@ -227,7 +227,10 @@ fun App(
     // The changes the Plan and the recipe page send, one after another: made with the client, they outlive the screen they
     // were made on, so leaving it right after a tap drops nothing (issue 433), and end with the client.
     val changeQueues = remember(api) { ChangeQueues(scope) }
-    DisposableEffect(changeQueues) { onDispose { changeQueues.close() } }
+    // As Android makes the activity again, the change on its way ends (the screen made again waits for it) and what waits its
+    // turn is handed to the screen made again; otherwise the client is going, and so does all of it.
+    val recreating = rememberRecreation()
+    DisposableEffect(changeQueues) { onDispose { if (recreating()) changeQueues.release() else changeQueues.close() } }
     // What the Plan still had waiting when Android made the activity again is for the Plan made again, under the same
     // login. With no one logged in (the login ran out meanwhile, or someone logged out) it is dropped, so it never
     // reaches the next login.

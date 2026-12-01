@@ -1,9 +1,16 @@
 package dev.tobins.mealplanner.app.plan
 
 import androidx.activity.ComponentActivity
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import dev.tobins.mealplanner.app.ApiClient
@@ -11,6 +18,8 @@ import dev.tobins.mealplanner.app.FakeBackend
 import dev.tobins.mealplanner.app.LocalRecreation
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.Strings
+import dev.tobins.mealplanner.app.ui.ChangeQueues
+import dev.tobins.mealplanner.app.ui.LocalChangeQueues
 import dev.tobins.mealplanner.app.ui.appClock
 import org.junit.After
 import org.junit.Before
@@ -102,5 +111,31 @@ class PlanChangesTest {
         compose.waitUntil(timeoutMillis = 10_000) { marked().size == 2 }
         assertEquals(setOf("0/DINNER/status", "1/LUNCH/status"), marked().toSet())
         compose.waitUntilPlanIsIdle()
+    }
+
+    @Test
+    fun aMarkingTappedJustBeforeLeavingThePlanIsSentOnce() {
+        val answer = CountDownLatch(1)
+        backend.statusAnswer = answer
+        var shown by mutableStateOf(true)
+        lateinit var queues: ChangeQueues
+        // As the app has it: the Plan's changes in the app's queues, which outlive the Plan (issue 433).
+        compose.setContent {
+            val scope = rememberCoroutineScope()
+            queues = remember { ChangeQueues(scope) }
+            CompositionLocalProvider(LocalStrings provides Strings.English, LocalChangeQueues provides queues) {
+                if (shown) PlanScreen(api, { _, _ -> }, {}, {}, {}) else Text("Another tab")
+            }
+        }
+        compose.waitForPlan()
+        compose.openSwapMenu("Mon 16 Nov", "dinner")
+        compose.onNodeWithText("Not eating this").performClick()
+        assertTrue(backend.statusHeld.await(10, TimeUnit.SECONDS), "it is on its way")
+        shown = false
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Another tab").fetchSemanticsNodes().isNotEmpty() }
+        answer.countDown()
+
+        compose.waitUntil(timeoutMillis = 10_000) { !queues.of("plan").busy }
+        assertEquals(listOf("0/DINNER/status"), marked())
     }
 }

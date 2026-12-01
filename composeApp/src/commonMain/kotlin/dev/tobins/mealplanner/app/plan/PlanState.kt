@@ -33,6 +33,7 @@ import dev.tobins.mealplanner.app.ui.plusDays
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.ListSerializer
@@ -184,7 +185,11 @@ internal class PlanState(
      */
     suspend fun refresh() {
         if (behindEarlier) {
-            changes.afterThoseMade { loaded.refresh { server.plan(weekStart) } }
+            changes.afterThoseMade {
+                // The change the Plan before had on its way when the activity was made again may still be made after this asks.
+                runningBefore?.join()
+                loaded.refresh { server.plan(weekStart) }
+            }
             behindEarlier = false
         } else {
             loaded.refresh { server.plan(weekStart) }
@@ -381,21 +386,32 @@ internal class PlanState(
 
     /**
      * Hands the taps still waiting their turn to the Plan Android makes again in place of this one, as the activity is
-     * made again (the phone turned): this Plan's client is closed with it, so they would be lost (issue 433). The one
-     * that runs is not handed on: it may have reached the server, and sending it twice could eat a share or swap twice.
+     * made again (the phone turned): this Plan's client is closed with it, so they would be lost (issue 433). The change
+     * that runs is not handed on, as it has reached the server or is about to, and sending it twice could eat a share or
+     * swap twice: it ends on the closed client ([ChangeQueue.release]), and the Plan made again waits for it.
      */
     fun handOver() {
-        handedOver = waiting.toList()
+        handedOver = HandedOver(waiting.toList(), changes.running)
     }
 
     /** The taps the Plan before this one handed over ([handOver]), taken as this one is made, for [sendHandedOver]. */
     private var fromBefore: List<Tap> = emptyList()
 
-    /** Sends the taps the Plan before this one handed over, in the order they were made; the screen does it once it is shown. */
+    /** The change the Plan before this one had on its way as it handed over: this one sends and loads after it has ended. */
+    private var runningBefore: Job? = null
+
+    /**
+     * Sends the taps the Plan before this one handed over, in the order they were made, after the change it had on its way;
+     * the screen does it once it is shown.
+     */
     fun sendHandedOver() {
+        runningBefore?.let { before -> changes.inTurn { before.join() } }
         fromBefore.forEach(::send)
         fromBefore = emptyList()
     }
+
+    /** What a Plan hands over as Android makes the activity again: the [taps] waiting their turn, and the change [running]. */
+    private class HandedOver(val taps: List<Tap>, val running: Job?)
 
     fun dismissSkipped() {
         skipped = null
@@ -461,11 +477,11 @@ internal class PlanState(
          * The taps a Plan handed over as Android made the activity again ([handOver]), for the Plan made again in its place.
          * They live as long as the process, never in the saved state: after the process was ended they may have been sent.
          */
-        private var handedOver: List<Tap> = emptyList()
+        private var handedOver: HandedOver? = null
 
         /** Drops the taps no Plan took; the app does it while no one is logged in, so none reach the next login. */
         fun dropHandedOver() {
-            handedOver = emptyList()
+            handedOver = null
         }
 
         /**
@@ -476,9 +492,13 @@ internal class PlanState(
             save = { listOf(it.place.thisWeek, it.place.weekStart, Json.encodeToString(skippedSerializer, it.place.skipped)) },
             restore = { saved ->
                 val skipped = (saved.getOrNull(2) as String?)?.let { Json.decodeFromString(skippedSerializer, it) }
-                create(Place(saved[0] as String, saved[1] as String, skipped)).also {
-                    it.fromBefore = handedOver
-                    handedOver = emptyList()
+                create(Place(saved[0] as String, saved[1] as String, skipped)).also { state ->
+                    handedOver?.let {
+                        state.fromBefore = it.taps
+                        state.runningBefore = it.running
+                        state.behindEarlier = true
+                    }
+                    handedOver = null
                 }
             },
         )

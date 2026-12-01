@@ -27,6 +27,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -73,8 +74,16 @@ class PlanStateTest {
         /** The calls, by name, whose answer waits until the test completes this; the first such call waits, the later ones do not. */
         val held = mutableMapOf<String, CompletableDeferred<Unit>>()
 
+        /**
+         * The calls, by name, that a frozen server makes once this completes, in [serverScope]: also when the app has stopped
+         * waiting for the answer, as the real server makes a request that reached it.
+         */
+        val frozen = mutableMapOf<String, CompletableDeferred<Unit>>()
+        lateinit var serverScope: CoroutineScope
+
         private suspend fun <T> call(name: String, answer: () -> T): T {
             asked += name
+            frozen.remove(name)?.let { thawed -> return serverScope.async { thawed.await(); delay(latency); answer() }.await() }
             delay(latency)
             held.remove(name)?.await()
             failing[name]?.let { throw it }
@@ -97,7 +106,9 @@ class PlanStateTest {
             call("reroll $day $slot") { change(weekStart) { it.copy(days = it.days.map { d -> d.copy(meals = d.meals.map { m -> if (m.slot == slot) m.copy(title = "Swapped", recipeId = 99) else m }) }) } }
         override suspend fun moveDinner(weekStart: String, day: Int, toDay: Int) = call("move $day $toDay") { week(weekStart) }
         override suspend fun setMealLocked(weekStart: String, day: Int, slot: MealSlot, locked: Boolean) =
-            call("lock $day $slot $locked") { change(weekStart) { it.copy(days = it.days.map { d -> d.copy(meals = d.meals.map { m -> m.copy(locked = locked) }) }) } }
+            call("lock $day $slot $locked") {
+                change(weekStart) { it.copy(days = it.days.map { d -> d.copy(meals = d.meals.map { m -> if (m.day == day && m.slot == slot) m.copy(locked = locked) else m }) }) }
+            }
         override suspend fun setMealStatus(weekStart: String, day: Int, slot: MealSlot, status: MealStatus) {
             call("status $day $slot $status") {
                 change(weekStart) { it.copy(days = it.days.map { d -> d.copy(meals = d.meals.map { m -> m.copy(status = status) }) }) }
@@ -776,5 +787,70 @@ class PlanStateTest {
         assertEquals(Load.Loading, again.plan, "nothing of the week before is written into it")
         again.show(monday)
         assertEquals("Swapped", again.shownMeals().single().title, "its own week has it")
+    }
+
+    /**
+     * An activity of the app, as the test makes it: the Plan's [screen], which ends as Android makes the activity again, and
+     * the app's queue of the Plan's [changes], in a scope of its own that lets the change on its way end then ([turn]).
+     */
+    private class Activity(test: TestScope) {
+        val screen = Job(test.coroutineContext[Job])
+        private val queue = Job(test.coroutineContext[Job])
+        val changes = ChangeQueue(CoroutineScope(test.coroutineContext + queue))
+
+        /** Android makes the activity again: the Plan hands over what waits, its screen ends and its queue is released. */
+        fun turn(plan: PlanState) {
+            plan.handOver()
+            screen.cancel()
+            changes.release()
+        }
+
+        /** The app is gone for good. */
+        fun end() = queue.cancel()
+    }
+
+    private fun TestScope.planIn(activity: Activity, server: FakeServer, place: PlanState.Place = PlanState.start(monday, null)) =
+        screen(server, place = place, scope = CoroutineScope(coroutineContext + activity.screen), changes = activity.changes).state
+
+    @Test
+    fun afterTwoTurnsWithTwoLocksOnTheirWayThePlanShowsWhatTheServerHasOnceAllIsAnswered() = runTest {
+        val mondayLunch = lunch.copy(day = 0)
+        val tuesdayLunch = lunch.copy(day = 1)
+        val server = FakeServer(mutableMapOf(monday to weekOf(monday, mondayLunch, tuesdayLunch), nextMonday to weekOf(nextMonday)))
+        val frozenServer = Job(coroutineContext[Job])
+        server.serverScope = CoroutineScope(coroutineContext + frozenServer)
+        val thawMonday = CompletableDeferred<Unit>().also { server.frozen["lock 0 LUNCH true"] = it }
+        val thawTuesday = CompletableDeferred<Unit>().also { server.frozen["lock 1 LUNCH true"] = it }
+        val first = Activity(this)
+        val before = planIn(first, server)
+        before.refresh()
+
+        // The server is frozen: Monday's lock reaches it, Tuesday's waits its turn.
+        before.toggleLock(mondayLunch)
+        runCurrent()
+        before.toggleLock(tuesdayLunch)
+        // The phone turns: the Plan made again loads its week and sends Tuesday's lock.
+        first.turn(before)
+        val second = Activity(this)
+        val middle = remade(before) { place -> planIn(second, server, place) }
+        launch { middle.refresh() }
+        middle.sendHandedOver()
+        runCurrent()
+        // And back, while both locks are still on the frozen server (issue 433, found on the emulator).
+        second.turn(middle)
+        val last = remade(middle) { place -> screen(server, place = place).state }
+        launch { last.refresh() }
+        last.sendHandedOver()
+        advanceTimeBy(1_000)
+        thawMonday.complete(Unit)
+        thawTuesday.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf(true, true), server.weeks().getValue(monday).days.single().meals.map { it.locked }, "the server has both")
+        assertEquals(listOf(true, true), (last.plan as Load.Ready).value.days.single().meals.map { it.locked }, "and the Plan shows both")
+        assertEquals(listOf("lock 0 LUNCH true", "lock 1 LUNCH true"), server.asked.filter { it.startsWith("lock") }, "each lock is sent once")
+        first.end()
+        second.end()
+        frozenServer.cancel()
     }
 }

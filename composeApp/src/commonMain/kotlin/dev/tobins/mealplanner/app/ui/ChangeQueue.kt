@@ -14,6 +14,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.job
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -24,7 +25,8 @@ import kotlinx.coroutines.sync.withLock
  * through [inTurn]; see `docs/architecture.md`, "A screen's state class".
  *
  * The [scope] it runs in outlives the screen ([ChangeQueues]): a change still waiting its turn when the person leaves is
- * sent all the same (issue 433).
+ * sent all the same (issue 433). When Android makes the activity again, [release] drops the changes waiting their turn,
+ * which the screen hands to the one made again, and lets the one that runs end ([running]).
  */
 internal class ChangeQueue(private val scope: CoroutineScope) {
     /** How many changes were made and have not ended: the one running and those waiting their turn. */
@@ -36,6 +38,13 @@ internal class ChangeQueue(private val scope: CoroutineScope) {
     /** Held by the change that runs; the others wait for it in the order they were made. */
     private val saving = Mutex()
 
+    /** The changes made that wait their turn. */
+    private val waiting = mutableListOf<Job>()
+
+    /** The change that runs, until it has ended: a screen made again sends nothing before it has ([release]). */
+    var running: Job? = null
+        private set
+
     /**
      * Runs [block] once the changes made before it have ended, in the queue's own [scope]: a dialog that closes when its
      * change went through ends its own coroutine, and what follows the change must still run. It starts at once, not
@@ -45,12 +54,29 @@ internal class ChangeQueue(private val scope: CoroutineScope) {
     fun <T> inTurn(block: suspend () -> T): Deferred<T> {
         unfinished++
         return scope.async(start = CoroutineStart.UNDISPATCHED) {
+            val change = coroutineContext.job
+            waiting += change
             try {
-                saving.withLock { block() }
+                saving.withLock {
+                    waiting -= change
+                    running = change
+                    block()
+                }
             } finally {
+                waiting -= change
+                if (running === change) running = null
                 unfinished--
             }
         }
+    }
+
+    /**
+     * Drops the changes waiting their turn and lets the one that runs end, as Android makes the activity again: the screen
+     * hands the waiting ones to the screen made again, which sends them after [running]. The one that runs has reached the
+     * server, or is about to, and its client finishes what it was sending though it is closed.
+     */
+    fun release() {
+        waiting.toList().forEach { it.cancel() }
     }
 
     /**
@@ -68,13 +94,17 @@ internal class ChangeQueue(private val scope: CoroutineScope) {
  * is sent after it.
  */
 internal class ChangeQueues(parent: CoroutineScope) {
-    private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
+    /** Not ended with the app's scope: as Android makes the activity again, the change that runs ends first ([release]). */
+    private val scope = CoroutineScope(parent.coroutineContext.minusKey(Job) + SupervisorJob())
     private val queues = mutableMapOf<String, ChangeQueue>()
 
     /** The queue of the screen [key]; the same one each time the screen is opened. */
     fun of(key: String): ChangeQueue = queues.getOrPut(key) { ChangeQueue(scope) }
 
-    /** Ends what is still on its way: the client it would be sent with is closed. */
+    /** As Android makes the activity again: every queue drops what waits its turn and lets what runs end ([ChangeQueue.release]). */
+    fun release() = queues.values.forEach { it.release() }
+
+    /** Ends what is still on its way, as the client changes (another login, another server). */
     fun close() = scope.cancel()
 }
 
