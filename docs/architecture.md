@@ -409,7 +409,7 @@ state: the state holds the draft, what it was loaded as (to tell what is unsaved
 pasted lines up take one turn at a time (`busy`, a second is ignored), a save once; what is typed, the dialogs and the focus
 stay in the composable. The ingredient search (`IngredientSearch.kt`) has `FoodSearchState` and `FoodSearchServer`, because
 the editor's row dialog and the food screen search the same way; `rememberFound` makes them from the `api` it is given, so
-its callers did not change. The product's form the editor opens is not covered yet.
+its callers did not change.
 
 The bank, the Recipes tab and the recipe picker (`recipes/RecipeBankState.kt`, `RecipeListState.kt`, `RecipePickerState.kt`,
 `BankOfferedState.kt`) follow it with a server interface each (`RecipeBankServer`, `RecipeListServer`, `RecipePickerServer`)
@@ -421,11 +421,21 @@ its callers did not change, and `RecipePicker` keeps its signature for the plan'
 the open dialogs stay in the composable. Their changes are not queued: a tap while one runs is ignored (`acting`), a row's
 rotation switch shows at once (`pending`) and goes back when the call fails. `RecipePictures.kt` makes no calls.
 
+The ingredients' screens (`ingredients/PantryState.kt`, `FoodScreenState.kt`, `MappingState.kt`, `ProductState.kt`) follow it
+with a server interface each (`PantryServer`, `FoodScreenServer`, `MappingServer`, `ProductServer`), made from the `api` the
+screen is given, so the screens keep their signatures. The pantry keeps its `LoadState` in the `ScreenMemory` and sends a
+tap at once. The food screen's state loads the catalogue, makes an ingredient of a NEVO food and sends the caller's `save`
+and `remove`, one at a time (`busy`). The linking screen loads the texts, sections, products and the data's reference one
+after another, links a text and places a section (`place`, with `Placement`); its link dialog's food search is a
+`FoodSearchState` of its own per dialog. The product's form keeps the product being typed (`ProductDraft`) in the
+composable; its state looks a product up by name or barcode (the server asks AH and Open Food Facts), hands the answer to
+the form, keeps what the lookup said over a re-created activity (`ProductState.saver`) and saves once (`saving`).
+
 ### Not done yet
 
 Targets of #381, step by step; the code does not do these yet:
 
-- Many screens still call the server themselves: the ingredients (food, mapping, pantry, product), the prices, tracking and accounts screens.
+- Many screens still call the server themselves: the prices, tracking and accounts screens.
 
 ## Why
 

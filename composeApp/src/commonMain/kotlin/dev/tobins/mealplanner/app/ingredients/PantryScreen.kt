@@ -19,7 +19,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -29,16 +28,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.Pantry
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.RefreshNotice
 import dev.tobins.mealplanner.app.Strings
-import dev.tobins.mealplanner.app.ingredients
 import dev.tobins.mealplanner.app.rememberFrontReturns
-import dev.tobins.mealplanner.app.rememberLoad
-import dev.tobins.mealplanner.app.setOnHand
+import dev.tobins.mealplanner.app.rememberScreenMemory
 import dev.tobins.mealplanner.app.shopping.weightText
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.ErrorMessage
@@ -47,9 +43,6 @@ import dev.tobins.mealplanner.app.ui.LoadingState
 import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.SubScreen
 import dev.tobins.mealplanner.app.ui.dayMonthLabel
-import dev.tobins.mealplanner.app.ui.failureSentence
-import dev.tobins.mealplanner.app.ui.load
-import kotlinx.coroutines.launch
 
 /**
  * What the pantry says under an on-hand ingredient: `280 g left · for the week of 23 Nov`, from the
@@ -80,37 +73,29 @@ internal fun pantryNote(pantry: Pantry, id: Long, strings: Strings): String? {
 @Composable
 fun PantryScreen(api: ApiClient, onBack: () -> Unit) {
     val t = LocalStrings.current
-    val loaded = rememberLoad<Pair<List<Ingredient>, Pantry>>("pantry")
-    var state by loaded
-    var reload by remember { mutableIntStateOf(0) }
     val frontReturns = rememberFrontReturns()
     val listState = rememberLazyListState()
     var query by rememberSaveable { mutableStateOf("") }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val memory = rememberScreenMemory()
+    val server = remember(api) { api.pantryServer() }
+    // What it loads, sends and shows while that runs or fails is the state's; the composable draws it.
+    val pantryState = remember(server, memory) { PantryState(server, scope, memory) { snackbar.showSnackbar(it) } }
 
-    LaunchedEffect(loaded, reload, frontReturns) { loaded.refresh { api.ingredients() to api.pantry() } }
+    LaunchedEffect(pantryState, pantryState.reloads, frontReturns) { pantryState.refresh() }
 
-    SubScreen(t(CommonMsg.PANTRY), onBack, snackbar, notice = { RefreshNotice(loaded, aboveSystemBar = true) { reload++ } }) { padding ->
-        when (val current = state) {
+    SubScreen(t(CommonMsg.PANTRY), onBack, snackbar, notice = { RefreshNotice(pantryState.loaded, aboveSystemBar = true) { pantryState.reload() } }) { padding ->
+        when (val current = pantryState.state) {
             Load.Loading -> LoadingState(Modifier.padding(padding))
             is Load.Failed -> Column(Modifier.padding(padding)) {
-                ErrorMessage(t(IngredientsMsg.PANTRY_LOAD_FAILED), current) { reload++ }
+                ErrorMessage(t(IngredientsMsg.PANTRY_LOAD_FAILED), current) { pantryState.reload() }
             }
             is Load.Ready -> {
                 val (ingredients, pantry) = current.value
                 val staples = pantry.staples.mapTo(HashSet()) { it.id }
                 val onHand = pantry.onHand.mapTo(HashSet()) { it.id }
 
-                fun update(action: suspend () -> Pantry) {
-                    scope.launch {
-                        when (val result = load(action)) {
-                            is Load.Ready -> state = Load.Ready(ingredients to result.value)
-                            is Load.Failed -> snackbar.showSnackbar(failureSentence(result))
-                            Load.Loading -> Unit
-                        }
-                    }
-                }
                 // What is already in the pantry comes first, then the rest by name.
                 val shown = ingredients
                     .filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
@@ -144,12 +129,12 @@ fun PantryScreen(api: ApiClient, onBack: () -> Unit) {
                                 }
                                 FilterChip(
                                     selected = ingredient.id in staples,
-                                    onClick = { update { api.setStaple(ingredient.id, ingredient.id !in staples) } },
+                                    onClick = { pantryState.setStaple(ingredient.id, ingredient.id !in staples) },
                                     label = { Text(t(IngredientsMsg.STAPLE)) },
                                 )
                                 FilterChip(
                                     selected = ingredient.id in onHand,
-                                    onClick = { update { api.setOnHand(ingredient.id, ingredient.id !in onHand) } },
+                                    onClick = { pantryState.setOnHand(ingredient.id, ingredient.id !in onHand) },
                                     label = { Text(t(IngredientsMsg.ON_HAND)) },
                                 )
                             }
