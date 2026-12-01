@@ -18,6 +18,7 @@ import dev.tobins.mealplanner.server.accounts.Identity
 import dev.tobins.mealplanner.server.accounts.Logins
 import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
+import dev.tobins.mealplanner.server.ingredients.ShoppingKey
 import dev.tobins.mealplanner.server.openDatabase
 import dev.tobins.mealplanner.server.prices.PriceScope
 import java.time.LocalDate

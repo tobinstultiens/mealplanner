@@ -5,6 +5,7 @@ import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.db.SelectChecks
 import dev.tobins.mealplanner.server.db.ShoppingExtra
+import dev.tobins.mealplanner.server.ingredients.ShoppingKey
 import dev.tobins.mealplanner.server.writing
 import kotlinx.serialization.json.Json
 import java.time.LocalDate

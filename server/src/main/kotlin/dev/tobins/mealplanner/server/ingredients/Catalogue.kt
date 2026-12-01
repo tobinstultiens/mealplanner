@@ -15,7 +15,6 @@ import dev.tobins.mealplanner.server.prices.ExcludedOffers
 import dev.tobins.mealplanner.server.prices.offers.ExcludedMatch
 import dev.tobins.mealplanner.server.prices.offers.OfferTerms
 import dev.tobins.mealplanner.server.recipes.MyRecipes
-import dev.tobins.mealplanner.server.shopping.ShoppingKey
 import dev.tobins.mealplanner.shopping.ShopSection
 import dev.tobins.mealplanner.units.Dimension
 import dev.tobins.mealplanner.server.db.Ingredient as IngredientRow

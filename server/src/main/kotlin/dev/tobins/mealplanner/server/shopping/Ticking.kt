@@ -8,6 +8,7 @@ import dev.tobins.mealplanner.api.ShoppingRowKey
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.server.ConflictException
 import dev.tobins.mealplanner.server.NotFoundException
+import dev.tobins.mealplanner.server.ingredients.ShoppingKey
 import dev.tobins.mealplanner.server.ingredients.StockKeeping
 import dev.tobins.mealplanner.server.ingredients.StockSource
 import dev.tobins.mealplanner.server.plan.WeekMeals.Companion.DAYS

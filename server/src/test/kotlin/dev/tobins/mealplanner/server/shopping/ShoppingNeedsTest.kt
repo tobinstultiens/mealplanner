@@ -2,6 +2,7 @@ package dev.tobins.mealplanner.server.shopping
 
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.recipes.IngredientLine
+import dev.tobins.mealplanner.server.ingredients.ShoppingKey
 import dev.tobins.mealplanner.server.recipes.RecipeLines
 import dev.tobins.mealplanner.units.Dimension
 import kotlin.test.Test

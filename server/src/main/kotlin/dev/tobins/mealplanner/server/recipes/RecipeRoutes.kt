@@ -1,6 +1,7 @@
 package dev.tobins.mealplanner.server.recipes
 
 import dev.tobins.mealplanner.api.AddedInput
+import dev.tobins.mealplanner.api.CookingRepoSetting
 import dev.tobins.mealplanner.api.GenerateRequest
 import dev.tobins.mealplanner.api.ManyAddedInput
 import dev.tobins.mealplanner.api.ManyRotationInput
@@ -33,7 +34,7 @@ import io.ktor.server.routing.route
 
 /**
  * Recipes: my recipes and the bank, adding and the rotation, reading and writing them, routines, generating one
- * with Claude, and a recipe's settings, rating and picture.
+ * with Claude, a recipe's settings, rating and picture, and the sync of the account's cooking-site repository.
  */
 fun Route.recipeRoutes(cooking: CookingSync) {
     // My recipes only, so that a released app, which knows nothing of the bank, lists the right ones.
@@ -103,6 +104,28 @@ fun Route.recipeRoutes(cooking: CookingSync) {
             val picture = call.user.pictures.find(call.id()) ?: throw NotFoundException("Recipe ${call.id()} has no picture")
             call.response.header(HttpHeaders.CacheControl, "private, max-age=31536000, immutable")
             call.respondFile(picture)
+        }
+    }
+
+    get("/api/sync/cooking") { call.respond(cooking.status(call.accountId)) }
+
+    // Where the account's bank comes from: a repository of its own, the server's site, or none. The apps sync right after.
+    put("/api/sync/cooking/repo") {
+        val setting = call.receive<CookingRepoSetting>()
+        cooking.setRepo(call.accountId, setting.url, setting.noSite)
+        call.respond(cooking.status(call.accountId))
+    }
+
+    // Fetches the account's cooking site and brings its recipes in line with it.
+    post("/api/sync/cooking") {
+        val result = cooking.sync(call.accountId)
+        if (result == null) {
+            call.respond(
+                HttpStatusCode.ServiceUnavailable,
+                mapOf("error" to "No cooking site repository is set, or it has no content/ folder"),
+            )
+        } else {
+            call.respond(result)
         }
     }
 }

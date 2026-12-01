@@ -264,7 +264,7 @@ fun Application.module(
         registrationRoutes(registrationOpen, registrations)
         authenticate("api") {
             accountRequestRoutes(registrations, ::approves)
-            accountRoutes(cooking, ::approves)
+            accountRoutes(::approves)
             recipeRoutes(cooking)
             ingredientRoutes(config, foods, users, ::scope)
             planRoutes()

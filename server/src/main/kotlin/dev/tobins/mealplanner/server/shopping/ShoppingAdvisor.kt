@@ -7,6 +7,7 @@ import dev.tobins.mealplanner.api.VerdictKind
 import dev.tobins.mealplanner.planner.AheadOption
 import dev.tobins.mealplanner.planner.BuyAhead
 import dev.tobins.mealplanner.pricing.PackSize
+import dev.tobins.mealplanner.server.ingredients.ShoppingKey
 import dev.tobins.mealplanner.server.recipes.RecipeLines
 import dev.tobins.mealplanner.shopping.ShelfLife
 import dev.tobins.mealplanner.shopping.ShopSection

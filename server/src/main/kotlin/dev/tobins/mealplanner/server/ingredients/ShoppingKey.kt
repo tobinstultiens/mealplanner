@@ -1,4 +1,4 @@
-package dev.tobins.mealplanner.server.shopping
+package dev.tobins.mealplanner.server.ingredients
 
 import dev.tobins.mealplanner.api.ShoppingAdviceGroup
 
