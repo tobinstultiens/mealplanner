@@ -439,6 +439,34 @@ class StandardMealsTest {
         assertEquals(HttpStatusCode.Conflict, http.choose("2026-11-21", LUNCH, k.eggs.id).status)
     }
 
+    @Test
+    fun aSkippedSideNeverGoesNextToAStandardMealOverAShareOfItsOwnBatchInTheBox() = testApplication {
+        val http = start()
+        val k = http.kitchen()
+        http.mark(k.eggs.id)
+        http.put(mealPath("2026-11-18", DINNER)) { setBody(MealChoice(k.rice.id)) }
+        // The salad as Tuesday's dinner, half a serving next to Wednesday's dinner bowl, and Thursday's lunch; Wednesday's
+        // dinner is skipped with its side, and Thursday's lunch too, whose slot the eggs take: its share is in the box there.
+        http.post("/api/plans/$week/preps") {
+            setBody(PrepInput(k.salad.id, "2026-11-17", meals = listOf(PrepSlot("2026-11-17", DINNER), PrepSlot("2026-11-18", DINNER, side = 0.5), PrepSlot("2026-11-19", LUNCH))))
+        }
+        http.status("2026-11-18", DINNER, MealStatus.SKIPPED)
+        http.status("2026-11-19", LUNCH, MealStatus.SKIPPED)
+        http.choose("2026-11-19", LUNCH, k.eggs.id)
+        val side = http.spare("2026-11-18").single { it.side }
+        val why = "Thursday lunch holds a skipped share of this batch in the box already"
+        val added = http.post("/api/plans/$week/preps/${side.prepId}/sides") { setBody(PrepSlot("2026-11-19", LUNCH, side = 0.5)) }
+        assertTrue(added.status == HttpStatusCode.Conflict && added.bodyAsText().contains(why), "a side added there is refused: ${added.bodyAsText()}")
+
+        // So is the skipped side moved there, and it is not offered: a slot holds one share of a batch at most.
+        assertTrue(PrepSlot("2026-11-19", LUNCH) !in side.room, "${side.room}")
+        val moved = http.post("/api/plans/$week/preps/${side.prepId}/spare") { setBody(SpareMove(side.skipped, PrepSlot("2026-11-19", LUNCH))) }
+        assertTrue(moved.status == HttpStatusCode.Conflict && moved.bodyAsText().contains(why), "${moved.status}: ${moved.bodyAsText()}")
+        val thursday = http.plan().at("2026-11-19", LUNCH)!!
+        assertEquals(k.eggs.id to null, thursday.recipeId to thursday.side, "the eggs have no side")
+        assertEquals(setOf("2026-11-18" to 0.5, "2026-11-19" to 1.25), http.spare("2026-11-18").map { it.skipped.date to it.portions }.toSet(), "both are in the box still")
+    }
+
     // --- The planner
 
     @Test

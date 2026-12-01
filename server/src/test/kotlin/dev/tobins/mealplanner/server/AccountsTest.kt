@@ -514,6 +514,13 @@ class AccountsTest {
         assertEquals(HttpStatusCode.NotFound, withHers.status)
         assertEquals(emptyList(), bob.get("/api/recipes").body<List<RecipeSummary>>())
         assertEquals(emptyList(), alice.get("/api/recipes").body<List<RecipeSummary>>())
+
+        // Bob taking his link of the text away takes nothing of hers (issue 424).
+        val bobsBeef = bob.post("/api/ingredients") { setBody(IngredientInput("Beef")) }.body<Ingredient>()
+        bob.put("/api/mappings") { setBody(MappingRequest("rundvlees", ingredientId = bobsBeef.id)) }
+        assertEquals(HttpStatusCode.NoContent, bob.delete("/api/mappings?text=rundvlees").status)
+        assertEquals(listOf(null), bob.post("/api/recipes/lines") { setBody(pasted) }.body<List<MappedLine>>().map { it.ingredientId })
+        assertEquals(listOf(alicesBeef.id), alice.post("/api/recipes/lines") { setBody(pasted) }.body<List<MappedLine>>().map { it.ingredientId })
     }
 
     @Test

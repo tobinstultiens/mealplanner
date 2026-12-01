@@ -44,7 +44,8 @@ class Planning(
      * Chooses one of my recipes for the week's dinners, in place of hiding it; choosing it again changes nothing. Any of
      * my recipes that is a meal with amounts, as for a meal chosen by hand ([MealChanges.choose]), whatever its
      * calories: nothing is refused for those. A [ConflictException] when every day still to choose for has a dinner
-     * chosen already.
+     * chosen already. The recipe is checked again in the transaction that stores the choice, so one deleted in between is
+     * not found (404), as when it was deleted first.
      */
     fun pick(weekStart: String, recipeId: Long): WeekPlanning {
         val start = parseWeekStart(weekStart)
@@ -52,6 +53,8 @@ class Planning(
         if (recipe.kind == RecipeKind.COMPONENT.name) throw ConflictException("This recipe is a building block, not a meal")
         recipes.candidate(recipeId) ?: throw ConflictException("This recipe has no amounts to plan with")
         store.writing {
+            // Its amounts are worked out before, outside the turn every writer waits for; that it is still mine, here.
+            myRecipes.requireMine(recipeId)
             forgetEndedWeeks()
             val picked = rows(start).filter { it.refused == 0L }
             if (picked.none { it.recipeId == recipeId }) {
@@ -72,12 +75,13 @@ class Planning(
 
     /**
      * Hides one of my recipes from the week's suggestions ("Not this week"), for that week only: its rotation and rating
-     * stay as they are. A chosen dinner hidden is no longer chosen.
+     * stay as they are. A chosen dinner hidden is no longer chosen. The recipe is checked in the transaction that hides it,
+     * so one deleted in between is not found, as for [pick].
      */
     fun hide(weekStart: String, recipeId: Long): WeekPlanning {
         val start = parseWeekStart(weekStart)
-        myRecipes.requireMine(recipeId)
         store.writing {
+            myRecipes.requireMine(recipeId)
             forgetEndedWeeks()
             store.upsertPick(start, recipeId, refused = true)
         }
@@ -122,9 +126,11 @@ class Planning(
      * the hidden recipes and the strip's totals. The totals are of the week's meals that stay and the chosen dinners on the
      * days [DinnerPool.place] gives them now, with their leftover lunches: the meals [done] would store for them, with the
      * numbers the Plan gives them ([WeekCosts.withNumbers], [WeekCosts.costOfWeek], [WeekCosts.sums]).
-     * Chosen dinners beyond the days left count in no total until one is taken out.
+     * Chosen dinners beyond the days left count in no total until one is taken out. All of it is read in one snapshot
+     * ([PlanStore.reading]): the week planned with its chosen dinners in between ([done]) is seen before or after, never
+     * with the dinners neither chosen nor on a day.
      */
-    private fun planning(start: LocalDate): WeekPlanning {
+    private fun planning(start: LocalDate): WeekPlanning = store.reading {
         val week = Week(start)
         val costOf = costs.costsIn(start)
         val days = openDays(start, week.kept)
@@ -134,7 +140,7 @@ class Planning(
         val sums = costs.sums(counted)
         val eaten = counted.filter { it.status != MealStatus.SKIPPED }
         val targets = week.request.targets
-        return WeekPlanning(
+        WeekPlanning(
             weekStart = start.toString(),
             targets = targets,
             openDays = days,
@@ -182,8 +188,11 @@ class Planning(
         val pool = DinnerPool.Week(request, kept, picked, weeksSinceEaten(start))
     }
 
-    /** What the week starting [start] is planned around ([Week]), for its suggestions too ([SuggestedDinners]). */
-    internal fun week(start: LocalDate): Week = Week(start)
+    /**
+     * What the week starting [start] is planned around ([Week]), for its suggestions too ([SuggestedDinners]), with [body]
+     * reading whatever else it needs of it in the same snapshot ([PlanStore.reading]), as [planning] does.
+     */
+    internal fun <T> week(start: LocalDate, body: (Week) -> T): T = store.reading { body(Week(start)) }
 
     /**
      * The days of the week starting [start] that a chosen dinner can go on: today and the days after it, without a dinner

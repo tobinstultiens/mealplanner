@@ -170,10 +170,10 @@ The ingredients (`ingredients`), as their classes came out of `IngredientReposit
 
 | Class | What it does |
 |---|---|
-| `IngredientStore` | The store: reads and writes the account's ingredients with their labels, portions and marks, the links from line texts to them and the lines of my recipes (`Ingredient.sq`), the offers the account said are not an ingredient, and the ticks of the list's text rows a link moves, for one account, and opens their transactions |
+| `IngredientStore` | The store: reads and writes the account's ingredients with their labels, portions and marks, the links from line texts to them and the lines of my recipes (`Ingredient.sq`), the offers the account said are not an ingredient, and the ticks of the list's rows a link moves, for one account, and opens their transactions |
 | `StockStore` | The stock's store: reads and writes what is on hand by hand, the stock and what meals took from it (`Pantry.sq`), with a week's ticks and whether an ingredient is the account's, for one account |
 | `FoodStore` | The NEVO foods' store: reads them and the release they came from, and replaces them all (`Food.sq`); shared by every account |
-| `Catalogue` | The account's ingredients as every feature reads them: the list, one ingredient, the one a recipe line means, the names offers are matched by, the ingredients my recipes use; the marks other features set (a staple, keeps, a shop section); adding and changing an ingredient, the default catalogue and the texts linked by a NEVO food's exact name, each moving the ticks of the texts it linked |
+| `Catalogue` | The account's ingredients as every feature reads them: the list, one ingredient, the one a recipe line means, the names offers are matched by, the ingredients my recipes use; the marks other features set (a staple, keeps, a shop section); adding and changing an ingredient, the default catalogue and the texts linked by a NEVO food's exact name, each moving the ticks of the texts it linked; a text's link taken away, moving its tick back |
 | `IngredientEdits` | Checks and writes an ingredient's values: its name, NEVO food, weights, label and portions, new or replaced |
 | `TextMappings` | The texts the account links by hand: links one to an ingredient (made from a NEVO food if asked), takes a link back, and lists the texts still to link with suggestions |
 | `StockKeeping` | The stock: the pantry, what is at home for a week, what a tick puts there or takes back, what a meal eats from it and gives back |

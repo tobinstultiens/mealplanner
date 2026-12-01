@@ -32,7 +32,8 @@ class PlanScope(
     freshPacks: () -> Map<Long, Pack> = { emptyMap() },
     /**
      * Today as the household sees it: a dinner moves only between today and the days after it (issue 255), a batch is
-     * made, or grows by a side, today or later, and the planning screen forgets the weeks that are over.
+     * made, grows by a side, or has a skipped share eaten, today or later, and the planning screen forgets the weeks that
+     * are over.
      */
     today: () -> LocalDate = ::serverToday,
 ) {
@@ -49,7 +50,7 @@ class PlanScope(
     val changes = MealChanges(store, weekMeals, keptMeals, weeks, eating, view, adjustments, foods, recipes.candidates, recipes.mine, profiles, stock, today)
     val foodChanges = FoodChanges(store, weekMeals, changes, eating, view, foods)
     val prepping = Prepping(store, weekMeals, keptMeals, view, recipes.candidates, recipes.mine, profiles, today)
-    val spares = SpareShares(store, weekMeals, keptMeals, view, recipes.candidates)
+    val spares = SpareShares(store, weekMeals, keptMeals, view, recipes.candidates, today)
     val planning = Planning(store, keptMeals, weeks, costs, view, recipes.candidates, recipes.mine, today)
     val suggested = SuggestedDinners(planning, costs, stock, recipes.candidates)
 }

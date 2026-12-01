@@ -30,6 +30,10 @@ DELETE FROM shoppingCheck WHERE userId = ? AND weekStart = ? AND itemKey = ?;
 selectTextChecks:
 SELECT weekStart, itemKey FROM shoppingCheck WHERE userId = ? AND itemKey LIKE 't:%';
 
+-- The weeks in which the row of one key is ticked.
+selectCheckWeeks:
+SELECT weekStart FROM shoppingCheck WHERE userId = ? AND itemKey = ?;
+
 -- A tick moved to another key of its week, with what it remembers; where that key has a tick already, both stay as they are.
 moveCheck:
 UPDATE OR IGNORE shoppingCheck SET itemKey = :to WHERE userId = :userId AND weekStart = :weekStart AND itemKey = :from;

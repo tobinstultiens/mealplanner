@@ -623,11 +623,12 @@ them, or one batch partly each way (issue 269). Only by hand: the planner never 
 - **A skipped meal's share** stays in the batch. `GET /api/preps/spare/{date}` lists the shares still in the box on
   that date (`SparePortion`), each with the later lunches and dinners up to its last day that have room (empty, or
   a meal still to eat that is not locked and of no prep; for a side a meal still to eat without a side, of another
-  recipe), and the next free one, in whichever week (`proposed`: the earliest that is empty; for a side the earliest
+  recipe, with no share of the batch in the box under it), and the next free one, in whichever week (`proposed`: the earliest that is empty; for a side the earliest
   such meal; null when none is). On its last day it is to eat that day or throw away; from
   the day after, it is not listed, and it is never planned on its own. `POST
-  /api/plans/{weekStart}/preps/{id}/spare` with `{"from": {"date": ..., "slot": ...}, "to": {...}}` eats it there:
-  the meal there goes, the skipped meal keeps a share of 0 (and can no longer be marked eaten), and what the stock
+  /api/plans/{weekStart}/preps/{id}/spare` with `{"from": {"date": ..., "slot": ...}, "to": {...}}` eats it there,
+  today or later (409 for a day that has passed, as for making a prep or adding a side: "Wednesday 18 November has
+  passed: a share in the box is eaten today or later"): the meal there goes, the skipped meal keeps a share of 0 (and can no longer be marked eaten), and what the stock
   gave for it goes along, so the batch, the list and the stock stay as they were. A standard meal may take the skipped
   meal's slot meanwhile; its share stays in the box all the same ("Standard meals"). The morning after the last day,
   the "Prepped food to throw away" notification (issue 264) names what may still be in a box: the shares of skipped

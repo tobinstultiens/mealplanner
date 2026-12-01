@@ -146,7 +146,8 @@ class MealAdjustments(
      * its recipe. An amount the same as the recipe's (to a twentieth of a gram) is no change, nor is 0 g of
      * an ingredient the recipe does not have, so a meal is adjusted only when something differs. Each
      * ingredient at most once, 0 to [MAX_GRAMS] g, at most [MAX_LINES] of them; an ingredient that is not
-     * the account's is a [NotFoundException].
+     * the account's is a [NotFoundException]. Its caller, [Eating.adjust], runs it in the transaction that holds the write
+     * turn from its first read, so what it checks is what it writes over (issue 424).
      */
     fun replace(start: LocalDate, meal: PlannedMeal, changes: List<MealLineChange>) {
         require(changes.size <= MAX_LINES) { "at most $MAX_LINES lines" }

@@ -138,6 +138,9 @@ class IngredientStore(private val db: Database, private val userId: Long) {
     /** The ticks of the shopping list's text rows (`t:<text>`), in any week. */
     fun textTicks(): List<SelectTextChecks> = db.shoppingQueries.selectTextChecks(userId).executeAsList()
 
+    /** The weeks in which the shopping list's row [key] is ticked. */
+    fun tickWeeks(key: String): List<String> = db.shoppingQueries.selectCheckWeeks(userId, key).executeAsList()
+
     /** The tick of row [from] in the week starting [week] moves to row [to]; where [to] has a tick already, both stay. */
     fun moveTick(week: String, from: String, to: String) = db.shoppingQueries.moveCheck(to, userId, week, from)
 }
