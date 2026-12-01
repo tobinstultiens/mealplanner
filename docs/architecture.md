@@ -356,7 +356,8 @@ How the plan screen's is made:
   in it stays in the composable, saved with `rememberSaveable`: it is what the person is doing, not what was
   loaded.
 - **Changes one after another.** Every change of the plan, a tap or a dialog's, takes its turn behind a
-  `Mutex` (`inTurn`), in the order it was made, and runs in the state's scope, so a dialog closing does not end
+  `Mutex` (`ChangeQueue.inTurn`, in `ui`, which the recipe page uses too), in the order it was made, and runs in
+  the state's scope, so a dialog closing does not end
   what follows it. A change made while another runs is sent after that one, not dropped: the buttons stay
   usable and a line under the bar shows a change is on its way. A change is sent for the week shown when it was
   made and its answer goes to that week (`Turn`), never into another week stepped to meanwhile. A failure is
@@ -373,13 +374,17 @@ How the plan screen's is made:
 A screen's state class is added to a feature the same way: the calls it needs in a `<Screen>Server` interface
 next to the state, the state in `<Screen>State.kt`, its test in `commonTest` with a fake server.
 
-The recipe page's (`recipes/RecipeState.kt`, `RecipeServer.kt`) follows it, with these differences: nothing is
-kept for a re-created activity (the page held nothing the plan's `Place` is for), so it is made with plain
-`remember`; the snackbars go through a small `RecipeVoice` (say a sentence, announce an adding with "Undo", offer
-"Undo"), because two of them have an action to wait for; and what stays with the composable and is handed in as a
-callback (`onPutBack`, `onEaten`, `onDeleted`) is what the page keeps for itself across rotation (cook mode, the
-choice to let the planner pick an added recipe). The toppings' own composable keeps its busy state and gets the
-save as a function, so it calls no server either; the ingredient picker it opens still does (see below).
+The recipe page's (`recipes/RecipeState.kt`, `RecipeServer.kt`) follows it, with these differences: what a
+re-created activity keeps is the "Undo" on offer with the time it has left (`UndoOffer`, saved by
+`RecipeState.saver`), which the state counts down itself and offers again with `offerKept`; the snackbars go through a
+small `RecipeVoice` (say a sentence, announce an adding with "Undo", offer "Undo"), because two of them have an action
+to wait for; and what stays with the composable and is handed in as a callback (`onPutBack`, `onEaten`, `onDeleted`)
+is what the page keeps for itself across rotation (cook mode, the choice to let the planner pick an added recipe).
+Its changes take their turn in a `ChangeQueue` as the plan's do, but each is worked out when its turn comes from the
+recipe as the server last answered (a "Plan as" chip, one keeping time, a topping, a routine), not from what the
+page drew when it was tapped: several of its settings are saved as a whole, and a second choice made quickly must
+build on the first, not undo it. The toppings' composable hands each change in as a function (`onSet`, `onRemove`),
+so it calls no server either; the ingredient picker it opens still does (see below).
 
 ### Not done yet
 

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -28,6 +29,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Snackbar
@@ -211,15 +213,23 @@ fun SubScreen(
     actions: @Composable RowScope.() -> Unit = {},
     /** Shown at the bottom, with room of its own, for a line that stays (see [RefreshNotice]). */
     notice: @Composable () -> Unit = {},
+    /**
+     * While not null, a change is on its way and a thin line over the bar's lower edge shows it, with this as what a
+     * screen reader says: the controls stay usable (issue 401). It lies over the bar, so nothing moves when it comes and goes.
+     */
+    saving: String? = null,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { BackButton(onBack) },
-                actions = actions,
-            )
+            Box {
+                TopAppBar(
+                    title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    navigationIcon = { BackButton(onBack) },
+                    actions = actions,
+                )
+                saving?.let { LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.BottomCenter).semantics { contentDescription = it }) }
+            }
         },
         bottomBar = notice,
         snackbarHost = { snackbar?.let { AppSnackbarHost(it) } },
@@ -237,9 +247,9 @@ class TwoActionSnackbar(
     override val actionLabel: String,
     val secondLabel: String,
     val onSecond: () -> Unit,
+    override val duration: SnackbarDuration = SnackbarDuration.Long,
 ) : SnackbarVisuals {
     override val withDismissAction: Boolean = false
-    override val duration: SnackbarDuration = SnackbarDuration.Long
 }
 
 /** The snackbar host of the screens: the standard snackbar, and [TwoActionSnackbar] with both of its actions. */

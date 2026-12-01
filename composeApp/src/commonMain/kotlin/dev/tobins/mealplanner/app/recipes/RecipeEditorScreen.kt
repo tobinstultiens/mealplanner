@@ -389,7 +389,14 @@ fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit,
             )
             TagsEditor(draft.tags, enabled) { draft = draft.copy(tags = it) }
             // Only a meal is prepped, so only a meal keeps.
-            if (draft.meal) KeepsSettings(draft.keeps, enabled) { draft = draft.copy(keeps = it) }
+            if (draft.meal) {
+                KeepsSettings(
+                    draft.keeps,
+                    enabled,
+                    onDays = { draft = draft.copy(keeps = draft.keeps.copy(days = it)) },
+                    onVacuumDays = { draft = draft.copy(keeps = draft.keeps.copy(vacuumDays = it)) },
+                )
+            }
         }
     }
 

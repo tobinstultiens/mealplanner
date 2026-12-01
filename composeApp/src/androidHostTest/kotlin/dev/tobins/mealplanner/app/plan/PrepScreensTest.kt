@@ -3,7 +3,6 @@ package dev.tobins.mealplanner.app.plan
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
@@ -105,25 +104,26 @@ class PrepScreensTest {
     private fun waitFor(text: String) = compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
 
     @Test
-    fun keepsAreBusyWhileSavingSoTheSecondChoiceKeepsTheFirst() {
+    fun aKeepingTimeChosenWhileTheOtherIsSavingIsSentAfterItAndKeepsTheFirst() {
         showRecipe(4)
         waitFor("In a box: 3 days")
         val answer = CountDownLatch(1)
         backend.keepsAnswer = answer
         compose.onNodeWithText("In a box: 3 days").performScrollTo().performClick()
         compose.onNodeWithText("2 days").performClick()
-        // While the first answer is on its way, neither number can be chosen.
+        // While the first answer is on its way a line says so, and the other number can still be chosen (issue 401).
         compose.waitUntil(timeoutMillis = 10_000) { backend.changes.any { it.startsWith("PUT /api/recipes/4/keeps") } }
-        compose.onNodeWithText("Vacuum sealed: 6 days").assertIsNotEnabled()
-        answer.countDown()
-        waitFor("In a box: 2 days")
-        backend.keepsAnswer = null
-
+        assertTrue(compose.isSavingAChange())
         compose.onNodeWithText("Vacuum sealed: 6 days").performScrollTo().assertIsEnabled().performClick()
         compose.onNodeWithText("4 days").performClick()
+        answer.countDown()
+
+        // Sent once the first has ended, from its answer: the first choice is kept.
         compose.waitUntil(timeoutMillis = 10_000) { backend.changes.count { it.startsWith("PUT /api/recipes/4/keeps") } == 2 }
+        backend.keepsAnswer = null
         assertEquals("""PUT /api/recipes/4/keeps {"days":2,"vacuumDays":4}""", backend.changes.last { it.startsWith("PUT /api/recipes/4/keeps") })
         waitFor("Vacuum sealed: 4 days")
+        waitFor("In a box: 2 days")
     }
 
     @Test
