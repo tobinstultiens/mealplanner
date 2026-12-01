@@ -10,6 +10,7 @@ import dev.tobins.mealplanner.api.Portion
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.server.NotFoundException
+import dev.tobins.mealplanner.server.db.SelectMyLines
 import dev.tobins.mealplanner.server.prices.ExcludedOffers
 import dev.tobins.mealplanner.server.prices.offers.ExcludedMatch
 import dev.tobins.mealplanner.server.prices.offers.OfferTerms
@@ -24,7 +25,8 @@ import dev.tobins.mealplanner.server.db.IngredientPortion as PortionRow
  * One account's ingredient catalogue, as every feature reads it: its ingredients, the one a recipe line means
  * ([resolver]), the names the offers are matched by, and the marks other features set on one (a staple, whether it
  * keeps, its shop section). New and changed ingredients, the default catalogue and the texts linked to a NEVO food by
- * their exact name are added here, each in one transaction with moving the ticks of the texts it linked ([linking]);
+ * their exact name are added here, each in one transaction with moving the ticks of the texts it linked ([linking]), as is
+ * a text's link taken away ([unlinking]);
  * checking and writing an ingredient's values is [IngredientEdits]', and the texts the account links by hand are
  * [TextMappings]'. It reads and writes through [store], built for the account, so it never names one.
  */
@@ -82,6 +84,34 @@ class Catalogue(private val store: IngredientStore, private val foods: NevoFoods
             val ingredient = after(text) ?: continue
             store.moveTick(week, key.toString(), ShoppingKey.Ingredient(ingredient.id).toString())
         }
+        result
+    }
+
+    /**
+     * Runs [change], which takes the account's link of the line text [text] (as [normalise] keys it) away, in one
+     * transaction with moving back the ticks that linking it moved ([linking]). Left under the ingredient's key (issue 424), a
+     * tick would be listed as bought and no longer needed, while the text's row starts un-ticked. In every week it moves to
+     * the row the text's lines then make, as the shopping list keys a line no ingredient is linked to ([ShoppingKey.Text]),
+     * only when the tick can have been for that row alone: the lines of my recipes no longer make the ingredient's row,
+     * no line anywhere is saved with the ingredient itself (my recipes, the foods of the plan's slots, the log), and the
+     * text's lines make one row. Otherwise what was bought is not known to be the text's, and the tick stays; where the
+     * text's row is ticked already, both stay, as for [linking].
+     */
+    fun <T> unlinking(text: String, change: () -> T): T = store.writing {
+        val id = store.aliases().firstOrNull { it.text == text }?.ingredientId
+        val key = id?.let { ShoppingKey.Ingredient(it).toString() }
+        val weeks = key?.let(store::tickWeeks).orEmpty()
+        // The resolver reads the whole catalogue: only when there is a tick to move.
+        if (key == null || weeks.isEmpty()) return@writing change()
+        val lines = store.myLines().map { it.toLine() }
+        val before = resolver()
+        val result = change()
+        val after = resolver()
+        val rows = lines.filter { before(it)?.id == id && after(it) == null }
+            .mapTo(HashSet()) { ShoppingKey.Text(normalise(IngredientLine.coreText(it.ingredientText))) }
+        val alone = lines.none { after(it)?.id == id } && store.linkedUnits().none { it.ingredientId == id }
+        val row = rows.singleOrNull()
+        if (alone && row != null) weeks.forEach { store.moveTick(it, key, row.toString()) }
         result
     }
 
@@ -229,6 +259,10 @@ class Catalogue(private val store: IngredientStore, private val foods: NevoFoods
         fun normalise(text: String): String = text.trim().lowercase().replace(Regex("\\s+"), " ")
     }
 }
+
+/** The line of my recipes this row is, without its recipe's title. */
+internal fun SelectMyLines.toLine() =
+    IngredientLine(amount, unit, dimension?.let(Dimension::valueOf), baseAmount, item, groupName, ingredientId)
 
 /** The ingredient of this row, with [portions], the rows of its portions (those removed too), and its food in [foods]. */
 internal fun IngredientRow.toIngredient(portions: List<PortionRow>, foods: NevoFoods) = Ingredient(

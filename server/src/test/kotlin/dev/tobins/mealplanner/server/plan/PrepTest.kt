@@ -3,6 +3,7 @@ package dev.tobins.mealplanner.server.plan
 import dev.tobins.mealplanner.api.ActivityLevel
 import dev.tobins.mealplanner.api.BatchToMake
 import dev.tobins.mealplanner.api.DayView
+import dev.tobins.mealplanner.api.DinnerMove
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.MealAdjustment
@@ -28,6 +29,8 @@ import dev.tobins.mealplanner.api.Sex
 import dev.tobins.mealplanner.api.ShoppingList
 import dev.tobins.mealplanner.api.SparePortion
 import dev.tobins.mealplanner.api.SpareMove
+import dev.tobins.mealplanner.api.StandardChoice
+import dev.tobins.mealplanner.api.StandardInput
 import dev.tobins.mealplanner.api.WeekPlan
 import dev.tobins.mealplanner.server.ServerConfig
 import dev.tobins.mealplanner.server.TestTokens
@@ -535,6 +538,36 @@ class PrepTest {
     }
 
     @Test
+    fun aSkippedShareIsNeverEatenInAMealOfADayThatHasPassed() = testApplication {
+        val http = start()
+        val k = http.kitchen()
+        http.planned()
+        // Made Monday with its dinner, half a serving next to Tuesday's lunch bowl and Tuesday's dinner; kept until Thursday.
+        http.prepShares(k.salad.id, "2026-11-16", share("2026-11-16", DINNER), share("2026-11-17", LUNCH, 0.5), share("2026-11-17", DINNER))
+        http.mark("2026-11-16", DINNER, MealStatus.EATEN)
+        http.mark("2026-11-17", LUNCH, MealStatus.SKIPPED)
+        http.mark("2026-11-17", DINNER, MealStatus.SKIPPED)
+        val spares = http.spare("2026-11-17")
+        val (side, portion) = spares.single { it.side } to spares.single { !it.side }
+        // Wednesday's bowls are still to eat, so either share could go there, but it is Thursday now.
+        today = LocalDate.parse("2026-11-19")
+        val wednesday = listOf(LUNCH, DINNER).map { http.mealAt("2026-11-18", it) }
+        suspend fun eat(spare: SparePortion, to: PrepSlot) = http.post("/api/plans/$week/preps/${spare.prepId}/spare") { setBody(SpareMove(spare.skipped, to)) }
+        for ((spare, to) in listOf(side to PrepSlot("2026-11-18", LUNCH), portion to PrepSlot("2026-11-18", DINNER))) {
+            val refused = eat(spare, to)
+            assertEquals(HttpStatusCode.Conflict, refused.status, refused.bodyAsText())
+            val why = Json.parseToJsonElement(refused.bodyAsText()).jsonObject["error"]!!.jsonPrimitive.content
+            assertEquals("Wednesday 18 November has passed: a share in the box is eaten today or later", why)
+        }
+        assertEquals(wednesday, listOf(LUNCH, DINNER).map { http.mealAt("2026-11-18", it) }, "Wednesday's bowls are as they were")
+
+        // Today is still to eat.
+        val plan = eat(portion, PrepSlot("2026-11-19", LUNCH)).body<WeekPlan>()
+        assertEquals(k.salad.id, plan.at("2026-11-19", LUNCH)!!.recipeId)
+        assertEquals(0.5, eat(side, PrepSlot("2026-11-19", DINNER)).body<WeekPlan>().at("2026-11-19", DINNER)!!.side!!.portions)
+    }
+
+    @Test
     fun theMealABatchIsMadeWithStillMakesItWhenSkippedAndItsShareIsEatenElsewhere() = testApplication {
         val http = start()
         val k = http.kitchen()
@@ -974,6 +1007,63 @@ class PrepTest {
         today = LocalDate.parse("2026-11-20")
         refused("2026-11-19", LUNCH, "Thursday 19 November has passed")
         assertEquals(HttpStatusCode.NotFound, http.post("/api/plans/$week/preps/${id + 1}/sides") { setBody(share("2026-11-20", LUNCH, 0.5)) }.status)
+    }
+
+    /**
+     * Issue 424: adding a side answers "No prep with id" (404) for a batch of the account that has no share left. No request
+     * leaves one so: the share a batch is made with stays while the batch does, whatever is done to its slot.
+     */
+    @Test
+    fun noRequestTakesTheShareABatchIsMadeWithOutOfIt() = testApplication {
+        val http = start()
+        val k = http.kitchen()
+        http.planned()
+        val bowl = http.plan().at("2026-11-19", DINNER)!!.recipeId
+        http.put("/api/recipes/$bowl/standard") { setBody(StandardInput(true)) }
+        // One batch made with Tuesday's dinner and one made with half a serving next to Wednesday's dinner bowl; each with a
+        // later share, which is taken out, so that the one it is made with is all that is left of it.
+        val meal = http.prep(k.salad.id, "2026-11-17", "2026-11-17" to DINNER, "2026-11-18" to LUNCH).body<WeekPlan>().at("2026-11-17", DINNER)!!.prep!!.id
+        val side = http.prepShares(k.salad.id, "2026-11-18", share("2026-11-18", DINNER, 0.5), share("2026-11-19", LUNCH, 0.5))
+            .body<WeekPlan>().at("2026-11-18", DINNER)!!.side!!.prep.id
+        http.delete(mealPath("2026-11-18", LUNCH))
+        http.delete(mealPath("2026-11-19", LUNCH, "/side"))
+        suspend fun shares(id: Long) = http.plan().days.flatMap { it.meals }.mapNotNull { it.prep?.takeIf { p -> p.id == id } ?: it.side?.prep?.takeIf { p -> p.id == id } }
+            .first().meals.map { PrepSlot(it.date, it.slot) to it.side }
+        assertEquals(listOf(PrepSlot("2026-11-17", DINNER) to false), shares(meal))
+        assertEquals(listOf(PrepSlot("2026-11-18", DINNER) to true), shares(side))
+
+        // Taken out, replaced, rerolled, moved, replanned, a standard meal put in its place: each is refused or keeps the share.
+        val answers = listOf("2026-11-17", "2026-11-18").flatMap { date ->
+            listOf(
+                http.delete(mealPath(date, DINNER)),
+                http.put(mealPath(date, DINNER)) { setBody(MealChoice(bowl)) },
+                http.post(mealPath(date, DINNER, "/move")) { setBody(DinnerMove(toDay = 4)) },
+                http.put(mealPath(date, DINNER, "/standard")) { setBody(StandardChoice(bowl)) },
+                http.mark(date, DINNER, MealStatus.SKIPPED),
+                http.put(mealPath(date, DINNER, "/standard")) { setBody(StandardChoice(bowl)) },
+            )
+        } + http.delete(mealPath("2026-11-18", DINNER, "/side"))
+        val (refused, ok) = HttpStatusCode.Conflict to HttpStatusCode.OK
+        // Another main next to the side may be chosen, or rolled: the side stays next to it.
+        assertEquals(
+            listOf(refused, refused, refused, refused, ok, refused) + listOf(refused, ok, refused, refused, ok, refused) + refused,
+            answers.map { it.status },
+        )
+        assertEquals(refused, http.post(mealPath("2026-11-17", DINNER, "/reroll")).status)
+        http.post(mealPath("2026-11-18", DINNER, "/reroll"))
+        http.planned()
+        assertEquals(listOf(PrepSlot("2026-11-17", DINNER) to false), shares(meal))
+        assertEquals(listOf(PrepSlot("2026-11-18", DINNER) to true), shares(side))
+
+        // Skipped and eaten elsewhere, the share it is made with stays at 0, so the batch still takes a side.
+        http.mark("2026-11-18", DINNER, MealStatus.SKIPPED)
+        for ((id, from, to) in listOf(Triple(meal, "2026-11-17", "2026-11-19"), Triple(side, "2026-11-18", "2026-11-20"))) {
+            val spare = http.spare(from).single { it.prepId == id }
+            assertEquals(HttpStatusCode.OK, http.post("/api/plans/$week/preps/$id/spare") { setBody(SpareMove(spare.skipped, PrepSlot(to, DINNER))) }.status)
+            assertEquals(PrepSlot(from, DINNER) to 0.0, http.plan().at(from, DINNER)!!.let { (it.prep ?: it.side!!.prep).meals.first().let { m -> PrepSlot(m.date, m.slot) to m.portions } })
+            val grown = http.post("/api/plans/$week/preps/$id/sides") { setBody(share(to, LUNCH, 0.5)) }
+            assertEquals(HttpStatusCode.OK, grown.status, grown.bodyAsText())
+        }
     }
 
     @Test

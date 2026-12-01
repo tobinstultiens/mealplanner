@@ -1107,7 +1107,10 @@ row is linked to an ingredient later (a link, an alias, a new or renamed ingredi
 the links made on a sync), the row's key becomes the ingredient's (`i<id>`) and its tick moves with
 it, in every week, with what it remembers, so the row stays ticked. Where that ingredient's row is
 ticked already in the week, both ticks stay as they were: the text's is listed as no longer needed,
-and the ingredient's row may need more. Taking a link away again moves no tick back. Ticks from before version 12 of
+and the ingredient's row may need more. Taking a text's link away again (`DELETE /api/mappings`) moves the tick back
+to the text's row, in every week, with what it remembers, when it can only have been that text's: no line of my
+recipes makes the ingredient's row any more, no line anywhere is saved with the ingredient itself, and the text's lines
+make one row. Otherwise it stays with the ingredient (issue 424). Ticks from before version 12 of
 the database remember nothing either, as nobody knows what was bought: they stay plain ticks, never
 show as needing more, and are not listed when their row goes. What is remembered is the list as the
 server has it when the tick arrives, so a tick an app sends late (offline first) remembers the plan of

@@ -16,7 +16,8 @@ import dev.tobins.mealplanner.server.db.Ingredient as IngredientRow
 /**
  * The texts of my recipes' lines that the account links to an ingredient by hand: linking one, taking a link back, and
  * the texts that still need one, with suggestions. A link changes which row of the shopping list a text is, so each runs
- * in the [catalogue]'s [Catalogue.linking]. It reads and writes through [store], built for the account.
+ * in the [catalogue]'s [Catalogue.linking], or [Catalogue.unlinking] for one taken back. It reads and writes through
+ * [store], built for the account.
  */
 class TextMappings(
     private val store: IngredientStore,
@@ -55,7 +56,11 @@ class TextMappings(
         completed
     }
 
-    fun unmap(text: String) = store.writing { store.deleteAlias(normalise(text)) }
+    /** Takes the link of a line text away; a tick linking it moved goes back to the text's row ([Catalogue.unlinking]). */
+    fun unmap(text: String) {
+        val key = normalise(text)
+        catalogue.unlinking(key) { store.deleteAlias(key) }
+    }
 
     /**
      * Line texts of my recipes that need attention, most-used first: texts with an
@@ -69,7 +74,7 @@ class TextMappings(
 
         val uses = linkedMapOf<String, Use>()
         for (row in store.myLines()) {
-            val line = IngredientLine(row.amount, row.unit, row.dimension?.let(Dimension::valueOf), row.baseAmount, row.item, row.groupName, row.ingredientId)
+            val line = row.toLine()
             if (line.amount == null) continue
             val ingredient = resolve(line)
             if (ingredient?.negligible == true) continue

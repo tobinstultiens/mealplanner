@@ -27,19 +27,21 @@ class SuggestedDinners(
      * The next [count] suggestions for the week's dinners ([DinnerPool.Week.suggest]), leaving out the recipes [seen] on
      * the screen already, those chosen and those hidden. With a [query], the account's recipes that are meals and whose
      * title has each of its words, whatever their grounds, chosen and hidden ones too ("Something else",
-     * [DinnerPool.Week.search]).
+     * [DinnerPool.Week.search]). The week and what the cards say of it are read in one snapshot ([Planning.week]): a week
+     * planned with its chosen dinners in between is seen before or after, not its meals before and its choices after.
      */
     fun suggestions(weekStart: String, seen: Set<Long>, count: Int, query: String? = null): DinnerSuggestions {
         require(count in 1..MAX_SUGGESTIONS) { "count must be 1 to $MAX_SUGGESTIONS" }
         val start = parseWeekStart(weekStart)
-        val week = planning.week(start)
-        val page = if (query == null) {
-            week.pool.suggest(week.hidden.mapTo(HashSet()) { it.recipeId }, seen, count)
-        } else {
-            val words = query.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
-            week.pool.search(week.every.filter { recipe -> words.all { it in recipe.title.lowercase() } }, seen, count)
+        return planning.week(start) { week ->
+            val page = if (query == null) {
+                week.pool.suggest(week.hidden.mapTo(HashSet()) { it.recipeId }, seen, count)
+            } else {
+                val words = query.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+                week.pool.search(week.every.filter { recipe -> words.all { it in recipe.title.lowercase() } }, seen, count)
+            }
+            DinnerSuggestions(Details(start).of(page.suggestions), page.more)
         }
-        return DinnerSuggestions(Details(start).of(page.suggestions), page.more)
     }
 
     /**
