@@ -61,6 +61,9 @@ class ShoppingSessionTest {
 
         /** The changes ("add", "dismiss") the server makes but answers after the list's own time limit. */
         val answeredTooLate = mutableSetOf<String>()
+
+        /** The changes ("add") that get no answer in time and that the server never makes. */
+        val neverMade = mutableSetOf<String>()
         val onHand = mutableListOf<Long>()
         var unreachable = false
 
@@ -143,6 +146,7 @@ class ShoppingSessionTest {
         override suspend fun addExtra(weekStart: String, name: String): Load<ShoppingList> {
             asked += "add $weekStart $name"
             if (unreachable) return Load.Failed("Unable to resolve host")
+            if ("add" in neverMade) awaitCancellation()
             delay(latency)
             addAnswer?.let { return it }
             added += name
@@ -1400,7 +1404,23 @@ class ShoppingSessionTest {
         assertEquals(listOf("add $monday Coffee", "list $monday", "list $monday"), server.asked)
         assertTrue("Coffee" in assertIs<Load.Ready<ShoppingList>>(session.state).value.items.map { it.name }, "the list as the server has it")
         assertEquals(CommonMsg.NO_ANSWER_SHOWS_SAVED, session.notices.single().msg)
-        assertFalse(added, "what was typed stays, as it may not have been added")
+        assertTrue(added, "the list has it: the field is cleared, as after an answer, so a second tap does not add it again")
+    }
+
+    @Test
+    fun anItemTheServerDidNotAddWithoutAnAnswerInTimeKeepsWhatWasTyped() = runTest {
+        val session = session()
+        session.resume()
+        settle()
+        server.neverMade += "add"
+        var added = false
+
+        session.add("Coffee") { added = true }
+        settle()
+
+        assertFalse("Coffee" in assertIs<Load.Ready<ShoppingList>>(session.state).value.items.map { it.name })
+        assertEquals(CommonMsg.NO_ANSWER_SHOWS_SAVED, session.notices.single().msg)
+        assertFalse(added, "what was typed stays, as the list does not have it")
     }
 
     @Test

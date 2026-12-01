@@ -316,7 +316,10 @@ internal class ShoppingSession(
     /**
      * Puts [name] on the list as an own item; [added] is called once the server has it, so the
      * screen can clear its field, and not on a failure, which is a notice and leaves the typed
-     * text alone. Ignored while an earlier item is still on its way.
+     * text alone. Ignored while an earlier item is still on its way. Without an answer in time the
+     * list is asked for again ([noAnswerNotice]); when it has one more own item of that name than
+     * before, the server added it, and [added] is called as after an answer, so that a second tap
+     * does not add it twice.
      */
     fun add(name: String, added: () -> Unit) {
         if (adding) return
@@ -332,7 +335,16 @@ internal class ShoppingSession(
                             display(week, ticksOf(week).reset(result.value))
                             added()
                         }
-                        is Load.Failed -> waitingNotices += noAnswerNotice(week, result) ?: noticeFor(ShoppingMsg.EXTRA_ADD_FAILED, result)
+                        is Load.Failed -> {
+                            val before = ownItemsNamed(week, name)
+                            val notice = noAnswerNotice(week, result)
+                            if (notice == null) {
+                                waitingNotices += noticeFor(ShoppingMsg.EXTRA_ADD_FAILED, result)
+                            } else {
+                                waitingNotices += notice
+                                if (ownItemsNamed(week, name) > before) added()
+                            }
+                        }
                         Load.Loading -> Unit
                     }
                 }
@@ -341,6 +353,10 @@ internal class ShoppingSession(
             }
         }
     }
+
+    /** How many own items called [name] the list of [week] last answered has. */
+    private fun ownItemsNamed(week: String, name: String): Int =
+        cache.load(week)?.first?.items.orEmpty().count { it.key.startsWith("x:") && it.name == name.trim() }
 
     /** Takes the own item [id] off the list; a tick of it that still waits on the device is dropped with it. */
     fun remove(id: Long) {
