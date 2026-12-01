@@ -16,7 +16,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -25,22 +24,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import dev.tobins.mealplanner.api.Ingredient
-import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.MealFoodInput
 import dev.tobins.mealplanner.api.RecipeLineInput
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.KeyboardMakesRoom
 import dev.tobins.mealplanner.app.LocalStrings
-import dev.tobins.mealplanner.app.Msg
-import dev.tobins.mealplanner.app.createIngredient
-import dev.tobins.mealplanner.app.ingredients
 import dev.tobins.mealplanner.app.plan.jsonSaver
 import dev.tobins.mealplanner.app.recipes.DraftRow
 import dev.tobins.mealplanner.app.recipes.DraftRowItem
 import dev.tobins.mealplanner.app.recipes.Found
 import dev.tobins.mealplanner.app.recipes.IngredientSearch
 import dev.tobins.mealplanner.app.recipes.amountText
-import dev.tobins.mealplanner.app.recipes.nameFor
 import dev.tobins.mealplanner.app.recipes.rememberFound
 import dev.tobins.mealplanner.app.recipes.startingAmount
 import dev.tobins.mealplanner.app.ui.CommonMsg
@@ -49,10 +43,7 @@ import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.LoadingState
 import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.SubScreen
-import dev.tobins.mealplanner.app.ui.failureSentence
-import dev.tobins.mealplanner.app.ui.load
 import dev.tobins.mealplanner.nutrition.NutritionCalculator
-import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.nullable
 import kotlin.math.roundToLong
 
@@ -106,8 +97,6 @@ fun <T> FoodScreen(
     onDone: (T) -> Unit,
 ) {
     val t = LocalStrings.current
-    var catalogue by remember { mutableStateOf<Load<List<Ingredient>>>(Load.Loading) }
-    var reload by remember { mutableIntStateOf(0) }
     // Kept over a re-created activity, as what was typed: the food picked with its amount, or none while searching.
     var row by rememberSaveable(stateSaver = jsonSaver(DraftRow.serializer().nullable)) {
         mutableStateOf(food?.row())
@@ -115,14 +104,17 @@ fun <T> FoodScreen(
     var nextKey by rememberSaveable { mutableStateOf(1L) }
     var query by rememberSaveable { mutableStateOf("") }
     var newProduct by rememberSaveable { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
-    LaunchedEffect(reload) { catalogue = load { api.ingredients() } }
+    val server = remember(api) { api.foodScreenServer() }
+    // What it loads, sends and shows while that runs or fails is the state's; the composable draws it.
+    val state = remember(server) { FoodScreenState(server, scope) { snackbar.showSnackbar(it) } }
+    val busy = state.busy
+    LaunchedEffect(state.reloads) { state.load() }
     // The keyboard makes room below the column instead of sliding the window up under the status bar.
     KeyboardMakesRoom()
-    val ingredients = (catalogue as? Load.Ready)?.value
+    val ingredients = state.ingredients
 
     /** [ingredient] picked: a row in the unit it starts in, as the editor starts one. */
     fun picked(ingredient: Ingredient) {
@@ -135,7 +127,7 @@ fun <T> FoodScreen(
         ProductScreen(
             api, null,
             onDone = { made ->
-                catalogue = Load.Ready(ingredients.orEmpty() + made)
+                state.adopt(made)
                 picked(made)
                 newProduct = null
             },
@@ -144,45 +136,6 @@ fun <T> FoodScreen(
             catalogue = ingredients.orEmpty(),
         )
         return
-    }
-
-    /** Picks what the search [found]: one of the account's, or a NEVO food made an ingredient of it now. */
-    fun pick(found: Found) {
-        if (busy) return
-        when (found) {
-            is Found.Mine -> picked(found.ingredient)
-            is Found.NewFood -> {
-                busy = true
-                scope.launch {
-                    val all = ingredients.orEmpty()
-                    when (val made = load { api.createIngredient(IngredientInput(nameFor(found.food, all), nevoCode = found.food.nevoCode)) }) {
-                        is Load.Ready -> {
-                            catalogue = Load.Ready(all + made.value)
-                            picked(made.value)
-                        }
-                        is Load.Failed -> snackbar.showSnackbar(failureSentence(made, CommonMsg.EDITOR_ADD_FAILED))
-                        Load.Loading -> Unit
-                    }
-                    busy = false
-                }
-            }
-        }
-    }
-
-    /** Sends [action], and hands on what it answers; a failure says why, in [failed]'s words, and the screen stays. */
-    fun send(failed: Msg, action: suspend () -> T) {
-        if (busy) return
-        busy = true
-        scope.launch {
-            when (val result = load(action)) {
-                is Load.Ready -> onDone(result.value)
-                is Load.Failed -> {
-                    busy = false
-                    snackbar.showSnackbar(failureSentence(result, failed))
-                }
-                Load.Loading -> busy = false
-            }
-        }
     }
 
     val current = row
@@ -198,13 +151,13 @@ fun <T> FoodScreen(
         actions = {
             TextButton(enabled = input != null && !busy, onClick = {
                 val sent = input ?: return@TextButton
-                if (asChosen) onBack() else send(IngredientsMsg.FOOD_SAVE_FAILED) { save(sent) }
+                if (asChosen) onBack() else state.send(IngredientsMsg.FOOD_SAVE_FAILED, { save(sent) }, onDone)
             }) { Text(t(if (food == null) CommonMsg.ADD else CommonMsg.SAVE)) }
         },
     ) { padding ->
-        val failed = catalogue as? Load.Failed
+        val failed = state.catalogue as? Load.Failed
         when {
-            failed != null -> Box(Modifier.padding(padding)) { ErrorMessage(t(CommonMsg.INGREDIENTS_LOAD_FAILED), failed) { reload++ } }
+            failed != null -> Box(Modifier.padding(padding)) { ErrorMessage(t(CommonMsg.INGREDIENTS_LOAD_FAILED), failed) { state.reload() } }
             ingredients == null -> LoadingState(Modifier.padding(padding))
             else -> Column(
                 Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.ScreenEdge),
@@ -213,7 +166,7 @@ fun <T> FoodScreen(
                 Text(heading, style = MaterialTheme.typography.titleMedium)
                 if (current == null) {
                     val (found, searchFailed) = rememberFound(api, ingredients, query)
-                    IngredientSearch(query, { query = it }, found, searchFailed, enabled = !busy, onNewProduct = { newProduct = it }, onPick = ::pick)
+                    IngredientSearch(query, { query = it }, found, searchFailed, enabled = !busy, onNewProduct = { newProduct = it }, onPick = { state.pick(it, ::picked) })
                 } else {
                     val byId = ingredients.associateBy { it.id }
                     val ingredient = current.ingredientId?.let(byId::get)
@@ -223,7 +176,7 @@ fun <T> FoodScreen(
                         current, ingredient, focus, enabled = !busy,
                         onChange = { row = it },
                         onOpen = { row = null },
-                        onRemove = { if (food == null) row = null else send(IngredientsMsg.FOOD_REMOVE_FAILED) { remove() } },
+                        onRemove = { if (food == null) row = null else state.send(IngredientsMsg.FOOD_REMOVE_FAILED, { remove() }, onDone) },
                         keptKcal = food?.kcal?.takeIf { asChosen },
                     )
                     if (food != null && ingredient?.id == food.ingredientId && food.countsOtherwiseNow(ingredient)) {

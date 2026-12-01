@@ -29,10 +29,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,10 +49,8 @@ import dev.tobins.mealplanner.api.UnmappedText
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.Strings
-import dev.tobins.mealplanner.app.ingredients
 import dev.tobins.mealplanner.app.msg
 import dev.tobins.mealplanner.app.recipes.per100
-import dev.tobins.mealplanner.app.searchFoods
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.ErrorMessage
 import dev.tobins.mealplanner.app.ui.Load
@@ -60,15 +58,9 @@ import dev.tobins.mealplanner.app.ui.LoadingState
 import dev.tobins.mealplanner.app.ui.SectionHeader
 import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.SubScreen
-import dev.tobins.mealplanner.app.ui.failureSentence
-import dev.tobins.mealplanner.app.ui.load
 import dev.tobins.mealplanner.app.ui.numeric
-import dev.tobins.mealplanner.app.ui.reasonOf
-import dev.tobins.mealplanner.app.ui.sentence
 import dev.tobins.mealplanner.nutrition.values
 import dev.tobins.mealplanner.shopping.ShopSection
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.roundToLong
 
 /** `Chicken fillet raw · 109 kcal, 23 g protein per 100 g`. */
@@ -114,27 +106,21 @@ private const val NEW_PRODUCT = -1L
 @Composable
 fun MappingScreen(api: ApiClient, onBack: () -> Unit) {
     val t = LocalStrings.current
-    var state by remember { mutableStateOf<Load<List<UnmappedText>>>(Load.Loading) }
-    var reference by remember { mutableStateOf<String?>(null) }
-    var reload by remember { mutableIntStateOf(0) }
     var choosing by remember { mutableStateOf<Pair<UnmappedText, Food?>?>(null) }
-    var sections by remember { mutableStateOf<List<IngredientSection>?>(null) }
-    var catalogue by remember { mutableStateOf<List<Ingredient>?>(null) }
     // The product open in its form: an ingredient's id, or NEW_PRODUCT; kept over a re-created activity.
     var product by rememberSaveable { mutableStateOf<Long?>(null) }
     var sectionQuery by remember { mutableStateOf("") }
     var placing by remember { mutableStateOf<IngredientSection?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val latestStrings by rememberUpdatedState(t)
+    val server = remember(api) { api.mappingServer() }
+    // What it loads, sends and shows while that runs or fails is the state's; the composable draws it.
+    val state = remember(server) { MappingState(server, scope, { latestStrings }) { snackbar.showSnackbar(it) } }
+    val catalogue = state.catalogue
+    val sections = state.sections
 
-    LaunchedEffect(reload) {
-        if (state !is Load.Ready) state = Load.Loading
-        state = load { api.unmapped() }
-        // Linking can add ingredients, so the sections and products are loaded again with the texts.
-        sections = (load { api.ingredientSections() } as? Load.Ready)?.value
-        catalogue = (load { api.ingredients() } as? Load.Ready)?.value
-        if (reference == null) reference = (load { api.foodDataset() } as? Load.Ready)?.value?.reference
-    }
+    LaunchedEffect(state.reloads) { state.load() }
 
     product?.let { id ->
         // In place of the list, with a back handler of its own that is the innermost one; saved, the list loads again.
@@ -144,8 +130,7 @@ fun MappingScreen(api: ApiClient, onBack: () -> Unit) {
                 api, editing,
                 onDone = { saved ->
                     product = null
-                    reload++
-                    scope.launch { snackbar.showSnackbar(t(IngredientsMsg.PRODUCT_SAVED, saved.name)) }
+                    state.productSaved(saved)
                 },
                 onCancel = { product = null },
                 catalogue = catalogue.orEmpty(),
@@ -155,10 +140,10 @@ fun MappingScreen(api: ApiClient, onBack: () -> Unit) {
     }
 
     SubScreen(t(CommonMsg.LINK_INGREDIENTS), onBack, snackbar) { padding ->
-        when (val current = state) {
+        when (val current = state.unmapped) {
             Load.Loading -> LoadingState(Modifier.padding(padding))
             is Load.Failed -> Column(Modifier.padding(padding)) {
-                ErrorMessage(t(CommonMsg.INGREDIENTS_LOAD_FAILED), current) { reload++ }
+                ErrorMessage(t(CommonMsg.INGREDIENTS_LOAD_FAILED), current) { state.reload() }
             }
             is Load.Ready -> LazyColumn(
                 Modifier.padding(padding).fillMaxSize(),
@@ -188,7 +173,7 @@ fun MappingScreen(api: ApiClient, onBack: () -> Unit) {
                         SectionRow(entry, onClick = { placing = entry })
                     }
                 }
-                reference?.let {
+                state.reference?.let {
                     item {
                         Text(
                             t(IngredientsMsg.NUTRITION_DATA, it),
@@ -207,33 +192,20 @@ fun MappingScreen(api: ApiClient, onBack: () -> Unit) {
             onDismiss = { placing = null },
             onConfirm = { choice, keeps ->
                 placing = null
-                scope.launch {
-                    val placement = place(entry, choice, keeps, api::setSection, api::setKeeps)
-                    placement.saved?.let { saved -> sections = sections?.map { if (it.ingredientId == saved.ingredientId) saved else it } }
-                    snackbar.showSnackbar(placement.message(t, entry))
-                }
+                state.placeInSection(entry, choice, keeps)
             },
         )
     }
 
     choosing?.let { (unmapped, preselected) ->
         LinkDialog(
-            api = api,
+            state = state,
             unmapped = unmapped,
             preselected = preselected,
             onDismiss = { choosing = null },
             onConfirm = { request ->
                 choosing = null
-                scope.launch {
-                    when (val result = load { api.map(request) }) {
-                        is Load.Ready -> {
-                            reload++
-                            snackbar.showSnackbar(t(IngredientsMsg.LINKED, unmapped.text, result.value.name))
-                        }
-                        is Load.Failed -> snackbar.showSnackbar(failureSentence(result, IngredientsMsg.LINK_FAILED))
-                        Load.Loading -> Unit
-                    }
-                }
+                state.link(unmapped.text, request)
             },
         )
     }
@@ -270,7 +242,7 @@ private fun UnmappedCard(unmapped: UnmappedText, onPick: (Food?) -> Unit) {
 /** Confirms a link: pick or search a food, and give a weight per piece when the recipes count pieces. */
 @Composable
 private fun LinkDialog(
-    api: ApiClient,
+    state: MappingState,
     unmapped: UnmappedText,
     preselected: Food?,
     onDismiss: () -> Unit,
@@ -279,18 +251,13 @@ private fun LinkDialog(
     val t = LocalStrings.current
     var selected by remember { mutableStateOf(preselected) }
     var query by remember { mutableStateOf("") }
-    var results by remember { mutableStateOf<List<Food>>(emptyList()) }
+    val search = remember { state.foodSearch() }
+    // A search that failed shows nothing, as one that found nothing.
+    val results = if (search.failed != null) emptyList() else search.foods
     var gramsText by remember { mutableStateOf("") }
     val grams = gramsText.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 }
 
-    LaunchedEffect(query) {
-        if (query.trim().length < 2) {
-            results = emptyList()
-        } else {
-            delay(300) // wait for a pause in typing
-            results = (load { api.searchFoods(query.trim()) } as? Load.Ready)?.value.orEmpty()
-        }
-    }
+    LaunchedEffect(query) { search.search(query) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -403,45 +370,6 @@ private fun SectionRow(entry: IngredientSection, onClick: () -> Unit) {
         )
     }
 }
-
-/**
- * What came of saving the section and "keeps" of one ingredient: [saved] is what the server has
- * now (null when nothing could be saved), [failure] what went wrong, and [keepsFailed] says it was
- * the second step: the section is saved then, and only "keeps" is not.
- */
-internal class Placement(val saved: IngredientSection?, val failure: String? = null, val keepsFailed: Boolean = false) {
-    /** The snackbar line: what was saved, or only what failed. */
-    fun message(t: Strings, entry: IngredientSection): String = when {
-        failure == null -> t(IngredientsMsg.SECTION_CHANGED, entry.name, t.sectionTitleOfKey(saved!!.section))
-        keepsFailed -> sentence(t(IngredientsMsg.KEEPS_CHANGE_FAILED, entry.name, failure))
-        else -> sentence(t(IngredientsMsg.SECTION_CHANGE_FAILED, failure))
-    }
-}
-
-/**
- * Saves the section, then "keeps" when it was changed. The second is a call of its own, so it can
- * fail after the first went through: the result then still carries the saved section.
- */
-internal suspend fun place(
-    entry: IngredientSection,
-    section: String?,
-    keeps: Boolean?,
-    setSection: suspend (Long, String?) -> IngredientSection,
-    setKeeps: suspend (Long, Boolean?) -> IngredientSection,
-): Placement {
-    val placed = when (val result = load { setSection(entry.ingredientId, section) }) {
-        is Load.Ready -> result.value
-        else -> return Placement(null, reasonOf(result as Load.Failed))
-    }
-    if (keeps == entry.keepsChoice()) return Placement(placed)
-    return when (val result = load { setKeeps(entry.ingredientId, keeps) }) {
-        is Load.Ready -> Placement(result.value)
-        else -> Placement(placed, reasonOf(result as Load.Failed), keepsFailed = true)
-    }
-}
-
-/** Whether the ingredient keeps until next week as set by hand; null when it follows its section. */
-private fun IngredientSection.keepsChoice(): Boolean? = keeps.takeIf { keepsByHand }
 
 /**
  * Picks an ingredient's section, or the automatic one (null) with where it comes from; and whether

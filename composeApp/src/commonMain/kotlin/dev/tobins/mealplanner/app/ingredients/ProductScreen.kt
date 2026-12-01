@@ -37,6 +37,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,12 +55,10 @@ import dev.tobins.mealplanner.api.FoodBasis
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.ProductHit
 import dev.tobins.mealplanner.api.ProductLookup
-import dev.tobins.mealplanner.api.ProductSearch
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.KeyboardMakesRoom
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.Strings
-import dev.tobins.mealplanner.app.createIngredient
 import dev.tobins.mealplanner.app.plan.jsonSaver
 import dev.tobins.mealplanner.app.recipes.Found
 import dev.tobins.mealplanner.app.recipes.per100
@@ -71,9 +70,6 @@ import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.UnsavedChangesGuard
 import dev.tobins.mealplanner.app.ui.failureSentence
 import dev.tobins.mealplanner.app.ui.inlineMarkdown
-import dev.tobins.mealplanner.app.ui.load
-import kotlinx.coroutines.launch
-import kotlinx.serialization.builtins.nullable
 
 /**
  * A product of the account's own (issue 351), new when [ingredient] is null: its name, the values of its label per 100 g
@@ -109,7 +105,6 @@ fun ProductScreen(
     val start = remember(ingredient) { ingredient?.toProductDraft(t.locale) ?: ProductDraft(name = name) }
     // Kept over a re-created activity, as what was typed.
     var draft by rememberSaveable(stateSaver = jsonSaver(ProductDraft.serializer())) { mutableStateOf(start) }
-    var saving by remember { mutableStateOf(false) }
     var askingRemoval by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -117,46 +112,26 @@ fun ProductScreen(
     val nameFocus = remember { HashMap<Long, FocusRequester>() }
     val sizeFocus = remember { HashMap<Long, FocusRequester>() }
     var query by rememberSaveable { mutableStateOf(name) }
-    var lookup by remember { mutableStateOf<LookupState>(LookupState.Idle) }
     // Why the last scan gave no barcode, said under the lookup until the next lookup or scan.
     var scanProblem by remember { mutableStateOf<ScanResult?>(null) }
-    // What the last lookup that filled the form said, kept with the values it filled in.
-    var notes by rememberSaveable(stateSaver = jsonSaver(ProductLookup.serializer().nullable)) { mutableStateOf<ProductLookup?>(null) }
-    KeyboardMakesRoom()
-
-    /** Fills the form with what [answer] found, its pack named as a portion in the form's language. */
-    fun fill(answer: ProductLookup) {
+    val latestOnDone by rememberUpdatedState(onDone)
+    val server = remember(api) { api.productServer() }
+    // Fills the form with what a lookup found, its pack named as a portion in the form's language.
+    val fill = { answer: ProductLookup ->
         answer.product?.let { found -> draft = draft.filledWith(found, t(if (found.pack?.single == true) IngredientsMsg.PORTION_ITEM else IngredientsMsg.PORTION_PACK), t.locale) }
-        notes = answer
-        lookup = LookupState.Idle
     }
-
-    /** Runs [ask] while the lookup says it is busy, and does [then] with its answer; a failure to reach the server is said. */
-    fun <T> looking(ask: suspend () -> T, then: (T) -> Unit) {
-        if (lookup == LookupState.Busy) return
-        lookup = LookupState.Busy
-        notes = null
-        scope.launch {
-            when (val result = load { ask() }) {
-                is Load.Ready -> then(result.value)
-                is Load.Failed -> lookup = LookupState.Failed(result)
-                Load.Loading -> Unit
-            }
-        }
-    }
+    val latestFill by rememberUpdatedState(fill)
+    // What it looks up and sends and shows while that runs or fails is the state's; the composable draws it. It keeps what
+    // the last lookup said over a re-created activity, with the draft it filled in.
+    fun newState(notes: ProductLookup?) =
+        ProductState(server, scope, ingredient?.id, notes, { latestFill(it) }, { latestOnDone(it) }) { snackbar.showSnackbar(it) }
+    val state = rememberSaveable(server, ingredient?.id, saver = ProductState.saver(::newState)) { newState(null) }
+    KeyboardMakesRoom()
 
     /** A barcode is looked up at once; a name is searched, to pick one of what is found. */
     fun lookUp() {
-        val text = query.trim()
         scanProblem = null
-        if (text.length < 2) {
-            notes = null
-            lookup = LookupState.TooShort
-            return
-        }
-        val barcode = barcodeIn(text)
-        if (barcode != null) looking({ api.productByBarcode(barcode) }, ::fill)
-        else looking({ api.searchProducts(text) }) { lookup = LookupState.Found(text, it) }
+        state.lookUp(query)
     }
 
     /** The camera reads a barcode and it is looked up as a typed one is: put in the field, then looked up. */
@@ -180,19 +155,8 @@ fun ProductScreen(
     val nameTaken = draft.nameTaken(catalogue)
 
     fun save() {
-        if (!draft.canSave || nameTaken || saving) return
-        saving = true
-        val input = draft.input()
-        scope.launch {
-            when (val result = load { ingredient?.let { api.updateIngredient(it.id, input) } ?: api.createIngredient(input) }) {
-                is Load.Ready -> onDone(result.value)
-                is Load.Failed -> {
-                    saving = false
-                    snackbar.showSnackbar(failureSentence(result, CommonMsg.SAVE_FAILED))
-                }
-                Load.Loading -> Unit
-            }
-        }
+        if (!draft.canSave || nameTaken) return
+        state.save(draft.input())
     }
 
     /** Saves, after asking when portions the product had are gone. */
@@ -203,12 +167,12 @@ fun ProductScreen(
             TopAppBar(
                 title = { Text(if (ingredient == null) t(IngredientsMsg.NEW_PRODUCT) else t(IngredientsMsg.EDIT_PRODUCT)) },
                 navigationIcon = { BarAction(AppIcons.Close, t(CommonMsg.CANCEL), leave) },
-                actions = { TextButton(onClick = ::saveAsked, enabled = draft.canSave && !nameTaken && !saving) { Text(t(CommonMsg.SAVE)) } },
+                actions = { TextButton(onClick = ::saveAsked, enabled = draft.canSave && !nameTaken && !state.saving) { Text(t(CommonMsg.SAVE)) } },
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        val enabled = !saving
+        val enabled = !state.saving
         Column(
             Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.ScreenEdge),
             verticalArrangement = Arrangement.spacedBy(Spacing.Related),
@@ -218,16 +182,15 @@ fun ProductScreen(
                 { text ->
                     // What the last lookup said is of another text now.
                     query = text
-                    if (lookup != LookupState.Busy) lookup = LookupState.Idle
-                    notes = null
+                    state.queryChanged()
                     scanProblem = null
                 },
-                lookup, notes, enabled,
+                state.lookup, state.notes, enabled,
                 onLookUp = ::lookUp,
                 onScan = scanner?.let { active -> { scanProblem = null; active.scan() } },
                 onOpenSettings = scanner?.let { active -> active::openSettings },
                 scanProblem = scanProblem,
-                onPick = { hit -> looking({ api.ahProduct(hit) }, ::fill) },
+                onPick = state::pick,
             )
             OutlinedTextField(
                 draft.name, { draft = draft.copy(name = it) },
@@ -299,22 +262,6 @@ fun ProductScreen(
             },
         )
     }
-}
-
-/**
- * Where the lookup is: nothing asked, a text too short to ask, waiting for the server, what a search found for
- * [Found.text], or the server not reached.
- */
-private sealed interface LookupState {
-    data object Idle : LookupState
-
-    data object TooShort : LookupState
-
-    data object Busy : LookupState
-
-    data class Found(val text: String, val search: ProductSearch) : LookupState
-
-    data class Failed(val failed: Load.Failed) : LookupState
 }
 
 /**
