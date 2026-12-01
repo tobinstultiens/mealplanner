@@ -27,6 +27,9 @@ class PriceLookup(
     private val log = LoggerFactory.getLogger(PriceLookup::class.java)
     private val refreshing = AtomicBoolean(false)
 
+    /** Whether a price source is set up; without one [refresh] does nothing. */
+    val configured: Boolean get() = source != null
+
     /** Whether a lookup runs now ([refresh]). */
     val running: Boolean get() = refreshing.get()
 

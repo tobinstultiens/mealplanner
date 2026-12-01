@@ -36,10 +36,12 @@ class PriceHistory(private val stored: PriceStore) {
      * The catalogue ingredient each offer is for, by name: every account's ingredients, one per name, known
      * by the names and aliases any account gave it (negligible ones left out, as for an account's offers).
      * By name, like the regular prices, because the history is shared and ingredient ids are an account's.
+     * Water and Salt are left out, as the price lookup leaves them out ([PriceLookup.FREE]): no offer is recorded
+     * against them. What was recorded for them before stays.
      */
     fun ingredientNames(): (Offer) -> String? {
         val aliases = stored.everyAlias().groupBy({ it.ingredientId }, { it.text })
-        val byName = stored.everyIngredient().filter { it.negligible == 0L }.groupBy { it.name.lowercase() }.values.toList()
+        val byName = stored.everyIngredient().filter { it.negligible == 0L && it.name !in PriceLookup.FREE }.groupBy { it.name.lowercase() }.values.toList()
         val matcher = OfferMatcher(
             byName.withIndex().associate { (index, rows) -> index.toLong() to (listOf(rows.first().name) + rows.flatMap { aliases[it.id].orEmpty() }).distinct() },
         )
