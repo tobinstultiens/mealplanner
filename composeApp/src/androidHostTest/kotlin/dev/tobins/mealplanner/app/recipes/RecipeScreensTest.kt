@@ -1,7 +1,13 @@
 package dev.tobins.mealplanner.app.recipes
 
 import androidx.activity.ComponentActivity
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -21,6 +27,8 @@ import dev.tobins.mealplanner.app.FakeBackend
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.plan.isSavingAChange
+import dev.tobins.mealplanner.app.ui.ChangeQueues
+import dev.tobins.mealplanner.app.ui.LocalChangeQueues
 import io.ktor.client.engine.okhttp.OkHttp
 import java.net.SocketTimeoutException
 import java.util.concurrent.CountDownLatch
@@ -159,5 +167,30 @@ class RecipeScreensTest {
         assertEquals("""PUT /api/recipes/4/keeps {"days":2,"vacuumDays":4}""", keepsSent().last(), "the box's 2 days, which the server has, are kept")
         waitFor("In a box: 2 days")
         waitFor("Vacuum sealed: 4 days")
+    }
+
+    @Test
+    fun aRatingTappedJustBeforeGoingBackWhileTheServerIsStoppedIsSentOnce() {
+        val api = ApiClient(backend.settings).also { apis += it }
+        var open by mutableStateOf(true)
+        lateinit var queues: ChangeQueues
+        // As the app has it: the page's changes in the app's queues, which outlive the page (issue 433).
+        compose.setContent {
+            val scope = rememberCoroutineScope()
+            queues = remember { ChangeQueues(scope) }
+            CompositionLocalProvider(LocalStrings provides Strings.English, LocalChangeQueues provides queues) {
+                if (open) RecipeDetailScreen(api, 4, null, onBack = { open = false }, onEdit = {}) else Text("The list")
+            }
+        }
+        waitFor("In a box: 3 days")
+        val stopped = stopServer()
+
+        compose.onNodeWithContentDescription("Rate 4 stars").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        waitFor("The list")
+        release(stopped)
+
+        compose.waitUntil(timeoutMillis = 10_000) { !queues.of("recipe:4").busy }
+        assertEquals(listOf("PUT /api/recipes/4/rating"), backend.requests.filter { it.endsWith("/rating") })
     }
 }

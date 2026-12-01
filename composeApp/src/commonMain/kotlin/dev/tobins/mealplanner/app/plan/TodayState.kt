@@ -18,11 +18,13 @@ import dev.tobins.mealplanner.app.LoadState
 import dev.tobins.mealplanner.app.ScreenMemory
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.followedDate
+import dev.tobins.mealplanner.app.ui.ChangeQueue
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.failureOf
 import dev.tobins.mealplanner.app.ui.load
 import dev.tobins.mealplanner.app.ui.mondayOf
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -39,10 +41,16 @@ import kotlinx.coroutines.launch
  * wrong is said with [say]. Several may run together. Choosing a standard meal is the exception: while one is sent
  * ([placing]) a second is refused, as the server would answer it with a 409. A failed refresh keeps what was shown
  * (see [LoadState.refresh]).
+ *
+ * The changes run beside each other in the app's [changes] ([ChangeQueue.alongside]), which outlive the screen (issue
+ * 433): one made just before the person leaves, or before the phone turns, is sent all the same, and the Today made again
+ * after a turn asks for the day once it has been answered.
  */
 internal class TodayState(
     private val server: TodayServer,
     private val scope: CoroutineScope,
+    /** Today's changes on their way, which outlive this screen ([ChangeQueues][dev.tobins.mealplanner.app.ui.ChangeQueues]). */
+    private val changes: ChangeQueue,
     private val memory: ScreenMemory,
     private val strings: () -> Strings,
     /** Shows a sentence to the person (a snackbar) and returns when it is gone. */
@@ -118,10 +126,21 @@ internal class TodayState(
         loaded.value = Load.Ready(answered)
     }
 
-    /** Asks for the shown day again behind what is shown; a failure keeps it (see [LoadState.refresh]). */
+    /** Whether changes made on Today before it was made again were on their way when it was: its first load waits for them. */
+    private var behindEarlier = changes.busy
+
+    /**
+     * Asks for the shown day again behind what is shown; a failure keeps it (see [LoadState.refresh]). Today made again
+     * while the changes made before are on their way asks after them, as their answers went to the Today that was left.
+     */
     suspend fun refresh() {
         val shown = date
-        loaded.refresh { server.day(shown) }
+        if (behindEarlier) {
+            changes.afterThoseMade { loaded.refresh { server.day(shown) } }
+            behindEarlier = false
+        } else {
+            loaded.refresh { server.day(shown) }
+        }
     }
 
     /** Asks for the shown week's standard meals again; a failure keeps those shown. */
@@ -167,11 +186,19 @@ internal class TodayState(
         }
     }
 
-    /** Runs a change and then loads the day again, saying a failure. */
+    /**
+     * Runs a change at once and then loads the day again, saying a failure. The change outlives the screen; what follows
+     * it is the screen's, and is left once the person has left it.
+     */
     private fun change(action: suspend () -> Unit) {
-        scope.launch {
-            failureOf(action)?.let { say(it) }
-            reload()
+        changes.alongside {
+            val failed = failureOf(action)
+            if (scope.isActive) {
+                scope.launch {
+                    failed?.let { say(it) }
+                    reload()
+                }
+            }
         }
     }
 

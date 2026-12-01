@@ -101,6 +101,11 @@ class PlanningStateTest {
         return Screen(server, PlanningState(server, this, MONDAY, { said += it; delay(4000) }, { planned += it }), said, planned)
     }
 
+    /** Asks for the suggestions again, as the screen does whenever [PlanningState.rescored] changes. */
+    private suspend fun Screen.suggestionsAgain() = state.loadSuggestions(emptyList(), null)
+
+    private fun Screen.planned() = (state.planning as Load.Ready).value
+
     /** A screen whose planning is loaded, with what that asked forgotten. */
     private suspend fun TestScope.loaded(server: FakePlanningServer = FakePlanningServer()): Screen = screen(server).also {
         it.state.loadPlanning()
@@ -199,18 +204,59 @@ class PlanningStateTest {
     }
 
     @Test
-    fun choosingADinnerShowsTheAnswerAndAsksForTheSuggestionsAgain() = runTest {
+    fun choosingADinnerAsksForTheSuggestionsAgainAndShowsTheAnswerWithThem() = runTest {
         val screen = loaded()
 
         screen.state.choose(4)
         runCurrent()
         assertTrue(screen.state.busy, "the buttons wait while the change runs")
         advanceUntilIdle()
-
-        assertEquals(listOf(4L), (screen.state.planning as Load.Ready).value?.picks?.map { it.recipeId })
         assertEquals(1, screen.state.rescored)
+        screen.suggestionsAgain()
+
+        assertEquals(listOf(4L), screen.planned()?.picks?.map { it.recipeId })
         assertFalse(screen.state.busy)
-        assertEquals(listOf("choose 4 true"), screen.server.asked)
+        assertEquals(listOf("choose 4 true", "suggestions $MONDAY seen=[] count=6 query=null"), screen.server.asked)
+    }
+
+    @Test
+    fun aChangesAnswerWaitsForTheSuggestionsAskedForAfterItSoTheRowsUnderThemDoNotMoveOnceShown() = runTest {
+        val server = FakePlanningServer()
+        val screen = loaded(server)
+        screen.suggestionsAgain()
+
+        screen.state.hide(2)
+        advanceUntilIdle()
+        // Answered, and the suggestions asked for again: nothing of it shows yet, and the buttons wait (issue 433).
+        assertEquals(1, screen.state.rescored)
+        assertEquals(emptyList(), screen.planned()?.notThisWeek)
+        assertTrue(screen.state.busy)
+
+        server.suggestions = DinnerSuggestions(listOf(suggestionOf(1), suggestionOf(3)), more = true)
+        screen.suggestionsAgain()
+
+        // The hidden recipe's row and the page without it come in one go.
+        assertEquals(listOf(2L), screen.planned()?.notThisWeek?.map { it.recipeId })
+        assertEquals(listOf(1L, 3L), (screen.state.page as Load.Ready).value.suggestions.map { it.recipeId })
+        assertFalse(screen.state.busy)
+    }
+
+    @Test
+    fun suggestionsAskedForBeforeAChangeWasAnsweredDoNotBringItsAnswer() = runTest {
+        val screen = loaded()
+
+        screen.state.hide(2)
+        advanceTimeBy(50)
+        // Asked before the hiding is answered ("Show others"), they may still have the hidden recipe in them.
+        val older = launch { screen.state.loadSuggestions(listOf(1, 2), null) }
+        advanceTimeBy(200)
+        assertTrue(older.isCompleted)
+        assertEquals(emptyList(), screen.planned()?.notThisWeek)
+        assertTrue(screen.state.busy)
+
+        screen.suggestionsAgain()
+        assertEquals(listOf(2L), screen.planned()?.notThisWeek?.map { it.recipeId })
+        assertFalse(screen.state.busy)
     }
 
     @Test
@@ -219,13 +265,16 @@ class PlanningStateTest {
 
         screen.state.takeOut(3)
         advanceUntilIdle()
+        screen.suggestionsAgain()
         screen.state.hide(8)
         advanceUntilIdle()
+        screen.suggestionsAgain()
         assertEquals(listOf(8L), (screen.state.planning as Load.Ready).value?.notThisWeek?.map { it.recipeId })
         screen.state.showAgain(8)
         advanceUntilIdle()
+        screen.suggestionsAgain()
 
-        assertEquals(listOf("choose 3 false", "hide 8 true", "hide 8 false"), screen.server.asked)
+        assertEquals(listOf("choose 3 false", "hide 8 true", "hide 8 false"), screen.server.asked.filter { !it.startsWith("suggestions") })
         assertEquals(emptyList(), (screen.state.planning as Load.Ready).value?.notThisWeek)
         assertEquals(emptyList(), (screen.state.planning as Load.Ready).value?.picks)
         assertEquals(3, screen.state.rescored)

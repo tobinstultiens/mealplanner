@@ -2,10 +2,20 @@ package dev.tobins.mealplanner.app.plan
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyChild
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.FakeBackend
 import dev.tobins.mealplanner.app.LocalStrings
@@ -147,6 +157,36 @@ class PlanMenuTest {
         assertOffered("Remove the side's prep…")
         assertNotOffered("Remove the side")
     }
+
+    @Test
+    fun theSlotsThatAddAMealOffersStayOpenWhenTheActivityIsMadeAgainAsASwapMenuDoes() {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            CompositionLocalProvider(LocalStrings provides Strings.English) { PlanScreen(api, { _, _ -> }, {}, {}, {}) }
+        }
+        compose.waitForPlan()
+        val tuesday = "Tue 17 Nov"
+        val snackOffered = hasText("Snack") and hasAnyAncestor(isPopup())
+        // Tuesday has no snack: "Add a meal…" asks which slot (issue 433).
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(tuesday))
+        compose.onNode(hasText("Add a meal…") and hasAnyAncestor(hasAnyChild(hasText(tuesday)))).performScrollTo().performClick()
+        compose.onNode(snackOffered).assertExists()
+
+        // The list comes back where it was scrolled, on Tuesday, once the week is loaded again.
+        restoration.emulateSavedInstanceStateRestore()
+        waitForNode(snackOffered)
+        compose.onNode(snackOffered).performClick()
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Recipe for snack on Tue 17 Nov").fetchSemanticsNodes().isNotEmpty() }
+
+        // A meal's own menu stays open the same way.
+        compose.onNodeWithText("Cancel").performClick()
+        compose.openSwapMenu("Mon 16 Nov", "dinner")
+        restoration.emulateSavedInstanceStateRestore()
+        waitForNode(hasText("Adjust what was in it") and hasAnyAncestor(isPopup()))
+    }
+
+    private fun waitForNode(matcher: SemanticsMatcher) =
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
 
     @Test
     fun aLaterSideOfABatchStillToMakeCanGoOnItsOwn() {

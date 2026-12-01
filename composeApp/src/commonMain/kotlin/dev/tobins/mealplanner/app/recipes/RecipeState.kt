@@ -26,6 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
@@ -94,10 +95,16 @@ internal sealed interface UndoOffer {
  * change along. A failed change is told with
  * [RecipeVoice.say] beside the line of changes and the recipe stays as it was. Nothing is sent once the recipe was
  * deleted; a change made after the recipe went back to the bank is sent for it there, and the server says what it refuses.
+ *
+ * The [changes] outlive the page (issue 433): a change still waiting its turn when the person leaves (Back right after a
+ * tap) is sent all the same, its answer kept in the [ScreenMemory]; what it would do on the page (leave it, offer "Undo")
+ * is not done once the page is gone, and the recipe opened again asks for itself after it.
  */
 internal class RecipeState(
     private val server: RecipeServer,
     private val scope: CoroutineScope,
+    /** The recipe's changes on their way, which outlive this page ([ChangeQueues][dev.tobins.mealplanner.app.ui.ChangeQueues]). */
+    private val changes: ChangeQueue,
     memory: ScreenMemory,
     private val recipeId: Long,
     private val strings: () -> Strings,
@@ -114,8 +121,6 @@ internal class RecipeState(
     /** The recipes pinned as the breakfast or snack of every day; null until known, and the page works without them. */
     var routines: Routines? by mutableStateOf(null)
         private set
-
-    private val changes = ChangeQueue(scope)
 
     /** True while a change runs or waits its turn; the page shows that one is on its way. */
     val busy: Boolean get() = changes.busy
@@ -146,12 +151,29 @@ internal class RecipeState(
     /** How many times a change's answer set [routines]; routines asked for before the last of them are older and not shown. */
     private var routinesChanged = 0
 
+    /** Whether changes made on the page before it was opened again were on their way when it was: its first load waits for them. */
+    private var behindEarlier = changes.busy
+
     /**
      * Asks for the recipe again behind what is shown (a failure keeps it, see [LoadState.refresh]) and then for the routines.
      * Neither answer is shown when a change's answer was shown while it was on its way, as the server may have read it
-     * before that change (issue 439).
+     * before that change (issue 439). The page opened again while the changes made before are on their way asks after them,
+     * as their answers went to the page that was left, and a change made meanwhile is worked out from what it gets.
      */
     suspend fun refresh() {
+        if (behindEarlier) {
+            changes.afterThoseMade { loadRecipe() }
+            behindEarlier = false
+        } else {
+            loadRecipe()
+        }
+    }
+
+    /**
+     * Asks for the recipe and then the routines: for [refresh], and from inside a change, which holds the queue's turn
+     * already and must not wait for it again (the queue's lock is not reentrant).
+     */
+    private suspend fun loadRecipe() {
         loaded.refresh { server.recipe(recipeId) }
         val changedBefore = routinesChanged
         (load { server.routines() } as? Load.Ready)?.value?.let { if (routinesChanged == changedBefore) routines = it }
@@ -174,12 +196,15 @@ internal class RecipeState(
      */
     private fun <T : Any> change(failed: Msg, send: suspend () -> T?, done: suspend (T) -> Unit) {
         changes.inTurn<Unit> {
+            // The changes made before this page was opened again have ended by now: a later load need not wait for them.
+            behindEarlier = false
             if (gone) return@inTurn
             when (val result = load { send() }) {
                 is Load.Ready -> result.value?.let { done(it) }
                 is Load.Failed -> {
                     scope.launch { voice.say(failureSentence(result, failed)) }
-                    if (result.lostConnection) refresh()
+                    // In this change's turn: straight to the server, not through [refresh], which would wait for this turn.
+                    if (result.lostConnection) loadRecipe()
                 }
                 Load.Loading -> Unit
             }
@@ -218,7 +243,7 @@ internal class RecipeState(
         send = { shown?.summary?.takeIf { it.added }?.let { mine -> mine to server.setRecipeAdded(recipeId, added = false, inRotation = true) } },
     ) { (mine, inBank) ->
         loaded.value = Load.Ready(inBank)
-        onPutBack(mine.inRotation)
+        onPage { onPutBack(mine.inRotation) }
         offer(UndoOffer.PutBack(mine.title, mine.inRotation, voice.undoMillis))
     }
 
@@ -229,12 +254,20 @@ internal class RecipeState(
     fun markEaten(place: MealPlace, onEaten: () -> Unit) = change(
         RecipesMsg.COOK_MARK_EATEN_FAILED,
         send = { server.setMealStatus(place.weekStart, place.day, place.slot, MealStatus.EATEN) },
-    ) { onEaten() }
+    ) { onPage(onEaten) }
 
     /** Deletes the recipe; [onDeleted] runs when it is gone, to leave the page, and what was made after it is not sent. */
     fun delete(onDeleted: () -> Unit) = change(RecipesMsg.DELETE_FAILED, send = { server.deleteRecipe(recipeId) }) {
         gone = true
-        onDeleted()
+        onPage(onDeleted)
+    }
+
+    /**
+     * Runs [block], which acts on the page (leaves it, sets what it keeps), while the person is on it: a change sent after
+     * they left must not close the screen they went to.
+     */
+    private fun onPage(block: () -> Unit) {
+        if (scope.isActive) block()
     }
 
     /** Rates the recipe, or clears the rating for null. */
@@ -317,9 +350,13 @@ internal class RecipeState(
         /** How often the time an "Undo" has left is counted down. */
         private const val TICK = 100L
 
-        /** Saves the "Undo" on offer ([offered]) for a re-created activity, and makes a new state with it with [create]. */
-        fun saver(create: (UndoOffer?) -> RecipeState): Saver<RecipeState, String> = Saver(
-            save = { state -> state.offered?.let { Json.encodeToString(UndoOffer.serializer(), it) } },
+        /**
+         * Saves the "Undo" on offer ([offered]) for a re-created activity, and makes a new state with it with [create]. Only
+         * when [recreating] says the activity is being made again: the page is saved too when the editor covers it or the
+         * app goes behind another, and the "Undo" of then is over when the person comes back (issue 433).
+         */
+        fun saver(recreating: () -> Boolean, create: (UndoOffer?) -> RecipeState): Saver<RecipeState, String> = Saver(
+            save = { state -> state.offered?.takeIf { recreating() }?.let { Json.encodeToString(UndoOffer.serializer(), it) } },
             restore = { create(Json.decodeFromString(UndoOffer.serializer(), it)) },
         )
     }

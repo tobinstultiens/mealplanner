@@ -168,3 +168,7 @@ internal actual fun connectionFailure(cause: Throwable): IOException? {
     if (chain.none { it is JsError }) return null
     return IOException(chain.mapNotNull { it.message }.distinct().joinToString(": "), cause)
 }
+
+/** A page is never made again in place: a reload starts the app afresh. */
+@Composable
+internal actual fun platformRecreation(): () -> Boolean = { false }

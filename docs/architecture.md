@@ -346,8 +346,8 @@ How the plan screen's is made:
   throw like the calls they stand for, and the class turns that into what the screen shows (`load`).
 - **A plain class, not a `ViewModel`.** The web client has no `ViewModel`, the screen keeps nothing that must
   outlive it (what it loaded stays in `ScreenMemory`, which the app already keeps for every screen), and a
-  plain class is made and tested like the others above. It runs in the screen's own coroutine scope, so
-  leaving the screen ends what it was doing, as it always did. The screen makes it with `rememberSaveable`:
+  plain class is made and tested like the others above. Its loads and sentences run in the screen's own coroutine
+  scope, so leaving the screen ends them; its changes do not (below). The screen makes it with `rememberSaveable`:
   `PlanState.Place` (the week shown) is what a re-created activity keeps, the rest is loaded again.
 - **What it holds** is what the screen draws and nothing of Compose's drawing: the week as `LoadState` (so
   that it is kept in `ScreenMemory` and a failed refresh keeps what was shown), the shares in the box, the
@@ -357,11 +357,25 @@ How the plan screen's is made:
   loaded.
 - **Changes one after another.** Every change of the plan, a tap or a dialog's, takes its turn behind a
   `Mutex` (`ChangeQueue.inTurn`, in `ui`, which the recipe page uses too), in the order it was made, and runs in
-  the state's scope, so a dialog closing does not end
+  the queue's scope, so a dialog closing does not end
   what follows it. A change made while another runs is sent after that one, not dropped: the buttons stay
   usable and a line under the bar shows a change is on its way. A change is sent for the week shown when it was
   made and its answer goes to that week (`Turn`), never into another week stepped to meanwhile. A failure is
-  said beside the queue, so the next change does not wait for the snackbar to go.
+  said beside the queue, so the next change does not wait for the snackbar to go. A plan another screen made
+  (`showPlanned`) takes its turn too, so the answer of a change made before it does not replace it.
+- **Changes outlive the screen** (issue 433). The app keeps a `ChangeQueue` per screen (`ChangeQueues`, made with the
+  client and given through `LocalChangeQueues`; `rememberChangeQueue("plan")`), so a change still waiting its turn
+  when the person leaves is sent all the same; its answer goes to `ScreenMemory`, what it would do on the screen
+  (asking again for what is beside the plan, a sentence) is left, and the screen opened again takes the same queue and
+  asks for what it shows after those changes (`afterThoseMade`). The client goes when Android makes the activity again
+  (the phone turns). The app's queues live in a scope of their own (`ChangeQueue.release`), so then the change on its way
+  ends on the client that is going: Ktor finishes a request in flight though its client is closed. A change that starts
+  after that fails on the closed client (issue 457), except the Plan's taps still waiting their turn: kept as data
+  (`Tap`), they are handed to the state made again (`handOver`, when `rememberRecreation` says so) and sent by it on its
+  own client, never by both. Today's changes run `alongside`, so each is in flight from the tap on. The
+  queue made again in the activity made again waits for what the one before had on its way (`earlier`) before its own
+  changes and its first load, so the screen shows what the server has once all is answered. The taps live in the
+  process only, and the app drops them while no one is logged in, so none reach the next login.
 - **What it is told.** The composable calls a function for what the person did (`reroll`, `move`,
   `toggleLock`, `makePrep`, ...) and runs the loads in `LaunchedEffect`s keyed as before (`refresh`,
   `refreshSpares`, ...): when to load stays with the composable, how stays with the class. A sentence for the
@@ -378,7 +392,8 @@ next to the state, the state in `<Screen>State.kt`, its test in `commonTest` wit
 
 The recipe page's (`recipes/RecipeState.kt`, `RecipeServer.kt`) follows it, with these differences: what a
 re-created activity keeps is the "Undo" on offer with the time it has left (`UndoOffer`, saved by
-`RecipeState.saver`), which the state counts down itself and offers again with `offerKept`; the snackbars go through a
+`RecipeState.saver` only while `rememberRecreation` says the activity is being made again, not when the editor covers
+the page), which the state counts down itself and offers again with `offerKept`; the snackbars go through a
 small `RecipeVoice` (say a sentence, announce an adding with "Undo", offer "Undo"), because two of them have an action
 to wait for; and what stays with the composable and is handed in as a callback (`onPutBack`, `onEaten`, `onDeleted`)
 is what the page keeps for itself across rotation (cook mode, the choice to let the planner pick an added recipe).
@@ -386,20 +401,25 @@ Its changes take their turn in a `ChangeQueue` as the plan's do, but each is wor
 recipe as the server last answered (a "Plan as" chip, one keeping time, a topping, a routine), not from what the
 page drew when it was tapped: several of its settings are saved as a whole, and a second choice made quickly must
 build on the first, not undo it. The toppings' composable hands each change in as a function (`onSet`, `onRemove`),
-so it calls no server either; the ingredient picker it opens has a state class of its own (see below).
+so it calls no server either; the ingredient picker it opens has a state class of its own (see below). Its changes
+outlive the page as the plan's do, but are not handed to a page made again by Android: a callback of the page
+(`onDeleted`, ...) runs only while the page is there.
 
 The planning screen and "Another recipe" (`plan/PlanningState.kt`, `AnotherDinnerState.kt`, `PlanningServer.kt`) follow it
 too, with a server interface of their own, `PlanningServer`, that both share (the two are one flow: the same
 suggestions and hiding for the week), not `PlanServer`: it holds the planning calls, which the plan screen never
 makes, and only `rerollMeal`, `chooseRecipe` and `myRecipes` are in both. Their changes do not take their turn in a `ChangeQueue`: a tap while a change runs is ignored, as the
-buttons are disabled meanwhile, and `busy` stays up while a failure's sentence shows. What the person is doing
+buttons are disabled meanwhile, and `busy` stays up while a failure's sentence shows. On the planning screen a change's
+answer is shown with the suggestions asked for after it, and `busy` stays up until then, so the hidden recipes' rows
+under the suggestions do not move once their buttons are free. What the person is doing
 (the suggestions seen, the search typed) stays in the composable, saved with `rememberSaveable`, and keys the loads.
 
 Today, the Adjust screen and a slot's foods (`plan/TodayState.kt`, `AdjustMealState.kt`, `SlotFoodState.kt`) follow it with
 a server interface each (`TodayServer`, `AdjustMealServer`, `SlotFoodServer`), not one they share and not `PlanServer`:
 the three screens call different routes (the day and its log; a meal's lines and add-ons; a slot's foods), so a fake
 answers only what its screen asks. Today keeps the day and today's date in its `Place` and is made as the plan screen's;
-its changes are sent at once, as before, and the day is asked for again after each, without a `ChangeQueue`. The Adjust
+its changes are sent at once, as before, and the day is asked for again after each; they run beside each other in the
+app's `ChangeQueue` of Today (`alongside`), so they outlive the screen as the Plan's do. The Adjust
 screen's saves take their turn behind one `Mutex`, and an Undo is offered through a function the screen gives
 (`offerUndo`, as `say` is). The slot's foods are a thin class: the `FoodScreen` it sits in already says a failure. The ingredient picker they and the
 recipe page's toppings open (`plan/IngredientPicker.kt`) has `IngredientPickerState` and `IngredientPickerServer`; it makes

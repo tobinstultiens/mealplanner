@@ -1,6 +1,11 @@
 package dev.tobins.mealplanner.app.recipes
 
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.semantics.Role
@@ -16,6 +21,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.FakeBackend
+import dev.tobins.mealplanner.app.LocalRecreation
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.Strings
 import org.junit.After
@@ -74,8 +80,9 @@ class RecipeRestorationTest {
     private fun waitFor(text: String) =
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
 
+    /** Shows recipe [id] where Android makes the activity again, as when the phone turns, at each emulated restore. */
     private fun showRecipe(restoration: StateRestorationTester, id: Long) = restoration.setContent {
-        CompositionLocalProvider(LocalStrings provides Strings.English) { RecipeDetailScreen(api, id, null, {}, {}) }
+        CompositionLocalProvider(LocalStrings provides Strings.English, LocalRecreation provides { true }) { RecipeDetailScreen(api, id, null, {}, {}) }
     }
 
     @Test
@@ -121,5 +128,31 @@ class RecipeRestorationTest {
         compose.onNodeWithText("Undo").assertExists()
         compose.mainClock.advanceTimeBy(1_500)
         compose.onAllNodesWithText("Undo").assertCountEquals(0)
+    }
+
+    @Test
+    fun theUndoDoesNotComeBackWhenTheEditorWasOpenedAndClosed() {
+        var editing by mutableStateOf(false)
+        // As the app shows the page and its editor: each in a place of its own, the page saved while the editor covers it.
+        compose.setContent {
+            val screens = rememberSaveableStateHolder()
+            CompositionLocalProvider(LocalStrings provides Strings.English) {
+                if (editing) screens.SaveableStateProvider("editor:9") { Text("Editing") }
+                else screens.SaveableStateProvider("recipe:9") { RecipeDetailScreen(api, 9, null, {}, { editing = true }) }
+            }
+        }
+        waitFor("Add to my recipes")
+        compose.onNodeWithText("Add to my recipes").performClick()
+        waitFor("“Greek yoghurt pancakes” added")
+        compose.mainClock.advanceTimeBy(2_000)
+
+        editing = true
+        waitFor("Editing")
+        editing = false
+        waitFor("In my rotation")
+
+        // Its time ran on while the editor was open: it comes back after a rotation only (issue 433).
+        compose.onAllNodesWithText("Undo").assertCountEquals(0)
+        compose.onAllNodesWithText("“Greek yoghurt pancakes” added").assertCountEquals(0)
     }
 }
