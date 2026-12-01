@@ -16,11 +16,17 @@ import dev.tobins.mealplanner.api.WeekPlan
 import dev.tobins.mealplanner.app.ScreenMemory
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.AppError
+import dev.tobins.mealplanner.app.ui.ChangeQueue
 import dev.tobins.mealplanner.app.ui.Load
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.IOException
 import kotlin.test.Test
@@ -57,7 +63,17 @@ class TodayStateTest {
         val logged = mutableListOf<LogEntry>()
         val retyped = mutableListOf<Pair<Long, LogTextInput>>()
 
+        /**
+         * While set, a call waits for it before it reaches the server, as one the client has not sent yet (it waits for a
+         * connection); a call whose caller stops waiting before then never reaches the server.
+         */
+        var unsent: CompletableDeferred<Unit>? = null
+
+        /** What a marking the server made does to the day it answers. */
+        var onStatus: (MealStatus) -> Unit = {}
+
         private suspend fun <T> call(name: String, answer: () -> T): T {
+            unsent?.await()
             asked += name
             delay(latency)
             failing[name]?.let { throw it }
@@ -68,7 +84,7 @@ class TodayStateTest {
         override suspend fun standardMeals(weekStart: String) = call("standard $weekStart") { standard }
         override suspend fun myRecipes() = call("recipes") { recipes }
         override suspend fun setMealStatus(weekStart: String, day: Int, slot: MealSlot, status: MealStatus) =
-            call("status $weekStart $day $slot $status") { Unit }
+            call("status $weekStart $day $slot $status") { onStatus(status) }
         override suspend fun chooseStandard(weekStart: String, day: Int, slot: MealSlot, recipeId: Long, eaten: Boolean) =
             call("choose $day $slot $recipeId eaten=$eaten") {
                 chosen ?: StandardChosen(WeekPlan(weekStart, DailyTargets(2000, 120), emptyList<PlanDay>(), emptyList()))
@@ -83,7 +99,7 @@ class TodayStateTest {
     /** A screen on [wednesday], today, whose [say] shows each sentence for 4 seconds, as a snackbar does. */
     private fun TestScope.screen(server: FakeServer, memory: ScreenMemory = ScreenMemory(), place: TodayState.Place = TodayState.start(wednesday)): Screen {
         val said = mutableListOf<String>()
-        return Screen(server, TodayState(server, this, memory, { Strings.English }, { said += it; delay(4000) }, place), said, memory)
+        return Screen(server, TodayState(server, this, ChangeQueue(this), memory, { Strings.English }, { said += it; delay(4000) }, place), said, memory)
     }
 
     private fun server(vararg meals: PlannedMeal) = FakeServer { dayOf(it, *meals) }
@@ -321,5 +337,35 @@ class TodayStateTest {
 
         assertEquals(listOf("That slot is taken."), screen.said)
         assertFalse(screen.state.placing)
+    }
+
+    @Test
+    fun aMarkingNotSentYetWhenThePhoneTurnsReachesTheServerOnceAndTodayMadeAgainShowsIt() = runTest {
+        var dinnerStatus = MealStatus.PLANNED
+        val dinner = PlannedMeal(2, MealSlot.DINNER, 9, "Stew", 1.0, 700.0, 40.0)
+        val server = FakeServer { dayOf(it, dinner.copy(status = dinnerStatus)) }
+        server.onStatus = { dinnerStatus = it }
+        // The activity's screen, and the app's queue of Today's changes, which lets what is on its way end at a turn.
+        val screen = Job(coroutineContext[Job])
+        val queue = Job(coroutineContext[Job])
+        val changes = ChangeQueue(CoroutineScope(coroutineContext + queue))
+        val before = TodayState(server, CoroutineScope(coroutineContext + screen), changes, ScreenMemory(), { Strings.English }, { delay(4000) }, TodayState.start(wednesday))
+        before.refresh()
+        val shown = (before.day as Load.Ready).value
+
+        // The client has not sent the marking yet (a change of the Plan on its way, issue 433) when the phone turns.
+        val connection = CompletableDeferred<Unit>().also { server.unsent = it }
+        before.setStatus(shown, dinner, MealStatus.SKIPPED)
+        runCurrent()
+        screen.cancel()
+        val again = TodayState(server, this, ChangeQueue(this, changes.release()), ScreenMemory(), { Strings.English }, { delay(4000) }, before.place)
+        launch { again.refresh() }
+        runCurrent()
+        connection.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(1, server.asked.count { it.startsWith("status") }, "it reaches the server once")
+        assertEquals(MealStatus.SKIPPED, again.shownMeals().single().status, "and Today shows what the server has")
+        queue.cancel()
     }
 }

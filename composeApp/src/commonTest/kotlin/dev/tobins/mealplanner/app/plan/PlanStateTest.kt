@@ -122,7 +122,7 @@ class PlanStateTest {
         override suspend fun eatSpare(weekStart: String, id: Long, move: SpareMove) = call("eat spare $id") { week(weekStart) }
         override suspend fun chooseStandard(weekStart: String, day: Int, slot: MealSlot, recipeId: Long, eaten: Boolean) =
             call("standard $day $slot $recipeId") { chosen ?: StandardChosen(week(weekStart)) }
-        override suspend fun chooseRecipe(weekStart: String, day: Int, slot: MealSlot, recipeId: Long) = call("choose $day $slot $recipeId") { recipeAnswer }
+        override suspend fun chooseRecipe(weekStart: String, day: Int, slot: MealSlot, recipeId: Long) = call("choose $day $slot $recipeId") { recipeAnswer?.also { weeks[weekStart] = it } }
         override suspend fun generateIntoPlan(weekStart: String, day: Int, slot: MealSlot, request: GenerateRequest) =
             call("generate $day $slot") { week(weekStart) }
     }
@@ -793,20 +793,26 @@ class PlanStateTest {
      * An activity of the app, as the test makes it: the Plan's [screen], which ends as Android makes the activity again, and
      * the app's queue of the Plan's [changes], in a scope of its own that lets the change on its way end then ([turn]).
      */
-    private class Activity(test: TestScope) {
+    private class Activity(test: TestScope, earlier: List<Job> = emptyList()) {
         val screen = Job(test.coroutineContext[Job])
         private val queue = Job(test.coroutineContext[Job])
-        val changes = ChangeQueue(CoroutineScope(test.coroutineContext + queue))
+        val changes = ChangeQueue(CoroutineScope(test.coroutineContext + queue), earlier)
 
-        /** Android makes the activity again: the Plan hands over what waits, its screen ends and its queue is released. */
-        fun turn(plan: PlanState) {
+        /**
+         * Android makes the activity again: the Plan hands over what waits, its screen ends and its queue is released; what
+         * was on its way is for the queue of the activity made again.
+         */
+        fun turn(plan: PlanState): List<Job> {
             plan.handOver()
             screen.cancel()
-            changes.release()
+            return changes.release()
         }
 
         /** The app is gone for good. */
-        fun end() = queue.cancel()
+        fun end() {
+            screen.cancel()
+            queue.cancel()
+        }
     }
 
     private fun TestScope.planIn(activity: Activity, server: FakeServer, place: PlanState.Place = PlanState.start(monday, null)) =
@@ -830,15 +836,14 @@ class PlanStateTest {
         runCurrent()
         before.toggleLock(tuesdayLunch)
         // The phone turns: the Plan made again loads its week and sends Tuesday's lock.
-        first.turn(before)
-        val second = Activity(this)
+        val second = Activity(this, first.turn(before))
         val middle = remade(before) { place -> planIn(second, server, place) }
         launch { middle.refresh() }
         middle.sendHandedOver()
         runCurrent()
         // And back, while both locks are still on the frozen server (issue 433, found on the emulator).
-        second.turn(middle)
-        val last = remade(middle) { place -> screen(server, place = place).state }
+        val third = Activity(this, second.turn(middle))
+        val last = remade(middle) { place -> planIn(third, server, place) }
         launch { last.refresh() }
         last.sendHandedOver()
         advanceTimeBy(1_000)
@@ -849,8 +854,39 @@ class PlanStateTest {
         assertEquals(listOf(true, true), server.weeks().getValue(monday).days.single().meals.map { it.locked }, "the server has both")
         assertEquals(listOf(true, true), (last.plan as Load.Ready).value.days.single().meals.map { it.locked }, "and the Plan shows both")
         assertEquals(listOf("lock 0 LUNCH true", "lock 1 LUNCH true"), server.asked.filter { it.startsWith("lock") }, "each lock is sent once")
-        first.end()
-        second.end()
+        listOf(first, second, third).forEach { it.end() }
+        frozenServer.cancel()
+    }
+
+    @Test
+    fun aRecipeChosenBehindWhatWasOnItsWayAtOneTurnIsStillSentOnceAtTheNext() = runTest {
+        val server = server(lunch)
+        val frozenServer = Job(coroutineContext[Job])
+        server.serverScope = CoroutineScope(coroutineContext + frozenServer)
+        server.recipeAnswer = weekOf(monday, lunch.copy(title = "Rice"))
+        val thaw = CompletableDeferred<Unit>().also { server.frozen["lock 1 LUNCH true"] = it }
+        val first = Activity(this)
+        val before = planIn(first, server)
+        before.refresh()
+        before.toggleLock(lunch)
+        runCurrent()
+
+        // The phone turns with the lock on the frozen server; the Plan made again waits for it, and so does a recipe chosen there.
+        val second = Activity(this, first.turn(before))
+        val middle = remade(before) { place -> planIn(second, server, place) }
+        launch { runCatching { middle.choose(1, MealSlot.LUNCH, 9, emptySet()) {} } }
+        runCurrent()
+        // It turns again before the lock is answered: the choice was sent at once on main, so it is not dropped here (issue 433).
+        val third = Activity(this, second.turn(middle))
+        val last = remade(middle) { place -> planIn(third, server, place) }
+        launch { last.refresh() }
+        last.sendHandedOver()
+        thaw.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(1, server.asked.count { it == "choose 1 LUNCH 9" })
+        assertEquals("Rice", last.shownMeals().single().title, "the Plan shows what the server has")
+        listOf(first, second, third).forEach { it.end() }
         frozenServer.cancel()
     }
 }

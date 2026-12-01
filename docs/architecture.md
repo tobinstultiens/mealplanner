@@ -368,10 +368,12 @@ How the plan screen's is made:
   when the person leaves is sent all the same; its answer goes to `ScreenMemory`, what it would do on the screen
   (asking again for what is beside the plan, a sentence) is left, and the screen opened again takes the same queue and
   asks for what it shows after those changes (`afterThoseMade`). The client goes when Android makes the activity again
-  (the phone turns), so there the taps still waiting, kept as data (`Tap`), are handed to the state made again
-  (`handOver`, when `rememberRecreation` says so) and sent by it; the one on its way is not, as it may have reached the
-  server: the app's queues live in a scope of their own, which lets it end on the closed client (`ChangeQueue.release`),
-  and the state made again sends and loads after it, so that it shows what the server has once all is answered. They live in the process only, and the app drops them while no one is logged in, so none reach the next login.
+  (the phone turns). The app's queues live in a scope of their own, so then every change made ends on the client that
+  is going (`ChangeQueue.release`), except the Plan's taps still waiting their turn: kept as data (`Tap`), they are
+  handed to the state made again (`handOver`, when `rememberRecreation` says so) and sent by it, never by both. The
+  queue made again in the activity made again waits for what the one before had on its way (`earlier`) before its own
+  changes and its first load, so the screen shows what the server has once all is answered. The taps live in the
+  process only, and the app drops them while no one is logged in, so none reach the next login.
 - **What it is told.** The composable calls a function for what the person did (`reroll`, `move`,
   `toggleLock`, `makePrep`, ...) and runs the loads in `LaunchedEffect`s keyed as before (`refresh`,
   `refreshSpares`, ...): when to load stays with the composable, how stays with the class. A sentence for the
@@ -414,7 +416,8 @@ Today, the Adjust screen and a slot's foods (`plan/TodayState.kt`, `AdjustMealSt
 a server interface each (`TodayServer`, `AdjustMealServer`, `SlotFoodServer`), not one they share and not `PlanServer`:
 the three screens call different routes (the day and its log; a meal's lines and add-ons; a slot's foods), so a fake
 answers only what its screen asks. Today keeps the day and today's date in its `Place` and is made as the plan screen's;
-its changes are sent at once, as before, and the day is asked for again after each, without a `ChangeQueue`. The Adjust
+its changes are sent at once, as before, and the day is asked for again after each; they run beside each other in the
+app's `ChangeQueue` of Today (`alongside`), so they outlive the screen as the Plan's do. The Adjust
 screen's saves take their turn behind one `Mutex`, and an Undo is offered through a function the screen gives
 (`offerUndo`, as `say` is). The slot's foods are a thin class: the `FoodScreen` it sits in already says a failure. The ingredient picker they and the
 recipe page's toppings open (`plan/IngredientPicker.kt`) has `IngredientPickerState` and `IngredientPickerServer`; it makes

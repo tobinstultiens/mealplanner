@@ -85,6 +85,7 @@ import dev.tobins.mealplanner.app.ui.formatEuro
 import dev.tobins.mealplanner.app.ui.macrosText
 import dev.tobins.mealplanner.app.ui.numeric
 import dev.tobins.mealplanner.app.ui.plusDays
+import dev.tobins.mealplanner.app.ui.rememberChangeQueue
 import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.nullable
 import kotlin.math.roundToInt
@@ -111,8 +112,10 @@ fun TodayScreen(
     val latestStrings by rememberUpdatedState(t)
     // What the screen loads, sends and shows while that runs or fails is the state's; the composable draws it. The state
     // keeps the day shown for a re-created activity and reads the latest language when it needs it.
-    fun newState(place: TodayState.Place) = TodayState(server, scope, memory, { latestStrings }, { snackbar.showSnackbar(it) }, place)
-    val state = rememberSaveable(server, memory, saver = TodayState.saver(::newState)) { newState(TodayState.start(now)) }
+    // The changes outlive the screen: one made just before leaving or a turn of the phone is sent all the same (issue 433).
+    val changes = rememberChangeQueue("today")
+    fun newState(place: TodayState.Place) = TodayState(server, scope, changes, memory, { latestStrings }, { snackbar.showSnackbar(it) }, place)
+    val state = rememberSaveable(server, changes, memory, saver = TodayState.saver(::newState)) { newState(TodayState.start(now)) }
     val date = state.date
     val today = state.today
     val pictures = state.myRecipes?.let(::pictureUrls).orEmpty()
