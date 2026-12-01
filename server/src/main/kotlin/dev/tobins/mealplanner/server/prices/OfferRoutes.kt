@@ -2,6 +2,7 @@ package dev.tobins.mealplanner.server.prices
 
 import dev.tobins.mealplanner.api.OfferExclusionRequest
 import dev.tobins.mealplanner.api.Store
+import dev.tobins.mealplanner.server.ConflictException
 import dev.tobins.mealplanner.server.serverDay
 import dev.tobins.mealplanner.server.serverToday
 import dev.tobins.mealplanner.server.user
@@ -42,8 +43,11 @@ fun Route.offerRoutes(offers: WeeklyOffers, prices: IngredientPrices, lookup: Pr
     // Fetches every store now, regardless of when it was last fetched.
     post("/api/offers/refresh") { call.respond(offers.refresh()) }
     get("/api/prices") { call.respond(prices.state(call.user.ingredients)) }
-    // A lookup takes minutes: it runs in the background and the app polls GET /api/prices.
+    // A lookup takes minutes: it runs in the background and the app polls GET /api/prices. With no price source set up
+    // none runs, and that is told as an error with its sentence, which the app shows; it would poll for a lookup forever
+    // if told as "refreshing".
     post("/api/prices/refresh") {
+        if (!lookup.configured) throw ConflictException("No price source is set up, so no price lookup runs")
         call.application.launch { logged("Price lookup") { lookup.refresh() } }
         call.respond(prices.state(call.user.ingredients).copy(refreshing = true))
     }

@@ -191,7 +191,10 @@ cheap, the server keeps a regular price per kg for each ingredient (`PriceLookup
   anonymous token as the offers get, kept for half an hour and shared with the product lookup, `AhApp`)
   for up to four of the ingredient's names, Dutch ones first.
   `POST /api/prices/refresh` starts a lookup now; it takes a few minutes and `GET /api/prices`
-  shows the result with the product each price came from.
+  shows the result with the product each price came from. With no price source set up it answers 409 with
+  `{"error": "No price source is set up, so no price lookup runs"}` and runs nothing; the app shows that sentence.
+  Water and Salt are never looked up, and no offer is recorded against them in the price history either (what was
+  recorded before stays).
 - A product counts for an ingredient when the offer matcher would give it that ingredient (see "Which ingredient an
   offer is for"), with every account's names for it and no account's exclusions: the prices are shared.
 - `priceBeforeBonus` is the regular price, also while the product is on offer. Per kg comes from

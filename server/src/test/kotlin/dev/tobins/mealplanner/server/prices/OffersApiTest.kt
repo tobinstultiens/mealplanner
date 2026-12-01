@@ -44,6 +44,8 @@ import kotlin.test.assertNotNull
 import io.ktor.client.statement.bodyAsText
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.assertNull
 
 class OffersApiTest {
@@ -170,6 +172,23 @@ class OffersApiTest {
         assertEquals("Jumbo is down", state.sources[1].error)
         assertEquals(listOf("Next week"), http.get("/api/offers?date=2026-11-20").body<OffersState>().offers.map { it.title })
         assertEquals(HttpStatusCode.BadRequest, http.get("/api/offers?date=soon").status)
+    }
+
+    /**
+     * Issue 432: with no price source set up nothing runs, and the answer says so as an error with its sentence: the
+     * installed app shows the `error` of a failed call (a 200 would have it read "a lookup runs" and poll).
+     */
+    @Test
+    fun aPriceLookupWithNoPriceSourceSaysNothingIsSetUpAndRunsNothing() = testApplication {
+        val config = ServerConfig(port = 0, databaseUrl = "jdbc:sqlite::memory:", cookingRepo = null)
+        application { module(config, openDatabase(config.databaseUrl).second, emptyList(), priceSource = null, verifier = TestTokens) }
+        val http = createClient { defaultRequest { bearerAuth("t") } }
+
+        val answer = http.post("/api/prices/refresh")
+
+        assertEquals(HttpStatusCode.Conflict, answer.status)
+        val error = Json.parseToJsonElement(answer.bodyAsText()).jsonObject.getValue("error").jsonPrimitive.content
+        assertEquals("No price source is set up, so no price lookup runs", error)
     }
 
     /**
