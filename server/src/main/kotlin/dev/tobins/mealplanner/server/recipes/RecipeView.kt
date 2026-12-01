@@ -13,6 +13,7 @@ import dev.tobins.mealplanner.api.RecipeTopping
 import dev.tobins.mealplanner.nutrition.NutritionCalculator
 import dev.tobins.mealplanner.pricing.Pricing
 import dev.tobins.mealplanner.recipes.IngredientLine
+import dev.tobins.mealplanner.server.NotFoundException
 import dev.tobins.mealplanner.server.db.Recipe
 import dev.tobins.mealplanner.server.ingredients.Catalogue
 import kotlinx.serialization.json.Json
@@ -54,6 +55,12 @@ class RecipeView(
             row.toSummary(nutritionOf(row, lines, resolve), costOf(row, lines, resolve, prices))
         }
     }
+
+    /**
+     * Recipe [id] as it is after a change, read once the change's transaction is over: another request may have deleted
+     * it in between, which is a recipe that is not there (404), as it would be a moment later, and no server error.
+     */
+    fun found(id: Long): RecipeDetail = find(id) ?: throw NotFoundException("No recipe with id $id")
 
     fun find(id: Long): RecipeDetail? {
         val row = store.byId(id) ?: return null
