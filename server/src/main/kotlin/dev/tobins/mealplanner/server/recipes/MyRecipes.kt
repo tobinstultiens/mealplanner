@@ -48,10 +48,10 @@ class MyRecipes(
     fun requireMine(id: Long): Recipe =
         known(id).also { if (it.addedAt == null) throw ConflictException("Add \"${it.title}\" to your recipes first") }
 
-    /** Adds a bank recipe to my recipes, or puts it back in the bank ([changeAdded]). */
+    /** Adds a bank recipe to my recipes, or puts it back in the bank ([changeAdded]); answers it as it is then ([RecipeView.found]). */
     fun setAdded(id: Long, input: AddedInput): RecipeDetail {
         changeAdded(listOf(id), input.added, input.inRotation)
-        return view.find(id)!!
+        return view.found(id)
     }
 
     /** [setAdded] for many recipes at once, answering my recipes as they are then. */
@@ -60,10 +60,10 @@ class MyRecipes(
         return view.list()
     }
 
-    /** Puts one of my recipes in the rotation or takes it out ([changeRotation]). */
+    /** Puts one of my recipes in the rotation or takes it out ([changeRotation]); answers it as it is then ([RecipeView.found]). */
     fun setRotation(id: Long, input: RotationInput): RecipeDetail {
         changeRotation(listOf(id), input.inRotation)
-        return view.find(id)!!
+        return view.found(id)
     }
 
     /** [setRotation] for many recipes at once, answering my recipes as they are then. */
@@ -172,20 +172,36 @@ class MyRecipes(
     /** The titles of my recipes, for Claude not to write one of them again. */
     fun allTitles(): List<String> = store.mine().map { it.title }
 
-    fun routines(): Routines = store.routines()
+    /**
+     * The breakfast and snack routines, without a pin of a recipe that is gone. A recipe deleted before deleting unpinned
+     * it ([unpin], issue 398) left the routines naming it, and saving them as read would be refused (404); read so, they
+     * save again, and the stored routines lose the pin then, with no repair of the data by hand (issue 422).
+     */
+    fun routines(): Routines = store.routines().let { it.without(gone(it)) }
 
     /**
      * Pins the breakfast and snack routines. A newly pinned recipe must be one of mine ([requireMine]) and
      * goes in the rotation, from which the planner pins it. One pinned already is kept as it is, so that a
-     * released app saving the routines it read is not refused for a pin from before the bank.
+     * released app saving the routines it read is not refused for a pin from before the bank. A pin of a recipe that is
+     * gone ([routines]), sent back by an app that read the routines before, is left out.
      */
     fun saveRoutines(routines: Routines): Routines = store.writing {
-        val pinned = routines()
-        val ids = listOfNotNull(routines.breakfast, routines.snack)
+        val stored = store.routines()
+        val gone = gone(stored)
+        val pinned = stored.without(gone)
+        val saved = routines.without(gone)
+        val ids = listOfNotNull(saved.breakfast, saved.snack)
         ids.forEach { store.byId(it) ?: throw NotFoundException("No recipe with id $it") }
         val new = ids.filter { it != pinned.breakfast && it != pinned.snack }.map(::requireMine)
         new.forEach { store.setInRotation(it.id, true) }
-        store.saveRoutines(routines)
-        routines
+        store.saveRoutines(saved)
+        saved
     }
+
+    /** The recipes [routines] pins that the account no longer has. */
+    private fun gone(routines: Routines): Set<Long> =
+        setOfNotNull(routines.breakfast, routines.snack).filterTo(HashSet()) { store.byId(it) == null }
+
+    private fun Routines.without(ids: Set<Long>): Routines =
+        Routines(breakfast = breakfast?.takeUnless { it in ids }, snack = snack?.takeUnless { it in ids })
 }

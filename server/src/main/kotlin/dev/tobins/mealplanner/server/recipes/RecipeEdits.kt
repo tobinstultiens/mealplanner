@@ -109,7 +109,7 @@ class RecipeEdits(
             mine.ownRecipe(id)
             store.setRating(id, rating)
         }
-        return found(id)
+        return view.found(id)
     }
 
     /**
@@ -124,7 +124,7 @@ class RecipeEdits(
             mine.ownRecipe(id)
             store.setKeeps(id, keeps.days, keeps.vacuumDays)
         }
-        return found(id)
+        return view.found(id)
     }
 
     /**
@@ -150,7 +150,7 @@ class RecipeEdits(
             for (ingredient in added) ingredients.setStaple(ingredient.id, true)
             added.map { it.name } to unlinked
         }
-        return StandardSwitch(found(id), added, unlinked)
+        return StandardSwitch(view.found(id), added, unlinked)
     }
 
     fun updateSettings(id: Long, settings: RecipeSettings): RecipeDetail {
@@ -158,14 +158,8 @@ class RecipeEdits(
             mine.ownRecipe(id)
             store.setSettings(id, settings.kind, settings.mealSlots)
         }
-        return found(id)
+        return view.found(id)
     }
-
-    /**
-     * Recipe [id] as it is after a change, read once the change's transaction is over: another request may have deleted
-     * it in between, which is a recipe that is not there (404), as it would be a moment later, and no server error.
-     */
-    private fun found(id: Long): RecipeDetail = view.find(id) ?: throw NotFoundException("No recipe with id $id")
 
     /**
      * The lines [input] saves, checked: its [RecipeInput.lines] when it has them, else those of its text, which keep the

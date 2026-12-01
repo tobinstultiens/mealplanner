@@ -34,11 +34,16 @@ import kotlin.test.assertTrue
  * out; the database refuses the second here, as it would a write that waited too long for its turn.
  *
  * And it uses up only what no meal needs as it is used up: a plan changed by another request just before, so that a meal
- * needs the item again, keeps it a row of the list (issue 398).
+ * needs the item again, keeps it a row of the list (issue 398). While it holds the write turn, which every other writer
+ * waits for, it works out no advice (issue 422).
+ *
+ * A tick remembers its row as the list has it in the transaction that stores the tick: an ingredient made by another
+ * request just before, which links the row's text, leaves no row behind that says it was bought and no meal needs it.
  */
 class TickingTest {
     private val week = "2026-11-16"
-    private val meddling = Interleaving(openDatabase("jdbc:sqlite::memory:").first)
+    private val queries = QueryLog(openDatabase("jdbc:sqlite::memory:").first)
+    private val meddling = Interleaving(queries)
     private val writes = RefusingWrites(meddling)
     private val db = writes.database
     private val foods = NevoFoods(FoodStore(db))
@@ -104,5 +109,49 @@ class TickingTest {
         assertEquals(emptyList(), after.noLongerNeeded, "the meals need the beef again")
         assertTrue(after.items.single { it.key == "i$beef" }.checked, "it is a row of the list, ticked as bought")
         assertEquals(pantry, alice.stock.pantry(), "nothing of it is in the stock")
+    }
+
+    @Test
+    fun usingUpABoughtItemWorksOutNoAdviceWhileItHoldsTheWriteTurn() {
+        // A rice bowl stays planned, so the list advises buying ahead for next week too.
+        val rice = alice.ingredients.create(IngredientInput("Rice")).id
+        val bowl = alice.recipes.edits.create(RecipeInput("Rice bowl", 1, "200 | g | Rice", "Cook.", mealSlots = listOf(MealSlot.DINNER))).summary.id
+        val stew = alice.recipes.edits.create(RecipeInput("Beef stew", 1, "400 | g | Beef", "Cook.", mealSlots = listOf(MealSlot.DINNER))).summary.id
+        alice.plan.changes.choose(week, 0, MealSlot.DINNER, stew)
+        alice.plan.changes.choose(week, 1, MealSlot.DINNER, bowl)
+        alice.shopping.ticking.setChecked(week, ShoppingCheck("i$beef", true))
+        alice.plan.changes.remove(week, 0, MealSlot.DINNER)
+        val before = alice.shopping.view.get(week)
+        assertEquals(listOf("i$beef"), before.noLongerNeeded.map { it.key }, "the beef was bought and no meal needs it")
+        assertTrue(before.items.any { it.key == "i$rice" }, "the rice bowl is still planned")
+
+        // What the list reads for its advice only: all it reads, less what it reads for its rows.
+        val listed = queries.of { alice.shopping.view.get(week) }.mapTo(HashSet()) { it.sql }
+        val rows = queries.of { alice.shopping.view.neededRow(LocalDate.parse(week), ShoppingKey.Ingredient(rice)) }.mapTo(HashSet()) { it.sql }
+        val adviceOnly = listed - rows
+        assertTrue(adviceOnly.isNotEmpty(), "the advice reads something the rows do not")
+
+        val inTurn = queries.of { alice.shopping.ticking.useUp(week, ShoppingRowKey("i$beef")) }.filter { it.inTransaction }.map { it.sql }
+        assertTrue(inTurn.isNotEmpty(), "the use-up reads in its transaction")
+        assertEquals(emptyList(), inTurn.filter { it in adviceOnly }, "none of it is the advice's")
+        assertEquals(emptyList(), alice.shopping.view.get(week).noLongerNeeded, "and the beef is used up")
+    }
+
+    @Test
+    fun aRowTickedWhileAnIngredientLinksItsTextIsNotLeftBoughtAndNoLongerNeeded() {
+        val salad = alice.recipes.edits.create(RecipeInput("Basil salad", 1, "20 | g | basil", "Mix.", mealSlots = listOf(MealSlot.DINNER))).summary.id
+        alice.plan.changes.choose(week, 0, MealSlot.DINNER, salad)
+        val key = alice.shopping.view.get(week).items.single().key
+        assertEquals("t:basil", key, "no ingredient is linked to the basil yet")
+
+        // Another request makes the ingredient Basil, which links the row's text, right before the tick is stored.
+        meddling.once(at = { it == Interleaving.BEGIN }) { alice.ingredients.create(IngredientInput("Basil")) }
+        alice.shopping.ticking.setChecked(week, ShoppingCheck(key, true))
+        assertTrue(meddling.ran, "the basil was linked while the row was ticked")
+
+        val after = alice.shopping.view.get(week)
+        val basil = alice.ingredients.list().single { it.name == "Basil" }.id
+        assertEquals(listOf("i$basil"), after.items.map { it.key }, "the meals need the ingredient Basil now")
+        assertEquals(emptyList(), after.noLongerNeeded.map { it.key }, "the tick of the text's row is not listed as bought and no longer needed")
     }
 }

@@ -25,6 +25,7 @@ import dev.tobins.mealplanner.server.plan.Batch
 import dev.tobins.mealplanner.server.prices.DealVerdicts
 import dev.tobins.mealplanner.server.recipes.CookingSync
 import dev.tobins.mealplanner.server.recipes.PictureFixtures
+import dev.tobins.mealplanner.server.recipes.RecipeStore
 import java.io.File
 import dev.tobins.mealplanner.api.AuthConfig
 import dev.tobins.mealplanner.api.CookingRepoSetting
@@ -1811,6 +1812,35 @@ class AccountsTest {
         assertEquals(before, alicesState())
         assertTrue(bob.get("/api/recipes").body<List<RecipeSummary>>().single().added)
         assertEquals(bobsBank, bob.get("/api/recipes/bank").body<List<RecipeSummary>>())
+    }
+
+    /**
+     * A routine whose recipe is gone is read and saved without it (issue 422); gone is the account's own recipes only.
+     * Routines of Bob's that name a recipe id of Alice's, as a pin of his deleted recipe whose id the database gave her
+     * next recipe, neither show it to him nor pin it, and leave her recipe as it was.
+     */
+    @Test
+    fun routinesNamingAnotherAccountsRecipeNeitherShowNorPinIt() = testApplication {
+        val config = ServerConfig(port = 0, databaseUrl = "jdbc:sqlite::memory:", cookingRepo = null)
+        val db = openDatabase(config.databaseUrl).second
+        application { module(config, db, offerSources = emptyList(), priceSource = null, generator = null, verifier = TestTokens) }
+        val alice = clientFor("alice")
+        val bob = clientFor("bob")
+        val stew = alice.post("/api/recipes") { setBody(recipe) }.body<RecipeDetail>().summary.id
+        alice.put("/api/recipes/$stew/rotation") { setBody(RotationInput(false)) }
+        bob.get("/api/routines")
+        val bobId = db.userQueries.selectBySubject("sub-bob").executeAsOne().id
+        RecipeStore(db, bobId).saveRoutines(Routines(breakfast = stew))
+        val alicesStew = alice.get("/api/recipes/$stew").body<RecipeDetail>()
+
+        assertEquals(Routines(), bob.get("/api/routines").body<Routines>(), "Bob reads no routine of Alice's recipe")
+        val saved = bob.put("/api/routines") { setBody(Routines(breakfast = stew)) }
+        assertEquals(HttpStatusCode.OK, saved.status, "his routines as an app read them before save")
+        assertEquals(Routines(), saved.body<Routines>(), "without her recipe")
+        assertEquals(Routines(), RecipeStore(db, bobId).routines(), "nor is it stored for him")
+        assertEquals(HttpStatusCode.NotFound, bob.put("/api/routines") { setBody(Routines(breakfast = stew)) }.status, "pinning it now is refused")
+        assertEquals(alicesStew, alice.get("/api/recipes/$stew").body<RecipeDetail>(), "her stew stays out of her rotation")
+        assertEquals(Routines(), alice.get("/api/routines").body<Routines>())
     }
 
     @Test

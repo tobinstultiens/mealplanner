@@ -190,6 +190,12 @@ class ShoppingListView(
         if (key !is ShoppingKey.Ingredient && key !is ShoppingKey.Text) return null
         return list(start, advised = false).items.firstOrNull { it.key == key.toString() }
     }
+
+    /**
+     * What was bought in the week starting [start] that no meal needs any more ([ShoppingList.noLongerNeeded]), from the
+     * list without its advice ([list]): a change that checks it in its transaction holds every writer's turn meanwhile.
+     */
+    internal fun noLongerNeeded(start: LocalDate): List<ShoppingItem> = list(start, advised = false).noLongerNeeded
 }
 
 /**

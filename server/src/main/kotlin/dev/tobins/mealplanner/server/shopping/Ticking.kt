@@ -54,12 +54,14 @@ class Ticking(
             ownItems.setBought(start, key.id, check.checked)
             return view.get(weekStart)
         }
-        // Worked out before anything is stored, so that refused grams store nothing.
+        // Worked out before anything is stored, so that refused grams store nothing; from the advice, which is too
+        // costly for the write turn.
         val bought = if (check.checked) boughtGrams(weekStart, key, check.grams) else null
-        val row = if (check.checked) view.neededRow(start, key) else null
         store.writing {
             onHandFromTick(start, key, check.checked, bought)
-            if (check.checked) insertTick(start, key, row, check.shown) else store.deleteCheck(start, key)
+            // The row as the list has it as the tick is stored: one read before it could be under a key that a text
+            // linked by another request just then has left, and the tick would show as bought and no longer needed.
+            if (check.checked) insertTick(start, key, view.neededRow(start, key), check.shown) else store.deleteCheck(start, key)
         }
         return view.get(weekStart)
     }
@@ -110,6 +112,8 @@ class Ticking(
         val start = parseWeekStart(weekStart)
         val key = ShoppingKey.parse(input.key)
         require(key is ShoppingKey.Ingredient || key is ShoppingKey.Text) { "Only rows of what the meals need are ticked again, not ${input.key}" }
+        // Read before the transaction: whether the tick is still there is checked inside, and a plan changed in between
+        // leaves what ticking again just before that change would; an un-tick or a linked text, what just after would (issue 422).
         val row = view.neededRow(start, key)
         store.writing {
             if (store.deleteCheck(start, key) == 0L) throw NotFoundException("No tick of ${input.key} in the week of $start")
@@ -127,7 +131,8 @@ class Ticking(
      * the tick goes: the pantry has it now. Only an item of that group is used up: another kind of
      * key is refused (400), one the meals need again is a 409, as it is a row of the list then, and
      * any other (not bought in that week, a staple, another account's ingredient) a 404. That is checked in the
-     * transaction that uses it up, so a plan changed by another request just before, which needs it again, keeps it.
+     * transaction that uses it up, so a plan changed by another request just before, which needs it again, keeps it;
+     * on the list without its advice, as every other writer waits for the transaction (issue 422).
      */
     fun useUp(weekStart: String, input: ShoppingRowKey): ShoppingList {
         val start = parseWeekStart(weekStart)
@@ -135,7 +140,7 @@ class Ticking(
             ?: throw IllegalArgumentException("Only ingredients of the catalogue are put on hand, not ${input.key}")
         store.writing {
             // Only what the group lists, by its own rules: not a plain tick from before ticks remembered their row, nor a staple.
-            if (view.get(weekStart).noLongerNeeded.none { it.key == input.key }) {
+            if (view.noLongerNeeded(start).none { it.key == input.key }) {
                 if (view.neededRow(start, key) != null) throw ConflictException("The meals of the week of $start need ${input.key} again")
                 throw NotFoundException("Nothing bought of ${input.key} in the week of $start that no meal needs")
             }
