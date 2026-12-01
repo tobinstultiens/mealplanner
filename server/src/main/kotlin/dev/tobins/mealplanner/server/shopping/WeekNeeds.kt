@@ -5,6 +5,7 @@ import dev.tobins.mealplanner.api.PlannedSlot
 import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.server.db.ShoppingExtra
 import dev.tobins.mealplanner.server.ingredients.Catalogue
+import dev.tobins.mealplanner.server.ingredients.ShoppingKey
 import dev.tobins.mealplanner.server.plan.Batch
 import dev.tobins.mealplanner.server.plan.Shortfalls
 import dev.tobins.mealplanner.server.plan.WeekMeals

@@ -8,6 +8,7 @@ import dev.tobins.mealplanner.nutrition.NutritionCalculator
 import dev.tobins.mealplanner.nutrition.inPortionOf
 import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.server.ingredients.Catalogue
+import dev.tobins.mealplanner.server.ingredients.ShoppingKey
 import dev.tobins.mealplanner.server.recipes.RecipeLines
 import dev.tobins.mealplanner.shopping.ShopSection
 import dev.tobins.mealplanner.shopping.bestOffer
