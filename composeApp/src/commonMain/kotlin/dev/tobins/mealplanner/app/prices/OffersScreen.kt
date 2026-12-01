@@ -23,7 +23,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -34,14 +33,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.OfferSourceStatus
-import dev.tobins.mealplanner.api.OffersState
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.RefreshNotice
 import dev.tobins.mealplanner.app.ingredients.ProductPicture
 import dev.tobins.mealplanner.app.rememberFrontReturns
-import dev.tobins.mealplanner.app.rememberLoad
+import dev.tobins.mealplanner.app.rememberScreenMemory
 import dev.tobins.mealplanner.app.rememberToday
 import dev.tobins.mealplanner.app.ui.AppIcons
 import dev.tobins.mealplanner.app.ui.BarAction
@@ -58,10 +56,7 @@ import dev.tobins.mealplanner.app.ui.Spot
 import dev.tobins.mealplanner.app.ui.SubScreen
 import dev.tobins.mealplanner.app.ui.WarningBanner
 import dev.tobins.mealplanner.app.ui.dayMonthLabel
-import dev.tobins.mealplanner.app.ui.failureSentence
-import dev.tobins.mealplanner.app.ui.load
 import dev.tobins.mealplanner.app.ui.shortText
-import kotlinx.coroutines.launch
 
 /**
  * This week's store offers. By default only those for ingredients in the catalogue,
@@ -81,35 +76,29 @@ internal fun OffersScreen(
 ) {
     val t = LocalStrings.current
     val today = rememberToday()
-    val loaded = rememberLoad<OffersState>("offers")
-    var state by loaded
-    var reload by remember { mutableIntStateOf(0) }
+    val server = remember(api) { api.offersServer() }
+    val memory = rememberScreenMemory()
     val frontReturns = rememberFrontReturns()
     val listState = rememberLazyListState()
-    var refreshing by remember { mutableStateOf(false) }
     var onlyMatched by rememberSaveable { mutableStateOf(true) }
     var store by rememberSaveable { mutableStateOf<Store?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    // What the screen loads, sends and shows while that runs or fails is the state's; the composable draws it.
+    val screen = remember(server, memory) { OffersScreenState(server, scope, memory, say = { snackbar.showSnackbar(it) }) }
+    val loaded = screen.loaded
 
     // Fetched again once the server has an exclusion made here: it may match the offer to another ingredient.
-    LaunchedEffect(loaded, reload, frontReturns, today, exclusions.known) { loaded.refresh { api.offers(today) } }
+    LaunchedEffect(screen, screen.reloads, frontReturns, today, exclusions.known) { screen.refresh(today) }
 
-    SubScreen(t(CommonMsg.OFFERS), onBack, snackbar, notice = { RefreshNotice(loaded, aboveSystemBar = true) { reload++ } }, actions = {
-        BarAction(AppIcons.Refresh, if (refreshing) t(PricesMsg.FETCHING_OFFERS) else t(PricesMsg.REFRESH_OFFERS), busy = refreshing, onClick = {
-            refreshing = true
-            scope.launch {
-                (load { api.refreshOffers() } as? Load.Failed)?.let { snackbar.showSnackbar(failureSentence(it, PricesMsg.REFRESH_FAILED)) }
-                refreshing = false
-                reload++
-            }
-        })
+    SubScreen(t(CommonMsg.OFFERS), onBack, snackbar, notice = { RefreshNotice(loaded, aboveSystemBar = true) { screen.reload() } }, actions = {
+        BarAction(AppIcons.Refresh, if (screen.refreshing) t(PricesMsg.FETCHING_OFFERS) else t(PricesMsg.REFRESH_OFFERS), busy = screen.refreshing, onClick = screen::fetchFromStores)
         OverflowMenu(MenuAction(AppIcons.Price, t(PricesMsg.REGULAR_PRICES), onOpenPrices))
     }) { padding ->
-        when (val current = state) {
+        when (val current = screen.offers) {
             Load.Loading -> LoadingState(Modifier.padding(padding))
             is Load.Failed -> Column(Modifier.padding(padding)) {
-                ErrorMessage(t(PricesMsg.OFFERS_LOAD_FAILED), current) { reload++ }
+                ErrorMessage(t(PricesMsg.OFFERS_LOAD_FAILED), current) { screen.reload() }
             }
             is Load.Ready -> {
                 val all = current.value.withoutExcluded(exclusions.inEffect).offers

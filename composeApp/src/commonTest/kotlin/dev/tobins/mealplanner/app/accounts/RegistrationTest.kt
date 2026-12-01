@@ -139,11 +139,11 @@ class RegistrationTest {
 
     @Test
     fun theFormIsOfferedOnlyWhenTheServerSaysItTakesRequests() = runTest {
-        assertTrue(registrationOpen(answering(HttpStatusCode.OK, """{"open":true}""")))
-        assertFalse(registrationOpen(answering(HttpStatusCode.OK, """{"open":false}""")))
-        assertFalse(registrationOpen(answering(HttpStatusCode.NotFound, """{"error":"Not found"}""")), "a server from before registration")
-        assertFalse(registrationOpen(answering(HttpStatusCode.OK, "<html></html>")), "an answer that is not the status")
-        assertFalse(registrationOpen(ApiClient(ServerSettings("http://localhost"), engine = MockEngine { throw unreachableServer() })))
+        assertTrue(registrationOpen(answering(HttpStatusCode.OK, """{"open":true}""").registrationServer()))
+        assertFalse(registrationOpen(answering(HttpStatusCode.OK, """{"open":false}""").registrationServer()))
+        assertFalse(registrationOpen(answering(HttpStatusCode.NotFound, """{"error":"Not found"}""").registrationServer()), "a server from before registration")
+        assertFalse(registrationOpen(answering(HttpStatusCode.OK, "<html></html>").registrationServer()), "an answer that is not the status")
+        assertFalse(registrationOpen(ApiClient(ServerSettings("http://localhost"), engine = MockEngine { throw unreachableServer() }).registrationServer()))
     }
 
     @Test
