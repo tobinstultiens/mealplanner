@@ -240,10 +240,10 @@ class FoodLogTest {
 
     @Test
     fun aLoggedFoodIsWordedInEnglishForAppsThatDoNotKnowFoods() {
-        assertEquals("2 bar Protein bar", TrackingRepository.describe("Protein bar", 2.0, "bar"))
-        assertEquals("1 piece Banana", TrackingRepository.describe("Banana", 1.0, "piece"))
-        assertEquals("1.5 pieces Banana", TrackingRepository.describe("Banana", 1.5, "piece"))
-        assertEquals("0.33 g Salt", TrackingRepository.describe("Salt", 1.0 / 3, "g"))
-        assertEquals("150 ml Milk", TrackingRepository.describe("Milk", 150.0, "ml"))
+        assertEquals("2 bar Protein bar", FoodLogging.describe("Protein bar", 2.0, "bar"))
+        assertEquals("1 piece Banana", FoodLogging.describe("Banana", 1.0, "piece"))
+        assertEquals("1.5 pieces Banana", FoodLogging.describe("Banana", 1.5, "piece"))
+        assertEquals("0.33 g Salt", FoodLogging.describe("Salt", 1.0 / 3, "g"))
+        assertEquals("150 ml Milk", FoodLogging.describe("Milk", 150.0, "ml"))
     }
 }

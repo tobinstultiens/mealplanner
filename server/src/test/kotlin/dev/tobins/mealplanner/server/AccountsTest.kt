@@ -10,10 +10,11 @@ import dev.tobins.mealplanner.api.ManyRotationInput
 import dev.tobins.mealplanner.api.RotationInput
 import dev.tobins.mealplanner.api.Routines
 import dev.tobins.mealplanner.api.UnmappedText
+import dev.tobins.mealplanner.server.accounts.AccountStore
 import dev.tobins.mealplanner.server.accounts.DirectoryHelper
 import dev.tobins.mealplanner.server.accounts.FakeDirectory
 import dev.tobins.mealplanner.server.accounts.Identity
-import dev.tobins.mealplanner.server.accounts.UserRepository
+import dev.tobins.mealplanner.server.accounts.Logins
 import dev.tobins.mealplanner.server.accounts.assetLinks
 import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.IngredientScope
@@ -1314,7 +1315,7 @@ class AccountsTest {
     fun eatingAMealUsesUpOnlyTheAccountsOwnStock() {
         val db = openDatabase("jdbc:sqlite::memory:").second
         val foods = NevoFoods(FoodStore(db))
-        val users = UserRepository(db)
+        val users = Logins(AccountStore(db))
         val aliceId = users.resolve(Identity("sub-alice", "alice")).id
         val bobId = users.resolve(Identity("sub-bob", "bob")).id
         val alice = IngredientScope(db, foods, aliceId).stock
@@ -1350,7 +1351,7 @@ class AccountsTest {
     @Test
     fun theStatementsThatChangeThePantryNameTheAccount() {
         val db = openDatabase("jdbc:sqlite::memory:").second
-        val users = UserRepository(db)
+        val users = Logins(AccountStore(db))
         val aliceId = users.resolve(Identity("sub-alice", "alice")).id
         val bobId = users.resolve(Identity("sub-bob", "bob")).id
         val alice = IngredientScope(db, NevoFoods(FoodStore(db)), aliceId).stock
@@ -1817,7 +1818,7 @@ class AccountsTest {
         val db = openDatabase("jdbc:sqlite::memory:").second
         db.userQueries.insertUser(null, null, null, "2026-11-01T00:00:00Z") // what migration 3 leaves
 
-        val users = UserRepository(db)
+        val users = Logins(AccountStore(db))
         val bob = users.resolve(Identity("sub-bob", "bob"), owner = "alice")
         val alice = users.resolve(Identity("sub-alice", "alice"), owner = "alice")
         assertEquals(1L, alice.id, "alice claims the old data")
@@ -1827,6 +1828,6 @@ class AccountsTest {
         // Without an owner set, the first login takes it.
         val other = openDatabase("jdbc:sqlite::memory:").second
         other.userQueries.insertUser(null, null, null, "2026-11-01T00:00:00Z")
-        assertEquals(1L, UserRepository(other).resolve(Identity("sub-carol", "carol")).id)
+        assertEquals(1L, Logins(AccountStore(other)).resolve(Identity("sub-carol", "carol")).id)
     }
 }

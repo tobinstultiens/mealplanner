@@ -16,7 +16,7 @@ class RegistrationsTest {
     private val directory = FakeDirectory()
     private val db = openDatabase("jdbc:sqlite::memory:").second
     private var now = Instant.parse("2026-11-25T12:00:00Z")
-    private val registrations = Registrations(db, directory) { now }
+    private val registrations = Registrations(RegistrationStore(db), directory) { now }
 
     private fun request(name: String) = runBlocking { registrations.request(RegistrationRequest(name, name, "$name@example.org", "a good long password")) }
 

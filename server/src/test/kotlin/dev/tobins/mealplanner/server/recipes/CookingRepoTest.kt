@@ -9,8 +9,9 @@ import dev.tobins.mealplanner.server.RefusingWrites
 import dev.tobins.mealplanner.server.ServerConfig
 import dev.tobins.mealplanner.server.TestTokens
 import dev.tobins.mealplanner.server.UserScope
+import dev.tobins.mealplanner.server.accounts.AccountStore
 import dev.tobins.mealplanner.server.accounts.Identity
-import dev.tobins.mealplanner.server.accounts.UserRepository
+import dev.tobins.mealplanner.server.accounts.Logins
 import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.module
@@ -235,7 +236,7 @@ class CookingRepoTest {
 
         http.put("/api/recipes/${ids.getValue("Stew")}/added") { setBody(AddedInput(added = true)) }
         http.put("/api/recipes/${ids.getValue("Curry")}/added") { setBody(AddedInput(added = true, inRotation = false)) }
-        val account = UserRepository(db).resolve(Identity("sub-t", "t", "T")).id
+        val account = Logins(AccountStore(db)).resolve(Identity("sub-t", "t", "T")).id
         fun addedAt(title: String) = db.recipeQueries.selectById(account, ids.getValue(title)).executeAsOne().addedAt
         val addedWhen = listOf("Stew", "Curry").associateWith(::addedAt)
         assertTrue(addedWhen.values.all { it != null })
@@ -308,8 +309,8 @@ class CookingRepoTest {
         private val prices = priceScope.prices
         private val images = tempDir("images")
         private val data = tempDir("data")
-        private val users = UserRepository(db)
-        val ids = (1..accounts).map { users.resolve(Identity("sub-$it", "user$it")).id }
+        private val users = AccountStore(db)
+        val ids = (1..accounts).map { Logins(users).resolve(Identity("sub-$it", "user$it")).id }
         val cooking = CookingSync(users, data, site, shared, ::scope, CookingSync.FETCH_INTERVAL) { clock.now }
 
         override fun close() {

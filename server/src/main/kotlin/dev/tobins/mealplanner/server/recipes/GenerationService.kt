@@ -7,7 +7,7 @@ import dev.tobins.mealplanner.api.RecipeInput
 import dev.tobins.mealplanner.api.RecipeSource
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.server.ConflictException
-import dev.tobins.mealplanner.server.accounts.ProfileRepository
+import dev.tobins.mealplanner.server.accounts.Profiles
 import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.ingredients.StockKeeping
 import dev.tobins.mealplanner.server.plan.WeekMeals
@@ -29,7 +29,7 @@ class GenerationService(
     private val mine: MyRecipes,
     private val ingredients: Catalogue,
     private val stock: StockKeeping,
-    private val profiles: ProfileRepository,
+    private val profiles: Profiles,
     private val weekMeals: WeekMeals,
     private val offers: WeeklyOffers,
     /** The stores the account shops at: recipes are written around their offers only. */

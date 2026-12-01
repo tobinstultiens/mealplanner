@@ -1,6 +1,7 @@
 package dev.tobins.mealplanner.server
 
-import dev.tobins.mealplanner.server.accounts.ProfileRepository
+import dev.tobins.mealplanner.server.accounts.ProfileStore
+import dev.tobins.mealplanner.server.accounts.Profiles
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.ingredients.IngredientScope
@@ -13,6 +14,7 @@ import dev.tobins.mealplanner.server.prices.DealVerdictRepository
 import dev.tobins.mealplanner.server.prices.ExcludedOffers
 import dev.tobins.mealplanner.server.prices.IngredientPrices
 import dev.tobins.mealplanner.server.prices.OfferExclusionStore
+import dev.tobins.mealplanner.server.prices.PriceStore
 import dev.tobins.mealplanner.server.prices.WeeklyOffers
 import dev.tobins.mealplanner.server.recipes.GenerationService
 import dev.tobins.mealplanner.server.recipes.RecipePictures
@@ -22,13 +24,13 @@ import dev.tobins.mealplanner.server.shopping.ShopChoice
 import dev.tobins.mealplanner.server.shopping.ShopSections
 import dev.tobins.mealplanner.server.shopping.ShoppingScope
 import dev.tobins.mealplanner.server.shopping.ShoppingStore
-import dev.tobins.mealplanner.server.tracking.TrackingRepository
+import dev.tobins.mealplanner.server.tracking.TrackingScope
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 
 /**
- * The repositories of one account. Built per request; they hold no state of their own,
+ * The stores of one account and the classes with their rules. Built per request; they hold no state of their own,
  * so this is cheap. Everything a route reads or writes for a user goes through here,
  * which is what keeps one account's data away from another's.
  */
@@ -60,10 +62,11 @@ class UserScope(
     val shops = ShopChoice(shoppingStore)
     /** The recipes' store and the classes with their rules ([RecipeScope]). */
     val recipes = RecipeScope(db, ingredients, accountId, today) { from, until -> prices.pricing(ingredients, from, until, shops.inUse()) }
-    val profiles = ProfileRepository(db, accountId)
+    /** The account's profile, with the targets and portions every feature reads ([Profiles]). */
+    val profiles = Profiles(ProfileStore(db, accountId))
     val pictures = RecipePictures(recipes.store, imageDir, accountId)
     val sections = ShopSections(ingredients, prices)
-    val dealVerdicts = DealVerdictRepository(db, offers, ingredients, shops::inUse)
+    val dealVerdicts = DealVerdictRepository(PriceStore(db), offers, ingredients, shops::inUse)
     /** The verdicts on today's offers, judged once for the request: the shopping list's advice and its answer share them. */
     val judgement by lazy { dealVerdicts.judgement(Instant.now()) }
     val offerExclusions = ExcludedOffers(OfferExclusionStore(db, accountId), ingredients)
@@ -78,7 +81,7 @@ class UserScope(
             today = today,
         )
     }
-    val standardMeals by lazy { StandardMealRepository(db, recipes.candidates, recipes.mine, ingredients, stock, plan.changes, plan.keptMeals, profiles) }
+    val standardMeals by lazy { StandardMealRepository(plan.store, recipes.candidates, recipes.mine, ingredients, stock, plan.changes, plan.keptMeals, profiles) }
     /** The classes with the shopping list's rules, on its store ([ShoppingScope]). */
     val shopping by lazy {
         ShoppingScope(
@@ -88,7 +91,8 @@ class UserScope(
             today = today,
         )
     }
-    val tracking by lazy { TrackingRepository(db, accountId, plan.weekMeals, profiles, ingredients) }
-    val notifications by lazy { DueNotifications(shopping.view, plan.weekMeals, plan.spares, tracking, profiles, shops::inUse, today) }
+    /** The tracking's store and the classes with its rules ([TrackingScope]). */
+    val tracking by lazy { TrackingScope(db, accountId, plan.weekMeals, profiles, ingredients) }
+    val notifications by lazy { DueNotifications(shopping.view, plan.weekMeals, plan.spares, tracking.weights, profiles, shops::inUse, today) }
     val generation by lazy { generator?.let { GenerationService(it, recipes.edits, recipes.view, recipes.mine, ingredients, stock, profiles, plan.weekMeals, offers, shops::inUse) } }
 }

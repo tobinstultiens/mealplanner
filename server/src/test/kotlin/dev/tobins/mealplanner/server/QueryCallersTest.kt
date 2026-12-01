@@ -3,148 +3,112 @@ package dev.tobins.mealplanner.server
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
- * Which files of the server may call a query of the database (`db.planQueries`, `userQueries`, ...), as the code has it
- * today (docs/architecture.md, "Rules and SQL go in different classes"). A file outside the list that names a query fails
- * the test; so does an entry no file needs any more, so that the list only gets shorter. A feature that is split has its
- * store on the list and none of its rule classes; the others are on it as they are until they are split.
+ * Where the server reads and writes its database (docs/architecture.md, "Rules and SQL go in different classes"), by a
+ * rule every file is held to by its name and its text, so that a new file cannot be left out by forgetting a list:
  *
- * It reads the source files for the name of a generated queries class (`planQueries`), outside comments, nothing more.
+ * - a file calls a query (`db.planQueries`, `userQueries`, ...) only when it is a feature's store, named `*Store.kt`, or
+ *   `Database.kt`, which takes the write lock;
+ * - a file that is no store holds no database (it does not import the generated `Database`), unless it builds things
+ *   from it: `Database.kt`, `Application.kt` and the `*Scope.kt` classes;
+ * - a store holds no rule: it names no class with rules, which is a class built on a store, or on another such class.
+ *
+ * It reads the source files outside comments, nothing more: the name of a generated queries class (`planQueries`), the
+ * import of the generated `Database`, and the classes' names.
  */
 class QueryCallersTest {
-    private val allowed: Set<String> = setOf(
-        "Application.kt",
-        "Database.kt",
-        "accounts/ProfileRepository.kt",
-        "accounts/Registrations.kt",
-        "accounts/UserRepository.kt",
-        "ingredients/FoodStore.kt",
-        "ingredients/IngredientStore.kt",
-        "ingredients/StockStore.kt",
-        "plan/PlanStore.kt",
-        "prices/OfferExclusionStore.kt",
-        "prices/PriceStore.kt",
-        "recipes/RecipeStore.kt",
-        "shopping/ShoppingStore.kt",
-        "tracking/TrackingRepository.kt",
-    )
-
-    /**
-     * The classes with the plan's rules (#385, the preps #407, planning, adjusting and a slot's foods #408): they go
-     * through [dev.tobins.mealplanner.server.plan.PlanStore], never a query.
-     */
-    private val planRules: Set<String> = setOf(
-        "plan/Batches.kt",
-        "plan/Eating.kt",
-        "plan/FoodChanges.kt",
-        "plan/KeptMeals.kt",
-        "plan/MealAdjustments.kt",
-        "plan/MealChanges.kt",
-        "plan/Planning.kt",
-        "plan/Prepping.kt",
-        "plan/SlotFoods.kt",
-        "plan/SpareShares.kt",
-        "plan/SuggestedDinners.kt",
-        "plan/WeekCosts.kt",
-        "plan/WeekMeals.kt",
-        "plan/WeekPlans.kt",
-        "plan/WeekShortfalls.kt",
-        "plan/WeekView.kt",
-    )
-
-    /**
-     * The classes with the recipes' rules (#386, the toppings and pictures #411): they go through
-     * [dev.tobins.mealplanner.server.recipes.RecipeStore], never a query.
-     */
-    private val recipeRules: Set<String> = setOf(
-        "recipes/BankSync.kt",
-        "recipes/MyRecipes.kt",
-        "recipes/RecipeCandidates.kt",
-        "recipes/RecipeEdits.kt",
-        "recipes/RecipePictures.kt",
-        "recipes/RecipeToppings.kt",
-        "recipes/RecipeView.kt",
-    )
-
-    /**
-     * The classes with the shopping list's rules (#387, the shops #411): they go through
-     * [dev.tobins.mealplanner.server.shopping.ShoppingStore], never a query.
-     */
-    private val shoppingRules: Set<String> = setOf(
-        "shopping/BuyingAhead.kt",
-        "shopping/ListAdvice.kt",
-        "shopping/OwnItems.kt",
-        "shopping/ShopChoice.kt",
-        "shopping/ShoppingListView.kt",
-        "shopping/Ticking.kt",
-        "shopping/WeekNeeds.kt",
-    )
-
-    /**
-     * The classes with the ingredients' rules (#409): they go through [dev.tobins.mealplanner.server.ingredients.IngredientStore],
-     * the stock's through [dev.tobins.mealplanner.server.ingredients.StockStore] and the NEVO foods' through
-     * [dev.tobins.mealplanner.server.ingredients.FoodStore], never a query.
-     */
-    private val ingredientRules: Set<String> = setOf(
-        "ingredients/Catalogue.kt",
-        "ingredients/IngredientEdits.kt",
-        "ingredients/NevoFoods.kt",
-        "ingredients/StockKeeping.kt",
-        "ingredients/TextMappings.kt",
-    )
-
-    /**
-     * The classes with the prices' rules (#410): the shared ones go through [dev.tobins.mealplanner.server.prices.PriceStore],
-     * an account's exclusions through [dev.tobins.mealplanner.server.prices.OfferExclusionStore], never a query.
-     */
-    private val priceRules: Set<String> = setOf(
-        "prices/ExcludedOffers.kt",
-        "prices/IngredientPrices.kt",
-        "prices/PriceHistory.kt",
-        "prices/PriceLookup.kt",
-        "prices/WeeklyOffers.kt",
-    )
-
     private val sourceRoot = File("src/main/kotlin/dev/tobins/mealplanner/server")
-    private val query = Regex("\\b[a-z][A-Za-z]*Queries\\b")
 
-    /** Every production file, by its path under the server's package, with whether it names a query outside a comment. */
-    private fun callers(): Set<String> = sourceRoot.walkTopDown().filter { it.extension == "kt" }.filter { file ->
-        file.readLines().map { it.trim() }.filterNot { it.startsWith("*") || it.startsWith("/*") || it.startsWith("//") }.any { query.containsMatchIn(it) }
-    }.mapTo(HashSet()) { it.relativeTo(sourceRoot).invariantSeparatorsPath }
+    /** Every production file, by its path under the server's package, with its text without comments. */
+    private val sources: Map<String, String> = sourceRoot.walkTopDown().filter { it.extension == "kt" }
+        .associate { it.relativeTo(sourceRoot).invariantSeparatorsPath to withoutComments(it.readText()) }
 
     @Test
-    fun onlyTheFilesOnTheListCallAQuery() {
-        assertEquals(emptySet(), callers() - allowed, "files that call a query and are not on the list in QueryCallersTest")
+    fun onlyTheStoresAndDatabaseKtCallAQuery() {
+        assertTrue(sources.keys.any(::isStore), "no store was found: the files were not read")
+        val callers = sources.filter { (path, text) -> path != "Database.kt" && !isStore(path) && QUERY.containsMatchIn(text) }.keys
+        assertEquals(emptySet(), callers, "files that call a query but are no store: move the query into the feature's store (*Store.kt)")
     }
 
     @Test
-    fun theListHasNoFileThatCallsNoQueryAnyMore() {
-        assertEquals(emptySet(), allowed - callers(), "entries of the list that call no query: remove them")
+    fun aFileThatIsNoStoreHoldsNoDatabase() {
+        val holding = sources.filter { (path, text) -> !isStore(path) && !buildsFromTheDatabase(path) && DATABASE.containsMatchIn(text) }.keys
+        assertEquals(emptySet(), holding, "files that hold the database but are no store: let them go through the feature's store")
     }
 
     @Test
-    fun theRulesOfThePlanAreNotOnTheListAndHoldNoDatabase() = assertRules(planRules, "the plan's", "PlanStore")
+    fun noStoreNamesAClassWithRules() {
+        assertTrue(classesWithRules(sources).isNotEmpty(), "no class with rules was found: the constructors were not read")
+        assertEquals(emptyMap(), storesNamingRules(sources), "stores that name a class with rules: the rule goes in the class that calls the store")
+    }
 
     @Test
-    fun theRulesOfTheRecipesAreNotOnTheListAndHoldNoDatabase() = assertRules(recipeRules, "the recipes'", "RecipeStore")
+    fun aClassBuiltOnAStoreOrOnSuchAClassHasRules() {
+        val made = mapOf(
+            "x/XStore.kt" to "class XStore(private val db: Database) { fun all() = db.xQueries.all() }",
+            "x/Rules.kt" to "class Rules(private val store: XStore, today: () -> LocalDate = ::serverToday)\ndata class Value(val id: Long)",
+            "x/More.kt" to "class More internal constructor(rules: Rules, value: Value) { fun f() = listOf(1).map { (it) } }",
+            "x/Apart.kt" to "class Apart(value: Value)",
+        )
+        assertEquals(setOf("Rules", "More"), classesWithRules(made))
+        assertEquals(emptyMap(), storesNamingRules(made))
 
-    @Test
-    fun theRulesOfTheShoppingListAreNotOnTheListAndHoldNoDatabase() = assertRules(shoppingRules, "the shopping list's", "ShoppingStore")
+        val careless = made + ("x/XStore.kt" to "class XStore(private val db: Database) { fun all(rules: Rules) = db.xQueries.all() }")
+        assertEquals(mapOf("x/XStore.kt" to setOf("Rules")), storesNamingRules(careless))
+    }
 
-    @Test
-    fun theRulesOfTheIngredientsAreNotOnTheListAndHoldNoDatabase() =
-        assertRules(ingredientRules, "the ingredients'", "IngredientStore, StockStore or FoodStore")
+    private companion object {
+        val QUERY = Regex("""\b[a-z][A-Za-z]*Queries\b""")
+        val DATABASE = Regex("""\bdev\.tobins\.mealplanner\.server\.db\.(Database\b|\*)""")
+        val CLASS = Regex("""\bclass\s+([A-Z]\w*)\s*(?:<[^>]*>\s*)?(?:(?:private|internal|public|protected)\s+)?(?:constructor\s*)?\(""")
+        val NAME = Regex("""\b[A-Z]\w*\b""")
 
-    @Test
-    fun theRulesOfThePricesAreNotOnTheListAndHoldNoDatabase() = assertRules(priceRules, "the prices'", "PriceStore or OfferExclusionStore")
+        fun isStore(path: String) = path.endsWith("Store.kt")
 
-    /** The files [rules], of the classes with [whose] rules, are there, are not on the list, and reach the database through [store] only. */
-    private fun assertRules(rules: Set<String>, whose: String, store: String) {
-        assertEquals(emptyList(), rules.filterNot { File(sourceRoot, it).isFile }, "files of $whose rules that are not there: rename them here too")
-        assertEquals(emptySet(), rules intersect allowed, "a class with $whose rules may not call a query")
-        val holding = rules.filter { File(sourceRoot, it).readText().contains("import dev.tobins.mealplanner.server.db.Database\n") }
-        assertEquals(emptyList(), holding, "a class with $whose rules reaches the database only through $store")
+        /** The files that build the stores and the classes with rules from the database, and so hold it. */
+        fun buildsFromTheDatabase(path: String) = path == "Database.kt" || path == "Application.kt" || path.endsWith("Scope.kt")
+
+        /** The stores among [sources] that name a class with rules, with the classes each names. */
+        fun storesNamingRules(sources: Map<String, String>): Map<String, Set<String>> {
+            val rules = classesWithRules(sources)
+            return sources.filterKeys(::isStore).mapValues { (_, text) -> namesIn(text) intersect rules }.filterValues { it.isNotEmpty() }
+        }
+
+        /**
+         * The classes of [sources] built on a store, or on another class built so, and therefore holding rules (and the
+         * scopes that build them): a class whose constructor names a store or such a class. A value is built on neither.
+         */
+        fun classesWithRules(sources: Map<String, String>): Set<String> {
+            val stores = sources.keys.filter(::isStore).map { File(it).nameWithoutExtension }.toSet()
+            val constructors = sources.filterKeys { !isStore(it) }.values.flatMap(::constructorsIn)
+            val rules = HashSet<String>()
+            do {
+                val more = constructors.filter { (name, uses) -> name !in rules && uses.any { it in stores || it in rules } }.map { it.first }
+                rules += more
+            } while (more.isNotEmpty())
+            return rules
+        }
+
+        /** Each class declared in [text] with a constructor, with the names its constructor's parameters use. */
+        fun constructorsIn(text: String): List<Pair<String, Set<String>>> = CLASS.findAll(text).map { match ->
+            val open = match.range.last
+            var depth = 0
+            val close = (open until text.length).first { i ->
+                when (text[i]) {
+                    '(' -> depth++
+                    ')' -> depth--
+                }
+                depth == 0
+            }
+            match.groupValues[1] to namesIn(text.substring(open, close))
+        }.toList()
+
+        fun namesIn(text: String): Set<String> = NAME.findAll(text).map { it.value }.toSet()
+
+        /** [text] without its block comments and KDoc, and without its line comments. */
+        fun withoutComments(text: String): String =
+            text.replace(Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL), " ").replace(Regex("""(^|\s)//[^\n]*"""), "$1")
     }
 }

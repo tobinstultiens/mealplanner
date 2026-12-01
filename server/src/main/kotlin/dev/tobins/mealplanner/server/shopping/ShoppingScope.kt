@@ -2,7 +2,7 @@ package dev.tobins.mealplanner.server.shopping
 
 import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.Store
-import dev.tobins.mealplanner.server.accounts.ProfileRepository
+import dev.tobins.mealplanner.server.accounts.Profiles
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.ingredients.StockKeeping
@@ -28,7 +28,7 @@ class ShoppingScope(
     db: Database,
     plan: PlanScope,
     recipes: RecipeScope,
-    profiles: ProfileRepository,
+    profiles: Profiles,
     ingredients: Catalogue,
     stock: StockKeeping,
     /** The prices and offers of the account's ingredients, which are shared. */

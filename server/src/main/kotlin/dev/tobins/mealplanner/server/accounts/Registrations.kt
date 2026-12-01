@@ -8,8 +8,6 @@ import dev.tobins.mealplanner.api.RegistrationRefusal
 import dev.tobins.mealplanner.api.RegistrationRequest
 import dev.tobins.mealplanner.server.ConflictException
 import dev.tobins.mealplanner.server.NotFoundException
-import dev.tobins.mealplanner.server.db.Database
-import dev.tobins.mealplanner.server.writing
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -42,12 +40,11 @@ class RegistrationRefusedException(
  * for the helper at most its time limit. The table is written in short turns around the helper's calls, never during one.
  */
 class Registrations(
-    private val db: Database,
+    private val store: RegistrationStore,
     private val helper: DirectoryHelper,
     private val now: () -> Instant = Instant::now,
 ) {
     private val log = LoggerFactory.getLogger(Registrations::class.java)
-    private val q = db.registrationQueries
     private val lock = Mutex()
     private val perAddress = AttemptLimit(PER_ADDRESS, Duration.ofHours(1))
     private val overall = AttemptLimit(OVERALL, Duration.ofDays(1))
@@ -109,12 +106,12 @@ class Registrations(
     }
 
     /** Keeps [request] in the table before the directory is asked, so that no other request takes its user name meanwhile. */
-    private fun reserve(request: RegistrationRequest) = db.writing {
-        if (q.countRequests().executeAsOne() >= MAX_WAITING) {
+    private fun reserve(request: RegistrationRequest) = store.writing {
+        if (store.count() >= MAX_WAITING) {
             throw RegistrationRefusedException(HttpStatusCode.ServiceUnavailable, RegistrationRefusal.FULL, "Too many requests wait for approval; try again later.")
         }
-        if (q.countAccountsNamed(request.username).executeAsOne() > 0 || q.selectRequest(request.username).executeAsOneOrNull() != null) throw unavailable()
-        q.insertRequest(request.username, request.displayName, request.email, now().truncatedTo(ChronoUnit.SECONDS).toString())
+        if (store.accountsNamed(request.username) > 0 || store.request(request.username) != null) throw unavailable()
+        store.insert(request.username, request.displayName, request.email, now().truncatedTo(ChronoUnit.SECONDS).toString())
     }
 
     /**
@@ -129,7 +126,7 @@ class Registrations(
     }
 
     /** The requests that wait, oldest first. */
-    fun waiting(): List<AccountRequest> = q.selectRequests().executeAsList().map {
+    fun waiting(): List<AccountRequest> = store.requests().map {
         val at = Instant.parse(it.requestedAt)
         AccountRequest(it.username, it.displayName, it.email, it.requestedAt, at.plus(EXPIRES_AFTER).toString())
     }
@@ -139,9 +136,9 @@ class Registrations(
      * one does, as it may take a call to the provider.
      */
     suspend fun isWaiting(username: suspend () -> String?): Boolean {
-        if (q.countRequests().executeAsOne() == 0L) return false
+        if (store.count() == 0L) return false
         val name = username()?.lowercase() ?: return false
-        return q.selectRequest(name).executeAsOneOrNull() != null
+        return store.request(name) != null
     }
 
     /** Approves [username]'s request: the helper puts the account in the group, and the person can log in. */
@@ -173,7 +170,7 @@ class Registrations(
     private suspend fun decide(username: String, done: String, change: suspend (String) -> Boolean): List<AccountRequest> {
         val name = username.lowercase()
         lock.withLock {
-            q.selectRequest(name).executeAsOneOrNull() ?: throw NotFoundException("No request of $name waits")
+            store.request(name) ?: throw NotFoundException("No request of $name waits")
             val asked = change(name)
             forget(name)
             if (!asked) throw ConflictException("The request of $name was decided in the account directory already, so it is gone from this list.")
@@ -188,7 +185,7 @@ class Registrations(
      */
     suspend fun expire(): Int = lock.withLock {
         val before = now().minus(EXPIRES_AFTER).truncatedTo(ChronoUnit.SECONDS).toString()
-        q.selectRequestedBefore(before).executeAsList().count { name ->
+        store.requestedBefore(before).count { name ->
             val gone = helper.reject(name) in setOf(HelperAnswer.DONE, HelperAnswer.UNKNOWN, HelperAnswer.IN_GROUP)
             if (gone) {
                 forget(name)
@@ -200,7 +197,7 @@ class Registrations(
         }
     }
 
-    private fun forget(name: String) = db.writing { q.deleteRequest(name) }
+    private fun forget(name: String) = store.writing { store.delete(name) }
 
     private fun unavailable() = RegistrationRefusedException(
         HttpStatusCode.Conflict, RegistrationRefusal.UNAVAILABLE, "This user name or e-mail address cannot be used. Choose another.",

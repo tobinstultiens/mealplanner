@@ -4,8 +4,9 @@ import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.RecipeInput
 import dev.tobins.mealplanner.planner.FreshUse
 import dev.tobins.mealplanner.planner.Pack
+import dev.tobins.mealplanner.server.accounts.AccountStore
 import dev.tobins.mealplanner.server.accounts.Identity
-import dev.tobins.mealplanner.server.accounts.UserRepository
+import dev.tobins.mealplanner.server.accounts.Logins
 import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.IngredientScope
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
@@ -26,7 +27,7 @@ class FreshPacksTest {
 
     private val db = openDatabase("jdbc:sqlite::memory:").second
     private val foods = NevoFoods(FoodStore(db)).also { f -> f.importNevo(createTempFile().toFile().apply { writeText(nevo) }) }
-    private val userId = UserRepository(db).resolve(Identity("a", "alice")).id
+    private val userId = Logins(AccountStore(db)).resolve(Identity("a", "alice")).id
     private val ingredients = IngredientScope(db, foods, userId).catalogue
     private val prices = PriceScope(db, emptyList(), null, foods).prices
     private val recipes = RecipeScope(db, ingredients, userId)

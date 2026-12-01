@@ -4,7 +4,7 @@ import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.planner.Pack
 import dev.tobins.mealplanner.pricing.Pricing
-import dev.tobins.mealplanner.server.accounts.ProfileRepository
+import dev.tobins.mealplanner.server.accounts.Profiles
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.ingredients.StockKeeping
 import dev.tobins.mealplanner.server.recipes.RecipeScope
@@ -20,7 +20,7 @@ class PlanScope(
     db: Database,
     userId: Long,
     recipes: RecipeScope,
-    profiles: ProfileRepository,
+    profiles: Profiles,
     stock: StockKeeping,
     /** Offers valid between two dates at every store, grouped by ingredient id. */
     offersByIngredient: (LocalDate, LocalDate) -> Map<Long, List<Offer>> = { _, _ -> emptyMap() },

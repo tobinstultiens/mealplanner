@@ -4,7 +4,7 @@ import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.api.PlannedMeal
 import dev.tobins.mealplanner.api.ShoppingItem
 import dev.tobins.mealplanner.planner.BuyAhead
-import dev.tobins.mealplanner.server.accounts.ProfileRepository
+import dev.tobins.mealplanner.server.accounts.Profiles
 import dev.tobins.mealplanner.server.ingredients.StockKeeping
 import dev.tobins.mealplanner.server.plan.WeekCosts
 import dev.tobins.mealplanner.server.plan.WeekMeals
@@ -23,7 +23,7 @@ class BuyingAhead(
     private val weekMeals: WeekMeals,
     private val costs: WeekCosts,
     private val recipes: RecipeCandidates,
-    private val profiles: ProfileRepository,
+    private val profiles: Profiles,
     private val stock: StockKeeping,
 ) {
     /**

@@ -10,8 +10,9 @@ import dev.tobins.mealplanner.api.ShoppingList
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.server.NotFoundException
 import dev.tobins.mealplanner.server.UserScope
+import dev.tobins.mealplanner.server.accounts.AccountStore
 import dev.tobins.mealplanner.server.accounts.Identity
-import dev.tobins.mealplanner.server.accounts.UserRepository
+import dev.tobins.mealplanner.server.accounts.Logins
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
@@ -75,7 +76,7 @@ class ShopSectionsTest {
         val priceScope = PriceScope(db, emptyList(), null, foodRepo)
         val offers = priceScope.offers
         val prices = priceScope.prices
-        val accountId = UserRepository(db).resolve(Identity("a", "alice")).id
+        val accountId = Logins(AccountStore(db)).resolve(Identity("a", "alice")).id
         val user = UserScope(accountId, db, foodRepo, offers, prices, null, createTempDirectory("pictures").toFile())
 
         val names = listOf(

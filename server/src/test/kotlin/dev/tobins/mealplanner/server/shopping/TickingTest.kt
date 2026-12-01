@@ -13,8 +13,9 @@ import dev.tobins.mealplanner.server.DatabaseBusyException
 import dev.tobins.mealplanner.server.Interleaving
 import dev.tobins.mealplanner.server.RefusingWrites
 import dev.tobins.mealplanner.server.UserScope
+import dev.tobins.mealplanner.server.accounts.AccountStore
 import dev.tobins.mealplanner.server.accounts.Identity
-import dev.tobins.mealplanner.server.accounts.UserRepository
+import dev.tobins.mealplanner.server.accounts.Logins
 import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.openDatabase
@@ -44,7 +45,7 @@ class TickingTest {
     private val priceScope = PriceScope(db, emptyList(), null, foods)
     private val offers = priceScope.offers
     private val alice = UserScope(
-        UserRepository(db).resolve(Identity("alice", "alice")).id, db, foods, offers, priceScope.prices, null,
+        Logins(AccountStore(db)).resolve(Identity("alice", "alice")).id, db, foods, offers, priceScope.prices, null,
         createTempDirectory("pictures").toFile(), today = { LocalDate.parse(week) },
     )
     private val beef = alice.ingredients.create(IngredientInput("Beef")).id

@@ -30,6 +30,12 @@ class PriceStore(private val db: Database) {
      */
     fun <T> writing(body: () -> T): T = db.writing(body)
 
+    /**
+     * Runs [body] in one transaction without the write lock, for reads only: what it reads is one snapshot, so that a
+     * refresh that records in between is not seen in half of it.
+     */
+    fun <T> reading(body: () -> T): T = db.transactionWithResult { body() }
+
     /** Every account's ingredients, by id: the names offers and products are matched by, never shown to an account. */
     fun everyIngredient(): List<IngredientRow> = db.ingredientQueries.selectEveryIngredient().executeAsList()
 

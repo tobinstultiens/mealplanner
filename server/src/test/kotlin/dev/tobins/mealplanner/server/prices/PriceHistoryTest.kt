@@ -8,8 +8,9 @@ import ch.qos.logback.core.read.ListAppender
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.Store
+import dev.tobins.mealplanner.server.accounts.AccountStore
 import dev.tobins.mealplanner.server.accounts.Identity
-import dev.tobins.mealplanner.server.accounts.UserRepository
+import dev.tobins.mealplanner.server.accounts.Logins
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.db.OfferHistory
 import dev.tobins.mealplanner.server.ingredients.FoodStore
@@ -368,7 +369,7 @@ class PriceHistoryTest {
     @Test
     fun theIngredientAnOfferMatchesIsKeptByNameFromAnyAccount() {
         val foods = NevoFoods(FoodStore(db))
-        val users = UserRepository(db)
+        val users = Logins(AccountStore(db))
         IngredientScope(db, foods, users.resolve(Identity("a", "alice")).id).catalogue.create(IngredientInput("Kipfilet"))
         IngredientScope(db, foods, users.resolve(Identity("b", "bob")).id).catalogue.create(IngredientInput("Gouda"))
         val ah = FakeSource(Store.AH, listOf(offer("AH Kipfilet 500 gram"), offer("AH Jong belegen Gouda"), offer("AH Wasmiddel")))
@@ -381,7 +382,7 @@ class PriceHistoryTest {
         val ah = FakeSource(Store.AH, listOf(offer("AH Kipfilet 500 gram")))
         refresh(ah, 0)
         assertNull(history().single().ingredient)
-        IngredientScope(db, NevoFoods(FoodStore(db)), UserRepository(db).resolve(Identity("a", "alice")).id).catalogue.create(IngredientInput("Kipfilet"))
+        IngredientScope(db, NevoFoods(FoodStore(db)), Logins(AccountStore(db)).resolve(Identity("a", "alice")).id).catalogue.create(IngredientInput("Kipfilet"))
         refresh(ah, 1)
         assertEquals("Kipfilet" to night(1).toString(), history().single().let { it.ingredient to it.lastSeen })
     }
@@ -410,7 +411,7 @@ class PriceHistoryTest {
 
     @Test
     fun aRegularPriceIsANewRowOnlyWhenItOrTheProductChanges() {
-        IngredientScope(db, NevoFoods(FoodStore(db)), UserRepository(db).resolve(Identity("a", "alice")).id).catalogue.create(IngredientInput("Kipfilet"))
+        IngredientScope(db, NevoFoods(FoodStore(db)), Logins(AccountStore(db)).resolve(Identity("a", "alice")).id).catalogue.create(IngredientInput("Kipfilet"))
         val store = FakeStore(listOf(StoreProduct("AH Kipfilet", "500 g", 6.0, null, null)))
         lookUp(store, night(0))
         lookUp(store, night(7))
