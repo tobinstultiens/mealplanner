@@ -16,6 +16,7 @@ import dev.tobins.mealplanner.app.recipes.RecipesMsg
 import dev.tobins.mealplanner.app.recipes.createRecipe
 import dev.tobins.mealplanner.app.recipes.deleteRecipe
 import dev.tobins.mealplanner.app.recipes.readLines
+import dev.tobins.mealplanner.app.recipes.cookingSiteServer
 import dev.tobins.mealplanner.app.recipes.syncCookingSite
 import dev.tobins.mealplanner.app.recipes.updateRecipe
 import dev.tobins.mealplanner.app.shopping.ShoppingMsg
@@ -109,12 +110,12 @@ class PlainSentencePerScreenTest {
 
     @Test
     fun theRecipeBankSaysTheSyncOrImportFailed() = runTest {
-        val sync = syncCookingSite(offline, Strings.English, bank = true).message
+        val sync = syncCookingSite(offline.cookingSiteServer(), Strings.English, bank = true).message
         assertEquals("Sync failed: the server could not be reached.", sync)
-        assertEquals("Import failed: the server could not be reached.", syncCookingSite(offline, Strings.English, bank = true, imported = true).message)
+        assertEquals("Import failed: the server could not be reached.", syncCookingSite(offline.cookingSiteServer(), Strings.English, bank = true, imported = true).message)
         Strings.current = Strings.Dutch
-        assertEquals("Synchroniseren is mislukt: de server is niet bereikbaar.", syncCookingSite(offline, Strings.Dutch, bank = true).message)
-        assertEquals("Importeren is mislukt: de server is niet bereikbaar.", syncCookingSite(offline, Strings.Dutch, bank = true, imported = true).message)
+        assertEquals("Synchroniseren is mislukt: de server is niet bereikbaar.", syncCookingSite(offline.cookingSiteServer(), Strings.Dutch, bank = true).message)
+        assertEquals("Importeren is mislukt: de server is niet bereikbaar.", syncCookingSite(offline.cookingSiteServer(), Strings.Dutch, bank = true, imported = true).message)
     }
 
     @Test

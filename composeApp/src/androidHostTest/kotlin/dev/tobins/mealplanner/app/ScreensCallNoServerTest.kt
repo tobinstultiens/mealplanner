@@ -31,6 +31,10 @@ class ScreensCallNoServerTest {
         Screen("recipes", listOf("RecipeScreens.kt", "ToppingsSettings.kt"), allowedOnApi = setOf("recipeServer")),
         Screen("recipes", listOf("RecipeEditorScreen.kt"), allowedOnApi = setOf("recipeEditorServer", "foodSearchServer")),
         Screen("recipes", listOf("IngredientSearch.kt"), allowedOnApi = setOf("foodSearchServer")),
+        Screen("recipes", listOf("RecipeBank.kt"), allowedOnApi = setOf("recipeBankServer")),
+        Screen("recipes", listOf("RecipeList.kt"), allowedOnApi = setOf("recipeListServer", "recipeBankServer")),
+        Screen("recipes", listOf("RecipePicker.kt"), allowedOnApi = setOf("recipePickerServer", "recipeBankServer")),
+        Screen("recipes", listOf("RecipePictures.kt"), allowedOnApi = emptySet()),
     )
 
     private val appFolder = "src/commonMain/kotlin/dev/tobins/mealplanner/app"

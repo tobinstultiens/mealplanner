@@ -32,7 +32,7 @@ class RecipeBankSyncTest {
             val body = if (request.method == HttpMethod.Post) sync else status
             respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
         },
-    )
+    ).cookingSiteServer()
 
     @Test
     fun aNewRepositoryIsSavedAndImportedAndTheOutcomeSaysHowManyAreNewInTheBank() = runTest {

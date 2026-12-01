@@ -411,11 +411,21 @@ stay in the composable. The ingredient search (`IngredientSearch.kt`) has `FoodS
 the editor's row dialog and the food screen search the same way; `rememberFound` makes them from the `api` it is given, so
 its callers did not change. The product's form the editor opens is not covered yet.
 
+The bank, the Recipes tab and the recipe picker (`recipes/RecipeBankState.kt`, `RecipeListState.kt`, `RecipePickerState.kt`,
+`BankOfferedState.kt`) follow it with a server interface each (`RecipeBankServer`, `RecipeListServer`, `RecipePickerServer`)
+that share the cooking site's calls (`CookingSiteServer`: sync, status, repository), which `syncCookingSite` and
+`saveCookingRepo` (`CookingSiteSync.kt`) make into the sentence a snackbar says. Snackbars go through a small voice
+(`BankVoice`, `RecipeListVoice`), as the recipe page's does. What a screen that only offers the bank knows of it
+(`rememberBankOffered`, used by the tab and the picker) is `BankOfferedState`; it makes it from the `api` it is given, so
+its callers did not change, and `RecipePicker` keeps its signature for the plan's screens. The selection, what is typed and
+the open dialogs stay in the composable. Their changes are not queued: a tap while one runs is ignored (`acting`), a row's
+rotation switch shows at once (`pending`) and goes back when the call fails. `RecipePictures.kt` makes no calls.
+
 ### Not done yet
 
 Targets of #381, step by step; the code does not do these yet:
 
-- Many screens still call the server themselves, among them the screens the plan screen opens (picking a recipe).
+- Many screens still call the server themselves: the ingredients (food, mapping, pantry, product), the prices, tracking and accounts screens.
 
 ## Why
 
