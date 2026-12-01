@@ -29,10 +29,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -49,7 +49,7 @@ import dev.tobins.mealplanner.app.RefreshNotice
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ingredients.RadioOption
 import dev.tobins.mealplanner.app.rememberFrontReturns
-import dev.tobins.mealplanner.app.rememberLoad
+import dev.tobins.mealplanner.app.rememberScreenMemory
 import dev.tobins.mealplanner.app.ui.AppIcons
 import dev.tobins.mealplanner.app.ui.BarAction
 import dev.tobins.mealplanner.app.ui.CommonMsg
@@ -63,56 +63,22 @@ import dev.tobins.mealplanner.app.ui.OverflowMenu
 import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.SubScreen
 import dev.tobins.mealplanner.app.ui.TwoActionSnackbar
-import dev.tobins.mealplanner.app.ui.failureSentence
 import dev.tobins.mealplanner.app.ui.instantLabel
-import dev.tobins.mealplanner.app.ui.load
 import dev.tobins.mealplanner.app.ui.reasonOf
 import dev.tobins.mealplanner.app.ui.sentence
 import kotlinx.coroutines.launch
 
 /**
- * The bank as a screen that only offers it (the Recipes tab, the recipe picker) knows it: the recipes
- * of the cooking site not added yet, kept in [ScreenMemory] under `bank` so that the bank screen starts
- * from them. Null until they are known, and for good on a server from before the bank, which then
- * gets no "Browse the bank". A failed fetch keeps what was there. [refetchOn] fetches again when it changes.
+ * The bank as a screen that only offers it (the Recipes tab, the recipe picker) knows it ([BankOfferedState]): null until
+ * the recipes are known, and for good on a server from before the bank, which then gets no "Browse the bank". A failed
+ * fetch keeps what was there. [refetchOn] fetches again when it changes.
  */
 @Composable
 internal fun rememberBankOffered(api: ApiClient, refetchOn: Any? = null): List<RecipeSummary>? {
-    val loaded = rememberLoad<List<RecipeSummary>>("bank")
-    LaunchedEffect(loaded, refetchOn) {
-        (load { api.recipeBank() } as? Load.Ready)?.value?.let { loaded.value = Load.Ready(it) }
-    }
-    return (loaded.value as? Load.Ready)?.value
-}
-
-/**
- * What a sync of the cooking site came to: the [message] for the snackbar, and how many recipes are new
- * in the bank, which is when the snackbar offers to open it. [bank] is false on a server from before the
- * bank, where a synced recipe is added at once and the message says "added".
- */
-internal class SyncOutcome(val message: String, val newInBank: Int)
-
-internal suspend fun syncCookingSite(api: ApiClient, t: Strings, bank: Boolean, imported: Boolean = false): SyncOutcome =
-    when (val result = load { api.syncCookingSite() }) {
-        is Load.Ready -> with(result.value) {
-            when {
-                !bank -> SyncOutcome(t(if (imported) RecipesMsg.IMPORTED else RecipesMsg.SYNCED, added, updated, removed), 0)
-                added > 0 -> SyncOutcome(t.plural(RecipesPlural.NEW_IN_BANK, added), added)
-                else -> SyncOutcome(t(if (imported) RecipesMsg.IMPORTED_BANK else RecipesMsg.SYNCED_BANK, added, updated, removed), 0)
-            }
-        }
-        is Load.Failed -> SyncOutcome(failureSentence(result, if (imported) RecipesMsg.IMPORT_FAILED else RecipesMsg.SYNC_FAILED), 0)
-        Load.Loading -> SyncOutcome("", 0)
-    }
-
-/**
- * Sets where the account's bank comes from, tells [onStatus] the status that answers, and imports from that site at
- * once; null when the account has none to import from.
- */
-internal suspend fun saveCookingRepo(api: ApiClient, t: Strings, setting: CookingRepoSetting, onStatus: (CookingSyncStatus) -> Unit): SyncOutcome? {
-    val status = api.setCookingRepo(setting)
-    onStatus(status)
-    return if (status.shared || status.repoUrl != null) syncCookingSite(api, t, bank = true, imported = true) else null
+    val memory = rememberScreenMemory()
+    val state = remember(api, memory) { BankOfferedState(api.recipeBankServer(), memory) }
+    LaunchedEffect(state, refetchOn) { state.fetch() }
+    return state.offered
 }
 
 /** Where the bank comes from, as the cooking-site dialog offers it. */
@@ -157,10 +123,6 @@ internal suspend fun SnackbarHostState.announceAdded(
     }
     if (result == SnackbarResult.ActionPerformed) onUndo()
 }
-
-/** Adds the recipes [ids] to my recipes, or puts them back, in one call; answers what the recipes are now. */
-internal suspend fun ApiClient.setAdded(ids: List<Long>, added: Boolean): List<RecipeSummary> =
-    if (ids.size == 1) listOf(setRecipeAdded(ids.single(), added).summary) else setRecipesAdded(ids, added)
 
 /**
  * The cooking-site line with the time of the last sync and the repository, with the sync's failure when
@@ -262,52 +224,26 @@ internal fun CookingSiteChoices(
 @Composable
 fun RecipeBankScreen(api: ApiClient, onBack: () -> Unit, onOpen: (Long) -> Unit, onOpenMapping: () -> Unit) {
     val t = LocalStrings.current
-    val loaded = rememberLoad<List<RecipeSummary>>("bank")
-    var state by loaded
-    var reload by remember { mutableIntStateOf(0) }
     val frontReturns = rememberFrontReturns()
     val listState = rememberLazyListState()
     var query by rememberSaveable { mutableStateOf("") }
     // The section being looked at; empty for all of them.
     var section by rememberSaveable { mutableStateOf("") }
     val selection = rememberSaveable(saver = Selection.Saver) { Selection() }
-    var acting by remember { mutableStateOf(false) }
-    var syncing by remember { mutableStateOf(false) }
-    var syncStatus by remember { mutableStateOf<CookingSyncStatus?>(null) }
     var editingRepo by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-
-    LaunchedEffect(loaded, reload, frontReturns) {
-        // A server from before the bank has none: an empty one, which only a typed address can open.
-        loaded.refresh { api.recipeBank() ?: emptyList() }
-        // A failed fetch keeps the line that was shown.
-        (load { api.cookingSyncStatus() } as? Load.Ready)?.value?.let { syncStatus = it }
+    val memory = rememberScreenMemory()
+    val server = remember(api) { api.recipeBankServer() }
+    val latestStrings by rememberUpdatedState(t)
+    val latestOpenMapping by rememberUpdatedState(onOpenMapping)
+    // What the screen loads, sends and shows while that runs or fails is the state's; the composable draws it.
+    val state = remember(server, memory) {
+        RecipeBankState(server, scope, memory, { latestStrings }, BankSnackbarVoice(snackbar, { latestStrings }) { latestOpenMapping() }, onAdded = selection::stop)
     }
+    val loaded = state.loaded
 
-    /** Adds [recipes] (one or several) to my recipes and tells so, with "Undo". */
-    fun add(recipes: List<RecipeSummary>) {
-        if (acting || recipes.isEmpty()) return
-        acting = true
-        val ids = recipes.map { it.id }
-        scope.launch {
-            val result = load { api.setAdded(ids, added = true) }
-            acting = false
-            when (result) {
-                is Load.Ready -> {
-                    (state as? Load.Ready)?.let { state = Load.Ready(it.value.filter { recipe -> recipe.id !in ids }) }
-                    selection.stop()
-                    val message = if (recipes.size == 1) t(RecipesMsg.ADDED_ONE, recipes.single().title) else t.plural(RecipesPlural.ADDED_MANY, recipes.size)
-                    snackbar.announceAdded(t, message, unlinkedIngredients(result.value.filter { it.id in ids }), onOpenMapping) {
-                        (load { api.setAdded(ids, added = false) } as? Load.Failed)?.let { snackbar.showSnackbar(failureSentence(it, RecipesMsg.REMOVE_FAILED)) }
-                        reload++
-                    }
-                }
-                is Load.Failed -> snackbar.showSnackbar(failureSentence(result, RecipesMsg.ADDED_FAILED))
-                Load.Loading -> Unit
-            }
-        }
-    }
+    LaunchedEffect(state, state.reloads, frontReturns) { state.refresh() }
 
     // Back leaves selecting first, and only then the screen (whose own handler is in App).
     BackHandler(enabled = selection.selecting, onBack = selection::stop)
@@ -317,40 +253,32 @@ fun RecipeBankScreen(api: ApiClient, onBack: () -> Unit, onOpen: (Long) -> Unit,
         snackbar = snackbar,
         notice = {
             Column {
-                val shown = ((state as? Load.Ready)?.value).orEmpty().let { bankShown(it, section.ifEmpty { null }, query) }
+                val shown = ((state.bank as? Load.Ready)?.value).orEmpty().let { bankShown(it, section.ifEmpty { null }, query) }
                 if (selection.selecting) {
                     SelectionBar(
                         count = selection.ids.orEmpty().size,
                         onSelectAll = { selection.selectAll(shown.map { it.id }) },
                         aboveSystemBar = false,
                     ) {
-                        SelectionAction(t(RecipesMsg.ADD_TO_MY_RECIPES), enabled = !acting && selection.ids.orEmpty().isNotEmpty()) {
-                            add(((state as? Load.Ready)?.value).orEmpty().filter { selection.contains(it.id) })
+                        SelectionAction(t(RecipesMsg.ADD_TO_MY_RECIPES), enabled = !state.acting && selection.ids.orEmpty().isNotEmpty()) {
+                            state.add(((state.bank as? Load.Ready)?.value).orEmpty().filter { selection.contains(it.id) })
                         }
                     }
                 }
-                RefreshNotice(loaded, aboveSystemBar = true) { reload++ }
+                RefreshNotice(loaded, aboveSystemBar = true) { state.reload() }
             }
         },
         actions = {
             BarAction(
                 AppIcons.Sync,
-                if (syncing) t(RecipesMsg.SYNCING) else t(RecipesMsg.SYNC),
-                busy = syncing,
-                onClick = {
-                    syncing = true
-                    scope.launch {
-                        val outcome = syncCookingSite(api, t, bank = true)
-                        syncing = false
-                        reload++
-                        snackbar.showSnackbar(outcome.message)
-                    }
-                },
+                if (state.syncing) t(RecipesMsg.SYNCING) else t(RecipesMsg.SYNC),
+                busy = state.syncing,
+                onClick = state::sync,
             )
             OverflowMenu(MenuAction(AppIcons.Check, t(RecipesMsg.SELECT_RECIPES)) { selection.start() })
         },
     ) { padding ->
-        val bank = (state as? Load.Ready)?.value.orEmpty()
+        val bank = (state.bank as? Load.Ready)?.value.orEmpty()
         val sections = bankSections(bank)
         // The header scrolls with the rows, so that a short screen (landscape, a large font) is not taken up by it.
         val header: @Composable () -> Unit = {
@@ -374,28 +302,21 @@ fun RecipeBankScreen(api: ApiClient, onBack: () -> Unit, onOpen: (Long) -> Unit,
                         }
                     }
                 }
-                syncStatus?.let { SyncLine(it, onEdit = { editingRepo = true }) }
+                state.syncStatus?.let { SyncLine(it, onEdit = { editingRepo = true }) }
             }
         }
         if (editingRepo) {
             CookingRepoDialog(
-                status = syncStatus,
+                status = state.syncStatus,
                 onDismiss = { editingRepo = false },
-                onSave = { setting ->
-                    // The dialog stays, saying "Importing…", until this is done: closing it first would cancel it, as its scope goes with it.
-                    val outcome = saveCookingRepo(api, t, setting) { syncStatus = it }
-                    editingRepo = false
-                    // The bank and the line above it show what the import found.
-                    reload++
-                    outcome?.let { scope.launch { snackbar.showSnackbar(it.message) } }
-                },
+                onSave = { setting -> state.saveRepo(setting) { editingRepo = false } },
             )
         }
-        when (val current = state) {
+        when (val current = state.bank) {
             Load.Loading -> Column(Modifier.padding(padding).fillMaxSize()) { header(); LoadingState() }
             is Load.Failed -> Column(Modifier.padding(padding).fillMaxSize()) {
                 header()
-                ErrorMessage(t(RecipesMsg.RECIPES_LOAD_FAILED), current) { reload++ }
+                ErrorMessage(t(RecipesMsg.RECIPES_LOAD_FAILED), current) { state.reload() }
             }
             is Load.Ready -> {
                 val shown = bankShown(current.value, section.ifEmpty { null }, query)
@@ -415,8 +336,8 @@ fun RecipeBankScreen(api: ApiClient, onBack: () -> Unit, onOpen: (Long) -> Unit,
                             selected = if (selecting) selection.contains(recipe.id) else null,
                             action = if (selecting) null else ({
                                 FilledTonalButton(
-                                    onClick = { add(listOf(recipe)) },
-                                    enabled = !acting,
+                                    onClick = { state.add(listOf(recipe)) },
+                                    enabled = !state.acting,
                                     modifier = Modifier.semantics { contentDescription = t(RecipesMsg.ADD_RECIPE, recipe.title) },
                                 ) { Text(t(CommonMsg.ADD)) }
                             }),
@@ -426,5 +347,22 @@ fun RecipeBankScreen(api: ApiClient, onBack: () -> Unit, onOpen: (Long) -> Unit,
                 }
             }
         }
+    }
+}
+
+/** The bank's [BankVoice] as snackbars: "Undo" and the way to link ingredients are on the one that announces an adding. */
+private class BankSnackbarVoice(
+    private val snackbar: SnackbarHostState,
+    private val strings: () -> Strings,
+    private val openMapping: () -> Unit,
+) : BankVoice {
+    override suspend fun say(sentence: String) {
+        snackbar.showSnackbar(sentence)
+    }
+
+    override suspend fun announceAdded(message: String, unlinked: Int): Boolean {
+        var tapped = false
+        snackbar.announceAdded(strings(), message, unlinked, openMapping) { tapped = true }
+        return tapped
     }
 }

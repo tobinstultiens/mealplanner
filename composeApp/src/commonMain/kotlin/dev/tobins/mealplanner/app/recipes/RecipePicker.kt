@@ -37,8 +37,6 @@ import dev.tobins.mealplanner.app.ui.ErrorMessage
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.LoadingState
 import dev.tobins.mealplanner.app.ui.SectionHeader
-import dev.tobins.mealplanner.app.ui.failureOf
-import dev.tobins.mealplanner.app.ui.load
 import kotlinx.coroutines.launch
 
 /**
@@ -89,29 +87,23 @@ fun RecipePicker(
     onPick: suspend (RecipeSummary) -> Unit,
 ) {
     val t = LocalStrings.current
-    var state by remember { mutableStateOf<Load<List<RecipeSummary>>>(Load.Loading) }
+    val state = remember(api) { RecipePickerState(api.recipePickerServer()) }
     var reload by remember { mutableStateOf(0) }
-    LaunchedEffect(reload) {
-        state = Load.Loading
-        state = load { api.recipes() }
-    }
+    LaunchedEffect(state, reload) { state.fetch() }
     val bank = rememberBankOffered(api)
-    var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            when (val current = state) {
+            when (val current = state.recipes) {
                 Load.Loading -> LoadingState()
                 is Load.Failed -> ErrorMessage(t(RecipesMsg.RECIPES_LOAD_FAILED), current) { reload++ }
                 is Load.Ready -> Column {
                     RecipePickerBody(current.value, slot, standard, note, onBrowseBank = onBrowseBank.takeIf { bank != null }) { recipe ->
-                        scope.launch {
-                            error = failureOf { onPick(recipe) }
-                        }
+                        scope.launch { state.pick(recipe, onPick) }
                     }
-                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
             }
         },

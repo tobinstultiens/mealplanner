@@ -33,10 +33,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,10 +50,9 @@ import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.BackHandler
 import dev.tobins.mealplanner.app.LocalStrings
-import dev.tobins.mealplanner.app.Msg
 import dev.tobins.mealplanner.app.RefreshNotice
 import dev.tobins.mealplanner.app.rememberFrontReturns
-import dev.tobins.mealplanner.app.rememberLoad
+import dev.tobins.mealplanner.app.rememberScreenMemory
 import dev.tobins.mealplanner.app.ui.AppIcons
 import dev.tobins.mealplanner.app.ui.AppSnackbarHost
 import dev.tobins.mealplanner.app.ui.BarAction
@@ -67,10 +66,7 @@ import dev.tobins.mealplanner.app.ui.OverflowMenu
 import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.Spot
 import dev.tobins.mealplanner.app.ui.WarningBadge
-import dev.tobins.mealplanner.app.ui.failureSentence
-import dev.tobins.mealplanner.app.ui.load
 import dev.tobins.mealplanner.app.ui.rowText
-import kotlinx.coroutines.launch
 
 /**
  * The Recipes tab: my recipes, the ones added from the bank and the ones made in the app. A choice above
@@ -93,63 +89,29 @@ fun RecipeListScreen(
 ) {
     val t = LocalStrings.current
     var generating by remember { mutableStateOf(false) }
-    val loaded = rememberLoad<List<RecipeSummary>>("recipes")
-    var state by loaded
-    var reload by remember { mutableIntStateOf(0) }
     val frontReturns = rememberFrontReturns()
     val listState = rememberLazyListState()
-    var syncing by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var mealsOnly by rememberSaveable { mutableStateOf(true) }
     // Saved by name: a choice is not something Android can keep as it is.
     var choiceName by rememberSaveable { mutableStateOf(initialChoice.name) }
     val choice = RotationChoice.valueOf(choiceName)
     val selection = rememberSaveable(saver = Selection.Saver) { Selection(initiallySelected) }
-    // What a row's switch was just set to, until the server has answered: the row shows it at once and goes back if the change fails.
-    var pending by remember { mutableStateOf(emptyMap<Long, Boolean>()) }
-    var acting by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val bank = rememberBankOffered(api, reload)
-
-    LaunchedEffect(loaded, reload, frontReturns) { loaded.refresh { api.recipes() } }
-
-    /** Shows [recipes] as my recipes now, after a change that answered them. */
-    fun show(recipes: List<RecipeSummary>) {
-        state = Load.Ready(recipes)
+    val memory = rememberScreenMemory()
+    val server = remember(api) { api.recipeListServer() }
+    val latestStrings by rememberUpdatedState(t)
+    // What the screen loads, sends and shows while that runs or fails is the state's; the composable draws it.
+    val state = remember(server, memory) {
+        RecipeListState(server, scope, memory, { latestStrings }, ListSnackbarVoice(snackbar), onChanged = selection::stop)
     }
+    val loaded = state.loaded
+    val bank = rememberBankOffered(api, state.reloads)
 
-    fun setRotation(recipe: RecipeSummary, inRotation: Boolean) {
-        pending = pending + (recipe.id to inRotation)
-        scope.launch {
-            val result = load { api.setRecipeRotation(recipe.id, inRotation) }
-            if (result is Load.Ready) (state as? Load.Ready)?.let { show(it.value.replacing(result.value.summary)) }
-            // The row is the server's again, which on a failure is as it was, before the sentence is shown: that waits until it is gone.
-            pending = pending - recipe.id
-            if (result is Load.Failed) snackbar.showSnackbar(failureSentence(result, RecipesMsg.ROTATION_FAILED))
-        }
-    }
+    LaunchedEffect(state, state.reloads, frontReturns) { state.refresh() }
 
-    /** Runs a change of the selected recipes, which answers my recipes; leaves selecting and says [message] of it. */
-    fun change(failed: Msg, call: suspend () -> List<RecipeSummary>, message: (List<RecipeSummary>) -> String) {
-        if (acting) return
-        acting = true
-        scope.launch {
-            val result = load(call)
-            acting = false
-            when (result) {
-                is Load.Ready -> {
-                    show(result.value)
-                    selection.stop()
-                    snackbar.showSnackbar(message(result.value))
-                }
-                is Load.Failed -> snackbar.showSnackbar(failureSentence(result, failed))
-                Load.Loading -> Unit
-            }
-        }
-    }
-
-    val mine = (state as? Load.Ready)?.value.orEmpty()
+    val mine = (state.recipes as? Load.Ready)?.value.orEmpty()
     val chosen = selection.ids.orEmpty()
     // Back leaves selecting instead of whatever Back does on a tab.
     BackHandler(enabled = selection.selecting, onBack = selection::stop)
@@ -164,21 +126,9 @@ fun RecipeListScreen(
                         BarAction(AppIcons.Add, t(RecipesMsg.NEW_RECIPE), onNewRecipe)
                         BarAction(
                             AppIcons.Sync,
-                            if (syncing) t(RecipesMsg.SYNCING) else t(RecipesMsg.SYNC),
-                            busy = syncing,
-                            onClick = {
-                                syncing = true
-                                scope.launch {
-                                    val outcome = syncCookingSite(api, t, bank = bank != null)
-                                    syncing = false
-                                    reload++
-                                    val shown = snackbar.showSnackbar(
-                                        outcome.message,
-                                        actionLabel = if (outcome.newInBank > 0) t(RecipesMsg.SHOW) else null,
-                                    )
-                                    if (shown == SnackbarResult.ActionPerformed) onOpenBank()
-                                }
-                            },
+                            if (state.syncing) t(RecipesMsg.SYNCING) else t(RecipesMsg.SYNC),
+                            busy = state.syncing,
+                            onClick = { state.sync(bank = bank != null, onShow = onOpenBank) },
                         )
                         OverflowMenu(
                             MenuAction(AppIcons.Check, t(RecipesMsg.SELECT_RECIPES)) { selection.start() },
@@ -195,38 +145,29 @@ fun RecipeListScreen(
                 if (selection.selecting) {
                     val shown = searched(mine, mealsOnly, query).filter(choice::shows)
                     SelectionBar(chosen.size, onSelectAll = { selection.selectAll(shown.map { it.id }) }, aboveSystemBar = false) {
-                        val any = chosen.isNotEmpty() && !acting
+                        val any = chosen.isNotEmpty() && !state.acting
                         val picked = { mine.filter { it.id in chosen } }
                         SelectionAction(t(RecipesMsg.ADD_TO_ROTATION), any) {
-                            change(RecipesMsg.ROTATION_FAILED, { api.setRecipesRotation(chosen.toList(), true) }) { t.plural(RecipesPlural.IN_ROTATION_NOW, chosen.size) }
+                            state.setRotation(chosen, true)
                         }
                         SelectionAction(t(RecipesMsg.TAKE_OUT_OF_ROTATION), any) {
-                            change(RecipesMsg.ROTATION_FAILED, { api.setRecipesRotation(chosen.toList(), false) }) { t.plural(RecipesPlural.OUT_OF_ROTATION_NOW, chosen.size) }
+                            state.setRotation(chosen, false)
                         }
                         // Only recipes of the cooking site not changed in the app go back to the bank; the rest are left out and counted.
                         SelectionAction(t(RecipesMsg.REMOVE_FROM_MINE), any) {
-                            val removal = removalOf(picked())
-                            if (removal.ids.isEmpty()) {
-                                scope.launch { snackbar.showSnackbar(t(RecipesMsg.NOTHING_TO_REMOVE)) }
-                            } else {
-                                change(RecipesMsg.REMOVE_FAILED, { api.setRecipesAdded(removal.ids, added = false) }) {
-                                    t.plural(RecipesPlural.REMOVED_MANY, removal.ids.size) +
-                                        if (removal.kept > 0) ". " + t.plural(RecipesPlural.KEPT_MADE_IN_APP, removal.kept) else ""
-                                }
-                            }
+                            state.removeFromMine(picked())
                         }
                     }
                 }
-                RefreshNotice(loaded) { reload++ }
+                RefreshNotice(loaded) { state.reload() }
             }
         },
         snackbarHost = { AppSnackbarHost(snackbar) },
     ) { padding ->
         if (generating) {
             GenerateDialog(onDismiss = { generating = false }) { request ->
-                val id = api.generateRecipe(request).summary.id
+                val id = state.generate(request)
                 generating = false
-                reload++
                 onOpen(id)
             }
         }
@@ -262,11 +203,11 @@ fun RecipeListScreen(
                 bank?.takeIf { mine.isNotEmpty() }?.let { BankLink(it.size, onOpenBank) }
             }
         }
-        when (val current = state) {
+        when (val current = state.recipes) {
             Load.Loading -> Column(Modifier.padding(padding).fillMaxSize()) { header(); LoadingState() }
             is Load.Failed -> Column(Modifier.padding(padding).fillMaxSize()) {
                 header()
-                ErrorMessage(t(RecipesMsg.RECIPES_LOAD_FAILED), current) { reload++ }
+                ErrorMessage(t(RecipesMsg.RECIPES_LOAD_FAILED), current) { state.reload() }
             }
             is Load.Ready -> {
                 val shown = searched(current.value, mealsOnly, query).filter(choice::shows)
@@ -294,7 +235,7 @@ fun RecipeListScreen(
                                 onLongClick = { if (!selecting) selection.start(recipe.id) },
                                 selected = if (selecting) selection.contains(recipe.id) else null,
                                 trailing = if (selecting) null else ({
-                                    RotationSwitch(recipe, pending[recipe.id] ?: recipe.inRotation) { setRotation(recipe, it) }
+                                    RotationSwitch(recipe, state.pending[recipe.id] ?: recipe.inRotation) { state.setRotation(recipe, it) }
                                 }),
                             )
                             HorizontalDivider()
@@ -399,4 +340,14 @@ internal fun RecipeRow(
         picture?.let { RecipePhoto(it, Modifier.size(72.dp)) }
         trailing?.let { Box(Modifier.align(Alignment.CenterVertically)) { it() } }
     }
+}
+
+/** The Recipes tab's [RecipeListVoice] as snackbars. */
+private class ListSnackbarVoice(private val snackbar: SnackbarHostState) : RecipeListVoice {
+    override suspend fun say(sentence: String) {
+        snackbar.showSnackbar(sentence)
+    }
+
+    override suspend fun offer(message: String, actionLabel: String?): Boolean =
+        snackbar.showSnackbar(message, actionLabel = actionLabel) == SnackbarResult.ActionPerformed
 }
