@@ -2,9 +2,13 @@ package dev.tobins.mealplanner.app.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -133,5 +137,29 @@ class FocusRingKeyboardTest {
         compose.runOnIdle { focusManager.clearFocus() }
         compose.waitForIdle()
         assertEquals(null, ringRows(), "no ring without a focus")
+    }
+
+    @Test
+    fun theRingEndsAroundAControlTheFocusScrolledIntoView() {
+        compose.setContent {
+            MaterialTheme(lightColorScheme(primary = ring)) {
+                val grey = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color.Gray, cursorColor = Color.Gray)
+                Column(Modifier.fillMaxSize().focusRing().padding(24.dp)) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        OutlinedTextField("", {}, Modifier.testTag("first").focusRequester(first), singleLine = true, colors = grey)
+                        Spacer(Modifier.height(3000.dp))
+                        OutlinedTextField("", {}, Modifier.testTag("far"), singleLine = true, colors = grey)
+                    }
+                }
+            }
+        }
+        compose.runOnIdle { first.requestFocus() }
+        compose.onNodeWithTag("first").performKeyInput { pressKey(Key.Tab) }
+        compose.onNodeWithTag("far").assertIsFocused()
+        compose.waitForIdle()
+        val far = compose.onNodeWithTag("far").fetchSemanticsNode().boundsInRoot
+        assertTrue(far.top > 0, "the field is on the screen, scrolled into view: $far")
+        val rows = ringRows()!!
+        assertTrue(rows.first >= far.top - 24 && rows.last <= far.bottom + 24, "the ring $rows is around the field that was scrolled to $far")
     }
 }

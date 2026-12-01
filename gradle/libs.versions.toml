@@ -23,8 +23,10 @@ robolectric = "4.18"
 robolectric-android-all = "15-robolectric-14663667-2-i7"
 roborazzi = "1.79.0"
 coil = "3.6.3"
-compose-ui-test = "1.12.1"
+compose-ui-test = "1.13.0"
+# Compose 1.13 libraries need API 37.1: 37 with minor level 1, for every module.
 android-compileSdk = "37"
+android-compileSdkMinor = "1"
 android-targetSdk = "36"
 android-minSdk = "26"
 
