@@ -8,6 +8,7 @@ import dev.tobins.mealplanner.app.ScreenMemory
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.AppError
 import dev.tobins.mealplanner.app.ui.Load
+import kotlin.test.assertNull
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
@@ -64,7 +65,8 @@ class RecipeListStateTest {
             recipes = recipes.filter { it.id !in ids }
             recipes
         }
-        override suspend fun generateRecipe(request: GenerateRequest) = call("generate") { detailOf(bankRecipe(9, "Written")) }
+        override suspend fun generateRecipe(request: GenerateRequest) =
+            call("generate") { detailOf(bankRecipe(9, "Written")).also { recipes = recipes + it.summary } }
     }
 
     private class Screen(val state: RecipeListState, val voice: FakeListVoice, val changed: () -> Int)
@@ -300,6 +302,24 @@ class RecipeListStateTest {
         assertEquals(9L, screen.state.generate(GenerateRequest()))
 
         assertEquals(before + 1, screen.state.reloads)
+    }
+
+    @Test
+    fun aRecipeWrittenWithoutAnAnswerInItsFourMinutesClosesTheDialogOnMyRecipesAsTheServerHasThem() = runTest {
+        val server = FakeServer(listOf(soup))
+        val screen = screen(server)
+        screen.state.refresh()
+        server.asked.clear()
+        // The server finishes the recipe, but answers after the app's four minutes (issue 437).
+        server.tooLate += "generate"
+
+        val opened = screen.state.generate(GenerateRequest())
+        advanceUntilIdle()
+
+        assertNull(opened, "nothing to open: the dialog closes and the list shows")
+        assertEquals(listOf("generate", "recipes", "recipes"), server.asked)
+        assertEquals(listOf("Soup", "Written"), (screen.state.recipes as Load.Ready).value.map { it.title }, "my recipes as the server has them")
+        assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.voice.said)
     }
 
     @Test

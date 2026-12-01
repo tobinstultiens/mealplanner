@@ -8,7 +8,7 @@ import dev.tobins.mealplanner.api.OffersState
 import dev.tobins.mealplanner.app.LoadState
 import dev.tobins.mealplanner.app.ScreenMemory
 import dev.tobins.mealplanner.app.ui.Load
-import dev.tobins.mealplanner.app.ui.failureSentence
+import dev.tobins.mealplanner.app.ui.changeFailure
 import dev.tobins.mealplanner.app.ui.load
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -47,16 +47,26 @@ internal class OffersScreenState(
         reloads++
     }
 
+    /** The day whose offers were last asked for, for asking again after fetching from the stores. */
+    private var day: String? = null
+
     /** Asks for the offers valid on [today] behind what is shown; a failure keeps it. */
     suspend fun refresh(today: String) {
+        day = today
         loaded.refresh { server.offers(today) }
     }
 
-    /** Has the server fetch this week's offers from the stores, says if that failed, and then loads again. */
+    /**
+     * Has the server fetch this week's offers from the stores, says if that failed, and then loads again. When no answer came
+     * in its four minutes the server may have fetched them all the same (issue 437): the offers are asked for first, and the
+     * sentence says whether they show what it has now.
+     */
     fun fetchFromStores() {
         refreshing = true
         scope.launch {
-            (load { server.refreshOffers() } as? Load.Failed)?.let { say(failureSentence(it, PricesMsg.REFRESH_FAILED)) }
+            (load { server.refreshOffers() } as? Load.Failed)?.let { failed ->
+                say(changeFailure(failed, PricesMsg.REFRESH_FAILED) { day?.let { shown -> loaded.refresh { server.offers(shown) } } ?: false })
+            }
             refreshing = false
             reload()
         }

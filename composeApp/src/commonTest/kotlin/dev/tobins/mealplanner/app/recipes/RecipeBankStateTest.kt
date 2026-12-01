@@ -51,8 +51,9 @@ internal open class FakeCookingSite : CookingSiteServer {
 
     /** The call, by its name, that fails with this; the others go on answering. */
     val failing = mutableMapOf<String, Exception>()
-        /** The calls, by name, that are made but answered after the client's limit, which fails them as it does on every platform. */
-        val tooLate = mutableSetOf<String>()
+
+    /** The calls, by name, that are made but answered after the client's limit, which fails them as it does on every platform. */
+    val tooLate = mutableSetOf<String>()
     var latency = 100L
 
     protected suspend fun <T> call(name: String, answer: () -> T): T {
@@ -352,5 +353,23 @@ class RecipeBankStateTest {
         assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.voice.said)
         assertEquals(0, screen.addedTold(), "no adding is announced, with its Undo")
         assertFalse(screen.state.acting)
+    }
+
+    @Test
+    fun aSyncWithoutAnAnswerInItsFourMinutesShowsTheBankTheServerHasAndSaysSo() = runTest {
+        val server = FakeServer(listOf(soup))
+        val screen = screen(server)
+        screen.state.refresh()
+        // The server imports a recipe, but answers after the app's four minutes (issue 437).
+        server.bank = listOf(soup, stew)
+        server.tooLate += "sync"
+        server.asked.clear()
+
+        screen.state.sync()
+        advanceUntilIdle()
+
+        assertEquals(listOf("sync", "bank", "bank"), server.asked.take(3))
+        assertEquals(Load.Ready(listOf(soup, stew)), screen.state.bank)
+        assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.voice.said)
     }
 }

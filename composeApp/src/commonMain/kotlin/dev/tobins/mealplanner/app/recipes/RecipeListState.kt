@@ -12,8 +12,10 @@ import dev.tobins.mealplanner.app.ScreenMemory
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.changeFailure
+import dev.tobins.mealplanner.app.ui.failedFrom
 import dev.tobins.mealplanner.app.ui.failureSentence
 import dev.tobins.mealplanner.app.ui.load
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -141,17 +143,32 @@ internal class RecipeListState(
         syncing = true
         scope.launch {
             val t = strings()
-            val outcome = syncCookingSite(server, t, bank)
+            val outcome = syncCookingSite(server, t, bank) { refresh() }
             syncing = false
             reload()
             if (voice.offer(outcome.message, if (outcome.newInBank > 0) t(RecipesMsg.SHOW) else null)) onShow()
         }
     }
 
-    /** Has the server write a recipe, asks for the lists again and answers the new recipe's id; throws when that fails, which the dialog says. */
-    suspend fun generate(request: GenerateRequest): Long {
-        val id = server.generateRecipe(request).summary.id
+    /**
+     * Has the server write a recipe, asks for the lists again and answers the new recipe's id; throws when that fails, which
+     * the dialog says. When no answer came in its four minutes the server may still be writing it (issue 437): my recipes
+     * are asked for again and what they show is said, and null is answered, so that the dialog closes, as a Plan's dialog
+     * does then, and the person sees the list as the server has it before writing another.
+     */
+    suspend fun generate(request: GenerateRequest): Long? {
+        val written = try {
+            server.generateRecipe(request)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val failed = failedFrom(e)
+            if (!failed.timedOut) throw e
+            val sentence = changeFailure(failed) { refresh() }
+            scope.launch { voice.say(sentence) }
+            return null
+        }
         reload()
-        return id
+        return written.summary.id
     }
 }

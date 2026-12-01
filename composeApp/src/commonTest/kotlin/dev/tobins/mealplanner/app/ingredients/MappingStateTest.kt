@@ -240,7 +240,7 @@ class MappingStateTest {
     }
 
     @Test
-    fun aLinkWithoutAnAnswerInTimeSaysItMayHaveBeenMade() = runTest {
+    fun aLinkWithoutAnAnswerInTimeAsksForTheTextsAgainAndSaysTheyShowWhatIsSaved() = runTest {
         val server = server()
         val screen = screen(server)
         server.failing["map"] = HttpRequestTimeoutException("http://server/api/mappings", 30_000)
@@ -248,6 +248,20 @@ class MappingStateTest {
         screen.state.link("ghee", MappingRequest(text = "ghee", nevoCode = 7))
         advanceUntilIdle()
 
-        assertEquals(listOf("No answer from the server. It may have been saved all the same."), screen.said)
+        assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.said)
+        assertTrue(screen.state.unmapped is Load.Ready)
+    }
+
+    @Test
+    fun aSectionWithoutAnAnswerInTimeAsksForTheSectionsAgainAndSaysSo() = runTest {
+        val server = server()
+        val screen = screen(server)
+        screen.state.load()
+        server.failing["setSection 7 FROZEN"] = HttpRequestTimeoutException("http://server/api/ingredients/7/section", 30_000)
+
+        screen.state.placeInSection(screen.state.sections!!.first { it.ingredientId == 7L }, "FROZEN", null)
+        advanceUntilIdle()
+
+        assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.said)
     }
 }

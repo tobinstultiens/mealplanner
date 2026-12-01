@@ -29,8 +29,9 @@ class PantryStateTest {
     private class FakeServer(val catalogue: List<Ingredient>) : PantryServer {
         val asked = mutableListOf<String>()
         val failing = mutableMapOf<String, Exception>()
-            /** The calls, by name, that are made but answered after the client's limit, which fails them as it does on every platform. */
-            val tooLate = mutableSetOf<String>()
+
+        /** The calls, by name, that are made but answered after the client's limit, which fails them as it does on every platform. */
+        val tooLate = mutableSetOf<String>()
         var staples = emptyList<Ingredient>()
         var onHand = emptyList<Ingredient>()
 

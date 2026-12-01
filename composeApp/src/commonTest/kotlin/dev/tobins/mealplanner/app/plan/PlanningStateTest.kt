@@ -52,8 +52,9 @@ internal class FakePlanningServer : PlanningServer {
 
     /** The call, by its name, that fails with this; the others go on answering. */
     val failing = mutableMapOf<String, Exception>()
-        /** The calls, by name, that are made but answered after the client's limit, which fails them as it does on every platform. */
-        val tooLate = mutableSetOf<String>()
+
+    /** The calls, by name, that are made but answered after the client's limit, which fails them as it does on every platform. */
+    val tooLate = mutableSetOf<String>()
     var planning: WeekPlanning? = planningOf()
     var suggestions: DinnerSuggestions? = DinnerSuggestions(listOf(suggestionOf(1), suggestionOf(2)), more = true)
     var recipes = emptyList<RecipeSummary>()

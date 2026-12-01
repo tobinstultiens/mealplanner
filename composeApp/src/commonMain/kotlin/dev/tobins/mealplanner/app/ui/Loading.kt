@@ -106,11 +106,12 @@ private fun sentButNotAnswered(e: Throwable): Boolean = e is HttpRequestTimeoutE
  * the emulator a keeping time stayed as it was on the page, though the server had it). The second asking is sent once
  * the first is answered, so the server has been running the change since before then.
  */
-internal suspend fun changeFailure(failed: Load.Failed, msg: Msg? = null, showSaved: suspend () -> Boolean): String {
-    if (!failed.timedOut) return failureSentence(failed, msg)
-    val shown = showSaved() && showSaved()
-    return Strings.current(if (shown) CommonMsg.NO_ANSWER_SHOWS_SAVED else CommonMsg.NO_ANSWER_NOT_REFRESHED)
-}
+internal suspend fun changeFailure(failed: Load.Failed, msg: Msg? = null, showSaved: suspend () -> Boolean): String =
+    if (!failed.timedOut) failureSentence(failed, msg) else Strings.current(noAnswerMsg(showSaved))
+
+/** What [changeFailure] says after a change that got no answer in time, once [showSaved] has asked twice as it says why. */
+internal suspend fun noAnswerMsg(showSaved: suspend () -> Boolean): CommonMsg =
+    if (showSaved() && showSaved()) CommonMsg.NO_ANSWER_SHOWS_SAVED else CommonMsg.NO_ANSWER_NOT_REFRESHED
 
 /**
  * The sentence for a change that failed with [failed] on a screen that shows what is being typed or chosen, not what the

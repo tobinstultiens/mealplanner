@@ -11,8 +11,9 @@ import dev.tobins.mealplanner.api.UnmappedText
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.recipes.FoodSearchState
 import dev.tobins.mealplanner.app.ui.Load
-import dev.tobins.mealplanner.app.ui.changeFailureSentence
+import dev.tobins.mealplanner.app.ui.changeFailure
 import dev.tobins.mealplanner.app.ui.load
+import dev.tobins.mealplanner.app.ui.noAnswerMsg
 import dev.tobins.mealplanner.app.ui.reasonOf
 import dev.tobins.mealplanner.app.ui.sentence
 import kotlinx.coroutines.CoroutineScope
@@ -86,28 +87,49 @@ internal class MappingState(
                     reloads++
                     say(strings()(IngredientsMsg.LINKED, text, result.value.name))
                 }
-                is Load.Failed -> say(changeFailureSentence(result, IngredientsMsg.LINK_FAILED))
+                is Load.Failed -> say(changeFailure(result, IngredientsMsg.LINK_FAILED) { showSaved() })
                 Load.Loading -> Unit
             }
         }
     }
 
-    /** Puts [entry] in [section] and sets whether it [keeps] (see [place]); its row takes what the server has now. */
+    /**
+     * Puts [entry] in [section] and sets whether it [keeps] (see [place]); its row takes what the server has now. A step
+     * that got no answer in time may have been made all the same (issue 437): what the screen shows is asked for again.
+     */
     fun placeInSection(entry: IngredientSection, section: String?, keeps: Boolean?) {
         scope.launch {
             val placement = place(entry, section, keeps, server::setSection, server::setKeeps)
             placement.saved?.let { saved -> sections = sections?.map { if (it.ingredientId == saved.ingredientId) saved else it } }
-            say(placement.message(strings(), entry))
+            say(if (placement.timedOut) strings()(noAnswerMsg { showSaved() }) else placement.message(strings(), entry))
         }
+    }
+
+    /**
+     * Asks again for what a link or a section can change after one that got no answer in time: the texts to link, then the
+     * sections and the ingredients. Whether all were answered; it stops at the first that was not, and keeps what is shown.
+     */
+    private suspend fun showSaved(): Boolean {
+        val texts = load { server.unmapped() } as? Load.Ready ?: return false
+        unmapped = texts
+        sections = (load { server.ingredientSections() } as? Load.Ready ?: return false).value
+        catalogue = (load { server.ingredients() } as? Load.Ready ?: return false).value
+        return true
     }
 }
 
 /**
  * What came of saving the section and "keeps" of one ingredient: [saved] is what the server has
  * now (null when nothing could be saved), [failure] what went wrong, and [keepsFailed] says it was
- * the second step: the section is saved then, and only "keeps" is not.
+ * the second step: the section is saved then, and only "keeps" is not. [timedOut]: the step that
+ * failed got no answer in time, so the server may have made it all the same.
  */
-internal class Placement(val saved: IngredientSection?, val failure: String? = null, val keepsFailed: Boolean = false) {
+internal class Placement(
+    val saved: IngredientSection?,
+    val failure: String? = null,
+    val keepsFailed: Boolean = false,
+    val timedOut: Boolean = false,
+) {
     /** The snackbar line: what was saved, or only what failed. */
     fun message(t: Strings, entry: IngredientSection): String = when {
         failure == null -> t(IngredientsMsg.SECTION_CHANGED, entry.name, t.sectionTitleOfKey(saved!!.section))
@@ -129,12 +151,12 @@ internal suspend fun place(
 ): Placement {
     val placed = when (val result = load { setSection(entry.ingredientId, section) }) {
         is Load.Ready -> result.value
-        else -> return Placement(null, reasonOf(result as Load.Failed))
+        else -> return (result as Load.Failed).let { Placement(null, reasonOf(it), timedOut = it.timedOut) }
     }
     if (keeps == entry.keepsChoice()) return Placement(placed)
     return when (val result = load { setKeeps(entry.ingredientId, keeps) }) {
         is Load.Ready -> Placement(result.value)
-        else -> Placement(placed, reasonOf(result as Load.Failed), keepsFailed = true)
+        else -> (result as Load.Failed).let { Placement(placed, reasonOf(it), keepsFailed = true, timedOut = it.timedOut) }
     }
 }
 

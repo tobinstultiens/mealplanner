@@ -43,8 +43,9 @@ class AdjustMealStateTest {
 
         /** The call, by its name, that fails with this; the others go on answering. */
         val failing = mutableMapOf<String, Exception>()
-            /** The calls, by name, that are made but answered after the client's limit, which fails them as it does on every platform. */
-            val tooLate = mutableSetOf<String>()
+
+        /** The calls, by name, that are made but answered after the client's limit, which fails them as it does on every platform. */
+        val tooLate = mutableSetOf<String>()
 
         private suspend fun <T> call(name: String, answer: () -> T): T {
             asked += name

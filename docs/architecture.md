@@ -381,8 +381,10 @@ How the plan screen's is made:
   first asks for everything the change can alter on the screen, twice (the server may read the first asking before it
   writes the change it is still making), and then says whether the screen shows what is saved now; the asking stops at
   the first request that fails. It asks straight, from the change's own turn: through the screen's `refresh` or
-  `afterThoseMade` it would wait for that very turn (each state's `showSaved`). A form keeps what was typed and says it may have been saved
-  (`changeFailureSentence`).
+  `afterThoseMade` it would wait for that very turn (each state's `showSaved`). `noAnswerMsg` does the same for a screen
+  that keeps its sentences as `Msg`s (the shopping list's notices). A form keeps what was typed and says it may have been
+  saved (`changeFailureSentence`). The shopping advice switches of Settings have a state class of their own for this,
+  `ShoppingAdviceSetting` (`accounts`).
 - **What it is told.** The composable calls a function for what the person did (`reroll`, `move`,
   `toggleLock`, `makePrep`, ...) and runs the loads in `LaunchedEffect`s keyed as before (`refresh`,
   `refreshSpares`, ...): when to load stays with the composable, how stays with the class. A sentence for the

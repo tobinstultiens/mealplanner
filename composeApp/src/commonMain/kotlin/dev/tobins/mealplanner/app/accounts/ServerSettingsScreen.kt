@@ -57,7 +57,7 @@ import dev.tobins.mealplanner.app.ui.SwitchRow
 import dev.tobins.mealplanner.app.runsInBrowser
 import dev.tobins.mealplanner.app.saveNotificationOn
 import dev.tobins.mealplanner.app.shopping.ShopsInUse
-import dev.tobins.mealplanner.app.ui.changeFailureSentence
+import dev.tobins.mealplanner.app.ui.failureSentence
 import dev.tobins.mealplanner.app.ui.shortName
 import dev.tobins.mealplanner.app.systemColorsAvailable
 import dev.tobins.mealplanner.app.ui.CommonMsg
@@ -193,12 +193,22 @@ internal fun ServerSettingsScreen(
                     ShopsInUse(
                         accountShops.stores,
                         onChange = { chosen ->
-                            scope.launch { shopsError = (load { accountShops.choose(chosen) } as? Load.Failed)?.let { changeFailureSentence(it) } }
+                            scope.launch {
+                                when (val result = load { accountShops.choose(chosen) }) {
+                                    // No answer in time: the stores as the server has them are shown, and that is said.
+                                    is Load.Ready -> {
+                                        shopsError = null
+                                        result.value?.let { snackbar.showSnackbar(it) }
+                                    }
+                                    is Load.Failed -> shopsError = failureSentence(result)
+                                    Load.Loading -> Unit
+                                }
+                            }
                         },
                         modifier = Modifier,
                     )
                     shopsError?.let { ErrorBanner(t(AccountsMsg.SHOPS_SAVE_FAILED_TITLE), it) }
-                    ShoppingAdviceSwitches(loadShoppingAdvice, saveShoppingAdvice)
+                    ShoppingAdviceSwitches(loadShoppingAdvice, saveShoppingAdvice, snackbar)
                     exclusions?.let { ExcludedOffers(it, snackbar) }
                 }
             }
@@ -210,39 +220,25 @@ internal fun ServerSettingsScreen(
 }
 
 /**
- * The account's two shopping-list advice switches. They show once the server has answered (a server
- * from before them has none to show); a switch flips at once and goes back if saving fails.
+ * The account's two shopping-list advice switches ([ShoppingAdviceSetting]). They show once the server has answered (a
+ * server from before them has none to show); a switch flips at once and goes back if saving fails, under a line that
+ * says so. One that got no answer in time shows what the server has, which [snackbar] says.
  */
 @Composable
-private fun ShoppingAdviceSwitches(read: suspend () -> ShoppingAdvice, save: suspend (ShoppingAdvice) -> ShoppingAdvice) {
+private fun ShoppingAdviceSwitches(read: suspend () -> ShoppingAdvice, save: suspend (ShoppingAdvice) -> ShoppingAdvice, snackbar: SnackbarHostState) {
     val t = LocalStrings.current
     val scope = rememberCoroutineScope()
-    var advice by remember { mutableStateOf<ShoppingAdvice?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { advice = (load { read() } as? Load.Ready)?.value }
+    val setting = remember { ShoppingAdviceSetting(read, save) }
+    LaunchedEffect(setting) { setting.load() }
 
     fun change(chosen: ShoppingAdvice) {
-        val before = advice
-        advice = chosen
-        scope.launch {
-            when (val result = load { save(chosen) }) {
-                is Load.Ready -> {
-                    error = null
-                    if (advice == chosen) advice = result.value
-                }
-                is Load.Failed -> {
-                    error = changeFailureSentence(result)
-                    if (advice == chosen) advice = before
-                }
-                Load.Loading -> Unit
-            }
-        }
+        scope.launch { setting.change(chosen)?.let { snackbar.showSnackbar(it) } }
     }
 
-    val current = advice ?: return
+    val current = setting.advice ?: return
     SwitchRow(t(AccountsMsg.BUY_AHEAD_SETTING), t(AccountsMsg.BUY_AHEAD_SETTING_HINT), current.buyAhead) { change(current.copy(buyAhead = it)) }
     SwitchRow(t(AccountsMsg.STOCK_UP_SETTING), t(AccountsMsg.STOCK_UP_SETTING_HINT), current.stockUp) { change(current.copy(stockUp = it)) }
-    error?.let { ErrorBanner(t(AccountsMsg.ADVICE_SAVE_FAILED_TITLE), it) }
+    setting.error?.let { ErrorBanner(t(AccountsMsg.ADVICE_SAVE_FAILED_TITLE), it) }
 }
 
 /**

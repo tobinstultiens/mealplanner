@@ -122,7 +122,7 @@ internal class RecipeBankState(
     fun sync() {
         syncing = true
         scope.launch {
-            val outcome = syncCookingSite(server, strings(), bank = true)
+            val outcome = syncCookingSite(server, strings(), bank = true) { refreshBank() }
             syncing = false
             reload()
             voice.say(outcome.message)
@@ -135,7 +135,7 @@ internal class RecipeBankState(
      * the call fails, which the dialog says.
      */
     suspend fun saveRepo(setting: CookingRepoSetting, onSaved: () -> Unit) {
-        val outcome = saveCookingRepo(server, strings(), setting) { syncStatus = it }
+        val outcome = saveCookingRepo(server, strings(), setting, { syncStatus = it }) { refreshBank() }
         onSaved()
         // The bank and the line above it show what the import found.
         reload()

@@ -1102,20 +1102,25 @@ Today made again after a turn asks for the day once it has been answered.
 
 **Waiting for the server** (issue 437). The app, on Android and on the web alike, waits 30 seconds for the answer to a
 change or to a read (`ApiClient.ANSWER_LIMIT`); writing a recipe, fetching the stores' offers and syncing the cooking
-site, which do their job before they answer, wait 4 minutes. A change that got no answer in that time may still be made
-by a server that was only slow, so it is not said to have failed. A screen that shows what the server has (the Plan,
-its planning screen, Today, a recipe, Adjust, the pantry, Progress, the Recipes tab and the bank) asks for everything the
-change can alter, twice: a server that was stopped for a while takes the change and the first asking up at once when it
-goes on and may read before it writes, so the second asking goes once the first is answered. Then it says "No answer from
-the server. This page shows what is saved now.", with the page already showing it. When an asking fails, it says at once,
-without waiting for the rest, that the change may have been saved and the page could not be refreshed, and keeps the
-line at the bottom. A dialog of the Plan
-(a recipe for a meal, a prep, a side, a written recipe) closes then, as its change may be made. A form or a choice that
-shows what was typed or offered rather than what the server has (the recipe editor, a product, a food of a slot or of
-the log, the profile, a link of an ingredient, "Another recipe", the settings, the cooking-site dialog, a recipe written
-from the Recipes tab, a decision on a request for an account) keeps it and says "No answer from the server. It may have
-been saved all the same."; back on the Plan from "Another recipe" or a slot's foods, the week is asked for again. A
-server that could not be reached at all is said as before.
+site, which do their job before they answer, wait 4 minutes. The shopping list keeps its own 10 seconds. A change that
+got no answer in that time may still be made by a server that was only slow, so it is not said to have failed. A screen
+that shows what the server has asks for everything the change can alter, twice: a server that was stopped for a while
+takes the change and the first asking up at once when it goes on and may read before it writes, so the second asking
+goes once the first is answered. Then it says "No answer from the server. This page shows what is saved now.", with the
+page already showing it. When an asking fails, it says at once, without waiting for the rest, that the change may have
+been saved and the page could not be refreshed, and keeps what it showed. These are the Plan, its planning screen,
+Today, a recipe, Adjust, the pantry, Progress, the Recipes tab and the bank (a sync of the cooking site too), the
+offers (fetching from the stores), the regular prices (starting a lookup), linking ingredients (a link, a section),
+the requests for an account, the stores and the shopping advice in Settings and the stores on the shopping list, and
+the shopping list's own changes (ticking again, using up, an advice group, an own item); its ticks and "Not this
+ingredient" are kept and sent again as before. A dialog that changes what the screen under it shows closes then, as
+its change may be made: the Plan's (a recipe for a meal, a prep, a side, a written recipe) and writing a recipe on the
+Recipes tab, which then shows my recipes as the server has them before another is written. A form that shows what was
+typed rather than what the server has (the recipe editor, a product, a food of a slot or of the log, the profile,
+"Another recipe", the cooking-site dialog, asking for an account) keeps it and says "No answer from the server. It may
+have been saved all the same."; back on the Plan from "Another recipe" or a slot's foods, and on Today from logging a
+food, the week or the day is asked for again. A server that could not be reached at all, or that refused, is said as
+before.
 The line "Could not refresh. Showing what was loaded before." goes once a refresh has succeeded, also when what that
 refresh answered is older than a change's answer shown meanwhile, and of two loads of a screen that shows nothing yet,
 the first one's answer is shown when the second fails or is left.

@@ -15,6 +15,7 @@ import dev.tobins.mealplanner.app.prices.withoutExcluded
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.mondayOf
+import dev.tobins.mealplanner.app.ui.noAnswerMsg
 import dev.tobins.mealplanner.app.ui.nowIso
 import dev.tobins.mealplanner.app.ui.todayIso
 import kotlinx.coroutines.CoroutineScope
@@ -250,12 +251,20 @@ internal class ShoppingSession(
 
     /** How the app used up a bought row before the server did: the ingredient on hand as set by hand, without an amount, and the list fetched again. */
     private suspend fun putOnHand(week: String, id: Long) {
-        when (val result = withTimeoutOrNull(TIME_LIMIT) { server.putOnHand(id) } ?: Load.Failed(Strings.current(CommonMsg.NO_ANSWER))) {
+        when (val result = withTimeoutOrNull(TIME_LIMIT) { server.putOnHand(id) } ?: noAnswerInTime()) {
             is Load.Ready -> load(week)
-            is Load.Failed -> waitingNotices += noticeFor(ShoppingMsg.USE_UP_FAILED, result)
+            is Load.Failed -> waitingNotices += noAnswerNotice(week, result) ?: noticeFor(ShoppingMsg.USE_UP_FAILED, result)
             Load.Loading -> Unit
         }
     }
+
+    /**
+     * The notice of a change of the list that got no answer within [TIME_LIMIT] (issue 437): the server may have made it,
+     * so the list is asked for again ([noAnswerMsg], twice) and the notice says whether it shows what is saved now. Null for
+     * any other failure, which is said as before.
+     */
+    private suspend fun noAnswerNotice(week: String, failed: Load.Failed): Notice? =
+        if (failed.timedOut) Notice(noAnswerMsg { load(week) }, "") else null
 
     /**
      * Shows the list the server answered with; or says why it failed ([failed], or [lostConnection]
@@ -269,8 +278,13 @@ internal class ShoppingSession(
                 display(week, ticksOf(week).reset(result.value))
             }
             is Load.Failed -> {
-                waitingNotices += noticeFor(if (result.noAnswer) lostConnection else failed, result)
-                load(week)
+                val notice = noAnswerNotice(week, result)
+                if (notice != null) {
+                    waitingNotices += notice
+                } else {
+                    waitingNotices += noticeFor(if (result.noAnswer) lostConnection else failed, result)
+                    load(week)
+                }
             }
             Load.Loading -> Unit
         }
@@ -286,7 +300,7 @@ internal class ShoppingSession(
                         cache.save(result.value, nowIso())
                         display(week, ticksOf(week).reset(result.value))
                     }
-                    is Load.Failed -> waitingNotices += noticeFor(ShoppingMsg.ADVICE_CHANGE_FAILED, result)
+                    is Load.Failed -> waitingNotices += noAnswerNotice(week, result) ?: noticeFor(ShoppingMsg.ADVICE_CHANGE_FAILED, result)
                     Load.Loading -> Unit
                 }
             }
@@ -318,7 +332,7 @@ internal class ShoppingSession(
                             display(week, ticksOf(week).reset(result.value))
                             added()
                         }
-                        is Load.Failed -> waitingNotices += noticeFor(ShoppingMsg.EXTRA_ADD_FAILED, result)
+                        is Load.Failed -> waitingNotices += noAnswerNotice(week, result) ?: noticeFor(ShoppingMsg.EXTRA_ADD_FAILED, result)
                         Load.Loading -> Unit
                     }
                 }
@@ -340,7 +354,7 @@ internal class ShoppingSession(
                         cache.save(result.value, nowIso())
                         display(week, ticksOf(week).reset(result.value))
                     }
-                    is Load.Failed -> waitingNotices += noticeFor(ShoppingMsg.EXTRA_REMOVE_FAILED, result)
+                    is Load.Failed -> waitingNotices += noAnswerNotice(week, result) ?: noticeFor(ShoppingMsg.EXTRA_REMOVE_FAILED, result)
                     Load.Loading -> Unit
                 }
             }
@@ -429,7 +443,7 @@ internal class ShoppingSession(
      * the list is not waited for as well, but a server error on a tick does not hold the list up.
      * A list on screen is never replaced by a refusal; with nothing to show, a failure shows as such.
      */
-    private suspend fun load(week: String) {
+    private suspend fun load(week: String): Boolean {
         val result = sendWaiting() ?: timed { server.list(week) }
         val stored = cache.load(week)
         when {
@@ -447,6 +461,7 @@ internal class ShoppingSession(
                 offlineSince = null
             }
         }
+        return result is Load.Ready
     }
 
     /**
@@ -538,13 +553,16 @@ internal class ShoppingSession(
     }
 
     private suspend fun timed(request: suspend () -> Load<ShoppingList>): Load<ShoppingList> =
-        withTimeoutOrNull(TIME_LIMIT) { request() } ?: Load.Failed(Strings.current(CommonMsg.NO_ANSWER))
+        withTimeoutOrNull(TIME_LIMIT) { request() } ?: noAnswerInTime()
+
+    /** What a request that got no answer within [TIME_LIMIT] failed with: sent, and maybe made by the server all the same. */
+    private fun noAnswerInTime() = Load.Failed(Strings.current(CommonMsg.NO_ANSWER), timedOut = true)
 
     /** [request] to a route a server from before it lacks, with the time limit of [timed]; null when the server is from before it. */
     private suspend fun timedUnlessOld(request: suspend () -> Load<ShoppingList>?): Load<ShoppingList>? {
         var old = false
         val result = withTimeoutOrNull(TIME_LIMIT) { request().also { old = it == null } }
-        return if (old) null else result ?: Load.Failed(Strings.current(CommonMsg.NO_ANSWER))
+        return if (old) null else result ?: noAnswerInTime()
     }
 
     private fun thisWeek() = mondayOf(today())
