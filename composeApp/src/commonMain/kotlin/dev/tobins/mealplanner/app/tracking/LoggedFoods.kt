@@ -1,14 +1,12 @@
 package dev.tobins.mealplanner.app.tracking
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import dev.tobins.mealplanner.api.DayView
 import dev.tobins.mealplanner.api.LogEntry
-import dev.tobins.mealplanner.api.LogFoodInput
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.Strings
-import dev.tobins.mealplanner.app.day
-import dev.tobins.mealplanner.app.deleteLog
 import dev.tobins.mealplanner.app.ingredients.ChosenFood
 import dev.tobins.mealplanner.app.ingredients.FoodScreen
 import dev.tobins.mealplanner.app.plan.foodAmount
@@ -57,16 +55,12 @@ fun LogFoodScreen(api: ApiClient, place: LogFoodPlace, onBack: () -> Unit, onDon
     val t = LocalStrings.current
     val entry = place.entry
     val food = entry?.food
+    val state = remember(api, place) { LogFoodState(api.logFoodServer(), place) }
     FoodScreen(
         api, t(if (entry == null) CommonMsg.ALSO_EATEN else TrackingMsg.LOG_CHANGE_FOOD_TITLE), dayLabel(place.date, t.locale),
         food?.ingredientId?.let { ChosenFood(it, food.name, food.amount, food.unit, entry.kcal, entry.proteinG) }, onBack,
-        save = { sent ->
-            if (entry == null) api.logPickedFood(LogFoodInput(place.date, sent.ingredientId, sent.amount, sent.unit)) else api.changeLoggedFood(entry.id, sent)
-        },
-        remove = {
-            api.deleteLog(checkNotNull(entry).id)
-            api.day(place.date)
-        },
+        save = state::save,
+        remove = state::remove,
         onDone = onDone,
     )
 }
