@@ -377,6 +377,15 @@ class PriceHistoryTest {
         assertEquals(mapOf("AH Kipfilet 500 gram" to "Kipfilet", "AH Jong belegen Gouda" to "Gouda", "AH Wasmiddel" to null), history().associate { it.title to it.ingredient })
     }
 
+    /** Issue 432: Water and Salt are never priced ([PriceLookup.FREE]), so no offer is recorded against them either. */
+    @Test
+    fun noOfferIsRecordedAgainstWaterOrSalt() {
+        val catalogue = IngredientScope(db, NevoFoods(FoodStore(db)), Logins(AccountStore(db)).resolve(Identity("a", "alice")).id).catalogue
+        listOf("Water", "Salt", "Kipfilet").forEach { catalogue.create(IngredientInput(it)) }
+        refresh(FakeSource(Store.AH, listOf(offer("AH Water"), offer("AH Salt"), offer("AH Kipfilet 500 gram"))), 0)
+        assertEquals(mapOf("AH Water" to null, "AH Salt" to null, "AH Kipfilet 500 gram" to "Kipfilet"), history().associate { it.title to it.ingredient })
+    }
+
     @Test
     fun aRunningPeriodGetsItsIngredientOnceACatalogueHasIt() {
         val ah = FakeSource(Store.AH, listOf(offer("AH Kipfilet 500 gram")))
