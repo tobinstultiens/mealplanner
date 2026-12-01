@@ -1,26 +1,36 @@
 package dev.tobins.mealplanner.app.ui
 
-import androidx.compose.foundation.onFocusedBoundsChanged
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusEventModifierNode
+import androidx.compose.ui.focus.FocusState
+import androidx.compose.ui.focus.FocusTargetModifierNode
+import androidx.compose.ui.focus.Focusability
+import androidx.compose.ui.focus.getFocusedRect
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.node.DelegatingNode
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.unit.dp
 import dev.tobins.mealplanner.app.fromOnScreenKeyboard
 import dev.tobins.mealplanner.app.isTextFieldFocused
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /** Thickness of the ring, and the gap between it and the control it surrounds. */
 private val RingWidth = 3.dp
@@ -43,13 +53,12 @@ private val RingCorner = 20.dp
 @Composable
 fun Modifier.focusRing(): Modifier {
     val color = MaterialTheme.colorScheme.primary
-    var focused by remember { mutableStateOf<Rect?>(null) }
-    var byKeyboard by remember { mutableStateOf(false) }
-    return onFocusedBoundsChanged { focused = it?.takeIf { coordinates -> coordinates.isAttached }?.boundsInRoot() }
+    val byKeyboard = remember { mutableStateOf(false) }
+    return this
         // Only watching: neither a key nor a pointer event is consumed here.
         .onPreviewKeyEvent {
             // Typing on the screen's keyboard (its delete is a key event) is no moving of the focus by keyboard.
-            if (!fromOnScreenKeyboard(it)) byKeyboard = true
+            if (!fromOnScreenKeyboard(it)) byKeyboard.value = true
             false
         }
         .pointerInput(Unit) {
@@ -57,23 +66,58 @@ fun Modifier.focusRing(): Modifier {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     // A press, not a move: the mouse passing over the window does not hide a ring the keyboard put there.
-                    if (event.type == PointerEventType.Press) byKeyboard = false
+                    if (event.type == PointerEventType.Press) byKeyboard.value = false
                 }
             }
         }
-        .drawWithContent {
-            drawContent()
-            focused?.takeIf { byKeyboard && !isTextFieldFocused() }?.let { bounds ->
-                val inside = Rect(Offset.Zero, size).deflate(RingWidth.toPx() / 2)
-                val wanted = bounds.inflate((RingGap + RingWidth / 2).toPx())
-                val rect = Rect(maxOf(wanted.left, inside.left), maxOf(wanted.top, inside.top), minOf(wanted.right, inside.right), minOf(wanted.bottom, inside.bottom))
-                drawRoundRect(
-                    color = color,
-                    topLeft = rect.topLeft,
-                    size = rect.size,
-                    cornerRadius = CornerRadius(minOf(RingCorner.toPx(), rect.minDimension / 2)),
-                    style = Stroke(RingWidth.toPx()),
-                )
+        .then(FocusRingElement(color, byKeyboard))
+}
+
+private data class FocusRingElement(val color: Color, val byKeyboard: State<Boolean>) : ModifierNodeElement<FocusRingNode>() {
+    override fun create() = FocusRingNode(color, byKeyboard)
+
+    override fun update(node: FocusRingNode) {
+        node.color = color
+        node.byKeyboard = byKeyboard
+        node.invalidateDraw()
+    }
+}
+
+/** How many frames after a change of focus the ring is placed again: the focused control may still be scrolling into view. */
+private const val SettleFrames = 30
+
+/**
+ * Draws the ring. It is a focus target that cannot take the focus itself (like `focusGroup`), so that it can ask where the
+ * focused control below it is ([getFocusedRect], which replaced `onFocusedBoundsChanged`) at the moment it draws; and it
+ * draws again for a few frames after each change of focus, because that rectangle is no state the drawing can watch.
+ */
+private class FocusRingNode(var color: Color, var byKeyboard: State<Boolean>) : DelegatingNode(), DrawModifierNode, FocusEventModifierNode {
+    private val target: FocusTargetModifierNode = delegate(FocusTargetModifierNode(Focusability.Never))
+    private var settling: Job? = null
+
+    override fun onFocusEvent(focusState: FocusState) {
+        settling?.cancel()
+        settling = coroutineScope.launch {
+            repeat(SettleFrames) {
+                invalidateDraw()
+                withFrameNanos { }
             }
+            invalidateDraw()
         }
+    }
+
+    override fun ContentDrawScope.draw() {
+        drawContent()
+        val bounds = target.getFocusedRect()?.takeIf { byKeyboard.value && !isTextFieldFocused() } ?: return
+        val inside = Rect(Offset.Zero, size).deflate(RingWidth.toPx() / 2)
+        val wanted = bounds.inflate((RingGap + RingWidth / 2).toPx())
+        val rect = Rect(maxOf(wanted.left, inside.left), maxOf(wanted.top, inside.top), minOf(wanted.right, inside.right), minOf(wanted.bottom, inside.bottom))
+        drawRoundRect(
+            color = color,
+            topLeft = rect.topLeft,
+            size = rect.size,
+            cornerRadius = CornerRadius(minOf(RingCorner.toPx(), rect.minDimension / 2)),
+            style = Stroke(RingWidth.toPx()),
+        )
+    }
 }

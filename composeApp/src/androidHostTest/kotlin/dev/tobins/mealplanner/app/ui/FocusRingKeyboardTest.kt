@@ -11,12 +11,14 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
@@ -53,10 +55,12 @@ class FocusRingKeyboardTest {
 
     private val ring = Color(0xFFFF00FF)
     private val first = FocusRequester()
+    private lateinit var focusManager: FocusManager
 
     /** Two fields, the first asking for Next; the ring's colour is the only magenta, the fields' own borders and cursors are grey. */
     private fun show() = compose.setContent {
         MaterialTheme(lightColorScheme(primary = ring)) {
+            focusManager = LocalFocusManager.current
             val grey = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color.Gray, cursorColor = Color.Gray, focusedSupportingTextColor = Color.Gray)
             Column(Modifier.fillMaxSize().focusRing().padding(24.dp)) {
                 OutlinedTextField(
@@ -74,6 +78,15 @@ class FocusRingKeyboardTest {
         val pixels = IntArray(image.width * image.height)
         image.readPixels(pixels)
         return pixels.count { it == ring.toArgb() }
+    }
+
+    /** The rows of the screen that hold a pixel of the ring's colour, as a range, or null without a ring. */
+    private fun ringRows(): IntRange? {
+        val image = compose.onRoot().captureToImage()
+        val pixels = IntArray(image.width * image.height)
+        image.readPixels(pixels)
+        val rows = pixels.indices.filter { pixels[it] == ring.toArgb() }.map { it / image.width }
+        return if (rows.isEmpty()) null else rows.min()..rows.max()
     }
 
     private fun key(flags: Int, code: Int) =
@@ -105,5 +118,20 @@ class FocusRingKeyboardTest {
         compose.onNodeWithTag("first").performKeyInput { pressKey(Key.Tab) }
         compose.onNodeWithTag("second").assertIsFocused()
         assertTrue(ringPixels() > 0, "the ring is drawn")
+    }
+
+    @Test
+    fun theRingMovesWithTheFocusToTheNextFieldAndGoesWhenTheFocusGoes() {
+        show()
+        compose.runOnIdle { first.requestFocus() }
+        compose.onNodeWithTag("first").performKeyInput { pressKey(Key.Tab) }
+        val second = compose.onNodeWithTag("second").fetchSemanticsNode().boundsInRoot
+        val rows = ringRows()!!
+        assertTrue(rows.first >= second.top - 24 && rows.last <= second.bottom + 24, "the ring $rows is around the second field $second")
+        assertTrue(rows.first > compose.onNodeWithTag("first").fetchSemanticsNode().boundsInRoot.bottom - 24, "and not around the first")
+
+        compose.runOnIdle { focusManager.clearFocus() }
+        compose.waitForIdle()
+        assertEquals(null, ringRows(), "no ring without a focus")
     }
 }

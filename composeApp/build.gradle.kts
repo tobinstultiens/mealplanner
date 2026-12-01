@@ -10,7 +10,8 @@ kotlin {
     jvmToolchain(17)
     android {
         namespace = "dev.tobins.mealplanner.app"
-        compileSdk = libs.versions.android.compileSdk.get().toInt()
+        // Compose 1.13 libraries need API 37.1 (a minor level of 37), which a plain number cannot name.
+        compileSdk { version = release(libs.versions.android.compileSdk.get().toInt()) { minorApiLevel = 1 } }
         minSdk = libs.versions.android.minSdk.get().toInt()
         withHostTest { isIncludeAndroidResources = true }
     }

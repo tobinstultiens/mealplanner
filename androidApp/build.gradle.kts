@@ -10,7 +10,8 @@ val releaseServerUrl = providers.gradleProperty("releaseServerUrl").getOrElse(""
 
 android {
     namespace = "dev.tobins.mealplanner.android"
-    compileSdk = libs.versions.android.compileSdk.get().toInt()
+    // Compose 1.13 libraries need API 37.1 (a minor level of 37), which a plain number cannot name.
+    compileSdk { version = release(libs.versions.android.compileSdk.get().toInt()) { minorApiLevel = 1 } }
 
     defaultConfig {
         applicationId = "dev.tobins.mealplanner"
