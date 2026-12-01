@@ -46,10 +46,12 @@ class LoadingTest {
         var asked = 0
         val shown = changeFailure(failedFrom(timedOut), RecipesMsg.KEEPS_FAILED) { asked++; true }
         assertEquals("No answer from the server. This page shows what is saved now.", shown)
-        assertEquals(1, asked)
+        assertEquals(2, asked, "asked again once the first asking is answered, as the server may still have been making the change")
 
-        val notShown = changeFailure(failedFrom(timedOut), RecipesMsg.KEEPS_FAILED) { false }
+        asked = 0
+        val notShown = changeFailure(failedFrom(timedOut), RecipesMsg.KEEPS_FAILED) { asked++; false }
         assertEquals("No answer from the server. The change may have been saved; this page could not be refreshed.", notShown)
+        assertEquals(1, asked, "not asked again once the page could not be refreshed")
 
         Strings.current = Strings.Dutch
         assertEquals("Geen antwoord van de server. Deze pagina toont wat nu is opgeslagen.", changeFailure(failedFrom(timedOut)) { true })

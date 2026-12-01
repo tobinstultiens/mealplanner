@@ -91,6 +91,7 @@ internal class PlanningState(
      */
     suspend fun loadSuggestions(seen: List<Long>, query: String?) {
         val asked = rescored
+        suggestionsAsked = seen to query
         if (query != null) delay(SEARCH_PAUSE_MS)
         // The screen is only shown by a server that has the suggestions: none from one that has not is nothing to suggest.
         page = load { server.dinnerSuggestions(weekStart, seen, SUGGESTIONS_SHOWN, query) ?: DinnerSuggestions(emptyList(), more = false) }
@@ -142,15 +143,21 @@ internal class PlanningState(
         }
     }
 
+    /** The suggestions last asked for: those seen before them and the search, for asking again as they were ([showSaved]). */
+    private var suggestionsAsked: Pair<List<Long>, String?> = emptyList<Long>() to null
+
     /**
-     * Asks for the week's choices again after a change that got no answer in time, and with them for the suggestions, which
-     * leave out what is chosen or hidden; whether the choices were answered. When they were not, the screen keeps them.
+     * Asks for the week's choices again after a change that got no answer in time, and then for the suggestions as they were
+     * last asked for, which leave out what is chosen or hidden; both are shown, and whether both were answered is
+     * answered. When the choices were not, the screen keeps what it showed and the suggestions are not asked for.
      */
     private suspend fun showSaved(): Boolean {
         val again = load { server.planning(weekStart) } as? Load.Ready ?: return false
+        val (seen, query) = suggestionsAsked
+        val suggestions = load { server.dinnerSuggestions(weekStart, seen, SUGGESTIONS_SHOWN, query) ?: DinnerSuggestions(emptyList(), more = false) }
         planning = again
-        rescored++
-        return true
+        if (suggestions is Load.Ready) page = suggestions
+        return suggestions is Load.Ready
     }
 
     private fun finish(plan: suspend () -> WeekPlan) {

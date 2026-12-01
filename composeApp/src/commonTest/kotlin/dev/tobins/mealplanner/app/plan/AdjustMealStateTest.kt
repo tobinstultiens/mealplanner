@@ -301,7 +301,7 @@ class AdjustMealStateTest {
         screen.state.setAmount(1, 80.0)
         advanceUntilIdle()
 
-        assertEquals(listOf("adjust [(1, 80.0)]", "adjust [(1, 80.0)] ended", "lines ${place.weekStart} 2 DINNER"), screen.server.asked)
+        assertEquals(listOf("adjust [(1, 80.0)]", "adjust [(1, 80.0)] ended", "lines ${place.weekStart} 2 DINNER", "lines ${place.weekStart} 2 DINNER"), screen.server.asked)
         assertEquals(80.0, screen.state.shown().lines.first().grams, "the meal as the server has it")
         assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.said)
         assertFalse(screen.state.busy)

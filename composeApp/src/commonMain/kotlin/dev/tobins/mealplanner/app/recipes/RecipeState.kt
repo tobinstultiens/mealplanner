@@ -170,14 +170,27 @@ internal class RecipeState(
     }
 
     /**
-     * Asks for the recipe and then the routines, answering whether the recipe was answered: for [refresh], and from inside
-     * a change, which holds the queue's turn already and must not wait for it again (the queue's lock is not reentrant).
+     * Asks for the recipe and then the routines: for [refresh], and from inside a change, which holds the queue's turn
+     * already and must not wait for it again (the queue's lock is not reentrant).
      */
-    private suspend fun loadRecipe(): Boolean {
-        val answered = loaded.refresh { server.recipe(recipeId) }
+    private suspend fun loadRecipe() {
+        loaded.refresh { server.recipe(recipeId) }
         val changedBefore = routinesChanged
         (load { server.routines() } as? Load.Ready)?.value?.let { if (routinesChanged == changedBefore) routines = it }
-        return answered
+    }
+
+    /**
+     * Asks for everything a change of the page can alter, after one that got no answer in time ([changeFailure]): the
+     * recipe (its rating, rotation, standard meal, the meals it is planned as, keeping times, toppings and whether it is
+     * mine or gone) and then the routines. Whether both were answered; a recipe that cannot be had stops it, so the page
+     * says it could not be refreshed without waiting for the routines too.
+     */
+    private suspend fun showSaved(): Boolean {
+        if (!loaded.refresh { server.recipe(recipeId) }) return false
+        val changedBefore = routinesChanged
+        val again = load { server.routines() } as? Load.Ready ?: return false
+        if (routinesChanged == changedBefore) routines = again.value
+        return true
     }
 
     /** The recipe as it is shown now; null while it loads (after a re-created activity, say). */
@@ -207,7 +220,7 @@ internal class RecipeState(
                 is Load.Ready -> result.value?.let { done(it) }
                 is Load.Failed -> {
                     // In this change's turn: straight to the server, not through [refresh], which would wait for this turn.
-                    val sentence = changeFailure(result, failed) { loadRecipe() }
+                    val sentence = changeFailure(result, failed) { showSaved() }
                     scope.launch { voice.say(sentence) }
                     if (result.lostConnection && !result.timedOut) loadRecipe()
                 }

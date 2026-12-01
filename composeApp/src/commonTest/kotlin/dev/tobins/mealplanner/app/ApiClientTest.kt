@@ -1,5 +1,6 @@
 package dev.tobins.mealplanner.app
 
+import dev.tobins.mealplanner.api.GenerateRequest
 import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.api.MealStatus
 import dev.tobins.mealplanner.api.OfferExclusionRequest
@@ -8,8 +9,10 @@ import dev.tobins.mealplanner.api.ShoppingList
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.app.accounts.health
 import dev.tobins.mealplanner.app.plan.chooseRecipe
+import dev.tobins.mealplanner.app.plan.generateIntoPlan
 import dev.tobins.mealplanner.app.plan.plan
 import dev.tobins.mealplanner.app.prices.refreshOffers
+import dev.tobins.mealplanner.app.recipes.generateRecipe
 import dev.tobins.mealplanner.app.recipes.rateRecipe
 import dev.tobins.mealplanner.app.recipes.recipeBank
 import dev.tobins.mealplanner.app.recipes.recipes
@@ -276,13 +279,15 @@ class ApiClientTest {
         runCatching { api.rateRecipe(4, 5) }
         runCatching { api.refreshOffers() }
         runCatching { api.syncCookingSite() }
+        runCatching { api.generateRecipe(GenerateRequest()) }
+        runCatching { api.generateIntoPlan("2026-11-16", 1, MealSlot.LUNCH, GenerateRequest(slot = MealSlot.LUNCH)) }
 
         assertEquals(30.seconds, ApiClient.ANSWER_LIMIT)
         for (call in listOf("GET /api/recipes", "PUT /api/recipes/4/rating")) {
             val limit = assertNotNull(limits[call], call)
             assertEquals(listOf(30_000L, 30_000L, 30_000L), listOf(limit.requestTimeoutMillis, limit.connectTimeoutMillis, limit.socketTimeoutMillis), call)
         }
-        for (call in listOf("POST /api/offers/refresh", "POST /api/sync/cooking")) {
+        for (call in listOf("POST /api/offers/refresh", "POST /api/sync/cooking", "POST /api/recipes/generate", "POST /api/plans/2026-11-16/meals/1/LUNCH/generate")) {
             val limit = assertNotNull(limits[call], call)
             assertEquals(listOf(240_000L, 240_000L), listOf(limit.requestTimeoutMillis, limit.socketTimeoutMillis), call)
         }

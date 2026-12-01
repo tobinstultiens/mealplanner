@@ -73,14 +73,17 @@ internal class RecipeBankState(
         reloads++
     }
 
-    /** Loads the bank and the cooking-site line; whether the bank was answered. */
-    suspend fun refresh(): Boolean {
-        // A server from before the bank has none: an empty one, which only a typed address can open.
-        val answered = loaded.refresh { server.recipeBank() ?: emptyList() }
+    /** Loads the bank and the cooking-site line. */
+    suspend fun refresh() {
+        refreshBank()
         // A failed fetch keeps the line that was shown.
         (load { server.cookingSyncStatus() } as? Load.Ready)?.value?.let { syncStatus = it }
-        return answered
     }
+
+    /** Loads the bank, which is all an adding changes; whether it was answered. */
+    private suspend fun refreshBank(): Boolean =
+        // A server from before the bank has none: an empty one, which only a typed address can open.
+        loaded.refresh { server.recipeBank() ?: emptyList() }
 
     /**
      * Adds [recipes] (one or several) to my recipes and tells so, with "Undo". When no answer came in time the server may
@@ -92,7 +95,7 @@ internal class RecipeBankState(
         val ids = recipes.map { it.id }
         scope.launch {
             val result = load { setAdded(ids, added = true) }
-            val failure = (result as? Load.Failed)?.let { changeFailure(it, RecipesMsg.ADDED_FAILED) { refresh() } }
+            val failure = (result as? Load.Failed)?.let { changeFailure(it, RecipesMsg.ADDED_FAILED) { refreshBank() } }
             acting = false
             when (result) {
                 is Load.Ready -> {
@@ -101,7 +104,7 @@ internal class RecipeBankState(
                     val t = strings()
                     val message = if (recipes.size == 1) t(RecipesMsg.ADDED_ONE, recipes.single().title) else t.plural(RecipesPlural.ADDED_MANY, recipes.size)
                     if (voice.announceAdded(message, unlinkedIngredients(result.value.filter { it.id in ids }))) {
-                        (load { setAdded(ids, added = false) } as? Load.Failed)?.let { voice.say(changeFailure(it, RecipesMsg.REMOVE_FAILED) { refresh() }) }
+                        (load { setAdded(ids, added = false) } as? Load.Failed)?.let { voice.say(changeFailure(it, RecipesMsg.REMOVE_FAILED) { refreshBank() }) }
                         reload()
                     }
                 }

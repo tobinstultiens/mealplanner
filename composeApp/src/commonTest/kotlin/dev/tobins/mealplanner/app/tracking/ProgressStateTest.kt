@@ -316,7 +316,7 @@ class ProgressStateTest {
         screen.state.saveWeight("2026-11-18", 80.5)
         advanceUntilIdle()
 
-        assertEquals(listOf("set 2026-11-18 80.5", "weights"), server.asked)
+        assertEquals(listOf("set 2026-11-18 80.5", "weights", "weights"), server.asked)
         assertEquals(listOf(80.5), screen.state.shown().entries.map { it.kg }, "the log as the server has it")
         assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.said)
     }

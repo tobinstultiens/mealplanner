@@ -187,7 +187,7 @@ class PantryStateTest {
         screen.state.setOnHand(1, true)
         advanceUntilIdle()
 
-        assertEquals(listOf("setOnHand 1 true", "ingredients", "pantry"), server.asked)
+        assertEquals(listOf("setOnHand 1 true", "ingredients", "pantry", "ingredients", "pantry"), server.asked)
         assertEquals(listOf(rice), screen.pantry.onHand, "the pantry as the server has it")
         assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.said)
     }

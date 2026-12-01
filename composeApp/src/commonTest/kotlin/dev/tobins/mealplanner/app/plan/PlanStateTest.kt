@@ -80,6 +80,19 @@ class PlanStateTest {
         val tooLate = mutableSetOf<String>()
 
         /**
+         * The calls, by name, that time out before the server has made them: it makes them just after it has read what the
+         * page asks for next, as a server that stopped for a while takes the change and the asking up at once.
+         */
+        val landsLate = mutableSetOf<String>()
+        private var landing: (() -> Unit)? = null
+
+        /** Makes the change that [landsLate] held back, once. */
+        fun land() {
+            landing?.invoke()
+            landing = null
+        }
+
+        /**
          * The calls, by name, that a frozen server makes once this completes, in [serverScope]: also when the app has stopped
          * waiting for the answer, as the real server makes a request that reached it.
          */
@@ -92,6 +105,10 @@ class PlanStateTest {
             delay(latency)
             held.remove(name)?.await()
             failing[name]?.let { throw it }
+            if (name in landsLate) {
+                landing = { answer() }
+                throw HttpRequestTimeoutException("http://server/$name", 30_000)
+            }
             return answer().also { if (name in tooLate) throw HttpRequestTimeoutException("http://server/$name", 30_000) }
         }
 
@@ -103,7 +120,7 @@ class PlanStateTest {
         /** Puts [meal] in the answer for [start], as a change the server made. */
         fun change(start: String, change: (WeekPlan) -> WeekPlan): WeekPlan = change(week(start)).also { weeks[start] = it }
 
-        override suspend fun plan(weekStart: String) = call("plan $weekStart") { week(weekStart) }
+        override suspend fun plan(weekStart: String) = call("plan $weekStart") { week(weekStart).also { land() } }
         override suspend fun spareShares(date: String) = call("spares $date") { spares }
         override suspend fun standardMeals(weekStart: String) = call("standard $weekStart") { standard }
         override suspend fun myRecipes() = call("recipes") { recipes }
@@ -908,7 +925,8 @@ class PlanStateTest {
         screen.state.reroll(lunch)
         advanceUntilIdle()
 
-        assertEquals(listOf("reroll 1 LUNCH", "plan $monday", "spares $monday", "standard $monday"), server.asked)
+        val askedAgain = listOf("plan $monday", "spares $monday", "standard $monday")
+        assertEquals(listOf("reroll 1 LUNCH") + askedAgain + askedAgain, server.asked)
         assertEquals("Swapped", screen.state.shownMeals().single().title, "the week as the server has it")
         assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.said)
         assertFalse(screen.state.busy)
@@ -935,6 +953,40 @@ class PlanStateTest {
     }
 
     @Test
+    fun aSwapTheServerMakesOnlyAfterReadingTheFirstAskingIsShownAllTheSame() = runTest {
+        val server = server(lunch)
+        val screen = screen(server)
+        screen.state.refresh()
+        // The server takes up the swap and the asking at once after a freeze, and reads the week before it writes it.
+        server.landsLate += "reroll 1 LUNCH"
+
+        screen.state.reroll(lunch)
+        advanceUntilIdle()
+
+        assertEquals("Swapped", screen.state.shownMeals().single().title, "the week as the server has it")
+        assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.said)
+    }
+
+    @Test
+    fun aWeekThatCannotBeAskedForAgainIsSaidAtOnceWithoutWaitingForWhatIsBesideIt() = runTest(timeout = 10.seconds) {
+        val server = server(lunch)
+        val screen = screen(server)
+        screen.state.refresh()
+        server.asked.clear()
+        server.tooLate += "reroll 1 LUNCH"
+        server.failing["plan $monday"] = IOException("Unable to resolve host")
+        // The shares in the box would never be answered: the Plan must not wait for them once it cannot be refreshed anyway.
+        server.held["spares $monday"] = CompletableDeferred()
+
+        screen.state.reroll(lunch)
+        advanceUntilIdle()
+
+        assertEquals(listOf("reroll 1 LUNCH", "plan $monday"), server.asked)
+        assertEquals(listOf("No answer from the server. The change may have been saved; this page could not be refreshed."), screen.said)
+        assertFalse(screen.state.busy)
+    }
+
+    @Test
     fun aDialogsChangeWithoutAnAnswerClosesTheDialogAndThePlanShowsWhatIsSaved() = runTest {
         val server = server(lunch)
         val screen = screen(server)
@@ -948,7 +1000,8 @@ class PlanStateTest {
 
         assertNull(forDialog, "nothing for the dialog to say: it is not offered again, as the prep may be made")
         assertTrue(closed)
-        assertEquals(listOf("create prep", "plan $monday", "spares $monday", "standard $monday"), server.asked)
+        val askedAgain = listOf("plan $monday", "spares $monday", "standard $monday")
+        assertEquals(listOf("create prep") + askedAgain + askedAgain, server.asked)
         assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.said)
     }
 }

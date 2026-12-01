@@ -326,7 +326,7 @@ class RecipeListStateTest {
         screen.state.setRotation(stew, inRotation = true)
         advanceUntilIdle()
 
-        assertEquals(listOf("rotation 2 true", "recipes"), server.asked)
+        assertEquals(listOf("rotation 2 true", "recipes", "recipes"), server.asked)
         assertEquals(listOf(true, true), (screen.state.recipes as Load.Ready).value.map { it.inRotation }, "my recipes as the server has them")
         assertEquals(emptyMap(), screen.state.pending)
         assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.voice.said)

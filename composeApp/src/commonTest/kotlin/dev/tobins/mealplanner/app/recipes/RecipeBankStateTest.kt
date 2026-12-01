@@ -347,7 +347,7 @@ class RecipeBankStateTest {
         screen.state.add(listOf(soup, stew))
         advanceUntilIdle()
 
-        assertEquals(listOf("added [1, 2] true", "bank", "status"), server.asked)
+        assertEquals(listOf("added [1, 2] true", "bank", "bank"), server.asked)
         assertEquals(Load.Ready(listOf(pie)), screen.state.bank, "the bank as the server has it")
         assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.voice.said)
         assertEquals(0, screen.addedTold(), "no adding is announced, with its Undo")

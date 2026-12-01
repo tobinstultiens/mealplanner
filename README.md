@@ -1104,9 +1104,12 @@ Today made again after a turn asks for the day once it has been answered.
 change or to a read (`ApiClient.ANSWER_LIMIT`); writing a recipe, fetching the stores' offers and syncing the cooking
 site, which do their job before they answer, wait 4 minutes. A change that got no answer in that time may still be made
 by a server that was only slow, so it is not said to have failed. A screen that shows what the server has (the Plan,
-its planning screen, Today, a recipe, Adjust, the pantry, Progress, the Recipes tab and the bank) asks for it again and
-then says "No answer from the server. This page shows what is saved now."; when asking again fails too, it says that the
-change may have been saved and the page could not be refreshed, and keeps the line at the bottom. A dialog of the Plan
+its planning screen, Today, a recipe, Adjust, the pantry, Progress, the Recipes tab and the bank) asks for everything the
+change can alter, twice: a server that was stopped for a while takes the change and the first asking up at once when it
+goes on and may read before it writes, so the second asking goes once the first is answered. Then it says "No answer from
+the server. This page shows what is saved now.", with the page already showing it. When an asking fails, it says at once,
+without waiting for the rest, that the change may have been saved and the page could not be refreshed, and keeps the
+line at the bottom. A dialog of the Plan
 (a recipe for a meal, a prep, a side, a written recipe) closes then, as its change may be made. A form or a choice that
 shows what was typed or offered rather than what the server has (the recipe editor, a product, a food of a slot or of
 the log, the profile, a link of an ingredient, "Another recipe", the settings, the cooking-site dialog, a recipe written

@@ -193,16 +193,23 @@ internal class PlanState(
         }
     }
 
-    /** Asks for the shares in the box today again; a failure leaves the card as it was, as the plan says what went wrong. */
-    suspend fun refreshSpares() {
-        (load { server.spareShares(today()) } as? Load.Ready)?.let { spares = it.value }
+    /** Asks for the shares in the box today again, answering whether they were answered; a failure leaves the card as it was, as the plan says what went wrong. */
+    suspend fun refreshSpares(): Boolean {
+        val again = load { server.spareShares(today()) } as? Load.Ready ?: return false
+        spares = again.value
+        return true
     }
 
-    /** Asks for the week's standard meals again, as what the plan holds says which slots can take one; a failure keeps those shown. */
-    suspend fun refreshStandard() {
+    /**
+     * Asks for the week's standard meals again, as what the plan holds says which slots can take one, answering whether they
+     * were answered; a failure keeps those shown.
+     */
+    suspend fun refreshStandard(): Boolean {
         val week = weekStart
+        val again = load { server.standardMeals(weekStart) } as? Load.Ready ?: return false
         // An answer for a week left meanwhile is not the shown week's.
-        (load { server.standardMeals(weekStart) } as? Load.Ready)?.let { if (week == weekStart) standard = it.value }
+        if (week == weekStart) standard = again.value
+        return true
     }
 
     /** Asks for my recipes again; without them the screen shows what it can, so a failure says nothing. */
@@ -313,10 +320,11 @@ internal class PlanState(
 
     /**
      * Asks for [turn]'s week again after a change that got no answer in time (issue 437), straight from the change's turn:
-     * through [refresh] it could wait for that very turn. What is beside the plan is asked again too while the person is on
-     * the Plan. Answers whether the week was answered.
+     * through [refresh] it could wait for that very turn. While the person is on the Plan, what a change can alter beside
+     * the week is asked for too: the shares in the box and the week's standard meals. Answers whether all were answered,
+     * and stops at the first that was not, so that the page says it could not be refreshed without waiting for the rest.
      */
-    private suspend fun showSaved(turn: Turn): Boolean = turn.refresh().also { if (scope.isActive) refreshBeside() }
+    private suspend fun showSaved(turn: Turn): Boolean = turn.refresh() && (!scope.isActive || (refreshSpares() && refreshStandard()))
 
     /**
      * Makes a dialog's change ([changeFromDialog]) and closes the dialog with [closeDialog] once it went through, or once it

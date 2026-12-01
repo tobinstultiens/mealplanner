@@ -98,11 +98,19 @@ private fun sentButNotAnswered(e: Throwable): Boolean = e is HttpRequestTimeoutE
  * answer in time ([Load.Failed.timedOut]) may still have been made by a server that was only slow (issue 437), so then
  * [showSaved] first asks the server for what the page shows, answering whether it answered, and the sentence says that no
  * answer came and whether the page now shows what is saved. A caller in a [ChangeQueue]'s turn asks straight, not through
- * what waits for the queue, which would wait for its own turn.
+ * what waits for the queue, which would wait for its own turn. [showSaved] stops at the first request that fails: the
+ * page cannot be refreshed then, and that is said without waiting for the rest.
+ *
+ * It asks twice. The server may not have made the change yet when it reads the first asking: a server that stopped for a
+ * while takes up the change and the asking at once when it goes on, and may read the recipe before it has written it (on
+ * the emulator a keeping time stayed as it was on the page, though the server had it). The second asking is sent once
+ * the first is answered, so the server has been running the change since before then.
  */
-internal suspend fun changeFailure(failed: Load.Failed, msg: Msg? = null, showSaved: suspend () -> Boolean): String =
-    if (!failed.timedOut) failureSentence(failed, msg)
-    else Strings.current(if (showSaved()) CommonMsg.NO_ANSWER_SHOWS_SAVED else CommonMsg.NO_ANSWER_NOT_REFRESHED)
+internal suspend fun changeFailure(failed: Load.Failed, msg: Msg? = null, showSaved: suspend () -> Boolean): String {
+    if (!failed.timedOut) return failureSentence(failed, msg)
+    val shown = showSaved() && showSaved()
+    return Strings.current(if (shown) CommonMsg.NO_ANSWER_SHOWS_SAVED else CommonMsg.NO_ANSWER_NOT_REFRESHED)
+}
 
 /**
  * The sentence for a change that failed with [failed] on a screen that shows what is being typed or chosen, not what the

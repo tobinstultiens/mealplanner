@@ -352,9 +352,10 @@ class PlanningStateTest {
         screen.state.choose(4)
         advanceUntilIdle()
 
-        assertEquals(listOf("choose 4 true", "planning $MONDAY"), screen.server.asked)
+        val askedAgain = listOf("planning $MONDAY", "suggestions $MONDAY seen=[] count=6 query=null")
+        assertEquals(listOf("choose 4 true") + askedAgain + askedAgain, screen.server.asked)
         assertEquals(listOf(3L, 4L), screen.planned()?.picks?.map { it.recipeId }, "the choices as the server has them")
-        assertEquals(1, screen.state.rescored, "the suggestions are asked for again without it")
+        assertTrue(screen.state.page is Load.Ready, "the suggestions are shown with them")
         assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.said)
         assertFalse(screen.state.busy)
     }
