@@ -236,7 +236,9 @@ The cooking site is a bank of recipes to choose from, not the list of what an ac
   again; that is refused (409, naming the days) while it is planned this week or later, and while it is
   the breakfast or snack routine. A recipe made in the app has no bank to go back to: it is deleted
   (`DELETE /api/recipes/{id}`), and putting it back is refused. Deleting a recipe that is a routine unpins it, so
-  the planner fills that slot from the rotation again. Ingredient amounts may be written with a decimal
+  the planner fills that slot from the rotation again. A routine whose recipe was deleted before deleting did that
+  (issue 398) is read as not pinned (`GET /api/routines`), and saving the routines (`PUT /api/routines`) leaves it
+  out, also when an app sends it back as it read it earlier. Ingredient amounts may be written with a decimal
   comma (`0,5 | kg | banaan`); a line that cannot be read is refused (400) with `Unreadable ingredient line: ...`,
   one per line of the error, and the app shows those lines. A bank recipe whose file leaves the site is hidden
   until the file is back.
