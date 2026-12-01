@@ -26,9 +26,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -48,7 +48,6 @@ import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.recipes.RecipePhoto
 import dev.tobins.mealplanner.app.recipes.pictureUrls
 import dev.tobins.mealplanner.app.recipes.recipePicture
-import dev.tobins.mealplanner.app.recipes.rememberMyRecipes
 import dev.tobins.mealplanner.app.ui.AppIcons
 import dev.tobins.mealplanner.app.ui.BarAction
 import dev.tobins.mealplanner.app.ui.CommonMsg
@@ -63,23 +62,13 @@ import dev.tobins.mealplanner.app.ui.Spot
 import dev.tobins.mealplanner.app.ui.SubScreen
 import dev.tobins.mealplanner.app.ui.dayLabel
 import dev.tobins.mealplanner.app.ui.dayMonthLabel
-import dev.tobins.mealplanner.app.ui.failureSentence
 import dev.tobins.mealplanner.app.ui.formatEuro
-import dev.tobins.mealplanner.app.ui.load
 import dev.tobins.mealplanner.app.ui.macrosText
 import dev.tobins.mealplanner.app.ui.numeric
 import dev.tobins.mealplanner.app.ui.plusDays
 import dev.tobins.mealplanner.app.ui.servingsText
 import dev.tobins.mealplanner.app.ui.todayIso
 import dev.tobins.mealplanner.app.ui.unbrokenParts
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-
-/** Suggestions on one screen, as the owner asked for about six (issue 255). */
-private const val SUGGESTIONS_SHOWN = 6
-
-/** How long the search waits after a key before it asks the server, so that typing a word is one request. */
-private const val SEARCH_PAUSE_MS = 300L
 
 /**
  * Planning the week starting [weekStart] from suggestions (issue 255): the dinners chosen so far and how the week stands
@@ -121,57 +110,19 @@ private fun PlanningWeek(
     val t = LocalStrings.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    var planning by remember(weekStart) { mutableStateOf<Load<WeekPlanning?>>(Load.Loading) }
-    var reload by remember { mutableIntStateOf(0) }
-    var busy by remember { mutableStateOf(false) }
+    val server = remember(api) { api.planningServer() }
+    val latestOnPlanned by rememberUpdatedState(onPlanned)
+    val state = remember(server, weekStart) { PlanningState(server, scope, weekStart, { snackbar.showSnackbar(it) }, { latestOnPlanned(it) }) }
     // The suggestions shown on earlier screens ("Show others"), and the search typed, if any ("Something else").
     var seen by rememberSaveable(weekStart) { mutableStateOf(listOf<Long>()) }
     var query by rememberSaveable(weekStart) { mutableStateOf<String?>(null) }
-    // Asked for again after every change: a chosen or hidden recipe goes, and the rest are scored again.
-    var rescored by remember { mutableIntStateOf(0) }
-    var page by remember(weekStart) { mutableStateOf<Load<DinnerSuggestions>>(Load.Loading) }
-    val myRecipes by rememberMyRecipes(api)
-    val pictures = myRecipes?.let(::pictureUrls).orEmpty()
+    val pictures = state.myRecipes?.let(::pictureUrls).orEmpty()
 
-    LaunchedEffect(weekStart, reload) { planning = load { api.planning(weekStart) } }
-    LaunchedEffect(weekStart, seen, query, rescored, reload) {
-        if (query != null) delay(SEARCH_PAUSE_MS)
-        // The screen is only shown by a server that has the suggestions: none from one that has not is nothing to suggest.
-        page = load { api.dinnerSuggestions(weekStart, seen, SUGGESTIONS_SHOWN, query) ?: DinnerSuggestions(emptyList(), more = false) }
-    }
+    LaunchedEffect(state) { state.loadMyRecipes() }
+    LaunchedEffect(state, state.reloads) { state.loadPlanning() }
+    LaunchedEffect(state, seen, query, state.rescored, state.reloads) { state.loadSuggestions(seen, query) }
 
-    /** Runs a change of the week's choices and shows the planning it returns; a refusal is said in the snackbar. */
-    fun change(action: suspend () -> WeekPlanning) {
-        if (busy) return
-        busy = true
-        scope.launch {
-            when (val result = load(action)) {
-                is Load.Ready -> {
-                    planning = result
-                    rescored++
-                }
-                is Load.Failed -> snackbar.showSnackbar(failureSentence(result))
-                Load.Loading -> Unit
-            }
-            busy = false
-        }
-    }
-
-    /** Plans the week ([plan]: Done, or Generate on a server before the screen) and leaves the screen with its plan. */
-    fun finish(plan: suspend () -> WeekPlan) {
-        if (busy) return
-        busy = true
-        scope.launch {
-            when (val result = load(plan)) {
-                is Load.Ready -> onPlanned(result.value)
-                is Load.Failed -> snackbar.showSnackbar(failureSentence(result))
-                Load.Loading -> Unit
-            }
-            busy = false
-        }
-    }
-
-    val ready = (planning as? Load.Ready)?.value
+    val ready = (state.planning as? Load.Ready)?.value
     SubScreen(
         // Short enough for the top bar at the largest font; the week's date is the screen's first line.
         title = t(PlanMsg.PLAN_THE_WEEK),
@@ -181,23 +132,23 @@ private fun PlanningWeek(
             if (ready != null) {
                 Surface(tonalElevation = 3.dp) {
                     Button(
-                        enabled = !busy,
-                        onClick = { finish { api.planningDone(weekStart) } },
+                        enabled = !state.busy,
+                        onClick = { state.done() },
                         modifier = Modifier.fillMaxWidth().padding(Spacing.ScreenEdge),
                     ) { Text(if (ready.complete) t(PlanMsg.PLANNING_DONE) else t(PlanMsg.PLANNING_FILL_REST)) }
                 }
             }
         },
     ) { padding ->
-        when (val current = planning) {
+        when (val current = state.planning) {
             Load.Loading -> LoadingState(Modifier.padding(padding))
-            is Load.Failed -> Column(Modifier.padding(padding)) { ErrorMessage(t(PlanMsg.PLANNING_LOAD_FAILED), current) { reload++ } }
+            is Load.Failed -> Column(Modifier.padding(padding)) { ErrorMessage(t(PlanMsg.PLANNING_LOAD_FAILED), current) { state.reload() } }
             is Load.Ready -> {
                 val week = current.value
                 if (week == null) {
                     EmptyState(
                         Spot.NothingPlanned, t(PlanMsg.PLANNING_OLD_SERVER), Modifier.padding(padding),
-                        actionLabel = t(PlanMsg.PLAN_THE_WEEK), onAction = { finish { api.generatePlan(weekStart) } },
+                        actionLabel = t(PlanMsg.PLAN_THE_WEEK), onAction = { state.generate() },
                     )
                 } else {
                     LazyColumn(
@@ -214,28 +165,28 @@ private fun PlanningWeek(
                         item(key = "strip") { PlanningStrip(week) }
                         if (week.picks.isNotEmpty()) {
                             item(key = "chosen") {
-                                ChosenDinners(week.picks, enabled = !busy) { pick -> change { api.chooseDinner(weekStart, pick.recipeId, chosen = false) } }
+                                ChosenDinners(week.picks, enabled = !state.busy) { pick -> state.takeOut(pick.recipeId) }
                             }
                         }
                         suggestionItems(
-                            page, query,
+                            state.page, query,
                             onQuery = { query = it },
                             canStartAgain = seen.isNotEmpty(),
                             onShowOthers = { suggestions -> seen = seen + suggestions.map { it.recipeId } },
                             onStartAgain = { seen = emptyList() },
-                            onRetry = { rescored++ },
+                            onRetry = { state.rescore() },
                             onOpenRecipes = onOpenRecipes,
                         ) { suggestion ->
                             // A search finds the dinners chosen too: marked so, as they are added already.
                             SuggestionCard(
-                                suggestion, pictures[suggestion.recipeId], t(CommonMsg.ADD), enabled = !busy,
+                                suggestion, pictures[suggestion.recipeId], t(CommonMsg.ADD), enabled = !state.busy,
                                 chosen = week.picks.any { it.recipeId == suggestion.recipeId },
-                                onAction = { change { api.chooseDinner(weekStart, suggestion.recipeId, chosen = true) } },
-                                onNotThisWeek = { change { api.hideForWeek(weekStart, suggestion.recipeId, hidden = true) } },
+                                onAction = { state.choose(suggestion.recipeId) },
+                                onNotThisWeek = { state.hide(suggestion.recipeId) },
                             )
                         }
                         if (week.notThisWeek.isNotEmpty()) {
-                            item(key = "hidden") { HiddenRecipes(week, enabled = !busy) { id -> change { api.hideForWeek(weekStart, id, hidden = false) } } }
+                            item(key = "hidden") { HiddenRecipes(week, enabled = !state.busy) { id -> state.showAgain(id) } }
                         }
                         // Under the suggestions, not in the strip: on a phone the strip would push them off the screen.
                         if (week.totals.meals > 0) {
@@ -261,42 +212,18 @@ fun AnotherDinnerScreen(api: ApiClient, weekStart: String, meal: PlannedMeal, on
     val t = LocalStrings.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    var busy by remember { mutableStateOf(false) }
+    val server = remember(api) { api.planningServer() }
+    val latestStrings by rememberUpdatedState(t)
+    val latestOnChanged by rememberUpdatedState(onChanged)
+    val state = remember(server, weekStart, meal) {
+        AnotherDinnerState(server, scope, weekStart, meal, { latestStrings }, { snackbar.showSnackbar(it) }, { latestOnChanged(it) })
+    }
     var seen by rememberSaveable(meal.day) { mutableStateOf(listOf<Long>()) }
     var query by rememberSaveable(meal.day) { mutableStateOf<String?>(null) }
-    var rescored by remember { mutableIntStateOf(0) }
-    var page by remember(meal.day) { mutableStateOf<Load<DinnerSuggestions>>(Load.Loading) }
-    // A server from before the suggestions has no route for them: the screen says so, as the planning screen does.
-    var oldServer by remember(meal.day) { mutableStateOf(false) }
-    val myRecipes by rememberMyRecipes(api)
-    val pictures = myRecipes?.let(::pictureUrls).orEmpty()
+    val pictures = state.myRecipes?.let(::pictureUrls).orEmpty()
 
-    LaunchedEffect(seen, query, rescored) {
-        if (query != null) delay(SEARCH_PAUSE_MS)
-        // The meal's own recipe is no other dinner; a search finds every meal, that one too.
-        val shown = if (query == null) seen + meal.recipeId else seen
-        val loaded = load { api.dinnerSuggestions(weekStart, shown, SUGGESTIONS_SHOWN, query) }
-        oldServer = loaded is Load.Ready && loaded.value == null
-        page = when (loaded) {
-            is Load.Ready -> Load.Ready(loaded.value ?: DinnerSuggestions(emptyList(), more = false))
-            is Load.Failed -> loaded
-            Load.Loading -> Load.Loading
-        }
-    }
-
-    /** Changes the meal on the server and leaves with the plan; a refusal (an eaten meal, an old server) is said in the snackbar. */
-    fun change(action: suspend () -> WeekPlan?) {
-        if (busy) return
-        busy = true
-        scope.launch {
-            when (val result = load(action)) {
-                is Load.Ready -> result.value?.let(onChanged) ?: snackbar.showSnackbar(t(PlanMsg.PLAN_CHOOSE_UNSUPPORTED))
-                is Load.Failed -> snackbar.showSnackbar(failureSentence(result))
-                Load.Loading -> Unit
-            }
-            busy = false
-        }
-    }
+    LaunchedEffect(state) { state.loadMyRecipes() }
+    LaunchedEffect(state, seen, query, state.rescored) { state.loadSuggestions(seen, query) }
 
     SubScreen(title = t(PlanMsg.ANOTHER_DINNER_TITLE, dayLabel(plusDays(weekStart, meal.day), t.locale)), onBack = onBack, snackbar = snackbar) { padding ->
         LazyColumn(
@@ -306,33 +233,25 @@ fun AnotherDinnerScreen(api: ApiClient, weekStart: String, meal: PlannedMeal, on
         ) {
             if (!meal.locked) {
                 item(key = "planner") {
-                    TextButton(enabled = !busy, onClick = { change { api.rerollMeal(weekStart, meal.day, meal.slot) } }) { Text(t(PlanMsg.PLANNERS_CHOICE)) }
+                    TextButton(enabled = !state.busy, onClick = { state.letPlannerChoose() }) { Text(t(PlanMsg.PLANNERS_CHOICE)) }
                 }
             }
-            if (oldServer) {
+            if (state.oldServer) {
                 item(key = "oldServer") { Text(t(PlanMsg.PLANNING_OLD_SERVER), style = MaterialTheme.typography.bodyLarge) }
                 return@LazyColumn
             }
             suggestionItems(
-                page, query,
+                state.page, query,
                 onQuery = { query = it },
                 canStartAgain = seen.isNotEmpty(),
                 onShowOthers = { suggestions -> seen = seen + suggestions.map { it.recipeId } },
                 onStartAgain = { seen = emptyList() },
-                onRetry = { rescored++ },
+                onRetry = { state.rescore() },
             ) { suggestion ->
                 SuggestionCard(
-                    suggestion, pictures[suggestion.recipeId], t(PlanMsg.PLANNING_CHOOSE), enabled = !busy,
-                    onAction = { change { api.chooseRecipe(weekStart, meal.day, meal.slot, suggestion.recipeId) } },
-                    onNotThisWeek = {
-                        scope.launch {
-                            when (val hidden = load { api.hideForWeek(weekStart, suggestion.recipeId, hidden = true) }) {
-                                is Load.Ready -> rescored++
-                                is Load.Failed -> snackbar.showSnackbar(failureSentence(hidden))
-                                Load.Loading -> Unit
-                            }
-                        }
-                    },
+                    suggestion, pictures[suggestion.recipeId], t(PlanMsg.PLANNING_CHOOSE), enabled = !state.busy,
+                    onAction = { state.choose(suggestion.recipeId) },
+                    onNotThisWeek = { state.hide(suggestion.recipeId) },
                 )
             }
         }

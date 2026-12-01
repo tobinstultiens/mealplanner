@@ -386,12 +386,19 @@ page drew when it was tapped: several of its settings are saved as a whole, and 
 build on the first, not undo it. The toppings' composable hands each change in as a function (`onSet`, `onRemove`),
 so it calls no server either; the ingredient picker it opens still does (see below).
 
+The planning screen and "Another recipe" (`plan/PlanningState.kt`, `AnotherDinnerState.kt`, `PlanningServer.kt`) follow it
+too, with a server interface of their own, `PlanningServer`, that both share (the two are one flow: the same
+suggestions and hiding for the week), not `PlanServer`: it holds the planning calls, which the plan screen never
+makes, and only `rerollMeal`, `chooseRecipe` and `myRecipes` are in both. Their changes do not take their turn in a `ChangeQueue`: a tap while a change runs is ignored, as the
+buttons are disabled meanwhile, and `busy` stays up while a failure's sentence shows. What the person is doing
+(the suggestions seen, the search typed) stays in the composable, saved with `rememberSaveable`, and keys the loads.
+
 ### Not done yet
 
 Targets of #381, step by step; the code does not do these yet:
 
-- Many screens still call the server themselves, among them the screens the plan screen opens (planning,
-  another dinner, a slot's foods, picking a recipe).
+- Many screens still call the server themselves, among them the screens the plan screen opens (a slot's foods,
+  picking a recipe).
 - The recipe page opens the ingredient picker (`plan/IngredientPicker`) for a topping, which searches the server itself.
 
 ## Why
