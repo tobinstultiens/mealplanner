@@ -34,6 +34,13 @@ class PlanStore(private val db: Database, private val userId: Long) {
     fun <T> writing(body: () -> T): T = db.writing(body)
 
     /**
+     * Runs [body] in one transaction without the write lock, for reads only: what it reads together is one snapshot, so
+     * that a change another request commits in between is not seen in half of it (issue 424). No writer waits for it; and
+     * [body] writes nothing, as a write could not take the lock from a snapshot that another write has passed.
+     */
+    fun <T> reading(body: () -> T): T = db.transactionWithResult { body() }
+
+    /**
      * The meals stored for the week starting [start], by day, as their rows have them: without their batches or sides,
      * which [prepIdsIn] and [sideIdsIn] give. A slot of foods alone is a row whose foods are its recipe.
      */

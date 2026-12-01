@@ -12,6 +12,7 @@ import dev.tobins.mealplanner.server.ConflictException
 import dev.tobins.mealplanner.server.NotFoundException
 import dev.tobins.mealplanner.server.ingredients.MealRef
 import dev.tobins.mealplanner.server.recipes.RecipeCandidates
+import dev.tobins.mealplanner.server.serverToday
 import java.time.LocalDate
 
 /**
@@ -24,18 +25,22 @@ class SpareShares(
     private val keptMeals: KeptMeals,
     private val view: WeekView,
     private val recipes: RecipeCandidates,
+    /** Today as the household sees it: a share is never eaten in a meal of a day that has passed, as a batch is never made then. */
+    private val today: () -> LocalDate = ::serverToday,
 ) {
     /**
      * The shares of skipped meals still in the box on [date]: of every batch that keeps until then or later,
      * each skipped meal whose share was not eaten elsewhere, with the lunches and dinners it can still go to
      * ([room]) and the next free one of them to propose ([SparePortion.proposed]): empty for a meal's share, so that one
-     * tap never replaces a planned meal. Never one past its last day: from the day after, it is not listed at all.
+     * tap never replaces a planned meal. Never one past its last day: from the day after, it is not listed at all. The
+     * batches and the weeks' meals are read in one snapshot ([PlanStore.reading]): a share eaten elsewhere in between is
+     * either still in the box with every place it could go, or gone.
      */
-    fun spare(date: String): List<SparePortion> {
+    fun spare(date: String): List<SparePortion> = store.reading {
         val day = Batch.parseDate(date)
         val ids = store.prepsKeeping(day).map { it.id }
         val weeks = HashMap<LocalDate, List<PlannedMeal>>()
-        return store.batches(ids).values.sortedBy { it.madeOn }.flatMap { batch ->
+        store.batches(ids).values.sortedBy { it.madeOn }.flatMap { batch ->
             batch.meals.filter { it.meal.status == MealStatus.SKIPPED && it.share > 0.0 }.map { skipped ->
                 val weekOf = { week: LocalDate -> weeks.getOrPut(week) { weekMeals.of(week) } }
                 val room = room(batch, skipped, from = day, weekOf)
@@ -68,12 +73,14 @@ class SpareShares(
 
     /**
      * Eats the share of the skipped meal [SpareMove.from] of batch [id] in [SpareMove.to] instead: a lunch or dinner
-     * after it, up to the batch's last day, that has room ([hasRoom]); whatever was planned there goes. The skipped
-     * meal stays skipped with a share of 0, and what the stock gave for its share and what was in it go along, so
-     * the batch, the shopping list and the stock stay as they were. A skipped side goes next to the meal there
-     * instead ([hasRoomForSide]), with what the stock gave for it, and is no longer next to the skipped meal; the side
-     * the batch is made with stays there at 0, as a skipped meal does, so its meal still makes the batch (it shows
-     * the batch to cook and can't be removed on its own). Answers the week starting [weekStart].
+     * after it, today or later, up to the batch's last day, that has room ([hasRoom]); whatever was planned there goes. A
+     * day that has passed is refused, as making a batch or adding a side there is: what was eaten then is history. The
+     * skipped meal stays skipped with a share of 0, and what the stock gave for its share and what was in it go along, so
+     * the batch, the shopping list and the stock stay as they were. A skipped side goes next to the meal there instead
+     * ([hasRoomForSide]), with what the stock gave for it, and is no longer next to the skipped meal; not where a share of
+     * its batch is in the box, which [Prepping.addSide] refuses in the same words. The side the batch is made with stays
+     * there at 0, as a skipped meal does, so its meal still makes the batch (it shows the batch to cook and can't be
+     * removed on its own). Answers the week starting [weekStart].
      */
     fun eatSpare(weekStart: String, id: Long, move: SpareMove): WeekPlan {
         val shown = parseWeekStart(weekStart)
@@ -85,12 +92,16 @@ class SpareShares(
                 ?: throw ConflictException("That meal of the batch is not skipped, or its share is eaten elsewhere already")
             val (week, day, slot) = Batch.placeOf(move.to)
             val target = week.plusDays(day.toLong())
+            if (target < today()) throw ConflictException("${Batch.dayName(target)} has passed: a share in the box is eaten today or later")
             if (target > batch.lastDay) throw ConflictException("It keeps until ${Batch.dayName(batch.lastDay)}: it can't be eaten later")
             if (!from.isBefore(target, slot)) throw ConflictException("It can only be eaten in a later meal")
             val meals = weekMeals.of(week)
             val old = from.ref
             if (from.side) {
-                if (!hasRoomForSide(meals, day, slot, batch)) throw ConflictException("${Batch.slotName(target, slot)} has no meal of another recipe still to eat without a side")
+                if (batch.mealAt(target, slot)?.boxed == true) {
+                    throw ConflictException("${Batch.slotName(target, slot)} holds a skipped share of this batch in the box already")
+                }
+                if (!hasRoomForSide(week, meals, day, slot, batch)) throw ConflictException("${Batch.slotName(target, slot)} has no meal of another recipe still to eat without a side")
                 store.insertSidePortion(week, day, slot, batch.id, from.share)
                 // The batch is still made on its made-on day, with that meal's side, as with a meal of a batch.
                 if (batch.isCook(old.week, from.meal, side = true)) {
@@ -139,7 +150,7 @@ class SpareShares(
             listOf(MealSlot.LUNCH, MealSlot.DINNER).filter { slot -> skipped.isBefore(date, slot) }.map { PrepSlot(date.toString(), it) }
         }.filter { slot ->
             val (week, day, mealSlot) = Batch.placeOf(slot)
-            if (skipped.side) hasRoomForSide(weekOf(week), day, mealSlot, batch) else hasRoom(week, weekOf(week), day, mealSlot, batch.id)
+            if (skipped.side) hasRoomForSide(week, weekOf(week), day, mealSlot, batch) else hasRoom(week, weekOf(week), day, mealSlot, batch.id)
         }.toList()
 
     /** Whether [slot] holds no meal, in its week as [weekOf] gives it: a free lunch or dinner to propose for a share ([SparePortion.proposed]). */
@@ -162,11 +173,13 @@ class SpareShares(
     }
 
     /**
-     * Whether a slot can take a side of [batch]: its meal is still to eat, has no side, and is neither of that batch itself
-     * nor of its recipe, as [Prepping] has it for a side added to a batch.
+     * Whether a slot of the week starting [week] can take a side of [batch]: its meal is still to eat, has no side, and is
+     * neither of that batch itself nor of its recipe, and no share of the batch is in the box under it, as [Prepping] has it
+     * for a side added to a batch: a slot holds one share of a batch at most ([Batch.mealAt]).
      */
-    private fun hasRoomForSide(meals: List<PlannedMeal>, day: Int, slot: MealSlot, batch: Batch): Boolean {
+    private fun hasRoomForSide(week: LocalDate, meals: List<PlannedMeal>, day: Int, slot: MealSlot, batch: Batch): Boolean {
         val meal = meals.firstOrNull { it.day == day && it.slot == slot } ?: return false
-        return meal.status == MealStatus.PLANNED && meal.side == null && meal.prep?.id != batch.id && meal.recipeId != batch.recipeId
+        return meal.status == MealStatus.PLANNED && meal.side == null && meal.prep?.id != batch.id && meal.recipeId != batch.recipeId &&
+            batch.mealAt(week.plusDays(day.toLong()), slot)?.boxed != true
     }
 }

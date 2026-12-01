@@ -419,6 +419,35 @@ class ShoppingTicksTest {
     }
 
     @Test
+    fun aTickedTextRowLinkedAndUnlinkedAgainIsTickedAsItWas() = testApplication {
+        val http = start().planned()
+        val paste = http.post("/api/ingredients") { setBody(IngredientInput("Sesame paste")) }.body<Ingredient>()
+        val citrus = http.post("/api/ingredients") { setBody(IngredientInput("Citrus chili paste")) }.body<Ingredient>()
+        val dinner = http.post("/api/recipes") { setBody(RecipeInput("Mezze", 2, "30 | g | yuzu kosho\n20 | g | tahini\n10 | g | sesame paste")) }
+            .body<RecipeDetail>().summary
+        db.planQueries.upsertMeal(userId(), week, 0, "DINNER", dinner.id, dinner.title, 2.0, 500.0, 10.0, 0, 0, "PLANNED")
+        http.tick("t:yuzu kosho")
+        http.put("/api/mappings") { setBody(MappingRequest("yuzu kosho", ingredientId = citrus.id)) }
+        assertTrue(http.list().items.single { it.key == "i${citrus.id}" }.checked, "linked, the tick follows the row")
+
+        // Unlinked, it goes back to the text's row with what it remembers, rather than stay behind on the ingredient as
+        // bought and no longer needed while the text's row starts un-ticked.
+        assertEquals(HttpStatusCode.NoContent, http.delete("/api/mappings?text=yuzu%20kosho").status)
+        var list = http.list()
+        val row = list.items.single { it.key == "t:yuzu kosho" }
+        assertEquals(true to 30.0, row.checked to row.boughtGrams)
+        assertEquals(emptyList(), list.noLongerNeeded)
+
+        // A tick of an ingredient whose row other lines still make stays with it: what was bought is not known to be the text's.
+        http.put("/api/mappings") { setBody(MappingRequest("tahini", ingredientId = paste.id)) }
+        http.tick("i${paste.id}")
+        http.delete("/api/mappings?text=tahini")
+        list = http.list()
+        assertEquals(true to 10.0, list.items.single { it.key == "i${paste.id}" }.let { it.checked to it.grams })
+        assertEquals(false, list.items.single { it.key == "t:tahini" }.checked)
+    }
+
+    @Test
     fun ticksOfRowsNotOnTheListAreKeptAndRememberNothing() = testApplication {
         val http = start().planned()
         // A key of a row this week's list doesn't have (an app's list from before the plan changed):
