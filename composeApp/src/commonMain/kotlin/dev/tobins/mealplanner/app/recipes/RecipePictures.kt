@@ -6,10 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -23,7 +19,6 @@ import coil3.network.NetworkHeaders
 import coil3.network.httpHeaders
 import coil3.request.ImageRequest
 import dev.tobins.mealplanner.api.RecipeSummary
-import dev.tobins.mealplanner.app.ApiClient
 
 /**
  * How to fetch recipe photos: they come from our own server, behind the login, so a request carries
@@ -51,25 +46,6 @@ fun recipePictureAddress(serverUrl: String, imageUrl: String?): String? {
 /** The photo of each recipe that has one, by recipe id: the plan and the day only know the id. */
 fun pictureUrls(recipes: List<RecipeSummary>): Map<Long, String> =
     recipes.mapNotNull { recipe -> recipe.imageUrl?.let { recipe.id to it } }.toMap()
-
-/**
- * My recipes, loaded once for a screen that only has recipe ids (Today, Plan), for their photos and for
- * what the screen says of the rotation. Null until they arrive and when they cannot be loaded: it is an
- * extra, the screen works without.
- */
-@Composable
-fun rememberMyRecipes(api: ApiClient, asked: Any? = null): State<List<RecipeSummary>?> {
-    val recipes = remember(api) { mutableStateOf<List<RecipeSummary>?>(null) }
-    LaunchedEffect(api, asked) { runCatching { api.recipes() }.onSuccess { recipes.value = it } }
-    return recipes
-}
-
-/** The photos of my recipes (see [rememberMyRecipes]); empty until they arrive and when they cannot be loaded. */
-@Composable
-fun rememberRecipePictureUrls(api: ApiClient): State<Map<Long, String>> {
-    val recipes = rememberMyRecipes(api)
-    return remember { derivedStateOf { recipes.value?.let(::pictureUrls).orEmpty() } }
-}
 
 /** What [RecipePhoto] draws; only exists for a recipe that has a photo and when photos can be loaded. */
 class RecipePicture internal constructor(internal val address: String, internal val images: RecipeImages)

@@ -393,13 +393,21 @@ makes, and only `rerollMeal`, `chooseRecipe` and `myRecipes` are in both. Their 
 buttons are disabled meanwhile, and `busy` stays up while a failure's sentence shows. What the person is doing
 (the suggestions seen, the search typed) stays in the composable, saved with `rememberSaveable`, and keys the loads.
 
+Today, the Adjust screen and a slot's foods (`plan/TodayState.kt`, `AdjustMealState.kt`, `SlotFoodState.kt`) follow it with
+a server interface each (`TodayServer`, `AdjustMealServer`, `SlotFoodServer`), not one they share and not `PlanServer`:
+the three screens call different routes (the day and its log; a meal's lines and add-ons; a slot's foods), so a fake
+answers only what its screen asks. Today keeps the day and today's date in its `Place` and is made as the plan screen's;
+its changes are sent at once, as before, and the day is asked for again after each, without a `ChangeQueue`. The Adjust
+screen's saves take their turn behind one `Mutex`, and an Undo is offered through a function the screen gives
+(`offerUndo`, as `say` is). The slot's foods are a thin class: the `FoodScreen` it sits in already says a failure.
+
 ### Not done yet
 
 Targets of #381, step by step; the code does not do these yet:
 
-- Many screens still call the server themselves, among them the screens the plan screen opens (a slot's foods,
-  picking a recipe).
-- The recipe page opens the ingredient picker (`plan/IngredientPicker`) for a topping, which searches the server itself.
+- Many screens still call the server themselves, among them the screens the plan screen opens (picking a recipe).
+- The ingredient picker (`plan/IngredientPicker`), which the Adjust screen and the recipe page's toppings open, searches
+  the server itself.
 
 ## Why
 

@@ -30,10 +30,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,30 +44,25 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.tobins.mealplanner.api.DayView
 import dev.tobins.mealplanner.api.LogEntry
-import dev.tobins.mealplanner.api.LogTextInput
 import dev.tobins.mealplanner.api.MealSide
 import dev.tobins.mealplanner.api.MealStatus
 import dev.tobins.mealplanner.api.PlannedMeal
 import dev.tobins.mealplanner.api.StandardMeal
-import dev.tobins.mealplanner.api.StandardMeals
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.AppMsg
 import dev.tobins.mealplanner.app.BackHandler
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.RefreshNotice
 import dev.tobins.mealplanner.app.day
-import dev.tobins.mealplanner.app.deleteLog
-import dev.tobins.mealplanner.app.followedDate
 import dev.tobins.mealplanner.app.recipes.MealPlace
 import dev.tobins.mealplanner.app.recipes.MealToCook
 import dev.tobins.mealplanner.app.recipes.RecipePhoto
+import dev.tobins.mealplanner.app.recipes.pictureUrls
 import dev.tobins.mealplanner.app.recipes.recipePicture
-import dev.tobins.mealplanner.app.recipes.rememberRecipePictureUrls
 import dev.tobins.mealplanner.app.recipes.toCook
 import dev.tobins.mealplanner.app.rememberFrontReturns
-import dev.tobins.mealplanner.app.rememberLoad
+import dev.tobins.mealplanner.app.rememberScreenMemory
 import dev.tobins.mealplanner.app.rememberToday
-import dev.tobins.mealplanner.app.setMealStatus
 import dev.tobins.mealplanner.app.tracking.LogFoodPlace
 import dev.tobins.mealplanner.app.tracking.LogFoodScreen
 import dev.tobins.mealplanner.app.tracking.numbersText
@@ -85,12 +80,9 @@ import dev.tobins.mealplanner.app.ui.PeriodStepper
 import dev.tobins.mealplanner.app.ui.SectionHeader
 import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.dayLabel
-import dev.tobins.mealplanner.app.ui.failureOf
 import dev.tobins.mealplanner.app.ui.formatAmount
 import dev.tobins.mealplanner.app.ui.formatEuro
-import dev.tobins.mealplanner.app.ui.load
 import dev.tobins.mealplanner.app.ui.macrosText
-import dev.tobins.mealplanner.app.ui.mondayOf
 import dev.tobins.mealplanner.app.ui.numeric
 import dev.tobins.mealplanner.app.ui.plusDays
 import kotlinx.coroutines.launch
@@ -111,56 +103,43 @@ fun TodayScreen(
     val t = LocalStrings.current
     val now = rememberToday()
     val frontReturns = rememberFrontReturns()
-    // The day that was today when this screen last looked; the date follows it when it moves on (see followedDate).
-    var today by rememberSaveable { mutableStateOf(now) }
-    var date by rememberSaveable { mutableStateOf(today) }
-    val loaded = rememberLoad<DayView>("day:$date")
-    var state by loaded
     val scroll = rememberScrollState()
-    var reload by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val memory = rememberScreenMemory()
+    val server = remember(api) { api.todayServer() }
+    val latestStrings by rememberUpdatedState(t)
+    // What the screen loads, sends and shows while that runs or fails is the state's; the composable draws it. The state
+    // keeps the day shown for a re-created activity and reads the latest language when it needs it.
+    fun newState(place: TodayState.Place) = TodayState(server, scope, memory, { latestStrings }, { snackbar.showSnackbar(it) }, place)
+    val state = rememberSaveable(server, memory, saver = TodayState.saver(::newState)) { newState(TodayState.start(now)) }
+    val date = state.date
+    val today = state.today
+    val pictures = state.myRecipes?.let(::pictureUrls).orEmpty()
     var adding by remember { mutableStateOf(false) }
     // An entry being typed over: a typed one, or a food that is no longer in the catalogue (issue 362).
     var retyping by remember { mutableStateOf<LogEntry?>(null) }
     // The food screen of the log, open over the day: kept over a re-created activity, as the Plan keeps its food screen.
     var foodAt by rememberSaveable(stateSaver = jsonSaver(LogFoodPlace.serializer().nullable)) { mutableStateOf(null) }
-    val snackbar = remember { SnackbarHostState() }
-    val pictures by rememberRecipePictureUrls(api)
-    val scope = rememberCoroutineScope()
-    // The week's standard meals (issue 265), offered under a skipped meal; none from a server before them.
-    val week = mondayOf(date)
-    var standard by remember(week) { mutableStateOf<StandardMeals?>(null) }
-    // Set while a chosen standard meal is being sent: a second tap would be a second request, which the server refuses (409).
-    var placing by remember { mutableStateOf(false) }
 
     LaunchedEffect(now) {
-        if (now != today) {
-            date = followedDate(today, date, now)
-            today = now
-            scroll.scrollTo(0)
-        }
+        if (state.followToday(now)) scroll.scrollTo(0)
     }
-    LaunchedEffect(loaded, reload, frontReturns) { loaded.refresh { api.day(date) } }
-    LaunchedEffect(week, reload, frontReturns) { (load { api.standardMeals(week) } as? Load.Ready)?.let { standard = it.value } }
+    LaunchedEffect(state, state.loaded, state.reloads, frontReturns) { state.refresh() }
+    LaunchedEffect(state, state.week, state.reloads, frontReturns) { state.refreshStandard() }
+    LaunchedEffect(state) { state.loadMyRecipes() }
 
     /** Shows another day the user stepped to, from its top. */
     fun show(other: String) {
-        date = other
+        state.show(other)
         scope.launch { scroll.scrollTo(0) }
-    }
-
-    /** Runs a change and then reloads the day, reporting a failure. */
-    fun change(action: suspend () -> Unit) {
-        scope.launch {
-            failureOf(action)?.let { snackbar.showSnackbar(it) }
-            reload++
-        }
     }
 
     foodAt?.let { place ->
         BackHandler(enabled = true) { foodAt = null }
         LogFoodScreen(api, place, onBack = { foodAt = null }) { answered ->
             foodAt = null
-            state = Load.Ready(answered)
+            state.showDay(answered)
         }
         return
     }
@@ -183,13 +162,13 @@ fun TodayScreen(
             )
         },
         // The line has a place of its own: the content ends above it, and snackbars show above it.
-        bottomBar = { RefreshNotice(loaded) { reload++ } },
+        bottomBar = { RefreshNotice(state.loaded) { state.reload() } },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        when (val current = state) {
+        when (val current = state.day) {
             Load.Loading -> LoadingState(Modifier.padding(padding))
             is Load.Failed -> Column(Modifier.padding(padding)) {
-                ErrorMessage(t(PlanMsg.DAY_LOAD_FAILED), current) { reload++ }
+                ErrorMessage(t(PlanMsg.DAY_LOAD_FAILED), current) { state.reload() }
             }
             is Load.Ready -> {
                 val day = current.value
@@ -209,23 +188,12 @@ fun TodayScreen(
                             date = day.date,
                             onOpen = { onOpenRecipe(meal.recipeId, meal.toCook(day.weekStart)) },
                             onOpenSide = { side -> onOpenRecipe(side.recipeId, side.toCook(meal.status == MealStatus.SKIPPED)) },
-                            onStatus = { status -> change { api.setMealStatus(day.weekStart, day.dayIndex, meal.slot, status) } },
+                            onStatus = { status -> state.setStatus(day, meal, status) },
                             onAdjust = { onAdjust(MealPlace(day.weekStart, day.dayIndex, meal.slot)) },
                             // Only a skipped meal's place is offered: a chip there takes it at once.
-                            standardChoices = if (meal.status == MealStatus.SKIPPED) standardChoices(standard, day.dayIndex, meal.slot, skipped = meal.recipeId) else emptyList(),
-                            placing = placing,
-                            onPickStandard = { choice ->
-                                if (!placing) change {
-                                    placing = true
-                                    try {
-                                        // Today's and a past day's meal was eaten: that is why it is picked here.
-                                        val chosen = api.chooseStandard(day.weekStart, day.dayIndex, meal.slot, choice.recipeId, eaten = day.date <= today)
-                                        if (chosen.addedStaples.isNotEmpty()) scope.launch { snackbar.showSnackbar(t(PlanMsg.STANDARD_RESTOCK, chosen.addedStaples.joinToString(", "))) }
-                                    } finally {
-                                        placing = false
-                                    }
-                                }
-                            },
+                            standardChoices = if (meal.status == MealStatus.SKIPPED) standardChoices(state.standard, day.dayIndex, meal.slot, skipped = meal.recipeId) else emptyList(),
+                            placing = state.placing,
+                            onPickStandard = { choice -> state.pickStandard(day, meal, choice) },
                         )
                     }
                     // Always there, so that the buttons under it read as what they add: something eaten besides the plan.
@@ -235,7 +203,7 @@ fun TodayScreen(
                         LogRow(
                             extra,
                             onOpen = { if (extra.recountable) foodAt = LogFoodPlace(day.date, extra) else retyping = extra },
-                            onRemove = { change { api.deleteLog(extra.id) } },
+                            onRemove = { state.removeLog(extra.id) },
                         )
                     }
                     // A food of the catalogue is the main way, typing the numbers the lesser one, as Eaten and Skipped are.
@@ -253,7 +221,7 @@ fun TodayScreen(
             onDismiss = { adding = false },
             onConfirm = { description, kcal, protein ->
                 adding = false
-                change { api.logFood(LogEntry(date = date, description = description, kcal = kcal, proteinG = protein)) }
+                state.logFood(description, kcal, protein)
             },
         )
     }
@@ -262,7 +230,7 @@ fun TodayScreen(
             onDismiss = { retyping = null },
             onConfirm = { description, kcal, protein ->
                 retyping = null
-                change { api.retypeLog(entry.id, LogTextInput(description, kcal, protein)) }
+                state.retype(entry, description, kcal, protein)
             },
             entry = entry,
         )

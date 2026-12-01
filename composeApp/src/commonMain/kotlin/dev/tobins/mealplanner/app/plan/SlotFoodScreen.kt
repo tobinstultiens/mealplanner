@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.tobins.mealplanner.api.MealFood
@@ -97,12 +98,13 @@ fun FoodRows(foods: List<MealFood>, onOpen: ((MealFood) -> Unit)? = null) {
 fun SlotFoodScreen(api: ApiClient, weekStart: String, place: FoodPlace, onBack: () -> Unit, onDone: (WeekPlan) -> Unit) {
     val t = LocalStrings.current
     val food = place.food
+    val state = remember(api, weekStart, place) { SlotFoodState(api.slotFoodServer(), weekStart, place) }
     // The slot alone in the bar, which has one line, and the day as the first line under it: both fit at the largest font.
     FoodScreen(
         api, t.slot(place.slot, capitalised = true), dayLabel(plusDays(weekStart, place.day), t.locale),
         food?.let { ChosenFood(it.ingredientId, it.name, it.amount, it.unit) }, onBack,
-        save = { sent -> if (food == null) api.addFood(weekStart, place.day, place.slot, sent) else api.changeFood(weekStart, place.day, place.slot, food.id, sent) },
-        remove = { api.removeFood(weekStart, place.day, place.slot, checkNotNull(food).id) },
+        save = state::save,
+        remove = state::remove,
         onDone = onDone,
     )
 }
