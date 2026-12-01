@@ -25,24 +25,22 @@ import androidx.compose.ui.unit.dp
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.LocalStrings
-import dev.tobins.mealplanner.app.ingredients
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.failureSentence
-import dev.tobins.mealplanner.app.ui.load
 
 /**
  * Searches the account's ingredients for one to add, under [title]; those in [left] are left out, as they have a
- * line of their own. A failure to load them is said in place of the list. It loads the catalogue itself and is shared by
- * the Adjust screen and the recipe's toppings, so it has no state class yet (see `docs/architecture.md`).
+ * line of their own. A failure to load them is said in place of the list. It is shared by the Adjust screen and the
+ * recipe's toppings, so it makes its [IngredientPickerState] from the [api] it is given.
  */
 @Composable
 internal fun IngredientPicker(api: ApiClient, title: String, left: Set<Long>, onDismiss: () -> Unit, onPick: (Ingredient) -> Unit) {
     val t = LocalStrings.current
-    var catalogue by remember { mutableStateOf<Load<List<Ingredient>>>(Load.Loading) }
+    val state = remember(api) { IngredientPickerState(api.ingredientPickerServer()) }
     var query by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(Unit) { catalogue = load { api.ingredients() } }
+    LaunchedEffect(state) { state.loadCatalogue() }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -50,7 +48,7 @@ internal fun IngredientPicker(api: ApiClient, title: String, left: Set<Long>, on
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.Related)) {
                 OutlinedTextField(query, { query = it }, label = { Text(t(CommonMsg.SEARCH_INGREDIENTS)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                when (val all = catalogue) {
+                when (val all = state.catalogue) {
                     Load.Loading -> Text(t(CommonMsg.LOADING))
                     is Load.Failed -> Text(failureSentence(all), color = MaterialTheme.colorScheme.error)
                     is Load.Ready -> {

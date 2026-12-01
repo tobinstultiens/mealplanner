@@ -384,7 +384,7 @@ Its changes take their turn in a `ChangeQueue` as the plan's do, but each is wor
 recipe as the server last answered (a "Plan as" chip, one keeping time, a topping, a routine), not from what the
 page drew when it was tapped: several of its settings are saved as a whole, and a second choice made quickly must
 build on the first, not undo it. The toppings' composable hands each change in as a function (`onSet`, `onRemove`),
-so it calls no server either; the ingredient picker it opens still does (see below).
+so it calls no server either; the ingredient picker it opens has a state class of its own (see below).
 
 The planning screen and "Another recipe" (`plan/PlanningState.kt`, `AnotherDinnerState.kt`, `PlanningServer.kt`) follow it
 too, with a server interface of their own, `PlanningServer`, that both share (the two are one flow: the same
@@ -399,15 +399,15 @@ the three screens call different routes (the day and its log; a meal's lines and
 answers only what its screen asks. Today keeps the day and today's date in its `Place` and is made as the plan screen's;
 its changes are sent at once, as before, and the day is asked for again after each, without a `ChangeQueue`. The Adjust
 screen's saves take their turn behind one `Mutex`, and an Undo is offered through a function the screen gives
-(`offerUndo`, as `say` is). The slot's foods are a thin class: the `FoodScreen` it sits in already says a failure.
+(`offerUndo`, as `say` is). The slot's foods are a thin class: the `FoodScreen` it sits in already says a failure. The ingredient picker they and the
+recipe page's toppings open (`plan/IngredientPicker.kt`) has `IngredientPickerState` and `IngredientPickerServer`; it makes
+them from the `api` it is given, so its callers did not change.
 
 ### Not done yet
 
 Targets of #381, step by step; the code does not do these yet:
 
 - Many screens still call the server themselves, among them the screens the plan screen opens (picking a recipe).
-- The ingredient picker (`plan/IngredientPicker`), which the Adjust screen and the recipe page's toppings open, searches
-  the server itself.
 
 ## Why
 

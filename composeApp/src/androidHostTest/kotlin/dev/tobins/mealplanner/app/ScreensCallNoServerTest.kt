@@ -27,6 +27,7 @@ class ScreensCallNoServerTest {
         Screen("plan", listOf("TodayScreen.kt"), allowedOnApi = setOf("todayServer")),
         Screen("plan", listOf("AdjustMealScreen.kt"), allowedOnApi = setOf("adjustMealServer")),
         Screen("plan", listOf("SlotFoodScreen.kt"), allowedOnApi = setOf("slotFoodServer")),
+        Screen("plan", listOf("IngredientPicker.kt"), allowedOnApi = setOf("ingredientPickerServer")),
         Screen("recipes", listOf("RecipeScreens.kt", "ToppingsSettings.kt"), allowedOnApi = setOf("recipeServer")),
     )
 
