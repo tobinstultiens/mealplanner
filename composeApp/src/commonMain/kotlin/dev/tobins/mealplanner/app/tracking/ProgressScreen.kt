@@ -29,10 +29,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,11 +55,9 @@ import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.RefreshNotice
 import dev.tobins.mealplanner.app.plan.SuggestionCard
-import dev.tobins.mealplanner.app.profile
 import dev.tobins.mealplanner.app.rememberFrontReturns
-import dev.tobins.mealplanner.app.rememberLoad
+import dev.tobins.mealplanner.app.rememberScreenMemory
 import dev.tobins.mealplanner.app.rememberToday
-import dev.tobins.mealplanner.app.saveProfile
 import dev.tobins.mealplanner.app.ui.AppIcons
 import dev.tobins.mealplanner.app.ui.BarAction
 import dev.tobins.mealplanner.app.ui.CommonMsg
@@ -72,11 +70,8 @@ import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.dayLabel
 import dev.tobins.mealplanner.app.ui.dayMonthLabel
 import dev.tobins.mealplanner.app.ui.daysBetween
-import dev.tobins.mealplanner.app.ui.failureSentence
 import dev.tobins.mealplanner.app.ui.formatAmount
-import dev.tobins.mealplanner.app.ui.load
 import dev.tobins.mealplanner.app.ui.numeric
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -90,9 +85,6 @@ private fun kg(value: Double, locale: FormatLocale): String = "${formatAmount((v
 fun ProgressScreen(api: ApiClient, onOpenProfile: () -> Unit, onOpenServer: () -> Unit) {
     val t = LocalStrings.current
     val today = rememberToday()
-    val loaded = rememberLoad<WeightLog>("weights")
-    var state by loaded
-    var reload by remember { mutableIntStateOf(0) }
     val frontReturns = rememberFrontReturns()
     val scroll = rememberScrollState()
     val focus = LocalFocusManager.current
@@ -101,49 +93,23 @@ fun ProgressScreen(api: ApiClient, onOpenProfile: () -> Unit, onOpenServer: () -
     var dismissed by remember { mutableStateOf<TargetSuggestion?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-
-    LaunchedEffect(loaded, reload, frontReturns) { loaded.refresh { api.weights() } }
-
-    /** Set once the last weigh-in is removed: the profile keeps its weight, which the log can no longer say. */
-    var keptProfileWeight by remember { mutableStateOf(false) }
-
-    /** Runs a change of the log and shows its result; true when it went through. */
-    suspend fun apply(action: suspend () -> WeightLog): Boolean =
-        when (val result = load(action)) {
-            is Load.Ready -> {
-                state = result
-                if (result.value.entries.isNotEmpty()) keptProfileWeight = false
-                true
-            }
-            is Load.Failed -> {
-                snackbar.showSnackbar(failureSentence(result))
-                false
-            }
-            Load.Loading -> false
-        }
-
-    fun change(action: suspend () -> WeightLog) {
-        scope.launch { apply(action) }
+    val memory = rememberScreenMemory()
+    val server = remember(api) { api.progressServer() }
+    val latestStrings by rememberUpdatedState(t)
+    // What the screen loads, sends and shows while that runs or fails is the state's; the composable draws it.
+    val state = remember(server, memory) {
+        ProgressState(
+            server, scope, memory, { latestStrings },
+            say = { snackbar.showSnackbar(it) },
+            offerUndo = {
+                snackbar.currentSnackbarData?.dismiss()
+                snackbar.showSnackbar(it, latestStrings(CommonMsg.UNDO), duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed
+            },
+        )
     }
+    val loaded = state.loaded
 
-    /**
-     * Removes a weigh-in and offers to put it back for a few seconds: removing the newest one changes the
-     * profile's weight and with it the targets, so a mis-tap must be cheap. Putting it back is a new weigh-in
-     * for its day, and the server's rule for the newest weigh-in makes the profile follow again.
-     */
-    fun remove(entry: WeightEntry) {
-        scope.launch {
-            if (!apply { api.deleteWeight(entry.date) }) return@launch
-            keptProfileWeight = (state as? Load.Ready)?.value?.entries?.isEmpty() == true
-            snackbar.currentSnackbarData?.dismiss()
-            val answer = snackbar.showSnackbar(
-                t(TrackingMsg.WEIGHING_REMOVED, dayLabel(entry.date, t.locale)),
-                actionLabel = t(CommonMsg.UNDO),
-                duration = SnackbarDuration.Short,
-            )
-            if (answer == SnackbarResult.ActionPerformed) apply { api.setWeight(entry.date, entry.kg) }
-        }
-    }
+    LaunchedEffect(state, state.reloads, frontReturns) { state.refresh() }
 
     Scaffold(
         topBar = {
@@ -156,13 +122,13 @@ fun ProgressScreen(api: ApiClient, onOpenProfile: () -> Unit, onOpenServer: () -
             )
         },
         // The line has a place of its own: the content ends above it, and snackbars show above it.
-        bottomBar = { RefreshNotice(loaded) { reload++ } },
+        bottomBar = { RefreshNotice(loaded) { state.reload() } },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        when (val current = state) {
+        when (val current = state.log) {
             Load.Loading -> LoadingState(Modifier.padding(padding))
             is Load.Failed -> Column(Modifier.padding(padding)) {
-                ErrorMessage(t(TrackingMsg.WEIGHT_LOAD_FAILED), current) { reload++ }
+                ErrorMessage(t(TrackingMsg.WEIGHT_LOAD_FAILED), current) { state.reload() }
             }
             is Load.Ready -> {
                 val log = current.value
@@ -180,7 +146,7 @@ fun ProgressScreen(api: ApiClient, onOpenProfile: () -> Unit, onOpenServer: () -
                             modifier = Modifier.weight(1f),
                         )
                         Button(enabled = value != null, onClick = {
-                            change { api.setWeight(today, value!!) }
+                            state.saveWeight(today, value!!)
                             weightText = ""
                             // The number pad would stay up over the tab bar once the weigh-in is saved.
                             focus.clearFocus()
@@ -189,7 +155,7 @@ fun ProgressScreen(api: ApiClient, onOpenProfile: () -> Unit, onOpenServer: () -
                     }
 
                     if (log.entries.isEmpty()) {
-                        if (keptProfileWeight) KeptWeightNote(onOpenProfile)
+                        if (state.keptProfileWeight) KeptWeightNote(onOpenProfile)
                         Text(
                             t(TrackingMsg.WEIGH_HINT),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -202,18 +168,7 @@ fun ProgressScreen(api: ApiClient, onOpenProfile: () -> Unit, onOpenServer: () -
                     log.suggestion?.takeIf { it != dismissed }?.let { suggestion ->
                         SuggestionCard(
                             suggestion = suggestion,
-                            onAccept = {
-                                scope.launch {
-                                    val result = load {
-                                        val profile = api.profile().profile ?: error("No profile")
-                                        api.saveProfile(profile.copy(kcalOverride = suggestion.suggestedKcal))
-                                    }
-                                    snackbar.showSnackbar(
-                                        if (result is Load.Ready) t(TrackingMsg.TARGET_NOW, suggestion.suggestedKcal) else t(TrackingMsg.TARGET_CHANGE_FAILED),
-                                    )
-                                    reload++
-                                }
-                            },
+                            onAccept = { state.accept(suggestion) },
                             onDismiss = { dismissed = suggestion },
                         )
                     }
@@ -226,7 +181,7 @@ fun ProgressScreen(api: ApiClient, onOpenProfile: () -> Unit, onOpenServer: () -
                                 Text(dayLabel(entry.date, t.locale))
                                 Text(t(TrackingMsg.WEIGHING_ROW, kg(entry.kg, t.locale), kg(entry.trendKg, t.locale)), style = MaterialTheme.typography.bodyMedium.numeric())
                             }
-                            TextButton(onClick = { remove(entry) }) { Text(t(CommonMsg.REMOVE)) }
+                            TextButton(onClick = { state.remove(entry) }) { Text(t(CommonMsg.REMOVE)) }
                         }
                     }
                 }

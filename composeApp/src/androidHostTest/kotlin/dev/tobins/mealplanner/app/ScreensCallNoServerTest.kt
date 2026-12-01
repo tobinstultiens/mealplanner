@@ -39,7 +39,12 @@ class ScreensCallNoServerTest {
         Screen("ingredients", listOf("FoodScreen.kt"), allowedOnApi = setOf("foodScreenServer")),
         Screen("ingredients", listOf("MappingScreen.kt"), allowedOnApi = setOf("mappingServer")),
         Screen("ingredients", listOf("ProductScreen.kt"), allowedOnApi = setOf("productServer")),
+        Screen("tracking", listOf("ProgressScreen.kt"), allowedOnApi = setOf("progressServer")),
+        Screen("tracking", listOf("LoggedFoods.kt"), allowedOnApi = setOf("logFoodServer")),
     )
+
+    /** How many calls a feature's `*Calls.kt` must show for the reading to be trusted: 11 unless the feature has fewer (tracking has 5). */
+    private val fewestCalls = mapOf("tracking" to 5)
 
     private val appFolder = "src/commonMain/kotlin/dev/tobins/mealplanner/app"
 
@@ -73,7 +78,7 @@ class ScreensCallNoServerTest {
     fun theFilesAndTheCallsOfEveryScreenAreFound() {
         for (screen in screens) {
             for (name in screen.files) assertTrue(file(screen.feature, name).isFile, "${screen.feature}/$name must exist, read from the module's folder")
-            assertTrue(callsOf(screen.feature).size > 10, "the calls of ${screen.feature} are found")
+            assertTrue(callsOf(screen.feature).size >= (fewestCalls[screen.feature] ?: 11), "the calls of ${screen.feature} are found")
         }
     }
 

@@ -1,0 +1,37 @@
+package dev.tobins.mealplanner.app.tracking
+
+import dev.tobins.mealplanner.api.Profile
+import dev.tobins.mealplanner.api.ProfileState
+import dev.tobins.mealplanner.api.WeightLog
+import dev.tobins.mealplanner.app.ApiClient
+import dev.tobins.mealplanner.app.profile
+import dev.tobins.mealplanner.app.saveProfile
+
+/**
+ * What the progress screen asks of the server, so that [ProgressState] is tested with a server that answers what a test
+ * says. Like the [ApiClient] calls they stand for, they throw when the call fails; the state turns that into what the
+ * screen shows.
+ */
+internal interface ProgressServer {
+    suspend fun weights(): WeightLog
+
+    suspend fun setWeight(date: String, kg: Double): WeightLog
+
+    suspend fun deleteWeight(date: String): WeightLog
+
+    suspend fun profile(): ProfileState
+
+    suspend fun saveProfile(profile: Profile): ProfileState
+}
+
+/** The progress screen's server: the calls of `TrackingCalls.kt` and `SharedApiCalls.kt` on this client. */
+internal fun ApiClient.progressServer(): ProgressServer {
+    val api = this
+    return object : ProgressServer {
+        override suspend fun weights() = api.weights()
+        override suspend fun setWeight(date: String, kg: Double) = api.setWeight(date, kg)
+        override suspend fun deleteWeight(date: String) = api.deleteWeight(date)
+        override suspend fun profile() = api.profile()
+        override suspend fun saveProfile(profile: Profile) = api.saveProfile(profile)
+    }
+}

@@ -431,11 +431,18 @@ after another, links a text and places a section (`place`, with `Placement`); it
 composable; its state looks a product up by name or barcode (the server asks AH and Open Food Facts), hands the answer to
 the form, keeps what the lookup said over a re-created activity (`ProductState.saver`) and saves once (`saving`).
 
+The progress screen and the log's food screen (`tracking/ProgressState.kt`, `LogFoodState.kt`) follow it with a server interface
+each (`ProgressServer`, `LogFoodServer`), made from the `api` the screen is given, so `ProgressScreen` and `LogFoodScreen` keep
+their signatures for Today and the tabs. The progress screen keeps its weight log in the `ScreenMemory`, sends a weigh-in or its
+removal at once and shows the log the server answers; a failure is said with `say`, and the offer to put a removed weigh-in back
+goes through `offerUndo`, as the Adjust screen's. What is typed and the suggestion put aside stay in the composable. The food
+screen's state is thin, as the slot's: the `FoodScreen` it sits in says a failure.
+
 ### Not done yet
 
 Targets of #381, step by step; the code does not do these yet:
 
-- Many screens still call the server themselves: the prices, tracking and accounts screens.
+- Many screens still call the server themselves: the prices and accounts screens.
 
 ## Why
 
