@@ -250,6 +250,13 @@ class FakeBackend(
     /** Opens when a marking is held by [statusAnswer], so that a test knows it was sent. */
     val statusHeld = java.util.concurrent.CountDownLatch(1)
 
+    /**
+     * While set, a recipe asked for (`GET /api/recipes/{id}`) is read at once but its answer is sent only once it opens, on a
+     * thread of its own: an answer held up on its way back while the calls after it are answered (issue 439).
+     */
+    @Volatile
+    var recipeAnswer: java.util.concurrent.CountDownLatch? = null
+
     internal val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
         createContext("/") { exchange ->
             val held = standardMealsAnswer
@@ -273,7 +280,8 @@ class FakeBackend(
                 if (frozen != null && exchange.requestMethod != "GET" && (path.startsWith("/api/recipes/") || path == "/api/routines")) {
                     frozen.await(1, java.util.concurrent.TimeUnit.MINUTES)
                 }
-                exchange.respond()
+                val recipe = recipeAnswer?.takeIf { exchange.requestMethod == "GET" && path.matches(Regex("/api/recipes/\\d+")) }
+                exchange.respond(heldUntil = recipe)
             }
         }
         start()
@@ -285,7 +293,8 @@ class FakeBackend(
 
     override fun close() = server.stop(0)
 
-    private fun HttpExchange.respond() {
+    /** Answers the call; with [heldUntil], what it answers is read now and sent once that opens, on a thread of its own. */
+    private fun HttpExchange.respond(heldUntil: java.util.concurrent.CountDownLatch? = null) {
         // A session the server no longer accepts, as after its access token ran out.
         if (requestHeaders.getFirst("Authorization") == "Bearer $REFUSED_TOKEN") {
             sendResponseHeaders(401, -1)
@@ -318,6 +327,15 @@ class FakeBackend(
         } catch (e: Exception) {
             null
         }
+        if (heldUntil == null) {
+            send(status, body)
+        } else {
+            thread { heldUntil.await(10, java.util.concurrent.TimeUnit.SECONDS); send(status, body) }
+        }
+    }
+
+    /** Sends [body] with [status], or 404 for none, and notes the call as [answered]. */
+    private fun HttpExchange.send(status: Int, body: String?) {
         if (body == null) {
             sendResponseHeaders(404, -1)
         } else {

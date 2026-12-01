@@ -23,6 +23,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -86,12 +87,21 @@ class RecipeRestorationTest {
         waitFor("“Greek yoghurt pancakes” added")
         compose.mainClock.advanceTimeBy(4_000)
 
+        // The re-created screen asks for the recipe again; that answer, read before the undo, comes after the undo's, as it
+        // may when the person taps "Undo" at once (issue 439).
+        val reloaded = CountDownLatch(1)
+        backend.recipeAnswer = reloaded
         restoration.emulateSavedInstanceStateRestore()
         waitFor("“Greek yoghurt pancakes” added")
         compose.onNodeWithText("Undo").performClick()
 
         waitFor("Add to my recipes")
         assertEquals("""PUT /api/recipes/9/added {"added":false,"inRotation":true}""", backend.changes.last())
+        reloaded.countDown()
+        // Once the page has taken the older answer (it asks for the routines after it), the recipe is still shown as taken out.
+        compose.waitUntil(timeoutMillis = 10_000) { backend.requests.count { it == "GET /api/routines" } == 2 }
+        compose.waitForIdle()
+        compose.onNodeWithText("Add to my recipes").assertExists()
     }
 
     @Test

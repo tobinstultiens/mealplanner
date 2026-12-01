@@ -143,10 +143,18 @@ internal class RecipeState(
         reloads++
     }
 
-    /** Asks for the recipe again behind what is shown (a failure keeps it, see [LoadState.refresh]) and then for the routines. */
+    /** How many times a change's answer set [routines]; routines asked for before the last of them are older and not shown. */
+    private var routinesChanged = 0
+
+    /**
+     * Asks for the recipe again behind what is shown (a failure keeps it, see [LoadState.refresh]) and then for the routines.
+     * Neither answer is shown when a change's answer was shown while it was on its way, as the server may have read it
+     * before that change (issue 439).
+     */
     suspend fun refresh() {
         loaded.refresh { server.recipe(recipeId) }
-        (load { server.routines() } as? Load.Ready)?.value?.let { routines = it }
+        val changedBefore = routinesChanged
+        (load { server.routines() } as? Load.Ready)?.value?.let { if (routinesChanged == changedBefore) routines = it }
     }
 
     /** The recipe as it is shown now; null while it loads (after a re-created activity, say). */
@@ -260,7 +268,10 @@ internal class RecipeState(
     fun setRoutine(slot: MealSlot, pinned: Boolean) = change(
         RecipesMsg.ROUTINES_FAILED,
         send = { routines?.let { server.saveRoutines(it.pinning(recipeId, slot, pinned)) } },
-    ) { routines = it }
+    ) {
+        routines = it
+        routinesChanged++
+    }
 
     /** Offers again the "Undo" the re-created page kept ([offered]), for the time it has left; the screen runs it once. */
     fun offerKept() {
