@@ -20,7 +20,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.unit.dp
 import dev.tobins.mealplanner.app.fromOnScreenKeyboard
-import dev.tobins.mealplanner.app.isTextField
+import dev.tobins.mealplanner.app.isTextFieldFocused
 
 /** Thickness of the ring, and the gap between it and the control it surrounds. */
 private val RingWidth = 3.dp
@@ -63,7 +63,7 @@ fun Modifier.focusRing(): Modifier {
         }
         .drawWithContent {
             drawContent()
-            focused?.takeIf { byKeyboard && !isTextField(it.left, it.right, it.bottom) }?.let { bounds ->
+            focused?.takeIf { byKeyboard && !isTextFieldFocused() }?.let { bounds ->
                 val inside = Rect(Offset.Zero, size).deflate(RingWidth.toPx() / 2)
                 val wanted = bounds.inflate((RingGap + RingWidth / 2).toPx())
                 val rect = Rect(maxOf(wanted.left, inside.left), maxOf(wanted.top, inside.top), minOf(wanted.right, inside.right), minOf(wanted.bottom, inside.bottom))

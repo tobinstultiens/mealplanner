@@ -1,62 +1,86 @@
 package dev.tobins.mealplanner.app
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.window.ComposeViewport
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlin.test.Test
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
+import kotlin.test.assertEquals
 
-/** A page like the app's: a host with a shadow root holding a `[role=textbox]` element, as Compose makes for a text field, and a plain button. */
-@JsFun(
-    """() => {
-        const host = document.createElement('div');
-        const root = host.attachShadow({ mode: 'open' });
-        const box = document.createElement('div');
-        box.setAttribute('role', 'textbox');
-        box.style.cssText = 'position:fixed;left:20px;top:30px;width:200px;height:40px';
-        const button = document.createElement('div');
-        button.setAttribute('role', 'button');
-        button.style.cssText = 'position:fixed;left:20px;top:100px;width:200px;height:40px';
-        root.append(box, button);
-        document.body.append(host);
-        window.textFieldTestHost = host;
-    }""",
-)
-private external fun buildPage()
+@JsFun("() => { const host = document.createElement('div'); host.id = 'ringTestHost'; host.style.cssText = 'position:fixed;left:0;top:0;width:600px;height:600px'; document.body.append(host); return host; }")
+private external fun buildHost(): org.w3c.dom.Element
 
-/** The [edge] ("left", "right" or "bottom") of the element with [role], in device pixels as the focus ring measures them. */
-@JsFun(
-    """(role, edge) => {
-        const element = window.textFieldTestHost.shadowRoot.querySelector('[role=' + role + ']');
-        return element.getBoundingClientRect()[edge] * window.devicePixelRatio;
-    }""",
-)
-private external fun edge(role: String, edge: String): Float
+@JsFun("() => { const host = document.getElementById('ringTestHost'); if (host) host.remove(); }")
+private external fun removeHost()
 
-@JsFun("() => { window.textFieldTestHost.remove(); delete window.textFieldTestHost; }")
-private external fun removePage()
-
-/** The keyboard ring is not drawn around a text field, so a Compose update that changes its element must fail here. */
+/**
+ * The keyboard ring is not drawn around a text field, and the app knows a text field has the focus without the page's
+ * accessibility elements, which Compose stops building after a dialog has been open (issue 379). A Compose update that
+ * changes the element it looks for must fail here.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
 class TextFieldRingTest {
-    private fun isTextFieldAt(role: String): Boolean =
-        isTextField(edge(role, "left"), edge(role, "right"), edge(role, "bottom"))
+    /** A wait in real time: `runTest` skips the delays of its own scope. */
+    private suspend fun pause() = withContext(Dispatchers.Default) { delay(300) }
 
-    @Test
-    fun anElementWithTheRoleTextboxAndTheSameEdgesIsATextField() {
-        buildPage()
-        try {
-            assertTrue(isTextFieldAt("textbox"))
-        } finally {
-            removePage()
+    /** Checks [expected] for up to a second: Compose answers a focus change in a frame or two. */
+    private suspend fun assertTextFieldFocused(expected: Boolean, message: String) {
+        withContext(Dispatchers.Default) {
+            repeat(20) {
+                if (isTextFieldFocused() == expected) return@withContext
+                delay(50)
+            }
         }
+        assertEquals(expected, isTextFieldFocused(), message)
     }
 
     @Test
-    fun anotherElementOrAnotherPlaceIsNot() {
-        buildPage()
+    fun aTextFieldHasTheFocusOnlyWhileItHasIt_alsoAfterADialogWasOpenAndClosed() = runTest {
+        val field = FocusRequester()
+        val button = FocusRequester()
+        var dialog by mutableStateOf(false)
+        ComposeViewport(buildHost()) {
+            MaterialTheme {
+                Column {
+                    TextField("", {}, Modifier.focusRequester(field), label = { Text("Search") })
+                    Button({ dialog = true }, Modifier.focusRequester(button)) { Text("Open") }
+                }
+                if (dialog) {
+                    AlertDialog(onDismissRequest = { dialog = false }, confirmButton = { Button({ dialog = false }) { Text("Close") } })
+                }
+            }
+        }
         try {
-            assertFalse(isTextFieldAt("button"))
-            assertFalse(isTextField(edge("textbox", "left") + 50f, edge("textbox", "right"), edge("textbox", "bottom")))
+            assertTextFieldFocused(false, "nothing is focused yet")
+            pause()
+            field.requestFocus()
+            assertTextFieldFocused(true, "a focused text field")
+            button.requestFocus()
+            assertTextFieldFocused(false, "a focused button")
+
+            dialog = true
+            pause()
+            dialog = false
+            pause()
+            assertTextFieldFocused(false, "a button after the dialog")
+            field.requestFocus()
+            assertTextFieldFocused(true, "a text field after the dialog")
         } finally {
-            removePage()
+            removeHost()
         }
     }
 }

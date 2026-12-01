@@ -144,19 +144,18 @@ actual fun productImageLoader(context: coil3.PlatformContext): coil3.ImageLoader
 
 actual fun runsInBrowser(): Boolean = true
 
-/** A text field's editable element has the field's left, right and bottom edges (its top leaves room for the label), within a few pixels. */
+/**
+ * Compose keeps one input element (class `compose-backing-field`) in the page for as long as a text field has the
+ * focus, and removes it when the focus goes. It is looked for there and not among the accessibility elements
+ * (`role=textbox`): after a dialog has been open Compose stops building those until the page is reloaded (issue 379).
+ */
 @JsFun(
-    """(left, right, bottom) => {
+    """() => {
         const host = Array.from(document.body.querySelectorAll('*')).find((element) => element.shadowRoot);
-        if (!host) return false;
-        const scale = window.devicePixelRatio;
-        return Array.from(host.shadowRoot.querySelectorAll('[role=textbox]')).some((box) => {
-            const r = box.getBoundingClientRect();
-            return Math.abs(r.left * scale - left) < 4 && Math.abs(r.right * scale - right) < 4 && Math.abs(r.bottom * scale - bottom) < 4;
-        });
+        return !!host && host.shadowRoot.querySelector('.compose-backing-field') !== null;
     }""",
 )
-internal actual external fun isTextField(left: Float, right: Float, bottom: Float): Boolean
+internal actual external fun isTextFieldFocused(): Boolean
 
 /**
  * The browser rejects a fetch when no answer came (no connection, a refused or reset one), and
