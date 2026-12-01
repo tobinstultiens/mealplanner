@@ -27,10 +27,11 @@ import kotlinx.coroutines.sync.withLock
  * screen's state class".
  *
  * The [scope] it runs in outlives the screen ([ChangeQueues]): a change made when the person leaves is sent all the same
- * (issue 433). When Android makes the activity again, the changes still on their way end on the client that is going
- * ([release]), and the queue made again in the activity made again waits for them, the [earlier] changes, before it runs
- * any of its own or loads ([afterThoseMade]): it then shows what the server has once they are answered. Only the changes
- * still waiting their turn that the screen hands to the one made again (the Plan's taps, [inTurn] `handedOn`) are dropped.
+ * (issue 433). When Android makes the activity again ([release]), the change in flight ends on the client that is going,
+ * which finishes a request in flight though it is closed, and the queue made again in the activity made again waits for
+ * it, the [earlier] changes, before it runs any of its own or loads ([afterThoseMade]): it then shows what the server has
+ * once they are answered. A change that starts its request after that fails on the closed client (issue 457), unless the
+ * screen hands it to the one made again (the Plan's taps, [inTurn] `handedOn`): those are dropped here, and sent there.
  */
 internal class ChangeQueue(
     private val scope: CoroutineScope,
@@ -65,7 +66,7 @@ internal class ChangeQueue(
      * change went through ends its own coroutine, and what follows the change must still run. It starts at once, not
      * dispatched, so its place in the line is the moment it was made. [block] catches what the server throws, as a
      * failure here would end the scope. One [handedOn] is dropped by [release] while it waits its turn, as the screen
-     * made again sends it; every other change ends on the client that is going, as it would have been sent here.
+     * made again sends it; any other runs its turn on the client that is going, where a request it starts then fails.
      */
     fun <T> inTurn(handedOn: Boolean = false, block: suspend () -> T): Deferred<T> = track { change ->
         waiting += change
@@ -79,8 +80,8 @@ internal class ChangeQueue(
 
     /**
      * Runs [block] at once, beside the changes in turn, in the queue's own [scope], so that leaving the screen or a turn of
-     * the phone does not end it: for a screen whose changes were always sent the moment they were made (Today). [block]
-     * catches what the server throws.
+     * the phone does not end it: for a screen whose changes were always sent the moment they were made (Today). Its request
+     * is in flight from the tap on, so a turn lets it finish. [block] catches what the server throws.
      */
     fun alongside(block: suspend () -> Unit): Job = track { change ->
         beside += change
@@ -106,9 +107,10 @@ internal class ChangeQueue(
     }
 
     /**
-     * As Android makes the activity again: the changes on their way end on the client that is going, which finishes what
-     * it was sending though it is closed, and are given to the queue made again, which waits for them ([earlier]). Those
-     * still waiting their turn that the screen hands on ([inTurn] `handedOn`) are dropped instead: it sends them again.
+     * As Android makes the activity again: what was made here and has not ended is given to the queue made again, which
+     * waits for it ([earlier]). A request already in flight is finished by the client that is going though it is closed; a
+     * change still waiting its turn starts its request on that closed client and fails (issue 457), unless the screen hands
+     * it on ([inTurn] `handedOn`), which drops it here: the screen made again sends it.
      */
     fun release(): List<Job> {
         handedOn.toList().forEach { it.cancel() }

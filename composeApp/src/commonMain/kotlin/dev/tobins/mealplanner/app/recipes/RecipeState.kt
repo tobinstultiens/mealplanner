@@ -169,7 +169,10 @@ internal class RecipeState(
         }
     }
 
-    /** Asks for the recipe and then the routines, for [refresh]. */
+    /**
+     * Asks for the recipe and then the routines: for [refresh], and from inside a change, which holds the queue's turn
+     * already and must not wait for it again (the queue's lock is not reentrant).
+     */
     private suspend fun loadRecipe() {
         loaded.refresh { server.recipe(recipeId) }
         val changedBefore = routinesChanged
@@ -193,12 +196,15 @@ internal class RecipeState(
      */
     private fun <T : Any> change(failed: Msg, send: suspend () -> T?, done: suspend (T) -> Unit) {
         changes.inTurn<Unit> {
+            // The changes made before this page was opened again have ended by now: a later load need not wait for them.
+            behindEarlier = false
             if (gone) return@inTurn
             when (val result = load { send() }) {
                 is Load.Ready -> result.value?.let { done(it) }
                 is Load.Failed -> {
                     scope.launch { voice.say(failureSentence(result, failed)) }
-                    if (result.lostConnection) refresh()
+                    // In this change's turn: straight to the server, not through [refresh], which would wait for this turn.
+                    if (result.lostConnection) loadRecipe()
                 }
                 Load.Loading -> Unit
             }

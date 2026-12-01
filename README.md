@@ -1094,9 +1094,9 @@ recipe was being deleted is not sent once it is gone; what was tapped while it w
 putting it back stays when the phone turns, for the time it had left (a long snackbar's 10 seconds, or longer when the
 accessibility settings ask for it), and only then: after the editor was opened and closed it is over. A change still
 waiting when the person leaves the recipe (Back right after a tap) is sent all the same, as on the Plan, without its
-snackbar or "Undo", and the recipe opened again asks for itself after it, so a change made there builds on it. One
-still waiting when the phone turns is no longer dropped by the page: it is left to go out on the connection the turn
-closes, and the recipe made again asks for itself after it. A marking or an
+snackbar or "Undo", and the recipe opened again asks for itself after it, so a change made there builds on it. When
+the phone turns, the change on its way is still made, and the recipe made again asks for itself after it; one still
+waiting its turn then is lost, as before: the app's connection goes with the turn (issue 457). A marking or an
 entry of the log on Today is sent at once, as before, and is not dropped by leaving Today or turning the phone either;
 Today made again after a turn asks for the day once it has been answered.
 

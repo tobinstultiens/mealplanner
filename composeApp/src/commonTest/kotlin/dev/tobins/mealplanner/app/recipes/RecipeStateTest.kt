@@ -888,4 +888,37 @@ class RecipeStateTest {
         recreating = true
         assertNotNull(with(saver) { SaverScope { true }.save(page.state) })
     }
+
+    @Test
+    fun aChangeThatLosesItsConnectionOnARecipeOpenedAgainWhoseFirstLoadWasLeftAsksAgainWithoutWaitingForItself() = runTest {
+        val server = FakeServer(detail())
+        val memory = ScreenMemory()
+        val queue = Job(coroutineContext[Job])
+        val changes = ChangeQueue(CoroutineScope(coroutineContext + queue))
+        val left = Job(coroutineContext[Job])
+        val first = page(server, memory, scope = CoroutineScope(coroutineContext + left), changes = changes)
+        first.state.refresh()
+        val rating = CompletableDeferred<Unit>().also { server.holding["rate 5"] = it }
+        first.state.rate(5)
+        runCurrent()
+        left.cancel()
+
+        // Opened again while the rating is on its way: its first load waits its turn, and a rating is tapped behind it.
+        val shown = Job(coroutineContext[Job])
+        val again = page(server, memory, scope = CoroutineScope(coroutineContext + shown), changes = changes)
+        launch(shown) { again.state.refresh() }
+        runCurrent()
+        server.failing["rate 3"] = IOException("Unable to resolve host")
+        again.state.rate(3)
+        runCurrent()
+        // The first load is left before its turn came (the app went behind another and came back), and the rating's
+        // connection is lost: the page asks for the recipe again from inside that change (issue 433, review of PR 453).
+        shown.cancel()
+        rating.complete(Unit)
+        advanceUntilIdle()
+
+        assertFalse(changes.busy, "the queue ends: a change never waits for itself")
+        assertEquals(listOf("rate 5", "rate 3", "recipe 4"), server.asked.drop(2).filter { !it.startsWith("routines") })
+        queue.cancel()
+    }
 }

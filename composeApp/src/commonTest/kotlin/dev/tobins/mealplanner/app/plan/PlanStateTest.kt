@@ -859,7 +859,7 @@ class PlanStateTest {
     }
 
     @Test
-    fun aRecipeChosenBehindWhatWasOnItsWayAtOneTurnIsStillSentOnceAtTheNext() = runTest {
+    fun aRecipeChosenBehindWhatWasOnItsWayAtOneTurnIsNotHandedOnAtTheNextAndThePlanMadeAgainWaitsForIt() = runTest {
         val server = server(lunch)
         val frozenServer = Job(coroutineContext[Job])
         server.serverScope = CoroutineScope(coroutineContext + frozenServer)
@@ -876,7 +876,8 @@ class PlanStateTest {
         val middle = remade(before) { place -> planIn(second, server, place) }
         launch { runCatching { middle.choose(1, MealSlot.LUNCH, 9, emptySet()) {} } }
         runCurrent()
-        // It turns again before the lock is answered: the choice was sent at once on main, so it is not dropped here (issue 433).
+        // It turns again before the lock is answered. A dialog's choice is not handed on: only the Plan's taps are. In the app it
+        // then fails on the client that goes with the turn (issue 457); this fake has no closed client, so here it is made.
         val third = Activity(this, second.turn(middle))
         val last = remade(middle) { place -> planIn(third, server, place) }
         launch { last.refresh() }
@@ -884,8 +885,8 @@ class PlanStateTest {
         thaw.complete(Unit)
         advanceUntilIdle()
 
-        assertEquals(1, server.asked.count { it == "choose 1 LUNCH 9" })
-        assertEquals("Rice", last.shownMeals().single().title, "the Plan shows what the server has")
+        assertTrue(server.asked.count { it == "choose 1 LUNCH 9" } <= 1, "the Plan made again does not send it")
+        assertEquals(server.weeks().getValue(monday).days, (last.plan as Load.Ready).value.days, "it shows what the server has once all is answered")
         listOf(first, second, third).forEach { it.end() }
         frozenServer.cancel()
     }

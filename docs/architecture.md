@@ -368,9 +368,11 @@ How the plan screen's is made:
   when the person leaves is sent all the same; its answer goes to `ScreenMemory`, what it would do on the screen
   (asking again for what is beside the plan, a sentence) is left, and the screen opened again takes the same queue and
   asks for what it shows after those changes (`afterThoseMade`). The client goes when Android makes the activity again
-  (the phone turns). The app's queues live in a scope of their own, so then every change made ends on the client that
-  is going (`ChangeQueue.release`), except the Plan's taps still waiting their turn: kept as data (`Tap`), they are
-  handed to the state made again (`handOver`, when `rememberRecreation` says so) and sent by it, never by both. The
+  (the phone turns). The app's queues live in a scope of their own (`ChangeQueue.release`), so then the change on its way
+  ends on the client that is going: Ktor finishes a request in flight though its client is closed. A change that starts
+  after that fails on the closed client (issue 457), except the Plan's taps still waiting their turn: kept as data
+  (`Tap`), they are handed to the state made again (`handOver`, when `rememberRecreation` says so) and sent by it on its
+  own client, never by both. Today's changes run `alongside`, so each is in flight from the tap on. The
   queue made again in the activity made again waits for what the one before had on its way (`earlier`) before its own
   changes and its first load, so the screen shows what the server has once all is answered. The taps live in the
   process only, and the app drops them while no one is logged in, so none reach the next login.
