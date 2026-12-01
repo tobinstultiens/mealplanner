@@ -285,7 +285,9 @@ class ApiClientTest {
         assertEquals(30.seconds, ApiClient.ANSWER_LIMIT)
         for (call in listOf("GET /api/recipes", "PUT /api/recipes/4/rating")) {
             val limit = assertNotNull(limits[call], call)
-            assertEquals(listOf(30_000L, 30_000L, 30_000L), listOf(limit.requestTimeoutMillis, limit.connectTimeoutMillis, limit.socketTimeoutMillis), call)
+            assertEquals(listOf(30_000L, 30_000L), listOf(limit.requestTimeoutMillis, limit.socketTimeoutMillis), call)
+            // Connecting ends sooner than the call, so that a server that cannot be connected to is said as not reached.
+            assertEquals(10_000L, limit.connectTimeoutMillis, call)
         }
         for (call in listOf("POST /api/offers/refresh", "POST /api/sync/cooking", "POST /api/recipes/generate", "POST /api/plans/2026-11-16/meals/1/LUNCH/generate")) {
             val limit = assertNotNull(limits[call], call)

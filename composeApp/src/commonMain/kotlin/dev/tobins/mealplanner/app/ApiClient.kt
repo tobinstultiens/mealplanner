@@ -96,9 +96,10 @@ class ApiClient(
         }
         install(ContentNegotiation) { json(lenientJson) }
         install(HttpTimeout) {
-            // One limit for the whole call and, on Android, for OkHttp's connect and read, which would cut it at 10 s.
+            // One limit for the whole call and, on Android, for OkHttp's reading, which would cut it at 10 s; connecting has
+            // its own, shorter one (CONNECT_LIMIT).
             requestTimeoutMillis = ANSWER_LIMIT.inWholeMilliseconds
-            connectTimeoutMillis = ANSWER_LIMIT.inWholeMilliseconds
+            connectTimeoutMillis = CONNECT_LIMIT.inWholeMilliseconds
             socketTimeoutMillis = ANSWER_LIMIT.inWholeMilliseconds
         }
         if (session != null) {
@@ -142,6 +143,14 @@ class ApiClient(
          * apart from a server that could not be reached ([dev.tobins.mealplanner.app.ui.Load.Failed.timedOut]).
          */
         val ANSWER_LIMIT: Duration = 30.seconds
+
+        /**
+         * How long a call may take to connect to the server, on Android (the web's fetch has no limit of its own for it): the
+         * 10 s OkHttp had. It must stay below [ANSWER_LIMIT], which starts first: a server that cannot be connected to then
+         * fails as a `ConnectTimeoutException`, which is said as "could not be reached" as nothing was sent. With the two
+         * alike the call's limit would run out first, and the app would say the change may have been saved.
+         */
+        val CONNECT_LIMIT: Duration = 10.seconds
 
         /** The limit of the few calls that do a long job before they answer: writing a recipe, fetching the stores, syncing the cooking site. */
         val LONG_ANSWER_LIMIT: Duration = 4.minutes

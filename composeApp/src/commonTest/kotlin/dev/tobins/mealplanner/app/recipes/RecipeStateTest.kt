@@ -18,6 +18,7 @@ import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.AppError
 import dev.tobins.mealplanner.app.ui.ChangeQueue
 import dev.tobins.mealplanner.app.ui.Load
+import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
@@ -1034,5 +1035,19 @@ class RecipeStateTest {
         assertFalse(changes.busy, "the queue ends: a change never waits for itself")
         assertEquals(listOf("rate 5", "rate 3", "recipe 4"), server.asked.drop(2).filter { !it.startsWith("routines") })
         queue.cancel()
+    }
+
+    @Test
+    fun aChangeThatCouldNotConnectIsSaidAsNotReachedNotAsMaybeMade() = runTest {
+        val server = FakeServer(detail())
+        val page = page(server)
+        page.state.refresh()
+        server.failing["toppings 1"] = ConnectTimeoutException("Connect timeout has expired", null)
+
+        page.state.setTopping(9, 20.0)
+        advanceUntilIdle()
+
+        assertEquals(listOf("Could not save the toppings: the server could not be reached."), page.voice.said)
+        assertEquals(emptyList(), page.state.toppings())
     }
 }

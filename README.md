@@ -1120,7 +1120,10 @@ typed rather than what the server has (the recipe editor, a product, a food of a
 "Another recipe", the cooking-site dialog, asking for an account) keeps it and says "No answer from the server. It may
 have been saved all the same."; back on the Plan from "Another recipe" or a slot's foods, and on Today from logging a
 food, the week or the day is asked for again. A server that could not be reached at all, or that refused, is said as
-before.
+before: on Android connecting has its own limit of 10 seconds (`ApiClient.CONNECT_LIMIT`), so a server that cannot be
+connected to is said as not reached. The web's fetch has no limit for connecting, so in the browser a connection that
+hangs (the server's machine off, packets dropped) ends at the 30 seconds as a change without an answer, as the app
+cannot tell the two apart there.
 The line "Could not refresh. Showing what was loaded before." goes once a refresh has succeeded, also when what that
 refresh answered is older than a change's answer shown meanwhile, and of two loads of a screen that shows nothing yet,
 the first one's answer is shown when the second fails or is left.

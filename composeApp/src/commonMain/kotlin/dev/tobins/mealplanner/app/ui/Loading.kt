@@ -89,7 +89,9 @@ internal suspend fun failedFrom(e: Throwable): Load.Failed {
 /**
  * Whether [e] says that the request went out and its answer did not come in time: Ktor's limit of the whole call (the
  * only one the web's fetch has), or OkHttp's of reading the answer. A time-out while connecting is no such thing, as
- * nothing was sent: Ktor gives a `ConnectTimeoutException` for it, no [SocketTimeoutException].
+ * nothing was sent: on Android it ends sooner ([ApiClient.CONNECT_LIMIT][dev.tobins.mealplanner.app.ApiClient.CONNECT_LIMIT])
+ * as a `ConnectTimeoutException`, no [SocketTimeoutException]. The web's fetch has no connect limit, so there a connect
+ * that hangs ends at the call's limit and cannot be told apart from a call that got no answer.
  */
 private fun sentButNotAnswered(e: Throwable): Boolean = e is HttpRequestTimeoutException || e is SocketTimeoutException
 
