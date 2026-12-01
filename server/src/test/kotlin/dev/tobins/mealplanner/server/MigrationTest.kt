@@ -1836,14 +1836,14 @@ class MigrationTest {
         val priceScope = PriceScope(db, emptyList(), null, foods)
         val offers = priceScope.offers
         fun scope(id: Long) = UserScope(id, db, foods, offers, priceScope.prices, null, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(date) })
-        val alice = scope(1).tracking.day(date)
+        val alice = scope(1).tracking.foodLog.day(date)
         assertEquals(listOf(LogEntry(1, date, "Apple", 80.0, 0.5), LogEntry(2, date, "A handful of almonds", 170.0, 6.0)), alice.extras)
         assertEquals(listOf(250.0, 6.5, 0.0), listOf(alice.eatenKcal, alice.eatenProteinG, alice.eatenFibreG))
-        assertEquals(listOf(LogEntry(3, "2026-11-10", "Beer", 210.5, 1.5)), scope(1).tracking.day("2026-11-10").extras)
-        assertEquals(listOf(LogEntry(4, date, "Crisps", 300.0, 3.0)), scope(2).tracking.day(date).extras)
+        assertEquals(listOf(LogEntry(3, "2026-11-10", "Beer", 210.5, 1.5)), scope(1).tracking.foodLog.day("2026-11-10").extras)
+        assertEquals(listOf(LogEntry(4, date, "Crisps", 300.0, 3.0)), scope(2).tracking.foodLog.day(date).extras)
 
         // A food goes in the new columns: 100 g of beef, 150 kcal, 20 g protein and 1 g fibre.
-        val logged = scope(1).tracking.logFood(LogFoodInput(date, 1, 100.0, "g")).extras.last()
+        val logged = scope(1).tracking.foodLog.logFood(LogFoodInput(date, 1, 100.0, "g")).extras.last()
         assertEquals(LogEntry(5, date, "100 g Beef", 150.0, 20.0, fibreG = 1.0, food = LoggedFood(1, "Beef", 100.0, "g")), logged)
         driver.close()
     }

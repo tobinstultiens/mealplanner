@@ -4,7 +4,7 @@ import dev.tobins.mealplanner.api.BatchToMake
 import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.api.PlanDay
 import dev.tobins.mealplanner.api.WeekPlan
-import dev.tobins.mealplanner.server.accounts.ProfileRepository
+import dev.tobins.mealplanner.server.accounts.Profiles
 import dev.tobins.mealplanner.server.plan.WeekMeals.Companion.DAYS
 import dev.tobins.mealplanner.server.plan.WeekMeals.Companion.cookPortions
 import java.time.LocalDate
@@ -19,7 +19,7 @@ class WeekView(
     private val costs: WeekCosts,
     private val adjustments: MealAdjustments,
     private val foods: SlotFoods,
-    private val profiles: ProfileRepository,
+    private val profiles: Profiles,
 ) {
     fun get(weekStart: String): WeekPlan = of(parseWeekStart(weekStart))
 

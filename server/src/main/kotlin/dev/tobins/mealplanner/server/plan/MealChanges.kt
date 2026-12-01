@@ -10,7 +10,7 @@ import dev.tobins.mealplanner.planner.PortionRange
 import dev.tobins.mealplanner.planner.WeekPlanner
 import dev.tobins.mealplanner.server.ConflictException
 import dev.tobins.mealplanner.server.NotFoundException
-import dev.tobins.mealplanner.server.accounts.ProfileRepository
+import dev.tobins.mealplanner.server.accounts.Profiles
 import dev.tobins.mealplanner.server.db.SelectBoxPortion
 import dev.tobins.mealplanner.server.db.SelectStockUses
 import dev.tobins.mealplanner.server.ingredients.MealRef
@@ -40,7 +40,7 @@ class MealChanges(
     private val foods: SlotFoods,
     private val recipes: RecipeCandidates,
     private val myRecipes: MyRecipes,
-    private val profiles: ProfileRepository,
+    private val profiles: Profiles,
     private val stock: StockKeeping,
     /** Today as the household sees it: a dinner moves only between today and the days after it (issue 255). */
     private val today: () -> LocalDate = ::serverToday,

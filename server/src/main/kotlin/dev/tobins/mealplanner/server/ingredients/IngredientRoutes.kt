@@ -5,7 +5,7 @@ import dev.tobins.mealplanner.api.KeepsChoice
 import dev.tobins.mealplanner.api.MappingRequest
 import dev.tobins.mealplanner.api.SectionChoice
 import dev.tobins.mealplanner.server.ServerConfig
-import dev.tobins.mealplanner.server.accounts.UserRepository
+import dev.tobins.mealplanner.server.accounts.AccountStore
 import dev.tobins.mealplanner.server.UserScope
 import dev.tobins.mealplanner.server.user
 import io.ktor.http.HttpMethod
@@ -22,7 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** The ingredient catalogue: its shop sections, the pantry, the mappings of recipe lines, and the NEVO foods behind it. */
-fun Route.ingredientRoutes(config: ServerConfig, foods: NevoFoods, users: UserRepository, scope: (Long) -> UserScope) {
+fun Route.ingredientRoutes(config: ServerConfig, foods: NevoFoods, users: AccountStore, scope: (Long) -> UserScope) {
     get("/api/ingredients") { call.respond(call.user.ingredients.list()) }
 
     post("/api/ingredients") {

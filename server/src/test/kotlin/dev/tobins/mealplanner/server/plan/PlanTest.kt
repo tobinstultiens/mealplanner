@@ -30,7 +30,8 @@ import dev.tobins.mealplanner.api.WeightLog
 import dev.tobins.mealplanner.pricing.Pricing
 import dev.tobins.mealplanner.server.ServerConfig
 import dev.tobins.mealplanner.server.TestTokens
-import dev.tobins.mealplanner.server.accounts.ProfileRepository
+import dev.tobins.mealplanner.server.accounts.ProfileStore
+import dev.tobins.mealplanner.server.accounts.Profiles
 import dev.tobins.mealplanner.server.addWholeBank
 import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.IngredientScope
@@ -636,7 +637,7 @@ class PlanTest {
             var writer: Thread? = null
             val userId = userId()
             val ingredients = IngredientScope(db, NevoFoods(FoodStore(db)), userId).catalogue
-            val plans = PlanScope(db, userId, RecipeScope(db, ingredients, userId), ProfileRepository(db, userId), IngredientScope(db, NevoFoods(FoodStore(db)), userId).stock, pricing = { _, _ ->
+            val plans = PlanScope(db, userId, RecipeScope(db, ingredients, userId), Profiles(ProfileStore(db, userId)), IngredientScope(db, NevoFoods(FoodStore(db)), userId).stock, pricing = { _, _ ->
                 if (writer == null) writer = thread { other.planQueries.recordFailure("written during $change", "AH") }.apply { join(500) }
                 Pricing.NONE
             })

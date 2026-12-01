@@ -11,7 +11,6 @@ import dev.tobins.mealplanner.api.ShoppingList
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.VerdictKind
 import dev.tobins.mealplanner.api.VerdictMeasure
-import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.db.OfferHistory
 import dev.tobins.mealplanner.server.db.RegularPriceHistory
 import dev.tobins.mealplanner.server.ingredients.Catalogue
@@ -52,12 +51,13 @@ import java.time.LocalDate
  * regular price history, read by the account's own ingredient names. Reads only.
  */
 class DealVerdictRepository(
-    private val db: Database,
+    /** The shared prices' store, whose history the verdicts read in one snapshot. */
+    private val store: PriceStore,
     private val offers: WeeklyOffers,
     private val ingredients: Catalogue,
     private val shops: () -> Set<Store>,
 ) {
-    private val history = PriceHistory(PriceStore(db))
+    private val history = PriceHistory(store)
 
     /** The verdicts on the account's offers valid at [now], by store, verdict and title. */
     fun current(now: Instant): DealVerdicts =
@@ -150,7 +150,7 @@ class DealVerdictRepository(
     private fun read(onOffer: List<Offer>, stores: Set<Store>, now: Instant): Read {
         val from = now.minus(Duration.ofDays(LOOKBACK_WEEKS * 7))
         val products = onOffer.groupBy({ it.store }, { ProductKey.of(it).title })
-        return db.transactionWithResult {
+        return store.reading {
             Read(
                 products.flatMap { (store, titles) -> history.offerPeriods(store, titles, from, now) },
                 stores.associateWith { store -> history.recordings(store, from, now).map { Instant.parse(it.seenAt) } },

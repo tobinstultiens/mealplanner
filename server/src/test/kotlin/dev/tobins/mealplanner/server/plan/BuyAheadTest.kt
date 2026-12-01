@@ -32,8 +32,9 @@ import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.server.ServerConfig
 import dev.tobins.mealplanner.server.TestTokens
 import dev.tobins.mealplanner.server.UserScope
+import dev.tobins.mealplanner.server.accounts.AccountStore
 import dev.tobins.mealplanner.server.accounts.Identity
-import dev.tobins.mealplanner.server.accounts.UserRepository
+import dev.tobins.mealplanner.server.accounts.Logins
 import dev.tobins.mealplanner.server.addWholeBank
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.ingredients.FoodStore
@@ -148,7 +149,7 @@ class BuyAheadTest {
         val foods = NevoFoods(FoodStore(db))
         val priceScope = PriceScope(db, emptyList(), null, foods)
         val offers = priceScope.offers
-        val id = UserRepository(db).resolve(Identity("sub-t", "t", "T")).id
+        val id = Logins(AccountStore(db)).resolve(Identity("sub-t", "t", "T")).id
         return UserScope(id, db, foods, offers, priceScope.prices, null, createTempDirectory("pictures").toFile())
     }
 
@@ -603,7 +604,7 @@ class BuyAheadTest {
     }
 
     /** The test account's id, for what the API doesn't show. */
-    private fun accountId() = UserRepository(db).resolve(Identity("sub-t", "t", "T")).id
+    private fun accountId() = Logins(AccountStore(db)).resolve(Identity("sub-t", "t", "T")).id
 
     /** Grams left of the stock of [ingredient] for meals of [weekStart], all entries; null when there is none or an amount is unknown. */
     private fun left(ingredient: Ingredient, weekStart: String): Double? {

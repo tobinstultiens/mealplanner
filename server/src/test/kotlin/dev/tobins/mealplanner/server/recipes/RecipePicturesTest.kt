@@ -6,6 +6,8 @@ import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeInput
 import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.api.SyncResult
+import dev.tobins.mealplanner.server.accounts.AccountStore
+import dev.tobins.mealplanner.server.accounts.Logins
 import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.module
@@ -20,7 +22,6 @@ import dev.tobins.mealplanner.server.TestTokens
 import dev.tobins.mealplanner.server.UserScope
 import dev.tobins.mealplanner.server.accounts.Account
 import dev.tobins.mealplanner.server.accounts.Identity
-import dev.tobins.mealplanner.server.accounts.UserRepository
 import dev.tobins.mealplanner.server.openDatabase
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -215,7 +216,7 @@ class RecipePicturesTest {
         private val foods = NevoFoods(FoodStore(db))
         private val priceScope = PriceScope(db, emptyList(), null, foods)
         private val offers = priceScope.offers
-        val user = UserScope(UserRepository(db).resolve(Identity("a", "alice")).id, db, foods, offers, priceScope.prices, null, images)
+        val user = UserScope(Logins(AccountStore(db)).resolve(Identity("a", "alice")).id, db, foods, offers, priceScope.prices, null, images)
 
         fun sync(): RecipePictures.Outcome {
             val pages = CookingSiteReader(dir).readAll()!!

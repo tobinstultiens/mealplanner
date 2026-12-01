@@ -24,9 +24,10 @@ import dev.tobins.mealplanner.api.Sex
 import dev.tobins.mealplanner.api.ShoppingCheck
 import dev.tobins.mealplanner.api.ShoppingExtraInput
 import dev.tobins.mealplanner.api.ShoppingRowKey
+import dev.tobins.mealplanner.server.accounts.AccountStore
 import dev.tobins.mealplanner.server.accounts.Identity
+import dev.tobins.mealplanner.server.accounts.Logins
 import dev.tobins.mealplanner.server.accounts.TokenVerifier
-import dev.tobins.mealplanner.server.accounts.UserRepository
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
@@ -225,9 +226,9 @@ class WriteLockTest {
         File(dir, "cooking/content/recipes/dinner0.md").appendText("\nA new note.")
         whileAnotherWrites("a sync of the cooking site", "BankSync.syncCookingSite") { http.post("/api/sync/cooking") }
 
-        // Logging in with new names (UserRepository.resolve).
+        // Logging in with new names (Logins.resolve).
         displayName = "Tee"
-        whileAnotherWrites("a login under new names", "UserRepository.resolveForWriting") { http.get("/api/ping") }
+        whileAnotherWrites("a login under new names", "Logins.resolveForWriting") { http.get("/api/ping") }
     }
 
     @Test
@@ -253,12 +254,12 @@ class WriteLockTest {
      * A database and an account in it, for [check]; on the in-memory database of most tests and on a file, as the
      * server's, where writers wait up to [writeWait] for their turn. Closed after.
      */
-    private fun onEither(writeWait: Duration = WRITE_WAIT, check: (Database, UserRepository, Long) -> Unit) {
+    private fun onEither(writeWait: Duration = WRITE_WAIT, check: (Database, AccountStore, Long) -> Unit) {
         for (at in listOf("jdbc:sqlite::memory:", url)) {
             val (driver, db) = openDatabase(at, writeWait)
             try {
-                val users = UserRepository(db)
-                check(db, users, users.resolve(Identity("sub-turns", "turns")).id)
+                val users = AccountStore(db)
+                check(db, users, Logins(users).resolve(Identity("sub-turns", "turns")).id)
             } catch (e: Throwable) {
                 throw AssertionError("On $at: ${e.message}", e)
             } finally {
@@ -445,7 +446,7 @@ class WriteLockTest {
         val pictures = File(dir, "pictures")
         val nevoFile = File(dir, "nevo.csv").apply { writeText(nevo) }
         fun scope(account: Long) = UserScope(account, db, foods, offers, prices, null, pictures)
-        val accounts = (1..6).map { users.resolve(Identity("sub-$it", "user$it")).id }
+        val accounts = (1..6).map { Logins(users).resolve(Identity("sub-$it", "user$it")).id }
         val writers = accounts.map { account ->
             elsewhere("account-$account") {
                 val user = scope(account)

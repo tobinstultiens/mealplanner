@@ -3,7 +3,8 @@ package dev.tobins.mealplanner.server.recipes
 import dev.tobins.mealplanner.api.CookingSyncStatus
 import dev.tobins.mealplanner.api.SyncResult
 import dev.tobins.mealplanner.server.UserScope
-import dev.tobins.mealplanner.server.accounts.UserRepository
+import dev.tobins.mealplanner.server.accounts.AccountStore
+import dev.tobins.mealplanner.server.accounts.Logins
 import dev.tobins.mealplanner.server.logged
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -35,7 +36,8 @@ import java.util.concurrent.ConcurrentHashMap
  * [fetchInterval] (issue 215): a sync inside it imports the clone as it is, and [status] says when it was fetched.
  */
 class CookingSync(
-    private val users: UserRepository,
+    /** The accounts, and their settings of the cooking site. */
+    private val users: AccountStore,
     /** Where accounts' own clones go: `<dataDir>/users/<id>/cooking`. */
     private val dataDir: File,
     /** The server's cooking site; null when it has none. */
@@ -82,7 +84,7 @@ class CookingSync(
         else -> Site.None
     }
 
-    private fun offersServerSite(accountId: Long) = serverSite != null && (shareServerSite || accountId == UserRepository.OWNER_ID)
+    private fun offersServerSite(accountId: Long) = serverSite != null && (shareServerSite || accountId == Logins.OWNER_ID)
 
     private fun repoOf(accountId: Long, site: Site): CookingRepo? = when (site) {
         is Site.Own -> CookingRepo(cloneDir(accountId), site.url)
@@ -308,7 +310,7 @@ class CookingSync(
         val site = siteOf(accountId)
         val repo = repoOf(accountId, site)
         // The server's address may hold a password or token that its owner put there; nobody else sees it.
-        fun shown(text: String?) = if (site == Site.Server && accountId != UserRepository.OWNER_ID) text?.let(::withoutCredentials) else text
+        fun shown(text: String?) = if (site == Site.Server && accountId != Logins.OWNER_ID) text?.let(::withoutCredentials) else text
         return CookingSyncStatus(
             syncedAt = users.meta(accountId, SYNCED_AT_KEY),
             commit = users.meta(accountId, SYNCED_COMMIT_KEY),

@@ -7,8 +7,9 @@ import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.Sex
 import dev.tobins.mealplanner.api.SuggestionGround
 import dev.tobins.mealplanner.server.UserScope
+import dev.tobins.mealplanner.server.accounts.AccountStore
 import dev.tobins.mealplanner.server.accounts.Identity
-import dev.tobins.mealplanner.server.accounts.UserRepository
+import dev.tobins.mealplanner.server.accounts.Logins
 import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.ingredients.parseDelimited
@@ -48,7 +49,7 @@ class PlanningSuggestionsMeasurementTest {
         val priceScope = PriceScope(db, emptyList(), null, foods)
         val offers = priceScope.offers
         val prices = priceScope.prices
-        val account = UserScope(UserRepository(db).resolve(Identity("measure", "measure")).id, db, foods, offers, prices, null, createTempDirectory("pictures").toFile(), today = { week })
+        val account = UserScope(Logins(AccountStore(db)).resolve(Identity("measure", "measure")).id, db, foods, offers, prices, null, createTempDirectory("pictures").toFile(), today = { week })
         account.ingredients.applySeed()
         loadRegularPrices(db)
         val copied = copyOffers(db)

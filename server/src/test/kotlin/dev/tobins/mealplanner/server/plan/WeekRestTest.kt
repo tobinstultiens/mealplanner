@@ -11,9 +11,11 @@ import dev.tobins.mealplanner.api.RecipeInput
 import dev.tobins.mealplanner.api.RecipeKeeps
 import dev.tobins.mealplanner.api.Sex
 import dev.tobins.mealplanner.api.WeekPlan
+import dev.tobins.mealplanner.server.accounts.AccountStore
 import dev.tobins.mealplanner.server.accounts.Identity
-import dev.tobins.mealplanner.server.accounts.ProfileRepository
-import dev.tobins.mealplanner.server.accounts.UserRepository
+import dev.tobins.mealplanner.server.accounts.Logins
+import dev.tobins.mealplanner.server.accounts.ProfileStore
+import dev.tobins.mealplanner.server.accounts.Profiles
 import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.IngredientScope
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
@@ -42,11 +44,11 @@ class WeekRestTest {
     private val nextWeek = "2026-11-23"
     private val db = openDatabase("jdbc:sqlite::memory:").second
     private val foods = NevoFoods(FoodStore(db)).also { f -> f.importNevo(createTempFile().toFile().apply { writeText(nevo) }) }
-    private val userId = UserRepository(db).resolve(Identity("a", "alice")).id
+    private val userId = Logins(AccountStore(db)).resolve(Identity("a", "alice")).id
     private val ingredients = IngredientScope(db, foods, userId).catalogue
     private val prices = PriceScope(db, emptyList(), null, foods).prices
     private val recipes = RecipeScope(db, ingredients, userId)
-    private val profiles = ProfileRepository(db, userId).also { it.save(Profile(75.0, 180.0, 35, Sex.MALE, ActivityLevel.MODERATE)) }
+    private val profiles = Profiles(ProfileStore(db, userId)).also { it.save(Profile(75.0, 180.0, 35, Sex.MALE, ActivityLevel.MODERATE)) }
     private val stock = IngredientScope(db, foods, userId).stock
     private val cream = ingredients.create(IngredientInput("Cream", nevoCode = 9301))
     private var keepsUntilNextWeek = false

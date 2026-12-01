@@ -16,8 +16,9 @@ import dev.tobins.mealplanner.api.WeekPlan
 import dev.tobins.mealplanner.server.ServerConfig
 import dev.tobins.mealplanner.server.TestTokens
 import dev.tobins.mealplanner.server.UserScope
+import dev.tobins.mealplanner.server.accounts.AccountStore
 import dev.tobins.mealplanner.server.accounts.Identity
-import dev.tobins.mealplanner.server.accounts.UserRepository
+import dev.tobins.mealplanner.server.accounts.Logins
 import dev.tobins.mealplanner.server.addWholeBank
 import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
@@ -159,7 +160,7 @@ class ShopsTest {
         val notCalled = object : RecipeGenerator {
             override suspend fun generate(context: GenerationContext) = error("only the context is checked")
         }
-        val user = UserScope(UserRepository(db).resolve(Identity("sub-a", "a")).id, db, foods, offers, priceScope.prices, notCalled, createTempDirectory("images").toFile())
+        val user = UserScope(Logins(AccountStore(db)).resolve(Identity("sub-a", "a")).id, db, foods, offers, priceScope.prices, notCalled, createTempDirectory("images").toFile())
         val chicken = user.ingredients.create(IngredientInput("Chicken fillet"))
         user.mappings.map(MappingRequest("kipfilet", ingredientId = chicken.id))
         user.profiles.save(Profile(90.0, 180.0, 30, Sex.MALE, ActivityLevel.LIGHT))
