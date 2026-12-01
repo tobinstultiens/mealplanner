@@ -27,6 +27,8 @@ import dev.tobins.mealplanner.app.followedDate
 import dev.tobins.mealplanner.app.ui.AppError
 import dev.tobins.mealplanner.app.ui.ChangeQueue
 import dev.tobins.mealplanner.app.ui.Load
+import dev.tobins.mealplanner.app.ui.changeFailure
+import dev.tobins.mealplanner.app.ui.failedFrom
 import dev.tobins.mealplanner.app.ui.failureSentence
 import dev.tobins.mealplanner.app.ui.load
 import dev.tobins.mealplanner.app.ui.plusDays
@@ -255,7 +257,8 @@ internal class PlanState(
     /**
      * Makes a change on the server in its turn, for the week [tap] was made in or else the week shown; [send] shows the
      * plan it returns ([Turn.show]). Then asks again for what is beside the plan and runs [then], unless the person has
-     * left the Plan: that is for the screen. A failure is said and the plan stays as it was. [ended] runs either way.
+     * left the Plan: that is for the screen. A failure is said and the plan stays as it was; one that got no answer in
+     * time may have been made all the same, so the week is asked for again first ([showSaved]). [ended] runs either way.
      */
     private fun change(tap: Tap? = null, then: suspend Turn.() -> Unit = {}, ended: () -> Unit = {}, send: suspend Turn.() -> Unit) {
         val turn = Turn(tap?.week ?: weekStart)
@@ -268,8 +271,11 @@ internal class PlanState(
                         refreshBeside()
                         turn.then()
                     }
-                    // Beside the line of changes: the next one does not wait for the sentence to go.
-                    is Load.Failed -> scope.launch { say(failureSentence(result)) }
+                    is Load.Failed -> {
+                        val sentence = changeFailure(result) { showSaved(turn) }
+                        // Beside the line of changes: the next one does not wait for the sentence to go.
+                        scope.launch { say(sentence) }
+                    }
                     Load.Loading -> Unit
                 }
             } finally {
@@ -281,13 +287,49 @@ internal class PlanState(
     /**
      * Makes a change a dialog waits for, in its turn as [change] does: the dialog gets what [send] returned, or what it
      * threw, as soon as it is in, to close or to say why not. What is beside the plan is asked again in a turn of its own,
-     * which goes on after the dialog has closed.
+     * which goes on after the dialog has closed. A change that got no answer in time is thrown as [NoAnswer], once the week
+     * was asked for again in the same turn ([showSaved]).
      */
     private suspend fun <T> changeFromDialog(send: suspend Turn.() -> T): T {
         val turn = Turn(weekStart)
         return inTurn {
-            attempt { turn.send() }.also { if (it.isSuccess && scope.isActive) inTurn { refreshBeside() } }
+            val result = attempt { turn.send() }
+            if (result.isSuccess && scope.isActive) inTurn { refreshBeside() }
+            result.exceptionOrNull()?.let { noAnswerAfter(it, turn) } ?: result
         }.await().getOrThrow()
+    }
+
+    /** A dialog's change that got no answer in time, which the server may still have made: [sentence] says so. */
+    private class NoAnswer(val sentence: String) : Exception(sentence)
+
+    /**
+     * [failure] as a [NoAnswer] when it is a change that got no answer in time, with the sentence of [changeFailure] once
+     * the week was asked for again; null for any other failure.
+     */
+    private suspend fun <T> noAnswerAfter(failure: Throwable, turn: Turn): Result<T>? {
+        val failed = failedFrom(failure).takeIf { it.timedOut } ?: return null
+        return Result.failure(NoAnswer(changeFailure(failed) { showSaved(turn) }))
+    }
+
+    /**
+     * Asks for [turn]'s week again after a change that got no answer in time (issue 437), straight from the change's turn:
+     * through [refresh] it could wait for that very turn. What is beside the plan is asked again too while the person is on
+     * the Plan. Answers whether the week was answered.
+     */
+    private suspend fun showSaved(turn: Turn): Boolean = turn.refresh().also { if (scope.isActive) refreshBeside() }
+
+    /**
+     * Makes a dialog's change ([changeFromDialog]) and closes the dialog with [closeDialog] once it went through, or once it
+     * got no answer in time: the server may have made it, so the dialog does not offer to send it again, and a snackbar
+     * says that the Plan shows what is saved. Any other failure is thrown, for the dialog to say.
+     */
+    private suspend fun fromDialog(closeDialog: () -> Unit, send: suspend Turn.() -> Unit) {
+        try {
+            changeFromDialog(send)
+        } catch (e: NoAnswer) {
+            scope.launch { say(e.sentence) }
+        }
+        closeDialog()
     }
 
     /**
@@ -407,12 +449,13 @@ internal class PlanState(
 
     /**
      * Puts the recipe [recipeId] in [day]'s [slot] and shows the plan, by the route of the standard meals when it is one of
-     * [standardIds] (it keeps a skipped prepped meal's share in the box); [closePicker] runs once it went in. A refusal, or a
-     * server from before the route, is thrown as an [AppError] for the picker to show; the picker then stays open.
+     * [standardIds] (it keeps a skipped prepped meal's share in the box); [closePicker] runs once it went in, or got no
+     * answer in time ([fromDialog]). A refusal, or a server from before the route, is thrown as an [AppError] for the
+     * picker to show; the picker then stays open.
      */
     suspend fun choose(day: Int, slot: MealSlot, recipeId: Long, standardIds: Set<Long>, closePicker: () -> Unit) {
         val result = load {
-            changeFromDialog {
+            fromDialog(closePicker) {
                 val plan = if (recipeId in standardIds) {
                     server.chooseStandard(week, day, slot, recipeId, eaten = false).also(::sayRestocked).plan
                 } else {
@@ -421,16 +464,15 @@ internal class PlanState(
                 show(plan)
             }
         }
-        when (result) {
-            is Load.Ready -> closePicker()
-            is Load.Failed -> throw AppError(failureSentence(result))
-            Load.Loading -> Unit
-        }
+        if (result is Load.Failed) throw AppError(failureSentence(result))
     }
 
-    /** Writes a recipe for [meal] and puts it in the plan; what goes wrong is thrown for the dialog that asked. */
+    /**
+     * Writes a recipe for [meal] and puts it in the plan; what goes wrong is thrown for the dialog that asked, but for no
+     * answer in time, which is said as the dialog closes ([fromDialog]).
+     */
     suspend fun generate(meal: PlannedMeal, request: GenerateRequest) {
-        changeFromDialog { show(server.generateIntoPlan(week, meal.day, meal.slot, request)) }
+        fromDialog({}) { show(server.generateIntoPlan(week, meal.day, meal.slot, request)) }
     }
 
     /** Makes the prep [input] and shows the plan; null when it went through ([closeDialog] ran first), else the sentence for the dialog. */
@@ -441,16 +483,9 @@ internal class PlanState(
     suspend fun addSide(prepId: Long, side: PrepSlot, closeDialog: () -> Unit): String? =
         closingWhenSent(closeDialog) { show(server.addSide(week, prepId, side)) }
 
-    /** Makes a dialog's change ([changeFromDialog]): null when it went through ([closeDialog] ran), else the sentence for the dialog. */
+    /** Makes a dialog's change ([fromDialog]): null when it went through or got no answer ([closeDialog] ran), else the sentence for the dialog. */
     private suspend fun closingWhenSent(closeDialog: () -> Unit, send: suspend Turn.() -> Unit): String? =
-        when (val result = load { changeFromDialog(send) }) {
-            is Load.Ready -> {
-                closeDialog()
-                null
-            }
-            is Load.Failed -> failureSentence(result)
-            Load.Loading -> null
-        }
+        (load { fromDialog(closeDialog, send) } as? Load.Failed)?.let { failureSentence(it) }
 
     /** Tells which ingredients choosing a standard meal made staples again, so the shopping list names them to restock. */
     private fun sayRestocked(chosen: StandardChosen) {

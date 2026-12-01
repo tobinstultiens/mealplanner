@@ -12,7 +12,7 @@ import dev.tobins.mealplanner.api.ProductSearch
 import dev.tobins.mealplanner.app.plan.jsonSaver
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.Load
-import dev.tobins.mealplanner.app.ui.failureSentence
+import dev.tobins.mealplanner.app.ui.changeFailureSentence
 import dev.tobins.mealplanner.app.ui.load
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -81,7 +81,7 @@ internal class ProductState(
                 is Load.Ready -> onSaved(result.value)
                 is Load.Failed -> {
                     saving = false
-                    say(failureSentence(result, CommonMsg.SAVE_FAILED))
+                    say(changeFailureSentence(result, CommonMsg.SAVE_FAILED))
                 }
                 Load.Loading -> Unit
             }

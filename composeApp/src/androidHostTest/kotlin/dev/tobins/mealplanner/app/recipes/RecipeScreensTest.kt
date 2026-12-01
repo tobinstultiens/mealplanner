@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -25,11 +26,13 @@ import dev.tobins.mealplanner.api.Routines
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.FakeBackend
 import dev.tobins.mealplanner.app.LocalStrings
+import dev.tobins.mealplanner.app.RefreshNoticeTag
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.plan.isSavingAChange
 import dev.tobins.mealplanner.app.ui.ChangeQueues
 import dev.tobins.mealplanner.app.ui.LocalChangeQueues
 import io.ktor.client.engine.okhttp.OkHttp
+import java.io.IOException
 import java.net.SocketTimeoutException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
@@ -162,7 +165,7 @@ class RecipeScreensTest {
         chooseKeeps("Vacuum sealed: 6 days", "4 days")
         release(stopped)
 
-        waitFor("Could not save how long it keeps.")
+        waitFor("No answer from the server. This page shows what is saved now.")
         compose.waitUntil(timeoutMillis = 10_000) { keepsSent().size == 2 }
         assertEquals("""PUT /api/recipes/4/keeps {"days":2,"vacuumDays":4}""", keepsSent().last(), "the box's 2 days, which the server has, are kept")
         waitFor("In a box: 2 days")
@@ -193,4 +196,49 @@ class RecipeScreensTest {
         compose.waitUntil(timeoutMillis = 10_000) { !queues.of("recipe:4").busy }
         assertEquals(listOf("PUT /api/recipes/4/rating"), backend.requests.filter { it.endsWith("/rating") })
     }
+
+    @Test
+    fun theLineThatTheRecipeCouldNotBeRefreshedGoesOnceALaterRefreshSucceeded() {
+        // While offline, asking for the recipe fails; the first change of how long it keeps is made but its answer is lost.
+        val offline = AtomicBoolean(false)
+        val loseKeeps = AtomicBoolean(false)
+        val flaky = OkHttp.create {
+            addInterceptor(
+                Interceptor { chain ->
+                    val path = chain.request().url.encodedPath
+                    if (offline.get() && chain.request().method == "GET" && path == "/api/recipes/4") throw IOException("Unable to resolve host")
+                    val response = chain.proceed(chain.request())
+                    if (path.endsWith("/keeps") && loseKeeps.getAndSet(false)) {
+                        response.close()
+                        throw SocketTimeoutException("timeout")
+                    }
+                    response
+                },
+            )
+        }
+        show(4, ApiClient(backend.settings, engine = flaky))
+        waitFor("In a box: 3 days")
+        offline.set(true)
+        loseKeeps.set(true)
+        chooseKeeps("In a box: 3 days", "2 days")
+        waitFor("Could not refresh. Showing what was loaded before.")
+        offline.set(false)
+
+        // Retry asks again, and its answer is held up on the way back while a change made after it is answered first.
+        val held = CountDownLatch(1).also { backend.recipeAnswer = it }
+        val asked = backend.requests.count { it == "GET /api/recipes/4" }
+        compose.onNodeWithText("Retry").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) { backend.requests.count { it == "GET /api/recipes/4" } > asked }
+        val before = rotationSwitch()
+        compose.onAllNodes(isSwitch).onFirst().performScrollTo().performClick()
+        compose.waitUntil(timeoutMillis = 10_000) { rotationSwitch() != before }
+        held.countDown()
+
+        // The refresh succeeded: what is shown is the server's, though its answer, older than the change's, is not shown.
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithTag(RefreshNoticeTag).fetchSemanticsNodes().isEmpty() }
+        assertTrue(rotationSwitch() != before, "the change's answer stays")
+    }
+
+    /** Whether the switch "In my rotation" is on, as the page shows it. */
+    private fun rotationSwitch() = compose.onAllNodes(isSwitch).onFirst().fetchSemanticsNode().config[SemanticsProperties.ToggleableState]
 }

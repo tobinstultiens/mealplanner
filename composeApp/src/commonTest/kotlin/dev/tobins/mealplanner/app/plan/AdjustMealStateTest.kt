@@ -9,6 +9,7 @@ import dev.tobins.mealplanner.app.ScreenMemory
 import dev.tobins.mealplanner.app.recipes.MealPlace
 import dev.tobins.mealplanner.app.ui.AppError
 import dev.tobins.mealplanner.app.ui.Load
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
@@ -42,12 +43,14 @@ class AdjustMealStateTest {
 
         /** The call, by its name, that fails with this; the others go on answering. */
         val failing = mutableMapOf<String, Exception>()
+            /** The calls, by name, that are made but answered after the client's limit, which fails them as it does on every platform. */
+            val tooLate = mutableSetOf<String>()
 
         private suspend fun <T> call(name: String, answer: () -> T): T {
             asked += name
             delay(latency)
             failing[name]?.let { throw it }
-            return answer().also { if (name.startsWith("adjust")) asked += "$name ended" }
+            return answer().also { if (name.startsWith("adjust")) asked += "$name ended" }.also { if (name in tooLate) throw HttpRequestTimeoutException("http://server/$name", 30_000) }
         }
 
         private fun meal(): MealLines {
@@ -285,5 +288,22 @@ class AdjustMealStateTest {
 
         assertEquals(listOf("Cheese added"), screen.undoOffered, "a put back says nothing")
         assertEquals(listOf("adjust [(3, 30.0)]", "adjust [(3, 30.0)] ended", "adjust [(3, 30.0)]", "adjust [(3, 30.0)] ended"), screen.server.asked)
+    }
+
+    @Test
+    fun aSaveTheServerMadeWithoutAnAnswerInTimeIsNotSaidToHaveFailedAndTheMealIsAskedForAgain() = runTest {
+        val screen = screen()
+        screen.state.refresh()
+        screen.server.asked.clear()
+        // The server saves it, but answers after the app's 30 seconds (issue 437).
+        screen.server.tooLate += "adjust [(1, 80.0)]"
+
+        screen.state.setAmount(1, 80.0)
+        advanceUntilIdle()
+
+        assertEquals(listOf("adjust [(1, 80.0)]", "adjust [(1, 80.0)] ended", "lines ${place.weekStart} 2 DINNER"), screen.server.asked)
+        assertEquals(80.0, screen.state.shown().lines.first().grams, "the meal as the server has it")
+        assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.said)
+        assertFalse(screen.state.busy)
     }
 }

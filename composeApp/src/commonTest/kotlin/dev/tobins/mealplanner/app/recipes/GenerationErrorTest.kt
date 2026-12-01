@@ -60,4 +60,10 @@ class GenerationErrorTest {
         val shown = generationError(Strings.English, answered(HttpStatusCode.Conflict, """{"error":"no profile"}"""))
         assertEquals("Set up your profile first; recipes are sized to your targets.", shown.summary)
     }
+
+    @Test
+    fun aRecipeStillBeingWrittenWhenTheAppStoppedWaitingMayBeThereAllTheSame() = runTest {
+        val failed = Load.Failed("Request timeout has expired", technical = true, lostConnection = true, timedOut = true)
+        assertEquals("No answer from the server. It may have been saved all the same.", generationError(Strings.English, failed).summary)
+    }
 }

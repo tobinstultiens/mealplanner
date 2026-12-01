@@ -163,5 +163,8 @@ class RegistrationTest {
         assertEquals("This request was decided at the login server already, so it is gone from the list." to true, decisionFailure(failed(409), en))
         assertEquals("The login server's accounts cannot be reached just now; the request stays. Try again later." to false, decisionFailure(failed(503), en))
         assertEquals("Could not decide: The server's own sentence." to false, decisionFailure(failed(500), en))
+        // No answer in time: it may have been decided all the same, and the list is asked for again (issue 437).
+        val timedOut = Load.Failed("Request timeout has expired", technical = true, lostConnection = true, timedOut = true)
+        assertEquals("No answer from the server. It may have been saved all the same." to true, decisionFailure(timedOut, en))
     }
 }

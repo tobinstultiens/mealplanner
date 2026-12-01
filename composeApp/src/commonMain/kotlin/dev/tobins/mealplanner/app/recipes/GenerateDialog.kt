@@ -31,7 +31,7 @@ import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.ErrorBanner
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.Spacing
-import dev.tobins.mealplanner.app.ui.failureSentence
+import dev.tobins.mealplanner.app.ui.changeFailureSentence
 import dev.tobins.mealplanner.app.ui.load
 import kotlinx.coroutines.launch
 
@@ -122,7 +122,8 @@ internal class GenerationError(val summary: String, val details: String? = null)
 internal fun generationError(t: Strings, failed: Load.Failed): GenerationError = when {
     failed.status == 503 && failed.reason == GENERATION_OFF -> GenerationError(t(RecipesMsg.GEN_OFF), failed.message)
     failed.status == 409 -> GenerationError(t(RecipesMsg.GEN_NEEDS_PROFILE))
-    else -> GenerationError(failureSentence(failed, RecipesMsg.GEN_FAILED))
+    // Writing goes on on the server after the app stopped waiting: the recipe may be there all the same (issue 437).
+    else -> GenerationError(changeFailureSentence(failed, RecipesMsg.GEN_FAILED))
 }
 
 /** The `reason` of the server's 503 for a server that has no recipe generation. */

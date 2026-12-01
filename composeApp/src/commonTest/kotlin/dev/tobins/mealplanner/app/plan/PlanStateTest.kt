@@ -23,6 +23,8 @@ import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.AppError
 import dev.tobins.mealplanner.app.ui.ChangeQueue
 import dev.tobins.mealplanner.app.ui.Load
+import io.ktor.client.plugins.HttpRequestTimeoutException
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -74,6 +76,9 @@ class PlanStateTest {
         /** The calls, by name, whose answer waits until the test completes this; the first such call waits, the later ones do not. */
         val held = mutableMapOf<String, CompletableDeferred<Unit>>()
 
+        /** The calls, by name, that are made but answered after the client's limit, which fails them as it does on every platform. */
+        val tooLate = mutableSetOf<String>()
+
         /**
          * The calls, by name, that a frozen server makes once this completes, in [serverScope]: also when the app has stopped
          * waiting for the answer, as the real server makes a request that reached it.
@@ -87,7 +92,7 @@ class PlanStateTest {
             delay(latency)
             held.remove(name)?.await()
             failing[name]?.let { throw it }
-            return answer()
+            return answer().also { if (name in tooLate) throw HttpRequestTimeoutException("http://server/$name", 30_000) }
         }
 
         private fun week(start: String) = weeks.getValue(start)
@@ -889,5 +894,61 @@ class PlanStateTest {
         assertEquals(server.weeks().getValue(monday).days, (last.plan as Load.Ready).value.days, "it shows what the server has once all is answered")
         listOf(first, second, third).forEach { it.end() }
         frozenServer.cancel()
+    }
+
+    @Test
+    fun aTapTheServerMadeThoughItsAnswerDidNotComeInTimeIsNotSaidToHaveFailedAndTheWeekIsAskedForAgain() = runTest {
+        val server = server(lunch)
+        val screen = screen(server)
+        screen.state.refresh()
+        server.asked.clear()
+        // The server swaps the meal, but answers after the app's 30 seconds (issue 437).
+        server.tooLate += "reroll 1 LUNCH"
+
+        screen.state.reroll(lunch)
+        advanceUntilIdle()
+
+        assertEquals(listOf("reroll 1 LUNCH", "plan $monday", "spares $monday", "standard $monday"), server.asked)
+        assertEquals("Swapped", screen.state.shownMeals().single().title, "the week as the server has it")
+        assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.said)
+        assertFalse(screen.state.busy)
+    }
+
+    @Test
+    fun aTapWithoutAnAnswerOnAPlanOpenedBehindChangesOnTheirWayAsksForTheWeekWithoutWaitingForItsOwnTurn() = runTest(timeout = 10.seconds) {
+        val server = server(lunch)
+        // A change of the Plan left before is still on its way as the Plan is opened again: its first load waits for it.
+        val earlier = CompletableDeferred<Unit>()
+        val leftBehind = launch { earlier.await() }
+        val changes = ChangeQueue(this, listOf(leftBehind))
+        val screen = screen(server, changes = changes)
+        server.tooLate += "reroll 1 LUNCH"
+
+        screen.state.reroll(lunch)
+        earlier.complete(Unit)
+        // Asking for the week through the Plan's own load would wait for this very turn, and this would never return.
+        changes.afterThoseMade {}
+        advanceUntilIdle()
+
+        assertEquals("Swapped", screen.state.shownMeals().single().title)
+        assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.said)
+    }
+
+    @Test
+    fun aDialogsChangeWithoutAnAnswerClosesTheDialogAndThePlanShowsWhatIsSaved() = runTest {
+        val server = server(lunch)
+        val screen = screen(server)
+        screen.state.refresh()
+        server.asked.clear()
+        server.tooLate += "create prep"
+        var closed = false
+
+        val forDialog = screen.state.makePrep(PrepInput(8, monday, meals = emptyList())) { closed = true }
+        advanceUntilIdle()
+
+        assertNull(forDialog, "nothing for the dialog to say: it is not offered again, as the prep may be made")
+        assertTrue(closed)
+        assertEquals(listOf("create prep", "plan $monday", "spares $monday", "standard $monday"), server.asked)
+        assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.said)
     }
 }

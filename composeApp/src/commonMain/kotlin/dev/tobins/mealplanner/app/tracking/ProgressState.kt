@@ -11,8 +11,8 @@ import dev.tobins.mealplanner.app.LoadState
 import dev.tobins.mealplanner.app.ScreenMemory
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.Load
+import dev.tobins.mealplanner.app.ui.changeFailure
 import dev.tobins.mealplanner.app.ui.dayLabel
-import dev.tobins.mealplanner.app.ui.failureSentence
 import dev.tobins.mealplanner.app.ui.load
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -23,7 +23,8 @@ import kotlinx.coroutines.launch
  * weight log stays in the [memory] for the next visit. What is typed and the suggestion put aside stay with the composable.
  *
  * A change is sent at once, as the person made it, and its answer is shown as the log; a failure is said with [say] and
- * keeps what was shown. Several may run together. A failed refresh keeps what was shown (see [LoadState.refresh]).
+ * keeps what was shown, but one that got no answer in time is said once the log was asked for again, as the server may
+ * have made it (issue 437). Several may run together. A failed refresh keeps what was shown (see [LoadState.refresh]).
  */
 internal class ProgressState(
     private val server: ProgressServer,
@@ -54,10 +55,8 @@ internal class ProgressState(
         reloads++
     }
 
-    /** Asks for the log again behind what is shown; a failure keeps it (see [LoadState.refresh]). */
-    suspend fun refresh() {
-        loaded.refresh { server.weights() }
-    }
+    /** Asks for the log again behind what is shown, answering whether it was answered; a failure keeps it (see [LoadState.refresh]). */
+    suspend fun refresh(): Boolean = loaded.refresh { server.weights() }
 
     /** Saves [kg] as the weigh-in of [date], a new one or over the one of that day. */
     fun saveWeight(date: String, kg: Double) {
@@ -86,7 +85,13 @@ internal class ProgressState(
                 server.saveProfile(profile.copy(kcalOverride = suggestion.suggestedKcal))
             }
             val t = strings()
-            say(if (result is Load.Ready) t(TrackingMsg.TARGET_NOW, suggestion.suggestedKcal) else t(TrackingMsg.TARGET_CHANGE_FAILED))
+            say(
+                when {
+                    result is Load.Ready -> t(TrackingMsg.TARGET_NOW, suggestion.suggestedKcal)
+                    result is Load.Failed && result.timedOut -> changeFailure(result) { refresh() }
+                    else -> t(TrackingMsg.TARGET_CHANGE_FAILED)
+                },
+            )
             reload()
         }
     }
@@ -100,7 +105,7 @@ internal class ProgressState(
                 true
             }
             is Load.Failed -> {
-                say(failureSentence(result))
+                say(changeFailure(result) { refresh() })
                 false
             }
             Load.Loading -> false

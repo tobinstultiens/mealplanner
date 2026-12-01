@@ -18,6 +18,8 @@ import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.AppError
 import dev.tobins.mealplanner.app.ui.ChangeQueue
 import dev.tobins.mealplanner.app.ui.Load
+import io.ktor.client.plugins.HttpRequestTimeoutException
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -72,12 +74,15 @@ class TodayStateTest {
         /** What a marking the server made does to the day it answers. */
         var onStatus: (MealStatus) -> Unit = {}
 
+        /** The calls, by name, that are made but answered after the client's limit, which fails them as it does on every platform. */
+        val tooLate = mutableSetOf<String>()
+
         private suspend fun <T> call(name: String, answer: () -> T): T {
             unsent?.await()
             asked += name
             delay(latency)
             failing[name]?.let { throw it }
-            return answer()
+            return answer().also { if (name in tooLate) throw HttpRequestTimeoutException("http://server/$name", 30_000) }
         }
 
         override suspend fun day(date: String) = call("day $date") { dayAnswer(date) }
@@ -367,5 +372,29 @@ class TodayStateTest {
         assertEquals(1, server.asked.count { it.startsWith("status") }, "it reaches the server once")
         assertEquals(MealStatus.SKIPPED, again.shownMeals().single().status, "and Today shows what the server has")
         queue.cancel()
+    }
+
+    @Test
+    fun aMarkingTheServerMadeWithoutAnAnswerInTimeShowsTheDayAsItIsWithoutWaitingForItself() = runTest(timeout = 10.seconds) {
+        var skipped = false
+        val server = FakeServer { dayOf(it, if (skipped) lunch.copy(status = MealStatus.SKIPPED) else lunch) }
+        server.onStatus = { skipped = true }
+        // The server marks it, but answers after the app's 30 seconds (issue 437).
+        server.tooLate += "status $monday 2 LUNCH SKIPPED"
+        // Today is made again while a change of the Today before is on its way: its own load waits for every change on its way.
+        val changes = ChangeQueue(this)
+        val earlier = CompletableDeferred<Unit>()
+        changes.alongside { earlier.await() }
+        val said = mutableListOf<String>()
+        val state = TodayState(server, this, changes, ScreenMemory(), { Strings.English }, { said += it; delay(4000) }, TodayState.start(wednesday))
+
+        state.setStatus(dayOf(wednesday, lunch), lunch, MealStatus.SKIPPED)
+        earlier.complete(Unit)
+        // Asking for the day through Today's own load would wait for this very change, and this would never return.
+        changes.afterThoseMade {}
+        advanceUntilIdle()
+
+        assertEquals(MealStatus.SKIPPED, state.shownMeals().single().status, "the day as the server has it")
+        assertEquals(listOf("No answer from the server. This page shows what is saved now."), said)
     }
 }

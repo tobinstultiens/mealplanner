@@ -14,10 +14,15 @@ import io.ktor.client.plugins.auth.providers.BearerTokens
 import io.ktor.client.plugins.auth.providers.bearer
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.plugins.timeout
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
@@ -33,6 +38,12 @@ private suspend fun loginRefusal(cause: Throwable): LoginRefused? {
     val failed = failedFrom(cause)
     val reason = failed.reason?.takeIf { it == LoginRefusal.NOT_IN_GROUP || it == LoginRefusal.NO_GROUPS } ?: return null
     return LoginRefused(cause.response.call.request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer "), reason, failed.detail)
+}
+
+/** Gives this request [ApiClient.LONG_ANSWER_LIMIT] in place of the usual one: a call whose job takes a minute or two before it answers. */
+internal fun HttpRequestBuilder.longJob() = timeout {
+    requestTimeoutMillis = ApiClient.LONG_ANSWER_LIMIT.inWholeMilliseconds
+    socketTimeoutMillis = ApiClient.LONG_ANSWER_LIMIT.inWholeMilliseconds
 }
 
 /** Where the server is. */
@@ -60,7 +71,7 @@ private val lenientJson = Json {
 
 /**
  * Talks to the meal planner server as the logged-in account. Calls throw on network errors (an
- * IOException on every platform) and non-2xx responses. An expired access token is renewed with
+ * IOException on every platform), on no answer within [ANSWER_LIMIT] and on non-2xx responses. An expired access token is renewed with
  * [refresh], which is told the access token the server refused, and the call retried. A login the
  * server refuses as such ([LoginRefusal], a 403) is told to [loginRefused], with the access token it
  * was refused for, the reason and its detail, if any; the call fails all the same.
@@ -84,7 +95,12 @@ class ApiClient(
             }
         }
         install(ContentNegotiation) { json(lenientJson) }
-        install(HttpTimeout)
+        install(HttpTimeout) {
+            // One limit for the whole call and, on Android, for OkHttp's connect and read, which would cut it at 10 s.
+            requestTimeoutMillis = ANSWER_LIMIT.inWholeMilliseconds
+            connectTimeoutMillis = ANSWER_LIMIT.inWholeMilliseconds
+            socketTimeoutMillis = ANSWER_LIMIT.inWholeMilliseconds
+        }
         if (session != null) {
             install(Auth) {
                 bearer {
@@ -117,4 +133,17 @@ class ApiClient(
         runCatching { (Json.parseToJsonElement(body) as? JsonObject)?.containsKey("error") == true }.getOrDefault(false)
 
     fun close() = http.close()
+
+    companion object {
+        /**
+         * How long a call waits for the server's answer, on Android and on the web alike (issue 437, the owner's "30 s"): a
+         * server that was only slow or stopped for a while is waited for, and a change that still gets no answer in that time
+         * fails as [HttpRequestTimeoutException][io.ktor.client.plugins.HttpRequestTimeoutException], which the screens tell
+         * apart from a server that could not be reached ([dev.tobins.mealplanner.app.ui.Load.Failed.timedOut]).
+         */
+        val ANSWER_LIMIT: Duration = 30.seconds
+
+        /** The limit of the few calls that do a long job before they answer: writing a recipe, fetching the stores, syncing the cooking site. */
+        val LONG_ANSWER_LIMIT: Duration = 4.minutes
+    }
 }

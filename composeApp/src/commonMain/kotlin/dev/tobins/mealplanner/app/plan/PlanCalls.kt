@@ -24,8 +24,8 @@ import dev.tobins.mealplanner.api.StandardMeals
 import dev.tobins.mealplanner.api.WeekPlan
 import dev.tobins.mealplanner.api.WeekPlanning
 import dev.tobins.mealplanner.app.ApiClient
+import dev.tobins.mealplanner.app.longJob
 import io.ktor.client.call.body
-import io.ktor.client.plugins.timeout
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
@@ -57,10 +57,7 @@ suspend fun ApiClient.retypeLog(id: Long, text: LogTextInput): DayView = http.pu
 /** Writes a recipe for one meal of the plan and puts it there; can take a minute or two. */
 suspend fun ApiClient.generateIntoPlan(weekStart: String, day: Int, slot: MealSlot, request: GenerateRequest): WeekPlan =
     http.post("api/plans/$weekStart/meals/$day/${slot.name}/generate") {
-        timeout {
-            requestTimeoutMillis = 240_000
-            socketTimeoutMillis = 240_000
-        }
+        longJob()
         contentType(ContentType.Application.Json)
         setBody(request)
     }.body()

@@ -175,4 +175,21 @@ class SlotFoodsScreenTest {
         val put = backend.changes.single { it.startsWith("PUT /api/plans/${FakeBackend.WEEK_START}/meals/0/SNACK/foods/2 ") }
         assertEquals(MealFoodInput(12, 2.0, "piece"), Json.decodeFromString(put.substringAfter("/foods/2 ")))
     }
+
+    @Test
+    fun goingBackFromASlotsFoodsAsksForTheWeekAgain() {
+        showPlan()
+        val tuesday = "Tue 17 Nov"
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(tuesday))
+        compose.onNode(hasText("Add a food…") and hasAnyAncestor(hasAnyChild(hasText(tuesday)))).performScrollTo().performClick()
+        compose.onNode(hasText("Snack") and hasAnyAncestor(isPopup())).performClick()
+        waitFor("Add an ingredient")
+        val week = "GET /api/plans/${FakeBackend.WEEK_START}"
+        val asked = backend.requests.count { it == week }
+
+        // A food saved there without an answer in time may be in the slot all the same (issue 437): the Plan shows what the server has.
+        compose.onNodeWithContentDescription("Back").performClick()
+
+        compose.waitUntil(timeoutMillis = 10_000) { backend.requests.count { it == week } > asked }
+    }
 }

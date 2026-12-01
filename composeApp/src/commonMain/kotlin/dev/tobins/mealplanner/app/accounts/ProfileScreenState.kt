@@ -9,7 +9,7 @@ import dev.tobins.mealplanner.api.ProfileState
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.Load
-import dev.tobins.mealplanner.app.ui.failureSentence
+import dev.tobins.mealplanner.app.ui.changeFailureSentence
 import dev.tobins.mealplanner.app.ui.load
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -65,7 +65,7 @@ internal class ProfileScreenState(
                     onSaved()
                     say(strings()(AccountsMsg.PROFILE_SAVED))
                 }
-                is Load.Failed -> say(failureSentence(result, CommonMsg.SAVE_FAILED))
+                is Load.Failed -> say(changeFailureSentence(result, CommonMsg.SAVE_FAILED))
                 Load.Loading -> Unit
             }
         }

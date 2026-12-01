@@ -97,6 +97,14 @@ enum class CommonMsg(override val english: String, override val dutch: String) :
     SERVER_ANSWERED("The server answered {0} {1}", "De server antwoordde met {0} {1}"),
     UNKNOWN_ERROR("Unknown error", "Onbekende fout"),
     NO_ANSWER("The server did not answer in time", "De server antwoordde niet op tijd"),
+    // A change that got no answer in time, which the server may still have made (issue 437): the page asked again.
+    NO_ANSWER_SHOWS_SAVED("No answer from the server. This page shows what is saved now.", "Geen antwoord van de server. Deze pagina toont wat nu is opgeslagen."),
+    NO_ANSWER_NOT_REFRESHED(
+        "No answer from the server. The change may have been saved; this page could not be refreshed.",
+        "Geen antwoord van de server. De wijziging is misschien toch opgeslagen; deze pagina kon niet worden vernieuwd.",
+    ),
+    // The same on a form or a dialog, which keeps what was typed rather than showing what the server has.
+    NO_ANSWER_MAYBE_SAVED("No answer from the server. It may have been saved all the same.", "Geen antwoord van de server. Misschien is het toch opgeslagen."),
 
     // --- Progress
     PROFILE_AND_TARGETS("Profile and targets", "Profiel en doelen"),

@@ -57,6 +57,7 @@ import dev.tobins.mealplanner.app.ui.SwitchRow
 import dev.tobins.mealplanner.app.runsInBrowser
 import dev.tobins.mealplanner.app.saveNotificationOn
 import dev.tobins.mealplanner.app.shopping.ShopsInUse
+import dev.tobins.mealplanner.app.ui.changeFailureSentence
 import dev.tobins.mealplanner.app.ui.shortName
 import dev.tobins.mealplanner.app.systemColorsAvailable
 import dev.tobins.mealplanner.app.ui.CommonMsg
@@ -64,7 +65,6 @@ import dev.tobins.mealplanner.app.ui.ErrorBanner
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.SubScreen
-import dev.tobins.mealplanner.app.ui.failureSentence
 import dev.tobins.mealplanner.app.ui.load
 import dev.tobins.mealplanner.app.ui.warning
 import dev.tobins.mealplanner.app.updateCheckFailure
@@ -193,7 +193,7 @@ internal fun ServerSettingsScreen(
                     ShopsInUse(
                         accountShops.stores,
                         onChange = { chosen ->
-                            scope.launch { shopsError = (load { accountShops.choose(chosen) } as? Load.Failed)?.let { failureSentence(it) } }
+                            scope.launch { shopsError = (load { accountShops.choose(chosen) } as? Load.Failed)?.let { changeFailureSentence(it) } }
                         },
                         modifier = Modifier,
                     )
@@ -231,7 +231,7 @@ private fun ShoppingAdviceSwitches(read: suspend () -> ShoppingAdvice, save: sus
                     if (advice == chosen) advice = result.value
                 }
                 is Load.Failed -> {
-                    error = failureSentence(result)
+                    error = changeFailureSentence(result)
                     if (advice == chosen) advice = before
                 }
                 Load.Loading -> Unit

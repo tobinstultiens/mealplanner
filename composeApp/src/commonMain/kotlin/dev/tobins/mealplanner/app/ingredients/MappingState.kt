@@ -11,7 +11,7 @@ import dev.tobins.mealplanner.api.UnmappedText
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.recipes.FoodSearchState
 import dev.tobins.mealplanner.app.ui.Load
-import dev.tobins.mealplanner.app.ui.failureSentence
+import dev.tobins.mealplanner.app.ui.changeFailureSentence
 import dev.tobins.mealplanner.app.ui.load
 import dev.tobins.mealplanner.app.ui.reasonOf
 import dev.tobins.mealplanner.app.ui.sentence
@@ -86,7 +86,7 @@ internal class MappingState(
                     reloads++
                     say(strings()(IngredientsMsg.LINKED, text, result.value.name))
                 }
-                is Load.Failed -> say(failureSentence(result, IngredientsMsg.LINK_FAILED))
+                is Load.Failed -> say(changeFailureSentence(result, IngredientsMsg.LINK_FAILED))
                 Load.Loading -> Unit
             }
         }

@@ -1086,9 +1086,9 @@ sent after it, not dropped, with the controls usable and a line under the bar ("
 Each is worked out from the recipe as the server last answered when its turn comes, so two "Plan as" chips, both keeping
 times, two toppings or the breakfast and the snack routine tapped quickly all count, and one tapped after a change that
 failed does not carry that change along. Every change that fails says why in a snackbar, the rating, "Plan as" and the
-routines too. A change whose answer never came (the app gives up after 10 seconds on Android) may still be made by a
-server that was only slow or stopped for a while, so the app then asks for the recipe and the routines again before the
-next change is worked out. A second "Add to my recipes" before the first is answered sends nothing more; what was tapped while the
+routines too. A change whose answer never came (the app gives up after 30 seconds, see "Waiting for the server") may
+still be made by a server that was only slow or stopped for a while, so the app then asks for the recipe and the
+routines again before the next change is worked out. A second "Add to my recipes" before the first is answered sends nothing more; what was tapped while the
 recipe was being deleted is not sent once it is gone; what was tapped while it went back to the bank is sent for it there
 (the server refuses, with its sentence, what a bank recipe cannot have). The snackbar with "Undo" after adding a recipe or
 putting it back stays when the phone turns, for the time it had left (a long snackbar's 10 seconds, or longer when the
@@ -1099,6 +1099,23 @@ the phone turns, the change on its way is still made, and the recipe made again 
 waiting its turn then is lost, as before: the app's connection goes with the turn (issue 457). A marking or an
 entry of the log on Today is sent at once, as before, and is not dropped by leaving Today or turning the phone either;
 Today made again after a turn asks for the day once it has been answered.
+
+**Waiting for the server** (issue 437). The app, on Android and on the web alike, waits 30 seconds for the answer to a
+change or to a read (`ApiClient.ANSWER_LIMIT`); writing a recipe, fetching the stores' offers and syncing the cooking
+site, which do their job before they answer, wait 4 minutes. A change that got no answer in that time may still be made
+by a server that was only slow, so it is not said to have failed. A screen that shows what the server has (the Plan,
+its planning screen, Today, a recipe, Adjust, the pantry, Progress, the Recipes tab and the bank) asks for it again and
+then says "No answer from the server. This page shows what is saved now."; when asking again fails too, it says that the
+change may have been saved and the page could not be refreshed, and keeps the line at the bottom. A dialog of the Plan
+(a recipe for a meal, a prep, a side, a written recipe) closes then, as its change may be made. A form or a choice that
+shows what was typed or offered rather than what the server has (the recipe editor, a product, a food of a slot or of
+the log, the profile, a link of an ingredient, "Another recipe", the settings, the cooking-site dialog, a recipe written
+from the Recipes tab, a decision on a request for an account) keeps it and says "No answer from the server. It may have
+been saved all the same."; back on the Plan from "Another recipe" or a slot's foods, the week is asked for again. A
+server that could not be reached at all is said as before.
+The line "Could not refresh. Showing what was loaded before." goes once a refresh has succeeded, also when what that
+refresh answered is older than a change's answer shown meanwhile, and of two loads of a screen that shows nothing yet,
+the first one's answer is shown when the second fails or is left.
 
 Recipe photos (from the cooking site) show on the Recipes list, the recipe screen, Today and the Plan, for the recipes that have one; a recipe without one keeps the plain layout, with no placeholder. They come from our own server, so the same loader fetches them with the login token, and the "Show product pictures" setting does not affect them.
 

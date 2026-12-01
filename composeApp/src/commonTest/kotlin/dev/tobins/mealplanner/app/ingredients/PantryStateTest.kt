@@ -6,6 +6,7 @@ import dev.tobins.mealplanner.app.ScreenMemory
 import dev.tobins.mealplanner.app.ui.AppError
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.failureSentence
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
@@ -28,6 +29,8 @@ class PantryStateTest {
     private class FakeServer(val catalogue: List<Ingredient>) : PantryServer {
         val asked = mutableListOf<String>()
         val failing = mutableMapOf<String, Exception>()
+            /** The calls, by name, that are made but answered after the client's limit, which fails them as it does on every platform. */
+            val tooLate = mutableSetOf<String>()
         var staples = emptyList<Ingredient>()
         var onHand = emptyList<Ingredient>()
 
@@ -35,7 +38,7 @@ class PantryStateTest {
             asked += name
             delay(100)
             failing[name]?.let { throw it }
-            return answer()
+            return answer().also { if (name in tooLate) throw HttpRequestTimeoutException("http://server/$name", 30_000) }
         }
 
         private fun current() = Pantry(staples, onHand)
@@ -170,5 +173,22 @@ class PantryStateTest {
         assertEquals(0, screen.state.reloads)
         screen.state.reload()
         assertEquals(1, screen.state.reloads)
+    }
+
+    @Test
+    fun aMarkingTheServerMadeWithoutAnAnswerInTimeIsNotSaidToHaveFailedAndThePantryIsAskedForAgain() = runTest {
+        val server = FakeServer(listOf(rice, salt))
+        val screen = screen(server)
+        screen.state.refresh()
+        server.asked.clear()
+        // The server marks it, but answers after the app's 30 seconds (issue 437).
+        server.tooLate += "setOnHand 1 true"
+
+        screen.state.setOnHand(1, true)
+        advanceUntilIdle()
+
+        assertEquals(listOf("setOnHand 1 true", "ingredients", "pantry"), server.asked)
+        assertEquals(listOf(rice), screen.pantry.onHand, "the pantry as the server has it")
+        assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.said)
     }
 }

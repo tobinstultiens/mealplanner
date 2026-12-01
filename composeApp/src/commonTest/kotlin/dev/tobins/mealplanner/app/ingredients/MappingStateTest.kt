@@ -12,6 +12,7 @@ import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.AppError
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.failureSentence
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -236,5 +237,17 @@ class MappingStateTest {
         assertEquals(listOf("searchFoods basm"), server.asked)
         assertEquals(listOf(basmati), first.foods)
         assertEquals(emptyList(), second.foods, "what one dialog found is not shown in the next")
+    }
+
+    @Test
+    fun aLinkWithoutAnAnswerInTimeSaysItMayHaveBeenMade() = runTest {
+        val server = server()
+        val screen = screen(server)
+        server.failing["map"] = HttpRequestTimeoutException("http://server/api/mappings", 30_000)
+
+        screen.state.link("ghee", MappingRequest(text = "ghee", nevoCode = 7))
+        advanceUntilIdle()
+
+        assertEquals(listOf("No answer from the server. It may have been saved all the same."), screen.said)
     }
 }

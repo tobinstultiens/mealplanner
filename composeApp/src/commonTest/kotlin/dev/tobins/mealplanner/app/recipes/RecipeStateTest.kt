@@ -18,6 +18,7 @@ import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.AppError
 import dev.tobins.mealplanner.app.ui.ChangeQueue
 import dev.tobins.mealplanner.app.ui.Load
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -59,6 +60,9 @@ class RecipeStateTest {
         /** The calls, by name, that are made but whose answer is lost on the way back, as when the app gives up waiting first. */
         val lostAnswers = mutableSetOf<String>()
 
+        /** The calls, by name, that are made but whose answer comes after the client's limit, which fails them as it does on every platform. */
+        val tooLate = mutableSetOf<String>()
+
         /**
          * The calls, by name, whose answer is read when they are asked but arrives this many ms later than the others', as
          * one held up on its way back while a change sent after it is answered first.
@@ -82,6 +86,7 @@ class RecipeStateTest {
                 failing[name]?.let { throw it }
                 val answered = answer()
                 lateBy[name]?.let { delay(it) }
+                if (name in tooLate) throw HttpRequestTimeoutException("http://server/$name", 30_000)
                 return answered.also { if (name in lostAnswers) throw IOException("timeout") }
             } finally {
                 running--
@@ -870,6 +875,41 @@ class RecipeStateTest {
         assertEquals(3, page.state.shown().keepsDays)
         assertEquals(5, page.state.shown().keepsVacuumDays)
         assertEquals(listOf("Could not save how long it keeps."), page.voice.said)
+    }
+
+    @Test
+    fun aChangeTheServerMadeThoughItsAnswerDidNotComeInTimeIsNotSaidToHaveFailedAndThePageShowsWhatTheServerHas() = runTest {
+        val server = FakeServer(detail())
+        val page = page(server)
+        page.state.refresh()
+        server.asked.clear()
+        // The server saves the topping, but answers after the app's 30 seconds (issue 437).
+        server.tooLate += "toppings 1"
+
+        page.state.setTopping(9, 20.0)
+        advanceUntilIdle()
+
+        assertEquals(listOf("toppings 1", "recipe 4", "routines"), server.asked)
+        assertEquals(listOf(9L), page.state.toppings().map { it.ingredientId }, "the topping the server has")
+        assertEquals(listOf("No answer from the server. This page shows what is saved now."), page.voice.said)
+        assertFalse(page.state.loaded.refreshFailed)
+        assertFalse(page.state.busy)
+    }
+
+    @Test
+    fun aChangeWithoutAnAnswerWhoseRecipeCannotBeAskedForAgainSaysSoAndKeepsWhatWasShown() = runTest {
+        val server = FakeServer(detail())
+        val page = page(server)
+        page.state.refresh()
+        server.tooLate += "toppings 1"
+        server.failing["recipe 4"] = IOException("Unable to resolve host")
+
+        page.state.setTopping(9, 20.0)
+        advanceUntilIdle()
+
+        assertEquals(emptyList(), page.state.toppings(), "what was shown stays")
+        assertTrue(page.state.loaded.refreshFailed, "the line says it may be out of date")
+        assertEquals(listOf("No answer from the server. The change may have been saved; this page could not be refreshed."), page.voice.said)
     }
 
     @Test

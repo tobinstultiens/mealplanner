@@ -9,6 +9,7 @@ import dev.tobins.mealplanner.app.ui.AppError
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.failureSentence
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -150,5 +151,18 @@ class ProfileScreenStateTest {
         assertEquals(stateOf(person), screen.shown)
         assertEquals(0, saved)
         assertTrue(server.saved.isEmpty())
+    }
+
+    @Test
+    fun aSaveWithoutAnAnswerInTimeSaysItMayHaveBeenSaved() = runTest {
+        // No answer within the app's 30 seconds: the server may have saved it all the same (issue 437).
+        val server = FakeServer(person).apply { failing["save"] = HttpRequestTimeoutException("http://server/api/profile", 30_000) }
+        val screen = screen(server)
+        screen.state.fetch { }
+
+        screen.state.save(changed) { }
+        advanceUntilIdle()
+
+        assertEquals(listOf("No answer from the server. It may have been saved all the same."), screen.said)
     }
 }

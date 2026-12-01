@@ -13,6 +13,7 @@ import dev.tobins.mealplanner.app.ScreenMemory
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.AppError
 import dev.tobins.mealplanner.app.ui.Load
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -50,13 +51,15 @@ internal open class FakeCookingSite : CookingSiteServer {
 
     /** The call, by its name, that fails with this; the others go on answering. */
     val failing = mutableMapOf<String, Exception>()
+        /** The calls, by name, that are made but answered after the client's limit, which fails them as it does on every platform. */
+        val tooLate = mutableSetOf<String>()
     var latency = 100L
 
     protected suspend fun <T> call(name: String, answer: () -> T): T {
         asked += name
         delay(latency)
         failing[name]?.let { throw it }
-        return answer()
+        return answer().also { if (name in tooLate) throw HttpRequestTimeoutException("http://server/$name", 30_000) }
     }
 
     override suspend fun syncCookingSite() = call("sync") { syncResult }
@@ -329,5 +332,25 @@ class RecipeBankStateTest {
 
         assertEquals(0, closed)
         assertNull(screen.state.syncStatus)
+    }
+
+    @Test
+    fun anAddingTheServerMadeWithoutAnAnswerInTimeIsNotSaidToHaveFailedAndTheBankIsAskedForAgain() = runTest {
+        val server = FakeServer(listOf(soup, stew, pie))
+        val screen = screen(server)
+        screen.state.refresh()
+        // The server takes both into my recipes, but answers after the app's 30 seconds (issue 437).
+        server.bank = listOf(pie)
+        server.asked.clear()
+        server.tooLate += "added [1, 2] true"
+
+        screen.state.add(listOf(soup, stew))
+        advanceUntilIdle()
+
+        assertEquals(listOf("added [1, 2] true", "bank", "status"), server.asked)
+        assertEquals(Load.Ready(listOf(pie)), screen.state.bank, "the bank as the server has it")
+        assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.voice.said)
+        assertEquals(0, screen.addedTold(), "no adding is announced, with its Undo")
+        assertFalse(screen.state.acting)
     }
 }

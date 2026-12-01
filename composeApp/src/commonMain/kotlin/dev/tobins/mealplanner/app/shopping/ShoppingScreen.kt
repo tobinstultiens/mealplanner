@@ -65,8 +65,8 @@ import dev.tobins.mealplanner.app.ui.LoadingState
 import dev.tobins.mealplanner.app.ui.PeriodStepper
 import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.Spot
+import dev.tobins.mealplanner.app.ui.changeFailureSentence
 import dev.tobins.mealplanner.app.ui.dayMonthLabel
-import dev.tobins.mealplanner.app.ui.failureSentence
 import dev.tobins.mealplanner.app.ui.formatEuro
 import dev.tobins.mealplanner.app.ui.instantLabel
 import dev.tobins.mealplanner.app.ui.load
@@ -252,7 +252,7 @@ internal fun ShoppingScreen(
     /** Shown at once; when the server can't be told, the chips go back and say why. */
     fun chooseShops(chosen: Set<Store>) {
         scope.launch {
-            (load { accountShops.choose(chosen) } as? Load.Failed)?.let { snackbar.showSnackbar(failureSentence(it, ShoppingMsg.SHOPS_SAVE_FAILED)) }
+            (load { accountShops.choose(chosen) } as? Load.Failed)?.let { snackbar.showSnackbar(changeFailureSentence(it, ShoppingMsg.SHOPS_SAVE_FAILED)) }
         }
     }
 

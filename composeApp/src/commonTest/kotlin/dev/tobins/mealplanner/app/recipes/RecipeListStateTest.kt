@@ -313,4 +313,22 @@ class RecipeListStateTest {
 
         assertEquals(before, screen.state.reloads)
     }
+
+    @Test
+    fun aSwitchTheServerSetWithoutAnAnswerInTimeIsNotSaidToHaveFailedAndMyRecipesAreAskedForAgain() = runTest {
+        val server = FakeServer(listOf(soup, stew))
+        val screen = screen(server)
+        screen.state.refresh()
+        server.asked.clear()
+        // The server puts it in the rotation, but answers after the app's 30 seconds (issue 437).
+        server.tooLate += "rotation 2 true"
+
+        screen.state.setRotation(stew, inRotation = true)
+        advanceUntilIdle()
+
+        assertEquals(listOf("rotation 2 true", "recipes"), server.asked)
+        assertEquals(listOf(true, true), (screen.state.recipes as Load.Ready).value.map { it.inRotation }, "my recipes as the server has them")
+        assertEquals(emptyMap(), screen.state.pending)
+        assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.voice.said)
+    }
 }

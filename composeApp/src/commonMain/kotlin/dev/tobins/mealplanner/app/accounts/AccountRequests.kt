@@ -28,6 +28,7 @@ import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.ErrorBanner
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.Spacing
+import dev.tobins.mealplanner.app.ui.changeFailureSentence
 import dev.tobins.mealplanner.app.ui.dayLabel
 import dev.tobins.mealplanner.app.ui.failureSentence
 import dev.tobins.mealplanner.app.ui.instantLabel
@@ -57,7 +58,8 @@ internal fun decisionFailure(failed: Load.Failed, t: Strings): Pair<String, Bool
     404 -> t(AccountsMsg.REQUEST_GONE) to true
     409 -> t(AccountsMsg.REQUEST_DECIDED_ELSEWHERE) to true
     503 -> t(AccountsMsg.REQUEST_DIRECTORY_DOWN) to false
-    else -> failureSentence(failed, AccountsMsg.DECIDE_FAILED) to false
+    // No answer in time: it may have been decided all the same, which the list asked for again shows (issue 437).
+    else -> changeFailureSentence(failed, AccountsMsg.DECIDE_FAILED) to failed.timedOut
 }
 
 /**

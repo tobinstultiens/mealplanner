@@ -376,6 +376,12 @@ How the plan screen's is made:
   queue made again in the activity made again waits for what the one before had on its way (`earlier`) before its own
   changes and its first load, so the screen shows what the server has once all is answered. The taps live in the
   process only, and the app drops them while no one is logged in, so none reach the next login.
+- **No answer in time** (issue 437). A change whose answer did not come within `ApiClient.ANSWER_LIMIT`
+  (`Load.Failed.timedOut`) may still be made, so it is not said to have failed: `changeFailure` (in `ui/Loading.kt`)
+  first asks for what the screen shows and then says whether it shows what is saved now. It asks straight, from the
+  change's own turn: through the screen's `refresh` or `afterThoseMade` it would wait for that very turn (the Plan's
+  `showSaved`, Today's, the recipe's `loadRecipe`). A form keeps what was typed and says it may have been saved
+  (`changeFailureSentence`).
 - **What it is told.** The composable calls a function for what the person did (`reroll`, `move`,
   `toggleLock`, `makePrep`, ...) and runs the loads in `LaunchedEffect`s keyed as before (`refresh`,
   `refreshSpares`, ...): when to load stays with the composable, how stays with the class. A sentence for the

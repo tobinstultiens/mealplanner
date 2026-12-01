@@ -9,19 +9,26 @@ import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.app.accounts.health
 import dev.tobins.mealplanner.app.plan.chooseRecipe
 import dev.tobins.mealplanner.app.plan.plan
+import dev.tobins.mealplanner.app.prices.refreshOffers
+import dev.tobins.mealplanner.app.recipes.rateRecipe
 import dev.tobins.mealplanner.app.recipes.recipeBank
 import dev.tobins.mealplanner.app.recipes.recipes
 import dev.tobins.mealplanner.app.recipes.setRecipeAdded
 import dev.tobins.mealplanner.app.recipes.setRecipeRotation
 import dev.tobins.mealplanner.app.recipes.setRecipesAdded
 import dev.tobins.mealplanner.app.recipes.setRecipesRotation
+import dev.tobins.mealplanner.app.recipes.syncCookingSite
 import dev.tobins.mealplanner.app.shopping.setOfferExcluded
 import dev.tobins.mealplanner.app.shopping.setShoppingChecked
 import dev.tobins.mealplanner.app.shopping.shoppingServer
 import dev.tobins.mealplanner.app.ui.Load
+import dev.tobins.mealplanner.app.ui.changeFailure
 import dev.tobins.mealplanner.app.ui.load
 import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockEngineConfig
 import io.ktor.client.plugins.ClientRequestException
+import io.ktor.client.plugins.HttpTimeoutCapability
+import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.plugins.ServerResponseException
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
@@ -29,6 +36,15 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.serialization.JsonConvertException
 import io.ktor.http.headersOf
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -36,6 +52,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class ApiClientTest {
     private fun client(body: String) = ApiClient(
         ServerSettings("http://localhost"),
@@ -242,5 +259,58 @@ class ApiClientTest {
         val failed = load { api.setRecipeAdded(5, added = false) } as Load.Failed
         assertEquals(409, failed.status)
         assertEquals("“Lentil soup” is planned on Fri 20 Nov", failed.message)
+    }
+
+    @Test
+    fun aChangeAndAReadWaitThirtySecondsForTheAnswerAndALongJobFourMinutes() = runTest {
+        // The limit each request is sent with, which the engine applies: OkHttp to connecting and reading, the web's fetch to the whole call.
+        val limits = mutableMapOf<String, HttpTimeoutConfig?>()
+        val api = ApiClient(
+            ServerSettings("http://localhost"),
+            engine = MockEngine { request ->
+                limits["${request.method.value} ${request.url.encodedPath}"] = request.getCapabilityOrNull(HttpTimeoutCapability)
+                respond("{}", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+            },
+        )
+        runCatching { api.recipes() }
+        runCatching { api.rateRecipe(4, 5) }
+        runCatching { api.refreshOffers() }
+        runCatching { api.syncCookingSite() }
+
+        assertEquals(30.seconds, ApiClient.ANSWER_LIMIT)
+        for (call in listOf("GET /api/recipes", "PUT /api/recipes/4/rating")) {
+            val limit = assertNotNull(limits[call], call)
+            assertEquals(listOf(30_000L, 30_000L, 30_000L), listOf(limit.requestTimeoutMillis, limit.connectTimeoutMillis, limit.socketTimeoutMillis), call)
+        }
+        for (call in listOf("POST /api/offers/refresh", "POST /api/sync/cooking")) {
+            val limit = assertNotNull(limits[call], call)
+            assertEquals(listOf(240_000L, 240_000L), listOf(limit.requestTimeoutMillis, limit.socketTimeoutMillis), call)
+        }
+    }
+
+    @Test
+    fun aChangeTheServerDoesNotAnswerFailsAfterThirtySecondsAsNoAnswer() = runTest {
+        // On the test's clock: the thirty seconds pass in virtual time.
+        val api = ApiClient(
+            ServerSettings("http://localhost"),
+            engine = MockEngine(
+                MockEngineConfig().apply {
+                    dispatcher = StandardTestDispatcher(testScheduler)
+                    addHandler { awaitCancellation() }
+                },
+            ),
+        )
+        var result: Load<*>? = null
+        launch { result = load { api.rateRecipe(4, 5) } }
+
+        advanceTimeBy(ApiClient.ANSWER_LIMIT.inWholeMilliseconds - 1)
+        runCurrent()
+        assertNull(result, "still waiting just before the limit")
+        advanceTimeBy(2)
+        runCurrent()
+
+        val failed = assertIs<Load.Failed>(result)
+        assertTrue(failed.timedOut, "$failed")
+        assertEquals("No answer from the server. This page shows what is saved now.", changeFailure(failed) { true })
     }
 }
