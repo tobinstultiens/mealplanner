@@ -24,6 +24,10 @@ class ScreensCallNoServerTest {
     private val screens = listOf(
         Screen("plan", listOf("PlanScreen.kt", "Prep.kt", "Sides.kt", "StandardMeals.kt"), allowedOnApi = setOf("planServer")),
         Screen("plan", listOf("PlanningScreen.kt"), allowedOnApi = setOf("planningServer")),
+        Screen("plan", listOf("TodayScreen.kt"), allowedOnApi = setOf("todayServer")),
+        Screen("plan", listOf("AdjustMealScreen.kt"), allowedOnApi = setOf("adjustMealServer")),
+        Screen("plan", listOf("SlotFoodScreen.kt"), allowedOnApi = setOf("slotFoodServer")),
+        Screen("plan", listOf("IngredientPicker.kt"), allowedOnApi = setOf("ingredientPickerServer")),
         Screen("recipes", listOf("RecipeScreens.kt", "ToppingsSettings.kt"), allowedOnApi = setOf("recipeServer")),
     )
 
