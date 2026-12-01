@@ -81,6 +81,16 @@ internal actual fun rememberAppFront(): AppFront {
     return front
 }
 
+/**
+ * Asked as the screen is taken down or its state saved: Android says the activity is changing configurations from before
+ * it saves the activity's state until the activity is gone, when it makes it again at once.
+ */
+@Composable
+internal actual fun platformRecreation(): () -> Boolean {
+    val activity = androidx.activity.compose.LocalActivity.current
+    return remember(activity) { { activity?.isChangingConfigurations == true } }
+}
+
 actual fun productImageLoader(context: coil3.PlatformContext): coil3.ImageLoader {
     val client = io.ktor.client.HttpClient(io.ktor.client.engine.okhttp.OkHttp) {
         install(io.ktor.client.plugins.UserAgent) { agent = "MealPlanner (Android)" }

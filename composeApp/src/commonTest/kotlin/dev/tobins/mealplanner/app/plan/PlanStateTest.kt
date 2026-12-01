@@ -1,5 +1,6 @@
 package dev.tobins.mealplanner.app.plan
 
+import androidx.compose.runtime.saveable.SaverScope
 import dev.tobins.mealplanner.api.DailyTargets
 import dev.tobins.mealplanner.api.GenerateRequest
 import dev.tobins.mealplanner.api.MealSlot
@@ -20,7 +21,10 @@ import dev.tobins.mealplanner.api.WeekPlan
 import dev.tobins.mealplanner.app.ScreenMemory
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.AppError
+import dev.tobins.mealplanner.app.ui.ChangeQueue
 import dev.tobins.mealplanner.app.ui.Load
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -31,6 +35,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.IOException
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -65,9 +70,13 @@ class PlanStateTest {
         var recipeAnswer: WeekPlan? = null
         var recipes = emptyList<RecipeSummary>()
 
+        /** The calls, by name, whose answer waits until the test completes this; the first such call waits, the later ones do not. */
+        val held = mutableMapOf<String, CompletableDeferred<Unit>>()
+
         private suspend fun <T> call(name: String, answer: () -> T): T {
             asked += name
             delay(latency)
+            held.remove(name)?.await()
             failing[name]?.let { throw it }
             return answer()
         }
@@ -109,15 +118,20 @@ class PlanStateTest {
 
     private class Screen(val server: FakeServer, val state: PlanState, val said: MutableList<String>, val memory: ScreenMemory)
 
-    /** A screen of the week of [monday], whose [say] shows each sentence for [shownFor] ms, as a snackbar does. */
+    /**
+     * A screen of the week of [monday], whose [say] shows each sentence for [shownFor] ms, as a snackbar does. It runs in
+     * [scope], which ends as the person leaves it; its [changes] run in the test's own scope, as the app's outlive a screen.
+     */
     private fun TestScope.screen(
         server: FakeServer,
         memory: ScreenMemory = ScreenMemory(),
         shownFor: Long = 4000,
         place: PlanState.Place = PlanState.start(monday, null),
+        scope: CoroutineScope = this,
+        changes: ChangeQueue = ChangeQueue(this),
     ): Screen {
         val said = mutableListOf<String>()
-        val state = PlanState(server, this, memory, { monday }, { Strings.English }, { said += it; delay(shownFor) }, place)
+        val state = PlanState(server, scope, changes, memory, { monday }, { Strings.English }, { said += it; delay(shownFor) }, place)
         return Screen(server, state, said, memory)
     }
 
@@ -597,5 +611,170 @@ class PlanStateTest {
         // The line at the bottom says the week shown may be out of date, with Retry; no snackbar says the skip failed.
         assertTrue(screen.state.loaded.refreshFailed)
         assertTrue(screen.said.isEmpty(), screen.said.toString())
+    }
+
+    // --- Issue 433: a week planned elsewhere, Lock tapped twice, and changes that outlive the screen
+
+    @AfterTest
+    fun dropWhatWasHandedOver() = PlanState.dropHandedOver()
+
+    @Test
+    fun aWeekPlannedElsewhereTakesItsTurnSoTheAnswerOfAnEarlierChangeDoesNotReplaceIt() = runTest {
+        val server = server(lunch)
+        val screen = screen(server)
+        screen.state.refresh()
+        val lock = CompletableDeferred<Unit>().also { server.held["lock 1 LUNCH true"] = it }
+
+        screen.state.toggleLock(lunch)
+        runCurrent()
+        // The week is planned on the planning screen while the lock is on its way; the server made the lock first.
+        screen.state.showPlanned(weekOf(monday, lunch.copy(title = "Planned", locked = true)))
+        lock.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals("Planned", screen.state.shownMeals().single().title, "the newer plan stays")
+    }
+
+    @Test
+    fun lockTappedTwiceBeforeTheFirstAnswerSendsLockTwiceAndLeavesTheMealLocked() = runTest {
+        val server = server(lunch)
+        val screen = screen(server)
+        screen.state.refresh()
+        server.asked.clear()
+        val first = CompletableDeferred<Unit>().also { server.held["lock 1 LUNCH true"] = it }
+
+        // Both taps on the button as it was drawn, "Lock": the first answer is not in yet. The owner decided the meal stays locked.
+        screen.state.toggleLock(lunch)
+        runCurrent()
+        screen.state.toggleLock(lunch)
+        first.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf("lock 1 LUNCH true", "lock 1 LUNCH true"), server.asked.filter { it.startsWith("lock") })
+        assertTrue(screen.state.shownMeals().single().locked)
+    }
+
+    @Test
+    fun aChangeStillWaitingItsTurnWhenThePlanIsLeftIsSentAllTheSame() = runTest {
+        val server = server(lunch)
+        val memory = ScreenMemory()
+        val left = Job(coroutineContext[Job])
+        val screen = screen(server, memory, scope = CoroutineScope(coroutineContext + left))
+        screen.state.refresh()
+        server.asked.clear()
+        val lock = CompletableDeferred<Unit>().also { server.held["lock 1 LUNCH true"] = it }
+
+        screen.state.toggleLock(lunch)
+        runCurrent()
+        screen.state.reroll(lunch)
+        // Back right after the tap: the screen is gone, the lock on its way and the reroll waiting behind it.
+        left.cancel()
+        lock.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf("lock 1 LUNCH true", "reroll 1 LUNCH"), server.asked, "both are sent; what follows them is the screen's")
+        assertTrue(screen.said.isEmpty())
+        // Kept for the Plan opened again, which starts from it.
+        val meal = screen(server, memory).state.shownMeals().single()
+        assertEquals("Swapped", meal.title)
+        assertTrue(meal.locked)
+    }
+
+    @Test
+    fun thePlanOpenedAgainWhileItsChangesAreOnTheirWayAsksForTheWeekAfterThem() = runTest {
+        val server = server(lunch)
+        val memory = ScreenMemory()
+        val changes = ChangeQueue(this)
+        val left = Job(coroutineContext[Job])
+        val first = screen(server, memory, scope = CoroutineScope(coroutineContext + left), changes = changes)
+        first.state.refresh()
+        val lock = CompletableDeferred<Unit>().also { server.held["lock 1 LUNCH true"] = it }
+        first.state.toggleLock(lunch)
+        runCurrent()
+        left.cancel()
+
+        val again = screen(server, memory, changes = changes)
+        assertTrue(again.state.busy, "the line says a change is on its way")
+        launch { again.state.refresh() }
+        advanceTimeBy(1_000)
+        assertEquals(1, server.asked.count { it == "plan $monday" }, "the week is not asked for before the lock is in")
+        lock.complete(Unit)
+        advanceUntilIdle()
+
+        assertTrue(again.state.shownMeals().single().locked)
+    }
+
+    /** Saves [state] as Android does and makes it again with [create], as a re-created activity does. */
+    private fun remade(state: PlanState, create: (PlanState.Place) -> PlanState): PlanState {
+        val saver = PlanState.saver(create)
+        val saved = assertNotNull(with(saver) { SaverScope { true }.save(state) })
+        return assertNotNull(saver.restore(saved))
+    }
+
+    /** Taps Lock, which [server] never answers, and then Reroll and Move behind it, on a screen whose client goes with [activity]. */
+    private fun TestScope.threeTaps(server: FakeServer, activity: Job, memory: ScreenMemory = ScreenMemory()): Screen {
+        val gone = CoroutineScope(coroutineContext + activity)
+        val screen = screen(server, memory, scope = gone, changes = ChangeQueue(gone))
+        server.held["lock 1 LUNCH true"] = CompletableDeferred()
+        screen.state.toggleLock(lunch)
+        runCurrent()
+        screen.state.reroll(lunch)
+        screen.state.move(lunch, 3)
+        return screen
+    }
+
+    @Test
+    fun theTapsStillWaitingWhenTheActivityIsMadeAgainAreSentByThePlanMadeAgainButNotTheOneThatRan() = runTest {
+        val server = server(lunch)
+        val activity = Job(coroutineContext[Job])
+        val before = threeTaps(server, activity)
+
+        before.state.handOver()
+        activity.cancel()
+        val again = remade(before.state) { place -> screen(server, place = place).state }
+        again.sendHandedOver()
+        advanceUntilIdle()
+
+        // The lock may have reached the server before its client went: it is not sent twice.
+        assertEquals(listOf("lock 1 LUNCH true", "reroll 1 LUNCH", "move 1 3"), server.asked.filter { it.split(" ").size > 2 })
+        assertEquals("Swapped", again.shownMeals().single().title)
+    }
+
+    @Test
+    fun tapsHandedOverThatNoPlanTookAreDroppedAndNeverSentLater() = runTest {
+        val server = server(lunch)
+        val activity = Job(coroutineContext[Job])
+        val before = threeTaps(server, activity)
+
+        before.state.handOver()
+        activity.cancel()
+        // The app was made again without the Plan (the login screen in front, say): what it had waiting is dropped.
+        PlanState.dropHandedOver()
+        val later = remade(before.state) { place -> screen(server, place = place).state }
+        later.sendHandedOver()
+        advanceUntilIdle()
+
+        assertEquals(listOf("lock 1 LUNCH true"), server.asked)
+    }
+
+    @Test
+    fun aTapHandedOverForAWeekNoLongerShownGoesToThatWeekNotToTheOneShown() = runTest {
+        val server = server(lunch)
+        val memory = ScreenMemory()
+        val activity = Job(coroutineContext[Job])
+        val before = threeTaps(server, activity, memory)
+        // Stepped to the week after before the phone turned: the Plan made again shows that one.
+        before.state.show(nextMonday)
+
+        before.state.handOver()
+        activity.cancel()
+        val again = remade(before.state) { place -> screen(server, memory, place = place).state }
+        again.sendHandedOver()
+        advanceUntilIdle()
+
+        assertEquals(nextMonday, again.weekStart)
+        assertEquals(Load.Loading, again.plan, "nothing of the week before is written into it")
+        again.show(monday)
+        assertEquals("Swapped", again.shownMeals().single().title, "its own week has it")
     }
 }

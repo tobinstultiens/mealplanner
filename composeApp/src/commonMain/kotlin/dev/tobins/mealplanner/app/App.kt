@@ -49,6 +49,7 @@ import dev.tobins.mealplanner.app.ingredients.PantryScreen
 import dev.tobins.mealplanner.app.plan.AdjustMealScreen
 import dev.tobins.mealplanner.app.plan.PlanMsg
 import dev.tobins.mealplanner.app.plan.PlanScreen
+import dev.tobins.mealplanner.app.plan.PlanState
 import dev.tobins.mealplanner.app.plan.TodayScreen
 import dev.tobins.mealplanner.app.prices.OffersScreen
 import dev.tobins.mealplanner.app.prices.PricesScreen
@@ -68,6 +69,8 @@ import dev.tobins.mealplanner.app.shopping.shoppingServer
 import dev.tobins.mealplanner.app.tracking.ProgressScreen
 import dev.tobins.mealplanner.app.tracking.TrackingMsg
 import dev.tobins.mealplanner.app.ui.AppIcons
+import dev.tobins.mealplanner.app.ui.ChangeQueues
+import dev.tobins.mealplanner.app.ui.LocalChangeQueues
 import dev.tobins.mealplanner.app.ui.LocalOpenServerSettings
 import dev.tobins.mealplanner.app.ui.MealPlannerTheme
 import dev.tobins.mealplanner.app.ui.focusRing
@@ -221,6 +224,14 @@ fun App(
     val screenStates = rememberSaveableStateHolder()
     // What the screens loaded last: made with the client, so it never outlives a login.
     val screenMemory = remember(api) { ScreenMemory() }
+    // The changes the Plan and the recipe page send, one after another: made with the client, they outlive the screen they
+    // were made on, so leaving it right after a tap drops nothing (issue 433), and end with the client.
+    val changeQueues = remember(api) { ChangeQueues(scope) }
+    DisposableEffect(changeQueues) { onDispose { changeQueues.close() } }
+    // What the Plan still had waiting when Android made the activity again is for the Plan made again, under the same
+    // login. With no one logged in (the login ran out meanwhile, or someone logged out) it is dropped, so it never
+    // reaches the next login.
+    LaunchedEffect(loggedIn) { if (!loggedIn) PlanState.dropHandedOver() }
     // A screen that was closed (as opposed to covered) forgets its state: opening it again starts afresh.
     val openKeys = buildSet {
         editing?.let { add("editor:$it") }
@@ -367,6 +378,7 @@ fun App(
         LocalProductImageLoader provides imageLoader.takeIf { productPictures },
         LocalRecipeImages provides recipeImages,
         LocalScreenMemory provides screenMemory,
+        LocalChangeQueues provides changeQueues,
     ) {
     MealPlannerTheme(dark, systemColors) {
       // On a wide browser window the app keeps a phone-like column in the middle.

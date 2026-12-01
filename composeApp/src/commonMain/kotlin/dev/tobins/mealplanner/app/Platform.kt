@@ -2,6 +2,7 @@ package dev.tobins.mealplanner.app
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import coil3.ImageLoader
 import coil3.PlatformContext
 import kotlinx.io.IOException
@@ -89,3 +90,20 @@ expect fun runsInBrowser(): Boolean
  * engine throws a `kotlin.Error`, which is no `Exception`, so on the web it went past every catch (#200).
  */
 internal expect fun connectionFailure(cause: Throwable): IOException?
+
+/**
+ * Tells, when asked, whether the screen is being taken down to be made again at once: Android makes the activity again
+ * when the phone turns, the dark mode or the language changes, and the client and every screen go with it. A screen
+ * hands on what it had not sent yet then, and keeps what it offers for the screen made again only then (issue 433);
+ * leaving it, it does neither. Never on the web. A test that makes a screen again as Android does provides its own
+ * answer through [LocalRecreation].
+ */
+@Composable
+internal fun rememberRecreation(): () -> Boolean = LocalRecreation.current ?: platformRecreation()
+
+/** What a test says of [rememberRecreation]; null in the app, where the platform says it. */
+internal val LocalRecreation = staticCompositionLocalOf<(() -> Boolean)?> { null }
+
+/** Whether the activity is being made again (Android's `isChangingConfigurations`); never in the browser. */
+@Composable
+internal expect fun platformRecreation(): () -> Boolean

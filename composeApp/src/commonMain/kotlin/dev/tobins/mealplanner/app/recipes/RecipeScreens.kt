@@ -70,6 +70,7 @@ import dev.tobins.mealplanner.app.RefreshNotice
 import dev.tobins.mealplanner.app.plan.StandardMealRow
 import dev.tobins.mealplanner.app.prices.line
 import dev.tobins.mealplanner.app.rememberFrontReturns
+import dev.tobins.mealplanner.app.rememberRecreation
 import dev.tobins.mealplanner.app.rememberScreenMemory
 import dev.tobins.mealplanner.app.ui.AppIcons
 import dev.tobins.mealplanner.app.ui.BarAction
@@ -90,6 +91,7 @@ import dev.tobins.mealplanner.app.ui.formatEuro
 import dev.tobins.mealplanner.app.ui.formatGrams
 import dev.tobins.mealplanner.app.ui.headline
 import dev.tobins.mealplanner.app.ui.numeric
+import dev.tobins.mealplanner.app.ui.rememberChangeQueue
 import dev.tobins.mealplanner.app.ui.scaled
 import dev.tobins.mealplanner.app.ui.servingsText
 import io.ktor.client.plugins.HttpRequestTimeoutException
@@ -197,9 +199,12 @@ fun RecipeDetailScreen(
     val server = remember(api) { api.recipeServer() }
     val accessibility = LocalAccessibilityManager.current
     val voice = remember(snackbar, accessibility) { SnackbarVoice(snackbar, accessibility, { latestStrings }, { latestOpenMapping() }) }
-    // The "Undo" on offer is kept for a re-created activity (issue 401); the rest is loaded again.
-    val page = rememberSaveable(server, memory, recipeId, saver = RecipeState.saver { RecipeState(server, scope, memory, recipeId, { latestStrings }, voice, it) }) {
-        RecipeState(server, scope, memory, recipeId, { latestStrings }, voice)
+    // The changes outlive the page: one still waiting its turn when the person goes back is sent all the same (issue 433).
+    val changes = rememberChangeQueue("recipe:$recipeId")
+    // The "Undo" on offer is kept for a re-created activity (issue 401), and only for that (issue 433); the rest is loaded again.
+    val recreating = rememberRecreation()
+    val page = rememberSaveable(server, changes, memory, recipeId, saver = RecipeState.saver(recreating) { RecipeState(server, scope, changes, memory, recipeId, { latestStrings }, voice, it) }) {
+        RecipeState(server, scope, changes, memory, recipeId, { latestStrings }, voice)
     }
     val state = page.recipe
     val routines = page.routines

@@ -482,7 +482,9 @@ keep the screen on a phone; one whose recipe lost its amounts says so and is ope
 it is out), about six suggestion cards with a line per
 reason ("On offer: chicken thigh fillet at AH (25% korting)", "Uses what is there: feta", "Favourite: rated 5 of 5 ·
 not eaten for 4 weeks", "Not tried yet"), the price of a serving with the saving, and what the planner's portion gives.
-Tapping a card adds it; "Not this week" hides it, and the hidden recipes are listed with "Show again"; "Show others" asks
+Tapping a card adds it; "Not this week" hides it, and the hidden recipes are listed with "Show again". After either the
+suggestions are asked for again, and the answer is shown with them while the buttons wait, so the rows under the
+suggestions do not move once their buttons can be tapped (issue 433); "Show others" asks
 for the next ones with those shown so far, and with nothing to suggest at all the screen says why (no dinner of the
 rotation fits that is not chosen or hidden) with "Open recipes"; "Something else" searches every meal of mine, a chosen
 one marked "✓ Chosen for this week". The button at the bottom says
@@ -566,8 +568,17 @@ so a second tap cannot eat it twice. A change is sent for the week shown when it
 week even when another is shown by then. A failed change says why in a snackbar, and the next one does not wait for the
 snackbar to go. After every change (a dialog's too, once it has closed) the app asks again for the shares in the box and
 the week's standard meals. A meal marked skipped whose week cannot be fetched afterwards shows skipped, with the line
-that the week shown may be out of date. The skip sheet, the question before removing a standard meal and the recipe
-picker stay open when the phone turns.
+that the week shown may be out of date. The skip sheet, the question before removing a standard meal, the recipe
+picker, a meal's menu and the slots "Add a meal…" and "Add a food…" offer stay open when the phone turns.
+
+A change outlives the screen it was made on (issue 433): one still waiting its turn when the person leaves the Plan (a
+recipe opened from a meal, another tab) is sent all the same, and the Plan opened again asks for its week after it. When
+the phone turns, Android makes the app's screen and its connection again, and the taps still waiting go to the Plan made
+again, which sends them; the one on its way then is not sent again, as it may have reached the server. A failure of a
+change sent after the Plan was left is not said. A week planned on the planning screen, with "Another recipe" or with a
+slot's foods takes its turn behind the changes made before it, so the answer to one of those does not replace it. Each
+tap sends what its button said when tapped: Lock tapped twice before the first answer sends "lock" twice and the meal
+stays locked.
 
 ## Prepped meals
 
@@ -1077,7 +1088,10 @@ next change is worked out. A second "Add to my recipes" before the first is answ
 recipe was being deleted is not sent once it is gone; what was tapped while it went back to the bank is sent for it there
 (the server refuses, with its sentence, what a bank recipe cannot have). The snackbar with "Undo" after adding a recipe or
 putting it back stays when the phone turns, for the time it had left (a long snackbar's 10 seconds, or longer when the
-accessibility settings ask for it). Leaving the recipe ends the changes still waiting, as leaving the Plan does.
+accessibility settings ask for it), and only then: after the editor was opened and closed it is over. A change still
+waiting when the person leaves the recipe (Back right after a tap) is sent all the same, as on the Plan, without its
+snackbar or "Undo", and the recipe opened again asks for itself after it, so a change made there builds on it. Unlike
+the Plan's, a change still waiting on the recipe when the phone turns is not sent.
 
 Recipe photos (from the cooking site) show on the Recipes list, the recipe screen, Today and the Plan, for the recipes that have one; a recipe without one keeps the plain layout, with no placeholder. They come from our own server, so the same loader fetches them with the login token, and the "Show product pictures" setting does not affect them.
 

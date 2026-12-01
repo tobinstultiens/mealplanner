@@ -1,5 +1,6 @@
 package dev.tobins.mealplanner.app.recipes
 
+import androidx.compose.runtime.saveable.SaverScope
 import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.api.MealStatus
 import dev.tobins.mealplanner.api.RecipeDetail
@@ -15,7 +16,9 @@ import dev.tobins.mealplanner.api.ToppingInput
 import dev.tobins.mealplanner.app.ScreenMemory
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.AppError
+import dev.tobins.mealplanner.app.ui.ChangeQueue
 import dev.tobins.mealplanner.app.ui.Load
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -30,6 +33,7 @@ import kotlinx.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -61,6 +65,9 @@ class RecipeStateTest {
          */
         val lateBy = mutableMapOf<String, Long>()
 
+        /** The calls, by name, whose answer waits until the test completes this; the first such call waits, the later ones do not. */
+        val holding = mutableMapOf<String, CompletableDeferred<Unit>>()
+
         /** How many calls ran at once, at most: one when every change waited for the one before it. */
         var mostAtOnce = 0
         private var running = 0
@@ -71,6 +78,7 @@ class RecipeStateTest {
             mostAtOnce = maxOf(mostAtOnce, running)
             try {
                 delay(latency)
+                holding.remove(name)?.await()
                 failing[name]?.let { throw it }
                 val answered = answer()
                 lateBy[name]?.let { delay(it) }
@@ -143,12 +151,14 @@ class RecipeStateTest {
 
     private class Page(val server: FakeServer, val state: RecipeState, val voice: FakeVoice, val memory: ScreenMemory)
 
+    /** A page of recipe 4 in [scope], which ends as the person leaves it; its [changes] run in the test's own scope, as the app's outlive a page. */
     private fun TestScope.page(
         server: FakeServer,
         memory: ScreenMemory = ScreenMemory(),
         voice: FakeVoice = FakeVoice(),
         scope: CoroutineScope = this,
-    ) = Page(server, RecipeState(server, scope, memory, 4, { Strings.English }, voice), voice, memory)
+        changes: ChangeQueue = ChangeQueue(this),
+    ) = Page(server, RecipeState(server, scope, changes, memory, 4, { Strings.English }, voice), voice, memory)
 
     private fun RecipeState.shown() = (recipe as Load.Ready).value.summary
 
@@ -437,19 +447,71 @@ class RecipeStateTest {
     }
 
     @Test
-    fun leavingThePageEndsWhatItWasDoing() = runTest {
+    fun aChangeStillWaitingItsTurnWhenThePageIsLeftIsSentAllTheSameAndNothingIsOfferedOnIt() = runTest {
         val server = FakeServer(detail(summary(added = false)))
+        val memory = ScreenMemory()
+        val screen = Job(coroutineContext[Job])
+        val page = page(server, memory, scope = CoroutineScope(coroutineContext + screen))
+        page.state.refresh()
+        server.asked.clear()
+
+        page.state.add(inRotation = true)
+        runCurrent()
+        page.state.rate(5)
+        // Back right after the tap: the adding is on its way and the rating waits behind it (issue 433).
+        screen.cancel()
+        advanceUntilIdle()
+
+        assertEquals(listOf("added true true", "rate 5"), server.asked)
+        assertTrue(page.voice.announced.isEmpty(), "no Undo is offered on a page that is gone")
+        // Kept for the recipe opened again, which starts from it.
+        val again = page(server, memory).state.shown()
+        assertTrue(again.added)
+        assertEquals(5, again.rating)
+    }
+
+    @Test
+    fun aDeletionAnsweredAfterThePageWasLeftDoesNotCloseTheScreenThePersonWentTo() = runTest {
+        val server = FakeServer(detail())
         val screen = Job(coroutineContext[Job])
         val page = page(server, scope = CoroutineScope(coroutineContext + screen))
         page.state.refresh()
+        var closed = false
 
-        page.state.add(inRotation = true)
+        page.state.delete { closed = true }
         runCurrent()
         screen.cancel()
         advanceUntilIdle()
 
-        assertFalse(page.state.shown().added, "the answer of a page that was left is not shown")
-        assertTrue(page.voice.announced.isEmpty())
+        assertEquals("delete 4", server.asked.last())
+        assertFalse(closed)
+    }
+
+    @Test
+    fun theRecipeOpenedAgainWhileItsChangesAreOnTheirWayAsksForItAfterThemAndBuildsOnThem() = runTest {
+        val server = FakeServer(detail())
+        val memory = ScreenMemory()
+        val changes = ChangeQueue(this)
+        val left = Job(coroutineContext[Job])
+        val first = page(server, memory, scope = CoroutineScope(coroutineContext + left), changes = changes)
+        first.state.refresh()
+        val topping = CompletableDeferred<Unit>().also { server.holding["toppings 1"] = it }
+        first.state.setTopping(1, 10.0)
+        runCurrent()
+        left.cancel()
+
+        // Opened again at once, and another topping chosen before the first is in.
+        val again = page(server, memory, changes = changes)
+        launch { again.state.refresh() }
+        runCurrent()
+        again.state.setTopping(2, 20.0)
+        advanceTimeBy(1_000)
+        assertEquals(1, server.asked.count { it == "recipe 4" }, "the recipe is not asked for before the first topping is in")
+        topping.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf(1L, 2L), again.state.toppings().map { it.ingredientId }, "the second builds on the first")
+        assertEquals(listOf(1L, 2L), server.held.toppings.map { it.ingredientId })
     }
 
     @Test
@@ -541,18 +603,19 @@ class RecipeStateTest {
         first.state.rate(5)
         runCurrent()
         left.cancel()
-        // The same recipe opened again shows what the server has; the page that was left says and writes nothing.
+        // The rating is still sent (issue 433); the same recipe opened again shows what the server has, and the page that
+        // was left says nothing.
         val again = page(server, memory)
         again.state.refresh()
         advanceUntilIdle()
-        assertNull(again.state.shown().rating)
+        assertEquals(5, again.state.shown().rating)
         assertTrue(first.voice.said.isEmpty())
 
         // Another recipe opened while a change of this one runs keeps its own; the answer goes to the recipe it was made for.
         again.state.rate(3)
         runCurrent()
         val soupServer = FakeServer(detail(summary().copy(id = 7, title = "Soup")))
-        val soup = RecipeState(soupServer, this, memory, 7, { Strings.English }, FakeVoice())
+        val soup = RecipeState(soupServer, this, ChangeQueue(this), memory, 7, { Strings.English }, FakeVoice())
         soup.refresh()
         advanceUntilIdle()
         assertEquals("Soup", soup.shown().title)
@@ -674,7 +737,7 @@ class RecipeStateTest {
 
         // The activity is made again: a new page offers the same "Undo" for the time it had left.
         val voice = FakeVoice(shownFor = Long.MAX_VALUE)
-        val again = RecipeState(server, this, memory, 4, { Strings.English }, voice, kept)
+        val again = RecipeState(server, this, ChangeQueue(this), memory, 4, { Strings.English }, voice, kept)
         again.offerKept()
         runCurrent()
         assertEquals(listOf("“Pasta” added" to 0), voice.announced)
@@ -689,7 +752,7 @@ class RecipeStateTest {
     fun theUndoOfferedAgainTakesTheAddingBackThoughTheRecipeHasNotLoadedAgainYet() = runTest {
         val server = FakeServer(detail(summary(added = true)))
         val voice = FakeVoice().apply { undoTapped = true }
-        val page = RecipeState(server, this, ScreenMemory(), 4, { Strings.English }, voice, UndoOffer.Added("Pasta", 0, 6_000))
+        val page = RecipeState(server, this, ChangeQueue(this), ScreenMemory(), 4, { Strings.English }, voice, UndoOffer.Added("Pasta", 0, 6_000))
 
         page.offerKept()
         advanceUntilIdle()
@@ -705,7 +768,7 @@ class RecipeStateTest {
         val server = FakeServer(detail(summary(added = true)))
         server.lateBy["recipe 4"] = 1_000
         val voice = FakeVoice(shownFor = 50).apply { undoTapped = true }
-        val page = RecipeState(server, this, ScreenMemory(), 4, { Strings.English }, voice, UndoOffer.Added("Pasta", 0, 6_000))
+        val page = RecipeState(server, this, ChangeQueue(this), ScreenMemory(), 4, { Strings.English }, voice, UndoOffer.Added("Pasta", 0, 6_000))
 
         launch { page.refresh() }
         page.offerKept()
@@ -807,5 +870,22 @@ class RecipeStateTest {
         assertEquals(3, page.state.shown().keepsDays)
         assertEquals(5, page.state.shown().keepsVacuumDays)
         assertEquals(listOf("Could not save how long it keeps."), page.voice.said)
+    }
+
+    @Test
+    fun theUndoOnOfferIsSavedOnlyAsTheActivityIsMadeAgainNotAsThePageIsCoveredOrTheAppGoesBehind() = runTest {
+        val server = FakeServer(detail(summary(added = false)))
+        val page = page(server, voice = FakeVoice(shownFor = Long.MAX_VALUE))
+        page.state.refresh()
+        page.state.add(inRotation = true)
+        advanceTimeBy(1_000)
+        assertNotNull(page.state.offered)
+        var recreating = false
+        val saver = RecipeState.saver({ recreating }) { error("only saved here") }
+
+        // Covered by the editor, or behind another app: the "Undo" of now is over when the person comes back (issue 433).
+        assertNull(with(saver) { SaverScope { true }.save(page.state) })
+        recreating = true
+        assertNotNull(with(saver) { SaverScope { true }.save(page.state) })
     }
 }

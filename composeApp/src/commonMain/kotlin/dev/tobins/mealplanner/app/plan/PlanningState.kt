@@ -30,6 +30,10 @@ internal const val SEARCH_PAUSE_MS = 300L
  * One change goes at a time: a tap made while another runs is ignored, as the buttons are disabled meanwhile ([busy]).
  * [busy] stays up while the sentence of a failure is on the screen, because [say] returns only when it is gone.
  * [onPlanned] gets the week's plan once it is planned.
+ *
+ * A change's answer is shown with the suggestions asked for after it, not before them (issue 433): the hidden recipes'
+ * rows are under the suggestions, and a new page arriving after them moved those rows down a card while their "Show
+ * again" could be tapped. Shown together, the screen moves once, while its buttons still wait.
  */
 internal class PlanningState(
     private val server: PlanningServer,
@@ -63,6 +67,9 @@ internal class PlanningState(
     var rescored: Int by mutableIntStateOf(0)
         private set
 
+    /** A change's answer, held until the suggestions asked for after it (the [rescored] it made) are in. */
+    private var answered: Pair<WeekPlanning, Int>? = null
+
     /** Asks for everything again: the retry of an error. */
     fun reload() {
         reloads++
@@ -77,11 +84,20 @@ internal class PlanningState(
         planning = load { server.planning(weekStart) }
     }
 
-    /** Loads the suggestions after [seen] ("Show others") or for the search [query]; a search waits for the typing to pause. */
+    /**
+     * Loads the suggestions after [seen] ("Show others") or for the search [query]; a search waits for the typing to pause.
+     * The answer of a change made before they were asked for is shown with them, and the buttons are free again.
+     */
     suspend fun loadSuggestions(seen: List<Long>, query: String?) {
+        val asked = rescored
         if (query != null) delay(SEARCH_PAUSE_MS)
         // The screen is only shown by a server that has the suggestions: none from one that has not is nothing to suggest.
         page = load { server.dinnerSuggestions(weekStart, seen, SUGGESTIONS_SHOWN, query) ?: DinnerSuggestions(emptyList(), more = false) }
+        answered?.takeIf { (_, after) -> asked >= after }?.let { (week, _) ->
+            planning = Load.Ready(week)
+            answered = null
+            busy = false
+        }
     }
 
     /** Loads my recipes for their photos; a failure leaves the screen as it is. */
@@ -103,20 +119,25 @@ internal class PlanningState(
     /** Plans the week in one go, for a server from before the screen. */
     fun generate() = finish { server.generatePlan(weekStart) }
 
-    /** Runs a change of the week's choices and shows the planning it returns; a refusal is said. */
+    /**
+     * Runs a change of the week's choices and asks for the suggestions again; the planning it returns is shown with them
+     * ([loadSuggestions]), and the buttons wait until then. A refusal is said.
+     */
     private fun change(action: suspend () -> WeekPlanning) {
         if (busy) return
         busy = true
         scope.launch {
             when (val result = load(action)) {
                 is Load.Ready -> {
-                    planning = result
                     rescored++
+                    answered = result.value to rescored
                 }
-                is Load.Failed -> say(failureSentence(result))
-                Load.Loading -> Unit
+                is Load.Failed -> {
+                    say(failureSentence(result))
+                    busy = false
+                }
+                Load.Loading -> busy = false
             }
-            busy = false
         }
     }
 

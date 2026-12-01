@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,6 +77,7 @@ import dev.tobins.mealplanner.app.recipes.rotationIsEmpty
 import dev.tobins.mealplanner.app.recipes.slotsWithoutRecipes
 import dev.tobins.mealplanner.app.recipes.toCook
 import dev.tobins.mealplanner.app.rememberFrontReturns
+import dev.tobins.mealplanner.app.rememberRecreation
 import dev.tobins.mealplanner.app.rememberScreenMemory
 import dev.tobins.mealplanner.app.rememberToday
 import dev.tobins.mealplanner.app.ui.AppIcons
@@ -96,6 +98,7 @@ import dev.tobins.mealplanner.app.ui.macrosText
 import dev.tobins.mealplanner.app.ui.mondayOf
 import dev.tobins.mealplanner.app.ui.numeric
 import dev.tobins.mealplanner.app.ui.plusDays
+import dev.tobins.mealplanner.app.ui.rememberChangeQueue
 import dev.tobins.mealplanner.app.ui.restLine
 import dev.tobins.mealplanner.app.ui.unbrokenParts
 import kotlinx.coroutines.launch
@@ -136,8 +139,15 @@ fun PlanScreen(
     val latestStrings by rememberUpdatedState(t)
     val memory = rememberScreenMemory()
     val server = remember(api) { api.planServer() }
-    fun newState(place: PlanState.Place) = PlanState(server, scope, memory, { latestToday }, { latestStrings }, { snackbar.showSnackbar(it) }, place)
-    val state = rememberSaveable(server, memory, saver = PlanState.saver(::newState)) { newState(PlanState.start(now, startWeek)) }
+    // The changes outlive the screen: one still waiting its turn when the person leaves is sent all the same (issue 433).
+    val changes = rememberChangeQueue("plan")
+    fun newState(place: PlanState.Place) = PlanState(server, scope, changes, memory, { latestToday }, { latestStrings }, { snackbar.showSnackbar(it) }, place)
+    val state = rememberSaveable(server, changes, memory, saver = PlanState.saver(::newState)) { newState(PlanState.start(now, startWeek)) }
+    // As Android makes the activity again (the phone turns), the client goes with it: the taps still waiting go to the
+    // Plan made again, which sends them once it is shown.
+    val recreating = rememberRecreation()
+    DisposableEffect(state) { onDispose { if (recreating()) state.handOver() } }
+    LaunchedEffect(state) { state.sendHandedOver() }
     val weekStart = state.weekStart
     val shown = state.plan
     // My recipes are asked again whenever the app comes back to the front or a prep is started: what keeps may have been set
@@ -563,7 +573,8 @@ private fun DayCard(
                             )
                         }
                         Box {
-                            var menu by remember { mutableStateOf(false) }
+                            // Open across a re-created activity, as the dialogs it opens are (issue 433).
+                            var menu by rememberSaveable { mutableStateOf(false) }
                             BarAction(
                                 AppIcons.Swap,
                                 t(PlanMsg.SWAP_SLOT, t.slot(meal.slot)),
@@ -664,7 +675,8 @@ private fun DayCard(
 private fun SlotChoice(label: String, slots: List<MealSlot>, onChoose: (MealSlot) -> Unit) {
     val t = LocalStrings.current
     Box {
-        var menu by remember { mutableStateOf(false) }
+        // Open across a re-created activity: it asks which slot, as the dialogs of the Plan ask what they ask (issue 433).
+        var menu by rememberSaveable { mutableStateOf(false) }
         TextButton(onClick = { menu = true }) { Text(label) }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             for (slot in slots) {

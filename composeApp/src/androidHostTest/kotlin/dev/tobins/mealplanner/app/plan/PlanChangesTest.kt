@@ -2,11 +2,13 @@ package dev.tobins.mealplanner.app.plan
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.FakeBackend
+import dev.tobins.mealplanner.app.LocalRecreation
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.appClock
@@ -74,6 +76,31 @@ class PlanChangesTest {
 
         compose.waitUntil(timeoutMillis = 10_000) { marked().size == 2 }
         assertEquals(listOf("0/DINNER/status", "1/LUNCH/status"), marked())
+        compose.waitUntilPlanIsIdle()
+    }
+
+    @Test
+    fun aMarkingStillWaitingItsTurnWhenThePhoneTurnsIsSentByThePlanMadeAgain() {
+        val answer = CountDownLatch(1)
+        backend.statusAnswer = answer
+        val restoration = StateRestorationTester(compose)
+        // Android makes the activity again, as when the phone turns: what the Plan had waiting goes to the one made again.
+        restoration.setContent {
+            CompositionLocalProvider(LocalStrings provides Strings.English, LocalRecreation provides { true }) { PlanScreen(api, { _, _ -> }, {}, {}, {}) }
+        }
+        compose.waitForPlan()
+        compose.openSwapMenu("Mon 16 Nov", "dinner")
+        compose.onNodeWithText("Not eating this").performClick()
+        assertTrue(backend.statusHeld.await(10, TimeUnit.SECONDS), "the first is on its way")
+        compose.openSwapMenu("Tue 17 Nov", "lunch")
+        compose.onNodeWithText("Not eating this").performClick()
+
+        restoration.emulateSavedInstanceStateRestore()
+        answer.countDown()
+
+        // The first reached the server before its client went; the second, which waited, is sent by the Plan made again (issue 433).
+        compose.waitUntil(timeoutMillis = 10_000) { marked().size == 2 }
+        assertEquals(setOf("0/DINNER/status", "1/LUNCH/status"), marked().toSet())
         compose.waitUntilPlanIsIdle()
     }
 }

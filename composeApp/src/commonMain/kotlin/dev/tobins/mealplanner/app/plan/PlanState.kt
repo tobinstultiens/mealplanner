@@ -33,6 +33,7 @@ import dev.tobins.mealplanner.app.ui.plusDays
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.PairSerializer
@@ -57,10 +58,17 @@ import kotlinx.serialization.json.Json
  * to that week though the person steps to another meanwhile ([Turn]). What went wrong with a change is said with [say]
  * beside the line of changes, so the next one does not wait for the sentence to go. A failed refresh keeps what was
  * shown (see [LoadState.refresh]).
+ *
+ * The [changes] outlive the screen (issue 433): a change still waiting its turn when the person leaves the Plan is sent
+ * all the same, its answer kept in the [ScreenMemory], and the Plan opened again asks for its week after it. When
+ * Android makes the activity again (the phone turns), the client goes with it; the taps still waiting then are handed to
+ * the Plan made again ([handOver]), which sends them.
  */
 internal class PlanState(
     private val server: PlanServer,
     private val scope: CoroutineScope,
+    /** The Plan's changes on their way, which outlive this screen ([ChangeQueues][dev.tobins.mealplanner.app.ui.ChangeQueues]). */
+    private val changes: ChangeQueue,
     private val memory: ScreenMemory,
     /** Today's ISO date, as the screen last read it. */
     private val today: () -> String,
@@ -88,9 +96,6 @@ internal class PlanState(
 
     /** What the screen shows of the week: the spinner, the plan, or why there is none. */
     val plan: Load<WeekPlan> get() = loaded.value
-
-    /** The changes on their way, one at a time in the order they were made. */
-    private val changes = ChangeQueue(scope)
 
     /** True while a change runs or waits its turn; the screen shows that one is on its way. */
     val busy: Boolean get() = changes.busy
@@ -152,11 +157,14 @@ internal class PlanState(
         return true
     }
 
-    /** Shows [plan], which a screen opened over this one made, and asks again for what follows from it. */
+    /**
+     * Shows [plan], which a screen opened over this one made (the planning screen, "Another recipe", a slot's foods), and
+     * asks again for what follows from it. It takes its turn with the changes made before it, so that the answer of one
+     * of those, which the server gave before this plan, does not take its place (issue 433).
+     */
     fun showPlanned(plan: WeekPlan) {
         open(plan.weekStart)
-        loaded.value = Load.Ready(plan)
-        scope.launch { refreshBeside() }
+        change { show(plan) }
     }
 
     private fun open(week: String) {
@@ -167,9 +175,20 @@ internal class PlanState(
         nextWeek = null
     }
 
-    /** Asks for the week again behind what is shown; a failure keeps it (see [LoadState.refresh]). */
+    /** Whether changes the Plan made before it was opened again were on their way when it was: its first load waits for them. */
+    private var behindEarlier = changes.busy
+
+    /**
+     * Asks for the week again behind what is shown; a failure keeps it (see [LoadState.refresh]). The Plan opened again
+     * while the changes made before are on their way asks after them, as their answers went to the Plan that was left.
+     */
     suspend fun refresh() {
-        loaded.refresh { server.plan(weekStart) }
+        if (behindEarlier) {
+            changes.afterThoseMade { loaded.refresh { server.plan(weekStart) } }
+            behindEarlier = false
+        } else {
+            loaded.refresh { server.plan(weekStart) }
+        }
     }
 
     /** Asks for the shares in the box today again; a failure leaves the card as it was, as the plan says what went wrong. */
@@ -201,7 +220,8 @@ internal class PlanState(
      * come back; it is never written into the week shown instead.
      */
     private inner class Turn(val week: String) {
-        private val madeIn = loaded
+        // A tap handed over from the Plan before may be for a week this one does not show: its own week's, kept in the memory.
+        private val madeIn = if (week == weekStart) loaded else LoadState<WeekPlan>(memory, planKey(week))
 
         /** The week's plan as the screen holds it now: the shown one when the person is on that week again, else the one left. */
         private val target: LoadState<WeekPlan> get() = if (week == weekStart) loaded else madeIn
@@ -233,15 +253,18 @@ internal class PlanState(
     }
 
     /**
-     * Makes a change on the server in its turn; [send] shows the plan it returns ([Turn.show]). Then asks again for what is
-     * beside the plan and runs [then]; a failure is said and the plan stays as it was. [ended] runs either way.
+     * Makes a change on the server in its turn, for the week [tap] was made in or else the week shown; [send] shows the
+     * plan it returns ([Turn.show]). Then asks again for what is beside the plan and runs [then], unless the person has
+     * left the Plan: that is for the screen. A failure is said and the plan stays as it was. [ended] runs either way.
      */
-    private fun change(then: suspend Turn.() -> Unit = {}, ended: () -> Unit = {}, send: suspend Turn.() -> Unit) {
-        val turn = Turn(weekStart)
+    private fun change(tap: Tap? = null, then: suspend Turn.() -> Unit = {}, ended: () -> Unit = {}, send: suspend Turn.() -> Unit) {
+        val turn = Turn(tap?.week ?: weekStart)
         inTurn<Unit> {
+            // Its turn has come: no longer waiting, so it is not handed on as the activity is made again.
+            tap?.let { waiting.remove(it) }
             try {
                 when (val result = load { turn.send() }) {
-                    is Load.Ready -> {
+                    is Load.Ready -> if (scope.isActive) {
                         refreshBeside()
                         turn.then()
                     }
@@ -263,38 +286,91 @@ internal class PlanState(
     private suspend fun <T> changeFromDialog(send: suspend Turn.() -> T): T {
         val turn = Turn(weekStart)
         return inTurn {
-            attempt { turn.send() }.also { if (it.isSuccess) inTurn { refreshBeside() } }
+            attempt { turn.send() }.also { if (it.isSuccess && scope.isActive) inTurn { refreshBeside() } }
         }.await().getOrThrow()
     }
 
-    fun reroll(meal: PlannedMeal) = change { show(server.rerollMeal(week, meal.day, meal.slot)) }
+    /**
+     * A tap's change of the plan as it was made: what it asks, for the [week] shown then. It is kept as data until its turn
+     * comes, so that one still waiting when Android makes the activity again can be sent by the Plan made again ([handOver]).
+     */
+    private sealed interface Tap {
+        val week: String
 
-    fun move(meal: PlannedMeal, toDay: Int) = change { show(server.moveDinner(week, meal.day, toDay)) }
-
-    /** Locks or unlocks the meal as its button said when tapped: a second tap before the first is answered asks the same. */
-    fun toggleLock(meal: PlannedMeal) = change { show(server.setMealLocked(week, meal.day, meal.slot, !meal.locked)) }
-
-    /** Takes the meal out of the plan; a standard meal over a skipped prepped meal gives the slot back to it. */
-    fun remove(meal: PlannedMeal) = change { show(server.removeMeal(week, meal.day, meal.slot)) }
-
-    fun removeSide(meal: PlannedMeal) = change { show(server.removeSide(week, meal.day, meal.slot)) }
-
-    fun removePrep(prep: MealPrep) = change { show(server.removePrep(week, prep.id)) }
-
-    fun eatSpare(spare: SparePortion, slot: PrepSlot) {
-        eating += spare
-        change(ended = { eating -= spare }) { show(server.eatSpare(week, spare.prepId, SpareMove(spare.skipped, slot))) }
+        data class Reroll(override val week: String, val meal: PlannedMeal) : Tap
+        data class Move(override val week: String, val meal: PlannedMeal, val toDay: Int) : Tap
+        data class Lock(override val week: String, val meal: PlannedMeal, val locked: Boolean) : Tap
+        data class Remove(override val week: String, val meal: PlannedMeal) : Tap
+        data class RemoveSide(override val week: String, val meal: PlannedMeal) : Tap
+        data class RemovePrep(override val week: String, val prep: MealPrep) : Tap
+        data class EatSpare(override val week: String, val spare: SparePortion, val slot: PrepSlot) : Tap
+        data class Status(override val week: String, val meal: PlannedMeal, val status: MealStatus) : Tap
+        data class InPlaceOfSkipped(override val week: String, val meal: PlannedMeal, val choice: StandardMeal) : Tap
     }
 
+    /** The taps made that wait their turn, in the order they were made. */
+    private val waiting = mutableListOf<Tap>()
+
+    fun reroll(meal: PlannedMeal) = send(Tap.Reroll(weekStart, meal))
+
+    fun move(meal: PlannedMeal, toDay: Int) = send(Tap.Move(weekStart, meal, toDay))
+
+    /**
+     * Locks or unlocks the meal as its button said when tapped: a second tap before the first is answered asks the same,
+     * so Lock tapped twice leaves the meal locked, as the owner decided (issue 433).
+     */
+    fun toggleLock(meal: PlannedMeal) = send(Tap.Lock(weekStart, meal, !meal.locked))
+
+    /** Takes the meal out of the plan; a standard meal over a skipped prepped meal gives the slot back to it. */
+    fun remove(meal: PlannedMeal) = send(Tap.Remove(weekStart, meal))
+
+    fun removeSide(meal: PlannedMeal) = send(Tap.RemoveSide(weekStart, meal))
+
+    fun removePrep(prep: MealPrep) = send(Tap.RemovePrep(weekStart, prep))
+
+    fun eatSpare(spare: SparePortion, slot: PrepSlot) = send(Tap.EatSpare(weekStart, spare, slot))
+
     /** Marks the meal skipped or planned again; skipped, the standard meals that can take its place are offered at once ([skipped]). */
-    fun toggleSkipped(meal: PlannedMeal) {
-        val status = if (meal.status == MealStatus.SKIPPED) MealStatus.PLANNED else MealStatus.SKIPPED
+    fun toggleSkipped(meal: PlannedMeal) =
+        send(Tap.Status(weekStart, meal, if (meal.status == MealStatus.SKIPPED) MealStatus.PLANNED else MealStatus.SKIPPED))
+
+    /** Puts [choice] in the place of the skipped [meal]. */
+    fun chooseInPlaceOfSkipped(meal: PlannedMeal, choice: StandardMeal) {
+        skipped = null
+        send(Tap.InPlaceOfSkipped(weekStart, meal, choice))
+    }
+
+    /** Sends [tap] in its turn ([change]). */
+    private fun send(tap: Tap) {
+        waiting += tap
+        when (tap) {
+            is Tap.Reroll -> change(tap) { show(server.rerollMeal(week, tap.meal.day, tap.meal.slot)) }
+            is Tap.Move -> change(tap) { show(server.moveDinner(week, tap.meal.day, tap.toDay)) }
+            is Tap.Lock -> change(tap) { show(server.setMealLocked(week, tap.meal.day, tap.meal.slot, tap.locked)) }
+            is Tap.Remove -> change(tap) { show(server.removeMeal(week, tap.meal.day, tap.meal.slot)) }
+            is Tap.RemoveSide -> change(tap) { show(server.removeSide(week, tap.meal.day, tap.meal.slot)) }
+            is Tap.RemovePrep -> change(tap) { show(server.removePrep(week, tap.prep.id)) }
+            is Tap.EatSpare -> {
+                eating += tap.spare
+                change(tap, ended = { eating -= tap.spare }) { show(server.eatSpare(week, tap.spare.prepId, SpareMove(tap.spare.skipped, tap.slot))) }
+            }
+            is Tap.Status -> setStatus(tap)
+            is Tap.InPlaceOfSkipped -> change(tap) {
+                show(server.chooseStandard(week, tap.meal.day, tap.meal.slot, tap.choice.recipeId, eaten = false).also(::sayRestocked).plan)
+            }
+        }
+    }
+
+    /** Marks the meal of [tap] as it asks; skipped, the standard meals that can take its place are offered ([skipped]). */
+    private fun setStatus(tap: Tap.Status) {
+        val meal = tap.meal
+        val status = tap.status
         val offer: suspend Turn.() -> Unit = {
             val choices = standardChoices(standard, meal.day, meal.slot, skipped = meal.recipeId)
             // The standard meals known are the shown week's: a meal of a week left meanwhile gets no offer.
             if (status == MealStatus.SKIPPED && stillShown && choices.isNotEmpty()) skipped = meal to choices
         }
-        change(then = offer) {
+        change(tap, then = offer) {
             server.setMealStatus(week, meal.day, meal.slot, status)
             // Marked on the server: shown so at once, and kept so when the week cannot be fetched after it, with the line at
             // the bottom saying the week shown may be out of date.
@@ -303,10 +379,22 @@ internal class PlanState(
         }
     }
 
-    /** Puts [choice] in the place of the skipped [meal]. */
-    fun chooseInPlaceOfSkipped(meal: PlannedMeal, choice: StandardMeal) {
-        skipped = null
-        change { show(server.chooseStandard(week, meal.day, meal.slot, choice.recipeId, eaten = false).also(::sayRestocked).plan) }
+    /**
+     * Hands the taps still waiting their turn to the Plan Android makes again in place of this one, as the activity is
+     * made again (the phone turned): this Plan's client is closed with it, so they would be lost (issue 433). The one
+     * that runs is not handed on: it may have reached the server, and sending it twice could eat a share or swap twice.
+     */
+    fun handOver() {
+        handedOver = waiting.toList()
+    }
+
+    /** The taps the Plan before this one handed over ([handOver]), taken as this one is made, for [sendHandedOver]. */
+    private var fromBefore: List<Tap> = emptyList()
+
+    /** Sends the taps the Plan before this one handed over, in the order they were made; the screen does it once it is shown. */
+    fun sendHandedOver() {
+        fromBefore.forEach(::send)
+        fromBefore = emptyList()
     }
 
     fun dismissSkipped() {
@@ -369,12 +457,29 @@ internal class PlanState(
         /** The place the screen starts at: this week, or [startWeek], which a tapped notification asks for. */
         fun start(now: String, startWeek: String?) = Place(now, startWeek ?: now)
 
-        /** Saves [Place] as values Android can keep, and makes a new state at that place with [create]. */
+        /**
+         * The taps a Plan handed over as Android made the activity again ([handOver]), for the Plan made again in its place.
+         * They live as long as the process, never in the saved state: after the process was ended they may have been sent.
+         */
+        private var handedOver: List<Tap> = emptyList()
+
+        /** Drops the taps no Plan took; the app does it while no one is logged in, so none reach the next login. */
+        fun dropHandedOver() {
+            handedOver = emptyList()
+        }
+
+        /**
+         * Saves [Place] as values Android can keep, and makes a new state at that place with [create]; the state made again
+         * takes the taps the one before handed over ([handOver]).
+         */
         fun saver(create: (Place) -> PlanState): Saver<PlanState, Any> = listSaver(
             save = { listOf(it.place.thisWeek, it.place.weekStart, Json.encodeToString(skippedSerializer, it.place.skipped)) },
             restore = { saved ->
                 val skipped = (saved.getOrNull(2) as String?)?.let { Json.decodeFromString(skippedSerializer, it) }
-                create(Place(saved[0] as String, saved[1] as String, skipped))
+                create(Place(saved[0] as String, saved[1] as String, skipped)).also {
+                    it.fromBefore = handedOver
+                    handedOver = emptyList()
+                }
             },
         )
 
