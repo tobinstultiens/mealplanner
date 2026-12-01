@@ -15,15 +15,10 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import dev.tobins.mealplanner.api.PricesState
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.ui.AppIcons
@@ -34,11 +29,7 @@ import dev.tobins.mealplanner.app.ui.LoadingState
 import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.SubScreen
 import dev.tobins.mealplanner.app.ui.dayMonthLabel
-import dev.tobins.mealplanner.app.ui.failureSentence
 import dev.tobins.mealplanner.app.ui.formatEuro
-import dev.tobins.mealplanner.app.ui.load
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /**
  * The regular price per kg used for each ingredient, and the product it came from, so a
@@ -48,40 +39,22 @@ import kotlinx.coroutines.launch
 @Composable
 fun PricesScreen(api: ApiClient, onBack: () -> Unit) {
     val t = LocalStrings.current
-    var state by remember { mutableStateOf<Load<PricesState>>(Load.Loading) }
-    var reload by remember { mutableIntStateOf(0) }
+    val server = remember(api) { api.pricesServer() }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    // What the screen loads, sends and shows while that runs or fails is the state's; the composable draws it.
+    val screen = remember(server) { PricesScreenState(server, scope, say = { snackbar.showSnackbar(it) }) }
 
-    LaunchedEffect(reload) {
-        if (state !is Load.Ready) state = Load.Loading
-        state = load { api.prices() }
-        // A lookup runs on the server for a few minutes: check back until it is done.
-        while ((state as? Load.Ready)?.value?.refreshing == true) {
-            delay(5_000)
-            (load { api.prices() } as? Load.Ready)?.let { state = it }
-        }
-    }
-    val refreshing = (state as? Load.Ready)?.value?.refreshing == true
+    LaunchedEffect(screen, screen.reloads) { screen.follow() }
+    val refreshing = screen.refreshing
 
     SubScreen(t(PricesMsg.REGULAR_PRICES), onBack, snackbar, actions = {
-        BarAction(AppIcons.Refresh, if (refreshing) t(PricesMsg.LOOKING_UP_PRICES) else t(PricesMsg.REFRESH_PRICES), busy = refreshing, onClick = {
-            scope.launch {
-                when (val started = load { api.refreshPrices() }) {
-                    is Load.Ready -> {
-                        state = started
-                        reload++
-                    }
-                    is Load.Failed -> snackbar.showSnackbar(failureSentence(started, PricesMsg.PRICES_START_FAILED))
-                    Load.Loading -> {}
-                }
-            }
-        })
+        BarAction(AppIcons.Refresh, if (refreshing) t(PricesMsg.LOOKING_UP_PRICES) else t(PricesMsg.REFRESH_PRICES), busy = refreshing, onClick = screen::startLookup)
     }) { padding ->
-        when (val current = state) {
+        when (val current = screen.prices) {
             Load.Loading -> LoadingState(Modifier.padding(padding))
             is Load.Failed -> Column(Modifier.padding(padding)) {
-                ErrorMessage(t(PricesMsg.PRICES_LOAD_FAILED), current) { reload++ }
+                ErrorMessage(t(PricesMsg.PRICES_LOAD_FAILED), current) { screen.reload() }
             }
             is Load.Ready -> {
                 val prices = current.value

@@ -18,14 +18,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import dev.tobins.mealplanner.api.AccountRequest
-import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.LocalStrings
-import dev.tobins.mealplanner.app.Msg
-import dev.tobins.mealplanner.app.SettingsStorage
 import dev.tobins.mealplanner.app.Strings
-import dev.tobins.mealplanner.app.forgetRequestsNotWaiting
 import dev.tobins.mealplanner.app.rememberAppFront
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.ErrorBanner
@@ -34,9 +31,7 @@ import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.dayLabel
 import dev.tobins.mealplanner.app.ui.failureSentence
 import dev.tobins.mealplanner.app.ui.instantLabel
-import dev.tobins.mealplanner.app.ui.load
 import dev.tobins.mealplanner.app.ui.unbrokenParts
-import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.ExperimentalTime
@@ -52,19 +47,6 @@ class AccountDecisions(
     val approve: suspend (username: String) -> List<AccountRequest>,
     val reject: suspend (username: String) -> List<AccountRequest>,
 )
-
-/**
- * The decisions of [api]'s account. Each list the server answers also tells [storage] which requests no longer wait, so
- * that the notification, which remembers the user names it told of, tells of one that asks again after a rejection.
- */
-fun AccountDecisions(api: ApiClient, storage: SettingsStorage): AccountDecisions {
-    fun List<AccountRequest>.noted() = also { storage.forgetRequestsNotWaiting(map { it.username }) }
-    return AccountDecisions(
-        { api.accountRequests().noted() },
-        { api.approveRequest(it).noted() },
-        { api.rejectRequest(it).noted() },
-    )
-}
 
 /**
  * Why a decision on a request failed, in [t]'s words, and whether the list is to be asked for again because the request
@@ -88,41 +70,20 @@ internal fun decisionFailure(failed: Load.Failed, t: Strings): Pair<String, Bool
 internal fun AccountRequestsCard(decisions: AccountDecisions, snackbar: SnackbarHostState) {
     val t = LocalStrings.current
     val scope = rememberCoroutineScope()
-    var requests by remember { mutableStateOf<Load<List<AccountRequest>>>(Load.Loading) }
-    // The user name being decided on: its buttons wait meanwhile.
-    var deciding by remember { mutableStateOf<String?>(null) }
+    val latestStrings by rememberUpdatedState(t)
+    // What the card loads, sends and shows while that runs or fails is the state's; the composable draws it.
+    val state = remember(decisions) { AccountRequestsState(decisions, scope, { latestStrings }, say = { snackbar.showSnackbar(it) }) }
     var rejecting by remember { mutableStateOf<AccountRequest?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
     // Asked again whenever the app comes back to the front with Settings open (from the background, or by a notification).
     val returns = rememberAppFront().returns
-    LaunchedEffect(decisions, returns) { requests = load { decisions.waiting() } }
-
-    fun decide(request: AccountRequest, change: suspend (String) -> List<AccountRequest>, done: Msg) {
-        deciding = request.username
-        error = null
-        scope.launch {
-            when (val result = load { change(request.username) }) {
-                is Load.Ready -> {
-                    requests = result
-                    launch { snackbar.showSnackbar(t(done, request.displayName)) }
-                }
-                is Load.Failed -> {
-                    val (why, gone) = decisionFailure(result, t)
-                    error = why
-                    if (gone) requests = load { decisions.waiting() }
-                }
-                Load.Loading -> Unit
-            }
-            deciding = null
-        }
-    }
+    LaunchedEffect(state, returns) { state.refresh() }
 
     SettingsCard(t(AccountsMsg.CARD_REQUESTS)) {
-        when (val shown = requests) {
+        when (val shown = state.requests) {
             Load.Loading -> Text(t(CommonMsg.LOADING), style = MaterialTheme.typography.bodyMedium)
             is Load.Failed -> {
                 ErrorBanner(t(AccountsMsg.REQUESTS_LOAD_FAILED), failureSentence(shown))
-                TextButton(onClick = { scope.launch { requests = Load.Loading; requests = load { decisions.waiting() } } }) { Text(t(CommonMsg.TRY_AGAIN)) }
+                TextButton(onClick = state::retry) { Text(t(CommonMsg.TRY_AGAIN)) }
             }
             is Load.Ready -> {
                 val list = shown.value
@@ -134,14 +95,14 @@ internal fun AccountRequestsCard(decisions: AccountDecisions, snackbar: Snackbar
                     HorizontalDivider()
                     RequestRow(
                         request,
-                        enabled = deciding == null,
-                        onApprove = { decide(request, decisions.approve, AccountsMsg.REQUEST_APPROVED) },
+                        enabled = state.deciding == null,
+                        onApprove = { state.approve(request) },
                         onReject = { rejecting = request },
                     )
                 }
             }
         }
-        error?.let { PlainError(it) }
+        state.error?.let { PlainError(it) }
     }
     rejecting?.let { request ->
         AlertDialog(
@@ -151,7 +112,7 @@ internal fun AccountRequestsCard(decisions: AccountDecisions, snackbar: Snackbar
             confirmButton = {
                 TextButton(onClick = {
                     rejecting = null
-                    decide(request, decisions.reject, AccountsMsg.REQUEST_REJECTED)
+                    state.reject(request)
                 }) { Text(t(AccountsMsg.REJECT)) }
             },
             dismissButton = { TextButton(onClick = { rejecting = null }) { Text(t(CommonMsg.CANCEL)) } },

@@ -5,7 +5,6 @@ import dev.tobins.mealplanner.accounts.RegistrationRules
 import dev.tobins.mealplanner.api.RegistrationReceipt
 import dev.tobins.mealplanner.api.RegistrationRefusal
 import dev.tobins.mealplanner.api.RegistrationRequest
-import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.failedFrom
 import dev.tobins.mealplanner.app.ui.failureSentence
@@ -120,11 +119,11 @@ private fun minutesToWait(e: ResponseException): Int? =
     e.response.headers[HttpHeaders.RetryAfter]?.trim()?.toLongOrNull()?.takeIf { it > 0 }?.let { ((it + 59) / 60).toInt() }
 
 /**
- * Whether the server at [api] takes requests for an account now, so that the login screen offers the form. Any failure
+ * Whether the [server] takes requests for an account now, so that the login screen offers the form. Any failure
  * means no: a server from before the route answers 404, and an unreachable one offers nothing to send to either.
  */
-suspend fun registrationOpen(api: ApiClient): Boolean = try {
-    api.registrationStatus().open
+internal suspend fun registrationOpen(server: RegistrationServer): Boolean = try {
+    server.registrationStatus().open
 } catch (e: CancellationException) {
     throw e
 } catch (e: Exception) {

@@ -34,7 +34,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import coil3.compose.LocalPlatformContext
 import dev.tobins.mealplanner.api.Me
 import dev.tobins.mealplanner.app.accounts.AccountDecisions
-import dev.tobins.mealplanner.app.accounts.AccountShops
 import dev.tobins.mealplanner.app.accounts.LoginExchange
 import dev.tobins.mealplanner.app.accounts.LoginLauncher
 import dev.tobins.mealplanner.app.accounts.LoginProgress
@@ -43,16 +42,10 @@ import dev.tobins.mealplanner.app.accounts.ProfileScreen
 import dev.tobins.mealplanner.app.accounts.RegistrationScreen
 import dev.tobins.mealplanner.app.accounts.ServerSettingsScreen
 import dev.tobins.mealplanner.app.accounts.loggedOut
-import dev.tobins.mealplanner.app.accounts.me
-import dev.tobins.mealplanner.app.accounts.register
-import dev.tobins.mealplanner.app.accounts.registrationOpen
-import dev.tobins.mealplanner.app.accounts.saveShops
 import dev.tobins.mealplanner.app.accounts.session
-import dev.tobins.mealplanner.app.accounts.shops
 import dev.tobins.mealplanner.app.ingredients.LocalProductImageLoader
 import dev.tobins.mealplanner.app.ingredients.MappingScreen
 import dev.tobins.mealplanner.app.ingredients.PantryScreen
-import dev.tobins.mealplanner.app.ingredients.foodDataset
 import dev.tobins.mealplanner.app.plan.AdjustMealScreen
 import dev.tobins.mealplanner.app.plan.PlanMsg
 import dev.tobins.mealplanner.app.plan.PlanScreen
@@ -71,8 +64,6 @@ import dev.tobins.mealplanner.app.recipes.RecipesMsg
 import dev.tobins.mealplanner.app.shopping.ShoppingCache
 import dev.tobins.mealplanner.app.shopping.ShoppingScreen
 import dev.tobins.mealplanner.app.shopping.ShoppingSession
-import dev.tobins.mealplanner.app.shopping.saveShoppingAdvice
-import dev.tobins.mealplanner.app.shopping.shoppingAdvice
 import dev.tobins.mealplanner.app.shopping.shoppingServer
 import dev.tobins.mealplanner.app.tracking.ProgressScreen
 import dev.tobins.mealplanner.app.tracking.TrackingMsg
@@ -184,14 +175,18 @@ fun App(
         logins.logOut()
         session = null
     }
-    val accountShops = remember(api, storage) { AccountShops(storage, api::shops, api::saveShops) }
     // The calls made without a login: whether the server takes requests for an account, and the request (issue 314).
     val publicApi = remember(settings) { ApiClient(settings) }
-    DisposableEffect(publicApi) { onDispose { publicApi.close() } }
+    val publicServer = remember(publicApi) { publicApi.appServer() }
+    DisposableEffect(publicServer) { onDispose { publicServer.close() } }
+    // What the app itself asks of the server, apart from the screens': who is logged in, registration, the stores.
+    val appServer = remember(api) { api.appServer() }
+    val app = remember(appServer, publicServer, storage) { AppState(appServer, publicServer, storage) }
+    val accountShops = remember(app) { app.accountShops() }
     // On start, so a device's choice of stores from before they were an account setting reaches
     // the planner even before the shopping list is opened.
     LaunchedEffect(accountShops) { if (session != null) load { accountShops.sync() } }
-    DisposableEffect(api) { onDispose { api.close() } }
+    DisposableEffect(appServer) { onDispose { appServer.close() } }
 
     // What a tapped notification asked for when it started the app; else what was open when the page was
     // loaded (a reload or a shared link); Today where nothing says.
@@ -343,15 +338,14 @@ fun App(
     }
     val shownLoginError = loginError ?: (progress as? LoginProgress.Failed)?.message
     LaunchedEffect(api) {
-        account = if (session == null) null else runCatching { api.me() }.getOrNull()
         // The background check cannot ask the server who this is: whether it may stop asking for requests is kept here.
-        account?.let { storage.saveApprovesRequests(it.approvesRequests) }
+        account = app.account(loggedIn = session != null)
     }
     // Whether the login screen offers "Register a new account": asked of a known server while nobody is logged in. A server
     // from before registration, or one that cannot be reached, offers nothing (registrationOpen).
     var takesRequests by remember(settings) { mutableStateOf(false) }
     LaunchedEffect(publicApi, serverKnown, session == null) {
-        if (session == null && serverKnown) takesRequests = registrationOpen(publicApi)
+        if (session == null && serverKnown) takesRequests = app.takesRequests()
     }
     // Only the owner's account decides on requests for an account; every other gets no card for them.
     val accountRequests = remember(api, account) { if (account?.approvesRequests == true) AccountDecisions(api, storage) else null }
@@ -359,11 +353,7 @@ fun App(
     // NEVO must be credited wherever its values are shown.
     var nutritionSource by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(api) {
-        nutritionSource = try {
-            api.foodDataset().reference
-        } catch (e: Exception) {
-            null
-        }
+        nutritionSource = app.nutritionSource()
     }
 
     val dark = when (theme) {
@@ -431,8 +421,8 @@ fun App(
                         productPictures = it
                     },
                     accountShops = accountShops,
-                    loadShoppingAdvice = api::shoppingAdvice,
-                    saveShoppingAdvice = api::saveShoppingAdvice,
+                    loadShoppingAdvice = app::loadAdvice,
+                    saveShoppingAdvice = app::saveAdvice,
                     onSave = {
                         // Another server has its own accounts: the session doesn't carry over, nor does a
                         // login under way, which belongs to the old one.
@@ -451,7 +441,7 @@ fun App(
             if (session == null && registering) {
                 // Not kept under a key of its own: closed, it forgets what was typed, and the passwords were never saved.
                 BackHandler(enabled = true) { registering = false }
-                RegistrationScreen(send = publicApi::register, onBack = { registering = false })
+                RegistrationScreen(send = app::requestAccount, onBack = { registering = false })
                 return@CompositionLocalProvider
             }
             if (session == null) {

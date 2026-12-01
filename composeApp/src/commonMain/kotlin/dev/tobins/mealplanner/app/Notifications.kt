@@ -4,9 +4,9 @@ import dev.tobins.mealplanner.api.DinnerToday
 import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.api.NotificationFacts
 import dev.tobins.mealplanner.api.PrepPastLastDay
+import dev.tobins.mealplanner.app.accounts.Session
 import dev.tobins.mealplanner.app.accounts.LoginExchange
 import dev.tobins.mealplanner.app.accounts.session
-import dev.tobins.mealplanner.app.plan.notifications
 import dev.tobins.mealplanner.app.recipes.MealPlace
 import dev.tobins.mealplanner.app.recipes.MealToCook
 import dev.tobins.mealplanner.app.ui.dayLabel
@@ -359,17 +359,26 @@ suspend fun askWhatIsDueIfWanted(
  * the next run asks again. Renewals go through [logins], one at a time with the screens' own, and quietly
  * ([LoginExchange.renew]), so call this on the thread [logins] runs on (the main one).
  */
-suspend fun askWhatIsDue(storage: SettingsStorage, logins: LoginExchange, settings: ServerSettings, engine: HttpClientEngine? = null): NotificationFacts? {
+suspend fun askWhatIsDue(storage: SettingsStorage, logins: LoginExchange, settings: ServerSettings, engine: HttpClientEngine? = null): NotificationFacts? =
+    askWhatIsDue(storage, logins, settings.url) { session, renew -> dueServer(settings, session, engine, renew) }
+
+/** [askWhatIsDue] asking the server [open] makes for the stored session, which it renews through [renew]; the server is closed afterwards. */
+internal suspend fun askWhatIsDue(
+    storage: SettingsStorage,
+    logins: LoginExchange,
+    serverUrl: String,
+    open: (Session, renew: suspend (refused: String?) -> Session?) -> DueServer,
+): NotificationFacts? {
     var used = storage.session() ?: return null
-    val api = ApiClient(settings, used, engine) { refused -> logins.renew(settings.url, refused, quietly = true)?.also { used = it } }
+    val server = open(used) { refused -> logins.renew(serverUrl, refused, quietly = true)?.also { used = it } }
     return try {
-        api.notifications().takeIf { storage.session()?.accessToken == used.accessToken }
+        server.due().takeIf { storage.session()?.accessToken == used.accessToken }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         null
     } finally {
-        api.close()
+        server.close()
     }
 }
 

@@ -22,12 +22,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -35,12 +35,9 @@ import androidx.compose.ui.unit.dp
 import dev.tobins.mealplanner.api.ActivityLevel
 import dev.tobins.mealplanner.api.PlanPriority
 import dev.tobins.mealplanner.api.Profile
-import dev.tobins.mealplanner.api.ProfileState
 import dev.tobins.mealplanner.api.Sex
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.LocalStrings
-import dev.tobins.mealplanner.app.profile
-import dev.tobins.mealplanner.app.saveProfile
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.ErrorMessage
 import dev.tobins.mealplanner.app.ui.FormatLocale
@@ -49,14 +46,11 @@ import dev.tobins.mealplanner.app.ui.LoadingState
 import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.SubScreen
 import dev.tobins.mealplanner.app.ui.UnsavedChangesGuard
-import dev.tobins.mealplanner.app.ui.failureSentence
 import dev.tobins.mealplanner.app.ui.formatAmount
-import dev.tobins.mealplanner.app.ui.load
 import dev.tobins.mealplanner.app.ui.macrosText
 import dev.tobins.mealplanner.app.ui.numeric
 import dev.tobins.mealplanner.planner.PortionRange
 import dev.tobins.mealplanner.targets.TargetCalculator
-import kotlinx.coroutines.launch
 
 private fun ActivityLevel.msg() = when (this) {
     ActivityLevel.SEDENTARY -> AccountsMsg.ACTIVITY_SEDENTARY
@@ -146,25 +140,26 @@ private data class ProfileForm(
 @Composable
 fun ProfileScreen(api: ApiClient, onBack: () -> Unit) {
     val t = LocalStrings.current
-    var loaded by remember { mutableStateOf<Load<ProfileState>>(Load.Loading) }
-    var reload by remember { mutableIntStateOf(0) }
+    val server = remember(api) { api.profileServer() }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val latestStrings by rememberUpdatedState(t)
+    // What the screen loads, sends and shows while that runs or fails is the state's; the composable draws it.
+    val state = remember(server) { ProfileScreenState(server, scope, { latestStrings }, say = { snackbar.showSnackbar(it) }) }
 
     // Kept over a re-created activity, with the form as it was loaded or last saved to tell what is unsaved.
     var form by rememberSaveable(stateSaver = ProfileForm.Saver) { mutableStateOf(ProfileForm()) }
     var baseline by rememberSaveable(stateSaver = ProfileForm.OptionalSaver) { mutableStateOf<ProfileForm?>(null) }
 
-    LaunchedEffect(reload) {
-        loaded = Load.Loading
-        val result = load { api.profile() }
-        // A restored form is what was typed: the load must not replace it. The form is set before the
-        // fields are shown, so that nothing typed in the first moment is overwritten.
-        if (result is Load.Ready && baseline == null) {
-            form = ProfileForm.of(result.value.profile, t.locale)
-            baseline = form
+    LaunchedEffect(state, state.reloads) {
+        state.fetch { loadedProfile ->
+            // A restored form is what was typed: the load must not replace it. The form is set before the
+            // fields are shown, so that nothing typed in the first moment is overwritten.
+            if (baseline == null) {
+                form = ProfileForm.of(loadedProfile.profile, t.locale)
+                baseline = form
+            }
         }
-        loaded = result
     }
     val unsaved = form != (baseline ?: ProfileForm())
     val leave = UnsavedChangesGuard(unsaved, onBack)
@@ -193,10 +188,10 @@ fun ProfileScreen(api: ApiClient, onBack: () -> Unit) {
     val portionProblems = portions?.problems().orEmpty()
 
     SubScreen(t(CommonMsg.PROFILE_AND_TARGETS), leave, snackbar) { padding ->
-        when (val current = loaded) {
+        when (val current = state.profile) {
             Load.Loading -> LoadingState(Modifier.padding(padding))
             is Load.Failed -> Column(Modifier.padding(padding)) {
-                ErrorMessage(t(AccountsMsg.PROFILE_LOAD_FAILED), current) { reload++ }
+                ErrorMessage(t(AccountsMsg.PROFILE_LOAD_FAILED), current) { state.reload() }
             }
             is Load.Ready -> Column(
                 Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.ScreenEdge),
@@ -281,17 +276,7 @@ fun ProfileScreen(api: ApiClient, onBack: () -> Unit) {
                     onClick = {
                         val saving = form
                         val profile = draft!!.copy(minPortions = portions!!.min, maxPortions = portions.max)
-                        scope.launch {
-                            when (val result = load { api.saveProfile(profile) }) {
-                                is Load.Ready -> {
-                                    loaded = result
-                                    baseline = saving
-                                    snackbar.showSnackbar(t(AccountsMsg.PROFILE_SAVED))
-                                }
-                                is Load.Failed -> snackbar.showSnackbar(failureSentence(result, CommonMsg.SAVE_FAILED))
-                                Load.Loading -> Unit
-                            }
-                        }
+                        state.save(profile) { baseline = saving }
                     },
                 ) { Text(t(CommonMsg.SAVE)) }
             }

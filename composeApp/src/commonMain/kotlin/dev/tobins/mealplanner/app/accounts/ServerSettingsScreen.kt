@@ -30,6 +30,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +39,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.LaunchedEffect
 import dev.tobins.mealplanner.api.ShoppingAdvice
-import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.AppLanguage
 import dev.tobins.mealplanner.app.AppUpdate
 import dev.tobins.mealplanner.app.AppUpdates
@@ -114,9 +114,9 @@ internal fun ServerSettingsScreen(
 ) {
     val t = LocalStrings.current
     var url by remember { mutableStateOf(current.url) }
-    var result by remember { mutableStateOf<ConnectionResult?>(null) }
-    var testing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val latestStrings by rememberUpdatedState(t)
+    val connection = remember { ConnectionCheck(::connectionServer, scope, { latestStrings }) }
     val snackbar = remember { SnackbarHostState() }
     val draft = ServerSettings(url.trim().trimEnd('/'))
     val urlValid = draft.url.startsWith("http://") || draft.url.startsWith("https://")
@@ -126,7 +126,7 @@ internal fun ServerSettingsScreen(
         val server: @Composable () -> Unit = {
             SettingsCard(t(AccountsMsg.CARD_SERVER)) {
                 OutlinedTextField(
-                    url, { url = it; result = null },
+                    url, { url = it; connection.forget() },
                     label = { Text(t(AccountsMsg.SERVER_ADDRESS)) },
                     supportingText = { Text(t(AccountsMsg.SERVER_ADDRESS_HINT)) },
                     isError = url.isNotBlank() && !urlValid,
@@ -136,24 +136,12 @@ internal fun ServerSettingsScreen(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.BetweenCards)) {
                     OutlinedButton(
-                        enabled = urlValid && !testing,
-                        onClick = {
-                            testing = true
-                            scope.launch {
-                                val client = ApiClient(draft)
-                                result = when (val health = load { client.health() }) {
-                                    is Load.Failed -> ConnectionResult(false, failureSentence(health))
-                                    is Load.Ready -> ConnectionResult(true, t(AccountsMsg.CONNECTED, health.value.version))
-                                    Load.Loading -> null
-                                }
-                                client.close()
-                                testing = false
-                            }
-                        },
-                    ) { Text(if (testing) t(AccountsMsg.TESTING) else t(AccountsMsg.TEST_CONNECTION)) }
+                        enabled = urlValid && !connection.testing,
+                        onClick = { connection.test(draft) },
+                    ) { Text(if (connection.testing) t(AccountsMsg.TESTING) else t(AccountsMsg.TEST_CONNECTION)) }
                     Button(enabled = urlValid && draft != current, onClick = { onSave(draft) }) { Text(t(CommonMsg.SAVE)) }
                 }
-                result?.let {
+                connection.result?.let {
                     if (it.ok) Text(it.text, style = MaterialTheme.typography.bodyMedium)
                     else ErrorBanner(t(AccountsMsg.CANNOT_REACH), it.text)
                 }
@@ -321,9 +309,6 @@ internal fun NotificationsCard(settings: NotificationSettings, approvesRequests:
         }
     }
 }
-
-/** The outcome of "Test connection": [text] is the server version, or the error. */
-private class ConnectionResult(val ok: Boolean, val text: String)
 
 /** A setting with an explanation and a switch; the whole row switches, so the label is as good a target as the switch itself. */
 @Composable

@@ -367,9 +367,11 @@ How the plan screen's is made:
   `refreshSpares`, ...): when to load stays with the composable, how stays with the class. A sentence for the
   person goes out through a function the screen gives (`say`, the snackbar); a dialog that needs to close
   when something went through is given a callback to do it.
-- **The check.** `ScreensCallNoServerTest` lists the files of each screen that has a state class and fails
-  when a composable in them calls the server (a call on `api`, or a function of the feature's `*Calls.kt`).
-  A screen that gets a state class is added to its list.
+- **The check.** `ScreensCallNoServerTest` reads every file of the app, so there is no list a new screen could be left out of:
+  a call on the `ApiClient` stands only in a `*Calls.kt`, in a `*Server.kt`, or in a class that is no composable and has a test
+  without drawing (`Name.kt`, `NameTest.kt` in `commonTest`). A file with a composable may make its state's server
+  (`api.planServer()`) and hand the client on to another composable, nothing else. It follows the client by how a file declares
+  it (a parameter or `val` of type `ApiClient`), whatever it is called; its KDoc says what it cannot see.
 
 A screen's state class is added to a feature the same way: the calls it needs in a `<Screen>Server` interface
 next to the state, the state in `<Screen>State.kt`, its test in `commonTest` with a fake server.
@@ -438,11 +440,15 @@ removal at once and shows the log the server answers; a failure is said with `sa
 goes through `offerUndo`, as the Adjust screen's. What is typed and the suggestion put aside stay in the composable. The food
 screen's state is thin, as the slot's: the `FoodScreen` it sits in says a failure.
 
-### Not done yet
-
-Targets of #381, step by step; the code does not do these yet:
-
-- Many screens still call the server themselves: the prices and accounts screens.
+The prices' screens, the account screens and the shell (`prices/OffersScreenState.kt`, `PricesScreenState.kt`, `accounts/ProfileScreenState.kt`,
+`AccountRequestsState.kt`, `ConnectionCheck.kt`, `AppState.kt`) follow it with a server interface each (`OffersServer`, `PricesServer`,
+`ProfileServer`, `ConnectionServer`, and `AppServer` in the root), made from the `api` the screen is given, so the screens keep their
+signatures. The offers keep their `LoadState` in the `ScreenMemory`; the regular prices follow a lookup the server runs, asking every
+5 seconds until it is done; the profile hands the loaded profile to the composable before it shows it, so that the form is filled
+first. The Requests card's state works through `AccountDecisions`, the owner's three calls; "Test connection" opens a client of its
+own for the address typed and closes it. `AppState` holds what the shell asks for its own sake (who is logged in, whether the login
+screen offers the form, the data's reference, the stores and advice); `App` keeps navigation, the session and the login, and
+`askWhatIsDue` (`Notifications.kt`) asks through a `DueServer`, so the notifications' platform code is as it was.
 
 ## Why
 
