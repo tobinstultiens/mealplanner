@@ -7,13 +7,19 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class ScreenMemoryTest {
     @Test
     fun aValueIsGivenBackForItsKeyOnly() {
@@ -110,6 +116,51 @@ class ScreenMemoryTest {
         state.refresh { api.recipe(4) }
         assertEquals(404, (state.value as Load.Failed).status)
         assertNull(memory.recall<Any>("recipe:4"))
+    }
+
+    @Test
+    fun anAnswerAskedForBeforeAChangeWasShownDoesNotReplaceIt() = runTest {
+        val state = LoadState<String>(ScreenMemory(), "recipe:4")
+        state.refresh { "loaded" }
+        val older = CompletableDeferred<String>()
+        val loading = launch { state.refresh { older.await() } }
+        runCurrent()
+
+        // A change's answer is shown while the load is on its way; the load was read before the change and answers after it.
+        state.value = Load.Ready("changed")
+        older.complete("loaded before the change")
+        loading.join()
+        assertEquals(Load.Ready("changed"), state.value)
+        assertFalse(state.refreshing)
+
+        // Nor does a failure of such a load say that what is shown may be out of date.
+        val lost = CompletableDeferred<Unit>()
+        val failing = launch { state.refresh { lost.await(); throw IOException("offline") } }
+        runCurrent()
+        state.value = Load.Ready("changed again")
+        lost.complete(Unit)
+        failing.join()
+        assertEquals(Load.Ready("changed again"), state.value)
+        assertFalse(state.refreshFailed)
+
+        // A load asked for after the change is shown.
+        state.refresh { "loaded after the change" }
+        assertEquals(Load.Ready("loaded after the change"), state.value)
+    }
+
+    @Test
+    fun ofTwoLoadsTheOneAskedForLastIsShownThoughTheFirstAnswersLater() = runTest {
+        val state = LoadState<String>(ScreenMemory(), "recipes")
+        val first = CompletableDeferred<String>()
+        val second = CompletableDeferred<String>()
+        val loads = listOf(launch { state.refresh { first.await() } }, launch { state.refresh { second.await() } })
+        runCurrent()
+
+        second.complete("second")
+        runCurrent()
+        first.complete("first")
+        loads.forEach { it.join() }
+        assertEquals(Load.Ready("second"), state.value)
     }
 
     @Test

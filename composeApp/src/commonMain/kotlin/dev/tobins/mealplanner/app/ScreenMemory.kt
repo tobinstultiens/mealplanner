@@ -72,12 +72,23 @@ internal class LoadState<T : Any>(private val memory: ScreenMemory, private val 
     var refreshing by mutableStateOf(false)
         private set
 
+    /**
+     * The order in which values were set and [refresh]es asked: the last number handed out, and the one of what is
+     * shown. A refresh's answer older than what is shown is dropped (issue 439): a change's answer shown while the
+     * refresh was on its way (an "Undo" tapped right after the phone turned), or the answer of a refresh asked later.
+     */
+    private var lastTurn = 0L
+    private var shownTurn = 0L
+
     override var value: Load<T>
         get() = state.value
-        set(new) {
-            state.value = new
-            if (new is Load.Ready) memory.keep(key, new.value)
-        }
+        set(new) = show(new, ++lastTurn)
+
+    private fun show(new: Load<T>, turn: Long) {
+        shownTurn = turn
+        state.value = new
+        if (new is Load.Ready) memory.keep(key, new.value)
+    }
 
     override fun component1(): Load<T> = value
     override fun component2(): (Load<T>) -> Unit = { value = it }
@@ -87,22 +98,28 @@ internal class LoadState<T : Any>(private val memory: ScreenMemory, private val 
      * then the result or the failure; one showing content keeps it when the fetch fails (a dropped
      * connection must not wipe a screen that was fine a minute ago), unless the server says the thing
      * is gone (404), which it then shows. Otherwise [refreshFailed] says so, until a refresh succeeds.
+     *
+     * An answer older than what is shown by then changes nothing, not even [refreshFailed]: the server may have read
+     * it before a change whose answer is shown, and showing it would undo that change on the screen.
      */
     suspend fun refresh(fetch: suspend () -> T) {
         if (value !is Load.Ready) value = Load.Loading
+        val turn = ++lastTurn
         refreshing = true
         try {
-            when (val result = load(fetch)) {
+            val result = load(fetch)
+            if (shownTurn > turn) return
+            when (result) {
                 is Load.Ready -> {
-                    value = result
+                    show(result, turn)
                     refreshFailed = false
                 }
                 is Load.Failed -> if (value !is Load.Ready) {
-                    value = result
+                    show(result, turn)
                     refreshFailed = false
                 } else if (result.status == 404) {
                     memory.forget(key)
-                    value = result
+                    show(result, turn)
                     refreshFailed = false
                 } else {
                     refreshFailed = true

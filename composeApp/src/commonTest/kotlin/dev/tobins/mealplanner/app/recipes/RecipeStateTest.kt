@@ -55,6 +55,12 @@ class RecipeStateTest {
         /** The calls, by name, that are made but whose answer is lost on the way back, as when the app gives up waiting first. */
         val lostAnswers = mutableSetOf<String>()
 
+        /**
+         * The calls, by name, whose answer is read when they are asked but arrives this many ms later than the others', as
+         * one held up on its way back while a change sent after it is answered first.
+         */
+        val lateBy = mutableMapOf<String, Long>()
+
         /** How many calls ran at once, at most: one when every change waited for the one before it. */
         var mostAtOnce = 0
         private var running = 0
@@ -66,7 +72,9 @@ class RecipeStateTest {
             try {
                 delay(latency)
                 failing[name]?.let { throw it }
-                return answer().also { if (name in lostAnswers) throw IOException("timeout") }
+                val answered = answer()
+                lateBy[name]?.let { delay(it) }
+                return answered.also { if (name in lostAnswers) throw IOException("timeout") }
             } finally {
                 running--
             }
@@ -688,6 +696,38 @@ class RecipeStateTest {
 
         assertEquals(listOf("added false true"), server.asked)
         assertFalse(page.shown().added)
+    }
+
+    @Test
+    fun theRecipeLoadedAgainThatAnswersAfterTheUndoOfferedAgainDoesNotPutTheAddingBack() = runTest {
+        // The turned phone's screen asks for the recipe again and offers the kept "Undo", which the person taps at once. The
+        // load was read before the undo was made but answers after it (issue 439).
+        val server = FakeServer(detail(summary(added = true)))
+        server.lateBy["recipe 4"] = 1_000
+        val voice = FakeVoice(shownFor = 50).apply { undoTapped = true }
+        val page = RecipeState(server, this, ScreenMemory(), 4, { Strings.English }, voice, UndoOffer.Added("Pasta", 0, 6_000))
+
+        launch { page.refresh() }
+        page.offerKept()
+        advanceUntilIdle()
+
+        assertEquals(listOf("recipe 4", "added false true", "routines"), server.asked)
+        assertFalse(page.shown().added, "the answer to the undo, not the older recipe")
+    }
+
+    @Test
+    fun theRoutinesLoadedAgainDoNotUndoARoutineSavedWhileTheyWereOnTheirWay() = runTest {
+        val server = FakeServer(detail())
+        val page = page(server)
+        page.state.refresh()
+        server.lateBy["routines"] = 1_000
+
+        launch { page.state.refresh() }
+        advanceTimeBy(150)
+        page.state.setRoutine(MealSlot.BREAKFAST, pinned = true)
+        advanceUntilIdle()
+
+        assertEquals(Routines(breakfast = 4), page.state.routines, "the answer to the pinning, not the routines read before it")
     }
 
     @Test
