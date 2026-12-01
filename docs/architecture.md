@@ -370,7 +370,8 @@ How the plan screen's is made:
   asks for what it shows after those changes (`afterThoseMade`). The client goes when Android makes the activity again
   (the phone turns), so there the taps still waiting, kept as data (`Tap`), are handed to the state made again
   (`handOver`, when `rememberRecreation` says so) and sent by it; the one on its way is not, as it may have reached the
-  server. They live in the process only, and the app drops them while no one is logged in, so none reach the next login.
+  server: the app's queues live in a scope of their own, which lets it end on the closed client (`ChangeQueue.release`),
+  and the state made again sends and loads after it, so that it shows what the server has once all is answered. They live in the process only, and the app drops them while no one is logged in, so none reach the next login.
 - **What it is told.** The composable calls a function for what the person did (`reroll`, `move`,
   `toggleLock`, `makePrep`, ...) and runs the loads in `LaunchedEffect`s keyed as before (`refresh`,
   `refreshSpares`, ...): when to load stays with the composable, how stays with the class. A sentence for the

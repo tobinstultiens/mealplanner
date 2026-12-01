@@ -576,7 +576,8 @@ picker, a meal's menu and the slots "Add a meal…" and "Add a food…" offer st
 A change outlives the screen it was made on (issue 433): one still waiting its turn when the person leaves the Plan (a
 recipe opened from a meal, another tab) is sent all the same, and the Plan opened again asks for its week after it. When
 the phone turns, Android makes the app's screen and its connection again, and the taps still waiting go to the Plan made
-again, which sends them; the one on its way then is not sent again, as it may have reached the server. A failure of a
+again, which sends them; the one on its way then is not sent again, as it may have reached the server, but is let end,
+and the Plan made again sends them and loads its week after it, so that it shows what the server has. A failure of a
 change sent after the Plan was left is not said. A week planned on the planning screen, with "Another recipe" or with a
 slot's foods takes its turn behind the changes made before it, so the answer to one of those does not replace it. Each
 tap sends what its button said when tapped: Lock tapped twice before the first answer sends "lock" twice and the meal
