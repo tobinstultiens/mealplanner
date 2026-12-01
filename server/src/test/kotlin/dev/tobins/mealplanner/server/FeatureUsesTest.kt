@@ -17,9 +17,9 @@ import kotlin.test.assertTrue
  */
 class FeatureUsesTest {
     private val allowed: Map<String, Set<String>> = mapOf(
-        "accounts" to setOf("recipes"),
-        "ingredients" to setOf("accounts", "prices", "recipes", "shopping"),
-        "plan" to setOf("accounts", "ingredients", "recipes", "shopping", "tracking"),
+        "accounts" to emptySet(),
+        "ingredients" to setOf("accounts", "prices", "recipes"),
+        "plan" to setOf("accounts", "ingredients", "recipes", "shopping"),
         "prices" to setOf("ingredients"),
         "recipes" to setOf("accounts", "ingredients", "plan", "prices"),
         "shopping" to setOf("accounts", "ingredients", "plan", "prices", "recipes"),

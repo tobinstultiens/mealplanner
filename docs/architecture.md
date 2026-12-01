@@ -52,9 +52,9 @@ a feature the list does not allow, and for an entry no file uses any more. The l
 has; it is not a design. Some of it one would rather not have, as these pairs of features use each other:
 `plan` and `shopping` (the plan feeds the list and reads its rows; the list reads the plan's week and shortfalls),
 `plan` and `recipes` (the plan reads recipes as candidates; toppings and generation read the plan's meals, and `RecipeStore` reads `Plan.sq`
-to see where a recipe is planned), `plan` and `tracking` (the due notifications),
-`ingredients` and `recipes`, `ingredients` and `prices` (offers excluded for an ingredient),
-`ingredients` and `shopping` (`ShoppingKey`), and `accounts` and `recipes` (syncing the cooking site).
+to see where a recipe is planned), `ingredients` and `recipes`, and `ingredients` and `prices` (offers excluded for an ingredient).
+`ShoppingKey` is in `ingredients`, as the ingredients' ticks and stock read it and the list uses it; the cooking site's sync routes are
+`recipes`' (`RecipeRoutes.kt`), and `DueNotifications` is handed the day of the newest weighing by `UserScope`, not `Weights`.
 Removing such a use is later work; adding one is a reason to ask where the thing belongs instead.
 
 ### Where a new file goes
@@ -162,7 +162,7 @@ The shopping list (`shopping`), as its classes came out of `ShoppingListReposito
 `UserScope` builds the store and `ShopChoice`, before the list's other classes: the recipes, the plan and the deal
 verdicts read the stores the account shops at, and the list's rules are built from those features. The advice and the
 shops are two of the account's settings in `userMeta`, as the routines are in `RecipeStore`: a few values read with the
-list, so they are in the list's store rather than one of their own. `ShoppingNeeds`, `ShoppingAdvisor`, `ShoppingKey`
+list, so they are in the list's store rather than one of their own. `ShoppingNeeds`, `ShoppingAdvisor`
 and `ShopSections` were classes of their own before and call no query.
 
 The ingredients (`ingredients`), as their classes came out of `IngredientRepository`, `StockRepository` and
@@ -219,7 +219,7 @@ The tracking (`tracking`), as its classes came out of `TrackingRepository`:
 | `Weights` | What was weighed: the weighings with their trend and the targets they suggest, and the profile's weight, which follows the newest weighing in the transaction that records or removes it |
 | `TrackingScope` | Builds the store and these classes for one account; `UserScope` builds it |
 
-`DueNotifications` (the weigh-in that is due) takes `Weights`, as it took the repository before.
+`DueNotifications` (the weigh-in that is due) is handed `Weights.lastWeighed` by `UserScope`.
 
 The accounts (`accounts`), as their classes came out of `UserRepository`, `Registrations` and `ProfileRepository`:
 

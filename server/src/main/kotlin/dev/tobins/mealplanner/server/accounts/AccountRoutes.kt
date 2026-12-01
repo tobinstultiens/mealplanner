@@ -1,30 +1,25 @@
 package dev.tobins.mealplanner.server.accounts
 
-import dev.tobins.mealplanner.api.CookingRepoSetting
 import dev.tobins.mealplanner.api.Me
 import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.ShoppingAdvice
 import dev.tobins.mealplanner.api.ShopsSetting
-import dev.tobins.mealplanner.server.recipes.CookingSync
-import dev.tobins.mealplanner.server.accountId
 import dev.tobins.mealplanner.server.user
-import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.DefaultJson
 import io.ktor.server.auth.principal
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
-import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 
 /**
  * The calling account: who it is (and whether it [approves] the requests for an account), its profile, shops and shopping
- * advice, and the sync of its cooking-site repository.
+ * advice.
  */
-fun Route.accountRoutes(cooking: CookingSync, approves: (Account) -> Boolean) {
+fun Route.accountRoutes(approves: (Account) -> Boolean) {
     get("/api/ping") { call.respond(mapOf("pong" to true)) }
 
     get("/api/me") {
@@ -49,26 +44,4 @@ fun Route.accountRoutes(cooking: CookingSync, approves: (Account) -> Boolean) {
     get("/api/shopping-advice") { call.respond(call.user.shopping.advice.setting()) }
 
     put("/api/shopping-advice") { call.respond(call.user.shopping.advice.save(call.receive<ShoppingAdvice>())) }
-
-    get("/api/sync/cooking") { call.respond(cooking.status(call.accountId)) }
-
-    // Where the account's bank comes from: a repository of its own, the server's site, or none. The apps sync right after.
-    put("/api/sync/cooking/repo") {
-        val setting = call.receive<CookingRepoSetting>()
-        cooking.setRepo(call.accountId, setting.url, setting.noSite)
-        call.respond(cooking.status(call.accountId))
-    }
-
-    // Fetches the account's cooking site and brings its recipes in line with it.
-    post("/api/sync/cooking") {
-        val result = cooking.sync(call.accountId)
-        if (result == null) {
-            call.respond(
-                HttpStatusCode.ServiceUnavailable,
-                mapOf("error" to "No cooking site repository is set, or it has no content/ folder"),
-            )
-        } else {
-            call.respond(result)
-        }
-    }
 }
