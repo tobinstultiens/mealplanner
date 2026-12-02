@@ -70,7 +70,8 @@ class ProgressUndoTest {
         assertEquals(80.0, backend.profile!!.weightKg, "the profile went back to the weigh-in before")
 
         compose.onNodeWithText("Undo").performClick()
-        compose.waitUntil(timeoutMillis = 10_000) { backend.weights.entries.size == 2 }
+        // The fake's handler sets the weights and then the profile, on its own thread: wait for the last of the two.
+        compose.waitUntil(timeoutMillis = 10_000) { backend.weights.entries.size == 2 && backend.profile!!.weightKg == 170.0 }
         assertEquals(two.map { it.date to it.kg }, backend.weights.entries.map { it.date to it.kg }, "its date and value are back")
         assertEquals(170.0, backend.profile!!.weightKg, "and the profile follows the newest weigh-in again")
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Remove").fetchSemanticsNodes().size == 2 }

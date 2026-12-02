@@ -1372,9 +1372,9 @@ What a run takes from outside the repository, and what holds each still:
 
 A failed test prints its message and stack in the log (`exceptionFormat = FULL` for every test task in the
 root build file): a browser test's failure used to show only its class, `Error` for a Mocha timeout.
-A Wasm browser test has Mocha's default 2 seconds (this build does not change it), so a browser test never waits a
-fixed time: it waits for the condition it needs (`TestDeadline`), under a deadline well inside the 2 seconds, and fails
-naming that condition.
+A Wasm browser test of `composeApp` has 20 seconds, not Mocha's default 2 (`composeApp/karma.config.d/mocha-timeout.js`):
+it waits for a real browser to draw, and the limit ends a hung test, it does not measure speed. It never waits a fixed
+time: it waits for the condition it needs (`TestDeadline`, 10 seconds for all its steps) and fails naming that condition.
 
 ## Releases
 

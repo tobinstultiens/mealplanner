@@ -5,20 +5,20 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.test.assertTrue
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
- * The waits of one browser test that draws real Compose content. The browser tests stop a test after 2 seconds
- * (Mocha's default, which this build does not change), and that stop names nothing, so a test never waits a fixed
- * time: it waits for what the next step needs ([awaitThat]), all steps together under one [budget] well inside the
- * 2 seconds, and the failure says which condition did not come. A step that is done does not wait, so a fast page
- * takes milliseconds and a slow one is bounded.
+ * The waits of one browser test that draws real Compose content. These tests wait for a real browser to draw, so the
+ * 2 seconds Mocha gives a test are not kept (`karma.config.d/mocha-timeout.js` sets 20): that limit ends a hung test,
+ * it does not measure speed. A test never waits a fixed time: it waits for what the next step needs ([awaitThat]),
+ * all steps together under one [budget] well inside Mocha's limit, and the failure says which condition did not come.
+ * A step that is done does not wait, so a fast page takes milliseconds and a slow one is bounded.
  *
  * Make one per test, as its first line, and wait with it: `val deadline = TestDeadline()`, then
  * `deadline.awaitThat("the dialog's content") { dialogComposed }`.
  */
-internal class TestDeadline(private val budget: Duration = 1500.milliseconds) {
+internal class TestDeadline(private val budget: Duration = 10.seconds) {
     private val started = TimeSource.Monotonic.markNow()
 
     /**
