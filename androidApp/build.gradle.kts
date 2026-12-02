@@ -10,7 +10,8 @@ val releaseServerUrl = providers.gradleProperty("releaseServerUrl").getOrElse(""
 
 android {
     namespace = "dev.tobins.mealplanner.android"
-    compileSdk = libs.versions.android.compileSdk.get().toInt()
+    // API 37.1: the level is 37 with minor level 1 (see the toml).
+    compileSdk { version = release(libs.versions.android.compileSdk.get().toInt()) { minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt() } }
 
     defaultConfig {
         applicationId = "dev.tobins.mealplanner"
