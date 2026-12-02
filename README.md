@@ -1372,6 +1372,9 @@ What a run takes from outside the repository, and what holds each still:
 
 A failed test prints its message and stack in the log (`exceptionFormat = FULL` for every test task in the
 root build file): a browser test's failure used to show only its class, `Error` for a Mocha timeout.
+A Wasm browser test has Mocha's default 2 seconds (this build does not change it), so a browser test never waits a
+fixed time: it waits for the condition it needs (`TestDeadline`), under a deadline well inside the 2 seconds, and fails
+naming that condition.
 
 ## Releases
 
