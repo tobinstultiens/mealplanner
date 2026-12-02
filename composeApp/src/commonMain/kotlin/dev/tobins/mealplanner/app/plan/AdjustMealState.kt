@@ -12,7 +12,7 @@ import dev.tobins.mealplanner.app.LoadState
 import dev.tobins.mealplanner.app.ScreenMemory
 import dev.tobins.mealplanner.app.recipes.MealPlace
 import dev.tobins.mealplanner.app.ui.Load
-import dev.tobins.mealplanner.app.ui.failureSentence
+import dev.tobins.mealplanner.app.ui.changeFailure
 import dev.tobins.mealplanner.app.ui.load
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -24,8 +24,9 @@ import kotlinx.coroutines.sync.withLock
  * screen's own [scope], as [PlanState] is; what it loaded stays in the [memory]). Every edit sends the meal's whole list of
  * changes, one at a time: each is made from the answer to the one before, so none overwrites another ([saving]). While one
  * is sent [busy] is up and the screen's buttons are off; an Undo asked for afterwards waits for the saves in progress, as
- * it is made from the meal they leave. A failed save is said with [say] and leaves the meal as it was; a failed refresh
- * keeps what was shown (see [LoadState.refresh]).
+ * it is made from the meal they leave. A failed save is said with [say] and leaves the meal as it was; one that got no
+ * answer in time may have been made all the same, so the meal is asked for again before the next save is made from it
+ * (issue 437). A failed refresh keeps what was shown (see [LoadState.refresh]).
  */
 internal class AdjustMealState(
     private val server: AdjustMealServer,
@@ -75,10 +76,8 @@ internal class AdjustMealState(
         reloads++
     }
 
-    /** Asks for the meal's lines again behind what is shown; a failure keeps it (see [LoadState.refresh]). */
-    suspend fun refresh() {
-        loaded.refresh { server.mealLines(place.weekStart, place.day, place.slot) }
-    }
+    /** Asks for the meal's lines again behind what is shown, answering whether they were answered; a failure keeps them (see [LoadState.refresh]). */
+    suspend fun refresh(): Boolean = loaded.refresh { server.mealLines(place.weekStart, place.day, place.slot) }
 
     /** Loads the add-ons of [recipeId]; without them the screen works, so a failure says nothing. */
     suspend fun loadAddOns(recipeId: Long) {
@@ -104,11 +103,13 @@ internal class AdjustMealState(
     /**
      * Saves the changes [edit] makes of the meal as it is when its turn comes, and shows the meal as it is then.
      * [done] is said with an Undo that takes back this edit only: what it touched goes back as it was, and an edit made
-     * since stays.
+     * since stays. A failure is said once the turn has ended; one without an answer in time asks for the meal again in
+     * the turn, so the next save is made from what the server has ([changeFailure]).
      */
     private fun save(done: String? = null, edit: (MealLines) -> List<MealLineChange>) {
         scope.launch {
             var previous = emptyMap<Long, MealLineChange?>()
+            var failure: String? = null
             val result = saving.withLock {
                 val meal = (lines as? Load.Ready)?.value ?: return@launch
                 val changes = edit(meal)
@@ -116,14 +117,12 @@ internal class AdjustMealState(
                 busy = true
                 load { server.adjustMeal(place.weekStart, place.day, place.slot, changes) }.also {
                     if (it is Load.Ready) loaded.value = it
+                    if (it is Load.Failed) failure = changeFailure(it) { refresh() }
                     busy = false
                 }
             }
-            when (result) {
-                is Load.Ready -> if (done != null && offerUndo(done)) save { it.undoing(previous) }
-                is Load.Failed -> say(failureSentence(result))
-                Load.Loading -> Unit
-            }
+            if (result is Load.Ready && done != null && offerUndo(done)) save { it.undoing(previous) }
+            failure?.let { say(it) }
         }
     }
 }

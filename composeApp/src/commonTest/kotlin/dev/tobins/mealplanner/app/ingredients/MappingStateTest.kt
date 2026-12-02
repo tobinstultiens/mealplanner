@@ -12,6 +12,7 @@ import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.AppError
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.failureSentence
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -236,5 +237,31 @@ class MappingStateTest {
         assertEquals(listOf("searchFoods basm"), server.asked)
         assertEquals(listOf(basmati), first.foods)
         assertEquals(emptyList(), second.foods, "what one dialog found is not shown in the next")
+    }
+
+    @Test
+    fun aLinkWithoutAnAnswerInTimeAsksForTheTextsAgainAndSaysTheyShowWhatIsSaved() = runTest {
+        val server = server()
+        val screen = screen(server)
+        server.failing["map"] = HttpRequestTimeoutException("http://server/api/mappings", 30_000)
+
+        screen.state.link("ghee", MappingRequest(text = "ghee", nevoCode = 7))
+        advanceUntilIdle()
+
+        assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.said)
+        assertTrue(screen.state.unmapped is Load.Ready)
+    }
+
+    @Test
+    fun aSectionWithoutAnAnswerInTimeAsksForTheSectionsAgainAndSaysSo() = runTest {
+        val server = server()
+        val screen = screen(server)
+        screen.state.load()
+        server.failing["setSection 7 FROZEN"] = HttpRequestTimeoutException("http://server/api/ingredients/7/section", 30_000)
+
+        screen.state.placeInSection(screen.state.sections!!.first { it.ingredientId == 7L }, "FROZEN", null)
+        advanceUntilIdle()
+
+        assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.said)
     }
 }

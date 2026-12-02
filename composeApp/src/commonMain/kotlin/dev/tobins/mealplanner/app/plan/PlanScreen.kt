@@ -210,9 +210,11 @@ fun PlanScreen(
         )
         return
     }
+    // Back from these asks for the week again, as from the planning screen: a change there that got no answer in time
+    // may have been made all the same (issue 437).
     anotherFor?.let { meal ->
-        BackHandler(enabled = true) { anotherFor = null }
-        AnotherDinnerScreen(api, weekStart, meal, onBack = { anotherFor = null }) { plan ->
+        BackHandler(enabled = true) { anotherFor = null; state.reload() }
+        AnotherDinnerScreen(api, weekStart, meal, onBack = { anotherFor = null; state.reload() }) { plan ->
             anotherFor = null
             state.showPlanned(plan)
         }
@@ -220,8 +222,8 @@ fun PlanScreen(
     }
 
     foodAt?.let { place ->
-        BackHandler(enabled = true) { foodAt = null }
-        SlotFoodScreen(api, weekStart, place, onBack = { foodAt = null }) { plan ->
+        BackHandler(enabled = true) { foodAt = null; state.reload() }
+        SlotFoodScreen(api, weekStart, place, onBack = { foodAt = null; state.reload() }) { plan ->
             foodAt = null
             state.showPlanned(plan)
         }

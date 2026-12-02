@@ -10,6 +10,7 @@ import dev.tobins.mealplanner.app.ui.AppError
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.failureSentence
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
@@ -206,5 +207,18 @@ class FoodScreenStateTest {
         advanceUntilIdle()
 
         assertEquals(listOf("first"), sent)
+    }
+
+    @Test
+    fun aSendWithoutAnAnswerInTimeSaysItMayHaveBeenSavedAndTheScreenStays() = runTest {
+        val screen = screen(FakeServer(listOf(rice)))
+        val done = mutableListOf<String>()
+
+        screen.state.send(IngredientsMsg.FOOD_SAVE_FAILED, { throw HttpRequestTimeoutException("http://server/api/plans", 30_000) }, done::add)
+        advanceUntilIdle()
+
+        assertEquals(emptyList(), done)
+        assertEquals(listOf("No answer from the server. It may have been saved all the same."), screen.said)
+        assertFalse(screen.state.busy)
     }
 }

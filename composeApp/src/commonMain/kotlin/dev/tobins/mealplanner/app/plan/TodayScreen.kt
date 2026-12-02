@@ -139,8 +139,9 @@ fun TodayScreen(
     }
 
     foodAt?.let { place ->
-        BackHandler(enabled = true) { foodAt = null }
-        LogFoodScreen(api, place, onBack = { foodAt = null }) { answered ->
+        // Back asks for the day again: a food saved there without an answer in time may be logged all the same (issue 437).
+        BackHandler(enabled = true) { foodAt = null; state.reload() }
+        LogFoodScreen(api, place, onBack = { foodAt = null; state.reload() }) { answered ->
             foodAt = null
             state.showDay(answered)
         }

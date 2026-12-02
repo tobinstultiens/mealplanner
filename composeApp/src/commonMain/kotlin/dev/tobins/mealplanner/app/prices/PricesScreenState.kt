@@ -6,7 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.tobins.mealplanner.api.PricesState
 import dev.tobins.mealplanner.app.ui.Load
-import dev.tobins.mealplanner.app.ui.failureSentence
+import dev.tobins.mealplanner.app.ui.changeFailure
 import dev.tobins.mealplanner.app.ui.load
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -55,7 +55,11 @@ internal class PricesScreenState(
         }
     }
 
-    /** Starts a lookup on the server and shows its answer, which says it runs; then loads from the start to follow it. */
+    /**
+     * Starts a lookup on the server and shows its answer, which says it runs; then loads from the start to follow it. When
+     * no answer came in time the server may have started it all the same (issue 437): the prices are asked for and shown,
+     * which say whether one runs, and followed from the start.
+     */
     fun startLookup() {
         scope.launch {
             when (val started = load { server.refreshPrices() }) {
@@ -63,7 +67,15 @@ internal class PricesScreenState(
                     prices = started
                     reload()
                 }
-                is Load.Failed -> say(failureSentence(started, PricesMsg.PRICES_START_FAILED))
+                is Load.Failed -> {
+                    val sentence = changeFailure(started, PricesMsg.PRICES_START_FAILED) {
+                        val again = load { server.prices() } as? Load.Ready
+                        again?.let { prices = it }
+                        again != null
+                    }
+                    if (started.timedOut) reload()
+                    say(sentence)
+                }
                 Load.Loading -> {}
             }
         }

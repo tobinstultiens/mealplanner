@@ -73,9 +73,12 @@ internal class LoadState<T : Any>(private val memory: ScreenMemory, private val 
         private set
 
     /**
-     * The order in which values were set and [refresh]es asked: the last number handed out, and the one of what is
-     * shown. A refresh's answer older than what is shown is dropped (issue 439): a change's answer shown while the
-     * refresh was on its way (an "Undo" tapped right after the phone turned), or the answer of a refresh asked later.
+     * The order in which values were set and [refresh]es asked: the last number handed out, and the one of the server's
+     * answer that is shown. A refresh's answer older than what is shown is dropped (issue 439): a change's answer shown
+     * while the refresh was on its way (an "Undo" tapped right after the phone turned), or the answer of a refresh asked
+     * later. The spinner and a failure to fetch are no answer of the server, so they make no answer older: on a screen
+     * that shows nothing yet, a first load's answer is shown though a second one started after it failed or was left
+     * (issue 437).
      */
     private var lastTurn = 0L
     private var shownTurn = 0L
@@ -85,30 +88,37 @@ internal class LoadState<T : Any>(private val memory: ScreenMemory, private val 
         set(new) = show(new, ++lastTurn)
 
     private fun show(new: Load<T>, turn: Long) {
-        shownTurn = turn
+        if (new is Load.Ready || new.saysGone()) shownTurn = turn
         state.value = new
         if (new is Load.Ready) memory.keep(key, new.value)
     }
+
+    /** Whether this is the server saying the thing is gone (404): an answer, unlike any other failure. */
+    private fun Load<T>.saysGone() = this is Load.Failed && status == 404
 
     override fun component1(): Load<T> = value
     override fun component2(): (Load<T>) -> Unit = { value = it }
 
     /**
-     * Fetches the value again behind what is shown. A screen showing nothing yet shows the spinner and
-     * then the result or the failure; one showing content keeps it when the fetch fails (a dropped
-     * connection must not wipe a screen that was fine a minute ago), unless the server says the thing
-     * is gone (404), which it then shows. Otherwise [refreshFailed] says so, until a refresh succeeds.
+     * Fetches the value again behind what is shown, and answers whether the server answered. A screen showing nothing
+     * yet shows the spinner and then the result or the failure; one showing content keeps it when the fetch fails (a
+     * dropped connection must not wipe a screen that was fine a minute ago), unless the server says the thing is gone
+     * (404), which it then shows. Otherwise [refreshFailed] says so, until a refresh succeeds.
      *
-     * An answer older than what is shown by then changes nothing, not even [refreshFailed]: the server may have read
-     * it before a change whose answer is shown, and showing it would undo that change on the screen.
+     * An answer older than what is shown by then is not shown: the server may have read it before a change whose answer
+     * is shown, and showing it would undo that change on the screen. It still ends [refreshFailed], as what is shown is
+     * newer still; an older failure changes nothing.
      */
-    suspend fun refresh(fetch: suspend () -> T) {
+    suspend fun refresh(fetch: suspend () -> T): Boolean {
         if (value !is Load.Ready) value = Load.Loading
         val turn = ++lastTurn
         refreshing = true
         try {
             val result = load(fetch)
-            if (shownTurn > turn) return
+            if (shownTurn > turn) {
+                if (result is Load.Ready) refreshFailed = false
+                return result is Load.Ready
+            }
             when (result) {
                 is Load.Ready -> {
                     show(result, turn)
@@ -117,7 +127,7 @@ internal class LoadState<T : Any>(private val memory: ScreenMemory, private val 
                 is Load.Failed -> if (value !is Load.Ready) {
                     show(result, turn)
                     refreshFailed = false
-                } else if (result.status == 404) {
+                } else if (result.saysGone()) {
                     memory.forget(key)
                     show(result, turn)
                     refreshFailed = false
@@ -126,6 +136,7 @@ internal class LoadState<T : Any>(private val memory: ScreenMemory, private val 
                 }
                 Load.Loading -> Unit
             }
+            return result is Load.Ready || result.saysGone()
         } finally {
             refreshing = false
         }

@@ -1086,9 +1086,9 @@ sent after it, not dropped, with the controls usable and a line under the bar ("
 Each is worked out from the recipe as the server last answered when its turn comes, so two "Plan as" chips, both keeping
 times, two toppings or the breakfast and the snack routine tapped quickly all count, and one tapped after a change that
 failed does not carry that change along. Every change that fails says why in a snackbar, the rating, "Plan as" and the
-routines too. A change whose answer never came (the app gives up after 10 seconds on Android) may still be made by a
-server that was only slow or stopped for a while, so the app then asks for the recipe and the routines again before the
-next change is worked out. A second "Add to my recipes" before the first is answered sends nothing more; what was tapped while the
+routines too. A change whose answer never came (the app gives up after 30 seconds, see "Waiting for the server") may
+still be made by a server that was only slow or stopped for a while, so the app then asks for the recipe and the
+routines again before the next change is worked out. A second "Add to my recipes" before the first is answered sends nothing more; what was tapped while the
 recipe was being deleted is not sent once it is gone; what was tapped while it went back to the bank is sent for it there
 (the server refuses, with its sentence, what a bank recipe cannot have). The snackbar with "Undo" after adding a recipe or
 putting it back stays when the phone turns, for the time it had left (a long snackbar's 10 seconds, or longer when the
@@ -1099,6 +1099,34 @@ the phone turns, the change on its way is still made, and the recipe made again 
 waiting its turn then is lost, as before: the app's connection goes with the turn (issue 457). A marking or an
 entry of the log on Today is sent at once, as before, and is not dropped by leaving Today or turning the phone either;
 Today made again after a turn asks for the day once it has been answered.
+
+**Waiting for the server** (issue 437). The app, on Android and on the web alike, waits 30 seconds for the answer to a
+change or to a read (`ApiClient.ANSWER_LIMIT`); writing a recipe, fetching the stores' offers and syncing the cooking
+site, which do their job before they answer, wait 4 minutes. The shopping list keeps its own 10 seconds. A change that
+got no answer in that time may still be made by a server that was only slow, so it is not said to have failed. A screen
+that shows what the server has asks for everything the change can alter, twice: a server that was stopped for a while
+takes the change and the first asking up at once when it goes on and may read before it writes, so the second asking
+goes once the first is answered. Then it says "No answer from the server. This page shows what is saved now.", with the
+page already showing it. When an asking fails, it says at once, without waiting for the rest, that the change may have
+been saved and the page could not be refreshed, and keeps what it showed. These are the Plan, its planning screen,
+Today, a recipe, Adjust, the pantry, Progress, the Recipes tab and the bank (a sync of the cooking site too), the
+offers (fetching from the stores), the regular prices (starting a lookup), linking ingredients (a link, a section),
+the requests for an account, the stores and the shopping advice in Settings and the stores on the shopping list, and
+the shopping list's own changes (ticking again, using up, an advice group, an own item); its ticks and "Not this
+ingredient" are kept and sent again as before. A dialog that changes what the screen under it shows closes then, as
+its change may be made: the Plan's (a recipe for a meal, a prep, a side, a written recipe) and writing a recipe on the
+Recipes tab, which then shows my recipes as the server has them before another is written. A form that shows what was
+typed rather than what the server has (the recipe editor, a product, a food of a slot or of the log, the profile,
+"Another recipe", the cooking-site dialog, asking for an account) keeps it and says "No answer from the server. It may
+have been saved all the same."; back on the Plan from "Another recipe" or a slot's foods, and on Today from logging a
+food, the week or the day is asked for again. A server that could not be reached at all, or that refused, is said as
+before: on Android connecting has its own limit of 10 seconds (`ApiClient.CONNECT_LIMIT`), so a server that cannot be
+connected to is said as not reached. The web's fetch has no limit for connecting, so in the browser a connection that
+hangs (the server's machine off, packets dropped) ends at the 30 seconds as a change without an answer, as the app
+cannot tell the two apart there.
+The line "Could not refresh. Showing what was loaded before." goes once a refresh has succeeded, also when what that
+refresh answered is older than a change's answer shown meanwhile, and of two loads of a screen that shows nothing yet,
+the first one's answer is shown when the second fails or is left.
 
 Recipe photos (from the cooking site) show on the Recipes list, the recipe screen, Today and the Plan, for the recipes that have one; a recipe without one keeps the plain layout, with no placeholder. They come from our own server, so the same loader fetches them with the login token, and the "Show product pictures" setting does not affect them.
 

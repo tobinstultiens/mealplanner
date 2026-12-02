@@ -8,6 +8,7 @@ import dev.tobins.mealplanner.app.ui.AppError
 import dev.tobins.mealplanner.app.ui.Load
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.ResponseException
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -39,11 +40,15 @@ class AccountRequestsStateTest {
         val asked = mutableListOf<String>()
         val failing = mutableMapOf<String, Exception>()
 
+        /** The calls, by name, that are made but answered after the client's limit, which fails them as it does on every platform. */
+        val tooLate = mutableSetOf<String>()
+
         private suspend fun call(name: String, answer: () -> Unit = {}): List<AccountRequest> {
             asked += name
             delay(100)
             failing[name]?.let { throw it }
             answer()
+            if (name in tooLate) throw HttpRequestTimeoutException("http://server/$name", 30_000)
             return waiting
         }
 
@@ -186,5 +191,23 @@ class AccountRequestsStateTest {
         assertEquals("The login server's accounts cannot be reached just now; the request stays. Try again later.", card.state.error)
         assertEquals(listOf(zoe), card.waiting)
         assertEquals(listOf("waiting", "reject zoe"), server.asked)
+    }
+
+    @Test
+    fun aDecisionTheServerMadeWithoutAnAnswerInTimeShowsTheRequestsThatWaitAndSaysSo() = runTest {
+        val server = FakeDecisions(listOf(zoe, max))
+        val card = card(server)
+        card.state.refresh()
+        server.asked.clear()
+        // The server approves Zoe, but answers after the app's 30 seconds (issue 437).
+        server.tooLate += "approve zoe"
+
+        card.state.approve(zoe)
+        advanceUntilIdle()
+
+        assertEquals(listOf("approve zoe", "waiting", "waiting"), server.asked)
+        assertEquals(listOf(max), card.waiting, "the requests as the server has them")
+        assertEquals(listOf("No answer from the server. This page shows what is saved now."), card.said)
+        assertNull(card.state.error, "no line that it could not be decided")
     }
 }
