@@ -6,15 +6,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.window.ComposeViewport
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -34,20 +32,11 @@ private external fun elementsWithRole(role: String): Int
  */
 @OptIn(ExperimentalComposeUiApi::class)
 class AccessibilityAfterDialogTest {
-    /** Waits in real time (`runTest` skips the delays of its own scope) until [condition] holds, for at most a second. */
-    private suspend fun waitUntil(message: String, condition: () -> Boolean) {
-        withContext(Dispatchers.Default) {
-            repeat(50) {
-                if (condition()) return@withContext
-                delay(20)
-            }
-        }
-        assertTrue(condition(), message)
-    }
-
     @Test
     fun theElementsWithARoleAreTheSameAfterADialogWasOpenedAndClosed_andATextFieldIsATextbox() = runTest {
+        val deadline = TestDeadline()
         var dialog by mutableStateOf(false)
+        var dialogComposed by mutableStateOf(false)
         var label by mutableStateOf("Search")
         ComposeViewport(buildHost()) {
             MaterialTheme {
@@ -56,20 +45,30 @@ class AccessibilityAfterDialogTest {
                     Button({ dialog = true }) { Text("Open") }
                 }
                 if (dialog) {
-                    AlertDialog(onDismissRequest = { dialog = false }, confirmButton = { Button({ dialog = false }) { Text("Close") } })
+                    AlertDialog(
+                        onDismissRequest = { dialog = false },
+                        confirmButton = {
+                            Button({ dialog = false }) { Text("Close") }
+                            DisposableEffect(Unit) {
+                                dialogComposed = true
+                                onDispose { dialogComposed = false }
+                            }
+                        },
+                    )
                 }
             }
         }
         try {
-            waitUntil("a text field is a textbox before the dialog") { elementsWithRole("textbox") > 0 }
+            deadline.awaitThat("a textbox for the text field before the dialog") { elementsWithRole("textbox") > 0 }
             val before = elementsWithRole("")
 
             dialog = true
-            waitUntil("the dialog's own elements") { elementsWithRole("") != before }
+            deadline.awaitThat("the dialog's content") { dialogComposed }
             dialog = false
+            deadline.awaitThat("the dialog's content gone") { !dialogComposed }
             // A changed label makes Compose rebuild the elements, so that a tree frozen by the dialog shows.
             label = "Find"
-            waitUntil("the elements with a role after the dialog are as many as before ($before)") { elementsWithRole("") == before }
+            deadline.awaitThat("as many elements with a role after the dialog as before it ($before)") { elementsWithRole("") == before }
             assertTrue(elementsWithRole("textbox") > 0, "a text field is a textbox after the dialog")
         } finally {
             removeHost()
