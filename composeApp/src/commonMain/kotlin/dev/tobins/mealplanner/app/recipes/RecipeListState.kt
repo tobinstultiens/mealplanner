@@ -11,8 +11,11 @@ import dev.tobins.mealplanner.app.Msg
 import dev.tobins.mealplanner.app.ScreenMemory
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.Load
+import dev.tobins.mealplanner.app.ui.changeFailure
+import dev.tobins.mealplanner.app.ui.failedFrom
 import dev.tobins.mealplanner.app.ui.failureSentence
 import dev.tobins.mealplanner.app.ui.load
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -33,7 +36,8 @@ internal interface RecipeListVoice {
  *
  * My recipes are [loaded] (kept under `recipes`) and asked for again after a sync or a generated recipe; a failed refresh
  * keeps what was shown. A row's switch changes at once ([pending]) and goes back when the change fails; changes of the
- * selected recipes take one at a time ([acting]): a second tap meanwhile does nothing.
+ * selected recipes take one at a time ([acting]): a second tap meanwhile does nothing. A change that got no answer in time
+ * may have been made all the same, so my recipes are asked for again before that is said (issue 437).
  */
 internal class RecipeListState(
     private val server: RecipeListServer,
@@ -70,10 +74,8 @@ internal class RecipeListState(
         reloads++
     }
 
-    /** Loads my recipes. */
-    suspend fun refresh() {
-        loaded.refresh { server.recipes() }
-    }
+    /** Loads my recipes; whether they were answered. */
+    suspend fun refresh(): Boolean = loaded.refresh { server.recipes() }
 
     /** Puts [recipe] in the rotation or takes it out, as its row's switch was set. */
     fun setRotation(recipe: RecipeSummary, inRotation: Boolean) {
@@ -81,9 +83,10 @@ internal class RecipeListState(
         scope.launch {
             val result = load { server.setRecipeRotation(recipe.id, inRotation) }
             if (result is Load.Ready) (loaded.value as? Load.Ready)?.let { show(it.value.replacing(result.value.summary)) }
+            val failure = (result as? Load.Failed)?.let { changeFailure(it, RecipesMsg.ROTATION_FAILED) { refresh() } }
             // The row is the server's again, which on a failure is as it was, before the sentence is shown: that waits until it is gone.
             pending = pending - recipe.id
-            if (result is Load.Failed) voice.say(failureSentence(result, RecipesMsg.ROTATION_FAILED))
+            failure?.let { voice.say(it) }
         }
     }
 
@@ -116,16 +119,14 @@ internal class RecipeListState(
         acting = true
         scope.launch {
             val result = load(call)
+            val failure = (result as? Load.Failed)?.let { changeFailure(it, failed) { refresh() } }
             acting = false
-            when (result) {
-                is Load.Ready -> {
-                    show(result.value)
-                    onChanged()
-                    voice.say(message())
-                }
-                is Load.Failed -> voice.say(failureSentence(result, failed))
-                Load.Loading -> Unit
+            if (result is Load.Ready) {
+                show(result.value)
+                onChanged()
+                voice.say(message())
             }
+            failure?.let { voice.say(it) }
         }
     }
 
@@ -142,17 +143,32 @@ internal class RecipeListState(
         syncing = true
         scope.launch {
             val t = strings()
-            val outcome = syncCookingSite(server, t, bank)
+            val outcome = syncCookingSite(server, t, bank) { refresh() }
             syncing = false
             reload()
             if (voice.offer(outcome.message, if (outcome.newInBank > 0) t(RecipesMsg.SHOW) else null)) onShow()
         }
     }
 
-    /** Has the server write a recipe, asks for the lists again and answers the new recipe's id; throws when that fails, which the dialog says. */
-    suspend fun generate(request: GenerateRequest): Long {
-        val id = server.generateRecipe(request).summary.id
+    /**
+     * Has the server write a recipe, asks for the lists again and answers the new recipe's id; throws when that fails, which
+     * the dialog says. When no answer came in its four minutes the server may still be writing it (issue 437): my recipes
+     * are asked for again and what they show is said, and null is answered, so that the dialog closes, as a Plan's dialog
+     * does then, and the person sees the list as the server has it before writing another.
+     */
+    suspend fun generate(request: GenerateRequest): Long? {
+        val written = try {
+            server.generateRecipe(request)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val failed = failedFrom(e)
+            if (!failed.timedOut) throw e
+            val sentence = changeFailure(failed) { refresh() }
+            scope.launch { voice.say(sentence) }
+            return null
+        }
         reload()
-        return id
+        return written.summary.id
     }
 }

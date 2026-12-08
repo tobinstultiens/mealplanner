@@ -168,7 +168,7 @@ fun RecipeListScreen(
             GenerateDialog(onDismiss = { generating = false }) { request ->
                 val id = state.generate(request)
                 generating = false
-                onOpen(id)
+                id?.let(onOpen)
             }
         }
         // The header scrolls with the rows, so that a short screen (landscape, a large font) is not taken up by it.

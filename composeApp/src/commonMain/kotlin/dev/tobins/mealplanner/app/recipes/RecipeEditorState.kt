@@ -10,6 +10,7 @@ import dev.tobins.mealplanner.api.RecipeKeeps
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.Load
+import dev.tobins.mealplanner.app.ui.changeFailureSentence
 import dev.tobins.mealplanner.app.ui.failureSentence
 import dev.tobins.mealplanner.app.ui.load
 import dev.tobins.mealplanner.recipes.PlainLines
@@ -114,7 +115,7 @@ internal class RecipeEditorState(
             val all = ingredients.orEmpty()
             when (val made = load { server.createIngredient(IngredientInput(nameFor(found.food, all), nevoCode = found.food.nevoCode)) }) {
                 is Load.Ready -> made.value.also { catalogue = Load.Ready(all + it) }
-                is Load.Failed -> null.also { say(failureSentence(made, CommonMsg.EDITOR_ADD_FAILED)) }
+                is Load.Failed -> null.also { say(changeFailureSentence(made, CommonMsg.EDITOR_ADD_FAILED)) }
                 Load.Loading -> null
             }
         }
@@ -184,7 +185,7 @@ internal class RecipeEditorState(
                 }
                 is Load.Failed -> {
                     saving = false
-                    say(failureSentence(result, CommonMsg.SAVE_FAILED))
+                    say(changeFailureSentence(result, CommonMsg.SAVE_FAILED))
                 }
                 Load.Loading -> Unit
             }

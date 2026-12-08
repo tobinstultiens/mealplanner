@@ -7,6 +7,7 @@ import dev.tobins.mealplanner.api.AccountRequest
 import dev.tobins.mealplanner.app.Msg
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.Load
+import dev.tobins.mealplanner.app.ui.changeFailure
 import dev.tobins.mealplanner.app.ui.load
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -43,6 +44,13 @@ internal class AccountRequestsState(
         requests = load { decisions.waiting() }
     }
 
+    /** Asks for the requests again after a decision without an answer; whether they were answered. A failure keeps the list shown. */
+    private suspend fun showSaved(): Boolean {
+        val again = load { decisions.waiting() } as? Load.Ready ?: return false
+        requests = again
+        return true
+    }
+
     /** Shows the spinner and asks for the requests again: the retry of an error. */
     fun retry() {
         scope.launch {
@@ -66,7 +74,11 @@ internal class AccountRequestsState(
                     requests = result
                     launch { say(strings()(done, request.displayName)) }
                 }
-                is Load.Failed -> {
+                // No answer in time: it may have been decided all the same (issue 437), so the list is asked for again.
+                is Load.Failed -> if (result.timedOut) {
+                    val sentence = changeFailure(result) { showSaved() }
+                    launch { say(sentence) }
+                } else {
                     val (why, gone) = decisionFailure(result, strings())
                     error = why
                     if (gone) refresh()

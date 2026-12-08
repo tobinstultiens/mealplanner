@@ -4,7 +4,7 @@ import dev.tobins.mealplanner.api.CookingRepoSetting
 import dev.tobins.mealplanner.api.CookingSyncStatus
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.Load
-import dev.tobins.mealplanner.app.ui.failureSentence
+import dev.tobins.mealplanner.app.ui.changeFailure
 import dev.tobins.mealplanner.app.ui.load
 
 /**
@@ -14,7 +14,18 @@ import dev.tobins.mealplanner.app.ui.load
  */
 internal class SyncOutcome(val message: String, val newInBank: Int)
 
-internal suspend fun syncCookingSite(server: CookingSiteServer, t: Strings, bank: Boolean, imported: Boolean = false): SyncOutcome =
+/**
+ * Syncs (or, [imported], first imports) the cooking site and says what came of it. A sync that got no answer in its four
+ * minutes may have been made all the same (issue 437): [showSaved] then asks for what the screen shows, and the message
+ * says whether it shows what is saved now.
+ */
+internal suspend fun syncCookingSite(
+    server: CookingSiteServer,
+    t: Strings,
+    bank: Boolean,
+    imported: Boolean = false,
+    showSaved: suspend () -> Boolean,
+): SyncOutcome =
     when (val result = load { server.syncCookingSite() }) {
         is Load.Ready -> with(result.value) {
             when {
@@ -23,16 +34,22 @@ internal suspend fun syncCookingSite(server: CookingSiteServer, t: Strings, bank
                 else -> SyncOutcome(t(if (imported) RecipesMsg.IMPORTED_BANK else RecipesMsg.SYNCED_BANK, added, updated, removed), 0)
             }
         }
-        is Load.Failed -> SyncOutcome(failureSentence(result, if (imported) RecipesMsg.IMPORT_FAILED else RecipesMsg.SYNC_FAILED), 0)
+        is Load.Failed -> SyncOutcome(changeFailure(result, if (imported) RecipesMsg.IMPORT_FAILED else RecipesMsg.SYNC_FAILED, showSaved), 0)
         Load.Loading -> SyncOutcome("", 0)
     }
 
 /**
  * Sets where the account's bank comes from, tells [onStatus] the status that answers, and imports from that site at
- * once; null when the account has none to import from.
+ * once ([showSaved] as [syncCookingSite] takes it); null when the account has none to import from.
  */
-internal suspend fun saveCookingRepo(server: CookingSiteServer, t: Strings, setting: CookingRepoSetting, onStatus: (CookingSyncStatus) -> Unit): SyncOutcome? {
+internal suspend fun saveCookingRepo(
+    server: CookingSiteServer,
+    t: Strings,
+    setting: CookingRepoSetting,
+    onStatus: (CookingSyncStatus) -> Unit,
+    showSaved: suspend () -> Boolean,
+): SyncOutcome? {
     val status = server.setCookingRepo(setting)
     onStatus(status)
-    return if (status.shared || status.repoUrl != null) syncCookingSite(server, t, bank = true, imported = true) else null
+    return if (status.shared || status.repoUrl != null) syncCookingSite(server, t, bank = true, imported = true, showSaved) else null
 }

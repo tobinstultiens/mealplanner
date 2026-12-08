@@ -10,7 +10,7 @@ import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.api.WeekPlan
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.Load
-import dev.tobins.mealplanner.app.ui.failureSentence
+import dev.tobins.mealplanner.app.ui.changeFailureSentence
 import dev.tobins.mealplanner.app.ui.load
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -87,7 +87,7 @@ internal class AnotherDinnerState(
         scope.launch {
             when (val hidden = load { server.hideForWeek(weekStart, recipeId, hidden = true) }) {
                 is Load.Ready -> rescored++
-                is Load.Failed -> say(failureSentence(hidden))
+                is Load.Failed -> say(changeFailureSentence(hidden))
                 Load.Loading -> Unit
             }
         }
@@ -100,7 +100,7 @@ internal class AnotherDinnerState(
         scope.launch {
             when (val result = load(action)) {
                 is Load.Ready -> result.value?.let(onChanged) ?: say(strings()(PlanMsg.PLAN_CHOOSE_UNSUPPORTED))
-                is Load.Failed -> say(failureSentence(result))
+                is Load.Failed -> say(changeFailureSentence(result))
                 Load.Loading -> Unit
             }
             busy = false

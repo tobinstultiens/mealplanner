@@ -168,4 +168,19 @@ class AnotherDinnerStateTest {
         assertEquals(listOf("Not now."), screen.said)
         assertEquals(0, screen.state.rescored)
     }
+
+    @Test
+    fun aChoiceWithoutAnAnswerInTimeSaysItMayHaveBeenMadeAndStays() = runTest {
+        val screen = screen()
+        // The server puts the recipe in the meal, but answers after the app's 30 seconds (issue 437); the Plan asks for its
+        // week again when the person goes back to it.
+        screen.server.tooLate += "chooseRecipe 2 DINNER 9"
+
+        screen.state.choose(9)
+        advanceUntilIdle()
+
+        assertEquals(listOf("No answer from the server. It may have been saved all the same."), screen.said)
+        assertEquals(emptyList(), screen.changed)
+        assertFalse(screen.state.busy)
+    }
 }

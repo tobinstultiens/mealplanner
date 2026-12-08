@@ -12,6 +12,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -180,5 +181,20 @@ class LoggedFoodsScreenTest {
         waitFor(unbrokenParts("2 bar · 342 kcal · 28 g protein"))
         val put = backend.changes.single { it.startsWith("PUT /api/log/") }
         assertEquals(MealFoodInput(40, 2.0, "bar"), Json.decodeFromString(put.substringAfter("/food ")))
+    }
+
+    @Test
+    fun goingBackFromLoggingAFoodAsksForTheDayAgain() {
+        showToday()
+        tap(hasText("Add a food") and hasClickAction())
+        val search = hasText("Add an ingredient") and hasSetTextAction()
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(search).fetchSemanticsNodes().isNotEmpty() }
+        val day = "GET /api/days/${FakeBackend.TODAY}"
+        val asked = backend.requests.count { it == day }
+
+        // A food saved there without an answer in time may be logged all the same (issue 437): Today shows what the server has.
+        compose.onNodeWithContentDescription("Back").performClick()
+
+        compose.waitUntil(timeoutMillis = 10_000) { backend.requests.count { it == day } > asked }
     }
 }

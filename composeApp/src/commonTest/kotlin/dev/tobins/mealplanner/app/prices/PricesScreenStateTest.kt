@@ -6,6 +6,7 @@ import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.app.ui.AppError
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.failureSentence
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -32,11 +33,14 @@ class PricesScreenStateTest {
         val asked = mutableListOf<String>()
         val failing = mutableMapOf<String, Exception>()
 
+        /** The calls, by name, that are made but answered after the client's limit, which fails them as it does on every platform. */
+        val tooLate = mutableSetOf<String>()
+
         private suspend fun <T> call(name: String, answer: () -> T): T {
             asked += name
             delay(100)
             failing[name]?.let { throw it }
-            return answer()
+            return answer().also { if (name in tooLate) throw HttpRequestTimeoutException("http://server/$name", 240_000) }
         }
 
         override suspend fun prices() = call("prices") { if (queue.size > 1) queue.removeAt(0) else queue.first() }
@@ -149,5 +153,22 @@ class PricesScreenStateTest {
         assertEquals(listOf(failureSentence(Load.Failed("Busy"), PricesMsg.PRICES_START_FAILED)), screen.said)
         assertEquals(prices(rice), screen.shown)
         assertEquals(0, screen.state.reloads)
+    }
+
+    @Test
+    fun aLookupStartedWithoutAnAnswerInTimeShowsThePricesTheServerHasAndFollowsThem() = runTest {
+        val server = FakeServer(prices(rice), prices(rice, refreshing = true), started = prices(rice, refreshing = true))
+        val screen = screen(server)
+        screen.state.follow()
+        // The server starts the lookup, but answers after the app's 30 seconds (issue 437).
+        server.tooLate += "refresh"
+
+        screen.state.startLookup()
+        advanceTimeBy(1000)
+
+        assertEquals(listOf("prices", "refresh", "prices", "prices"), server.asked)
+        assertTrue(screen.state.refreshing, "the lookup the server runs is shown")
+        assertEquals(1, screen.state.reloads, "and followed")
+        assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.said)
     }
 }

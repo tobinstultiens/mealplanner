@@ -20,7 +20,7 @@ import dev.tobins.mealplanner.app.ScreenMemory
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.ChangeQueue
 import dev.tobins.mealplanner.app.ui.Load
-import dev.tobins.mealplanner.app.ui.failureSentence
+import dev.tobins.mealplanner.app.ui.changeFailure
 import dev.tobins.mealplanner.app.ui.load
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -179,6 +179,20 @@ internal class RecipeState(
         (load { server.routines() } as? Load.Ready)?.value?.let { if (routinesChanged == changedBefore) routines = it }
     }
 
+    /**
+     * Asks for everything a change of the page can alter, after one that got no answer in time ([changeFailure]): the
+     * recipe (its rating, rotation, standard meal, the meals it is planned as, keeping times, toppings and whether it is
+     * mine or gone) and then the routines. Whether both were answered; a recipe that cannot be had stops it, so the page
+     * says it could not be refreshed without waiting for the routines too.
+     */
+    private suspend fun showSaved(): Boolean {
+        if (!loaded.refresh { server.recipe(recipeId) }) return false
+        val changedBefore = routinesChanged
+        val again = load { server.routines() } as? Load.Ready ?: return false
+        if (routinesChanged == changedBefore) routines = again.value
+        return true
+    }
+
     /** The recipe as it is shown now; null while it loads (after a re-created activity, say). */
     private val shown: RecipeDetail? get() = (loaded.value as? Load.Ready)?.value
 
@@ -188,11 +202,14 @@ internal class RecipeState(
      * beside the line of changes, so the next one does not wait for the sentence to go, and the recipe stays as it was.
      * Nothing is sent once the recipe was deleted here.
      *
-     * A change whose answer never came (the connection was lost, or the app gave up waiting: 10 s on Android) may have
-     * been made all the same, by a server that was only slow or stopped for a while. So the recipe and the routines are
-     * asked for again in the same turn: a change waiting behind it is then worked out from what the server has, not from
-     * what the page showed before, which would undo it (issue 401). When that fails too, the page keeps what it showed
-     * and says it may be out of date ([LoadState.refresh]).
+     * A change whose answer never came (the connection was lost, or the app gave up waiting:
+     * [ApiClient.ANSWER_LIMIT][dev.tobins.mealplanner.app.ApiClient.ANSWER_LIMIT])
+     * may have been made all the same, by a server that was only slow or stopped for a while. So the recipe and the
+     * routines are asked for again in the same turn: a change waiting behind it is then worked out from what the server
+     * has, not from what the page showed before, which would undo it (issue 401). When no answer came in time the page
+     * does not say the change failed, but that no answer came and that it shows what is saved now (issue 437,
+     * [changeFailure]). When asking again fails too, the page keeps what it showed and says it may be out of date
+     * ([LoadState.refresh]).
      */
     private fun <T : Any> change(failed: Msg, send: suspend () -> T?, done: suspend (T) -> Unit) {
         changes.inTurn<Unit> {
@@ -202,9 +219,10 @@ internal class RecipeState(
             when (val result = load { send() }) {
                 is Load.Ready -> result.value?.let { done(it) }
                 is Load.Failed -> {
-                    scope.launch { voice.say(failureSentence(result, failed)) }
                     // In this change's turn: straight to the server, not through [refresh], which would wait for this turn.
-                    if (result.lostConnection) loadRecipe()
+                    val sentence = changeFailure(result, failed) { showSaved() }
+                    scope.launch { voice.say(sentence) }
+                    if (result.lostConnection && !result.timedOut) loadRecipe()
                 }
                 Load.Loading -> Unit
             }

@@ -6,6 +6,7 @@ import dev.tobins.mealplanner.api.RegistrationReceipt
 import dev.tobins.mealplanner.api.RegistrationRefusal
 import dev.tobins.mealplanner.api.RegistrationRequest
 import dev.tobins.mealplanner.app.Strings
+import dev.tobins.mealplanner.app.ui.changeFailureSentence
 import dev.tobins.mealplanner.app.ui.failedFrom
 import dev.tobins.mealplanner.app.ui.failureSentence
 import io.ktor.client.plugins.ResponseException
@@ -90,7 +91,8 @@ suspend fun registrationOutcome(t: Strings, send: suspend () -> RegistrationRece
 
 private suspend fun refusalOf(e: Exception, t: Strings): RegistrationOutcome.Refused {
     val failed = failedFrom(e)
-    if (e !is ResponseException) return RegistrationOutcome.Refused(failureSentence(failed))
+    // No answer in time: the request may have been made all the same (issue 437); the form keeps what was typed.
+    if (e !is ResponseException) return RegistrationOutcome.Refused(changeFailureSentence(failed))
     val message = when (failed.reason) {
         RegistrationRefusal.OFF -> t(AccountsMsg.REFUSED_OFF)
         RegistrationRefusal.INVALID -> {

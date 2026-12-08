@@ -7,6 +7,7 @@ import dev.tobins.mealplanner.app.ScreenMemory
 import dev.tobins.mealplanner.app.ui.AppError
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.failureSentence
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
@@ -32,11 +33,14 @@ class OffersScreenStateTest {
         val asked = mutableListOf<String>()
         val failing = mutableMapOf<String, Exception>()
 
+        /** The calls, by name, that are made but answered after the client's limit, which fails them as it does on every platform. */
+        val tooLate = mutableSetOf<String>()
+
         private suspend fun <T> call(name: String, answer: () -> T): T {
             asked += name
             delay(100)
             failing[name]?.let { throw it }
-            return answer()
+            return answer().also { if (name in tooLate) throw HttpRequestTimeoutException("http://server/$name", 240_000) }
         }
 
         override suspend fun offers(date: String) = call("offers $date") { shown }
@@ -134,5 +138,21 @@ class OffersScreenStateTest {
         advanceUntilIdle()
         assertFalse(screen.state.refreshing)
         assertEquals(1, screen.state.reloads)
+    }
+
+    @Test
+    fun aFetchFromTheStoresWithoutAnAnswerInItsFourMinutesShowsTheOffersTheServerHasAndSaysSo() = runTest {
+        val server = FakeServer(stale, fresh)
+        val screen = screen(server)
+        screen.state.refresh("2026-11-24")
+        // The server fetches the offers, but answers after the app's four minutes (issue 437).
+        server.tooLate += "refresh"
+
+        screen.state.fetchFromStores()
+        advanceTimeBy(1000)
+
+        assertEquals(listOf("offers 2026-11-24", "refresh", "offers 2026-11-24", "offers 2026-11-24"), server.asked)
+        assertEquals(fresh, screen.shown, "the offers as the server has them, before it is said")
+        assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.said)
     }
 }

@@ -110,12 +110,12 @@ class PlainSentencePerScreenTest {
 
     @Test
     fun theRecipeBankSaysTheSyncOrImportFailed() = runTest {
-        val sync = syncCookingSite(offline.cookingSiteServer(), Strings.English, bank = true).message
+        val sync = syncCookingSite(offline.cookingSiteServer(), Strings.English, bank = true) { true }.message
         assertEquals("Sync failed: the server could not be reached.", sync)
-        assertEquals("Import failed: the server could not be reached.", syncCookingSite(offline.cookingSiteServer(), Strings.English, bank = true, imported = true).message)
+        assertEquals("Import failed: the server could not be reached.", syncCookingSite(offline.cookingSiteServer(), Strings.English, bank = true, imported = true) { true }.message)
         Strings.current = Strings.Dutch
-        assertEquals("Synchroniseren is mislukt: de server is niet bereikbaar.", syncCookingSite(offline.cookingSiteServer(), Strings.Dutch, bank = true).message)
-        assertEquals("Importeren is mislukt: de server is niet bereikbaar.", syncCookingSite(offline.cookingSiteServer(), Strings.Dutch, bank = true, imported = true).message)
+        assertEquals("Synchroniseren is mislukt: de server is niet bereikbaar.", syncCookingSite(offline.cookingSiteServer(), Strings.Dutch, bank = true) { true }.message)
+        assertEquals("Importeren is mislukt: de server is niet bereikbaar.", syncCookingSite(offline.cookingSiteServer(), Strings.Dutch, bank = true, imported = true) { true }.message)
     }
 
     @Test

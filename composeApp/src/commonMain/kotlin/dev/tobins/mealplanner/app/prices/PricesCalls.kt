@@ -3,6 +3,7 @@ package dev.tobins.mealplanner.app.prices
 import dev.tobins.mealplanner.api.OffersState
 import dev.tobins.mealplanner.api.PricesState
 import dev.tobins.mealplanner.app.ApiClient
+import dev.tobins.mealplanner.app.longJob
 import io.ktor.client.call.body
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
@@ -15,7 +16,8 @@ import io.ktor.client.request.post
 
 suspend fun ApiClient.offers(date: String): OffersState = http.get("api/offers") { parameter("date", date) }.body()
 
-suspend fun ApiClient.refreshOffers(): OffersState = http.post("api/offers/refresh").body()
+/** Fetches every store's offers now, one store after another, each of which may take the server half a minute. */
+suspend fun ApiClient.refreshOffers(): OffersState = http.post("api/offers/refresh") { longJob() }.body()
 
 suspend fun ApiClient.prices(): PricesState = http.get("api/prices").body()
 

@@ -20,7 +20,7 @@ import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.followedDate
 import dev.tobins.mealplanner.app.ui.ChangeQueue
 import dev.tobins.mealplanner.app.ui.Load
-import dev.tobins.mealplanner.app.ui.failureOf
+import dev.tobins.mealplanner.app.ui.changeFailure
 import dev.tobins.mealplanner.app.ui.load
 import dev.tobins.mealplanner.app.ui.mondayOf
 import kotlinx.coroutines.CoroutineScope
@@ -188,11 +188,12 @@ internal class TodayState(
 
     /**
      * Runs a change at once and then loads the day again, saying a failure. The change outlives the screen; what follows
-     * it is the screen's, and is left once the person has left it.
+     * it is the screen's, and is left once the person has left it. One that got no answer in time may have been made all
+     * the same (issue 437): the day is asked for before that is said ([showSaved]).
      */
     private fun change(action: suspend () -> Unit) {
         changes.alongside {
-            val failed = failureOf(action)
+            val failed = (load(action) as? Load.Failed)?.let { changeFailure(it) { showSaved() } }
             if (scope.isActive) {
                 scope.launch {
                     failed?.let { say(it) }
@@ -200,6 +201,15 @@ internal class TodayState(
                 }
             }
         }
+    }
+
+    /**
+     * Asks for the shown day again, straight from the change: [refresh] may wait for the changes on their way, this one
+     * among them. Answers whether the day was answered.
+     */
+    private suspend fun showSaved(): Boolean {
+        val shown = date
+        return loaded.refresh { server.day(shown) }
     }
 
     companion object {
