@@ -316,7 +316,8 @@ class RegistrationScreensTest {
         fillIn()
         compose.waitForIdle()
 
-        val saved = registry.performSave().toString()
+        // The map Compose 1.13 hands back has no readable toString of its own.
+        val saved = registry.performSave().entries.joinToString { "${it.key}=${it.value}" }
         assertTrue("Zoe Example" in saved, "the other fields are saved, so this looks in the right place: $saved")
         assertFalse(password in saved, saved)
     }

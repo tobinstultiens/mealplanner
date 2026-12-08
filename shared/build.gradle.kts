@@ -11,7 +11,8 @@ kotlin {
     wasmJs { browser() }
     android {
         namespace = "dev.tobins.mealplanner.shared"
-        compileSdk = libs.versions.android.compileSdk.get().toInt()
+        // API 37.1: the level is 37 with minor level 1 (see the toml).
+        compileSdk { version = release(libs.versions.android.compileSdk.get().toInt()) { minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt() } }
         minSdk = libs.versions.android.minSdk.get().toInt()
     }
 
