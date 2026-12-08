@@ -249,10 +249,17 @@ internal fun ShoppingScreen(
     // Another device may have changed the stores; without a connection the last known ones stay.
     LaunchedEffect(accountShops, reload) { load { accountShops.sync() } }
 
-    /** Shown at once; when the server can't be told, the chips go back and say why. */
+    /**
+     * Shown at once; when the server can't be told, the chips go back and say why. When no answer came in time they show
+     * the stores as the server has them, and say so.
+     */
     fun chooseShops(chosen: Set<Store>) {
         scope.launch {
-            (load { accountShops.choose(chosen) } as? Load.Failed)?.let { snackbar.showSnackbar(failureSentence(it, ShoppingMsg.SHOPS_SAVE_FAILED)) }
+            when (val result = load { accountShops.choose(chosen) }) {
+                is Load.Ready -> result.value?.let { snackbar.showSnackbar(it) }
+                is Load.Failed -> snackbar.showSnackbar(failureSentence(result, ShoppingMsg.SHOPS_SAVE_FAILED))
+                Load.Loading -> Unit
+            }
         }
     }
 

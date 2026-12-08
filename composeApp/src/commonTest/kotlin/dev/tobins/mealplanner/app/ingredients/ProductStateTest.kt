@@ -11,6 +11,7 @@ import dev.tobins.mealplanner.app.ui.AppError
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.failureSentence
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
@@ -249,5 +250,19 @@ class ProductStateTest {
 
         val empty = with(saver) { SaverScope { true }.save(screen(server).state) }
         assertNull(saver.restore(empty!!)?.notes)
+    }
+
+    @Test
+    fun aSaveWithoutAnAnswerInTimeSaysItMayHaveBeenSaved() = runTest {
+        val server = server()
+        val screen = screen(server)
+        // No answer within the app's 30 seconds: the server may have made the product all the same (issue 437).
+        server.failing["create"] = HttpRequestTimeoutException("http://server/api/ingredients", 30_000)
+
+        screen.state.save(IngredientInput("Protein bar"))
+        advanceUntilIdle()
+
+        assertEquals(listOf("No answer from the server. It may have been saved all the same."), screen.said)
+        assertFalse(screen.state.saving)
     }
 }

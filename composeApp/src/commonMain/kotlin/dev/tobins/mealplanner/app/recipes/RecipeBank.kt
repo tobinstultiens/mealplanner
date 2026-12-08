@@ -63,9 +63,9 @@ import dev.tobins.mealplanner.app.ui.OverflowMenu
 import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.SubScreen
 import dev.tobins.mealplanner.app.ui.TwoActionSnackbar
+import dev.tobins.mealplanner.app.ui.changeFailureSentence
+import dev.tobins.mealplanner.app.ui.failedFrom
 import dev.tobins.mealplanner.app.ui.instantLabel
-import dev.tobins.mealplanner.app.ui.reasonOf
-import dev.tobins.mealplanner.app.ui.sentence
 import kotlinx.coroutines.launch
 
 /**
@@ -159,7 +159,7 @@ internal fun CookingRepoDialog(status: CookingSyncStatus?, onDismiss: () -> Unit
     fun save() {
         saving = true
         scope.launch {
-            runCatching { onSave(siteSetting(choice, url, serverSite)) }.onFailure { error = sentence(reasonOf(it)) }
+            runCatching { onSave(siteSetting(choice, url, serverSite)) }.onFailure { error = changeFailureSentence(failedFrom(it)) }
             saving = false
         }
     }

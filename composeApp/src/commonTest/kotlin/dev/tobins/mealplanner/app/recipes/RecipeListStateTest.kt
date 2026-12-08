@@ -8,6 +8,7 @@ import dev.tobins.mealplanner.app.ScreenMemory
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.AppError
 import dev.tobins.mealplanner.app.ui.Load
+import kotlin.test.assertNull
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
@@ -64,7 +65,8 @@ class RecipeListStateTest {
             recipes = recipes.filter { it.id !in ids }
             recipes
         }
-        override suspend fun generateRecipe(request: GenerateRequest) = call("generate") { detailOf(bankRecipe(9, "Written")) }
+        override suspend fun generateRecipe(request: GenerateRequest) =
+            call("generate") { detailOf(bankRecipe(9, "Written")).also { recipes = recipes + it.summary } }
     }
 
     private class Screen(val state: RecipeListState, val voice: FakeListVoice, val changed: () -> Int)
@@ -303,6 +305,24 @@ class RecipeListStateTest {
     }
 
     @Test
+    fun aRecipeWrittenWithoutAnAnswerInItsFourMinutesClosesTheDialogOnMyRecipesAsTheServerHasThem() = runTest {
+        val server = FakeServer(listOf(soup))
+        val screen = screen(server)
+        screen.state.refresh()
+        server.asked.clear()
+        // The server finishes the recipe, but answers after the app's four minutes (issue 437).
+        server.tooLate += "generate"
+
+        val opened = screen.state.generate(GenerateRequest())
+        advanceUntilIdle()
+
+        assertNull(opened, "nothing to open: the dialog closes and the list shows")
+        assertEquals(listOf("generate", "recipes", "recipes"), server.asked)
+        assertEquals(listOf("Soup", "Written"), (screen.state.recipes as Load.Ready).value.map { it.title }, "my recipes as the server has them")
+        assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.voice.said)
+    }
+
+    @Test
     fun aRecipeThatCannotBeGeneratedThrowsForTheDialogToSay() = runTest {
         val server = FakeServer(listOf(soup))
         server.failing["generate"] = AppError("No key.")
@@ -312,5 +332,23 @@ class RecipeListStateTest {
         assertFailsWith<AppError> { screen.state.generate(GenerateRequest()) }
 
         assertEquals(before, screen.state.reloads)
+    }
+
+    @Test
+    fun aSwitchTheServerSetWithoutAnAnswerInTimeIsNotSaidToHaveFailedAndMyRecipesAreAskedForAgain() = runTest {
+        val server = FakeServer(listOf(soup, stew))
+        val screen = screen(server)
+        screen.state.refresh()
+        server.asked.clear()
+        // The server puts it in the rotation, but answers after the app's 30 seconds (issue 437).
+        server.tooLate += "rotation 2 true"
+
+        screen.state.setRotation(stew, inRotation = true)
+        advanceUntilIdle()
+
+        assertEquals(listOf("rotation 2 true", "recipes", "recipes"), server.asked)
+        assertEquals(listOf(true, true), (screen.state.recipes as Load.Ready).value.map { it.inRotation }, "my recipes as the server has them")
+        assertEquals(emptyMap(), screen.state.pending)
+        assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.voice.said)
     }
 }

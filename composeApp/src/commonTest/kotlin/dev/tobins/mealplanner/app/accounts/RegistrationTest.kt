@@ -9,6 +9,7 @@ import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.unreachableServer
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
@@ -163,5 +164,11 @@ class RegistrationTest {
         assertEquals("This request was decided at the login server already, so it is gone from the list." to true, decisionFailure(failed(409), en))
         assertEquals("The login server's accounts cannot be reached just now; the request stays. Try again later." to false, decisionFailure(failed(503), en))
         assertEquals("Could not decide: The server's own sentence." to false, decisionFailure(failed(500), en))
+    }
+
+    @Test
+    fun aRequestForAnAccountWithoutAnAnswerInTimeSaysItMayHaveBeenSent() = runTest {
+        val outcome = registrationOutcome(Strings.English) { throw HttpRequestTimeoutException("http://server/api/registrations", 30_000) }
+        assertEquals(RegistrationOutcome.Refused("No answer from the server. It may have been saved all the same."), outcome)
     }
 }

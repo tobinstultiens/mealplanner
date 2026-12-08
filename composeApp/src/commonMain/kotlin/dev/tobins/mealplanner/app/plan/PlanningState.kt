@@ -9,7 +9,7 @@ import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.api.WeekPlan
 import dev.tobins.mealplanner.api.WeekPlanning
 import dev.tobins.mealplanner.app.ui.Load
-import dev.tobins.mealplanner.app.ui.failureSentence
+import dev.tobins.mealplanner.app.ui.changeFailure
 import dev.tobins.mealplanner.app.ui.load
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -29,7 +29,8 @@ internal const val SEARCH_PAUSE_MS = 300L
  *
  * One change goes at a time: a tap made while another runs is ignored, as the buttons are disabled meanwhile ([busy]).
  * [busy] stays up while the sentence of a failure is on the screen, because [say] returns only when it is gone.
- * [onPlanned] gets the week's plan once it is planned.
+ * [onPlanned] gets the week's plan once it is planned. A change that got no answer in time may have been made all the
+ * same (issue 437): the week's choices and the suggestions are asked for again before that is said ([showSaved]).
  *
  * A change's answer is shown with the suggestions asked for after it, not before them (issue 433): the hidden recipes'
  * rows are under the suggestions, and a new page arriving after them moved those rows down a card while their "Show
@@ -90,6 +91,7 @@ internal class PlanningState(
      */
     suspend fun loadSuggestions(seen: List<Long>, query: String?) {
         val asked = rescored
+        suggestionsAsked = seen to query
         if (query != null) delay(SEARCH_PAUSE_MS)
         // The screen is only shown by a server that has the suggestions: none from one that has not is nothing to suggest.
         page = load { server.dinnerSuggestions(weekStart, seen, SUGGESTIONS_SHOWN, query) ?: DinnerSuggestions(emptyList(), more = false) }
@@ -133,12 +135,29 @@ internal class PlanningState(
                     answered = result.value to rescored
                 }
                 is Load.Failed -> {
-                    say(failureSentence(result))
+                    say(changeFailure(result) { showSaved() })
                     busy = false
                 }
                 Load.Loading -> busy = false
             }
         }
+    }
+
+    /** The suggestions last asked for: those seen before them and the search, for asking again as they were ([showSaved]). */
+    private var suggestionsAsked: Pair<List<Long>, String?> = emptyList<Long>() to null
+
+    /**
+     * Asks for the week's choices again after a change that got no answer in time, and then for the suggestions as they were
+     * last asked for, which leave out what is chosen or hidden; both are shown, and whether both were answered is
+     * answered. When the choices were not, the screen keeps what it showed and the suggestions are not asked for.
+     */
+    private suspend fun showSaved(): Boolean {
+        val again = load { server.planning(weekStart) } as? Load.Ready ?: return false
+        val (seen, query) = suggestionsAsked
+        val suggestions = load { server.dinnerSuggestions(weekStart, seen, SUGGESTIONS_SHOWN, query) ?: DinnerSuggestions(emptyList(), more = false) }
+        planning = again
+        if (suggestions is Load.Ready) page = suggestions
+        return suggestions is Load.Ready
     }
 
     private fun finish(plan: suspend () -> WeekPlan) {
@@ -147,7 +166,7 @@ internal class PlanningState(
         scope.launch {
             when (val result = load(plan)) {
                 is Load.Ready -> onPlanned(result.value)
-                is Load.Failed -> say(failureSentence(result))
+                is Load.Failed -> say(changeFailure(result) { showSaved() })
                 Load.Loading -> Unit
             }
             busy = false

@@ -18,6 +18,9 @@ import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.AppError
 import dev.tobins.mealplanner.app.ui.ChangeQueue
 import dev.tobins.mealplanner.app.ui.Load
+import io.ktor.client.network.sockets.ConnectTimeoutException
+import io.ktor.client.plugins.HttpRequestTimeoutException
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -59,6 +62,22 @@ class RecipeStateTest {
         /** The calls, by name, that are made but whose answer is lost on the way back, as when the app gives up waiting first. */
         val lostAnswers = mutableSetOf<String>()
 
+        /** The calls, by name, that are made but whose answer comes after the client's limit, which fails them as it does on every platform. */
+        val tooLate = mutableSetOf<String>()
+
+        /**
+         * The calls, by name, that time out before the server has made them: it makes them just after it has read what the
+         * page asks for next, as a server that stopped for a while takes the change and the asking up at once.
+         */
+        val landsLate = mutableSetOf<String>()
+        private var landing: (() -> Unit)? = null
+
+        /** Makes the change that [landsLate] held back, once. */
+        fun land() {
+            landing?.invoke()
+            landing = null
+        }
+
         /**
          * The calls, by name, whose answer is read when they are asked but arrives this many ms later than the others', as
          * one held up on its way back while a change sent after it is answered first.
@@ -80,8 +99,13 @@ class RecipeStateTest {
                 delay(latency)
                 holding.remove(name)?.await()
                 failing[name]?.let { throw it }
+                if (name in landsLate) {
+                    landing = { answer() }
+                    throw HttpRequestTimeoutException("http://server/$name", 30_000)
+                }
                 val answered = answer()
                 lateBy[name]?.let { delay(it) }
+                if (name in tooLate) throw HttpRequestTimeoutException("http://server/$name", 30_000)
                 return answered.also { if (name in lostAnswers) throw IOException("timeout") }
             } finally {
                 running--
@@ -90,7 +114,7 @@ class RecipeStateTest {
 
         private fun change(change: (RecipeSummary) -> RecipeSummary) = held.copy(summary = change(held.summary)).also { held = it }
 
-        override suspend fun recipe(id: Long) = call("recipe $id") { held }
+        override suspend fun recipe(id: Long) = call("recipe $id") { held.also { land() } }
         override suspend fun routines() = call("routines") { routines }
         override suspend fun setRecipeAdded(id: Long, added: Boolean, inRotation: Boolean) =
             call("added $added $inRotation") { change { it.copy(added = added, inRotation = inRotation) } }
@@ -873,6 +897,97 @@ class RecipeStateTest {
     }
 
     @Test
+    fun aChangeTheServerMadeThoughItsAnswerDidNotComeInTimeIsNotSaidToHaveFailedAndThePageShowsWhatTheServerHas() = runTest {
+        val server = FakeServer(detail())
+        val page = page(server)
+        page.state.refresh()
+        server.asked.clear()
+        // The server saves the topping, but answers after the app's 30 seconds (issue 437).
+        server.tooLate += "toppings 1"
+
+        page.state.setTopping(9, 20.0)
+        advanceUntilIdle()
+
+        assertEquals(listOf("toppings 1", "recipe 4", "routines", "recipe 4", "routines"), server.asked)
+        assertEquals(listOf(9L), page.state.toppings().map { it.ingredientId }, "the topping the server has")
+        assertEquals(listOf("No answer from the server. This page shows what is saved now."), page.voice.said)
+        assertFalse(page.state.loaded.refreshFailed)
+        assertFalse(page.state.busy)
+    }
+
+    @Test
+    fun aKeepingTimeTheServerMakesOnlyAfterReadingTheFirstAskingIsShownAllTheSame() = runTest {
+        val server = FakeServer(detail())
+        val page = page(server)
+        page.state.refresh()
+        server.asked.clear()
+        // The server takes up the change and the asking at once after a freeze, and reads the recipe before it writes it.
+        server.landsLate += "keeps 3 null"
+
+        page.state.setKeeps { it.copy(days = 3) }
+        advanceUntilIdle()
+
+        assertEquals(3, page.state.shown().keepsDays, "the keeping time the server has")
+        assertEquals(listOf("No answer from the server. This page shows what is saved now."), page.voice.said)
+    }
+
+    @Test
+    fun everythingAChangeCanAlterOnThePageIsShownAsTheServerHasItAfterNoAnswer() = runTest {
+        val server = FakeServer(detail())
+        val page = page(server)
+        page.state.refresh()
+        server.tooLate += "rate 4"
+        // What the server has by then, also of what the page did not change: rotation, standard meal, the meals it is
+        // planned as, the keeping times, the toppings and the routines.
+        val now = server.held.summary.copy(inRotation = false, standardMeal = true, mealSlots = listOf(MealSlot.LUNCH), keepsDays = 2, keepsVacuumDays = 5)
+        server.held = server.held.copy(summary = now, toppings = listOf(RecipeTopping(9, "Topping 9", 20.0)))
+        server.routines = Routines(snack = 4)
+
+        page.state.rate(4)
+        advanceUntilIdle()
+
+        assertEquals(now.copy(rating = 4), page.state.shown())
+        assertEquals(listOf(9L), page.state.toppings().map { it.ingredientId })
+        assertEquals(Routines(snack = 4), page.state.routines)
+        assertEquals(listOf("No answer from the server. This page shows what is saved now."), page.voice.said)
+    }
+
+    @Test
+    fun aRecipeThatCannotBeAskedForAgainIsSaidAtOnceWithoutWaitingForTheRoutines() = runTest(timeout = 10.seconds) {
+        val server = FakeServer(detail())
+        val page = page(server)
+        page.state.refresh()
+        server.asked.clear()
+        server.tooLate += "toppings 1"
+        server.failing["recipe 4"] = IOException("Unable to resolve host")
+        // The routines would never be answered: the page must not wait for them once it cannot be refreshed anyway.
+        server.holding["routines"] = CompletableDeferred()
+
+        page.state.setTopping(9, 20.0)
+        advanceUntilIdle()
+
+        assertEquals(listOf("toppings 1", "recipe 4"), server.asked)
+        assertEquals(listOf("No answer from the server. The change may have been saved; this page could not be refreshed."), page.voice.said)
+        assertFalse(page.state.busy)
+    }
+
+    @Test
+    fun aChangeWithoutAnAnswerWhoseRecipeCannotBeAskedForAgainSaysSoAndKeepsWhatWasShown() = runTest {
+        val server = FakeServer(detail())
+        val page = page(server)
+        page.state.refresh()
+        server.tooLate += "toppings 1"
+        server.failing["recipe 4"] = IOException("Unable to resolve host")
+
+        page.state.setTopping(9, 20.0)
+        advanceUntilIdle()
+
+        assertEquals(emptyList(), page.state.toppings(), "what was shown stays")
+        assertTrue(page.state.loaded.refreshFailed, "the line says it may be out of date")
+        assertEquals(listOf("No answer from the server. The change may have been saved; this page could not be refreshed."), page.voice.said)
+    }
+
+    @Test
     fun theUndoOnOfferIsSavedOnlyAsTheActivityIsMadeAgainNotAsThePageIsCoveredOrTheAppGoesBehind() = runTest {
         val server = FakeServer(detail(summary(added = false)))
         val page = page(server, voice = FakeVoice(shownFor = Long.MAX_VALUE))
@@ -920,5 +1035,19 @@ class RecipeStateTest {
         assertFalse(changes.busy, "the queue ends: a change never waits for itself")
         assertEquals(listOf("rate 5", "rate 3", "recipe 4"), server.asked.drop(2).filter { !it.startsWith("routines") })
         queue.cancel()
+    }
+
+    @Test
+    fun aChangeThatCouldNotConnectIsSaidAsNotReachedNotAsMaybeMade() = runTest {
+        val server = FakeServer(detail())
+        val page = page(server)
+        page.state.refresh()
+        server.failing["toppings 1"] = ConnectTimeoutException("Connect timeout has expired", null)
+
+        page.state.setTopping(9, 20.0)
+        advanceUntilIdle()
+
+        assertEquals(listOf("Could not save the toppings: the server could not be reached."), page.voice.said)
+        assertEquals(emptyList(), page.state.toppings())
     }
 }

@@ -38,7 +38,7 @@ class RecipeBankSyncTest {
     fun aNewRepositoryIsSavedAndImportedAndTheOutcomeSaysHowManyAreNewInTheBank() = runTest {
         val asked = mutableListOf<String>()
         var shown: String? = null
-        val outcome = saveCookingRepo(api(asked), Strings.English, CookingRepoSetting("https://example.com/cooking.git")) { shown = it.repoUrl }
+        val outcome = saveCookingRepo(api(asked), Strings.English, CookingRepoSetting("https://example.com/cooking.git"), { shown = it.repoUrl }) { true }
         assertEquals(listOf("PUT /api/sync/cooking/repo", "POST /api/sync/cooking"), asked)
         assertEquals("https://example.com/cooking.git", shown)
         assertEquals("3 new recipes in the bank", outcome?.message)
@@ -48,7 +48,7 @@ class RecipeBankSyncTest {
     @Test
     fun choosingTheServersSiteImportsIt() = runTest {
         val asked = mutableListOf<String>()
-        val outcome = saveCookingRepo(api(asked, status = serverStatus), Strings.English, CookingRepoSetting(null)) {}
+        val outcome = saveCookingRepo(api(asked, status = serverStatus), Strings.English, CookingRepoSetting(null), {}) { true }
         assertEquals(listOf("PUT /api/sync/cooking/repo", "POST /api/sync/cooking"), asked)
         assertEquals(3, outcome?.newInBank)
     }
@@ -56,7 +56,7 @@ class RecipeBankSyncTest {
     @Test
     fun choosingNoSiteImportsNothing() = runTest {
         val asked = mutableListOf<String>()
-        assertNull(saveCookingRepo(api(asked, status = noneStatus), Strings.English, CookingRepoSetting(null, noSite = true)) {})
+        assertNull(saveCookingRepo(api(asked, status = noneStatus), Strings.English, CookingRepoSetting(null, noSite = true), {}) { true })
         assertEquals(listOf("PUT /api/sync/cooking/repo"), asked)
     }
 
@@ -76,14 +76,14 @@ class RecipeBankSyncTest {
 
     @Test
     fun aSyncThatFoundNothingNewSaysWhatItDid() = runTest {
-        val outcome = syncCookingSite(api(mutableListOf(), """{"added":0,"updated":2,"unchanged":6,"removed":1,"problems":{}}"""), Strings.Dutch, bank = true)
+        val outcome = syncCookingSite(api(mutableListOf(), """{"added":0,"updated":2,"unchanged":6,"removed":1,"problems":{}}"""), Strings.Dutch, bank = true) { true }
         assertEquals("Gesynchroniseerd: 0 nieuw in de receptenbank, 2 bijgewerkt, 1 verwijderd", outcome.message)
         assertEquals(0, outcome.newInBank)
     }
 
     @Test
     fun againstAServerFromBeforeTheBankTheSyncStillSaysAdded() = runTest {
-        val outcome = syncCookingSite(api(mutableListOf()), Strings.English, bank = false)
+        val outcome = syncCookingSite(api(mutableListOf()), Strings.English, bank = false) { true }
         assertEquals("Synced: 3 added, 1 updated, 0 removed", outcome.message)
         assertEquals(0, outcome.newInBank)
     }

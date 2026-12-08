@@ -20,6 +20,7 @@ import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.failureSentence
 import dev.tobins.mealplanner.recipes.HugoRecipeParser
 import dev.tobins.mealplanner.recipes.IngredientLine
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -413,5 +414,19 @@ class RecipeEditorStateTest {
         assertEquals(screen.state.draft, back.state.draft)
         assertEquals(screen.state.baseline, back.state.baseline)
         assertEquals(30L, back.state.place.savedId)
+    }
+
+    @Test
+    fun aSaveWithoutAnAnswerInTimeSaysItMayHaveBeenSavedAndKeepsTheDraft() = runTest {
+        // No answer within the app's 30 seconds: the server may have made the recipe all the same (issue 437).
+        val server = FakeServer(null, listOf(rice)).apply { failing["createRecipe"] = HttpRequestTimeoutException("http://server/api/recipes", 30_000) }
+        val screen = ready(server)
+
+        screen.state.save()
+        advanceUntilIdle()
+
+        assertEquals(listOf("No answer from the server. It may have been saved all the same."), screen.said)
+        assertEquals("Rice pudding", screen.state.draft.title, "what was typed stays")
+        assertFalse(screen.state.saving)
     }
 }

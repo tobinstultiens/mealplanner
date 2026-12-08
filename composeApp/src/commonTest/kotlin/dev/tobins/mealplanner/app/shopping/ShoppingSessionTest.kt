@@ -15,6 +15,7 @@ import dev.tobins.mealplanner.app.logOut
 import dev.tobins.mealplanner.app.prices.ExclusionChange
 import dev.tobins.mealplanner.app.prices.PricesMsg
 import dev.tobins.mealplanner.app.prices.key
+import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.Load
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -30,6 +31,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -56,6 +58,12 @@ class ShoppingSessionTest {
         var answer: ((String, Boolean) -> Load<ShoppingList>)? = null
         var listAnswer: Load<ShoppingList>? = null
         val hanging = mutableSetOf<String>()
+
+        /** The changes ("add", "dismiss") the server makes but answers after the list's own time limit. */
+        val answeredTooLate = mutableSetOf<String>()
+
+        /** The changes ("add") that get no answer in time and that the server never makes. */
+        val neverMade = mutableSetOf<String>()
         val onHand = mutableListOf<Long>()
         var unreachable = false
 
@@ -127,6 +135,7 @@ class ShoppingSessionTest {
         override suspend fun dismiss(weekStart: String, group: ShoppingAdviceGroup, dismissed: Boolean): Load<ShoppingList> {
             delay(latency)
             lists[weekStart] = listFor(weekStart).copy(buyAheadDismissed = dismissed)
+            if ("dismiss" in answeredTooLate) awaitCancellation()
             return Load.Ready(listFor(weekStart))
         }
 
@@ -137,11 +146,13 @@ class ShoppingSessionTest {
         override suspend fun addExtra(weekStart: String, name: String): Load<ShoppingList> {
             asked += "add $weekStart $name"
             if (unreachable) return Load.Failed("Unable to resolve host")
+            if ("add" in neverMade) awaitCancellation()
             delay(latency)
             addAnswer?.let { return it }
             added += name
             val own = ShoppingItem("x:${added.size}", name, null, null, "Other", emptyList(), onHand = false, checked = false)
             lists[weekStart] = listFor(weekStart).let { it.copy(items = it.items + own) }
+            if ("add" in answeredTooLate) awaitCancellation()
             return Load.Ready(listFor(weekStart))
         }
 
@@ -1377,5 +1388,52 @@ class ShoppingSessionTest {
         assertFalse(session.exclusions.inEffect.any { session.exclusions.isWaiting(it) })
         assertEquals(session.exclusions.known, ShoppingCache(storage).knownExclusions())
     }
-}
 
+    @Test
+    fun anItemTheServerAddedWithoutAnAnswerInTimeIsShownFromTheListAskedForAgainAndSaidSo() = runTest {
+        val session = session()
+        session.resume()
+        settle()
+        server.answeredTooLate += "add"
+        server.asked.clear()
+        var added = false
+
+        session.add("Coffee") { added = true }
+        settle()
+
+        assertEquals(listOf("add $monday Coffee", "list $monday", "list $monday"), server.asked)
+        assertTrue("Coffee" in assertIs<Load.Ready<ShoppingList>>(session.state).value.items.map { it.name }, "the list as the server has it")
+        assertEquals(CommonMsg.NO_ANSWER_SHOWS_SAVED, session.notices.single().msg)
+        assertTrue(added, "the list has it: the field is cleared, as after an answer, so a second tap does not add it again")
+    }
+
+    @Test
+    fun anItemTheServerDidNotAddWithoutAnAnswerInTimeKeepsWhatWasTyped() = runTest {
+        val session = session()
+        session.resume()
+        settle()
+        server.neverMade += "add"
+        var added = false
+
+        session.add("Coffee") { added = true }
+        settle()
+
+        assertFalse("Coffee" in assertIs<Load.Ready<ShoppingList>>(session.state).value.items.map { it.name })
+        assertEquals(CommonMsg.NO_ANSWER_SHOWS_SAVED, session.notices.single().msg)
+        assertFalse(added, "what was typed stays, as the list does not have it")
+    }
+
+    @Test
+    fun anAdviceGroupTheServerHidWithoutAnAnswerInTimeIsShownHiddenAndSaidSo() = runTest {
+        val session = session()
+        session.resume()
+        settle()
+        server.answeredTooLate += "dismiss"
+
+        session.dismiss(ShoppingAdviceGroup.BUY_AHEAD, dismissed = true)
+        settle()
+
+        assertTrue(assertIs<Load.Ready<ShoppingList>>(session.state).value.buyAheadDismissed, "the list as the server has it")
+        assertEquals(CommonMsg.NO_ANSWER_SHOWS_SAVED, session.notices.single().msg)
+    }
+}

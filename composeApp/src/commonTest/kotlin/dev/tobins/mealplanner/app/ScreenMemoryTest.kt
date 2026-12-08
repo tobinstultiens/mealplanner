@@ -169,4 +169,65 @@ class ScreenMemoryTest {
         state.refresh { throw IOException("offline") }
         assertTrue(state.value is Load.Failed)
     }
+
+    @Test
+    fun onAScreenWithNothingYetTheFirstLoadsAnswerIsShownWhenASecondStartedAfterItFails() = runTest {
+        val state = LoadState<String>(ScreenMemory(), "recipes")
+        val first = CompletableDeferred<String>()
+        val second = CompletableDeferred<String>()
+        val loads = listOf(launch { state.refresh { first.await() } }, launch { state.refresh { second.await() } })
+        runCurrent()
+
+        // The second fails first: no answer of the server, so the first one's answer is no older than what is shown.
+        second.completeExceptionally(IOException("offline"))
+        runCurrent()
+        assertTrue(state.value is Load.Failed)
+        first.complete("first")
+        loads.forEach { it.join() }
+
+        assertEquals(Load.Ready("first"), state.value)
+    }
+
+    @Test
+    fun onAScreenWithNothingYetTheFirstLoadsAnswerIsShownWhenASecondStartedAfterItIsLeft() = runTest {
+        val state = LoadState<String>(ScreenMemory(), "recipes")
+        val first = CompletableDeferred<String>()
+        val firstLoad = launch { state.refresh { first.await() } }
+        val secondLoad = launch { state.refresh { CompletableDeferred<String>().await() } }
+        runCurrent()
+
+        // The second load's screen goes (another key, a recomposition) before it is answered.
+        secondLoad.cancel()
+        first.complete("first")
+        firstLoad.join()
+
+        assertEquals(Load.Ready("first"), state.value)
+    }
+
+    @Test
+    fun aRefreshThatSucceedsEndsTheFailedLineThoughAChangesAnswerShownMeanwhileIsNewer() = runTest {
+        val state = LoadState<String>(ScreenMemory(), "recipe:4")
+        state.refresh { "loaded" }
+        state.refresh { throw IOException("offline") }
+        assertTrue(state.refreshFailed)
+        val older = CompletableDeferred<String>()
+        val loading = launch { state.refresh { older.await() } }
+        runCurrent()
+
+        // A change's answer is shown while the refresh is on its way; the refresh then answers, from before the change.
+        state.value = Load.Ready("changed")
+        older.complete("loaded before the change")
+        loading.join()
+
+        assertEquals(Load.Ready("changed"), state.value, "the older answer is not shown")
+        assertFalse(state.refreshFailed, "the server answered: the line that it could not be reached goes")
+    }
+
+    @Test
+    fun aRefreshSaysWhetherTheServerAnswered() = runTest {
+        val state = LoadState<String>(ScreenMemory(), "recipe:4")
+        assertTrue(state.refresh { "loaded" })
+        assertFalse(state.refresh { throw IOException("offline") })
+        assertEquals(Load.Ready("loaded"), state.value)
+    }
 }

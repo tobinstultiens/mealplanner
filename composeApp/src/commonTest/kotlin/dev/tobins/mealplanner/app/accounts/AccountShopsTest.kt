@@ -8,6 +8,7 @@ import dev.tobins.mealplanner.app.logOut
 import dev.tobins.mealplanner.app.saveShops
 import dev.tobins.mealplanner.app.shops
 import dev.tobins.mealplanner.app.shopsMoved
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -24,9 +25,15 @@ import kotlin.test.assertTrue
 class AccountShopsTest {
     private val all = Store.entries.toSet()
 
-    /** The account's setting on the server; each request takes [latency] ms, and fails while [down]. */
+    /**
+     * The account's setting on the server; each request takes [latency] ms, and fails while [down]. With [tooLate] a choice
+     * is kept but answered after the client's limit, which fails it as it does on every platform, and the server is [down]
+     * from then on when [downAfter].
+     */
     private class FakeServer(var setting: ShopsSetting = ShopsSetting(), var latency: Long = 0, var down: Boolean = false) {
         val sent = mutableListOf<List<Store>>()
+        var tooLate = false
+        var downAfter = false
 
         suspend fun get(): ShopsSetting {
             delay(latency)
@@ -39,6 +46,10 @@ class AccountShopsTest {
             check(!down) { "offline" }
             sent += new.stores.orEmpty()
             setting = new
+            if (tooLate) {
+                down = downAfter
+                throw HttpRequestTimeoutException("http://server/api/shops", 30_000)
+            }
             return setting
         }
     }
@@ -162,6 +173,35 @@ class AccountShopsTest {
         val second = shops(storage, FakeServer(latency = 100))
         assertEquals(all, second.stores, "before the second account's answer arrives")
         assertEquals(null, storage.session())
+    }
+
+    @Test
+    fun aChoiceTheServerKeptWithoutAnAnswerInTimeShowsTheAccountsStoresAndSaysSo() = runTest {
+        val storage = MemorySettingsStorage()
+        val server = FakeServer(ShopsSetting(listOf(Store.AH)))
+        val shops = shops(storage, server)
+        shops.sync()
+        server.tooLate = true
+
+        val said = shops.choose(setOf(Store.AH, Store.LIDL))
+
+        assertEquals("No answer from the server. This page shows what is saved now.", said)
+        assertEquals(setOf(Store.AH, Store.LIDL), shops.stores, "the stores the server has, not the ones confirmed before")
+        assertEquals(setOf(Store.AH, Store.LIDL), storage.shops())
+    }
+
+    @Test
+    fun aChoiceWithoutAnAnswerWhoseStoresCannotBeAskedForShowsTheConfirmedOnesAndSaysSo() = runTest {
+        val server = FakeServer(ShopsSetting(listOf(Store.AH)))
+        val shops = shops(MemorySettingsStorage(), server)
+        shops.sync()
+        server.tooLate = true
+        server.downAfter = true
+
+        val said = shops.choose(setOf(Store.AH, Store.LIDL))
+
+        assertEquals("No answer from the server. The change may have been saved; this page could not be refreshed.", said)
+        assertEquals(setOf(Store.AH), shops.stores)
     }
 
     @Test

@@ -11,7 +11,7 @@ import dev.tobins.mealplanner.app.LoadState
 import dev.tobins.mealplanner.app.ScreenMemory
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.Load
-import dev.tobins.mealplanner.app.ui.failureSentence
+import dev.tobins.mealplanner.app.ui.changeFailure
 import dev.tobins.mealplanner.app.ui.load
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -75,19 +75,27 @@ internal class RecipeBankState(
 
     /** Loads the bank and the cooking-site line. */
     suspend fun refresh() {
-        // A server from before the bank has none: an empty one, which only a typed address can open.
-        loaded.refresh { server.recipeBank() ?: emptyList() }
+        refreshBank()
         // A failed fetch keeps the line that was shown.
         (load { server.cookingSyncStatus() } as? Load.Ready)?.value?.let { syncStatus = it }
     }
 
-    /** Adds [recipes] (one or several) to my recipes and tells so, with "Undo". */
+    /** Loads the bank, which is all an adding changes; whether it was answered. */
+    private suspend fun refreshBank(): Boolean =
+        // A server from before the bank has none: an empty one, which only a typed address can open.
+        loaded.refresh { server.recipeBank() ?: emptyList() }
+
+    /**
+     * Adds [recipes] (one or several) to my recipes and tells so, with "Undo". When no answer came in time the server may
+     * have added them all the same, so the bank is asked for again before that is said (issue 437).
+     */
     fun add(recipes: List<RecipeSummary>) {
         if (acting || recipes.isEmpty()) return
         acting = true
         val ids = recipes.map { it.id }
         scope.launch {
             val result = load { setAdded(ids, added = true) }
+            val failure = (result as? Load.Failed)?.let { changeFailure(it, RecipesMsg.ADDED_FAILED) { refreshBank() } }
             acting = false
             when (result) {
                 is Load.Ready -> {
@@ -96,11 +104,11 @@ internal class RecipeBankState(
                     val t = strings()
                     val message = if (recipes.size == 1) t(RecipesMsg.ADDED_ONE, recipes.single().title) else t.plural(RecipesPlural.ADDED_MANY, recipes.size)
                     if (voice.announceAdded(message, unlinkedIngredients(result.value.filter { it.id in ids }))) {
-                        (load { setAdded(ids, added = false) } as? Load.Failed)?.let { voice.say(failureSentence(it, RecipesMsg.REMOVE_FAILED)) }
+                        (load { setAdded(ids, added = false) } as? Load.Failed)?.let { voice.say(changeFailure(it, RecipesMsg.REMOVE_FAILED) { refreshBank() }) }
                         reload()
                     }
                 }
-                is Load.Failed -> voice.say(failureSentence(result, RecipesMsg.ADDED_FAILED))
+                is Load.Failed -> failure?.let { voice.say(it) }
                 Load.Loading -> Unit
             }
         }
@@ -114,7 +122,7 @@ internal class RecipeBankState(
     fun sync() {
         syncing = true
         scope.launch {
-            val outcome = syncCookingSite(server, strings(), bank = true)
+            val outcome = syncCookingSite(server, strings(), bank = true) { refreshBank() }
             syncing = false
             reload()
             voice.say(outcome.message)
@@ -127,7 +135,7 @@ internal class RecipeBankState(
      * the call fails, which the dialog says.
      */
     suspend fun saveRepo(setting: CookingRepoSetting, onSaved: () -> Unit) {
-        val outcome = saveCookingRepo(server, strings(), setting) { syncStatus = it }
+        val outcome = saveCookingRepo(server, strings(), setting, { syncStatus = it }) { refreshBank() }
         onSaved()
         // The bank and the line above it show what the import found.
         reload()

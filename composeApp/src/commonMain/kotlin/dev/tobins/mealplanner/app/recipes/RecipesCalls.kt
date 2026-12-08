@@ -22,9 +22,9 @@ import dev.tobins.mealplanner.api.SyncResult
 import dev.tobins.mealplanner.api.ToppingInput
 import dev.tobins.mealplanner.api.ToppingsInput
 import dev.tobins.mealplanner.app.ApiClient
+import dev.tobins.mealplanner.app.longJob
 import io.ktor.client.call.body
 import io.ktor.client.plugins.ClientRequestException
-import io.ktor.client.plugins.timeout
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
@@ -89,16 +89,14 @@ suspend fun ApiClient.setRecipesRotation(ids: List<Long>, inRotation: Boolean): 
 
 suspend fun ApiClient.recipe(id: Long): RecipeDetail = http.get("api/recipes/$id").body()
 
-suspend fun ApiClient.syncCookingSite(): SyncResult = http.post("api/sync/cooking").body()
+/** Fetches the cooking site and imports it; a first import can take a minute. */
+suspend fun ApiClient.syncCookingSite(): SyncResult = http.post("api/sync/cooking") { longJob() }.body()
 
 suspend fun ApiClient.cookingSyncStatus(): CookingSyncStatus = http.get("api/sync/cooking").body()
 
 /** Writes a recipe with Claude on the server; this can take a minute or two. */
 suspend fun ApiClient.generateRecipe(request: GenerateRequest): RecipeDetail = http.post("api/recipes/generate") {
-    timeout {
-        requestTimeoutMillis = 240_000
-        socketTimeoutMillis = 240_000
-    }
+    longJob()
     contentType(ContentType.Application.Json)
     setBody(request)
 }.body()

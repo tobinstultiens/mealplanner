@@ -12,6 +12,7 @@ import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.AppError
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.dayLabel
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
@@ -46,11 +47,14 @@ class ProgressStateTest {
         /** The call, by its name, that fails with this; the others go on answering. */
         val failing = mutableMapOf<String, Exception>()
 
+        /** The calls, by name, that are made but answered after the client's limit, which fails them as it does on every platform. */
+        val tooLate = mutableSetOf<String>()
+
         private suspend fun <T> call(name: String, answer: () -> T): T {
             asked += name
             delay(latency)
             failing[name]?.let { throw it }
-            return answer()
+            return answer().also { if (name in tooLate) throw HttpRequestTimeoutException("http://server/$name", 30_000) }
         }
 
         override suspend fun weights() = call("weights") { log }
@@ -299,5 +303,22 @@ class ProgressStateTest {
 
         assertEquals(listOf("profile"), server.asked)
         assertEquals(listOf("Could not change the target"), screen.said)
+    }
+
+    @Test
+    fun aWeighInTheServerSavedWithoutAnAnswerInTimeIsNotSaidToHaveFailedAndTheLogIsAskedForAgain() = runTest {
+        val server = FakeServer(logOf())
+        val screen = screen(server)
+        screen.state.refresh()
+        server.asked.clear()
+        // The server saves it, but answers after the app's 30 seconds (issue 437).
+        server.tooLate += "set 2026-11-18 80.5"
+
+        screen.state.saveWeight("2026-11-18", 80.5)
+        advanceUntilIdle()
+
+        assertEquals(listOf("set 2026-11-18 80.5", "weights", "weights"), server.asked)
+        assertEquals(listOf(80.5), screen.state.shown().entries.map { it.kg }, "the log as the server has it")
+        assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.said)
     }
 }

@@ -11,7 +11,7 @@ import dev.tobins.mealplanner.app.recipes.Found
 import dev.tobins.mealplanner.app.recipes.nameFor
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.Load
-import dev.tobins.mealplanner.app.ui.failureSentence
+import dev.tobins.mealplanner.app.ui.changeFailureSentence
 import dev.tobins.mealplanner.app.ui.load
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -76,7 +76,7 @@ internal class FoodScreenState(
                             catalogue = Load.Ready(all + made.value)
                             onPicked(made.value)
                         }
-                        is Load.Failed -> say(failureSentence(made, CommonMsg.EDITOR_ADD_FAILED))
+                        is Load.Failed -> say(changeFailureSentence(made, CommonMsg.EDITOR_ADD_FAILED))
                         Load.Loading -> Unit
                     }
                     busy = false
@@ -94,7 +94,7 @@ internal class FoodScreenState(
                 is Load.Ready -> onDone(result.value)
                 is Load.Failed -> {
                     busy = false
-                    say(failureSentence(result, failed))
+                    say(changeFailureSentence(result, failed))
                 }
                 Load.Loading -> busy = false
             }

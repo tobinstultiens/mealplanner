@@ -15,6 +15,7 @@ import dev.tobins.mealplanner.api.WeekPlan
 import dev.tobins.mealplanner.api.WeekPlanning
 import dev.tobins.mealplanner.app.ui.AppError
 import dev.tobins.mealplanner.app.ui.Load
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -51,6 +52,9 @@ internal class FakePlanningServer : PlanningServer {
 
     /** The call, by its name, that fails with this; the others go on answering. */
     val failing = mutableMapOf<String, Exception>()
+
+    /** The calls, by name, that are made but answered after the client's limit, which fails them as it does on every platform. */
+    val tooLate = mutableSetOf<String>()
     var planning: WeekPlanning? = planningOf()
     var suggestions: DinnerSuggestions? = DinnerSuggestions(listOf(suggestionOf(1), suggestionOf(2)), more = true)
     var recipes = emptyList<RecipeSummary>()
@@ -60,7 +64,7 @@ internal class FakePlanningServer : PlanningServer {
         asked += name
         delay(latency)
         failing[name]?.let { throw it }
-        return answer()
+        return answer().also { if (name in tooLate) throw HttpRequestTimeoutException("http://server/$name", 30_000) }
     }
 
     override suspend fun planning(weekStart: String) = call("planning $weekStart") { planning }
@@ -338,5 +342,22 @@ class PlanningStateTest {
 
         assertEquals(listOf("generate $MONDAY"), screen.server.asked)
         assertEquals(listOf(screen.server.plan), screen.planned)
+    }
+
+    @Test
+    fun aChoiceTheServerMadeWithoutAnAnswerInTimeIsNotSaidToHaveFailedAndTheChoicesAreAskedForAgain() = runTest {
+        val screen = loaded(FakePlanningServer().apply { planning = planningOf(listOf(pickOf(3))) })
+        // The server keeps the choice, but answers after the app's 30 seconds (issue 437).
+        screen.server.tooLate += "choose 4 true"
+
+        screen.state.choose(4)
+        advanceUntilIdle()
+
+        val askedAgain = listOf("planning $MONDAY", "suggestions $MONDAY seen=[] count=6 query=null")
+        assertEquals(listOf("choose 4 true") + askedAgain + askedAgain, screen.server.asked)
+        assertEquals(listOf(3L, 4L), screen.planned()?.picks?.map { it.recipeId }, "the choices as the server has them")
+        assertTrue(screen.state.page is Load.Ready, "the suggestions are shown with them")
+        assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.said)
+        assertFalse(screen.state.busy)
     }
 }
