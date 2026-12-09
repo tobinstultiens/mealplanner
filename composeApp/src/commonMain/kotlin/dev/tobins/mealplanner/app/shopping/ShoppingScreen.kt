@@ -135,7 +135,7 @@ internal fun ShoppingScreen(session: ShoppingSession) {
                     Modifier.padding(start = Spacing.ScreenEdge, end = Spacing.ScreenEdge, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(Spacing.BetweenCards),
                 ) {
-                    StockUp(current.value.stockUp, session)
+                    StockUp(session.suggestions(current.value), session)
                     ThisWeek(current.value, session)
                     OwnItem(session)
                 }
@@ -216,7 +216,7 @@ private fun StockUp(suggestions: List<StockUpSuggestion>, session: ShoppingSessi
         AppCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(horizontal = Spacing.InsideCard, vertical = 6.dp)) {
                 suggestions.forEach { suggestion ->
-                    Suggestion(suggestion, onList = suggestion.ingredientId in session.stockingUp, onAdd = { session.addStockUp(suggestion.ingredientId) })
+                    Suggestion(suggestion, onList = session.onList(suggestion.ingredientId), onAdd = { session.addStockUp(suggestion.ingredientId) })
                 }
             }
         }

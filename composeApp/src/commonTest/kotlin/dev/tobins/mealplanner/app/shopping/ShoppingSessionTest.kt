@@ -1113,8 +1113,44 @@ class ShoppingSessionTest {
         assertEquals(listOf(31L), server.stockedUp)
         assertEquals(emptySet(), session.stockingUp)
         assertEquals(listOf("a", "Skyr"), session.shown().rows.map { it.name })
-        assertEquals(emptyList(), session.shown().stockUp)
+        assertEquals(emptyList(), session.shown().stockUp, "the server no longer suggests it")
+        assertEquals(listOf(skyr), session.suggestions(session.shown()), "the card keeps it, as on the list")
+        assertTrue(session.onList(31))
         assertEquals(emptyList(), session.notices.toList())
+
+        // Kept while the list is fetched again, gone when the list is loaded fresh by another session.
+        session.retry()
+        settle()
+        assertEquals(listOf(skyr), session.suggestions(session.shown()))
+        val fresh = session()
+        fresh.resume()
+        settle()
+        assertEquals(emptyList(), fresh.suggestions(fresh.shown()))
+        assertFalse(fresh.onList(31))
+    }
+
+    @Test
+    fun aSuggestionPutOnTheListKeepsItsPlaceAmongTheOthersAndGoesWhenAnotherWeekIsShown() = runTest {
+        val oats = skyr.copy(ingredientId = 32, name = "Oats")
+        val bar = skyr.copy(ingredientId = 33, name = "Bar")
+        server.lists[monday] = listWith(row("a")).copy(stockUp = listOf(skyr, oats, bar))
+        var day = monday
+        val session = session(today = { day })
+        session.resume()
+        settle()
+
+        session.addStockUp(32)
+        settle()
+
+        assertEquals(listOf(skyr, bar), session.shown().stockUp)
+        assertEquals(listOf(skyr, oats, bar), session.suggestions(session.shown()), "in its old place")
+        assertTrue(session.onList(32))
+        assertFalse(session.onList(31))
+
+        day = "2026-11-23"
+        session.resume()
+        settle()
+        assertFalse(session.onList(32), "another week starts from what the server suggests")
     }
 
     @Test

@@ -94,6 +94,8 @@ class ShoppingScreensTest {
 
         waitForChange("PUT /api/shopping/${FakeBackend.WEEK_START}/stock-up/31")
         waitFor("1 of 6 ticked")
+        waitFor("On list")
+        waitFor("Skyr, plain, 500 g")
         assertTrue(compose.onAllNodes(hasContentDescription("Add Skyr, plain, 500 g to the list")).fetchSemanticsNodes().isEmpty())
     }
 

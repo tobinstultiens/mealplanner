@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.tobins.mealplanner.api.StockUpSuggestion
 import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.app.AppFront
 import dev.tobins.mealplanner.app.Msg
@@ -109,6 +110,23 @@ internal class ShoppingSession(
     /** The suggestions to stock up on that are on their way to the list, so a second tap does not send them twice. */
     var stockingUp: Set<Long> by mutableStateOf(emptySet())
         private set
+
+    /**
+     * The suggestions put on the list while this session shows [weekStart], each with its place among the suggestions, so
+     * the card keeps showing them as "On list" after the server's answer no longer suggests them. They are gone with the
+     * session and when another week is shown: a list loaded fresh has only what the server suggests.
+     */
+    private var putOnList: List<Pair<Int, StockUpSuggestion>> by mutableStateOf(emptyList())
+
+    /** The suggestions the card shows: the server's, and the ones put on the list in this session in their old places. */
+    fun suggestions(list: WeekShopping): List<StockUpSuggestion> =
+        putOnList.fold(list.stockUp) { shown, (place, suggestion) ->
+            if (shown.any { it.ingredientId == suggestion.ingredientId }) shown
+            else shown.toMutableList().apply { add(place.coerceAtMost(size), suggestion) }
+        }
+
+    /** Whether the suggestion for [ingredientId] is on the list now or on its way there: its button says "On list". */
+    fun onList(ingredientId: Long): Boolean = ingredientId in stockingUp || putOnList.any { it.second.ingredientId == ingredientId }
 
     private val waitingNotices = mutableStateListOf<Notice>()
 
@@ -257,6 +275,9 @@ internal class ShoppingSession(
         if (ingredientId in stockingUp) return
         if (!canChangeExtras) return needsConnection()
         val week = weekStart
+        val suggested = (loaded as? Load.Ready)?.value?.stockUp.orEmpty()
+        val place = suggested.indexOfFirst { it.ingredientId == ingredientId }
+        val suggestion = suggested.getOrNull(place)
         stockingUp += ingredientId
         scope.launch {
             try {
@@ -264,6 +285,9 @@ internal class ShoppingSession(
                     when (val result = timed { server.addStockUp(week, ingredientId) }) {
                         is Load.Ready -> {
                             cache.save(result.value, nowIso())
+                            if (suggestion != null && week == weekStart && result.value.stockUp.none { it.ingredientId == ingredientId }) {
+                                putOnList += place to suggestion
+                            }
                             display(week, ticksOf(week).reset(result.value))
                         }
                         is Load.Failed -> waitingNotices += noAnswerNotice(week, result) ?: noticeFor(ShoppingMsg.STOCK_UP_ADD_FAILED, result)
@@ -323,7 +347,10 @@ internal class ShoppingSession(
     private fun show(week: String) {
         val sameWeek = week == weekStart
         weekStart = week
-        if (!sameWeek) offlineSince = null
+        if (!sameWeek) {
+            offlineSince = null
+            putOnList = emptyList()
+        }
         if (!sameWeek || loaded !is Load.Ready) loaded = cache.load(week)?.let { Load.Ready(ticksOf(week).reset(it.first)) } ?: Load.Loading
         fetch(week)
     }
