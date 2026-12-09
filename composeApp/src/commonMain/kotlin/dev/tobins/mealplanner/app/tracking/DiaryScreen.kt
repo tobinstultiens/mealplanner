@@ -34,7 +34,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -67,8 +66,6 @@ import dev.tobins.mealplanner.app.BackHandler
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.RefreshNotice
 import dev.tobins.mealplanner.app.Strings
-import dev.tobins.mealplanner.app.plan.PlanMsg
-import dev.tobins.mealplanner.app.plan.foodAmount
 import dev.tobins.mealplanner.app.rememberFrontReturns
 import dev.tobins.mealplanner.app.rememberScreenMemory
 import dev.tobins.mealplanner.app.rememberToday
@@ -242,7 +239,7 @@ private fun SummaryCard(day: DiaryDay, numbers: DayNumbers) {
                 color = colors.onSurfaceVariant,
             )
             // Without a profile there are no targets to count against.
-            if (day.targets == null) Text(t(PlanMsg.SET_UP_PROFILE_HINT), style = diaryText(13), color = colors.onSurfaceVariant)
+            if (day.targets == null) Text(t(TrackingMsg.SET_UP_PROFILE_HINT), style = diaryText(13), color = colors.onSurfaceVariant)
         }
     }
 }

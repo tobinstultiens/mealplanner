@@ -267,7 +267,7 @@ A new query goes in its feature's store; a new rule goes in the class of what a 
 ## The app
 
 `composeApp/src/commonMain/kotlin/dev/tobins/mealplanner/app/` has the root package, one package per
-feature (`plan`, `shopping`, `recipes`, `ingredients`, `prices`, `tracking`, `accounts`) and `ui`, what every
+feature (`shopping`, `recipes`, `ingredients`, `prices`, `tracking`, `accounts`) and `ui`, what every
 screen uses to draw. A feature's screens, the classes they read (`ShoppingSession`, `RecipeDraft`,
 `ProductDraft`) and its text helpers are in its package. The Android and web source sets (`androidMain`,
 `wasmJsMain`) and the tests use the package of the code they belong to: an `actual` is in the package of its
@@ -278,13 +278,12 @@ screen uses to draw. A feature's screens, the classes they read (`ShoppingSessio
 | Package | What it holds |
 |---|---|
 | `ui` | Theme, icons, illustrations, the bars and chrome, loading and failure sentences, formatting and dates, the focus ring, unsaved changes, markdown, the switch row; it uses no feature |
-| `plan` | The plan, planning and today screens, adjusting a meal, preps, standard meals, a slot's foods, meal changes, sides |
-| `shopping` | Every `Shopping*` file: the list, its rows, ticks, cache, server calls, advice, shops and mode |
-| `recipes` | The recipe bank, lists, picker, editor and draft, pictures, cook mode, generation, toppings |
-| `ingredients` | The ingredient mapping, the pantry, products and their lookups and pictures, the barcode scanner, foods |
-| `prices` | Offers, prices, deal verdicts, the queue of excluded offers, "not this ingredient" |
+| `shopping` | The Shopping tab: the week's list of the picks, its rows, ticks, cache, server calls and the shops in use |
+| `recipes` | The Recipes tab and a recipe's page, the bank, my recipes, the recipe screen, editor and draft, the ingredient search, pictures, cook mode |
+| `ingredients` | The product form and its lookups, the new-food form, the barcode scanner |
+| `prices` | The queue of excluded offers and "not this ingredient" |
 | `tracking` | The diary, the log-food screen and the progress screen |
-| `accounts` | Login, registration, account requests and shops, the profile, the server settings |
+| `accounts` | Login, the account's shops, the profile, the server settings |
 
 ### What stays in the root package
 
@@ -297,7 +296,7 @@ Only what starts the app, or what several features share:
 | `Messages.kt`, `AppMessages.kt`, `Strings.kt` | The `Msg` and `Plural` interfaces and the list of every enum of texts; the texts only the app's shell shows (tabs, notifications, updates); the language and how a text is filled in |
 | `Platform.kt` | The `expect`s every screen needs (back, system bars, keyboard, locale, the browser or not); the `actual`s are in the root of `androidMain` and `wasmJsMain` |
 | `SettingsStorage.kt`, `ScreenMemory.kt` | What the app keeps on the device, and where each screen was left |
-| `Notifications.kt` | What is due and when to notify, which the Android app posts |
+| `Notifications.kt` | When to tell of a newer app, which the Android app posts |
 | `AppUpdates.kt`, `StayCurrent.kt` | Checking for a newer app; they belong to the app, not to a feature |
 
 The root may use every feature, and every feature may use the root. Test helpers that tests of several
@@ -315,10 +314,9 @@ The list records what the code has; it is not a design. What looks wrong in it i
 work, not as a rule:
 
 - `ui` uses no feature: the building blocks every screen draws with, and the texts, helpers and small components
-  that several features share (`CommonMsg`, `plainReason`, `shortName`, `SwitchRow`), are in it; what a `MealToCook` says is in `recipes`, next to it.
-- These pairs use each other: `plan` and `ingredients`, `plan` and `recipes`, `plan` and `tracking`,
-  `recipes` and `ingredients`, `shopping` and `prices`, `shopping` and `ingredients`, `shopping` and
-  `accounts`.
+  that several features share (`CommonMsg`, `plainReason`, `shortName`, `SwitchRow`), are in it.
+- These pairs use each other: `recipes` and `ingredients` (the editor opens the product form, which reads amounts and
+  the ingredient search's `Found` of `recipes`), `shopping` and `prices`.
 - `tracking` (`LogFoodState`) uses `recipes` for the ingredient search it shares with the recipe editor (`FoodSearchState`, `found`),
   a food's starting amount and a NEVO food's name, as the server's `tracking` uses `recipes`.
 - `accounts` (`ServerSettingsScreen`) uses `prices` and `shopping`, and `prices` uses `ShoppingSession`,
@@ -328,7 +326,7 @@ Adding a use is a reason to ask where the thing belongs instead.
 
 ### Where a new text and a new server call go
 
-- A text goes into the enum of the feature that shows it: `PlanMsg` in `plan/PlanMessages.kt`, `ShoppingMsg`
+- A text goes into the enum of the feature that shows it: `RecipesMsg` in `recipes/RecipesMessages.kt`, `ShoppingMsg`
   in `shopping/ShoppingMessages.kt`, and so on, with a count-dependent one in the feature's `*Plural`. Give
   it English and Dutch side by side and the same `{0}` placeholders in both; `StringsTest` checks every enum
   that `messageTables` and `pluralTables` (`Messages.kt`) list, and `MessageTablesTest` fails for an enum
@@ -353,83 +351,59 @@ Adding a use is a reason to ask where the thing belongs instead.
 What a screen loads, what it sends to the server and what it shows while that runs or fails is in a class of
 its own, not in the composable: the composable reads the class and tells it what the person did. The class
 is tested without drawing, with a server that answers what the test says. `ShoppingSession`, `RecipeDraft`,
-`ProductDraft` and, the example to follow, `PlanState` (`plan/PlanState.kt`) are such classes.
+`ProductDraft` and, the example to follow, `RecipeState` (`recipes/RecipeState.kt`, the recipe screen's) are such classes.
 
-How the plan screen's is made:
+How the recipe screen's is made:
 
-- **The server it asks** is an interface of its own, `PlanServer` (`plan/PlanServer.kt`), with one method per
-  call the screen makes and `ApiClient.planServer()` to make it from the real client. A test gives the class a
+- **The server it asks** is an interface of its own, `RecipeServer` (`recipes/RecipeServer.kt`), with one method per
+  call the screen makes and `ApiClient.recipeServer()` to make it from the real client. A test gives the class a
   fake that answers, waits or fails as the test says; `FakeBackend` stays for the tests that draw. The methods
   throw like the calls they stand for, and the class turns that into what the screen shows (`load`).
 - **A plain class, not a `ViewModel`.** The web client has no `ViewModel`, the screen keeps nothing that must
   outlive it (what it loaded stays in `ScreenMemory`, which the app already keeps for every screen), and a
   plain class is made and tested like the others above. Its loads and sentences run in the screen's own coroutine
   scope, so leaving the screen ends them; its changes do not (below). The screen makes it with `rememberSaveable`:
-  `PlanState.Place` (the week shown) is what a re-created activity keeps, the rest is loaded again.
-- **What it holds** is what the screen draws and nothing of Compose's drawing: the week as `LoadState` (so
-  that it is kept in `ScreenMemory` and a failed refresh keeps what was shown), the shares in the box, the
-  standard meals, my recipes, whether a change is on its way (`busy`) and the offer after a skipped meal (kept
-  with `Place`, so it stays open as the activity is made again). Which other dialog is open and what is chosen
-  in it stays in the composable, saved with `rememberSaveable`: it is what the person is doing, not what was
-  loaded.
-- **Changes one after another.** Every change of the plan, a tap or a dialog's, takes its turn behind a
-  `Mutex` (`ChangeQueue.inTurn`, in `ui`, which the recipe page uses too), in the order it was made, and runs in
-  the queue's scope, so a dialog closing does not end
-  what follows it. A change made while another runs is sent after that one, not dropped: the buttons stay
-  usable and a line under the bar shows a change is on its way. A change is sent for the week shown when it was
-  made and its answer goes to that week (`Turn`), never into another week stepped to meanwhile. A failure is
-  said beside the queue, so the next change does not wait for the snackbar to go. A plan another screen made
-  (`showPlanned`) takes its turn too, so the answer of a change made before it does not replace it.
+  what a re-created activity keeps is the "Undo" on offer with the time it has left (`UndoOffer`, saved by
+  `RecipeState.saver` only while `rememberRecreation` says the activity is being made again, not when the editor covers
+  the page), which the state counts down itself and offers again with `offerKept`; the rest is loaded again.
+- **What it holds** is what the screen draws and nothing of Compose's drawing: the recipe as `LoadState` (so
+  that it is kept in `ScreenMemory` and a failed refresh keeps what was shown), whether a change is on its way
+  (`busy`) and the "Undo" on offer. Cook mode and which dialog is open stay in the composable, saved with
+  `rememberSaveable`: it is what the person is doing, not what was loaded.
+- **Changes one after another.** Every change of the recipe takes its turn behind a `Mutex` (`ChangeQueue.inTurn`, in
+  `ui`), in the order it was made, and runs in the queue's scope. A change made while another runs is sent after that one,
+  not dropped: the controls stay usable and a line under the bar shows a change is on its way. A failure is said beside
+  the queue, so the next change does not wait for the snackbar to go.
 - **Changes outlive the screen** (issue 433). The app keeps a `ChangeQueue` per screen (`ChangeQueues`, made with the
-  client and given through `LocalChangeQueues`; `rememberChangeQueue("plan")`), so a change still waiting its turn
+  client and given through `LocalChangeQueues`; `rememberChangeQueue("recipe:12")`), so a change still waiting its turn
   when the person leaves is sent all the same; its answer goes to `ScreenMemory`, what it would do on the screen
-  (asking again for what is beside the plan, a sentence) is left, and the screen opened again takes the same queue and
-  asks for what it shows after those changes (`afterThoseMade`). The client goes when Android makes the activity again
-  (the phone turns). The app's queues live in a scope of their own (`ChangeQueue.release`), so then the change on its way
-  ends on the client that is going: Ktor finishes a request in flight though its client is closed. A change that starts
-  after that fails on the closed client (issue 457), except the Plan's taps still waiting their turn: kept as data
-  (`Tap`), they are handed to the state made again (`handOver`, when `rememberRecreation` says so) and sent by it on its
-  own client, never by both. Today's changes run `alongside`, so each is in flight from the tap on. The
-  queue made again in the activity made again waits for what the one before had on its way (`earlier`) before its own
-  changes and its first load, so the screen shows what the server has once all is answered. The taps live in the
-  process only, and the app drops them while no one is logged in, so none reach the next login.
+  (a snackbar, "Undo") is left, and the screen opened again takes the same queue and asks for what it shows after those
+  changes (`afterThoseMade`). The client goes when Android makes the activity again (the phone turns). The app's queues
+  live in a scope of their own (`ChangeQueue.release`), so then the change on its way ends on the client that is going:
+  Ktor finishes a request in flight though its client is closed. A change that starts after that fails on the closed
+  client (issue 457). The queue made again in the activity made again waits for what the one before had on its way
+  (`earlier`) before its own changes and its first load, so the screen shows what the server has once all is answered.
 - **No answer in time** (issue 437). A change whose answer did not come within `ApiClient.ANSWER_LIMIT`
   (`Load.Failed.timedOut`) may still be made, so it is not said to have failed: `changeFailure` (in `ui/Loading.kt`)
   first asks for everything the change can alter on the screen, twice (the server may read the first asking before it
   writes the change it is still making), and then says whether the screen shows what is saved now; the asking stops at
   the first request that fails. It asks straight, from the change's own turn: through the screen's `refresh` or
-  `afterThoseMade` it would wait for that very turn (each state's `showSaved`). `noAnswerMsg` does the same for a screen
+  `afterThoseMade` it would wait for that very turn (the recipe's `loadRecipe`). `noAnswerMsg` does the same for a screen
   that keeps its sentences as `Msg`s (the shopping list's notices). A form keeps what was typed and says it may have been
-  saved (`changeFailureSentence`). The shopping advice switches of Settings have a state class of their own for this,
-  `ShoppingAdviceSetting` (`accounts`).
-- **What it is told.** The composable calls a function for what the person did (`reroll`, `move`,
-  `toggleLock`, `makePrep`, ...) and runs the loads in `LaunchedEffect`s keyed as before (`refresh`,
-  `refreshSpares`, ...): when to load stays with the composable, how stays with the class. A sentence for the
-  person goes out through a function the screen gives (`say`, the snackbar); a dialog that needs to close
-  when something went through is given a callback to do it.
+  saved (`changeFailureSentence`).
+- **What it is told.** The composable calls a function for what the person did (`rate`, `setInRotation`, `add`,
+  `putBack`, `delete`) and runs the loads in `LaunchedEffect`s (`refresh`): when to load stays with the composable, how
+  stays with the class. The snackbars go through a small `RecipeVoice` (say a sentence, announce an adding with "Undo",
+  offer "Undo"), because two of them have an action to wait for; what the page must do when a change went through
+  (`onDeleted`, to leave it) is handed in as a callback and runs only while the page is there.
 - **The check.** `ScreensCallNoServerTest` reads every file of the app, so there is no list a new screen could be left out of:
   a call on the `ApiClient` stands only in a `*Calls.kt`, in a `*Server.kt`, or in a class that is no composable and has a test
   without drawing (`Name.kt`, `NameTest.kt` in `commonTest`). A file with a composable may make its state's server
-  (`api.planServer()`) and hand the client on to another composable, nothing else. It follows the client by how a file declares
+  (`api.recipeServer()`) and hand the client on to another composable, nothing else. It follows the client by how a file declares
   it (a parameter or `val` of type `ApiClient`), whatever it is called; its KDoc says what it cannot see.
 
 A screen's state class is added to a feature the same way: the calls it needs in a `<Screen>Server` interface
 next to the state, the state in `<Screen>State.kt`, its test in `commonTest` with a fake server.
-
-The recipe page's (`recipes/RecipeState.kt`, `RecipeServer.kt`) follows it, with these differences: what a
-re-created activity keeps is the "Undo" on offer with the time it has left (`UndoOffer`, saved by
-`RecipeState.saver` only while `rememberRecreation` says the activity is being made again, not when the editor covers
-the page), which the state counts down itself and offers again with `offerKept`; the snackbars go through a
-small `RecipeVoice` (say a sentence, announce an adding with "Undo", offer "Undo"), because two of them have an action
-to wait for; and what stays with the composable and is handed in as a callback (`onPutBack`, `onEaten`, `onDeleted`)
-is what the page keeps for itself across rotation (cook mode, the choice to let the planner pick an added recipe).
-Its changes take their turn in a `ChangeQueue` as the plan's do, but each is worked out when its turn comes from the
-recipe as the server last answered (a "Plan as" chip, one keeping time, a topping, a routine), not from what the
-page drew when it was tapped: several of its settings are saved as a whole, and a second choice made quickly must
-build on the first, not undo it. The toppings' composable hands each change in as a function (`onSet`, `onRemove`),
-so it calls no server either; the ingredient picker it opens has a state class of its own (see below). Its changes
-outlive the page as the plan's do, but are not handed to a page made again by Android: a callback of the page
-(`onDeleted`, ...) runs only while the page is there.
 
 The Recipes tab and the recipe's page of the redesign (issue 472: `recipes/RecipesTabState.kt` and `RecipePageState.kt`, with
 `RecipesTabServer` and `RecipePageServer`) follow it too, with a server interface each and the calls in `PicksCalls.kt`. Neither
@@ -440,59 +414,37 @@ shows what lies beside the recipe (the ranking, the pick, today's diary) only wh
 never lost to a failure of those. They use no `shopping` or `tracking` code: the exclusion and the diary are asked in
 `PicksCalls.kt`, and the stores the account shops at are handed in by the app.
 
-The planning screen and "Another recipe" (`plan/PlanningState.kt`, `AnotherDinnerState.kt`, `PlanningServer.kt`) follow it
-too, with a server interface of their own, `PlanningServer`, that both share (the two are one flow: the same
-suggestions and hiding for the week), not `PlanServer`: it holds the planning calls, which the plan screen never
-makes, and only `rerollMeal`, `chooseRecipe` and `myRecipes` are in both. Their changes do not take their turn in a `ChangeQueue`: a tap while a change runs is ignored, as the
-buttons are disabled meanwhile, and `busy` stays up while a failure's sentence shows. On the planning screen a change's
-answer is shown with the suggestions asked for after it, and `busy` stays up until then, so the hidden recipes' rows
-under the suggestions do not move once their buttons are free. What the person is doing
-(the suggestions seen, the search typed) stays in the composable, saved with `rememberSaveable`, and keys the loads.
-
-The Adjust screen and a slot's foods (`plan/AdjustMealState.kt`, `SlotFoodState.kt`) follow it with
-a server interface each (`AdjustMealServer`, `SlotFoodServer`), not one they share and not `PlanServer`:
-the screens call different routes (a meal's lines and add-ons; a slot's foods), so a fake answers only what its screen asks.
 The diary (`tracking/DiaryState.kt`, `DiaryServer`, issue 466) is made the same way: it keeps the day shown and today's date in
 its `Place`, sends an entry's change at once and shows the day the server answers; its changes run beside each other in the app's
-`ChangeQueue` of the diary (`alongside`), so they outlive the screen as the Plan's do. The ring's and the bars' numbers
-(`DayNumbers`) are the state class's, so a test reads them without drawing. The Adjust
-screen's saves take their turn behind one `Mutex`, and an Undo is offered through a function the screen gives
-(`offerUndo`, as `say` is). The slot's foods are a thin class: the `FoodScreen` it sits in already says a failure. The ingredient picker they and the
-recipe page's toppings open (`plan/IngredientPicker.kt`) has `IngredientPickerState` and `IngredientPickerServer`; it makes
-them from the `api` it is given, so its callers did not change.
+`ChangeQueue` of the diary (`alongside`), so each is in flight from the tap on and they outlive the screen. The ring's and the
+bars' numbers (`DayNumbers`) are the state class's, so a test reads them without drawing.
 
 The recipe editor (`recipes/RecipeEditorState.kt`, `RecipeEditorServer.kt`) follows it with its `RecipeDraft` inside the
 state: the state holds the draft, what it was loaded as (to tell what is unsaved) and the id a new recipe got once saved
 (`RecipeEditorState.Place`, saved as JSON), and the composable edits the draft through it. Adding an ingredient and looking
 pasted lines up take one turn at a time (`busy`, a second is ignored), a save once; what is typed, the dialogs and the focus
 stay in the composable. The ingredient search (`IngredientSearch.kt`) has `FoodSearchState` and `FoodSearchServer`, because
-the editor's row dialog and the food screen search the same way; `rememberFound` makes them from the `api` it is given, so
+the editor's row dialog and the log-food screen search the same way; `rememberFound` makes them from the `api` it is given, so
 its callers did not change.
 
-The bank, the Recipes tab and the recipe picker (`recipes/RecipeBankState.kt`, `RecipeListState.kt`, `RecipePickerState.kt`,
-`BankOfferedState.kt`) follow it with a server interface each (`RecipeBankServer`, `RecipeListServer`, `RecipePickerServer`)
-that share the cooking site's calls (`CookingSiteServer`: sync, status, repository), which `syncCookingSite` and
-`saveCookingRepo` (`CookingSiteSync.kt`) make into the sentence a snackbar says. Snackbars go through a small voice
-(`BankVoice`, `RecipeListVoice`), as the recipe page's does. What a screen that only offers the bank knows of it
-(`rememberBankOffered`, used by the tab and the picker) is `BankOfferedState`; it makes it from the `api` it is given, so
-its callers did not change, and `RecipePicker` keeps its signature for the plan's screens. The selection, what is typed and
-the open dialogs stay in the composable. Their changes are not queued: a tap while one runs is ignored (`acting`), a row's
-rotation switch shows at once (`pending`) and goes back when the call fails. `RecipePictures.kt` makes no calls.
+The bank and the list of my recipes (`recipes/RecipeBankState.kt`, `RecipeListState.kt`, `BankOfferedState.kt`) follow it with a
+server interface each (`RecipeBankServer`, `RecipeListServer`) that share the cooking site's calls (`CookingSiteServer`: sync,
+status, repository), which `syncCookingSite` and `saveCookingRepo` (`CookingSiteSync.kt`) make into the sentence a snackbar
+says. Snackbars go through a small voice (`BankVoice`, `RecipeListVoice`), as the recipe screen's does. What a screen that only
+offers the bank knows of it (`rememberBankOffered`) is `BankOfferedState`; it makes it from the `api` it is given, so its callers
+did not change. The selection, what is typed and the open dialogs stay in the composable. Their changes are not queued: a tap
+while one runs is ignored (`acting`), a row's rotation switch shows at once (`pending`) and goes back when the call fails.
+`RecipePictures.kt` makes no calls.
 
-The ingredients' screens (`ingredients/PantryState.kt`, `FoodScreenState.kt`, `MappingState.kt`, `ProductState.kt`) follow it
-with a server interface each (`PantryServer`, `FoodScreenServer`, `MappingServer`, `ProductServer`), made from the `api` the
-screen is given, so the screens keep their signatures. The pantry keeps its `LoadState` in the `ScreenMemory` and sends a
-tap at once. The food screen's state loads the catalogue, makes an ingredient of a NEVO food and sends the caller's `save`
-and `remove`, one at a time (`busy`). The linking screen loads the texts, sections, products and the data's reference one
-after another, links a text and places a section (`place`, with `Placement`); its link dialog's food search is a
-`FoodSearchState` of its own per dialog. The product's form keeps the product being typed (`ProductDraft`) in the
-composable; its state looks a product up by name or barcode (the server asks AH and Open Food Facts), hands the answer to
-the form, keeps what the lookup said over a re-created activity (`ProductState.saver`) and saves once (`saving`).
+The product's form (`ingredients/ProductScreen.kt`, `ProductState.kt`, `ProductServer`) keeps the product being typed
+(`ProductDraft`) in the composable; its state looks a product up by name or barcode (the server asks AH and Open Food Facts),
+hands the answer to the form, keeps what the lookup said over a re-created activity (`ProductState.saver`) and saves once
+(`saving`).
 
 The progress screen (`tracking/ProgressState.kt`) follows it with a server interface (`ProgressServer`), made from the `api` the
 screen is given, so `ProgressScreen` keeps its signature for the tabs. It keeps its weight log in the `ScreenMemory`, sends a weigh-in or its
 removal at once and shows the log the server answers; a failure is said with `say`, and the offer to put a removed weigh-in back
-goes through `offerUndo`, as the Adjust screen's. What is typed and the suggestion put aside stay in the composable.
+goes through `offerUndo`. What is typed and the suggestion put aside stay in the composable.
 
 The log-food screen (`tracking/LogFoodState.kt`, `LogFoodServer`, issue 468) keeps in its `Place` what a re-created activity must not
 lose: the time, the list, the search, what is picked and the new-food form that is open. It loads the lists (the ingredients, the recent
@@ -505,15 +457,11 @@ lookup answered, and the product being written (the `ProductDraft` of the produc
 what keeps saving off, the barcode lookup (one at a time, an answer nobody knows offering the label) and the values marked to be checked
 are the state class's. It takes the log-food screen only through `onSaved(food, logPortion)`: logging one portion is `LogFoodState.adopt`.
 
-The prices' screens, the account screens and the shell (`prices/OffersScreenState.kt`, `PricesScreenState.kt`, `accounts/ProfileScreenState.kt`,
-`AccountRequestsState.kt`, `ConnectionCheck.kt`, `AppState.kt`) follow it with a server interface each (`OffersServer`, `PricesServer`,
-`ProfileServer`, `ConnectionServer`, and `AppServer` in the root), made from the `api` the screen is given, so the screens keep their
-signatures. The offers keep their `LoadState` in the `ScreenMemory`; the regular prices follow a lookup the server runs, asking every
-5 seconds until it is done; the profile hands the loaded profile to the composable before it shows it, so that the form is filled
-first. The Requests card's state works through `AccountDecisions`, the owner's three calls; "Test connection" opens a client of its
-own for the address typed and closes it. `AppState` holds what the shell asks for its own sake (who is logged in, whether the login
-screen offers the form, the data's reference, the stores and advice); `App` keeps navigation, the session and the login, and
-`askWhatIsDue` (`Notifications.kt`) asks through a `DueServer`, so the notifications' platform code is as it was.
+The account screens and the shell (`accounts/ProfileScreenState.kt`, `ConnectionCheck.kt`, `AppState.kt`) follow it with a server
+interface each (`ProfileServer`, `ConnectionServer`, and `AppServer` in the root), made from the `api` the screen is given, so the
+screens keep their signatures. The profile hands the loaded profile to the composable before it shows it, so that the form is
+filled first. "Test connection" opens a client of its own for the address typed and closes it. `AppState` holds what the shell
+asks for its own sake (who is logged in, the data's reference, the stores); `App` keeps navigation, the session and the login.
 
 ## Why
 

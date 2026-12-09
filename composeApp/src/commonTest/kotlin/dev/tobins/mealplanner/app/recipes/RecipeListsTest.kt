@@ -116,27 +116,6 @@ class RecipeListsTest {
     }
 
     @Test
-    fun theRotationIsEmptyWhenNoMealOfMineIsInIt() {
-        assertFalse(rotationIsEmpty(mine))
-        assertTrue(rotationIsEmpty(emptyList()))
-        // A sauce in the rotation is never picked, and a meal outside it neither.
-        assertTrue(rotationIsEmpty(mine.filter { it.id in setOf(3L, 4L) }))
-    }
-
-    @Test
-    fun aSlotIsOnlyLackingRecipesWhenNoMealOfMineIsMadeForIt() {
-        val recipes = listOf(
-            recipe(1, "Stew", slots = listOf(MealSlot.LUNCH, MealSlot.DINNER)),
-            recipe(2, "Oats", inRotation = false, slots = listOf(MealSlot.BREAKFAST)),
-            recipe(3, "Peanut sauce", kind = RecipeKind.COMPONENT, slots = listOf(MealSlot.SNACK)),
-        )
-        val empty = listOf(MealSlot.BREAKFAST, MealSlot.DINNER, MealSlot.SNACK)
-        // Dinner has a recipe, breakfast one outside the rotation (the planner's choice, not a lack); only the snack has none.
-        assertEquals(listOf(MealSlot.SNACK), slotsWithoutRecipes(empty, recipes))
-        assertEquals(empty, slotsWithoutRecipes(empty, emptyList()))
-    }
-
-    @Test
     fun anUpdatedRecipeReplacesItsRowInPlace() {
         val changed = mine[2].copy(inRotation = true)
         val after = mine.replacing(changed)

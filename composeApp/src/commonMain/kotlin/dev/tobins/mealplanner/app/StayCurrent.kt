@@ -19,8 +19,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * The date (or week) a screen shows once "now" has moved from [oldNow] to [newNow]: it follows when
  * it was showing [oldNow], and stays where the user stepped to otherwise. A mere return to the
- * front on the same day has [oldNow] equal to [newNow], so nothing moves. The same rule serves
- * Today (dates) and the Plan (the Mondays of the weeks).
+ * front on the same day has [oldNow] equal to [newNow], so nothing moves: the diary's day follows this way.
  */
 internal fun followedDate(oldNow: String, shown: String, newNow: String): String = if (shown == oldNow) newNow else shown
 

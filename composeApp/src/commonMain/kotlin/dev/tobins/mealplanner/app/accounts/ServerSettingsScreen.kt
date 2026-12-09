@@ -34,7 +34,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.LaunchedEffect
-import dev.tobins.mealplanner.api.ShoppingAdvice
 import dev.tobins.mealplanner.app.AppLanguage
 import dev.tobins.mealplanner.app.AppUpdate
 import dev.tobins.mealplanner.app.AppUpdates
@@ -50,7 +49,6 @@ import dev.tobins.mealplanner.app.notificationOn
 import dev.tobins.mealplanner.app.prices.OfferExclusionQueue
 import dev.tobins.mealplanner.app.prices.chooseWithUndo
 import dev.tobins.mealplanner.app.ui.SwitchRow
-import dev.tobins.mealplanner.app.runsInBrowser
 import dev.tobins.mealplanner.app.saveNotificationOn
 import dev.tobins.mealplanner.app.shopping.ShopsInUse
 import dev.tobins.mealplanner.app.ui.failureSentence
@@ -96,21 +94,14 @@ internal fun ServerSettingsScreen(
     /** Whether the colours come from the wallpaper; the switch shows only where the device has them. */
     systemColors: Boolean,
     onSystemColors: (Boolean) -> Unit,
-    productPictures: Boolean,
-    onProductPictures: (Boolean) -> Unit,
     /** The stores the account shops at: the same state and save path as the per-store shopping list. */
     accountShops: AccountShops,
-    /** Reads and saves whether the account's shopping list advises buying ahead and stocking up. */
-    loadShoppingAdvice: suspend () -> ShoppingAdvice,
-    saveShoppingAdvice: suspend (ShoppingAdvice) -> ShoppingAdvice,
     onSave: (ServerSettings) -> Unit,
     onBack: () -> Unit,
-    /** The notifications' switches and the system's permission; null where the app posts none (the web). */
+    /** The update notification's switch and the system's permission; null where the app posts none (the web). */
     notifications: NotificationSettings? = null,
     /** The account's "Not this ingredient" list, shown in the Shopping card while logged in. */
     exclusions: OfferExclusionQueue? = null,
-    /** The requests for an account to decide on (issue 314): the owner's account only, null for every other. */
-    accountRequests: AccountDecisions? = null,
 ) {
     val t = LocalStrings.current
     var url by remember { mutableStateOf(current.url) }
@@ -168,8 +159,6 @@ internal fun ServerSettingsScreen(
                 }
                 loginError?.let { ErrorBanner(t(AccountsMsg.COULD_NOT_LOG_IN), it) }
             }
-            // Near the top: the "Account requests" notification opens Settings for this card.
-            if (loggedIn && accountRequests != null) AccountRequestsCard(accountRequests, snackbar)
             SettingsCard(t(AccountsMsg.CARD_APPEARANCE)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Related)) {
                     ThemeMode.entries.forEach { mode ->
@@ -185,7 +174,6 @@ internal fun ServerSettingsScreen(
                 if (systemColorsAvailable()) {
                     SwitchRow(t(AccountsMsg.SYSTEM_COLORS), t(AccountsMsg.SYSTEM_COLORS_HINT), systemColors, onSystemColors)
                 }
-                SwitchRow(t(AccountsMsg.PRODUCT_PICTURES), t(if (runsInBrowser()) AccountsMsg.PRODUCT_PICTURES_HINT_BROWSER else AccountsMsg.PRODUCT_PICTURES_HINT), productPictures, onProductPictures)
             }
             if (loggedIn) {
                 var shopsError by remember { mutableStateOf<String?>(null) }
@@ -208,37 +196,14 @@ internal fun ServerSettingsScreen(
                         modifier = Modifier,
                     )
                     shopsError?.let { ErrorBanner(t(AccountsMsg.SHOPS_SAVE_FAILED_TITLE), it) }
-                    ShoppingAdviceSwitches(loadShoppingAdvice, saveShoppingAdvice, snackbar)
                     exclusions?.let { ExcludedOffers(it, snackbar) }
                 }
             }
-            notifications?.let { NotificationsCard(it, approvesRequests = accountRequests != null) }
+            notifications?.let { NotificationsCard(it) }
             if (updater != null) AppVersionSection(updater)
             if (loggedIn) server()
         }
     }
-}
-
-/**
- * The account's two shopping-list advice switches ([ShoppingAdviceSetting]). They show once the server has answered (a
- * server from before them has none to show); a switch flips at once and goes back if saving fails, under a line that
- * says so. One that got no answer in time shows what the server has, which [snackbar] says.
- */
-@Composable
-private fun ShoppingAdviceSwitches(read: suspend () -> ShoppingAdvice, save: suspend (ShoppingAdvice) -> ShoppingAdvice, snackbar: SnackbarHostState) {
-    val t = LocalStrings.current
-    val scope = rememberCoroutineScope()
-    val setting = remember { ShoppingAdviceSetting(read, save) }
-    LaunchedEffect(setting) { setting.load() }
-
-    fun change(chosen: ShoppingAdvice) {
-        scope.launch { setting.change(chosen)?.let { snackbar.showSnackbar(it) } }
-    }
-
-    val current = setting.advice ?: return
-    SwitchRow(t(AccountsMsg.BUY_AHEAD_SETTING), t(AccountsMsg.BUY_AHEAD_SETTING_HINT), current.buyAhead) { change(current.copy(buyAhead = it)) }
-    SwitchRow(t(AccountsMsg.STOCK_UP_SETTING), t(AccountsMsg.STOCK_UP_SETTING_HINT), current.stockUp) { change(current.copy(stockUp = it)) }
-    setting.error?.let { ErrorBanner(t(AccountsMsg.ADVICE_SAVE_FAILED_TITLE), it) }
 }
 
 /**
@@ -279,15 +244,14 @@ internal fun ExcludedOffers(exclusions: OfferExclusionQueue, snackbar: SnackbarH
 }
 
 /**
- * One switch per kind of notification, kept on this device. Turning one on asks for the system's permission
- * where it needs asking; while a switch is on and the system does not let the app post, the card says so,
- * with the way to the system's settings, until the platform reports otherwise ([NotificationAccess.allowed]).
- * "Account requests" shows only to the account that [approvesRequests] (issue 314): no other gets them.
+ * One switch per kind of notification, kept on this device: since issue 478 the app's update alone. Turning one on asks for
+ * the system's permission where it needs asking; while a switch is on and the system does not let the app post, the card
+ * says so, with the way to the system's settings, until the platform reports otherwise ([NotificationAccess.allowed]).
  */
 @Composable
-internal fun NotificationsCard(settings: NotificationSettings, approvesRequests: Boolean = false) {
+internal fun NotificationsCard(settings: NotificationSettings) {
     val t = LocalStrings.current
-    val kinds = NotificationKind.shown(approvesRequests)
+    val kinds = NotificationKind.entries
     var on by remember(kinds) { mutableStateOf(kinds.associateWith(settings.storage::notificationOn)) }
     val allowed by settings.access.allowed.collectAsState()
     SettingsCard(t(AccountsMsg.CARD_NOTIFICATIONS)) {

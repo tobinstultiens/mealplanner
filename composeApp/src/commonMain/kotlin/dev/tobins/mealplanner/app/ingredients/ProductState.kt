@@ -9,7 +9,7 @@ import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.ProductHit
 import dev.tobins.mealplanner.api.ProductLookup
 import dev.tobins.mealplanner.api.ProductSearch
-import dev.tobins.mealplanner.app.plan.jsonSaver
+import dev.tobins.mealplanner.app.ui.jsonSaver
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.changeFailureSentence

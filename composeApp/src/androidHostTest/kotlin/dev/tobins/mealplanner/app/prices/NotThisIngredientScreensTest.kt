@@ -16,13 +16,11 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import dev.tobins.mealplanner.api.ShopsSetting
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.FakeBackend
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.MemorySettingsStorage
 import dev.tobins.mealplanner.app.Strings
-import dev.tobins.mealplanner.app.accounts.AccountShops
 import dev.tobins.mealplanner.app.accounts.ExcludedOffers
 import dev.tobins.mealplanner.app.shopping.ShoppingCache
 import dev.tobins.mealplanner.app.shopping.ShoppingSession
@@ -42,8 +40,8 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 
 /**
- * "Not this ingredient" (issue 316) as it is used: on an offer of the Offers screen and in
- * the list of Settings, each one tap that the server hears of at once and that Undo takes back.
+ * "Not this ingredient" (issue 316) as the list of Settings uses it: one tap that the server hears of at once and that Undo
+ * takes back. The recipe page's own is tested with its state.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -56,7 +54,7 @@ class NotThisIngredientScreensTest {
     private val api = ApiClient(backend.settings)
     private val storage = MemorySettingsStorage()
 
-    /** The fake's week, whose offers run until Sunday. */
+    /** The fake's week. */
     @Before
     fun fixToday() {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
@@ -85,25 +83,6 @@ class NotThisIngredientScreensTest {
     private fun waitUntilGone(text: String) = compose.waitUntil(timeoutMillis = 10_000) { !shown(text) }
 
     private fun waitForChange(change: String) = compose.waitUntil(timeoutMillis = 10_000) { change in backend.changes }
-
-    @Test
-    fun anOfferOfTheOffersScreenOpensToNotThisIngredientAndLeavesMyIngredients() {
-        show { session -> OffersScreen(api, session.exclusions, {}, {}) }
-        waitFor("Kipdijfilet 600 g")
-
-        compose.onNodeWithText("Kipdijfilet 600 g").performClick()
-        waitFor("Not this ingredient")
-        compose.onNodeWithText("Not this ingredient").performClick()
-
-        waitForChange("PUT /api/offers/exclusions JUMBO Kipdijfilet 600 g 1")
-        waitFor("no longer counts as Chicken thigh fillet")
-        // Matched to nothing now, so not among "My ingredients", which counts one fewer.
-        waitFor("My ingredients (2)")
-
-        compose.onNodeWithText("Undo").performClick()
-        waitForChange("DELETE /api/offers/exclusions JUMBO Kipdijfilet 600 g 1")
-        waitFor("My ingredients (3)")
-    }
 
     @Test
     fun theListInSettingsTakesOneBackAndUndoMakesItAgain() {

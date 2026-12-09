@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -28,9 +27,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
 import dev.tobins.mealplanner.api.ActivityLevel
-import dev.tobins.mealplanner.api.PlanPriority
 import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.Sex
 import dev.tobins.mealplanner.app.ApiClient
@@ -46,7 +43,6 @@ import dev.tobins.mealplanner.app.ui.UnsavedChangesGuard
 import dev.tobins.mealplanner.app.ui.formatAmount
 import dev.tobins.mealplanner.app.ui.macrosText
 import dev.tobins.mealplanner.app.ui.numeric
-import dev.tobins.mealplanner.planner.PortionRange
 import dev.tobins.mealplanner.targets.TargetCalculator
 import dev.tobins.mealplanner.app.ui.AppCard
 import dev.tobins.mealplanner.app.ui.AppTextField
@@ -59,17 +55,12 @@ private fun ActivityLevel.msg() = when (this) {
     ActivityLevel.ACTIVE -> AccountsMsg.ACTIVITY_ACTIVE
 }
 
-private fun PlanPriority.msg() = when (this) {
-    PlanPriority.BALANCED -> AccountsMsg.PRIORITY_BALANCED
-    PlanPriority.PROTEIN -> AccountsMsg.PRIORITY_PROTEIN
-    PlanPriority.FIBRE -> AccountsMsg.PRIORITY_FIBRE
-    PlanPriority.PRICE -> AccountsMsg.PRIORITY_PRICE
-}
-
 /**
  * The fields of the profile form as typed, so that they can be compared with what was loaded
  * and kept over a re-created activity. The defaults are a blank form, which is never shown: the form
- * is filled when the profile has loaded ([of]).
+ * is filled when the profile has loaded ([of]). What only the planner and the recipe generator read (the priority, the
+ * portion per meal, likes and "never use") is not on the form since issue 478; [ProfileScreenState.save] sends it back as
+ * it was stored.
  */
 private data class ProfileForm(
     val weight: String = "",
@@ -80,11 +71,6 @@ private data class ProfileForm(
     val goal: String = "",
     val kcalOverride: String = "",
     val proteinOverride: String = "",
-    val likes: String = "",
-    val dislikes: String = "",
-    val minPortions: String = "",
-    val maxPortions: String = "",
-    val priority: PlanPriority = PlanPriority.BALANCED,
     val fibreOverride: String = "",
     val carbsOverride: String = "",
     val fatOverride: String = "",
@@ -104,29 +90,18 @@ private data class ProfileForm(
                 goal = formatAmount(it.goalKgPerWeek, locale),
                 kcalOverride = it.kcalOverride?.toString().orEmpty(),
                 proteinOverride = it.proteinOverrideG?.toString().orEmpty(),
-                likes = it.likes.joinToString(", "),
-                dislikes = it.dislikes.joinToString(", "),
-                minPortions = formatAmount(it.minPortions, locale),
-                maxPortions = formatAmount(it.maxPortions, locale),
-                priority = it.priority,
                 fibreOverride = it.fibreOverrideG?.toString().orEmpty(),
                 carbsOverride = it.carbsOverrideG?.toString().orEmpty(),
                 fatOverride = it.fatOverrideG?.toString().orEmpty(),
             )
-        } ?: ProfileForm(
-            goal = formatAmount(Profile.DEFAULT_GOAL_KG_PER_WEEK, locale),
-            minPortions = formatAmount(PortionRange.DEFAULT_MIN, locale),
-            maxPortions = formatAmount(PortionRange.DEFAULT_MAX, locale),
-        )
+        } ?: ProfileForm(goal = formatAmount(Profile.DEFAULT_GOAL_KG_PER_WEEK, locale))
 
         private fun ProfileForm.fields() = listOf(
-            weight, height, age, sex.name, activity.name, goal, kcalOverride, proteinOverride, likes, dislikes, minPortions, maxPortions,
-            priority.name, fibreOverride, carbsOverride, fatOverride,
+            weight, height, age, sex.name, activity.name, goal, kcalOverride, proteinOverride, fibreOverride, carbsOverride, fatOverride,
         )
 
         private fun fromFields(v: List<String>) = ProfileForm(
-            v[0], v[1], v[2], Sex.valueOf(v[3]), ActivityLevel.valueOf(v[4]), v[5], v[6], v[7], v[8], v[9], v[10], v[11],
-            PlanPriority.valueOf(v[12]), v[13], v[14], v[15],
+            v[0], v[1], v[2], Sex.valueOf(v[3]), ActivityLevel.valueOf(v[4]), v[5], v[6], v[7], v[8], v[9], v[10],
         )
 
         val Saver = listSaver<ProfileForm, String>(save = { it.fields() }, restore = ::fromFields)
@@ -176,22 +151,14 @@ fun ProfileScreen(api: ApiClient, onBack: () -> Unit) {
         val a = form.age.trim().toIntOrNull() ?: return@run null
         val g = number(form.goal) ?: return@run null
         if (!overridesValid) return@run null
-        fun words(text: String) = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }
         Profile(
             w, h, a, form.sex, form.activity, g, form.kcalOverride.trim().toIntOrNull(), form.proteinOverride.trim().toIntOrNull(),
-            words(form.likes), words(form.dislikes), priority = form.priority, fibreOverrideG = form.fibreOverride.trim().toIntOrNull(),
+            fibreOverrideG = form.fibreOverride.trim().toIntOrNull(),
             // Blank is "none": the save sends that on purpose, so a target taken away is taken away (see saveProfile).
             carbsOverrideG = form.carbsOverride.trim().toIntOrNull(), fatOverrideG = form.fatOverride.trim().toIntOrNull(),
         )
     }
     val problems = draft?.let(TargetCalculator::problems)
-    // Apart from the draft, so that a range being typed does not hide the targets.
-    val portions = run {
-        val min = number(form.minPortions) ?: return@run null
-        val max = number(form.maxPortions) ?: return@run null
-        PortionRange(min, max)
-    }
-    val portionProblems = portions?.problems().orEmpty()
 
     SubScreen(t(CommonMsg.PROFILE_AND_TARGETS), leave, snackbar) { padding ->
         when (val current = state.profile) {
@@ -246,45 +213,11 @@ fun ProfileScreen(api: ApiClient, onBack: () -> Unit) {
                 NumberField(t(AccountsMsg.CARBS_PER_DAY), form.carbsOverride, decimal = false) { form = form.copy(carbsOverride = it) }
                 NumberField(t(AccountsMsg.FAT_PER_DAY), form.fatOverride, decimal = false) { form = form.copy(fatOverride = it) }
 
-                Text(t(AccountsMsg.PRIORITY), style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Related)) {
-                    PlanPriority.entries.forEach { priority ->
-                        FilterChip(selected = form.priority == priority, onClick = { form = form.copy(priority = priority) }, label = { Text(t(priority.msg())) })
-                    }
-                }
-                Text(t(AccountsMsg.PRIORITY_HINT), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-                Text(t(AccountsMsg.PORTION_PER_MEAL), style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Related)) {
-                    NumberField(t(AccountsMsg.PORTION_FROM), form.minPortions, decimal = true, Modifier.weight(1f)) { form = form.copy(minPortions = it) }
-                    NumberField(t(AccountsMsg.PORTION_TO), form.maxPortions, decimal = true, Modifier.weight(1f)) { form = form.copy(maxPortions = it) }
-                }
-                Text(
-                    if (portionProblems.isEmpty()) t(AccountsMsg.PORTION_HINT) else portionProblems.joinToString("\n") { t.profileProblem(it) },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (portions == null || portionProblems.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-
-                Text(t(AccountsMsg.TASTE), style = MaterialTheme.typography.labelLarge)
-                AppTextField(
-                    form.likes, { form = form.copy(likes = it) },
-                    label = { Text(t(AccountsMsg.LIKES)) },
-                    supportingText = { Text(t(AccountsMsg.LIKES_HINT)) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                AppTextField(
-                    form.dislikes, { form = form.copy(dislikes = it) },
-                    label = { Text(t(AccountsMsg.DISLIKES)) },
-                    supportingText = { Text(t(AccountsMsg.DISLIKES_HINT)) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
                 PrimaryButton(
-                    enabled = draft != null && problems.isNullOrEmpty() && portions != null && portionProblems.isEmpty(),
+                    enabled = draft != null && problems.isNullOrEmpty(),
                     onClick = {
                         val saving = form
-                        val profile = draft!!.copy(minPortions = portions!!.min, maxPortions = portions.max)
-                        state.save(profile) { baseline = saving }
+                        state.save(draft!!) { baseline = saving }
                     },
                 ) { Text(t(CommonMsg.SAVE)) }
             }

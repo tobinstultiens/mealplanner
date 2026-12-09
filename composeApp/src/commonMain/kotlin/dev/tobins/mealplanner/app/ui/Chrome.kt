@@ -10,11 +10,8 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,10 +27,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarData
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarVisuals
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -50,7 +43,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.tobins.mealplanner.app.LocalStrings
 
 /*
@@ -120,11 +112,6 @@ fun OverflowMenu(vararg actions: MenuAction) {
 fun ErrorBanner(summary: String, details: String, modifier: Modifier = Modifier) =
     DetailsBanner(summary, details, AppIcons.Error, MaterialTheme.colorScheme.error, modifier)
 
-/** Like [ErrorBanner], in the warning colour: for something that works but may not be right. */
-@Composable
-fun WarningBanner(summary: String, details: String, modifier: Modifier = Modifier) =
-    DetailsBanner(summary, details, AppIcons.Warning, MaterialTheme.warning, modifier)
-
 @Composable
 private fun DetailsBanner(summary: String, details: String, icon: ImageVector, tint: Color, modifier: Modifier) {
     var open by remember { mutableStateOf(false) }
@@ -153,48 +140,6 @@ fun WarningBadge(text: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.Tight)) {
         Icon(AppIcons.Warning, contentDescription = null, Modifier.size(16.dp), tint = MaterialTheme.warning)
         Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.warning)
-    }
-}
-
-/**
- * A planned meal's numbers on one line: [macros] on the left, which may wrap, and the [cost]
- * on the right, which never does, so neither is cut off at a large font size.
- */
-@Composable
-fun MealNumbers(macros: String, cost: String?, modifier: Modifier = Modifier) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(Spacing.BetweenCards), verticalAlignment = Alignment.Top) {
-        Text(
-            macros,
-            Modifier.weight(1f),
-            style = MaterialTheme.typography.bodySmall.numeric(),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        cost?.let { Text(it, style = MaterialTheme.typography.bodySmall.numeric(), softWrap = false) }
-    }
-}
-
-/**
- * Steps through days or weeks: chevrons around the [label] of the one shown. Meant as a top
- * bar's title; it shifts left so the first chevron lines up with the content below.
- * [previous] and [next] describe the steps, e.g. "Previous week".
- */
-@Composable
-fun PeriodStepper(label: String, previous: String, next: String, onPrevious: () -> Unit, onNext: () -> Unit) {
-    Row(Modifier.offset(x = (-12).dp), verticalAlignment = Alignment.CenterVertically) {
-        BarAction(AppIcons.ChevronLeft, previous, onPrevious)
-        val style = MaterialTheme.typography.titleMedium
-        Text(
-            label,
-            style = style,
-            maxLines = 1,
-            // With a large font the label shrinks to fit rather than lose the date it is there for.
-            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = style.fontSize),
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            // Wide enough for a date, so the second chevron stays put while stepping through days.
-            modifier = Modifier.weight(1f, fill = false).widthIn(min = 96.dp),
-        )
-        BarAction(AppIcons.ChevronRight, next, onNext)
     }
 }
 
@@ -235,40 +180,10 @@ fun SubScreen(
     )
 }
 
-/**
- * A message with two actions: [actionLabel] (the one `showSnackbar` answers, such as "Undo") and a
- * [secondLabel] that runs [onSecond] on its own (such as "Link" to a screen). Shown by [AppSnackbarHost];
- * a standard snackbar has room for one action only.
- */
-class TwoActionSnackbar(
-    override val message: String,
-    override val actionLabel: String,
-    val secondLabel: String,
-    val onSecond: () -> Unit,
-    override val duration: SnackbarDuration = SnackbarDuration.Long,
-) : SnackbarVisuals {
-    override val withDismissAction: Boolean = false
-}
-
-/** The snackbar host of the screens: the standard snackbar, and [TwoActionSnackbar] with both of its actions. */
+/** The snackbar host of the screens, so that every screen shows its snackbars alike. */
 @Composable
 fun AppSnackbarHost(state: SnackbarHostState) {
-    SnackbarHost(state) { data ->
-        val two = data.visuals as? TwoActionSnackbar
-        if (two == null) {
-            Snackbar(data)
-        } else {
-            Snackbar(
-                actionOnNewLine = true,
-                action = {
-                    Row {
-                        TextButton(onClick = { data.dismiss(); two.onSecond() }) { Text(two.secondLabel) }
-                        TextButton(onClick = { data.performAction() }) { Text(two.actionLabel) }
-                    }
-                },
-            ) { Text(two.message) }
-        }
-    }
+    SnackbarHost(state)
 }
 
 /** The heading of a group of rows or cards, in the accent colour so groups stand out when scrolling. */

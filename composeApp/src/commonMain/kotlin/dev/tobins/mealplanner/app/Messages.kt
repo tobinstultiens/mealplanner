@@ -1,13 +1,8 @@
 package dev.tobins.mealplanner.app
 
 import dev.tobins.mealplanner.app.accounts.AccountsMsg
-import dev.tobins.mealplanner.app.accounts.AccountsPlural
 import dev.tobins.mealplanner.app.ingredients.IngredientsMsg
-import dev.tobins.mealplanner.app.ingredients.IngredientsPlural
-import dev.tobins.mealplanner.app.plan.PlanMsg
-import dev.tobins.mealplanner.app.plan.PlanPlural
 import dev.tobins.mealplanner.app.prices.PricesMsg
-import dev.tobins.mealplanner.app.prices.PricesPlural
 import dev.tobins.mealplanner.app.recipes.RecipesMsg
 import dev.tobins.mealplanner.app.recipes.RecipesPlural
 import dev.tobins.mealplanner.app.shopping.ShoppingMsg
@@ -19,7 +14,7 @@ import dev.tobins.mealplanner.app.ui.CommonPlural
 /*
  * Every text the app shows that is not made of data, in English and Dutch side by side, so a
  * translation is read (and fixed) in one place. The texts are in the package of the feature that shows
- * them, as one enum each (`PlanMsg`, `ShoppingMsg`, ...); what several features show is in `ui`
+ * them, as one enum each (`ShoppingMsg`, `TrackingMsg`, ...); what several features show is in `ui`
  * (`CommonMsg`), and what only the app's shell shows (the tabs, notifications, updates) in `AppMsg`.
  * Placeholders are `{0}`, `{1}`, ...; both languages must use the same ones, which StringsTest checks
  * for every enum in [messageTables] and [pluralTables]. Numbers, money and dates are formatted by the
@@ -62,12 +57,11 @@ interface Plural {
  * added here; `MessageTablesTest` fails for one that is not.
  */
 val messageTables: List<List<Msg>> = listOf(
-    AppMsg.entries, CommonMsg.entries, PlanMsg.entries, ShoppingMsg.entries, RecipesMsg.entries,
+    AppMsg.entries, CommonMsg.entries, ShoppingMsg.entries, RecipesMsg.entries,
     IngredientsMsg.entries, PricesMsg.entries, TrackingMsg.entries, AccountsMsg.entries,
 )
 
 /** Every enum of count-dependent texts, as [messageTables] lists the plain ones. */
 val pluralTables: List<List<Plural>> = listOf(
-    AppPlural.entries, CommonPlural.entries, PlanPlural.entries, ShoppingPlural.entries, RecipesPlural.entries,
-    IngredientsPlural.entries, PricesPlural.entries, AccountsPlural.entries,
+    CommonPlural.entries, ShoppingPlural.entries, RecipesPlural.entries,
 )

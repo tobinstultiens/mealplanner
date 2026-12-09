@@ -11,18 +11,17 @@ import kotlin.test.assertTrue
  * added to [allowed], and not something that happens by an import the IDE offered.
  *
  * Every package may use the root package (what starts the app and what several features share), and the root
- * package may use all of them. Several of the uses below point both ways (`plan` and `recipes`, `shopping` and
- * `prices`): they are how the features grew together, and the list is where they are to be undone from.
+ * package may use all of them. Some of the uses below point both ways (`shopping` and `prices`, `ingredients` and
+ * `recipes`): they are how the features grew together, and the list is where they are to be undone from.
  */
 class FeatureUsesTest {
     private val allowed: Map<String, Set<String>> = mapOf(
         "accounts" to setOf("prices", "shopping", "ui"),
-        "ingredients" to setOf("plan", "recipes", "shopping", "ui"),
-        "plan" to setOf("ingredients", "recipes", "ui"),
-        "prices" to setOf("ingredients", "shopping", "ui"),
-        "recipes" to setOf("ingredients", "plan", "prices", "ui"),
+        "ingredients" to setOf("recipes", "ui"),
+        "prices" to setOf("shopping", "ui"),
+        "recipes" to setOf("ingredients", "ui"),
         "shopping" to setOf("prices", "ui"),
-        "tracking" to setOf("ingredients", "plan", "recipes", "ui"),
+        "tracking" to setOf("ingredients", "recipes", "ui"),
         "ui" to emptySet(),
     )
 

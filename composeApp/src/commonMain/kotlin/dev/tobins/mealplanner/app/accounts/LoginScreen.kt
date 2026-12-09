@@ -36,7 +36,6 @@ import dev.tobins.mealplanner.app.ui.Illustrations
 import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.AppTextField
 import dev.tobins.mealplanner.app.ui.PrimaryButton
-import dev.tobins.mealplanner.app.ui.SecondaryButton
 
 /**
  * What the app shows while nobody is logged in: its name, one Log in button and the server it logs in
@@ -44,7 +43,6 @@ import dev.tobins.mealplanner.app.ui.SecondaryButton
  * [LoginExchange.claimAutoOpen]); this screen is what stays when that page is closed or the login
  * fails. Without a known server it asks for the address first. The settings (language, theme) stay one
  * tap away: "Change server" opens them under a known server, "Settings" while the address is asked for.
- * "Register a new account" shows while the server takes requests for an account (issue 314, [onRegister]).
  */
 @Composable
 fun LoginScreen(
@@ -58,8 +56,6 @@ fun LoginScreen(
     busy: Boolean,
     onLogin: (ServerSettings) -> Unit,
     onOpenSettings: () -> Unit,
-    /** Opens the form that asks for an account; null where the server takes no requests, or is not known yet. */
-    onRegister: (() -> Unit)? = null,
 ) {
     val t = LocalStrings.current
     var url by rememberSaveable(server.url) { mutableStateOf(server.url) }
@@ -97,7 +93,6 @@ fun LoginScreen(
             PrimaryButton(enabled = urlValid && !busy, onClick = { onLogin(draft) }, modifier = narrow) {
                 Text(if (busy) t(AccountsMsg.LOGGING_IN) else t(AccountsMsg.LOG_IN))
             }
-            onRegister?.let { SecondaryButton(onClick = it, modifier = narrow) { Text(t(AccountsMsg.REGISTER)) } }
             error?.let { ErrorBanner(t(AccountsMsg.COULD_NOT_LOG_IN), it, narrow) }
             if (serverKnown) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {

@@ -17,24 +17,24 @@ class FakeBackendTest {
     @Test
     fun aTestReadsTheRecordedCallsWhileTheServerRecordsMore() {
         FakeBackend().use { backend ->
-            val meal = "/api/plans/${FakeBackend.WEEK_START}/meals/2/DINNER"
+            val weighing = "/api/weights/${FakeBackend.TODAY}"
             var failure: Throwable? = null
             val sender = thread {
                 try {
-                    repeat(calls) { backend.delete(meal) }
+                    repeat(calls) { backend.delete(weighing) }
                 } catch (e: Throwable) {
                     failure = e
                 }
             }
             while (sender.isAlive) {
                 // As the screens' tests read them: a filter, a search, a count.
-                backend.changes.filter { it.endsWith("/DINNER") }
+                backend.changes.filter { it.startsWith("DELETE /api/weights") }
                 backend.requests.any { it.endsWith("/never-asked") }
                 backend.answered.count { it.startsWith("DELETE") }
             }
             sender.join()
             failure?.let { throw it }
-            assertEquals(calls, backend.changes.count { it == "DELETE $meal" })
+            assertEquals(calls, backend.changes.count { it.startsWith("DELETE $weighing") })
             assertEquals(calls, backend.requests.size)
         }
     }

@@ -1,17 +1,9 @@
 package dev.tobins.mealplanner.app
 
-import dev.tobins.mealplanner.api.GenerateRequest
-import dev.tobins.mealplanner.api.MealSlot
-import dev.tobins.mealplanner.api.MealStatus
 import dev.tobins.mealplanner.api.OfferExclusionRequest
 import dev.tobins.mealplanner.api.ShoppingCheck
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.app.accounts.health
-import dev.tobins.mealplanner.app.plan.chooseRecipe
-import dev.tobins.mealplanner.app.plan.generateIntoPlan
-import dev.tobins.mealplanner.app.plan.plan
-import dev.tobins.mealplanner.app.prices.refreshOffers
-import dev.tobins.mealplanner.app.recipes.generateRecipe
 import dev.tobins.mealplanner.app.recipes.rateRecipe
 import dev.tobins.mealplanner.app.recipes.recipeBank
 import dev.tobins.mealplanner.app.recipes.recipes
@@ -22,12 +14,12 @@ import dev.tobins.mealplanner.app.recipes.setRecipesRotation
 import dev.tobins.mealplanner.app.recipes.syncCookingSite
 import dev.tobins.mealplanner.app.shopping.setOfferExcluded
 import dev.tobins.mealplanner.app.shopping.setWeekShoppingChecked
+import dev.tobins.mealplanner.app.shopping.weekShopping
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.changeFailure
 import dev.tobins.mealplanner.app.ui.load
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockEngineConfig
-import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.plugins.HttpTimeoutCapability
 import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.plugins.ServerResponseException
@@ -96,11 +88,8 @@ class ApiClientTest {
 
     @Test
     fun anUnknownEnumValueBecomesTheFieldsDefault() = runTest {
-        val plan = client(
-            """{"weekStart":"2026-11-16","targets":{"kcal":2000,"proteinG":100},"emptySlots":[],"days":[{"date":"2026-11-16","kcal":0,"proteinG":0,
-                "meals":[{"day":0,"slot":"DINNER","recipeId":1,"title":"Soup","portions":1,"kcal":500,"proteinG":30,"status":"COOKED_BY_SOMEONE_ELSE"}]}]}""",
-        ).plan("2026-11-16")
-        assertEquals(MealStatus.PLANNED, plan.days.single().meals.single().status)
+        val list = client("""{"weekStart":"2026-11-16","groups":[{"store":"A_NEW_STORE","rows":[]}]}""").weekShopping("2026-11-16")
+        assertNull(list.groups.single().store, "a store this app does not know is \"Any store\"")
     }
 
     @Test
@@ -136,31 +125,6 @@ class ApiClientTest {
         // What a late tick showed goes as one object, with only the parts it has (a whole number may come out as 800 on a platform).
         api.setWeekShoppingChecked("2026-11-16", "i1", true, shown = ShoppingCheck.Shown(saving = 2.5, savingStore = Store.JUMBO, tickedOn = "2026-11-16"))
         assertEquals("""{"key":"i1","checked":true,"shown":{"saving":2.5,"savingStore":"JUMBO","tickedOn":"2026-11-16"}}""", bodies.last())
-    }
-
-    @Test
-    fun choosingARecipeSendsItsIdAndTellsAServerFromBeforeTheRouteByItsBare404() = runTest {
-        val sent = mutableListOf<String>()
-        val plan = """{"weekStart":"2026-11-16","targets":{"kcal":2100,"proteinG":130},"days":[],"emptySlots":[]}"""
-        val current = ApiClient(
-            ServerSettings("http://localhost"),
-            engine = MockEngine { request ->
-                sent += "${request.method.value} ${request.url.encodedPath} ${(request.body as TextContent).text}"
-                respond(plan, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
-            },
-        )
-        assertEquals("2026-11-16", current.chooseRecipe("2026-11-16", 4, MealSlot.DINNER, 12)?.weekStart)
-        assertEquals(listOf("""PUT /api/plans/2026-11-16/meals/4/DINNER {"recipeId":12}"""), sent)
-
-        // Ktor's answer to a route it does not have: 404 and nothing else.
-        val old = ApiClient(ServerSettings("http://localhost"), engine = MockEngine { respond("", HttpStatusCode.NotFound) })
-        assertNull(old.chooseRecipe("2026-11-16", 4, MealSlot.DINNER, 12))
-        // The route's own 404 says what was not found: that is a failure, not an old server.
-        val refused = ApiClient(
-            ServerSettings("http://localhost"),
-            engine = MockEngine { respond("""{"error":"No recipe 12"}""", HttpStatusCode.NotFound, headersOf(HttpHeaders.ContentType, "application/json")) },
-        )
-        assertFailsWith<ClientRequestException> { refused.chooseRecipe("2026-11-16", 4, MealSlot.DINNER, 12) }
     }
 
     private val bankRecipe =
@@ -244,10 +208,7 @@ class ApiClientTest {
         )
         runCatching { api.recipes() }
         runCatching { api.rateRecipe(4, 5) }
-        runCatching { api.refreshOffers() }
         runCatching { api.syncCookingSite() }
-        runCatching { api.generateRecipe(GenerateRequest()) }
-        runCatching { api.generateIntoPlan("2026-11-16", 1, MealSlot.LUNCH, GenerateRequest(slot = MealSlot.LUNCH)) }
 
         assertEquals(30.seconds, ApiClient.ANSWER_LIMIT)
         for (call in listOf("GET /api/recipes", "PUT /api/recipes/4/rating")) {
@@ -256,7 +217,7 @@ class ApiClientTest {
             // Connecting ends sooner than the call, so that a server that cannot be connected to is said as not reached.
             assertEquals(10_000L, limit.connectTimeoutMillis, call)
         }
-        for (call in listOf("POST /api/offers/refresh", "POST /api/sync/cooking", "POST /api/recipes/generate", "POST /api/plans/2026-11-16/meals/1/LUNCH/generate")) {
+        for (call in listOf("POST /api/sync/cooking")) {
             val limit = assertNotNull(limits[call], call)
             assertEquals(listOf(240_000L, 240_000L), listOf(limit.requestTimeoutMillis, limit.socketTimeoutMillis), call)
         }

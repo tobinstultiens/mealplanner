@@ -64,7 +64,6 @@ import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ingredients.FoodSource
 import dev.tobins.mealplanner.app.ingredients.NewFoodScreen
-import dev.tobins.mealplanner.app.plan.foodAmount
 import dev.tobins.mealplanner.app.ui.AppIcons
 import dev.tobins.mealplanner.app.ui.AppSnackbarHost
 import dev.tobins.mealplanner.app.ui.AppTextField

@@ -85,29 +85,12 @@ enum class Spot private constructor(private vararg val layers: Layer) {
             Layer(SpotColor.Ink, "M11.3,24h0a1.3,1.3 0 0 1 1.3,1.3v21.4a1.3,1.3 0 0 1 -1.3,1.3h0a1.3,1.3 0 0 1 -1.3,-1.3v-21.4a1.3,1.3 0 0 1 1.3,-1.3Z M15.5,24h0a1.3,1.3 0 0 1 1.3,1.3v21.4a1.3,1.3 0 0 1 -1.3,1.3h0a1.3,1.3 0 0 1 -1.3,-1.3v-21.4a1.3,1.3 0 0 1 1.3,-1.3Z M19.7,24h0a1.3,1.3 0 0 1 1.3,1.3v21.4a1.3,1.3 0 0 1 -1.3,1.3h0a1.3,1.3 0 0 1 -1.3,-1.3v-21.4a1.3,1.3 0 0 1 1.3,-1.3Z M13.2,38.4h4.6a3.2,3.2 0 0 1 3.2,3.2v6.2a3.2,3.2 0 0 1 -3.2,3.2h-4.6a3.2,3.2 0 0 1 -3.2,-3.2v-6.2a3.2,3.2 0 0 1 3.2,-3.2Z M15.5,45.6h0a1.5,1.5 0 0 1 1.5,1.5v23.4a1.5,1.5 0 0 1 -1.5,1.5h0a1.5,1.5 0 0 1 -1.5,-1.5v-23.4a1.5,1.5 0 0 1 1.5,-1.5Z"),
             Layer(SpotColor.Ink, "M77,24Q84,24 84,32V70.4a1.6,1.6 0 0 1 -3.2,0V50Q80.8,49 77,45Z"),
     ),
-    /** Nothing planned: the week's seven days around an empty plate, today in amber. */
-    NothingPlanned(
-            Layer(SpotColor.Soft, "M37.04,21.15A29,29 0 0 1 58.96,21.15L55.56,29.48A20,20 0 0 0 40.44,29.48Z"),
-            Layer(SpotColor.Amber, "M62.15,22.69A29,29 0 0 1 75.83,39.83L67.19,42.37A20,20 0 0 0 57.76,30.54Z"),
-            Layer(SpotColor.Soft, "M76.61,43.28A29,29 0 0 1 71.73,64.66L64.37,59.49A20,20 0 0 0 67.73,44.75Z"),
-            Layer(SpotColor.Soft, "M69.53,67.43A29,29 0 0 1 49.77,76.95L49.22,67.96A20,20 0 0 0 62.85,61.4Z"),
-            Layer(SpotColor.Soft, "M46.23,76.95A29,29 0 0 1 26.47,67.43L33.15,61.4A20,20 0 0 0 46.78,67.96Z"),
-            Layer(SpotColor.Soft, "M24.27,64.66A29,29 0 0 1 19.39,43.28L28.27,44.75A20,20 0 0 0 31.63,59.49Z"),
-            Layer(SpotColor.Soft, "M20.17,39.83A29,29 0 0 1 33.85,22.69L38.24,30.54A20,20 0 0 0 28.81,42.37Z"),
-            Layer(SpotColor.Ink, "M34,48a14,14 0 1 0 28,0a14,14 0 1 0 -28,0ZM35.6,48a12.4,12.4 0 1 1 24.8,0a12.4,12.4 0 1 1 -24.8,0Z"),
-    ),
     /** Nothing to buy: a shopping basket with a tick. */
     NothingToBuy(
             Layer(SpotColor.Soft, "M19,44H77L70,74Q69,79 64,79H32Q27,79 26,74Z"),
             Layer(SpotColor.Ink, "M26,38A22,22 0 0 1 70,38L66.5,38A18.5,18.5 0 0 0 29.5,38Z"),
             Layer(SpotColor.Ink, "M17,38h62a4,4 0 0 1 4,4v0a4,4 0 0 1 -4,4h-62a4,4 0 0 1 -4,-4v0a4,4 0 0 1 4,-4Z"),
             Layer(SpotColor.Ink, "M37.08,62.68L45.27,71.29L59.76,53.44L54.93,49.45L44.85,61.84L40.86,58.48Z"),
-    ),
-    /** No offers: a plate with a price tag laid on its rim. */
-    NoOffers(
-            Layer(SpotColor.Soft, "M18,54a26,26 0 1 0 52,0a26,26 0 1 0 -52,0Z"),
-            Layer(SpotColor.Ink, "M27,54a17,17 0 1 0 34,0a17,17 0 1 0 -34,0ZM28.6,54a15.4,15.4 0 1 1 30.8,0a15.4,15.4 0 1 1 -30.8,0Z"),
-            Layer(SpotColor.Amber, "M51.62,56.53L64.15,54.32L86.27,69.8L75.94,84.55L53.83,69.06Z M57.21,62.26a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0Z"),
     );
 
     internal fun build(ink: Color, soft: Color): ImageVector {

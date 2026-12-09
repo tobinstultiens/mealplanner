@@ -9,7 +9,6 @@ import dev.tobins.mealplanner.api.LookupProblem
 import dev.tobins.mealplanner.api.MappedLine
 import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.api.PackSize
-import dev.tobins.mealplanner.api.Pantry
 import dev.tobins.mealplanner.api.ProductHit
 import dev.tobins.mealplanner.api.ProductLookup
 import dev.tobins.mealplanner.api.ProductSearch
@@ -23,7 +22,7 @@ import dev.tobins.mealplanner.nutrition.Salt
 import dev.tobins.mealplanner.recipes.IngredientLine
 import kotlinx.serialization.decodeFromString
 
-/* The ingredients' part of [FakeBackend]: the catalogue's ingredients and links, the pantry, foods and products. */
+/* The ingredients' part of [FakeBackend]: the catalogue's ingredients and links, foods and products. */
 
 internal fun FakeBackend.ingredient(id: Long, name: String, staple: Boolean = false) = Ingredient(id, name, null, null, null, null, null, isStaple = staple)
 
@@ -123,19 +122,3 @@ internal val FakeBackend.ingredients get() = listOf(
     ingredient(4, "Minced beef"), ingredient(5, "Olive oil", staple = true), ingredient(6, "Rolled oats"),
     ingredient(7, "Salt", staple = true), ingredient(8, "Spinach"),
 )
-
-/**
- * Feta on hand by hand, how much not known; what is left of the chicken bought ahead last week and
- * of the yoghurt and oats stocked up; the minced beef bought ahead for next week, untouched. The
- * yoghurt was stocked up in two weeks.
- */
-internal val FakeBackend.pantry get() = Pantry(
-    staples = ingredients.filter { it.isStaple },
-    onHand = ingredients.filter { it.id in setOf(1L, 2L, 3L, 4L, 6L) },
-    onHandGrams = mapOf(1L to 300.0, 3L to 650.0, 4L to 1000.0, 6L to 200.0),
-    onHandFrom = mapOf(1L to "2026-11-09", 3L to "2026-11-16", 4L to "2026-11-23", 6L to "2026-11-16"),
-    onHandWeeks = mapOf(1L to listOf("2026-11-09"), 3L to listOf("2026-11-16", "2026-11-23"), 4L to listOf("2026-11-23"), 6L to listOf("2026-11-16")),
-)
-
-/** The catalogue's ingredients by id, with an egg the screens' catalogue does not list (so the pantry's picture stays as it is). */
-internal val FakeBackend.names get() = (ingredients + Ingredient(9, "Egg", null, 60.0, null, null, null, isStaple = false)).associateBy { it.id }

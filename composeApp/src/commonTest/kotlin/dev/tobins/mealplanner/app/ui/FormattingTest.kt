@@ -1,21 +1,15 @@
 package dev.tobins.mealplanner.app.ui
 
-import dev.tobins.mealplanner.api.MealSlot
-import dev.tobins.mealplanner.api.MealStatus
 import dev.tobins.mealplanner.api.Nutrition
-import dev.tobins.mealplanner.api.PlannedMeal
 import dev.tobins.mealplanner.api.RecipeCost
 import dev.tobins.mealplanner.api.RecipeKind
 import dev.tobins.mealplanner.api.RecipeNutrition
 import dev.tobins.mealplanner.api.RecipeSource
 import dev.tobins.mealplanner.api.RecipeSummary
-import dev.tobins.mealplanner.api.WeekRest
 import dev.tobins.mealplanner.app.AppLanguage
 import dev.tobins.mealplanner.app.Strings
-import dev.tobins.mealplanner.app.recipes.MealPlace
-import dev.tobins.mealplanner.app.recipes.MealToCook
-import dev.tobins.mealplanner.app.recipes.sentence
-import dev.tobins.mealplanner.app.recipes.toCook
+import dev.tobins.mealplanner.app.recipes.PIECE
+import dev.tobins.mealplanner.app.tracking.foodAmount
 import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.units.Dimension
 import kotlin.test.Test
@@ -69,30 +63,6 @@ class FormattingTest {
     }
 
     @Test
-    fun aRecipeFromAMealSaysWhatToCook() {
-        val english = Strings.of(AppLanguage.ENGLISH, "en")
-        val dutch = Strings.of(AppLanguage.DUTCH, "nl")
-        val dinner = MealToCook(1, 1.25, 2.5, skipped = false)
-        assertEquals("Cook 2.5 servings: 1.25 now, 1.25 for tomorrow's lunch", dinner.sentence(english))
-        assertEquals("Kook 2,5 porties: 1,25 nu, 1,25 voor de lunch van morgen", dinner.sentence(dutch))
-        assertEquals("Cook 1 serving", MealToCook(1, 1.0, 1.0, skipped = false).sentence(english))
-        assertEquals("Leftovers of yesterday's dinner: nothing to cook", MealToCook(1, 1.0, 0.0, skipped = false).sentence(english))
-        assertEquals("Skipped: nothing to cook", MealToCook(1, 1.0, 0.0, skipped = true).sentence(english))
-    }
-
-    @Test
-    fun aMealPassesItsServingsToCookOnlyWhenTheServerSaysThem() {
-        val meal = PlannedMeal(0, MealSlot.DINNER, 7, "Stew", 1.25, 700.0, 50.0)
-        assertNull(meal.toCook("2026-11-16"), "an older server: the recipe shows as written")
-        assertEquals(
-            MealToCook(7, 1.25, 2.5, skipped = false, place = MealPlace("2026-11-16", 0, MealSlot.DINNER), planned = true),
-            meal.copy(cookPortions = 2.5).toCook("2026-11-16"),
-        )
-        // A meal skipped or eaten is not to be marked eaten from cook mode.
-        assertEquals(false, meal.copy(cookPortions = 2.5, status = MealStatus.EATEN).toCook("2026-11-16")?.planned)
-    }
-
-    @Test
     fun gramsAreWholeAboveTenAndOneDecimalBelow() {
         assertEquals("28 g", formatGrams(28.06, en))
         assertEquals("302 g", formatGrams(301.65, en))
@@ -120,7 +90,7 @@ class FormattingTest {
         assertEquals("€2,11", formatEuro(2.11, nl))
         assertEquals("1,5", formatAmount(1.5, nl))
         assertEquals("AH: €3,49 (was €4,59)", offer("VOOR 3.49", 3.49, 4.59).shortText(germanFormats))
-        assertEquals("1,75 servings · 461 kcal · 46 g protein", meal(1.75).macrosText(germanFormats).plain())
+        assertEquals("1,75 pieces", foodAmount(1.75, PIECE, germanFormats))
     }
 
     @Test
@@ -137,16 +107,10 @@ class FormattingTest {
     }
 
     @Test
-    fun mealNumbersAreServingsKcalAndProtein() {
-        assertEquals("1 serving · 461 kcal · 46 g protein", meal(1.0).macrosText(Strings.English).plain())
-        assertEquals("1.5 servings · 461 kcal · 46 g protein", meal(1.5).macrosText(Strings.English).plain())
-    }
-
-    @Test
     fun fibreFollowsProteinWhenItIsKnown() {
-        val withFibre = meal(1.0).copy(fibreG = 7.6)
-        assertEquals("1 serving · 461 kcal · 46 g protein · 8 g fibre", withFibre.macrosText(Strings.English).plain())
-        assertEquals("461 kcal · 46 g eiwit · 8 g vezels", withFibre.macrosText(Strings.Dutch).substringAfter(" · ").plain())
+        assertEquals("461 kcal · 46 g protein · 8 g fibre", macrosText(461.2, 45.6, 7.6, Strings.English).plain())
+        assertEquals("461 kcal · 46 g eiwit · 8 g vezels", macrosText(461.2, 45.6, 7.6, Strings.Dutch).plain())
+        assertEquals("461 kcal · 46 g protein", macrosText(461.2, 45.6, null, Strings.English).plain())
         // A recipe row shows a serving's fibre; a recipe's page shows it with the other nutrients instead.
         val stew = nutrition(complete = true, fibre = 9.4)
         assertEquals("387 kcal · 43 g protein · 9 g fibre", recipe(stew).rowText(Strings.English).nutrition?.plain())
@@ -156,8 +120,8 @@ class FormattingTest {
 
     @Test
     fun aNarrowScreenBreaksTheNumbersBetweenPartsOnly() {
-        val text = meal(1.75).copy(fibreG = 7.6).macrosText(Strings.Dutch)
-        assertEquals(listOf("1,75\u00A0porties", "461\u00A0kcal", "46\u00A0g\u00A0eiwit", "8\u00A0g\u00A0vezels"), text.split(" · "))
+        val text = macrosText(461.2, 45.6, 7.6, Strings.Dutch)
+        assertEquals(listOf("461\u00A0kcal", "46\u00A0g\u00A0eiwit", "8\u00A0g\u00A0vezels"), text.split(" · "))
         assertEquals("Dagdoel:\u00A02100\u00A0kcal · 130\u00A0g\u00A0eiwit", unbrokenParts("Dagdoel: 2100 kcal · 130 g eiwit"))
     }
 
@@ -186,13 +150,8 @@ class FormattingTest {
     /** The text with its non-breaking spaces ([unbrokenParts]) as plain ones, to compare it with what a reader sees. */
     private fun String.plain() = replace('\u00A0', ' ')
 
-    private fun item(grams: Double) =
-        dev.tobins.mealplanner.api.ShoppingItem("k", "x", grams, null, "c", emptyList(), onHand = false, checked = false)
-
     private fun offer(deal: String, price: Double, was: Double) =
         dev.tobins.mealplanner.api.Offer(dev.tobins.mealplanner.api.Store.AH, "x", deal, price, was, validFrom = "a", validUntil = "b")
-
-    private fun meal(portions: Double) = PlannedMeal(0, MealSlot.DINNER, 1, "Stew", portions, 461.2, 45.6)
 
     private fun nutrition(complete: Boolean, uncounted: List<String> = emptyList(), unquantified: List<String> = emptyList(), fibre: Double? = null) =
         RecipeNutrition(
@@ -214,24 +173,4 @@ class FormattingTest {
         1, "Stew", "dinner", tags, servings, RecipeSource.MANUAL, RecipeKind.MEAL, plannable,
         nutrition = nutrition, rating = rating, cost = cost,
     )
-
-    @Test
-    fun theWeeksRestIsOneLineUnderItsCostAndNothingWhenThereIsNone() {
-        val rest = listOf(WeekRest("Crème fraîche", 100.0, 1.10), WeekRest("Koriander", 12.0, 0.60), WeekRest("Bieslook", 8.0, 0.40))
-
-        assertNull(restLine(emptyList(), Strings.English))
-        assertEquals("About €2.10 of fresh ingredients left over: 100 g crème fraîche, 12 g koriander, 8 g bieslook", restLine(rest, Strings.English))
-        assertEquals("Ongeveer €2,10 aan verse ingrediënten over: 100 g crème fraîche, 12 g koriander, 8 g bieslook", restLine(rest, Strings.Dutch))
-    }
-
-    @Test
-    fun aLongListNamesThreeAndCountsTheRestButTheEurosAreThoseOfAll() {
-        val rest = rest(5)
-
-        assertEquals("About €1.50 of fresh ingredients left over: 10 g a1, 10 g a2, 10 g a3 and 2 more", restLine(rest, Strings.English))
-        assertEquals("Ongeveer €1,50 aan verse ingrediënten over: 10 g a1, 10 g a2, 10 g a3 en nog 2", restLine(rest, Strings.Dutch))
-        assertEquals("About €1.20 of fresh ingredients left over: 10 g a1, 10 g a2, 10 g a3 and 1 more", restLine(rest(4), Strings.English))
-    }
-
-    private fun rest(count: Int) = (1..count).map { WeekRest("A$it", 10.0, 0.30) }
 }

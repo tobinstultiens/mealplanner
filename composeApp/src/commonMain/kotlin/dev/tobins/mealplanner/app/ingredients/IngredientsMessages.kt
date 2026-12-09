@@ -1,30 +1,12 @@
 package dev.tobins.mealplanner.app.ingredients
 
 import dev.tobins.mealplanner.app.Msg
-import dev.tobins.mealplanner.app.Plural
 
-/** The texts of the ingredient mapping, the pantry, products and foods, in English and Dutch side by side. */
+/** The texts of products and foods, in English and Dutch side by side. */
 enum class IngredientsMsg(override val english: String, override val dutch: String) : Msg {
-    // --- Foods logged as eaten outside the plan (issue 362)
-    LOG_FOOD_VALUES_CHANGED(
-        "The values of {0} have changed since it was logged. It keeps what it counted then; another amount counts by its values of now.",
-        "De waarden van {0} zijn veranderd sinds het is gelogd. Het houdt wat het toen telde; een andere hoeveelheid telt met de waarden van nu.",
-    ),
-
-    // --- Foods in a slot (issue 358)
-    FOOD_SAVE_FAILED("Could not save the food: {0}", "Het voedingsmiddel opslaan is niet gelukt: {0}"),
-    FOOD_REMOVE_FAILED("Could not take the food out: {0}", "Het voedingsmiddel weghalen is niet gelukt: {0}"),
-
     // --- A product with the values of its label and named portions (issue 351)
-    PRODUCTS("Products", "Producten"),
-    PRODUCTS_INTRO(
-        "A product of a brand, such as a protein bar, counted by the values on its label, with portions to use as a unit in recipes.",
-        "Een product van een merk, zoals een eiwitreep, dat telt met de waarden op het etiket, met porties om als eenheid in recepten te gebruiken.",
-    ),
     NEW_PRODUCT("New product", "Nieuw product"),
     EDIT_PRODUCT("Edit product", "Product bewerken"),
-    PRODUCT_SUMMARY("{0} kcal per {1}", "{0} kcal per {1}"),
-    PRODUCT_PORTIONS("portions: {0}", "porties: {0}"),
     PRODUCT_VALUES_PER("Values per", "Waarden per"),
     PRODUCT_VALUES_HINT(
         "As on the label. Leave empty what the label does not give: it stays unknown, not 0.",
@@ -65,7 +47,6 @@ enum class IngredientsMsg(override val english: String, override val dutch: Stri
     ),
     REMOVE_AND_SAVE("Remove and save", "Verwijderen en opslaan"),
     KEEP_PORTIONS("Keep it", "Behouden"),
-    PRODUCT_SAVED("Saved {0}", "{0} opgeslagen"),
     PRODUCT_VALUES_FROM("Values from {0}", "Waarden van {0}"),
     PRODUCT_CHANGED_BY_HAND("{0}, changed by hand", "{0}, met de hand aangepast"),
     OFF_LICENCE("Open Food Facts' data is under the Open Database Licence: {0}", "De gegevens van Open Food Facts vallen onder de Open Database License: {0}"),
@@ -169,79 +150,5 @@ enum class IngredientsMsg(override val english: String, override val dutch: Stri
     NEW_FOOD_PER_G("Per 100 g instead", "Liever per 100 g"),
     NEW_FOOD_SAVE_ONLY("Save only", "Alleen opslaan"),
     NEW_FOOD_SAVE_AND_LOG("Save and log one portion", "Opslaan en één portie loggen"),
-
-    // --- Pantry
-    PANTRY_LOAD_FAILED("Could not load the pantry", "De voorraad kon niet worden geladen"),
-    PANTRY_SUMMARY(
-        "Staples: {0} (always at home, never on the shopping list) · On hand: {1} (to use up; the planner favours them)",
-        "Basisproducten: {0} (altijd in huis, nooit op je boodschappenlijst) · In huis: {1} (op te maken; de planner geeft ze voorrang)",
-    ),
-    STAPLE("Staple", "Basis"),
-    ON_HAND("On hand", "In huis"),
-    PANTRY_LEFT("{0} left", "nog {0}"),
-    PANTRY_FROM_WEEK("for the week of {0}", "voor de week van {0}"),
-    PANTRY_FROM_WEEKS("for the weeks of {0}", "voor de weken van {0}"),
-
-    // --- Link ingredients
-    FOOD_SUMMARY("{0} · {1} kcal, {2} g protein per {3}", "{0} · {1} kcal, {2} g eiwit per {3}"),
-    ALL_LINKED("Every ingredient with an amount is linked.", "Elk ingrediënt met een hoeveelheid is gekoppeld."),
-    NEEDS_DECISION(
-        "Ingredients that match a food exactly are linked automatically. These need your decision; most-used first.",
-        "Ingrediënten die precies bij een voedingsmiddel passen worden automatisch gekoppeld. Voor deze moet jij kiezen; de meest gebruikte staan bovenaan.",
-    ),
-    NUTRITION_DATA("Nutrition data: {0}", "Voedingsgegevens: {0}"),
-    SECTION_CHANGED("{0} is now under {1}", "{0} staat nu bij {1}"),
-    SECTION_CHANGE_FAILED("Could not change the section: {0}", "De afdeling kon niet worden aangepast: {0}"),
-    KEEPS_CHANGE_FAILED(
-        "{0} was moved, but whether it keeps could not be saved: {1}",
-        "{0} is verplaatst, maar of het goed blijft kon niet worden opgeslagen: {1}",
-    ),
-    LINKED("Linked “{0}” to {1}", "“{0}” gekoppeld aan {1}"),
-    LINK_FAILED("Could not link: {0}", "Koppelen is niet gelukt: {0}"),
-    LINKED_NO_WEIGHT("Linked to {0}, but its weight per piece is unknown.", "Gekoppeld aan {0}, maar het gewicht per stuk is onbekend."),
-    SET_PIECE_WEIGHT("Set weight per piece", "Gewicht per stuk instellen"),
-    SEARCH_DOTS("Search…", "Zoeken…"),
-    LINK_TITLE("Link “{0}”", "“{0}” koppelen"),
-    LINKED_TO("Linked to {0}.", "Gekoppeld aan {0}."),
-    CHOOSE_OTHER_FOOD("Choose another food", "Kies een ander voedingsmiddel"),
-    SEARCH_FOODS("Search foods (English or Dutch)", "Zoek voedingsmiddelen (Engels of Nederlands)"),
-    NO_FOODS("No foods found.", "Geen voedingsmiddelen gevonden."),
-    GRAMS_PER_PIECE("Grams per piece", "Gram per stuk"),
-    GRAMS_PER_PIECE_HINT(
-        "Recipes count this in pieces; without a weight it cannot be counted.",
-        "Recepten tellen dit in stuks; zonder gewicht kan het niet worden meegeteld.",
-    ),
-    LINK("Link", "Koppelen"),
-    SHOP_SECTIONS("Shop sections", "Winkelafdelingen"),
-    SECTIONS_INTRO("The shopping list follows the route through the shop.", "De boodschappenlijst volgt de route door de winkel."),
-    SECTIONS_ALL_SET("Every ingredient has a section.", "Elk ingrediënt heeft een afdeling."),
-    SECTIONS_SOME_OTHER(
-        "Ingredients without a section go last, under Other; these are listed below.",
-        "Ingrediënten zonder afdeling komen als laatste, onder Overig; die staan hieronder.",
-    ),
-    SECTIONS_TAP("Tap an ingredient to put it in another section.", "Tik op een ingrediënt om het onder een andere afdeling te zetten."),
-    FIND_INGREDIENT("Find an ingredient", "Zoek een ingrediënt"),
-    SET_BY_HAND("{0} · set by hand", "{0} · zelf ingesteld"),
-    SECTION_FOR("Section for {0}", "Afdeling voor {0}"),
-    AUTOMATIC("Automatic: {0}", "Automatisch: {0}"),
-    KEEPS_TITLE("Keeps until next week?", "Blijft het goed tot volgende week?"),
-    KEEPS_YES("Yes (in the freezer, for meat and fish)", "Ja (in de vriezer, voor vlees en vis)"),
-    KEEPS_NO("No", "Nee"),
-    KEEPS_HINT("Only what keeps is suggested for buying ahead.", "Alleen wat goed blijft, wordt voorgesteld om vooruit te kopen."),
-    KEEPS_SHORT("keeps", "blijft goed"),
-
-    // --- The web client's last resort and its own wording (browser, not phone)
-    SECTIONS_TAP_BROWSER("Click an ingredient to put it in another section.", "Klik op een ingrediënt om het onder een andere afdeling te zetten."),
-    ;
-}
-
-/** The texts of the ingredient mapping, the pantry, products and foods that depend on a count, in English and Dutch. */
-enum class IngredientsPlural(
-    override val englishOne: String,
-    override val englishOther: String,
-    override val dutchOne: String,
-    override val dutchOther: String,
-) : Plural {
-    USED_IN_RECIPES("Used in {0} recipe, e.g. {1}", "Used in {0} recipes, e.g. {1}", "Gebruikt in {0} recept, bijv. {1}", "Gebruikt in {0} recepten, bijv. {1}"),
     ;
 }

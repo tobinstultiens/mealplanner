@@ -6,7 +6,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
-import dev.tobins.mealplanner.api.RecipeKeeps
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.Load
@@ -172,15 +171,6 @@ internal class RecipeEditorState(
                 is Load.Ready -> {
                     val saved = result.value.summary
                     savedId = saved.id
-                    // How long it keeps has a route of its own, which released apps saving the recipe leave alone.
-                    val keptBefore = RecipeKeeps(saved.keepsDays, saved.keepsVacuumDays)
-                    if (sent.meal && sent.keeps != keptBefore && load { server.setRecipeKeeps(saved.id, sent.keeps) } is Load.Failed) {
-                        // The recipe is saved; only how long it keeps is not, which the screen still shows.
-                        baseline = sent.copy(keeps = keptBefore)
-                        saving = false
-                        say(strings()(RecipesMsg.KEEPS_FAILED))
-                        return@launch
-                    }
                     onSaved(saved.id)
                 }
                 is Load.Failed -> {

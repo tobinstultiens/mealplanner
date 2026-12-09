@@ -2,6 +2,11 @@ package dev.tobins.mealplanner.app.ingredients
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
@@ -22,6 +27,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import dev.tobins.mealplanner.api.FoodBasis
+import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.LabelNutrition
 import dev.tobins.mealplanner.api.Nutrition
@@ -69,9 +75,28 @@ class ProductLookupScreenTest {
         backend.close()
     }
 
-    private fun showMapping() = compose.setContent {
-        CompositionLocalProvider(LocalStrings provides Strings.English) { MappingScreen(api, onBack = {}) }
+    /** The product the form is opened on (null: a new one), and how many forms were opened: each is a form of its own. */
+    private var product by mutableStateOf<Ingredient?>(null)
+    private var opened by mutableIntStateOf(0)
+
+    /** The product the form answered with on Save. */
+    private var done: Ingredient? = null
+
+    /**
+     * The product form, as the recipe editor's search opens it, with the catalogue the editor has loaded (the names a new
+     * product may not take); another product or [opened] opens it anew.
+     */
+    private fun showForm(on: Ingredient? = null) {
+        product = on
+        val catalogue = runBlocking { api.ingredients() }
+        compose.setContent {
+            CompositionLocalProvider(LocalStrings provides Strings.English) {
+                key(opened, product) { ProductScreen(api, product, onDone = { done = it }, onCancel = {}, catalogue = catalogue) }
+            }
+        }
     }
+
+    private fun waitUntilSaved(name: String) = compose.waitUntil(timeoutMillis = 10_000) { done?.name == name }
 
     private fun showEditor() = compose.setContent {
         CompositionLocalProvider(LocalStrings provides Strings.English) { RecipeEditorScreen(api, null, onDone = { saved = it }, onCancel = {}) }
@@ -96,11 +121,9 @@ class ProductLookupScreenTest {
     private fun sent(method: String, path: String): IngredientInput =
         Json.decodeFromString(backend.changes.last { it.startsWith("$method $path ") }.removePrefix("$method $path "))
 
-    /** "Link ingredients" with the form open on a new product. */
+    /** The form on a new product. */
     private fun newProduct() {
-        showMapping()
-        waitFor("New product")
-        tap("New product")
+        showForm()
         waitFor("Values per")
     }
 
@@ -128,7 +151,7 @@ class ProductLookupScreenTest {
         type("of which sugars", "3.3")
         says("Values from AH, changed by hand")
         compose.onNodeWithText("Save").performClick()
-        waitFor("Saved Optimel Drinkyoghurt framboos")
+        waitUntilSaved("Optimel Drinkyoghurt framboos")
 
         val made = sent("POST", "/api/ingredients")
         val label = made.label!!
@@ -137,8 +160,8 @@ class ProductLookupScreenTest {
         assertEquals(Nutrition(31.0, 3.1, 0.0, 0.0, 3.8, 3.3, null, Salt.sodiumMg(0.08)), label.per100)
         assertEquals(listOf(Portion("pack", ml = 1000.0)), made.portions)
 
-        waitFor("31 kcal per 100 ml · AH, changed by hand · portions: pack")
-        compose.onNodeWithText("Optimel Drinkyoghurt framboos").performScrollTo().performClick()
+        // Opened again as saved, it still says where its values come from.
+        product = done
         waitFor("Edit product")
         says("Values from AH, changed by hand")
     }
@@ -164,7 +187,7 @@ class ProductLookupScreenTest {
         type("Name", "Drinkyoghurt")
         type("Energy", "31")
         compose.onNodeWithText("Save").performClick()
-        waitFor("Saved Drinkyoghurt")
+        waitUntilSaved("Drinkyoghurt")
         val made = sent("POST", "/api/ingredients")
         assertEquals(31.0, made.label!!.per100.kcal)
         assertNull(made.label!!.source, "typed from the label")
@@ -190,13 +213,11 @@ class ProductLookupScreenTest {
 
     @Test
     fun aLookupWithoutValuesGivesNameAndPackAndTheTypedProductHasNoSource() {
-        showMapping()
+        showForm()
         for ((barcode, said) in listOf(
             FakeBackend.AH_WITHOUT_TABLE to "AH gives no values per 100 g or 100 ml for it.",
             FakeBackend.OFF_WITHOUT_VALUES to "Open Food Facts gives no values per 100 g or 100 ml for it.",
         )) {
-            waitFor("New product")
-            tap("New product")
             waitFor("Values per")
             lookUp(barcode)
             waitFor(said)
@@ -209,8 +230,11 @@ class ProductLookupScreenTest {
             type("Energy", "42")
             compose.onAllNodesWithText("Values from", substring = true, useUnmergedTree = true).assertCountEquals(0)
             compose.onNodeWithText("Save").performClick()
-            waitFor("Saved $name")
+            waitUntilSaved(name)
             assertNull(sent("POST", "/api/ingredients").label!!.source, "$barcode: the values are the label's")
+            // A new product's form again, for the next barcode.
+            done = null
+            opened++
         }
     }
 
@@ -227,7 +251,7 @@ class ProductLookupScreenTest {
         compose.onAllNodesWithText("Needed: per 100 g", substring = true, useUnmergedTree = true).assertCountEquals(0)
         says("Values from Open Food Facts")
         compose.onNodeWithText("Save").performClick()
-        waitFor("Saved Snack bar")
+        waitUntilSaved("Snack bar")
         val made = sent("POST", "/api/ingredients").label!!
         assertEquals(FoodBasis.PER_100_G to "off:${FakeBackend.OFF_WITHOUT_BASIS}", made.basis to made.source)
     }
@@ -243,7 +267,7 @@ class ProductLookupScreenTest {
 
         type("Name", "Optimel framboos")
         compose.onNodeWithText("Save").performClick()
-        waitFor("Saved Optimel framboos")
+        waitUntilSaved("Optimel framboos")
         val made = sent("POST", "/api/ingredients")
         assertEquals("ah:61758" to 31.0, made.label!!.source to made.label!!.per100.kcal, "the looked-up values as they were")
     }
@@ -279,14 +303,12 @@ class ProductLookupScreenTest {
     fun aValueOfThreeDecimalsIsShownAndAProductOpenedAndSavedUnchangedKeepsEveryValueAsItWas() {
         val label = LabelNutrition(FoodBasis.PER_100_G, Nutrition(412.345, 30.0, 0.125, null, null, null, null, Salt.sodiumMg(0.005)), "ah:599562")
         val bar = runBlocking { api.createIngredient(IngredientInput("Protein bar", label = label, portions = listOf(Portion("bar", grams = 45.125)))) }
-        showMapping()
-        waitFor("Protein bar")
-        compose.onNodeWithText("Protein bar").performScrollTo().performClick()
+        showForm(bar)
         waitFor("Edit product")
         assertEquals(listOf("0.005", "412.345"), listOf(shown("Salt"), shown("Energy")))
         says("Values from AH")
         compose.onNodeWithText("Save").performClick()
-        waitFor("Saved Protein bar")
+        waitUntilSaved("Protein bar")
 
         val again = sent("PUT", "/api/ingredients/${bar.id}")
         assertEquals(label, again.label)

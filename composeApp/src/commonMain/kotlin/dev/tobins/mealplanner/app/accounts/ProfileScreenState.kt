@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
 
 /**
  * What the profile screen loads, sends and shows while that runs or fails; the composable draws what is here and tells it
- * what the person did. A plain class in the screen's own [scope], as [dev.tobins.mealplanner.app.prices.OffersScreenState]
+ * what the person did. A plain class in the screen's own [scope], as [dev.tobins.mealplanner.app.tracking.ProgressState]
  * is. The form being typed, and what it was loaded as, stay with the composable: they are what the person is doing, and a
  * re-created activity keeps them.
  *
@@ -54,10 +54,12 @@ internal class ProfileScreenState(
     }
 
     /**
-     * Saves [draft] and shows the profile and targets the server answers; [onSaved] tells the form that what it holds is
-     * saved. A failure is said with [say] and keeps what was shown.
+     * Saves what the form holds ([edited]) and shows the profile and targets the server answers; [onSaved] tells the form
+     * that what it holds is saved. A failure is said with [say] and keeps what was shown. What the screen no longer shows
+     * goes back as the server last answered it ([keepingHidden]).
      */
-    fun save(draft: Profile, onSaved: () -> Unit) {
+    fun save(edited: Profile, onSaved: () -> Unit) {
+        val draft = keepingHidden(edited)
         scope.launch {
             when (val result = load { server.saveProfile(draft) }) {
                 is Load.Ready -> {
@@ -69,5 +71,22 @@ internal class ProfileScreenState(
                 Load.Loading -> Unit
             }
         }
+    }
+
+    /**
+     * [edited] with the fields the screen no longer shows as the server last answered them: what the planner weighs most,
+     * the portion per meal, likes and "never use", which only the planner and the recipe generator read (issue 478). The
+     * server takes a profile whole and would otherwise store the defaults over them; an account without a profile has
+     * nothing stored to keep and gets the defaults.
+     */
+    private fun keepingHidden(edited: Profile): Profile {
+        val stored = (profile as? Load.Ready)?.value?.profile ?: return edited
+        return edited.copy(
+            likes = stored.likes,
+            dislikes = stored.dislikes,
+            minPortions = stored.minPortions,
+            maxPortions = stored.maxPortions,
+            priority = stored.priority,
+        )
     }
 }

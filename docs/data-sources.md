@@ -69,7 +69,8 @@ fetch the server logs a warning (`LidlGuard`) when every Lidl offer has already 
 it is Friday or later and no Lidl offer runs into next week. The store keeps its offers. The
 same text is sent as `OfferSourceStatus.warning` and the Offers screen shows it under the
 store's source line, in the warning colour, with the text behind "Details". Apps up to v0.1.1
-reject that field; the first app release after v0.1.1 reads it.
+reject that field; the first app release after v0.1.1 reads it. The app shows it no more since the Offers screen
+went (issue 478).
 
 Looking for offers beyond this page (2026-11-13 and 2026-11-15, plain page fetches only) found
 none, so the page is the whole list as far as can be found:
@@ -170,8 +171,8 @@ takes one back by any title of the same key. Both writes are idempotent (an excl
 title and time; taking back one that is gone changes nothing), so a phone may send them twice or late. An
 ingredient that is not the account's is a 404; a title without words or over 300 characters a 400.
 
-In the app, "Not this ingredient" is under an offer of one of the account's ingredients on the Offers screen (a tap
-opens the offer) and under each offer of a shopping row's deals (a tap on the chip). It asks nothing; a snackbar
+In the app, "Not this ingredient" is under each offer a recipe's page counts (issue 472; the Offers screen and the
+old shopping list, which had it too, went in issues 476 and 478). It asks nothing; a snackbar
 says what it did ("“Hela curry” at Jumbo no longer counts as Curry powder") with Undo. Settings lists the
 exclusions in the Shopping card, the newest first, each with "Take back" (and Undo in the snackbar). The app works
 on them as on ticks (`OfferExclusionQueue`): a change is written to the device first and sent in the shopping list's
@@ -666,7 +667,8 @@ units' symbols and with the stores' decimal comma, so it reads the same in both 
 names the offer by its deal. Every field has a default and the enums read as their default when unknown, so a later
 server can add a verdict without breaking this app.
 
-The app shows a few words under the deal, on the Offers screen and on a line of its own under the shopping row (by
+The app no longer shows the verdicts: the Offers screen and the old shopping list went (issues 476 and 478). It showed
+a few words under the deal, on the Offers screen and on a line of its own under the shopping row (by
 section and per store; the row's whole width, aligned under the deal chip, so the words wrap between words only at any
 font size), only for the verdicts that call for action (the owner's choice on #118): "Real deal" (in the theme's
 primary colour and bold, the only one that stands out), "Can be cheaper", "No real discount" and "Usually cheaper".
@@ -899,11 +901,11 @@ back only its own share, and a leftover lunch un-eaten while its dinner stays ea
 nothing (the leftovers were cooked): whatever order the two are marked in, the stock ends the same.
 Nothing comes back once the owner has said otherwise: after the tick of that entry was taken back
 (not bought), or the ingredient was put on hand or removed by hand in the pantry. Meals eaten before
-version 11 of the database have nothing kept to give back. Foods in a slot (README, "Foods in a slot") are taken and
+version 11 of the database have nothing kept to give back. Foods in a slot (README of v0.1.15, "Foods in a slot") are taken and
 given back with the meal they are in, as its recipe's lines are; a food changed or taken out of an eaten meal moves the
 stock by the difference.
 
-**A prepped batch** (issue 234, README "Prepped meals") is made once, whichever of its meals is eaten first:
+**A prepped batch** (issue 234, README of v0.1.15, "Prepped meals") is made once, whichever of its meals is eaten first:
 then every meal's share (its portions as adjusted; a skipped meal's too, as it is in the box) is taken, each
 kept under its own meal, from the stock that counts from the week the batch is made, also for a meal of the
 next week: what was bought ahead for that week is not used for it. Eating more of its meals takes nothing; the
@@ -913,7 +915,7 @@ until it is made; the list of a later week buys nothing for the batch's meals th
 did (`ShoppingList.preppedBoughtIn`, the earliest when there are several). A side taken from a batch (step 2) takes its share as its recipe has it (a side can't be
 adjusted), kept under the meal it is next to but apart from that meal's own (`stockUse.role` `SIDE`), so eating
 or un-eating the meal's main moves only the main's share, and the side's goes with its batch; a new main for the
-meal keeps the side's share where it is. A skipped meal's share whose slot a standard meal took (issue 265, README
+meal keeps the side's share where it is. A skipped meal's share whose slot a standard meal took (issue 265, README of v0.1.15,
 "Standard meals") is in the box: what the batch took for it moves under that slot as `stockUse.role` `BOX`, apart from
 what the standard meal takes when it is eaten, stays there while the slot's meal changes, is given back when the batch
 is un-made, and moves with the share as the meal's own when it is eaten elsewhere, or when the standard meal is removed
@@ -923,7 +925,7 @@ eaten partly as meals (issue 269), whose shortfall walk then counts what its mea
 took, but a batch by the week it was made in, whose stock it was cooked from (issue 263): the shares of its meals
 and sides in the next week count there, and not in the next week.
 
-**An adjusted meal** (issue 226, README "What was in a meal") takes what was in it: its recipe's grams for
+**An adjusted meal** (issue 226, README of v0.1.15, "What was in a meal") takes what was in it: its recipe's grams for
 its portions with its own changes (an amount changed, a line left out at 0 g, an ingredient added), by the
 rules above; an added ingredient that is in stock is eaten from it like any other. A leftover lunch's share,
 taken when its dinner is eaten, is the lunch as adjusted, added toppings included. Adjusting a meal whose
@@ -1089,12 +1091,12 @@ meals at this week's offer as well would count it twice, would make the week's c
 stock is eaten, and when more meals use the food than it was bought for, there is no telling which
 of them were made from it.
 
-In the app the list then has three parts: "For this week", "Buy ahead for next week (on offer now)"
+In the app up to issue 476 the list then had three parts: "For this week", "Buy ahead for next week (on offer now)"
 and "Stock up: on offer now", each by shop section in walking order, in shopping mode (ticked items
 in a Done line) and in the per-store view; at one chosen store only the advice on offer there is
 shown. Each advice group says what its offers save and has a Hide button for the week, with a line
-to show it again. The two switches are under Settings, Shopping; whether an ingredient keeps is
-corrected in the same dialog as its shop section (Recipes → Link ingredients → Shop sections).
+to show it again. The two switches were under Settings, Shopping until issue 478; whether an ingredient keeps was
+corrected in the same dialog as its shop section (Recipes → Link ingredients → Shop sections, gone in issue 478).
 
 **What a tick remembers.** Ticking a row of what the week's meals need (`PUT
 /api/plans/{weekStart}/shopping`, keys `i<id>` and `t:<text>`) keeps what the row said then with the
@@ -1179,7 +1181,6 @@ How often the app asks:
 | Shopping screen shown, app in front | the list every 2 minutes |
 | Offline (or the list failed to load), screen shown, in front | a check every 30 s: the stored ticks, oldest first, then the list. Without a connection that is one attempt, as the first tick without an answer holds back the rest and the list; when the server answers with errors (5xx) or with an answer the app cannot read, every stored tick goes out and then the list, and a quiet line above the progress says how many ticks have not reached the server yet. On success the offline line goes, without Retry. A list the server refused (a 4xx) is not tried again by itself, only on Retry or when the screen or the app comes back |
 | App comes to the front (start, back from another app or browser tab) | stored ticks, then the list shown, or else the current week's list, so it is on the phone in a shop without reception even if it was not opened |
-| Leaving the Plan tab | the current week's list (the plan may have changed), unless the Shopping screen shows |
 | Another screen, or the app behind | nothing |
 
 A list is a few kilobytes gzipped.
@@ -1239,8 +1240,8 @@ neighbouring sections differ); the app finds it by the section's title, and show
 for a title it does not know.
 
 An ingredient's section comes from, best first:
-1. **A section set by hand** in the app (Recipes → Link ingredients → Shop sections, or
-   `PUT /api/ingredients/{id}/section`). Per account, like the rest of the catalogue; it stays until
+1. **A section set by hand** (`PUT /api/ingredients/{id}/section`; the app had it under Recipes → Link ingredients →
+   Shop sections until issue 478). Per account, like the rest of the catalogue; it stays until
    cleared, whatever later lookups find.
 2. **AH's category for the product its regular price comes from** (`StoreSections`). Shared, like
    the price, because both are kept per ingredient name. Main categories map to sections one to one
@@ -1317,22 +1318,10 @@ from the bytes (Android's decoder and Skia do). AH's anonymous token endpoint re
 the server's own included, from 02:41 to about 03:00 UTC on 2026-11-15 (500, or 400 "Client not
 supported"), then worked again; during such an outage offers and prices keep their previous values.
 
-What the apps do (Coil 3 with the Ktor network fetcher, `ProductPictures.kt`, `productImageLoader`):
-- **Android loads directly from the stores**, with a 50 MB disk cache so the shopping list keeps its
-  pictures offline. The loader sends its own user agent (`MealPlanner (Android)`), not OkHttp's
-  default, or Jumbo's pictures fail, and ignores the stores' cache headers (Coil's default strategy
-  already serves whatever is on disk), so AH's `max-age=0` bonus pictures stay available offline.
-  Direct loading tells the stores' CDNs the phone's IP address and which pictures it shows (not who
-  is logged in); Settings → Appearance → "Show product pictures" turns it off.
-- **The web client loads AH and Lidl pictures directly** (they allow CORS) **and shows the product's
-  first letter for Jumbo's**, which sends no CORS headers; the app decides by host
-  (`loadablePictureUrl`). A server pass-through (`/api/image?url=…`, accepting only URLs that pass
-  `StoreImages`, fetching with its own user agent, caching) would fix that but also makes the server
-  fetch for every viewer; it is not built. Passing every picture through it would also keep the
-  stores from seeing the phone's address, if that is ever wanted on Android.
-- A row shows the picture in a fixed 48 dp square (56 dp in shopping mode) with the first letter of
-  the product on it until the picture has loaded, when it fails and when there is none, so rows do
-  not change height. Ticked-off shopping items show it dimmed.
+The apps show no product pictures since the Offers screen and the old shopping list went (issue 478): the
+server still sends `images` with the offers, for an installed app. They loaded from the stores directly (the web client
+AH's and Lidl's only, as Jumbo sends no CORS headers), with the product's first letter until the picture had loaded; the
+README of v0.1.15 describes it.
 
 ## Recipe pictures
 

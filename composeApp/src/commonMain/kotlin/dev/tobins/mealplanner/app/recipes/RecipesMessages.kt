@@ -3,37 +3,10 @@ package dev.tobins.mealplanner.app.recipes
 import dev.tobins.mealplanner.app.Msg
 import dev.tobins.mealplanner.app.Plural
 
-/** The texts of the recipe bank, lists, editor, cook mode and generation, in English and Dutch side by side. */
+/** The texts of the recipe bank, lists, editor and cook mode, in English and Dutch side by side. */
 enum class RecipesMsg(override val english: String, override val dutch: String) : Msg {
     // --- Tabs
     TAB_RECIPES("Recipes", "Recepten"),
-
-    // --- One batch eaten partly as meals and partly as sides (issue 269)
-    IN_THIS_MEAL("In this meal: {0}", "In deze maaltijd: {0}"),
-    KEEPS_ONCE_MADE("Keeps once made", "Blijft goed na het maken"),
-    KEEPS_IN_A_BOX("In a box: {0}", "In een bakje: {0}"),
-    KEEPS_VACUUM("Vacuum sealed: {0}", "Vacuüm: {0}"),
-    KEEPS_FAILED("Could not save how long it keeps.", "Kon niet opslaan hoe lang het goed blijft."),
-
-    // --- Generate a recipe
-    GENERATE_RECIPE("Generate a recipe", "Recept laten maken"),
-    TO_MY_WISH("To my wish", "Naar mijn wens"),
-    SURPRISE_ME("Surprise me", "Verras me"),
-    GEN_HINT_WISH("A recipe that fits your targets and what you ask for.", "Een recept dat past bij je doelen en je wens."),
-    GEN_HINT_SURPRISE(
-        "Something unlike your recent meals, using what is at home and on offer.",
-        "Iets anders dan je laatste maaltijden, met wat je in huis hebt en wat in de aanbieding is.",
-    ),
-    WISH_EXAMPLE("Wish (e.g. Korean, spicy, quick)", "Wens (bijv. Koreaans, pittig, snel)"),
-    WISH_OPTIONAL("Wish (optional)", "Wens (optioneel)"),
-    WRITING_RECIPE("Writing the recipe; this can take a minute.", "Het recept wordt geschreven; dit kan een minuut duren."),
-    GEN_OFF(
-        "This server does not write recipes.",
-        "Deze server maakt geen recepten.",
-    ),
-    GEN_NEEDS_PROFILE("Set up your profile first; recipes are sized to your targets.", "Stel eerst je profiel in; recepten worden op je doelen afgestemd."),
-    GEN_FAILED("Could not generate: {0}", "Het maken is niet gelukt: {0}"),
-    GENERATE("Generate", "Maak recept"),
 
     // --- Recipe editor
     NEW_RECIPE("New recipe", "Nieuw recept"),
@@ -131,12 +104,11 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     FILTER_OUT_OF_ROTATION("Not in rotation", "Niet in rotatie"),
     ROTATION_OF("In the rotation: {0}", "In de rotatie: {0}"),
     ROTATION_NOT_OF("Not in the rotation: {0}", "Niet in de rotatie: {0}"),
-    NOT_A_MEAL_SKIPPED("Not a meal: the planner skips it", "Geen maaltijd: de planner slaat het over"),
+    NOT_A_MEAL_SKIPPED("Not a meal: not under Cook this week", "Geen maaltijd: niet bij Kook deze week"),
     REMOVED_FROM_SITE("No longer on the cooking site", "Niet meer op de kookwebsite"),
     BROWSE_BANK("Browse the bank", "Bekijk de receptenbank"),
     BROWSE_BANK_COUNT("Browse the bank ({0})", "Bekijk de receptenbank ({0})"),
     SHOW_THEM("Show them", "Toon ze"),
-    BROWSE_BANK_MORE("Browse the bank…", "Bekijk de receptenbank…"),
     BANK_TITLE("Recipe bank", "Receptenbank"),
     BANK_EMPTY(
         "The bank is empty. Set your cooking site to fill it.",
@@ -147,7 +119,6 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     ADD_RECIPE("Add {0} to my recipes", "Voeg {0} toe aan mijn recepten"),
     ADDED_ONE("“{0}” added", "“{0}” toegevoegd"),
     ADDED_FAILED("Could not add: {0}", "Toevoegen is niet gelukt: {0}"),
-    LINK_SHORT("Link", "Koppelen"),
     SELECT_RECIPES("Select recipes", "Recepten selecteren"),
     STOP_SELECTING("Stop selecting", "Stoppen met selecteren"),
     SELECTED_COUNT("{0} selected", "{0} geselecteerd"),
@@ -158,8 +129,6 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     REMOVED_ONE("“{0}” is back in the bank", "“{0}” staat weer in de receptenbank"),
     ROTATION_FAILED("Could not change the rotation: {0}", "De rotatie aanpassen is niet gelukt: {0}"),
     RATING_FAILED("Could not save the rating: {0}", "De beoordeling opslaan is niet gelukt: {0}"),
-    PLAN_AS_FAILED("Could not change which meals it is planned as: {0}", "Aanpassen voor welke maaltijden het gepland wordt is niet gelukt: {0}"),
-    ROUTINES_FAILED("Could not save the breakfast or snack of every day: {0}", "Het ontbijt of tussendoortje van elke dag opslaan is niet gelukt: {0}"),
     RECIPE_SAVING("Saving your change…", "Je wijziging wordt opgeslagen…"),
     REMOVE_FAILED("Could not remove: {0}", "Uit mijn recepten halen is niet gelukt: {0}"),
     NOTHING_TO_REMOVE(
@@ -167,9 +136,8 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
         "Er is niets uit je recepten gehaald: recepten die je in de app maakte of aanpaste kunnen niet terug naar de receptenbank. Verwijder ze op hun eigen scherm.",
     ),
     IN_MY_ROTATION("In my rotation", "In mijn rotatie"),
-    ROTATION_ON_HINT("The planner may pick this", "De planner mag dit kiezen"),
-    ROTATION_OFF_HINT("Only planned when you choose it", "Alleen gepland als jij het kiest"),
-    LET_PLANNER_PICK("Let the planner pick it", "Laat de planner het kiezen"),
+    ROTATION_ON_HINT("Listed under Rotation in my recipes", "Staat onder Rotatie bij mijn recepten"),
+    ROTATION_OFF_HINT("Listed under Not in rotation in my recipes", "Staat onder Niet in rotatie bij mijn recepten"),
     DELETE_RECIPE_TITLE("Delete “{0}”?", "“{0}” verwijderen?"),
     DELETE_RECIPE_TEXT("The recipe is deleted for good.", "Het recept wordt voorgoed verwijderd."),
     DELETE_TAKEN_RECIPE_TEXT(
@@ -177,8 +145,6 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
         "Je eigen versie, met wat je veranderde, wordt voorgoed verwijderd. Het recept van de kookwebsite staat na de volgende synchronisatie weer in de receptenbank.",
     ),
     SHOW("Show", "Tonen"),
-    PICKER_IN_ROTATION("In my rotation", "In mijn rotatie"),
-    PICKER_OTHERS("My other recipes", "Mijn andere recepten"),
     SYNC_NONE("No cooking site set. Tap to import recipes from one.", "Geen kookwebsite ingesteld. Tik om recepten te importeren."),
     SYNC_NOT_YET("Cooking site not synced yet", "Kookwebsite nog niet gesynchroniseerd"),
     SYNC_AT("Cooking site synced {0}", "Kookwebsite gesynchroniseerd {0}"),
@@ -205,27 +171,18 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     RECIPE("Recipe", "Recept"),
     RECIPE_LOAD_FAILED("Could not load recipe", "Het recept kon niet worden geladen"),
     NO_STRUCTURED_INGREDIENTS(
-        "This recipe has no structured ingredient list on the cooking site yet, so it cannot be planned.",
-        "Dit recept heeft op de kookwebsite nog geen gestructureerde ingrediëntenlijst en kan dus niet worden gepland.",
+        "This recipe has no structured ingredient list on the cooking site yet, so its nutrition and cost cannot be counted.",
+        "Dit recept heeft op de kookwebsite nog geen gestructureerde ingrediëntenlijst, dus voedingswaarde en kosten kunnen niet worden berekend.",
     ),
-    AS_WRITTEN("As written ({0})", "Zoals geschreven ({0})"),
     COOK("Cook", "Koken"),
     COOK_STEPS("Steps", "Stappen"),
     COOK_STEP_NUMBER("Step {0}", "Stap {0}"),
     COOK_CURRENT_STEP("Now", "Nu"),
     COOK_ALL_DONE("All steps done. Enjoy your meal!", "Alle stappen gedaan. Eet smakelijk!"),
-    COOK_MARK_EATEN("Mark as eaten", "Markeer als gegeten"),
-    COOK_MARK_EATEN_FAILED("Could not mark the meal as eaten: {0}", "Het gerecht markeren als gegeten is niet gelukt: {0}"),
     COOK_NO_INSTRUCTIONS("This recipe has no instructions.", "Dit recept heeft geen bereidingswijze."),
     NOT_COUNTED("not counted (negligible)", "niet meegeteld (verwaarloosbaar)"),
     WEIGHT_UNKNOWN("weight unknown", "gewicht onbekend"),
     RATING("Rating", "Beoordeling"),
-    EVERY_DAY_BREAKFAST("Every day for breakfast", "Elke dag als ontbijt"),
-    EVERY_DAY_SNACK("Every day as snack", "Elke dag als tussendoortje"),
-    NOT_PLANNED_AS_MEAL(
-        "Not planned as a meal (a sauce, rub, dough or side).",
-        "Wordt niet als maaltijd gepland (een saus, kruidenmix, deeg of bijgerecht).",
-    ),
     PER_SERVING("Per serving", "Per portie"),
     NUTRITION_MACROS("Fat {0} · Carbs {1} · Fibre {2}", "Vet {0} · Koolhydraten {1} · Vezels {2}"),
     TOO_LOW(
@@ -241,20 +198,6 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     ),
     COST_ESTIMATED("Estimated at a typical price: {0}.", "Geschat met een gangbare prijs: {0}."),
     COST_SOURCE("Regular prices from Albert Heijn.", "Reguliere prijzen van Albert Heijn."),
-
-    // --- Standard meals (issue 265): the recipe's switch, the chips where a meal is skipped, the picker
-    STANDARD_FAILED("Could not save whether it is a standard meal: {0}", "Opslaan of het een standaardmaaltijd is, is niet gelukt: {0}"),
-    PICKER_STANDARD("My standard meals", "Mijn standaardmaaltijden"),
-
-    // --- Adjusting a meal to what was in it (issue 226)
-    TOPPINGS("Optional toppings", "Toppings naar keuze"),
-    TOPPINGS_HINT(
-        "Offered first when you adjust a meal of this recipe. Not counted in its nutrition, cost or shopping until added to a meal.",
-        "Staan vooraan als je een maaltijd van dit recept aanpast. Tellen niet mee in voedingswaarden, kosten of boodschappen tot ze aan een maaltijd zijn toegevoegd.",
-    ),
-    TOPPING_ADD("Add a topping", "Topping toevoegen"),
-    TOPPING_REMOVE("Remove {0}", "{0} verwijderen"),
-    TOPPINGS_FAILED("Could not save the toppings: {0}", "De toppings konden niet worden opgeslagen: {0}"),
 
     // --- The web client's last resort and its own wording (browser, not phone)
     SYNC_NONE_BROWSER("No cooking site set. Click to import recipes from one.", "Geen kookwebsite ingesteld. Klik om recepten te importeren."),
@@ -306,7 +249,6 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     ONE_SERVING_MORE("One serving more", "Eén portie meer"),
     DEAL_AT("{0} at {1}", "{0} bij {1}"),
     LINE_NOT_COUNTED("Not counted: no food is linked to it.", "Niet meegeteld: er is geen voedingsmiddel aan gekoppeld."),
-    LINK_TO_FOOD("Link to a food", "Koppel aan een voedingsmiddel"),
     LOG_IT_NOW("Log it now", "Nu loggen"),
     SERVING_LOGGED("Logged one serving of {0}.", "Eén portie {0} gelogd."),
     LOG_FAILED("Could not log the serving: {0}", "Kon de portie niet loggen: {0}"),
@@ -316,7 +258,7 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     ;
 }
 
-/** The texts of the recipe bank, lists, editor, cook mode and generation that depend on a count, in English and Dutch. */
+/** The texts of the recipe bank, lists, editor and cook mode that depend on a count, in English and Dutch. */
 enum class RecipesPlural(
     override val englishOne: String,
     override val englishOther: String,

@@ -1,6 +1,5 @@
 package dev.tobins.mealplanner.app.recipes
 
-import dev.tobins.mealplanner.api.GenerateRequest
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.app.ApiClient
@@ -21,9 +20,6 @@ internal interface RecipeListServer : CookingSiteServer {
 
     /** Puts several recipes back in the bank, all or none; answers my recipes. */
     suspend fun removeRecipes(ids: List<Long>): List<RecipeSummary>
-
-    /** Has the server write a recipe. */
-    suspend fun generateRecipe(request: GenerateRequest): RecipeDetail
 }
 
 /** The Recipes tab's server: the calls of `RecipesCalls.kt` on this client. */
@@ -34,6 +30,5 @@ internal fun ApiClient.recipeListServer(): RecipeListServer {
         override suspend fun setRecipeRotation(id: Long, inRotation: Boolean) = api.setRecipeRotation(id, inRotation)
         override suspend fun setRecipesRotation(ids: List<Long>, inRotation: Boolean) = api.setRecipesRotation(ids, inRotation)
         override suspend fun removeRecipes(ids: List<Long>) = api.setRecipesAdded(ids, added = false)
-        override suspend fun generateRecipe(request: GenerateRequest) = api.generateRecipe(request)
     }
 }

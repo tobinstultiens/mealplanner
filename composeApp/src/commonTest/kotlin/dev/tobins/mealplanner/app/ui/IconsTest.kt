@@ -27,6 +27,6 @@ class IconsTest {
             assertEquals(96.dp, image.defaultHeight, spot.name)
             assertEquals(spot.name, image.name)
         }
-        assertEquals(4, Spot.entries.size)
+        assertEquals(2, Spot.entries.size)
     }
 }

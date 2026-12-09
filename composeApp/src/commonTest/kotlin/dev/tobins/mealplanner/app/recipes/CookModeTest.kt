@@ -1,6 +1,5 @@
 package dev.tobins.mealplanner.app.recipes
 
-import dev.tobins.mealplanner.api.MealSlot
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -64,15 +63,5 @@ class CookModeTest {
         assertEquals(progress, saver.restore(with(saver) { scope.save(progress)!! }))
         val none = CookProgress()
         assertEquals(none, saver.restore(with(saver) { scope.save(none)!! }))
-    }
-
-    @Test
-    fun theMealSurvivesBeingSavedWithItsPlace() {
-        val saver = MealToCook.Saver
-        val scope = androidx.compose.runtime.saveable.SaverScope { true }
-        val meal = MealToCook(4, 0.75, 1.5, skipped = false, place = MealPlace("2026-11-16", 2, MealSlot.DINNER), planned = true)
-        assertEquals(meal, saver.restore(with(saver) { scope.save(meal)!! }))
-        val fromList = MealToCook(4, 0.75, 1.5, skipped = true)
-        assertEquals(fromList, saver.restore(with(saver) { scope.save(fromList)!! }))
     }
 }

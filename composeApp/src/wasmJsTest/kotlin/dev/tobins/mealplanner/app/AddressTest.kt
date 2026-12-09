@@ -53,8 +53,8 @@ class AddressTest {
     fun theAppsOwnWritesAreItsOwnEntry() {
         settleAt("#/today")
         claimStartEntry(afterLogin = false)
-        AddressRoutes.write("#/pantry")
-        assertEquals("#/pantry", window.location.hash)
+        AddressRoutes.write("#/settings")
+        assertEquals("#/settings", window.location.hash)
         assertTrue(onAppEntry(), "writing marks the entry, so going back to it is not read as a typed address")
     }
 

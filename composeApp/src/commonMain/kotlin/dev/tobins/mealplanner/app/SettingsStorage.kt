@@ -109,7 +109,6 @@ fun SettingsStorage.clearShops() = set(SHOPS_KEY, "")
 fun SettingsStorage.logOut() {
     saveSession(null)
     clearShops()
-    clearApprovesRequests()
     ShoppingCache(this).clear()
 }
 
@@ -119,10 +118,3 @@ private const val SHOPS_MOVED_KEY = "shopsMovedToAccount"
 fun SettingsStorage.shopsMoved(): Boolean = get(SHOPS_MOVED_KEY) == "true"
 
 fun SettingsStorage.markShopsMoved() = set(SHOPS_MOVED_KEY, "true")
-
-private const val PRODUCT_PICTURES_KEY = "productPictures"
-
-/** Whether offers and shopping rows load the stores' product pictures; on by default. */
-fun SettingsStorage.productPictures(): Boolean = get(PRODUCT_PICTURES_KEY) != "false"
-
-fun SettingsStorage.saveProductPictures(on: Boolean) = set(PRODUCT_PICTURES_KEY, on.toString())

@@ -3,24 +3,16 @@ package dev.tobins.mealplanner.app.recipes
 import dev.tobins.mealplanner.api.AddedInput
 import dev.tobins.mealplanner.api.CookingRepoSetting
 import dev.tobins.mealplanner.api.CookingSyncStatus
-import dev.tobins.mealplanner.api.GenerateRequest
 import dev.tobins.mealplanner.api.ManyAddedInput
 import dev.tobins.mealplanner.api.ManyRotationInput
 import dev.tobins.mealplanner.api.MappedLine
 import dev.tobins.mealplanner.api.RatingInput
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeInput
-import dev.tobins.mealplanner.api.RecipeKeeps
 import dev.tobins.mealplanner.api.RecipeLineInput
-import dev.tobins.mealplanner.api.RecipeSettings
 import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.api.RotationInput
-import dev.tobins.mealplanner.api.Routines
-import dev.tobins.mealplanner.api.StandardInput
-import dev.tobins.mealplanner.api.StandardSwitch
 import dev.tobins.mealplanner.api.SyncResult
-import dev.tobins.mealplanner.api.ToppingInput
-import dev.tobins.mealplanner.api.ToppingsInput
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.longJob
 import io.ktor.client.call.body
@@ -35,7 +27,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 
 /*
- * The recipes' server calls: my recipes and the bank, their editing, rotation, toppings and ratings, generation and the cooking site.
+ * The recipes' server calls: my recipes and the bank, their editing, rotation and ratings, and the cooking site.
  * They are extensions of [ApiClient], which keeps the address, the login, the errors and the retries for all of them.
  */
 
@@ -67,7 +59,7 @@ suspend fun ApiClient.setRecipeAdded(id: Long, added: Boolean, inRotation: Boole
         setBody(AddedInput(added, inRotation))
     }.body()
 
-/** Puts one of my recipes in the rotation the planner picks from, or takes it out. */
+/** Puts one of my recipes in the rotation, or takes it out. */
 suspend fun ApiClient.setRecipeRotation(id: Long, inRotation: Boolean): RecipeDetail = http.put("api/recipes/$id/rotation") {
     contentType(ContentType.Application.Json)
     setBody(RotationInput(inRotation))
@@ -94,13 +86,6 @@ suspend fun ApiClient.syncCookingSite(): SyncResult = http.post("api/sync/cookin
 
 suspend fun ApiClient.cookingSyncStatus(): CookingSyncStatus = http.get("api/sync/cooking").body()
 
-/** Writes a recipe with Claude on the server; this can take a minute or two. */
-suspend fun ApiClient.generateRecipe(request: GenerateRequest): RecipeDetail = http.post("api/recipes/generate") {
-    longJob()
-    contentType(ContentType.Application.Json)
-    setBody(request)
-}.body()
-
 suspend fun ApiClient.createRecipe(input: RecipeInput): RecipeDetail = http.post("api/recipes") {
     contentType(ContentType.Application.Json)
     setBody(input)
@@ -124,37 +109,7 @@ suspend fun ApiClient.deleteRecipe(id: Long) {
     http.delete("api/recipes/$id")
 }
 
-suspend fun ApiClient.updateRecipeSettings(id: Long, settings: RecipeSettings): RecipeDetail = http.put("api/recipes/$id/settings") {
-    contentType(ContentType.Application.Json)
-    setBody(settings)
-}.body()
-
-/** Replaces the recipe's optional toppings with [toppings], in their order; answers the recipe. */
-suspend fun ApiClient.setRecipeToppings(id: Long, toppings: List<ToppingInput>): RecipeDetail = http.put("api/recipes/$id/toppings") {
-    contentType(ContentType.Application.Json)
-    setBody(ToppingsInput(toppings))
-}.body()
-
 suspend fun ApiClient.rateRecipe(id: Long, rating: Int?): RecipeDetail = http.put("api/recipes/$id/rating") {
     contentType(ContentType.Application.Json)
     setBody(RatingInput(rating))
-}.body()
-
-suspend fun ApiClient.routines(): Routines = http.get("api/routines").body()
-
-suspend fun ApiClient.saveRoutines(routines: Routines): Routines = http.put("api/routines") {
-    contentType(ContentType.Application.Json)
-    setBody(routines)
-}.body()
-
-/** Sets how many days recipe [id] keeps once made, in a box and vacuum sealed (issue 234); null for a way it is not prepped. */
-suspend fun ApiClient.setRecipeKeeps(id: Long, keeps: RecipeKeeps): RecipeDetail = http.put("api/recipes/$id/keeps") {
-    contentType(ContentType.Application.Json)
-    setBody(keeps)
-}.body()
-
-/** Makes one of my meals a standard meal (issue 265), or no longer one; marking answers what it made staples. */
-suspend fun ApiClient.setStandardMeal(id: Long, standard: Boolean): StandardSwitch = http.put("api/recipes/$id/standard") {
-    contentType(ContentType.Application.Json)
-    setBody(StandardInput(standard))
 }.body()
