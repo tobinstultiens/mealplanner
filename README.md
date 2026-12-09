@@ -968,7 +968,8 @@ checks that no enum has a value the frozen one lacks. A pull request that breaks
 When the owner drops support for installs from before a named release, the pull request that removes their routes also
 removes the `ReleasedAppTest` checks that call them, and `released/` stays as frozen. Issue 479 did so for the routes of
 the features the app lost in issue 478, which only installs before v0.1.16 called; every route v0.1.16 calls stays, and
-`GET /api/notifications` answers the weigh-in alone, with the other facts empty.
+`GET /api/notifications` answers the weigh-in alone (`weighIn`, and `weighInDay` when the app sends `?today=`), with the
+other facts empty.
 
 The app's `ApiClient` turns an unknown enum value into the field's default, so a new value is safe for an
 app from the first release after v0.1.3 on, for a field that has a default; a list of enums is not covered.
