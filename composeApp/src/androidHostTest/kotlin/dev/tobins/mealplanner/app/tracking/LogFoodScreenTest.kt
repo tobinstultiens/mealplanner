@@ -3,6 +3,7 @@ package dev.tobins.mealplanner.app.tracking
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import dev.tobins.mealplanner.api.ComboInput
+import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.LogComboInput
 import dev.tobins.mealplanner.api.LogFoodsInput
 import dev.tobins.mealplanner.api.LogRecipeInput
@@ -42,7 +44,7 @@ import kotlin.time.Instant
 /**
  * The log-food screen (issue 468) on the fake server: foods picked from the lists and logged together at a time moved an
  * hour at a time, a combo and a recipe logged with their own tap, the search over foods and my recipes, a combo made of what
- * is picked, and the three buttons that open the product form.
+ * is picked, and the two buttons that open the new-food form, where a typed food is saved and logged as one portion.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -228,12 +230,68 @@ class LogFoodScreenTest {
     }
 
     @Test
-    fun scanOpensTheProductFormInPlaceOfTheList() {
+    fun scanOpensTheNewFoodFormInPlaceOfTheList() {
         show()
 
         compose.onNodeWithText("Scan").performClick()
+        waitFor("New food")
         waitFor("Look up")
         assertTrue(compose.onAllNodesWithText("Search foods, products and recipes").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun photoIsNotOfferedYet() {
+        show()
+
+        assertTrue(compose.onAllNodesWithText("Photo").fetchSemanticsNodes().isEmpty())
+    }
+
+    private fun typeInto(description: String, text: String) {
+        compose.onNode(hasContentDescription(description) and hasSetTextAction()).performScrollTo().performTextReplacement(text)
+    }
+
+    private fun typeABar() {
+        compose.onNodeWithText("Type").performClick()
+        waitFor("Copy the table on the pack", substring = true)
+        typeInto("Name", "Oat bar")
+        typeInto("kcal", "400")
+        typeInto("Protein g", "10")
+        typeInto("Portion name", "bar")
+        typeInto("Portion size in g", "50")
+        waitFor("200 kcal", substring = true)
+    }
+
+    @Test
+    fun aTypedFoodSavedAndLoggedIsLoggedAsOnePortionAtTheTimeOnTheScreen() {
+        show()
+        press("An hour earlier")
+        typeABar()
+
+        compose.onNodeWithText("Save and log one portion").performClick()
+
+        compose.waitUntil(timeoutMillis = 10_000) { done == 1 }
+        val made = json.decodeFromString<IngredientInput>(sent("POST /api/ingredients").single())
+        assertEquals("Oat bar", made.name)
+        assertEquals(400.0, made.label?.per100?.kcal)
+        assertEquals(null, made.label?.per100?.fibreG)
+        assertEquals(listOf("bar" to 50.0), made.portions?.map { it.name to it.grams })
+        val logged = json.decodeFromString<LogFoodsInput>(sent("POST /api/diary/foods").single())
+        assertEquals(FakeBackend.TODAY to "10:00", logged.date to logged.time)
+        assertEquals(listOf(MealFoodInput(logged.foods.single().ingredientId, 1.0, "bar")), logged.foods)
+    }
+
+    @Test
+    fun aTypedFoodSavedOnlyComesBackPickedAndNothingIsLogged() {
+        show()
+        typeABar()
+
+        compose.onNodeWithText("Save only").performClick()
+
+        waitFor("Oat bar")
+        waitFor("200 kcal picked")
+        assertEquals(1, sent("POST /api/ingredients").size)
+        assertEquals(emptyList(), sent("POST /api/diary/foods"))
+        assertEquals(0, done)
     }
 
     @Test

@@ -46,6 +46,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performTextReplacement
@@ -103,6 +104,8 @@ import dev.tobins.mealplanner.app.ingredients.BarcodeScanner
 import dev.tobins.mealplanner.app.ingredients.IngredientsMsg
 import dev.tobins.mealplanner.app.ingredients.LocalProductImageLoader
 import dev.tobins.mealplanner.app.ingredients.PantryScreen
+import dev.tobins.mealplanner.app.ingredients.FoodSource
+import dev.tobins.mealplanner.app.ingredients.NewFoodScreen
 import dev.tobins.mealplanner.app.ingredients.ProductScreen
 import dev.tobins.mealplanner.app.ingredients.ScanResult
 import dev.tobins.mealplanner.app.ingredients.SectionChoices
@@ -519,6 +522,8 @@ enum class Shot(
     val logFood: Boolean = false,
     /** Texts to type before the [taps], each into the text field labelled with the first of the pair. */
     val types: List<Pair<String, String>> = emptyList(),
+    /** Texts to type into fields that carry a description instead of a label (the new-food form's), each into the field with the first of the pair. */
+    val fills: List<Pair<String, String>> = emptyList(),
     /** Texts to tap in turn once each is shown, each with a text to wait for after it, such as a dialog's or a snackbar's. */
     val taps: List<Pair<String, String>> = emptyList(),
     /** Descriptions of buttons that carry no text (a plus), pressed in turn once each is shown, each with a text to wait for after it. */
@@ -780,6 +785,35 @@ enum class Shot(
         fontScale = 2.0f,
         taps = listOf("Scan barcode" to "The camera is not allowed"),
         content = { api, _ -> ProductScreen(api, null, {}, {}, scanner = refusingScanner) },
+    ),
+    // The new-food form (issue 469): a barcode AH knows, with the fibre it could not read marked to check; a barcode neither source
+    // knows, which leads on to the label; and the label typed, in English and Dutch. Light and dark come with every picture.
+    NEW_FOOD_BARCODE(
+        heightDp = 1250, fills = listOf("Barcode, 8 to 14 digits" to FakeBackend.FIBRE_UNREAD), taps = listOf("Look up" to "FOUND AT AH"),
+        content = { api, _ -> NewFoodScreen(api, FoodSource.BARCODE, { _, _ -> }, {}, scanner = refusingScanner) },
+    ),
+    NEW_FOOD_BARCODE_UNKNOWN(
+        heightDp = 1150, fills = listOf("Barcode, 8 to 14 digits" to "8712345000009"), taps = listOf("Look up" to "NOT FOUND"),
+        content = { api, _ -> NewFoodScreen(api, FoodSource.BARCODE, { _, _ -> }, {}, scanner = refusingScanner) },
+    ),
+    NEW_FOOD_BARCODE_OPEN(heightDp = 1050, content = { api, _ -> NewFoodScreen(api, FoodSource.BARCODE, { _, _ -> }, {}, scanner = refusingScanner) }),
+    NEW_FOOD_TYPED(
+        heightDp = 1100,
+        fills = listOf(
+            "Name" to "Protein bar, caramel", "kcal" to "360", "Protein g" to "36", "Fibre g" to "5,5", "Carbs g" to "31", "of which sugar" to "4,2",
+            "Fat g" to "12", "Portion name" to "bar", "Portion size in g" to "55",
+        ),
+        content = { api, _ -> NewFoodScreen(api, FoodSource.TYPED, { _, _ -> }, {}) },
+    ),
+    NEW_FOOD_TYPED_NL(
+        dutch = true, heightDp = 1150,
+        fills = listOf("Naam" to "Eiwitreep, karamel", "kcal" to "360", "Eiwit g" to "36", "Vezels g" to "5,5", "Koolh. g" to "31", "Vet g" to "12", "Naam van de portie" to "reep", "Grootte van de portie in g" to "55"),
+        content = { api, _ -> NewFoodScreen(api, FoodSource.TYPED, { _, _ -> }, {}) },
+    ),
+    // What keeps saving off, said under the values: a value that is no number and the energy that is missing.
+    NEW_FOOD_TYPED_PROBLEMS(
+        heightDp = 1100, fills = listOf("Name" to "Protein bar", "Fat g" to "twelve", "Portion name" to "bar"),
+        content = { api, _ -> NewFoodScreen(api, FoodSource.TYPED, { _, _ -> }, {}) },
     ),
     // Opened from a planned meal: the amounts of 1.5 of the recipe's 2 servings, and nothing to cook for leftovers.
     RECIPE_FROM_MEAL(heightDp = 1900, content = { api, _ ->
@@ -1107,6 +1141,12 @@ class ScreenshotTest(private val shot: Shot, private val look: Look) {
             }
             shot.types.forEach { (field, text) ->
                 val input = hasText(field) and hasSetTextAction()
+                compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(input).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNode(input).performTextReplacement(text)
+                compose.waitForIdle()
+            }
+            shot.fills.forEach { (description, text) ->
+                val input = hasContentDescription(description) and hasSetTextAction()
                 compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(input).fetchSemanticsNodes().isNotEmpty() }
                 compose.onNode(input).performTextReplacement(text)
                 compose.waitForIdle()

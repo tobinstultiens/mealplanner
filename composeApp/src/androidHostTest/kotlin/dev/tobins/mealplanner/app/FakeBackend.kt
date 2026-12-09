@@ -641,6 +641,9 @@ class FakeBackend(
         /** Open Food Facts has its values, without saying per 100 g or per 100 ml. */
         const val OFF_WITHOUT_BASIS = "5000000000001"
 
+        /** AH has it as a protein bar of 55 g, its fibre given in a form that cannot be read. */
+        const val FIBRE_UNREAD = "8712345678906"
+
         /** An access token every call answers 401 to. */
         const val REFUSED_TOKEN = "refused-token"
 

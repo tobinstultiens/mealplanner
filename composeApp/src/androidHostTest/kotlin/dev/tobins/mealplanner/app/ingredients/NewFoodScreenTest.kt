@@ -1,0 +1,209 @@
+package dev.tobins.mealplanner.app.ingredients
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import dev.tobins.mealplanner.api.Ingredient
+import dev.tobins.mealplanner.app.ApiClient
+import dev.tobins.mealplanner.app.FakeBackend
+import dev.tobins.mealplanner.app.LocalStrings
+import dev.tobins.mealplanner.app.Strings
+import org.junit.After
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * The new-food form (issue 469) on the fake server: a barcode scanned or typed fills it, one nobody knows leads on to the
+ * label, what is typed counts one portion as it is typed, and the two buttons save, one of them asking for the portion to be logged.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35])
+class NewFoodScreenTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val backend = FakeBackend(writing = true)
+    private val api = ApiClient(backend.settings)
+    private val saved = mutableListOf<Pair<Ingredient, Boolean>>()
+
+    /** Answers each scan with the next of [answers]; none when it has no more. */
+    private class FakeScanner(vararg answers: ScanResult) : BarcodeScanner {
+        private val left = answers.toMutableList()
+        override var onResult: ((ScanResult) -> Unit)? = null
+        override var cameraAllowed by mutableStateOf(false)
+
+        override fun scan() {
+            onResult?.invoke(left.removeAt(0))
+        }
+
+        override fun openSettings() = Unit
+    }
+
+    @After
+    fun tearDown() {
+        api.close()
+        backend.close()
+    }
+
+    private fun show(source: FoodSource, scanner: BarcodeScanner? = null, name: String = "", catalogue: List<Ingredient> = emptyList()) = compose.setContent {
+        CompositionLocalProvider(LocalStrings provides Strings.English) {
+            NewFoodScreen(api, source, { made, log -> saved += made to log }, {}, name = name, catalogue = catalogue, scanner = scanner)
+        }
+    }
+
+    private fun waitFor(text: String) =
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun field(description: String) = compose.onNode(hasContentDescription(description) and hasSetTextAction())
+
+    private fun shown(description: String): String = field(description).fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+
+    private fun type(description: String, text: String) = field(description).performScrollTo().performTextReplacement(text)
+
+    private fun tap(text: String) = compose.onNodeWithText(text).performScrollTo().performClick()
+
+    /** The footer's buttons stay in place while the form scrolls. */
+    private fun press(text: String) = compose.onNodeWithText(text).performClick()
+
+    @Test
+    fun aScannedBarcodeIsLookedUpAndFillsTheFormWithTheFibreMarkedToCheck() {
+        show(FoodSource.BARCODE, FakeScanner(ScanResult.Read(FakeBackend.FIBRE_UNREAD)))
+
+        tap("Scan barcode")
+        waitFor("FOUND AT AH")
+
+        assertEquals("Protein bar, caramel", shown("Name"))
+        assertEquals("360", shown("kcal"))
+        assertEquals("", shown("Fibre g"))
+        assertEquals("pack", shown("Portion name"))
+        assertEquals("55", shown("Portion size in g"))
+        waitFor("Hard to read: fibre")
+        waitFor("8 712345 678906")
+        waitFor("198 kcal")
+        assertTrue(backend.requests.contains("GET /api/products/barcode/${FakeBackend.FIBRE_UNREAD}"))
+    }
+
+    @Test
+    fun aTypedBarcodeIsLookedUpAsAScannedOneIs() {
+        show(FoodSource.BARCODE)
+
+        type("Barcode, 8 to 14 digits", FakeBackend.FIBRE_UNREAD)
+        tap("Look up")
+
+        waitFor("FOUND AT AH")
+        assertEquals("Protein bar, caramel", shown("Name"))
+    }
+
+    @Test
+    fun withoutAScannerThereIsNoScanButton() {
+        show(FoodSource.BARCODE)
+
+        waitFor("Look up")
+        assertTrue(compose.onAllNodesWithText("Scan barcode").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun aBarcodeNobodyKnowsLeadsOnToTheLabel() {
+        show(FoodSource.BARCODE)
+
+        type("Barcode, 8 to 14 digits", "8712345000009")
+        tap("Look up")
+        waitFor("Neither AH nor Open Food Facts has values")
+        tap("Type the label")
+
+        waitFor("Copy the table on the pack, per 100 g")
+    }
+
+    @Test
+    fun aTextThatIsNoBarcodeIsSaidAndNothingIsAsked() {
+        show(FoodSource.BARCODE)
+
+        type("Barcode, 8 to 14 digits", "123")
+        tap("Look up")
+
+        waitFor("A barcode has 8 to 14 digits.")
+        assertTrue(backend.requests.none { it.startsWith("GET /api/products/barcode") })
+    }
+
+    @Test
+    fun theSourceIsChosenInTheSegmentedControl() {
+        show(FoodSource.TYPED)
+        waitFor("Copy the table on the pack")
+
+        tap("Barcode")
+
+        waitFor("Look up")
+    }
+
+    @Test
+    fun theButtonsWaitForTheKcalAndTheNameAndForAPortionToLogOne() {
+        show(FoodSource.TYPED)
+        waitFor("Copy the table on the pack")
+        compose.onNodeWithText("Save only").assertIsNotEnabled()
+
+        type("Name", "Oat bar")
+        type("kcal", "400")
+        compose.onNodeWithText("Save only").assertIsEnabled()
+        compose.onNodeWithText("Save and log one portion").assertIsNotEnabled()
+
+        type("Portion name", "bar")
+        type("Portion size in g", "50")
+        compose.onNodeWithText("Save and log one portion").assertIsEnabled()
+    }
+
+    @Test
+    fun whatIsTypedCountsOnePortionAsItIsTyped() {
+        show(FoodSource.TYPED)
+
+        type("kcal", "360")
+        type("Protein g", "36")
+        type("Fibre g", "5,5")
+        type("Portion size in g", "55")
+
+        waitFor("198 kcal")
+        waitFor("20 g protein · – g carbs · – g fat · 3 g fibre")
+    }
+
+    @Test
+    fun saveOnlySendsTheFoodWithItsPortionAndLogsNothing() {
+        show(FoodSource.TYPED)
+        type("Name", "Oat bar")
+        type("kcal", "400")
+        type("Portion name", "bar")
+        type("Portion size in g", "50")
+
+        press("Save only")
+
+        compose.waitUntil(timeoutMillis = 10_000) { saved.isNotEmpty() }
+        assertEquals(listOf("Oat bar" to false), saved.map { it.first.name to it.second })
+        assertEquals(listOf("bar"), saved.single().first.portions.map { it.name })
+    }
+
+    @Test
+    fun aNameTheAccountHasIsSaidAtTheName() {
+        val taken = backend.catalogue.first().name
+        show(FoodSource.TYPED, name = taken, catalogue = backend.catalogue)
+
+        waitFor("There is already an ingredient with this name")
+    }
+}

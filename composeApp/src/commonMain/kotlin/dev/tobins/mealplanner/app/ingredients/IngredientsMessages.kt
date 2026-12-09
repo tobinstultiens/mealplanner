@@ -116,6 +116,58 @@ enum class IngredientsMsg(override val english: String, override val dutch: Stri
     PORTION_PACK("pack", "verpakking"),
     PORTION_ITEM("item", "los stuk"),
 
+    // --- The new-food form (issue 469)
+    NEW_FOOD("New food", "Nieuw product"),
+    NEW_FOOD_BARCODE("Barcode", "Streepjescode"),
+    NEW_FOOD_TYPED("Typed", "Getypt"),
+    NEW_FOOD_SOURCES("Where the values come from", "Waar de waarden vandaan komen"),
+    NEW_FOOD_BARCODE_HINT(
+        "A barcode AH does not know is looked up at Open Food Facts; one that neither knows goes on to the label.",
+        "Een streepjescode die AH niet kent, wordt bij Open Food Facts opgezocht; een die geen van beide kent gaat door naar het etiket.",
+    ),
+    NEW_FOOD_BARCODE_FIELD("Barcode, 8 to 14 digits", "Streepjescode, 8 tot 14 cijfers"),
+    NEW_FOOD_BARCODE_BAD("A barcode has 8 to 14 digits.", "Een streepjescode heeft 8 tot 14 cijfers."),
+    NEW_FOOD_FOUND_AT("Found at {0}", "Gevonden bij {0}"),
+    NEW_FOOD_FROM_PAGE(
+        "The values below come from the shop's product page. Check them against the pack.",
+        "De waarden hieronder komen van de productpagina. Controleer ze aan de hand van de verpakking.",
+    ),
+    NEW_FOOD_FROM_OFF(
+        "The values below come from Open Food Facts. Check them against the pack.",
+        "De waarden hieronder komen van Open Food Facts. Controleer ze aan de hand van de verpakking.",
+    ),
+    NEW_FOOD_NOT_FOUND("Not found", "Niet gevonden"),
+    NEW_FOOD_UNKNOWN_BARCODE(
+        "Neither AH nor Open Food Facts has values for this barcode. Copy them from the label on the pack.",
+        "Noch AH noch Open Food Facts heeft waarden voor deze streepjescode. Neem ze over van het etiket op de verpakking.",
+    ),
+    NEW_FOOD_TO_LABEL("Type the label", "Typ het etiket over"),
+    NEW_FOOD_OTHER_BARCODE("Another barcode", "Andere streepjescode"),
+    NEW_FOOD_TYPED_HINT(
+        "Copy the table on the pack, per {0}. Only kcal is required; what you leave empty counts as unknown, not as zero.",
+        "Neem de tabel op de verpakking over, per {0}. Alleen kcal is nodig; wat je leeg laat telt als onbekend, niet als nul.",
+    ),
+    NEW_FOOD_NAME_HINT("Name", "Naam"),
+    NEW_FOOD_PER("Per {0}", "Per {0}"),
+    NEW_FOOD_PROTEIN("Protein g", "Eiwit g"),
+    NEW_FOOD_FIBRE("Fibre g", "Vezels g"),
+    NEW_FOOD_CARBS("Carbs g", "Koolh. g"),
+    NEW_FOOD_SUGAR("of which sugar", "waarvan suikers"),
+    NEW_FOOD_FAT("Fat g", "Vet g"),
+    NEW_FOOD_CHECK("Hard to read: {0}. Check against the pack.", "Moeilijk te lezen: {0}. Controleer het aan de hand van de verpakking."),
+    NEW_FOOD_PORTION("One portion", "Eén portie"),
+    NEW_FOOD_PORTION_NAME("Portion name", "Naam van de portie"),
+    NEW_FOOD_PORTION_SIZE("Portion size in {0}", "Grootte van de portie in {0}"),
+    NEW_FOOD_PER_PORTION("per portion", "per portie"),
+    NEW_FOOD_PORTION_FIGURES(
+        "{0} g protein · {1} g carbs · {2} g fat · {3} g fibre",
+        "{0} g eiwit · {1} g koolhydraten · {2} g vet · {3} g vezels",
+    ),
+    NEW_FOOD_PER_ML("Per 100 ml instead", "Liever per 100 ml"),
+    NEW_FOOD_PER_G("Per 100 g instead", "Liever per 100 g"),
+    NEW_FOOD_SAVE_ONLY("Save only", "Alleen opslaan"),
+    NEW_FOOD_SAVE_AND_LOG("Save and log one portion", "Opslaan en één portie loggen"),
+
     // --- Pantry
     PANTRY_LOAD_FAILED("Could not load the pantry", "De voorraad kon niet worden geladen"),
     PANTRY_SUMMARY(

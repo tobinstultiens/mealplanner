@@ -20,6 +20,7 @@ import dev.tobins.mealplanner.api.RecentFood
 import dev.tobins.mealplanner.api.RecipeServing
 import dev.tobins.mealplanner.app.Language
 import dev.tobins.mealplanner.app.Strings
+import dev.tobins.mealplanner.app.ingredients.FoodSource
 import dev.tobins.mealplanner.app.recipes.FoodSearchState
 import dev.tobins.mealplanner.app.recipes.Found
 import dev.tobins.mealplanner.app.recipes.found
@@ -38,9 +39,6 @@ import kotlin.math.roundToInt
 
 /** The three lists under the search: what was logged lately, the account's combos and its recipes. */
 enum class LogTab { RECENT, COMBOS, RECIPES }
-
-/** How a food the app does not know is added: the three buttons under the search. Each opens the product form with its source. */
-enum class NewFoodSource { SCAN, PHOTO, TYPE }
 
 /**
  * Something picked to be logged: a food in an amount of one of its units, a combo, or a serving of one of my recipes. A
@@ -167,7 +165,7 @@ internal class LogFoodState(
         val tab: LogTab = LogTab.RECENT,
         val query: String = "",
         val picks: List<Pick> = emptyList(),
-        val newFood: NewFoodSource? = null,
+        val newFood: FoodSource? = null,
     )
 
     /** The ISO date the food is logged on: the day the diary showed. */
@@ -184,8 +182,8 @@ internal class LogFoodState(
     var query: String by mutableStateOf(place.query)
         private set
 
-    /** The source of the new food being added in the product form, or null while none is. */
-    var newFood: NewFoodSource? by mutableStateOf(place.newFood)
+    /** The source the new-food form is open with, or null while it is not open. */
+    var newFood: FoodSource? by mutableStateOf(place.newFood)
         private set
 
     /** What is picked, in the order it was picked. */
@@ -291,21 +289,37 @@ internal class LogFoodState(
         if (at >= 0) picks[at] = pick else picks += pick
     }
 
-    /** Opens the product form to add a food that was not found, with the source the person chose. */
-    fun addNew(source: NewFoodSource) {
+    /** Opens the new-food form to add a food that was not found, with the source the person chose. */
+    fun addNew(source: FoodSource) {
         newFood = source
     }
 
-    /** Closes the product form: nothing was saved. */
+    /** Closes the new-food form: nothing was saved. */
     fun cancelNew() {
         newFood = null
     }
 
-    /** Takes the product that was saved in the form into the catalogue and picks it, in the amount it starts in. */
-    fun adopt(made: Ingredient) {
+    /**
+     * Takes the food that was saved in the new-food form into the catalogue and picks it: one of its portion, when it has
+     * one. With [logPortion] that one portion is logged at once, alone, at [time] on [date]; [onLogged] is then called
+     * when nothing else is picked, else the screen stays for the rest. A failure to log is said and the food stays picked.
+     */
+    fun adopt(made: Ingredient, logPortion: Boolean = false, onLogged: () -> Unit = {}) {
         catalogue = Load.Ready(ingredients.orEmpty().filterNot { it.id == made.id } + made)
-        picks += pickOf(made)
+        val pick = made.portions.firstOrNull()?.let { Pick.OfFood(made.id, 1.0, it.name) } ?: pickOf(made)
+        picks += pick
         newFood = null
+        if (logPortion) logOnly(pick, onLogged)
+    }
+
+    private fun logOnly(pick: Pick.OfFood, onLogged: () -> Unit) {
+        busy = true
+        scope.launch {
+            if (!went { server.logFoods(LogFoodsInput(date, time, listOf(MealFoodInput(pick.ingredientId, pick.amount, pick.unit)))) }) return@launch
+            picks.remove(pick)
+            busy = false
+            if (picks.isEmpty()) onLogged()
+        }
     }
 
     /**

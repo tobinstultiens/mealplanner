@@ -15,6 +15,7 @@ import dev.tobins.mealplanner.api.ProductLookup
 import dev.tobins.mealplanner.api.ProductSearch
 import dev.tobins.mealplanner.app.FakeBackend
 import dev.tobins.mealplanner.app.FakeBackend.Companion.AH_WITHOUT_TABLE
+import dev.tobins.mealplanner.app.FakeBackend.Companion.FIBRE_UNREAD
 import dev.tobins.mealplanner.app.FakeBackend.Companion.OFF_WITHOUT_BASIS
 import dev.tobins.mealplanner.app.FakeBackend.Companion.OFF_WITHOUT_VALUES
 import dev.tobins.mealplanner.nutrition.NutritionCalculator
@@ -52,7 +53,7 @@ internal fun FakeBackend.productSearch(text: String): ProductSearch =
 
 /**
  * `GET /api/products/ah/{id}` and `GET /api/products/barcode/{code}`: [optimel] by its id or barcode; by made-up
- * barcodes, a product of AH without a table, one of Open Food Facts without values (per portion only) and one of Open
+ * barcodes, a protein bar of AH whose fibre cannot be read, a product of AH without a table, one of Open Food Facts without values (per portion only) and one of Open
  * Food Facts whose values do not say per what; nothing else.
  */
 internal fun FakeBackend.productLookup(by: String, key: String): ProductLookup = when {
@@ -61,6 +62,12 @@ internal fun FakeBackend.productLookup(by: String, key: String): ProductLookup =
     by == "barcode" && key == AH_WITHOUT_TABLE ->
         ProductLookup(FoundProduct("ah:609144", "Optimel Proteine extra 4-pack", "Optimel", pack = PackSize(ml = 330.0, single = true), packOf = 4), listOf(LookupProblem.AH_NO_TABLE))
     by == "barcode" && key == OFF_WITHOUT_VALUES -> ProductLookup(FoundProduct("off:$key", "Cola zero", "Brand", pack = PackSize(ml = 330.0)))
+    by == "barcode" && key == FIBRE_UNREAD -> ProductLookup(
+        FoundProduct(
+            "ah:41", "Protein bar, caramel", "Brand", FoodBasis.PER_100_G, Nutrition(360.0, 36.0, 12.0, 5.0, 31.0, 4.2, null, Salt.sodiumMg(0.4)),
+            unread = listOf("fibreG"), pack = PackSize(grams = 55.0),
+        ),
+    )
     by == "barcode" && key == OFF_WITHOUT_BASIS ->
         ProductLookup(FoundProduct("off:$key", "Snack bar", "Brand", per100 = Nutrition(380.0, 20.0, 15.0, 6.0, 40.0, 20.0, null, Salt.sodiumMg(0.3))))
     else -> ProductLookup()
