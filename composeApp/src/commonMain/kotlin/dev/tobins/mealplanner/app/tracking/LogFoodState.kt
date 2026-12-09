@@ -1,24 +1,504 @@
 package dev.tobins.mealplanner.app.tracking
 
-import dev.tobins.mealplanner.api.DayView
-import dev.tobins.mealplanner.api.LogFoodInput
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.setValue
+import dev.tobins.mealplanner.api.Combo
+import dev.tobins.mealplanner.api.ComboInput
+import dev.tobins.mealplanner.api.Food
+import dev.tobins.mealplanner.api.FoodBasis
+import dev.tobins.mealplanner.api.Ingredient
+import dev.tobins.mealplanner.api.IngredientInput
+import dev.tobins.mealplanner.api.LogComboInput
+import dev.tobins.mealplanner.api.LogFoodsInput
+import dev.tobins.mealplanner.api.LogRecipeInput
 import dev.tobins.mealplanner.api.MealFoodInput
+import dev.tobins.mealplanner.api.RecentFood
+import dev.tobins.mealplanner.api.RecipeServing
+import dev.tobins.mealplanner.app.Language
+import dev.tobins.mealplanner.app.Strings
+import dev.tobins.mealplanner.app.recipes.FoodSearchState
+import dev.tobins.mealplanner.app.recipes.Found
+import dev.tobins.mealplanner.app.recipes.found
+import dev.tobins.mealplanner.app.recipes.nameFor
+import dev.tobins.mealplanner.app.recipes.startingAmount
+import dev.tobins.mealplanner.app.ui.Load
+import dev.tobins.mealplanner.app.ui.changeFailureSentence
+import dev.tobins.mealplanner.app.ui.load
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlin.math.roundToInt
+
+/** The three lists under the search: what was logged lately, the account's combos and its recipes. */
+enum class LogTab { RECENT, COMBOS, RECIPES }
+
+/** How a food the app does not know is added: the three buttons under the search. Each opens the product form with its source. */
+enum class NewFoodSource { SCAN, PHOTO, TYPE }
 
 /**
- * What the log's food screen of [place] sends. The screen it sits in ([dev.tobins.mealplanner.app.ingredients.FoodScreen])
- * shows a failure and leaves itself as it is, so what the server throws is thrown on; the day the server answers goes to
- * that screen's `onDone`.
+ * Something picked to be logged: a food in an amount of one of its units, a combo, or a serving of one of my recipes. A
+ * pick is kept by its [key], so a food, a combo or a recipe is picked once.
  */
-internal class LogFoodState(private val server: LogFoodServer, private val place: LogFoodPlace) {
-    /** Logs [sent] on the day, or for a logged food changes it to [sent]. */
-    suspend fun save(sent: MealFoodInput): DayView {
-        val entry = place.entry ?: return server.logPickedFood(LogFoodInput(place.date, sent.ingredientId, sent.amount, sent.unit))
-        return server.changeLoggedFood(entry.id, sent)
+@Serializable
+sealed interface Pick {
+    val key: String
+
+    @Serializable
+    @SerialName("food")
+    data class OfFood(val ingredientId: Long, val amount: Double, val unit: String) : Pick {
+        override val key: String get() = "food:$ingredientId"
     }
 
-    /** Takes the logged food out of the log and asks for the day as it is then. */
-    suspend fun remove(): DayView {
-        server.deleteLog(checkNotNull(place.entry).id)
-        return server.day(place.date)
+    @Serializable
+    @SerialName("combo")
+    data class OfCombo(val comboId: Long) : Pick {
+        override val key: String get() = "combo:$comboId"
+    }
+
+    @Serializable
+    @SerialName("recipe")
+    data class OfRecipe(val recipeId: Long) : Pick {
+        override val key: String get() = "recipe:$recipeId"
     }
 }
+
+/**
+ * One row of the list: its [name], the [kcal] it counts (null when they cannot be counted) and what picking it picks. The
+ * numbers beside the name are what the row's [pick] counts, so that the picked sum is the sum of the rows shown.
+ */
+internal sealed interface LogRow {
+    val key: String
+    val name: String
+    val kcal: Int?
+
+    /** What a tap on the row's plus picks; null for a NEVO food the account does not have yet, which picking first adds. */
+    val pick: Pick?
+
+    /** A food in [amount] of [unit]: the one last logged, the one picked, or the one a food starts in. */
+    data class OfFood(
+        override val key: String,
+        override val name: String,
+        override val kcal: Int?,
+        override val pick: Pick.OfFood?,
+        val amount: Double,
+        val unit: String,
+        val grams: Double?,
+        val proteinG: Double?,
+        val fibreG: Double?,
+        /** The NEVO food this row stands for, while the account has no ingredient of it. */
+        val newFood: Food? = null,
+    ) : LogRow {
+        /**
+         * The one number a row says besides its amount: the protein of a food that is rich in it, else its fibre when it has
+         * a good deal, else none, so that a row is not full of numbers that do not matter for that food.
+         */
+        val highlight: Highlight?
+            get() = when {
+                (proteinG ?: 0.0) >= HIGH_PROTEIN_G -> Highlight(Nutrient.PROTEIN, proteinG!!)
+                (fibreG ?: 0.0) >= HIGH_FIBRE_G -> Highlight(Nutrient.FIBRE, fibreG!!)
+                else -> null
+            }
+    }
+
+    /** A combo: its foods' names and what they add up to now. */
+    data class OfCombo(
+        override val name: String,
+        override val kcal: Int?,
+        override val pick: Pick.OfCombo,
+        val foodNames: List<String>,
+        val proteinG: Double,
+    ) : LogRow {
+        override val key: String get() = pick.key
+    }
+
+    /** One serving of one of my recipes. */
+    data class OfRecipe(
+        override val name: String,
+        override val kcal: Int?,
+        override val pick: Pick.OfRecipe,
+        val proteinG: Double?,
+        val fibreG: Double?,
+    ) : LogRow {
+        override val key: String get() = pick.key
+    }
+
+    /** [grams] of a [nutrient]. */
+    data class Highlight(val nutrient: Nutrient, val grams: Double)
+
+    companion object {
+        /** From this much protein a food says it in its row. */
+        const val HIGH_PROTEIN_G = 10.0
+
+        /** From this much fibre a food that is not rich in protein says it. */
+        const val HIGH_FIBRE_G = 2.0
+    }
+}
+
+/**
+ * What the log-food screen loads, sends and shows while that runs or fails (issue 468); the composable draws what is here
+ * and tells it what the person did. A plain class in the screen's own [scope], with [Place] saved for a re-created activity.
+ *
+ * It holds the day and the time to log at ([time], an hour at a time), the search ([query]), the list shown, and what is
+ * picked ([picks]): foods in an amount, combos and servings of recipes, from any list. Logging sends the foods together as one
+ * group, and each combo and each recipe as the group of its own that the server makes of it; what went through is no longer
+ * picked, so that a second try sends only the rest. Only one change runs at a time ([busy]); a failure is said with [say] and
+ * the screen stays as it was.
+ */
+internal class LogFoodState(
+    private val server: LogFoodServer,
+    private val scope: CoroutineScope,
+    private val strings: () -> Strings,
+    /** Shows a sentence to the person (a snackbar) and returns when it is gone. */
+    private val say: suspend (String) -> Unit,
+    place: Place,
+) {
+    /** What the screen keeps for a re-created activity: the day, the time, the list, the search, what is picked and the form open. */
+    @Serializable
+    data class Place(
+        val date: String,
+        val time: String,
+        val tab: LogTab = LogTab.RECENT,
+        val query: String = "",
+        val picks: List<Pick> = emptyList(),
+        val newFood: NewFoodSource? = null,
+    )
+
+    /** The ISO date the food is logged on: the day the diary showed. */
+    val date: String = place.date
+
+    /** The time of day to log at, `HH:mm`. */
+    var time: String by mutableStateOf(place.time)
+        private set
+
+    var tab: LogTab by mutableStateOf(place.tab)
+        private set
+
+    /** What is typed in the search; two letters or more search, and the list then shows what was found. */
+    var query: String by mutableStateOf(place.query)
+        private set
+
+    /** The source of the new food being added in the product form, or null while none is. */
+    var newFood: NewFoodSource? by mutableStateOf(place.newFood)
+        private set
+
+    /** What is picked, in the order it was picked. */
+    val picks = mutableStateListOf<Pick>().apply { addAll(place.picks) }
+
+    /** True while something is made or sent; once what was picked went through it stays, as the screen is left. */
+    var busy: Boolean by mutableStateOf(false)
+        private set
+
+    /** How often the person asked to load again; a key of the screen's load. */
+    var reloads: Int by mutableIntStateOf(0)
+        private set
+
+    /** The account's ingredients: the numbers of every food are counted from them. */
+    var catalogue: Load<List<Ingredient>> by mutableStateOf(Load.Loading)
+        private set
+    private var recent: Load<List<RecentFood>> by mutableStateOf(Load.Loading)
+    private var combos: Load<List<Combo>> by mutableStateOf(Load.Loading)
+    private var recipes: Load<List<RecipeServing>> by mutableStateOf(Load.Loading)
+    private val search = FoodSearchState(server)
+
+    /** The account's ingredients once loaded. */
+    val ingredients: List<Ingredient>? get() = (catalogue as? Load.Ready)?.value
+
+    val place: Place get() = Place(date, time, tab, query, picks.toList(), newFood)
+
+    /** Whether the list shows what the search found instead of the open tab. */
+    val searching: Boolean get() = query.trim().length >= MIN_QUERY
+
+    /** Why the search for NEVO foods failed, said under the list; what it found before stays. */
+    val searchFailed: Load.Failed? get() = search.failed
+
+    /** The rows of the list shown: what the search found while one is typed, else the open tab's. */
+    val rows: Load<List<LogRow>> get() = if (searching) results() else when (tab) {
+        LogTab.RECENT -> both(catalogue, recent) { all, lately -> recentRows(all, lately) }
+        LogTab.COMBOS -> both(catalogue, combos) { all, saved -> saved.map { comboRow(it, all) } }
+        LogTab.RECIPES -> recipes.map { list -> list.map(::recipeRow) }
+    }
+
+    /** The kcal of everything picked, as the rows say it: the sum of their whole numbers. */
+    val pickedKcal: Int get() = picks.sumOf { kcalOf(it) ?: 0 }
+
+    /** The names of what is picked, in the order it was picked. */
+    val pickedNames: List<String> get() = picks.mapNotNull(::nameOf)
+
+    /** The foods that are picked, which are what a new combo is made of. */
+    val pickedFoods: List<Pick.OfFood> get() = picks.filterIsInstance<Pick.OfFood>()
+
+    fun isPicked(row: LogRow): Boolean = picks.any { it.key == row.key }
+
+    /** Loads again: the retry of an error. */
+    fun reload() {
+        reloads++
+    }
+
+    /** Loads what the lists are made of, all at once; a list that fails keeps the others usable. */
+    suspend fun loadAll() = coroutineScope {
+        launch { catalogue = load { server.ingredients() } }
+        launch { recent = load { server.recentFoods() } }
+        launch { combos = load { server.combos() } }
+        launch { recipes = load { server.recipes() } }
+    }
+
+    /** The search for NEVO foods, after a pause in typing; the screen runs it in an effect keyed by [query]. */
+    suspend fun searchFoods() = search.search(query)
+
+    fun show(tab: LogTab) {
+        this.tab = tab
+        query = ""
+    }
+
+    fun type(text: String) {
+        query = text
+    }
+
+    /** An hour earlier: the whole hour before, or this one's when it is not whole; after midnight, 23:00. */
+    fun earlier() {
+        val (hour, minute) = hourAndMinute(time)
+        time = clock(if (minute == 0) (hour + 23) % 24 else hour, 0)
+    }
+
+    /** An hour later: the next whole hour; after 23:00, 00:00. */
+    fun later() {
+        time = clock((hourAndMinute(time).first + 1) % 24, 0)
+    }
+
+    /** Picks [row] or, when it is picked, takes it out again. A NEVO food the account has not got is made an ingredient first. */
+    fun toggle(row: LogRow) {
+        if (busy) return
+        val pick = row.pick
+        when {
+            isPicked(row) -> picks.removeAll { it.key == row.key }
+            pick != null -> picks += pick
+            row is LogRow.OfFood && row.newFood != null -> addNewFood(row.newFood)
+        }
+    }
+
+    /** Picks the food of [row] in [amount] of the unit it is in, in place of what was picked of it. */
+    fun setAmount(row: LogRow.OfFood, amount: Double) {
+        if (busy || amount <= 0) return
+        val pick = row.pick?.copy(amount = amount) ?: return
+        val at = picks.indexOfFirst { it.key == pick.key }
+        if (at >= 0) picks[at] = pick else picks += pick
+    }
+
+    /** Opens the product form to add a food that was not found, with the source the person chose. */
+    fun addNew(source: NewFoodSource) {
+        newFood = source
+    }
+
+    /** Closes the product form: nothing was saved. */
+    fun cancelNew() {
+        newFood = null
+    }
+
+    /** Takes the product that was saved in the form into the catalogue and picks it, in the amount it starts in. */
+    fun adopt(made: Ingredient) {
+        catalogue = Load.Ready(ingredients.orEmpty().filterNot { it.id == made.id } + made)
+        picks += pickOf(made)
+        newFood = null
+    }
+
+    /**
+     * Logs what is picked at [time] on [date]: the foods together as one group, then each combo and each recipe. Calls
+     * [onLogged] once all of it went through; a failure is said, and what was logged already is no longer picked.
+     */
+    fun log(onLogged: () -> Unit) {
+        if (busy || picks.isEmpty()) return
+        busy = true
+        scope.launch {
+            val all = sendPicks()
+            if (all) onLogged() else busy = false
+        }
+    }
+
+    /** Saves the picked foods as a combo named [name], and picks the combo in their place. */
+    fun saveCombo(name: String) {
+        val foods = pickedFoods
+        if (busy || name.isBlank() || foods.isEmpty()) return
+        busy = true
+        scope.launch {
+            when (val made = load { server.createCombo(ComboInput(name.trim(), foods.map { MealFoodInput(it.ingredientId, it.amount, it.unit) })) }) {
+                is Load.Ready -> {
+                    combos = Load.Ready((combos.ready.orEmpty() + made.value).sortedBy { it.name.lowercase() })
+                    picks.removeAll(foods)
+                    picks += Pick.OfCombo(made.value.id)
+                    busy = false
+                }
+                is Load.Failed -> {
+                    busy = false
+                    say(changeFailureSentence(made, TrackingMsg.LOG_COMBO_SAVE_FAILED))
+                }
+                Load.Loading -> busy = false
+            }
+        }
+    }
+
+    /** Sends the foods, then the combos, then the recipes picked; true when every one went through. */
+    private suspend fun sendPicks(): Boolean {
+        val foods = pickedFoods
+        if (foods.isNotEmpty()) {
+            val sent = LogFoodsInput(date, time, foods.map { MealFoodInput(it.ingredientId, it.amount, it.unit) })
+            if (!went { server.logFoods(sent) }) return false
+            picks.removeAll(foods)
+        }
+        for (pick in picks.filterIsInstance<Pick.OfCombo>()) {
+            if (!went { server.logCombo(LogComboInput(date, time, pick.comboId)) }) return false
+            picks.remove(pick)
+        }
+        for (pick in picks.filterIsInstance<Pick.OfRecipe>()) {
+            if (!went { server.logRecipe(LogRecipeInput(date, time, pick.recipeId)) }) return false
+            picks.remove(pick)
+        }
+        return true
+    }
+
+    /** Runs one logging; true when it went through, else says why and leaves the screen usable again. */
+    private suspend fun went(action: suspend () -> Any): Boolean = when (val result = load(action)) {
+        is Load.Ready -> true
+        is Load.Failed -> {
+            busy = false
+            say(changeFailureSentence(result, TrackingMsg.LOG_FAILED))
+            false
+        }
+        Load.Loading -> false
+    }
+
+    /** Makes the account an ingredient of [food], which the search found, and picks it. A failure is said and nothing is picked. */
+    private fun addNewFood(food: Food) {
+        busy = true
+        scope.launch {
+            val all = ingredients.orEmpty()
+            when (val made = load { server.createIngredient(IngredientInput(nameFor(food, all), nevoCode = food.nevoCode)) }) {
+                is Load.Ready -> {
+                    catalogue = Load.Ready(all + made.value)
+                    picks += pickOf(made.value)
+                    busy = false
+                }
+                is Load.Failed -> {
+                    busy = false
+                    say(changeFailureSentence(made, TrackingMsg.LOG_FOOD_ADD_FAILED))
+                }
+                Load.Loading -> busy = false
+            }
+        }
+    }
+
+    private fun pickOf(ingredient: Ingredient): Pick.OfFood = startingAmountOf(ingredient).let { (amount, unit) -> Pick.OfFood(ingredient.id, amount, unit) }
+
+    /** The amount a food starts in when it is picked: the one it was logged in last, else the one a recipe line of it starts in. */
+    private fun startingAmountOf(ingredient: Ingredient): Pair<Double, String> =
+        (recent as? Load.Ready)?.value?.firstOrNull { it.ingredientId == ingredient.id }?.let { it.amount to it.unit } ?: startingAmount(ingredient)
+
+    private fun recentRows(all: List<Ingredient>, lately: List<RecentFood>): List<LogRow> {
+        val byId = all.associateBy { it.id }
+        return lately.mapNotNull { food -> byId[food.ingredientId]?.let { foodRow(it, food.amount, food.unit) } }
+    }
+
+    /** [ingredient]'s row: in the amount picked of it, else in [amount] of [unit]. */
+    private fun foodRow(ingredient: Ingredient, amount: Double, unit: String): LogRow.OfFood {
+        val picked = picks.filterIsInstance<Pick.OfFood>().firstOrNull { it.ingredientId == ingredient.id }
+        val pick = picked ?: Pick.OfFood(ingredient.id, amount, unit)
+        val counted = amountOf(ingredient, pick.amount, pick.unit)
+        return LogRow.OfFood(
+            pick.key, ingredient.name, counted.kcal?.roundToInt(), pick, pick.amount, pick.unit, counted.grams, counted.proteinG, counted.fibreG,
+        )
+    }
+
+    private fun comboRow(combo: Combo, all: List<Ingredient>): LogRow.OfCombo {
+        val byId = all.associateBy { it.id }
+        val counted = combo.foods.mapNotNull { food -> food.ingredientId?.let(byId::get)?.let { amountOf(it, food.amount, food.unit) } }
+        return LogRow.OfCombo(
+            combo.name, counted.sumOf { it.kcal ?: 0.0 }.roundToInt(), Pick.OfCombo(combo.id), combo.foods.map { it.name }, counted.sumOf { it.proteinG ?: 0.0 },
+        )
+    }
+
+    private fun recipeRow(serving: RecipeServing): LogRow.OfRecipe =
+        LogRow.OfRecipe(serving.title, serving.kcal?.roundToInt(), Pick.OfRecipe(serving.recipeId), serving.proteinG, serving.fibreG)
+
+    /** What the search for [query] found: foods of the account and NEVO foods, then those of my recipes whose title has it. */
+    private fun results(): Load<List<LogRow>> = both(catalogue, recipes.orNone()) { all, mine ->
+        val words = query.trim().lowercase()
+        val foods = found(all, search.foods, query).map { hit ->
+            when (hit) {
+                is Found.Mine -> startingAmountOf(hit.ingredient).let { (amount, unit) -> foodRow(hit.ingredient, amount, unit) }
+                is Found.NewFood -> newFoodRow(hit.food)
+            }
+        }
+        foods + mine.filter { words in it.title.lowercase() }.map(::recipeRow)
+    }
+
+    /** A NEVO food that is not the account's yet, as 100 g (or 100 ml) of it, which is what its values are of. */
+    private fun newFoodRow(food: Food): LogRow.OfFood {
+        val dutch = strings().language == Language.DUTCH
+        val unit = if (food.basis == FoodBasis.PER_100_ML) "ml" else "g"
+        return LogRow.OfFood(
+            "nevo:${food.nevoCode}", if (dutch) food.nameNl else food.nameEn, food.per100.kcal?.roundToInt(), null, 100.0, unit, 100.0,
+            food.per100.proteinG, food.per100.fibreG, newFood = food,
+        )
+    }
+
+    private fun kcalOf(pick: Pick): Int? = when (pick) {
+        is Pick.OfFood -> ingredients?.firstOrNull { it.id == pick.ingredientId }?.let { amountOf(it, pick.amount, pick.unit).kcal?.roundToInt() }
+        is Pick.OfCombo -> (combos as? Load.Ready)?.value?.firstOrNull { it.id == pick.comboId }?.let { combo -> ingredients?.let { comboRow(combo, it).kcal } }
+        is Pick.OfRecipe -> (recipes as? Load.Ready)?.value?.firstOrNull { it.recipeId == pick.recipeId }?.kcal?.roundToInt()
+    }
+
+    private fun nameOf(pick: Pick): String? = when (pick) {
+        is Pick.OfFood -> ingredients?.firstOrNull { it.id == pick.ingredientId }?.name
+        is Pick.OfCombo -> (combos as? Load.Ready)?.value?.firstOrNull { it.id == pick.comboId }?.name
+        is Pick.OfRecipe -> (recipes as? Load.Ready)?.value?.firstOrNull { it.recipeId == pick.recipeId }?.title
+    }
+
+    companion object {
+        /** A search of fewer letters asks nothing. */
+        const val MIN_QUERY = 2
+
+        /** The place the screen starts at: [date] at [now] (`HH:mm`), on the Recent list. */
+        fun start(date: String, now: String) = Place(date, now)
+
+        private val json = Json
+
+        /** Saves [Place] as one text Android can keep, and makes a new state at that place with [create]. */
+        fun saver(create: (Place) -> LogFoodState): Saver<LogFoodState, String> = Saver(
+            save = { json.encodeToString(Place.serializer(), it.place) },
+            restore = { create(json.decodeFromString(Place.serializer(), it)) },
+        )
+
+        /** [text] (`HH:mm`) as its hour and minute; midnight when it is none. */
+        internal fun hourAndMinute(text: String): Pair<Int, Int> {
+            val parts = text.split(':')
+            return (parts.getOrNull(0)?.toIntOrNull() ?: 0) to (parts.getOrNull(1)?.toIntOrNull() ?: 0)
+        }
+
+        internal fun clock(hour: Int, minute: Int) = "${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}"
+    }
+}
+
+/** [a] and [b] once both are there; the first that failed, else the spinner while one is still loading. */
+private inline fun <A, B, R> both(a: Load<A>, b: Load<B>, combine: (A, B) -> R): Load<R> = when {
+    a is Load.Failed -> a
+    b is Load.Failed -> b
+    a is Load.Ready && b is Load.Ready -> Load.Ready(combine(a.value, b.value))
+    else -> Load.Loading
+}
+
+private inline fun <T, R> Load<T>.map(transform: (T) -> R): Load<R> = when (this) {
+    is Load.Ready -> Load.Ready(transform(value))
+    is Load.Failed -> this
+    Load.Loading -> Load.Loading
+}
+
+private val <T> Load<T>.ready: T? get() = (this as? Load.Ready)?.value
+
+/** The recipes once loaded, none while they are not or could not be: a search of foods does not wait for them. */
+private fun Load<List<RecipeServing>>.orNone(): Load<List<RecipeServing>> = if (this is Load.Ready) this else Load.Ready(emptyList())

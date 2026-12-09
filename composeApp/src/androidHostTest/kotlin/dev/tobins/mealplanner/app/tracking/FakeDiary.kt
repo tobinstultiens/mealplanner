@@ -50,7 +50,7 @@ internal fun FakeBackend.diaryDay(date: String): DiaryDay {
         date = date,
         targets = diaryTargets(),
         untimed = entries.filter { it.time == null },
-        groups = timed.map { (time, group) -> DiaryGroup(time.filter(Char::isDigit).toLong(), time, group) },
+        groups = timed.map { (time, group) -> DiaryGroup(time.filter(Char::isDigit).toLong(), time, group, groupNames["$date $time"]) },
         eaten = DiaryTotals(
             entries.sumOf { it.kcal ?: 0.0 }, entries.sumOf { it.proteinG ?: 0.0 }, entries.sumOf { it.carbsG ?: 0.0 },
             entries.sumOf { it.fatG ?: 0.0 }, entries.sumOf { it.fibreG ?: 0.0 },

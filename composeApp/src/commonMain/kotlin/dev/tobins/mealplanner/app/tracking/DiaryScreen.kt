@@ -109,7 +109,7 @@ fun DiaryScreen(api: ApiClient) {
     val changes = rememberChangeQueue("diary")
     fun newState(place: DiaryState.Place) = DiaryState(server, scope, changes, memory, { snackbar.showSnackbar(it) }, place)
     val state = rememberSaveable(server, changes, memory, saver = DiaryState.saver(::newState)) { newState(DiaryState.start(now)) }
-    // The food screen of the log, open over the day: kept over a re-created activity.
+    // The log-food screen, open over the day: kept over a re-created activity.
     var logging by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<DiaryEntry?>(null) }
 
@@ -122,7 +122,7 @@ fun DiaryScreen(api: ApiClient) {
     if (logging) {
         // Back asks for the day again: a food saved there without an answer in time may be logged all the same (issue 437).
         BackHandler(enabled = true) { logging = false; state.reload() }
-        LogFoodScreen(api, LogFoodPlace(state.date), onBack = { logging = false; state.reload() }) { logging = false; state.reload() }
+        LogFoodScreen(api, state.date, onBack = { logging = false; state.reload() }) { logging = false; state.reload() }
         return
     }
 
@@ -326,7 +326,7 @@ private fun Timeline(day: DiaryDay, onOpen: (DiaryEntry) -> Unit) {
         Text(t(TrackingMsg.EMPTY_DAY), style = text(13), color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
     }
-    if (day.untimed.isNotEmpty()) GroupCard(t(TrackingMsg.NO_TIME_GROUP), day.untimed, onOpen, Modifier.fillMaxWidth())
+    if (day.untimed.isNotEmpty()) GroupCard(t(TrackingMsg.NO_TIME_GROUP), false, day.untimed, onOpen, Modifier.fillMaxWidth())
     if (day.groups.isEmpty()) return
     Column(
         Modifier.drawBehind {
@@ -352,15 +352,16 @@ private fun GroupRow(group: DiaryGroup, onOpen: (DiaryEntry) -> Unit) {
             maxLines = 1,
             modifier = Modifier.padding(top = 14.dp).width(44.dp).background(MaterialTheme.colorScheme.background).padding(vertical = 3.dp),
         )
-        // A group has no name yet (a later issue names combos): it reads as how many foods it holds.
+        // A combo or a recipe logged names its group; any other reads as how many foods it holds.
         val count = group.entries.size
-        GroupCard(if (count == 1) t(TrackingMsg.GROUP_ONE_FOOD) else t(TrackingMsg.GROUP_FOODS, count), group.entries, onOpen, Modifier.weight(1f))
+        val label = group.name ?: if (count == 1) t(TrackingMsg.GROUP_ONE_FOOD) else t(TrackingMsg.GROUP_FOODS, count)
+        GroupCard(label, group.name != null, group.entries, onOpen, Modifier.weight(1f))
     }
 }
 
 /** A card of entries under [label] with what they add up to, each entry a row to tap. */
 @Composable
-private fun GroupCard(label: String, entries: List<DiaryEntry>, onOpen: (DiaryEntry) -> Unit, modifier: Modifier) {
+private fun GroupCard(label: String, named: Boolean, entries: List<DiaryEntry>, onOpen: (DiaryEntry) -> Unit, modifier: Modifier) {
     val t = LocalStrings.current
     val shape = RoundedCornerShape(20.dp)
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -369,7 +370,7 @@ private fun GroupCard(label: String, entries: List<DiaryEntry>, onOpen: (DiaryEn
     ) {
         // The label stays whole; what the group adds up to takes the rest of the line, and wraps when the screen is narrow.
         Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = text(13, FontWeight.Bold), color = muted, maxLines = 1, softWrap = false, modifier = Modifier.padding(end = 8.dp))
+            Text(label, style = text(13, FontWeight.Bold), color = if (named) MaterialTheme.appColors.greenText else muted, maxLines = 1, softWrap = false, modifier = Modifier.padding(end = 8.dp))
             Text(t(TrackingMsg.GROUP_NUMBERS, entries.kcalSum(), entries.proteinSum()), style = text(13), color = muted, textAlign = TextAlign.End, modifier = Modifier.weight(1f, fill = false))
         }
         for (entry in entries) EntryRow(entry, onClick = { onOpen(entry) })

@@ -1,79 +1,523 @@
 package dev.tobins.mealplanner.app.tracking
 
-import dev.tobins.mealplanner.api.DailyTargets
-import dev.tobins.mealplanner.api.DayView
-import dev.tobins.mealplanner.api.LogEntry
-import dev.tobins.mealplanner.api.LogFoodInput
-import dev.tobins.mealplanner.api.LoggedFood
+import dev.tobins.mealplanner.api.Combo
+import dev.tobins.mealplanner.api.ComboFood
+import dev.tobins.mealplanner.api.ComboInput
+import dev.tobins.mealplanner.api.DiaryDay
+import dev.tobins.mealplanner.api.DiaryTotals
+import dev.tobins.mealplanner.api.Food
+import dev.tobins.mealplanner.api.FoodBasis
+import dev.tobins.mealplanner.api.Ingredient
+import dev.tobins.mealplanner.api.IngredientInput
+import dev.tobins.mealplanner.api.LabelNutrition
+import dev.tobins.mealplanner.api.LogComboInput
+import dev.tobins.mealplanner.api.LogFoodsInput
+import dev.tobins.mealplanner.api.LogRecipeInput
 import dev.tobins.mealplanner.api.MealFoodInput
+import dev.tobins.mealplanner.api.Nutrition
+import dev.tobins.mealplanner.api.RecentFood
+import dev.tobins.mealplanner.api.RecipeServing
+import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.AppError
+import dev.tobins.mealplanner.app.ui.Load
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
-/** What the log's food screen sends, without drawing it. */
+private fun label(kcal: Double, protein: Double, fibre: Double = 0.0) =
+    LabelNutrition(FoodBasis.PER_100_G, Nutrition(kcal, protein, 0.0, 0.0, 0.0, 0.0, fibre, 0.0))
+
+private fun product(id: Long, name: String, label: LabelNutrition, gramsPerPiece: Double? = null) =
+    Ingredient(id, name, null, gramsPerPiece, null, null, null, false, label = label)
+
+/** What the log-food screen loads, picks, counts and sends, without drawing it. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class LogFoodStateTest {
     private val date = "2026-11-18"
-    private val sent = MealFoodInput(4, 3.0, "piece")
-    private val entry = LogEntry(id = 9, date = date, description = "2 Banana", kcal = 180.0, proteinG = 2.0, food = LoggedFood(4, "Banana", 2.0, "piece"))
 
-    /** A server that answers the day with the title of the call it was asked, so a test sees which call it was. */
-    private class FakeServer : LogFoodServer {
+    // 100 g of skyr is 63 kcal and 11 g protein; an apple weighs 150 g and has 52 kcal and 2.4 g fibre in 100 g.
+    private val skyr = product(1, "Skyr, plain", label(63.0, 11.0))
+    private val apple = product(2, "Apple", label(52.0, 0.3, 2.4), gramsPerPiece = 150.0)
+    private val oats = product(3, "Rolled oats", label(370.0, 13.0, 10.0))
+    private val stew = RecipeServing(7, "Lentil stew", kcal = 420.0, proteinG = 24.0, fibreG = 14.0)
+    private val traybake = RecipeServing(8, "Chicken traybake", kcal = 610.0, proteinG = 52.0, fibreG = 9.0)
+    private val snack = Combo(4, "Afternoon snack", listOf(ComboFood(2, "Apple", 1.0, "piece"), ComboFood(1, "Skyr, plain", 100.0, "g"), ComboFood(null, "Gone", 1.0, "bar")))
+    private val nevoOats = Food(40, "Havermout", "Porridge oats", null, "Cereals", FoodBasis.PER_100_G, Nutrition(372.0, 13.0, 7.0, 1.0, 60.0, 1.0, 10.0, 0.0))
+
+    /** A server that answers after 100 ms with what it holds, and remembers each call by its name. */
+    private class FakeServer(
+        var catalogue: List<Ingredient>,
+        var recent: List<RecentFood> = emptyList(),
+        var combos: List<Combo> = emptyList(),
+        var recipes: List<RecipeServing> = emptyList(),
+        var nevo: List<Food> = emptyList(),
+    ) : LogFoodServer {
         val asked = mutableListOf<String>()
-        var failure: Exception? = null
+        val failing = mutableMapOf<String, Exception>()
+        val foodsLogged = mutableListOf<LogFoodsInput>()
+        val combosLogged = mutableListOf<LogComboInput>()
+        val recipesLogged = mutableListOf<LogRecipeInput>()
+        val combosMade = mutableListOf<ComboInput>()
 
-        private fun answer(call: String): DayView {
-            asked += call
-            failure?.let { throw it }
-            return DayView(call, call, 0, DailyTargets(2000, 120), emptyList(), emptyList(), 0.0, 0.0, 0.0, 0.0)
+        private suspend fun <T> call(name: String, answer: () -> T): T {
+            asked += name
+            delay(100)
+            failing[name]?.let { throw it }
+            return answer()
         }
 
-        override suspend fun logPickedFood(input: LogFoodInput) = answer("log $input")
-        override suspend fun changeLoggedFood(id: Long, food: MealFoodInput) = answer("change $id $food")
-        override suspend fun deleteLog(id: Long) {
-            answer("delete $id")
+        private val day = DiaryDay("2026-11-18", null, emptyList(), emptyList(), DiaryTotals())
+
+        override suspend fun ingredients() = call("ingredients") { catalogue }
+        override suspend fun recentFoods() = call("recent") { recent }
+        override suspend fun combos() = call("combos") { combos }
+        override suspend fun recipes() = call("recipes") { recipes }
+        override suspend fun searchFoods(query: String) = call("search $query") { nevo.filter { query.lowercase() in it.nameEn.lowercase() } }
+        override suspend fun createIngredient(input: IngredientInput) = call("createIngredient") {
+            product(90, input.name, label(372.0, 13.0, 10.0)).also { catalogue = catalogue + it }
         }
-        override suspend fun day(date: String) = answer("day $date")
+        override suspend fun createCombo(input: ComboInput) = call("createCombo") {
+            combosMade += input
+            Combo(50, input.name, input.foods.map { ComboFood(it.ingredientId, "food ${it.ingredientId}", it.amount, it.unit) }).also { combos = combos + it }
+        }
+        override suspend fun logFoods(input: LogFoodsInput) = call("logFoods") { foodsLogged += input; day }
+        override suspend fun logCombo(input: LogComboInput) = call("logCombo") { combosLogged += input; day }
+        override suspend fun logRecipe(input: LogRecipeInput) = call("logRecipe") { recipesLogged += input; day }
+    }
+
+    private class Screen(val server: FakeServer, val state: LogFoodState, val said: List<String>)
+
+    private fun TestScope.screen(server: FakeServer, place: LogFoodState.Place = LogFoodState.start("2026-11-18", "16:20")): Screen {
+        val said = mutableListOf<String>()
+        return Screen(server, LogFoodState(server, this, { Strings.English }, { said += it }, place), said)
+    }
+
+    private fun lately() = FakeServer(
+        listOf(skyr, apple, oats),
+        recent = listOf(RecentFood(1, "Skyr, plain", 300.0, "g"), RecentFood(2, "Apple", 1.0, "piece"), RecentFood(99, "Gone", 1.0, "g")),
+        combos = listOf(snack),
+        recipes = listOf(stew, traybake),
+    )
+
+    private fun LogFoodState.shown(): List<LogRow> = (rows as Load.Ready).value
+
+    private fun LogFoodState.food(name: String) = shown().filterIsInstance<LogRow.OfFood>().first { it.name == name }
+
+    // --- The lists
+
+    @Test
+    fun theRecentFoodsAreRowsInTheAmountTheyWereLoggedIn() = runTest {
+        val screen = screen(lately())
+        assertEquals(Load.Loading, screen.state.rows)
+
+        screen.state.loadAll()
+
+        val rows = screen.state.shown().filterIsInstance<LogRow.OfFood>()
+        assertEquals(listOf("Skyr, plain", "Apple"), rows.map { it.name }, "a food gone from the catalogue is not offered")
+        assertEquals(63 * 3, rows[0].kcal)
+        assertEquals(300.0, rows[0].amount)
+        assertEquals(33.0, rows[0].proteinG)
+        assertEquals(78, rows[1].kcal)
+        assertEquals(150.0, rows[1].grams)
     }
 
     @Test
-    fun aFoodForTheDayIsLoggedAndTheDayTheServerAnswersIsReturned() = runTest {
-        val server = FakeServer()
+    fun aFoodSaysTheNutrientItIsRichIn() = runTest {
+        val screen = screen(lately())
+        screen.state.loadAll()
 
-        val day = LogFoodState(server, LogFoodPlace(date)).save(sent)
-
-        assertEquals(listOf("log ${LogFoodInput(date, 4, 3.0, "piece")}"), server.asked)
-        assertEquals(server.asked.single(), day.date)
+        assertEquals(Nutrient.PROTEIN, screen.state.food("Skyr, plain").highlight?.nutrient)
+        assertEquals(Nutrient.FIBRE, screen.state.food("Apple").highlight?.nutrient)
+        screen.state.setAmount(screen.state.food("Skyr, plain"), 10.0)
+        assertNull(screen.state.food("Skyr, plain").highlight, "a little skyr is rich in nothing")
     }
 
     @Test
-    fun aLoggedFoodIsChangedAndTakenOutWithTheDayAskedForAfterwards() = runTest {
-        val server = FakeServer()
-        val state = LogFoodState(server, LogFoodPlace(date, entry))
+    fun theCombosAreCountedFromTheirFoodsNow() = runTest {
+        val screen = screen(lately())
+        screen.state.loadAll()
+        screen.state.show(LogTab.COMBOS)
 
-        state.save(sent)
-        val day = state.remove()
-
-        assertEquals(listOf("change 9 $sent", "delete 9", "day $date"), server.asked)
-        assertEquals("day $date", day.date)
+        val row = screen.state.shown().single() as LogRow.OfCombo
+        assertEquals("Afternoon snack", row.name)
+        assertEquals(78 + 63, row.kcal, "the food that is gone counts for nothing")
+        assertEquals(listOf("Apple", "Skyr, plain", "Gone"), row.foodNames)
+        assertEquals(11.0 + 0.45, row.proteinG, 0.001)
     }
 
     @Test
-    fun aRefusalIsThrownOnForTheFoodScreenToSay() = runTest {
-        val server = FakeServer().apply { failure = AppError("That food is gone") }
+    fun theRecipesAreRowsOfOneServing() = runTest {
+        val screen = screen(lately())
+        screen.state.loadAll()
+        screen.state.show(LogTab.RECIPES)
 
-        val thrown = assertFailsWith<AppError> { LogFoodState(server, LogFoodPlace(date, entry)).save(sent) }
-
-        assertEquals("That food is gone", thrown.message)
+        assertEquals(listOf("Lentil stew" to 420, "Chicken traybake" to 610), screen.state.shown().map { it.name to it.kcal })
     }
 
     @Test
-    fun aFailedRemovalDoesNotAskForTheDay() = runTest {
-        val server = FakeServer().apply { failure = AppError("Gone already") }
+    fun aListThatCannotBeLoadedFailsAloneAndTheOthersStayUsable() = runTest {
+        val server = lately().apply { failing["combos"] = AppError("No combos today") }
+        val screen = screen(server)
+        screen.state.loadAll()
 
-        assertFailsWith<AppError> { LogFoodState(server, LogFoodPlace(date, entry)).remove() }
+        assertEquals(2, screen.state.shown().size)
+        screen.state.show(LogTab.COMBOS)
+        assertEquals("No combos today", (screen.state.rows as Load.Failed).message)
+        screen.state.show(LogTab.RECIPES)
+        assertEquals(2, screen.state.shown().size)
+    }
 
-        assertEquals(listOf("delete 9"), server.asked)
+    // --- Picking
+
+    @Test
+    fun aFoodIsPickedAndUnpickedAndTheKcalPickedAreTheSumOfTheRows() = runTest {
+        val screen = screen(lately())
+        screen.state.loadAll()
+        val skyrRow = screen.state.food("Skyr, plain")
+        val appleRow = screen.state.food("Apple")
+        assertEquals(0, screen.state.pickedKcal)
+        assertEquals(emptyList(), screen.state.pickedNames)
+
+        screen.state.toggle(skyrRow)
+        screen.state.toggle(appleRow)
+        assertTrue(screen.state.isPicked(skyrRow))
+        assertEquals(189 + 78, screen.state.pickedKcal)
+        assertEquals(listOf("Skyr, plain", "Apple"), screen.state.pickedNames)
+
+        screen.state.toggle(skyrRow)
+        assertFalse(screen.state.isPicked(skyrRow))
+        assertEquals(78, screen.state.pickedKcal)
+        assertEquals(listOf("Apple"), screen.state.pickedNames)
+    }
+
+    @Test
+    fun foodsCombosAndRecipesFromDifferentListsAreSummedTogether() = runTest {
+        val screen = screen(lately())
+        screen.state.loadAll()
+        screen.state.toggle(screen.state.food("Apple"))
+        screen.state.show(LogTab.COMBOS)
+        screen.state.toggle(screen.state.shown().single())
+        screen.state.show(LogTab.RECIPES)
+        screen.state.toggle(screen.state.shown().first())
+
+        assertEquals(78 + 141 + 420, screen.state.pickedKcal)
+        assertEquals(listOf("Apple", "Afternoon snack", "Lentil stew"), screen.state.pickedNames)
+    }
+
+    @Test
+    fun aChangedAmountPicksTheFoodInThatAmountAndTheRowCountsIt() = runTest {
+        val screen = screen(lately())
+        screen.state.loadAll()
+
+        screen.state.setAmount(screen.state.food("Apple"), 2.0)
+
+        assertEquals(listOf(Pick.OfFood(2, 2.0, "piece")), screen.state.picks.toList())
+        assertEquals(156, screen.state.pickedKcal)
+        assertEquals(156, screen.state.food("Apple").kcal)
+
+        screen.state.setAmount(screen.state.food("Apple"), 0.5)
+        assertEquals(listOf(Pick.OfFood(2, 0.5, "piece")), screen.state.picks.toList(), "it replaces the amount, and picks it once")
+        assertEquals(39, screen.state.pickedKcal)
+    }
+
+    @Test
+    fun anAmountOfNothingIsNotPicked() = runTest {
+        val screen = screen(lately())
+        screen.state.loadAll()
+
+        screen.state.setAmount(screen.state.food("Apple"), 0.0)
+
+        assertEquals(emptyList(), screen.state.picks.toList())
+    }
+
+    // --- The search
+
+    @Test
+    fun aSearchFindsFoodsAndMyRecipesAndStartsAFoodInTheAmountItIsUsuallyEaten() = runTest {
+        val server = lately().apply { nevo = listOf(nevoOats) }
+        val screen = screen(server)
+        screen.state.loadAll()
+
+        screen.state.type("o")
+        assertFalse(screen.state.searching)
+        screen.state.type("oat")
+        screen.state.searchFoods()
+
+        assertTrue(screen.state.searching)
+        val rows = screen.state.shown()
+        assertEquals(listOf("Rolled oats", "Porridge oats"), rows.map { it.name }, "mine first, then the NEVO food the account has not got")
+        assertEquals(100.0, (rows[0] as LogRow.OfFood).amount)
+        assertNull((rows[1] as LogRow.OfFood).pick)
+
+        screen.state.type("skyr")
+        screen.state.searchFoods()
+        assertEquals(300.0, screen.state.food("Skyr, plain").amount, "a food logged lately starts in the amount it was logged in")
+
+        screen.state.type("lentil")
+        screen.state.searchFoods()
+        assertEquals(listOf("Lentil stew"), screen.state.shown().map { it.name })
+    }
+
+    @Test
+    fun aNevoFoodThatIsPickedIsMadeAnIngredientAndPicked() = runTest {
+        val server = lately().apply { nevo = listOf(nevoOats) }
+        val screen = screen(server)
+        screen.state.loadAll()
+        screen.state.type("porridge")
+        screen.state.searchFoods()
+
+        screen.state.toggle(screen.state.shown().single())
+        assertTrue(screen.state.busy)
+        advanceUntilIdle()
+
+        assertFalse(screen.state.busy)
+        assertEquals(listOf(Pick.OfFood(90, 100.0, "g")), screen.state.picks.toList())
+        assertEquals(372, screen.state.pickedKcal)
+        assertEquals(listOf("Porridge oats"), screen.state.pickedNames)
+    }
+
+    @Test
+    fun aNevoFoodThatCouldNotBeAddedIsSaidAndNotPicked() = runTest {
+        val server = lately().apply { nevo = listOf(nevoOats); failing["createIngredient"] = AppError("Not now") }
+        val screen = screen(server)
+        screen.state.loadAll()
+        screen.state.type("porridge")
+        screen.state.searchFoods()
+
+        screen.state.toggle(screen.state.shown().single())
+        advanceUntilIdle()
+
+        assertEquals(emptyList(), screen.state.picks.toList())
+        assertEquals(listOf("Could not add the food: Not now."), screen.said.map { it.replace("..", ".") })
+        assertFalse(screen.state.busy)
+    }
+
+    // --- The time
+
+    @Test
+    fun theTimeMovesAnHourAtATimeAndFromAnOddTimeToTheWholeHour() = runTest {
+        val screen = screen(lately())
+        assertEquals("16:20", screen.state.time)
+
+        screen.state.earlier()
+        assertEquals("16:00", screen.state.time)
+        screen.state.earlier()
+        assertEquals("15:00", screen.state.time)
+        screen.state.later()
+        screen.state.later()
+        assertEquals("17:00", screen.state.time)
+        screen.state.later()
+        assertEquals("18:00", screen.state.time)
+    }
+
+    @Test
+    fun theTimeGoesRoundMidnight() = runTest {
+        val screen = screen(lately(), LogFoodState.start(date, "00:00"))
+        screen.state.earlier()
+        assertEquals("23:00", screen.state.time)
+        screen.state.later()
+        assertEquals("00:00", screen.state.time)
+    }
+
+    // --- Logging
+
+    @Test
+    fun theFoodsPickedAreLoggedTogetherAsOneGroupAtTheTimeShown() = runTest {
+        val screen = screen(lately())
+        screen.state.loadAll()
+        screen.state.toggle(screen.state.food("Skyr, plain"))
+        screen.state.setAmount(screen.state.food("Apple"), 2.0)
+        screen.state.earlier()
+        screen.state.earlier()
+        var logged = false
+
+        screen.state.log { logged = true }
+        assertTrue(screen.state.busy)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(LogFoodsInput(date, "15:00", listOf(MealFoodInput(1, 300.0, "g"), MealFoodInput(2, 2.0, "piece")))),
+            screen.server.foodsLogged,
+        )
+        assertTrue(logged)
+        assertEquals(emptyList(), screen.server.combosLogged)
+    }
+
+    @Test
+    fun aComboAndARecipeAreEachLoggedAsAGroupOfTheirOwnAtTheTime() = runTest {
+        val screen = screen(lately())
+        screen.state.loadAll()
+        screen.state.show(LogTab.COMBOS)
+        screen.state.toggle(screen.state.shown().single())
+        screen.state.show(LogTab.RECIPES)
+        screen.state.toggle(screen.state.shown().last())
+        var logged = false
+
+        screen.state.log { logged = true }
+        advanceUntilIdle()
+
+        assertEquals(listOf(LogComboInput(date, "16:20", 4)), screen.server.combosLogged)
+        assertEquals(listOf(LogRecipeInput(date, "16:20", 8)), screen.server.recipesLogged)
+        assertEquals(emptyList(), screen.server.foodsLogged)
+        assertTrue(logged)
+    }
+
+    @Test
+    fun nothingPickedLogsNothing() = runTest {
+        val screen = screen(lately())
+        screen.state.loadAll()
+        var logged = false
+
+        screen.state.log { logged = true }
+        advanceUntilIdle()
+
+        assertFalse(logged)
+        assertEquals(listOf("ingredients", "recent", "combos", "recipes").toSet(), screen.server.asked.toSet())
+    }
+
+    @Test
+    fun aFailureIsSaidKeepsWhatWasNotLoggedPickedAndAllowsATryAgain() = runTest {
+        val server = lately().apply { failing["logCombo"] = AppError("The combo has no foods") }
+        val screen = screen(server)
+        screen.state.loadAll()
+        screen.state.toggle(screen.state.food("Apple"))
+        screen.state.show(LogTab.COMBOS)
+        screen.state.toggle(screen.state.shown().single())
+        screen.state.show(LogTab.RECIPES)
+        screen.state.toggle(screen.state.shown().first())
+        var logged = false
+
+        screen.state.log { logged = true }
+        advanceUntilIdle()
+
+        assertFalse(logged)
+        assertFalse(screen.state.busy)
+        assertEquals(1, screen.server.foodsLogged.size)
+        assertEquals(listOf(Pick.OfCombo(4), Pick.OfRecipe(7)), screen.state.picks.toList(), "the foods went through; the rest is still picked")
+        assertEquals(1, screen.said.size)
+
+        server.failing.clear()
+        screen.state.log { logged = true }
+        advanceUntilIdle()
+
+        assertTrue(logged)
+        assertEquals(1, screen.server.foodsLogged.size, "the foods are not logged twice")
+        assertEquals(1, screen.server.combosLogged.size)
+        assertEquals(1, screen.server.recipesLogged.size)
+    }
+
+    @Test
+    fun whileOneLoggingRunsAnotherIsNotStarted() = runTest {
+        val screen = screen(lately())
+        screen.state.loadAll()
+        screen.state.toggle(screen.state.food("Apple"))
+
+        screen.state.log {}
+        screen.state.log {}
+        advanceUntilIdle()
+
+        assertEquals(1, screen.server.foodsLogged.size)
+    }
+
+    // --- A combo made of what is picked
+
+    @Test
+    fun thePickedFoodsAreSavedAsAComboAndTheComboIsPickedInTheirPlace() = runTest {
+        val screen = screen(lately())
+        screen.state.loadAll()
+        screen.state.toggle(screen.state.food("Skyr, plain"))
+        screen.state.setAmount(screen.state.food("Apple"), 2.0)
+        screen.state.show(LogTab.RECIPES)
+        screen.state.toggle(screen.state.shown().first())
+
+        screen.state.saveCombo("  Evening snack ")
+        advanceUntilIdle()
+
+        assertEquals(listOf(ComboInput("Evening snack", listOf(MealFoodInput(1, 300.0, "g"), MealFoodInput(2, 2.0, "piece")))), screen.server.combosMade)
+        assertEquals(listOf(Pick.OfRecipe(7), Pick.OfCombo(50)), screen.state.picks.toList())
+        screen.state.show(LogTab.COMBOS)
+        assertEquals(listOf("Afternoon snack", "Evening snack"), screen.state.shown().map { it.name })
+    }
+
+    @Test
+    fun aComboWithoutAFoodOrANameIsNotSaved() = runTest {
+        val screen = screen(lately())
+        screen.state.loadAll()
+
+        screen.state.saveCombo("Snack")
+        screen.state.toggle(screen.state.food("Apple"))
+        screen.state.saveCombo("   ")
+        advanceUntilIdle()
+
+        assertEquals(emptyList(), screen.server.combosMade)
+    }
+
+    @Test
+    fun aComboThatCouldNotBeSavedIsSaidAndTheFoodsStayPicked() = runTest {
+        val server = lately().apply { failing["createCombo"] = AppError("A combo needs a name") }
+        val screen = screen(server)
+        screen.state.loadAll()
+        screen.state.toggle(screen.state.food("Apple"))
+
+        screen.state.saveCombo("Snack")
+        advanceUntilIdle()
+
+        assertEquals(listOf(Pick.OfFood(2, 1.0, "piece")), screen.state.picks.toList())
+        assertEquals(1, screen.said.size)
+        assertFalse(screen.state.busy)
+    }
+
+    // --- The product form
+
+    @Test
+    fun aFoodSavedInTheProductFormComesBackPickedInItsStartingAmount() = runTest {
+        val screen = screen(lately())
+        screen.state.loadAll()
+        screen.state.addNew(NewFoodSource.SCAN)
+        assertEquals(NewFoodSource.SCAN, screen.state.newFood)
+
+        screen.state.adopt(product(70, "Protein bar", label(380.0, 35.0), gramsPerPiece = 55.0))
+
+        assertNull(screen.state.newFood)
+        assertEquals(listOf(Pick.OfFood(70, 1.0, "piece")), screen.state.picks.toList())
+        assertEquals(209, screen.state.pickedKcal)
+    }
+
+    @Test
+    fun leavingTheProductFormPicksNothing() = runTest {
+        val screen = screen(lately())
+        screen.state.addNew(NewFoodSource.TYPE)
+
+        screen.state.cancelNew()
+
+        assertNull(screen.state.newFood)
+        assertEquals(emptyList(), screen.state.picks.toList())
+    }
+
+    // --- What a re-created activity keeps
+
+    @Test
+    fun thePlaceKeepsTheTimeTheListTheSearchAndWhatIsPicked() = runTest {
+        val screen = screen(lately())
+        screen.state.loadAll()
+        screen.state.toggle(screen.state.food("Apple"))
+        screen.state.later()
+        screen.state.show(LogTab.COMBOS)
+        screen.state.type("snack")
+        screen.state.addNew(NewFoodSource.PHOTO)
+
+        val json = Json
+        val place = json.decodeFromString(LogFoodState.Place.serializer(), json.encodeToString(LogFoodState.Place.serializer(), screen.state.place))
+
+        assertEquals(screen.state.place, place)
+        assertEquals(LogFoodState.Place(date, "17:00", LogTab.COMBOS, "snack", listOf(Pick.OfFood(2, 1.0, "piece")), NewFoodSource.PHOTO), place)
     }
 }

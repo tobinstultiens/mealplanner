@@ -1,0 +1,250 @@
+package dev.tobins.mealplanner.app.tracking
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import dev.tobins.mealplanner.api.ComboInput
+import dev.tobins.mealplanner.api.LogComboInput
+import dev.tobins.mealplanner.api.LogFoodsInput
+import dev.tobins.mealplanner.api.LogRecipeInput
+import dev.tobins.mealplanner.api.MealFoodInput
+import dev.tobins.mealplanner.app.ApiClient
+import dev.tobins.mealplanner.app.FakeBackend
+import dev.tobins.mealplanner.app.LocalStrings
+import dev.tobins.mealplanner.app.Strings
+import dev.tobins.mealplanner.app.ui.appClock
+import kotlinx.serialization.json.Json
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.util.TimeZone
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.time.Clock
+import kotlin.time.Instant
+
+/**
+ * The log-food screen (issue 468) on the fake server: foods picked from the lists and logged together at a time moved an
+ * hour at a time, a combo and a recipe logged with their own tap, the search over foods and my recipes, a combo made of what
+ * is picked, and the three buttons that open the product form.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35])
+class LogFoodScreenTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val backend = FakeBackend(writing = true, logFood = true)
+    private val api = ApiClient(backend.settings)
+    private val json = Json
+    private var left = 0
+    private var done = 0
+
+    @Before
+    fun fixNow() {
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+        appClock = object : Clock {
+            override fun now(): Instant = Instant.parse("${FakeBackend.TODAY}T10:30:00Z")
+        }
+    }
+
+    @After
+    fun tearDown() {
+        api.close()
+        backend.close()
+        appClock = Clock.System
+    }
+
+    private fun waitFor(text: String, substring: Boolean = false) =
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText(text, substring, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun waitForButton(description: String) =
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty() }
+
+    /** Presses the button with [description]; the plus and the check of a row are scrolled to first, the window is small. */
+    private fun press(description: String) {
+        waitForButton(description)
+        val button = compose.onNodeWithContentDescription(description)
+        if (description.startsWith("Add ") || description.startsWith("Remove ")) button.performScrollTo()
+        button.performClick()
+    }
+
+    private fun show() {
+        compose.setContent { CompositionLocalProvider(LocalStrings provides Strings.English) { LogFoodScreen(api, FakeBackend.TODAY, { left++ }, { done++ }) } }
+        waitFor("Protein bar, caramel")
+    }
+
+    /** What the server was sent with [call] (`POST /api/diary/foods`), as the body of each such request. */
+    private fun sent(call: String): List<String> = backend.changes.filter { it.startsWith("$call ") }.map { it.removePrefix("$call ") }
+
+    @Test
+    fun theRecentFoodsAreListedWithTheirAmountAndKcal() {
+        show()
+
+        waitFor("1 bar · 55 g · 20 g protein")
+        waitFor("198 kcal")
+        waitFor("1 piece · 150 g · 3.6 g fibre")
+        waitFor("78 kcal")
+        waitFor("300 g · 33 g protein")
+        waitFor("Tap + on a food, a combo or a recipe")
+        waitFor("0 kcal picked")
+    }
+
+    @Test
+    fun twoRecentFoodsAreLoggedTogetherAtTheTimeMovedToAnHourBefore() {
+        show()
+        waitFor("10:30")
+
+        press("An hour earlier")
+        press("An hour earlier")
+        waitFor("09:00")
+        press("Add Apple")
+        press("Add Protein bar, caramel")
+        waitFor("276 kcal picked")
+        waitFor("Apple, Protein bar, caramel")
+        waitFor("Log at 09:00")
+        compose.onNodeWithText("Log at 09:00").performClick()
+
+        compose.waitUntil(timeoutMillis = 10_000) { done == 1 }
+        assertEquals(
+            listOf(LogFoodsInput(FakeBackend.TODAY, "09:00", listOf(MealFoodInput(302, 1.0, "piece"), MealFoodInput(301, 1.0, "bar")))),
+            sent("POST /api/diary/foods").map { json.decodeFromString<LogFoodsInput>(it) },
+        )
+    }
+
+    @Test
+    fun aPickedFoodIsTakenOutAgainByItsCheck() {
+        show()
+
+        press("Add Apple")
+        waitFor("78 kcal picked")
+        press("Remove Apple")
+
+        waitFor("0 kcal picked")
+        assertEquals(emptyList(), sent("POST /api/diary/foods"))
+    }
+
+    @Test
+    fun aChangedAmountIsLoggedInThatAmount() {
+        show()
+
+        compose.onNodeWithText("Apple").performScrollTo().performClick()
+        compose.onNode(hasText("Amount (piece)") and hasSetTextAction()).performTextReplacement("2")
+        compose.onNode(hasText("Save") and hasAnyAncestor(isDialog())).performClick()
+        waitFor("156 kcal picked")
+        compose.onNodeWithText("Log at 10:30").performClick()
+
+        compose.waitUntil(timeoutMillis = 10_000) { done == 1 }
+        assertEquals(
+            listOf(LogFoodsInput(FakeBackend.TODAY, "10:30", listOf(MealFoodInput(302, 2.0, "piece")))),
+            sent("POST /api/diary/foods").map { json.decodeFromString<LogFoodsInput>(it) },
+        )
+    }
+
+    @Test
+    fun aComboIsLoggedWithOneTapAndLog() {
+        show()
+
+        compose.onNodeWithText("Combos").performClick()
+        waitFor("A combo is a set of foods you eat together", substring = true)
+        waitFor("Afternoon snack")
+        press("Add Afternoon snack")
+        waitFor("276 kcal picked")
+        compose.onNodeWithText("Log at 10:30").performClick()
+
+        compose.waitUntil(timeoutMillis = 10_000) { done == 1 }
+        assertEquals(
+            listOf(LogComboInput(FakeBackend.TODAY, "10:30", 1)),
+            sent("POST /api/diary/combos").map { json.decodeFromString<LogComboInput>(it) },
+        )
+    }
+
+    @Test
+    fun aServingOfARecipeIsLoggedWithOneTapAndLog() {
+        show()
+
+        compose.onNodeWithText("Recipes").performClick()
+        waitFor("One serving of a recipe", substring = true)
+        waitFor("1 serving · 24 g protein · 14 g fibre")
+        press("Add Lentil soup with spinach")
+        waitFor("420 kcal picked")
+        compose.onNodeWithText("Log at 10:30").performClick()
+
+        compose.waitUntil(timeoutMillis = 10_000) { done == 1 }
+        assertEquals(
+            listOf(LogRecipeInput(FakeBackend.TODAY, "10:30", 22)),
+            sent("POST /api/diary/recipes").map { json.decodeFromString<LogRecipeInput>(it) },
+        )
+    }
+
+    @Test
+    fun theSearchFindsFoodsAndMyRecipes() {
+        show()
+
+        compose.onNode(hasSetTextAction()).performTextReplacement("sal")
+        waitFor("Salmon, potatoes and green beans")
+        waitFor("1 serving · 38 g protein · 8 g fibre")
+
+        compose.onNode(hasSetTextAction()).performTextReplacement("cott")
+        waitFor("Cottage cheese")
+        waitFor("200 g · 24 g protein")
+        compose.onNode(hasSetTextAction()).performTextReplacement("zzzz")
+        waitFor("Nothing found for this search.")
+    }
+
+    @Test
+    fun thePickedFoodsAreSavedAsANewComboFromTheCombosList() {
+        show()
+        press("Add Apple")
+        waitFor("78 kcal picked")
+
+        compose.onNodeWithText("Combos").performClick()
+        waitFor("Save what is picked below as a new combo")
+        compose.onNodeWithText("Save what is picked below as a new combo").performScrollTo().performClick()
+        compose.onNode(hasText("Name") and hasSetTextAction()).performTextReplacement("Fruit")
+        compose.onNode(hasText("Save") and hasAnyAncestor(isDialog())).performClick()
+
+        compose.waitUntil(timeoutMillis = 10_000) { sent("POST /api/combos").isNotEmpty() }
+        assertEquals(ComboInput("Fruit", listOf(MealFoodInput(302, 1.0, "piece"))), json.decodeFromString<ComboInput>(sent("POST /api/combos").single()))
+        waitFor("Fruit")
+        waitForButton("Remove Fruit")
+    }
+
+    @Test
+    fun scanOpensTheProductFormInPlaceOfTheList() {
+        show()
+
+        compose.onNodeWithText("Scan").performClick()
+        waitFor("Look up")
+        assertTrue(compose.onAllNodesWithText("Search foods, products and recipes").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun closeLeavesWithoutLoggingAnything() {
+        show()
+        press("Add Apple")
+
+        press("Close")
+
+        compose.waitUntil(timeoutMillis = 10_000) { left == 1 }
+        assertEquals(emptyList(), sent("POST /api/diary/foods"))
+        assertEquals(0, done)
+    }
+}

@@ -7,10 +7,6 @@ enum class TrackingMsg(override val english: String, override val dutch: String)
     // --- Tabs
     TAB_PROGRESS("Progress", "Voortgang"),
 
-    // --- Foods logged as eaten outside the plan (issue 362)
-    // The food screen's bar has one line, which must fit at the largest font.
-    LOG_CHANGE_FOOD_TITLE("Change food", "Wijzig eten"),
-
     // --- Progress
     WEIGHT_LOAD_FAILED("Could not load your weight log", "Je gewichtslogboek kon niet worden geladen"),
     TODAYS_WEIGHT("Today's weight, kg", "Gewicht vandaag, kg"),
@@ -88,5 +84,43 @@ enum class TrackingMsg(override val english: String, override val dutch: String)
     ENTRY_TITLE("Change entry", "Invoer wijzigen"),
     ENTRY_TIME("Time (hh:mm)", "Tijd (uu:mm)"),
     ENTRY_AMOUNT("Amount ({0})", "Hoeveelheid ({0})"),
+
+    // --- The log-food screen (issue 468)
+    LOG_EARLIER("An hour earlier", "Een uur eerder"),
+    LOG_LATER("An hour later", "Een uur later"),
+    LOG_SEARCH("Search foods, products and recipes", "Zoek producten, ingrediënten en recepten"),
+    LOG_SEARCH_EXAMPLE("skyr, protein bar, traybake", "skyr, eiwitreep, ovenschotel"),
+    LOG_NEW_FOOD("Not in the list yet? Scan the barcode, photograph the label or type it. Once.", "Nog niet in de lijst? Scan de barcode, fotografeer het etiket of typ het. Eén keer."),
+    LOG_SCAN("Scan", "Scan"),
+    LOG_PHOTO("Photo", "Foto"),
+    LOG_TYPE("Type", "Typ"),
+    LOG_TAB_RECENT("Recent", "Recent"),
+    LOG_TAB_COMBOS("Combos", "Combo's"),
+    LOG_TAB_RECIPES("Recipes", "Recepten"),
+    LOG_COMBOS_NOTE(
+        "A combo is a set of foods you eat together. One tap logs all of it as one group on the timeline.",
+        "Een combo is een set producten die je samen eet. Eén tik logt alles als één groep op de tijdlijn.",
+    ),
+    LOG_RECIPES_NOTE("One serving of a recipe, with the numbers worked out from its ingredients.", "Eén portie van een recept, met de waarden uitgerekend uit de ingrediënten."),
+    LOG_ADD("Add {0}", "Voeg {0} toe"),
+    LOG_REMOVE("Remove {0}", "Haal {0} weg"),
+    LOG_SAVE_COMBO("Save what is picked below as a new combo", "Bewaar wat hieronder is gekozen als nieuwe combo"),
+    LOG_PICKED_KCAL("{0} kcal picked", "{0} kcal gekozen"),
+    LOG_PICK_HINT("Tap + on a food, a combo or a recipe", "Tik op + bij een product, combo of recept"),
+    LOG_AT("Log at {0}", "Log om {0}"),
+    LOG_DETAIL_SERVING("1 serving", "1 portie"),
+    LOG_DETAIL_PROTEIN("{0} g protein", "{0} g eiwit"),
+    LOG_DETAIL_FIBRE("{0} g fibre", "{0} g vezels"),
+    LOG_DETAIL_NEW("new", "nieuw"),
+    LOG_NO_RECENT("Foods you log show up here, ready to log again with one tap.", "Producten die je logt komen hier te staan, klaar om met één tik opnieuw te loggen."),
+    LOG_NO_COMBOS("No combos yet. Pick some foods and save them as a combo.", "Nog geen combo's. Kies een paar producten en bewaar ze als combo."),
+    LOG_NO_RECIPES("None of your recipes has a serving to log yet.", "Geen van je recepten heeft al een portie om te loggen."),
+    LOG_NOTHING_FOUND("Nothing found for this search.", "Niets gevonden voor deze zoekopdracht."),
+    LOG_LOAD_FAILED("Could not load the foods", "De producten konden niet worden geladen"),
+    LOG_SEARCH_FAILED("Could not search the food list: {0}", "Zoeken in de voedingslijst is niet gelukt: {0}"),
+    LOG_FAILED("Could not log: {0}", "Loggen is niet gelukt: {0}"),
+    LOG_FOOD_ADD_FAILED("Could not add the food: {0}", "Het product kon niet worden toegevoegd: {0}"),
+    LOG_COMBO_SAVE_FAILED("Could not save the combo: {0}", "De combo kon niet worden bewaard: {0}"),
+    LOG_COMBO_TITLE("New combo", "Nieuwe combo"),
     ;
 }

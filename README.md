@@ -964,10 +964,10 @@ foods next to it keeps its title, with the foods in its kcal and protein. That r
 
 ## Food eaten outside the plan
 
-What was eaten besides the plan is logged from the diary, the app's first tab (see "The diary"); "Log food" opens the food screen
-of a slot (see "Foods in a slot") for the day shown, until the diary has a screen of its own for logging (issue 468): a food of
-the catalogue, an ingredient or a product, is searched and picked in an amount of one of its units, starting in the unit it was
-last picked or saved in. An entry's amount, time and removal are changed in the diary (see "The diary").
+What was eaten besides the plan is logged from the diary, the app's first tab (see "The diary"): "Log food" opens the log-food
+screen (see "Logging food" below) for the day shown. A food of the catalogue, an ingredient or a product, is logged in an amount
+of one of its units, starting in the unit it was last picked or saved in. An entry's amount, time and removal are changed in the
+diary (see "The diary").
 
 How a logged food counts:
 
@@ -1059,6 +1059,27 @@ The log was rebuilt for this (version 30 of the database, `29.sqm`): `time`, `gr
 and `kcal` and `proteinG` may be NULL. Every entry kept its id and everything it had; the log's AUTOINCREMENT counter is
 carried over, so an id once removed is not given again. `DiaryRealDataTest` checks this on a copy of a real database:
 `DIARY_DB=/path/to/mealplanner.db ./gradlew :server:test --tests '*DiaryRealDataTest*' -i` (the file is copied, not opened).
+
+### Logging food
+
+"Log food" on the diary opens a screen of its own (`tracking/LogFoodScreen.kt`, `LogFoodState.kt`, issue 468), drawn from
+`docs/design/redesign/Add.dc.html`, for the day the diary shows:
+
+- The time to log at starts at the time of day now and moves an hour at a time: the whole hour before or after (from 16:20 to
+  16:00, then 15:00), round midnight.
+- A search over the account's foods and products, the NEVO foods and my recipes, from two letters. A NEVO food that is picked
+  becomes an ingredient of the account first, as in a recipe.
+- The lists Recent (the foods logged lately, in the amount last used), Combos and Recipes (one serving of each of my recipes,
+  ranked as on the Recipes tab). Each row has its kcal, and a plus that picks it; a pick can come from any list.
+- A picked food starts in the amount used last (a food found by the search in the amount it starts in in a recipe); a tap on a
+  food's name changes the amount, in the unit it is in.
+- "Log at 16:00" logs what is picked: the foods together as one group, and each combo and each recipe as the group of its own
+  that the server makes of it, all at the time shown. What went through is no longer picked, so that a failure and a second try
+  do not log it twice.
+- "Save what is picked below as a new combo" on the Combos list asks for a name and saves the picked foods as a combo, which is
+  picked in their place.
+- "Scan", "Photo" and "Type" open the product form (see "An ingredient's nutrition and its portions"), until the new-food form
+  of issue 469 takes their place; a product saved there comes back picked.
 
 ### Combos and recent foods
 
@@ -1443,7 +1464,7 @@ wallpaper's (not yet decided, issue 464); the other roles, the type and the corn
 ## Screenshot tests
 
 Layout is checked without an emulator: `ScreenshotTest` (`composeApp/src/androidHostTest`) renders the
-the diary (a day of three groups, also in Dutch, and an empty day), the log's food screen with a food picked (also in Dutch and at font scale 2), Plan (also in Dutch and with an empty rotation; both with an adjusted meal; with a prep and a share in the box, also in Dutch, and with that prep kept vacuum sealed, also in Dutch and at font scale 2), the Prep dialog (also in Dutch and at font scale 2, also eaten as a side), the Plan with sides next to meals (also in Dutch), the Plan with one batch eaten as sides and as a meal (also in Dutch), the Prep dialog with meals picked both ways (also in Dutch and at font scale 2), "Add a prepped side…" with batches still to make (also in Dutch and at font scale 2), the question that removes a prep and a share in the box on its last day (both also in Dutch; the question also of a prep that was made, of meals and of sides, in both languages, and of a prep of meals and sides, made or not, in both languages), a week holding only a meal of last week's batch on the Plan and Shopping (Shopping also in Dutch), the recipe of a later prepped meal and cook mode on a prep day (both also in Dutch), the Adjust screen of a meal with its quick add-ons and a later meal left short (also in Dutch), Shopping (also in shopping mode, with an empty week, per store and at one store), Pantry, Recipes (on each choice, selecting several, and in Dutch), the recipe bank, a recipe from it and the cooking-site dialog's choices, recipe detail (with its optional toppings, also in Dutch; in the rotation, out of it, no longer on the site), the recipe editor (a recipe taken from the cooking site, also in Dutch and at font scale 2; its search with "New product" last, also in Dutch), the product form (also in Dutch and at font scale 2, and new with what keeps Save off; and its lookup at AH, what it found and the form filled with the one picked, each also in Dutch and at font scale 2), the recipe picker (also with standard meals first and the line on a prep still to make, in Dutch and at font scale 2), the Plan's skip sheet and a recipe's standard-meal switch with what it made staples (both also in Dutch and at font scale 2), Offers, the price verdicts on Offers (early with one opened, and later, also in Dutch and at font scale 2 in both languages) and on Shopping (later, also in Dutch, at font scale 2 in both languages down to the advice, per store and in shopping mode in Dutch; the dialog of a tapped deal, early and later, also in Dutch and at font scale 2 in both languages), "Not this ingredient" on Offers and on a deal of Shopping with its snackbar (each also in Dutch and at font scale 2), Prices, Progress, the profile (in English and Dutch),
+the diary (a day of three groups, also in Dutch, and an empty day), the log-food screen on each of its three lists with something picked (Recent also in Dutch and at font scale 2), Plan (also in Dutch and with an empty rotation; both with an adjusted meal; with a prep and a share in the box, also in Dutch, and with that prep kept vacuum sealed, also in Dutch and at font scale 2), the Prep dialog (also in Dutch and at font scale 2, also eaten as a side), the Plan with sides next to meals (also in Dutch), the Plan with one batch eaten as sides and as a meal (also in Dutch), the Prep dialog with meals picked both ways (also in Dutch and at font scale 2), "Add a prepped side…" with batches still to make (also in Dutch and at font scale 2), the question that removes a prep and a share in the box on its last day (both also in Dutch; the question also of a prep that was made, of meals and of sides, in both languages, and of a prep of meals and sides, made or not, in both languages), a week holding only a meal of last week's batch on the Plan and Shopping (Shopping also in Dutch), the recipe of a later prepped meal and cook mode on a prep day (both also in Dutch), the Adjust screen of a meal with its quick add-ons and a later meal left short (also in Dutch), Shopping (also in shopping mode, with an empty week, per store and at one store), Pantry, Recipes (on each choice, selecting several, and in Dutch), the recipe bank, a recipe from it and the cooking-site dialog's choices, recipe detail (with its optional toppings, also in Dutch; in the rotation, out of it, no longer on the site), the recipe editor (a recipe taken from the cooking site, also in Dutch and at font scale 2; its search with "New product" last, also in Dutch), the product form (also in Dutch and at font scale 2, and new with what keeps Save off; and its lookup at AH, what it found and the form filled with the one picked, each also in Dutch and at font scale 2), the recipe picker (also with standard meals first and the line on a prep still to make, in Dutch and at font scale 2), the Plan's skip sheet and a recipe's standard-meal switch with what it made staples (both also in Dutch and at font scale 2), Offers, the price verdicts on Offers (early with one opened, and later, also in Dutch and at font scale 2 in both languages) and on Shopping (later, also in Dutch, at font scale 2 in both languages down to the advice, per store and in shopping mode in Dutch; the dialog of a tapped deal, early and later, also in Dutch and at font scale 2 in both languages), "Not this ingredient" on Offers and on a deal of Shopping with its snackbar (each also in Dutch and at font scale 2), Prices, Progress, the profile (in English and Dutch),
 the Recipes tab (also in Dutch, without a store chosen, and with no recipes) and a recipe's page (also picked, and in Dutch),
 Settings and login screens (the login with a known server and with the address asked for, offering "Register a new account", and saying a request waits for approval, also in Dutch), the form that asks for an account (empty, after Send with every field wrong, refused by the server, and sent; each also in Dutch and at font scale 2), the owner's Requests card of Settings (also in Dutch and at font scale 2), the "Not this ingredient" list of Settings (also in Dutch and at font scale 2), the Notifications card (in English and Dutch, with notifications refused by Android, at font scale 2 in both languages, and the owner's with "Account requests"), the empty states of Recipes, Offers and Prices, and the whole app shell (with the bottom bar, logged in
 with a fake session) on the JVM with Robolectric and Roborazzi, and compares each with its picture in
