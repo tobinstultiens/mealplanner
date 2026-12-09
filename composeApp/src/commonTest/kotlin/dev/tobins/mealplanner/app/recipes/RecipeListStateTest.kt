@@ -45,19 +45,7 @@ class RecipeListStateTest {
     private val mine = bankRecipe(3, "Mine", source = RecipeSource.MANUAL)
 
     private class FakeServer(var recipes: List<RecipeSummary>) : FakeCookingSite(), RecipeListServer {
-        private fun change(ids: List<Long>, change: (RecipeSummary) -> RecipeSummary) {
-            recipes = recipes.map { if (it.id in ids) change(it) else it }
-        }
-
         override suspend fun recipes() = call("recipes") { recipes }
-        override suspend fun setRecipeRotation(id: Long, inRotation: Boolean): RecipeDetail = call("rotation $id $inRotation") {
-            change(listOf(id)) { it.copy(inRotation = inRotation) }
-            detailOf(recipes.first { it.id == id })
-        }
-        override suspend fun setRecipesRotation(ids: List<Long>, inRotation: Boolean) = call("rotation $ids $inRotation") {
-            change(ids) { it.copy(inRotation = inRotation) }
-            recipes
-        }
         override suspend fun removeRecipes(ids: List<Long>) = call("remove $ids") {
             recipes = recipes.filter { it.id !in ids }
             recipes
@@ -110,64 +98,17 @@ class RecipeListStateTest {
     }
 
     @Test
-    fun aRowsSwitchShowsAtOnceThenTheAnswerAndTheRotationIsOnlyThatRecipes() = runTest {
-        val server = FakeServer(listOf(soup, stew))
-        val screen = screen(server)
-        screen.state.refresh()
-
-        screen.state.setRotation(stew, true)
-        assertEquals(mapOf(2L to true), screen.state.pending, "the row shows it before the server has answered")
-        advanceTimeBy(150)
-
-        assertEquals(emptyMap(), screen.state.pending)
-        assertEquals(Load.Ready(listOf(soup, stew.copy(inRotation = true))), screen.state.recipes)
-        assertTrue(screen.voice.said.isEmpty())
-    }
-
-    @Test
-    fun aRowsSwitchThatFailsGoesBackAndSaysSo() = runTest {
-        val server = FakeServer(listOf(soup, stew))
-        val screen = screen(server)
-        screen.state.refresh()
-        server.failing["rotation 2 true"] = IOException("Unable to resolve host")
-
-        screen.state.setRotation(stew, true)
-        advanceTimeBy(150)
-
-        assertEquals(emptyMap(), screen.state.pending, "the row is the server's again before the sentence goes")
-        assertEquals(Load.Ready(listOf(soup, stew)), screen.state.recipes)
-        assertEquals(listOf("Could not change the rotation: the server could not be reached."), screen.voice.said)
-    }
-
-    @Test
-    fun theSelectedRecipesAreChangedInOneCallAndTheAnswerIsShown() = runTest {
-        val server = FakeServer(listOf(soup, stew))
-        val screen = screen(server)
-        screen.state.refresh()
-
-        screen.state.setRotation(setOf(1L, 2L), false)
-        assertTrue(screen.state.acting)
-        advanceTimeBy(150)
-
-        assertEquals(listOf("recipes", "rotation [1, 2] false"), server.asked)
-        assertEquals(Load.Ready(listOf(soup.copy(inRotation = false), stew)), screen.state.recipes)
-        assertEquals(1, screen.changed())
-        assertEquals(listOf("2 recipes are out of the rotation now"), screen.voice.said)
-        assertFalse(screen.state.acting)
-    }
-
-    @Test
     fun aSecondChangeWhileOneRunsIsNotSent() = runTest {
         val server = FakeServer(listOf(soup, stew))
         val screen = screen(server)
         screen.state.refresh()
         server.asked.clear()
 
-        screen.state.setRotation(setOf(1L), true)
-        screen.state.setRotation(setOf(2L), true)
+        screen.state.removeFromMine(listOf(soup))
+        screen.state.removeFromMine(listOf(stew))
         advanceUntilIdle()
 
-        assertEquals(listOf("rotation [1] true"), server.asked)
+        assertEquals(listOf("remove [1]"), server.asked)
     }
 
     @Test
@@ -175,14 +116,14 @@ class RecipeListStateTest {
         val server = FakeServer(listOf(soup, stew))
         val screen = screen(server)
         screen.state.refresh()
-        server.failing["rotation [1] true"] = AppError("The server is busy.")
+        server.failing["remove [1]"] = AppError("The server is busy.")
 
-        screen.state.setRotation(setOf(1L), true)
+        screen.state.removeFromMine(listOf(soup))
         advanceUntilIdle()
 
         assertEquals(Load.Ready(listOf(soup, stew)), screen.state.recipes)
         assertEquals(0, screen.changed(), "the selection is kept")
-        assertEquals(listOf("Could not change the rotation: The server is busy."), screen.voice.said)
+        assertEquals(listOf("Could not remove: The server is busy."), screen.voice.said)
         assertFalse(screen.state.acting)
     }
 
@@ -289,20 +230,19 @@ class RecipeListStateTest {
     }
 
     @Test
-    fun aSwitchTheServerSetWithoutAnAnswerInTimeIsNotSaidToHaveFailedAndMyRecipesAreAskedForAgain() = runTest {
+    fun aRemovalTheServerMadeWithoutAnAnswerInTimeIsNotSaidToHaveFailedAndMyRecipesAreAskedForAgain() = runTest {
         val server = FakeServer(listOf(soup, stew))
         val screen = screen(server)
         screen.state.refresh()
         server.asked.clear()
-        // The server puts it in the rotation, but answers after the app's 30 seconds (issue 437).
-        server.tooLate += "rotation 2 true"
+        // The server puts it back in the bank, but answers after the app's 30 seconds (issue 437).
+        server.tooLate += "remove [1]"
 
-        screen.state.setRotation(stew, inRotation = true)
+        screen.state.removeFromMine(listOf(soup))
         advanceUntilIdle()
 
-        assertEquals(listOf("rotation 2 true", "recipes", "recipes"), server.asked)
-        assertEquals(listOf(true, true), (screen.state.recipes as Load.Ready).value.map { it.inRotation }, "my recipes as the server has them")
-        assertEquals(emptyMap(), screen.state.pending)
+        assertEquals(listOf("remove [1]", "recipes", "recipes"), server.asked)
+        assertEquals(listOf(2L), (screen.state.recipes as Load.Ready).value.map { it.id }, "my recipes as the server has them")
         assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.voice.said)
     }
 }

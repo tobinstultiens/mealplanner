@@ -391,7 +391,7 @@ How the recipe screen's is made:
   `afterThoseMade` it would wait for that very turn (the recipe's `loadRecipe`). `noAnswerMsg` does the same for a screen
   that keeps its sentences as `Msg`s (the shopping list's notices). A form keeps what was typed and says it may have been
   saved (`changeFailureSentence`).
-- **What it is told.** The composable calls a function for what the person did (`rate`, `setInRotation`, `add`,
+- **What it is told.** The composable calls a function for what the person did (`rate`, `add`,
   `putBack`, `delete`) and runs the loads in `LaunchedEffect`s (`refresh`): when to load stays with the composable, how
   stays with the class. The snackbars go through a small `RecipeVoice` (say a sentence, announce an adding with "Undo",
   offer "Undo"), because two of them have an action to wait for; what the page must do when a change went through
@@ -433,7 +433,7 @@ status, repository), which `syncCookingSite` and `saveCookingRepo` (`CookingSite
 says. Snackbars go through a small voice (`BankVoice`, `RecipeListVoice`), as the recipe screen's does. What a screen that only
 offers the bank knows of it (`rememberBankOffered`) is `BankOfferedState`; it makes it from the `api` it is given, so its callers
 did not change. The selection, what is typed and the open dialogs stay in the composable. Their changes are not queued: a tap
-while one runs is ignored (`acting`), a row's rotation switch shows at once (`pending`) and goes back when the call fails.
+while one runs is ignored (`acting`), a change of the selected recipes answers my recipes.
 `RecipePictures.kt` makes no calls.
 
 The product's form (`ingredients/ProductScreen.kt`, `ProductState.kt`, `ProductServer`) keeps the product being typed

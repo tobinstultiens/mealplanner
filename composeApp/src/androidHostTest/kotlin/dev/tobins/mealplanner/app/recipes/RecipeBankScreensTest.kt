@@ -1,13 +1,8 @@
 package dev.tobins.mealplanner.app.recipes
 
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertIsOff
-import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -37,15 +32,11 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-
-private val isSwitch = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)
 
 /**
- * The screens of the recipe bank on the fake server: the Recipes tab with its choice, row switches and
- * selection, the bank with its Add buttons, a recipe opened from either, and the plan's words about an
- * empty rotation. The fake answers as the server does, refusals included, and against an older server
- * has no bank and no flags.
+ * The screens of the recipe bank on the fake server: the Recipes tab with its selection, the bank with its Add
+ * buttons and a recipe opened from either. The fake answers as the server does, refusals included, and against an
+ * older server has no bank and no flags.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -121,99 +112,17 @@ class RecipeBankScreensTest {
     }
 
     @Test
-    fun theChoiceShowsEachGroupWithItsNumberAndMealsOnlyWorksWithinIt() {
+    fun mealsOnlyHidesWhatIsNoMealUntilItIsTurnedOff() {
         val fake = backend()
         showList(client(fake))
         waitFor("Tuna pasta salad")
-        waitFor("All (6)")
-        waitFor("Rotation (4)")
-        waitFor("Not in rotation (2)")
-
-        compose.onNodeWithText("Not in rotation (2)").performClick()
-        waitFor("Shakshuka")
-        compose.onAllNodesWithText("Overnight oats with blueberries").assertCountEquals(0)
-        compose.onNodeWithText("Tuna pasta salad").assertExists()
-
-        compose.onNodeWithText("Rotation (4)").performClick()
-        waitFor("Overnight oats with blueberries")
-        compose.onAllNodesWithText("Tuna pasta salad").assertCountEquals(0)
+        compose.onAllNodesWithText("Rotation", substring = true).assertCountEquals(0)
 
         // The sauce is no meal: it shows, and is marked as not ranked under Cook this week, once "Meals only" is off.
         compose.onAllNodesWithText("Peanut sauce").assertCountEquals(0)
         compose.onNodeWithText("Meals only").performClick()
         waitFor("Peanut sauce")
-        waitFor("Rotation (5)")
         waitFor("Not a meal: not under Cook this week")
-    }
-
-    @Test
-    fun aRowShowsWhetherItIsInTheRotationAndItsSwitchChangesThatWithoutOpeningIt() {
-        val fake = backend()
-        var opened = false
-        show { RecipeListScreen(client(fake), onOpen = { opened = true }, onOpenBank = {}, onNewRecipe = {}) }
-        waitFor("Tuna pasta salad")
-        compose.onNodeWithContentDescription("Not in the rotation: Tuna pasta salad").assertIsOff()
-        compose.onNodeWithContentDescription("In the rotation: Overnight oats with blueberries").assertIsOn()
-
-        compose.onNodeWithContentDescription("Not in the rotation: Tuna pasta salad").performClick()
-        waitFor("Rotation (5)")
-        waitFor("Not in rotation (1)")
-        // The description says what the switch is now, not what it was.
-        compose.onNodeWithContentDescription("In the rotation: Tuna pasta salad").assertIsOn()
-        compose.onAllNodesWithContentDescription("Not in the rotation: Tuna pasta salad").assertCountEquals(0)
-        assertEquals(listOf("""PUT /api/recipes/3/rotation {"inRotation":true}"""), fake.changes)
-        assertFalse(opened)
-    }
-
-    @Test
-    fun aRefusedChangeShowsTheServersSentenceAndTheRowGoesBack() {
-        val fake = backend()
-        fake.refusing = "“Shakshuka” is planned on Fri 20 Nov"
-        showList(client(fake))
-        waitFor("Shakshuka")
-        compose.onNodeWithContentDescription("Not in the rotation: Shakshuka").performClick()
-        waitFor("Could not change the rotation: “Shakshuka” is planned on Fri 20 Nov.")
-        compose.onNodeWithContentDescription("Not in the rotation: Shakshuka").assertIsOff()
-        waitFor("Not in rotation (2)")
-    }
-
-    @Test
-    fun aLongPressStartsSelectingAndTheBarChangesTheRotationOfAllSelected() {
-        val fake = backend()
-        showList(client(fake))
-        waitFor("Tuna pasta salad")
-        compose.onNodeWithText("Tuna pasta salad").performTouchInput { longClick() }
-        waitFor("1 selected")
-        compose.onNodeWithText("Shakshuka").performClick()
-        waitFor("2 selected")
-        // While selecting the rows have no switch to change a single one by accident.
-        compose.onAllNodesWithContentDescription("Not in the rotation: Shakshuka").assertCountEquals(0)
-
-        compose.onNodeWithText("Add to rotation").performClick()
-        waitFor("2 recipes are in the rotation now")
-        waitFor("Rotation (6)")
-        assertEquals(listOf("""PUT /api/recipes/rotation {"ids":[3,6],"inRotation":true}"""), fake.changes)
-        // Done: the bar is gone and the rows have their switches again.
-        compose.onAllNodesWithText("Select all").assertCountEquals(0)
-        waitForDescription("In the rotation: Shakshuka")
-    }
-
-    @Test
-    fun selectAllTakesWhatTheChoiceShowsAndTakingOutOfTheRotationIsOneCall() {
-        val fake = backend()
-        showList(client(fake))
-        waitFor("Tuna pasta salad")
-        compose.onNodeWithText("Rotation (4)").performClick()
-        selectFromMenu()
-        waitFor("0 selected")
-        compose.onNodeWithText("Select all").performClick()
-        waitFor("4 selected")
-
-        compose.onNodeWithText("Take out of rotation").performClick()
-        // The breakfast routine cannot leave the rotation: the server refuses all and the sentence is shown.
-        waitFor("is the breakfast routine, so it cannot leave the rotation", substring = true)
-        assertEquals(listOf("""PUT /api/recipes/rotation {"ids":[1,2,4,5],"inRotation":false}"""), fake.changes)
-        compose.onNodeWithText("4 selected").assertExists()
     }
 
     @Test
@@ -290,29 +199,13 @@ class RecipeBankScreensTest {
     }
 
     @Test
-    fun againstAnOlderServerEveryRecipeIsMineAndInTheRotationAndNoBankIsOffered() {
+    fun againstAnOlderServerEveryRecipeIsMineAndNoBankIsOffered() {
         val fake = backend(olderServer = true)
         showList(client(fake))
         waitFor("Tuna pasta salad")
         waitUntilTrue { "GET /api/recipes/bank" in fake.requests }
         compose.waitForIdle()
         compose.onAllNodesWithText("Browse the bank", substring = true).assertCountEquals(0)
-        // The flags are not there to be read: all six meals are in the rotation.
-        waitFor("All (6)")
-        waitFor("Rotation (6)")
-        waitFor("Not in rotation (0)")
-        compose.onNodeWithContentDescription("In the rotation: Tuna pasta salad").assertIsOn()
-    }
-
-    @Test
-    fun againstAnOlderServerAFailedChangeShowsTheErrorLineAndTheRowGoesBack() {
-        val fake = backend(olderServer = true)
-        showList(client(fake))
-        waitFor("Tuna pasta salad")
-        compose.onNodeWithContentDescription("In the rotation: Tuna pasta salad").performClick()
-        // The older server has no such route (404): the usual error line, and the switch is as it was.
-        waitFor("Could not change the rotation:", substring = true)
-        compose.onNodeWithContentDescription("In the rotation: Tuna pasta salad").assertIsOn()
     }
 
     @Test
@@ -376,28 +269,14 @@ class RecipeBankScreensTest {
         show { RecipeDetailScreen(client(fake), 9, null, onBack = {}, onEdit = {}) }
         waitFor("Add to my recipes")
         waitFor("Ingredients")
-        // No rating or rotation until it is mine.
+        // No rating until it is mine.
         compose.onAllNodesWithText("Rating").assertCountEquals(0)
-        compose.onAllNodesWithText("In my rotation").assertCountEquals(0)
 
         compose.onNodeWithText("Add to my recipes").performClick()
         waitFor("“Greek yoghurt pancakes” added")
         assertEquals(listOf("""PUT /api/recipes/9/added {"added":true,"inRotation":true}"""), fake.changes)
-        // Now it is one of mine, in the rotation.
-        waitFor("In my rotation")
+        // Now it is one of mine.
         waitFor("Rating")
-    }
-
-    @Test
-    fun aRecipeOfMineHasTheRotationSwitchWithAWordUnderIt() {
-        val fake = backend()
-        show { RecipeDetailScreen(client(fake), 3, null, onBack = {}, onEdit = {}) }
-        waitFor("In my rotation")
-        waitFor("Listed under Not in rotation in my recipes")
-        compose.onAllNodes(isSwitch).onFirst().assertIsOff().performClick()
-        waitFor("Listed under Rotation in my recipes")
-        compose.onAllNodes(isSwitch).onFirst().assertIsOn()
-        assertEquals(listOf("""PUT /api/recipes/3/rotation {"inRotation":true}"""), fake.changes)
     }
 
     @Test
@@ -420,39 +299,39 @@ class RecipeBankScreensTest {
     fun aPlannedRecipeCannotBeRemovedFromItsScreenAndTheSentenceIsShown() {
         val fake = backend()
         show { RecipeDetailScreen(client(fake), 2, null, onBack = {}, onEdit = {}) }
-        waitFor("In my rotation")
+        waitFor("Rating")
         compose.onNodeWithContentDescription("More").performClick()
         compose.onNodeWithText("Remove from my recipes").performClick()
         waitFor("Could not remove: “Chickpea salad with feta and roasted peppers” is planned on Fri 20 Nov", substring = true)
         // Still one of mine.
-        compose.onNodeWithText("In my rotation").assertExists()
+        compose.onNodeWithText("Rating").assertExists()
     }
 
     @Test
     fun aRecipeFromTheSiteGoesBackToTheBankWithUndoAndAnAppMadeOneOffersDelete() {
         val fake = backend()
         show { RecipeDetailScreen(client(fake), 3, null, onBack = {}, onEdit = {}) }
-        waitFor("In my rotation")
+        waitFor("Rating")
         compose.onNodeWithContentDescription("More").performClick()
         compose.onNodeWithText("Remove from my recipes").performClick()
         waitFor("“Tuna pasta salad” is back in the bank")
         // It is the bank's recipe now: read-only, with the way to add it again.
         waitFor("Add to my recipes")
         compose.onNodeWithText("Undo").performClick()
-        waitFor("In my rotation")
+        waitFor("Rating")
         assertEquals("""PUT /api/recipes/3/added {"added":true,"inRotation":false}""", fake.changes.last())
     }
 
     @Test
-    fun aRecipeRemovedAndAddedAgainFromItsScreenIsInTheRotation() {
+    fun aRecipeRemovedAndAddedAgainFromItsScreenIsAddedAsTheServerTakesIt() {
         val fake = backend()
         show { RecipeDetailScreen(client(fake), 3, null, onBack = {}, onEdit = {}) }
-        waitFor("In my rotation")
+        waitFor("Rating")
         compose.onNodeWithContentDescription("More").performClick()
         compose.onNodeWithText("Remove from my recipes").performClick()
         waitFor("Add to my recipes")
         compose.onNodeWithText("Add to my recipes").performClick()
-        waitFor("In my rotation")
+        waitFor("Rating")
         assertEquals("""PUT /api/recipes/3/added {"added":true,"inRotation":true}""", fake.changes.last())
     }
 
@@ -512,7 +391,7 @@ class RecipeBankScreensTest {
         val fake = backend()
         var left = false
         show { RecipeDetailScreen(client(fake), 7, null, onBack = { left = true }, onEdit = {}) }
-        waitFor("In my rotation")
+        waitFor("Rating")
         compose.onNodeWithContentDescription("More").performClick()
         compose.onAllNodesWithText("Remove from my recipes").assertCountEquals(0)
         compose.onNodeWithText("Delete").performClick()

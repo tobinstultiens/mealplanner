@@ -8,14 +8,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -42,8 +38,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-
-private val isSwitch = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)
 
 /**
  * The recipe page's changes against a server that stops answering for a while (issue 401), as the emulator checks stop
@@ -89,44 +83,33 @@ class RecipeScreensTest {
 
     private fun rate(stars: Int) = compose.onNodeWithContentDescription("Rate $stars stars").performScrollTo().performClick()
 
-    /**
-     * Taps the switch "In my rotation" as a finger would. The page is scrolled to its end first, so that scrolling back to
-     * the switch puts it at the top: scrolled down only as far as the switch, it sits at the bottom, under the snackbar
-     * of a change that got no answer, which takes the tap.
-     */
-    private fun tapRotation() {
-        compose.onNodeWithText("Serve with rice or flatbread.").performScrollTo()
-        compose.onAllNodes(isSwitch).onFirst().performScrollTo().performClick()
-    }
-
     /** Whether a line under the bar says a change is being saved. */
     private fun isSavingAChange() = compose.onAllNodes(hasContentDescription("Saving your change…")).fetchSemanticsNodes().isNotEmpty()
 
     @Test
     fun theChangesTappedWhileTheServerIsStoppedAreAllSentInTheOrderTapped() {
         show(4)
-        waitFor("In my rotation")
+        waitFor("Rating")
         val stopped = stopServer()
 
         rate(4)
-        tapRotation()
+        rate(3)
         rate(2)
         assertTrue(isSavingAChange())
         release(stopped)
 
-        compose.waitUntil(timeoutMillis = 10_000) { ratingsSent().size == 2 }
+        compose.waitUntil(timeoutMillis = 10_000) { ratingsSent().size == 3 }
         assertEquals(
-            listOf("rating", "rotation", "rating"),
-            backend.changes.filter { it.startsWith("PUT /api/recipes/4/") }.map { it.substringAfter("/api/recipes/4/").substringBefore(' ') },
+            listOf("""PUT /api/recipes/4/rating {"rating":4}""", """PUT /api/recipes/4/rating {"rating":3}""", """PUT /api/recipes/4/rating {"rating":2}"""),
+            ratingsSent(),
         )
-        assertEquals("""PUT /api/recipes/4/rating {"rating":2}""", ratingsSent().last())
         compose.waitUntil(timeoutMillis = 10_000) { !isSavingAChange() }
     }
 
     @Test
     fun aRemovalChosenFromTheMenuWhileTheServerIsStoppedIsSentAfterTheRatingBeforeIt() {
         show(3)
-        waitFor("In my rotation")
+        waitFor("Rating")
         val stopped = stopServer()
 
         // The menu closes as its choice is made; the rating tapped before it is still on its way.
@@ -159,18 +142,18 @@ class RecipeScreensTest {
             )
         }
         show(4, ApiClient(backend.settings, engine = losing))
-        waitFor("In my rotation")
+        waitFor("Rating")
         val stopped = stopServer()
 
         rate(4)
-        tapRotation()
+        rate(3)
         release(stopped)
 
         waitFor("No answer from the server. This page shows what is saved now.")
-        compose.waitUntil(timeoutMillis = 10_000) { backend.changes.any { it.startsWith("PUT /api/recipes/4/rotation") } }
+        compose.waitUntil(timeoutMillis = 10_000) { ratingsSent().size == 2 }
         // The recipe is asked for twice (see changeFailure), and only then is the next change sent.
         val asked = backend.requests.drop(backend.requests.indexOf("PUT /api/recipes/4/rating"))
-        assertEquals(listOf("PUT /api/recipes/4/rating", "GET /api/recipes/4", "GET /api/recipes/4", "PUT /api/recipes/4/rotation"), asked.take(4))
+        assertEquals(listOf("PUT /api/recipes/4/rating", "GET /api/recipes/4", "GET /api/recipes/4", "PUT /api/recipes/4/rating"), asked.take(4))
     }
 
     @Test
@@ -186,7 +169,7 @@ class RecipeScreensTest {
                 if (open) RecipeDetailScreen(api, 4, null, onBack = { open = false }, onEdit = {}) else Text("The list")
             }
         }
-        waitFor("In my rotation")
+        waitFor("Rating")
         val stopped = stopServer()
 
         compose.onNodeWithContentDescription("Rate 4 stars").performScrollTo().performClick()
@@ -218,7 +201,7 @@ class RecipeScreensTest {
             )
         }
         show(4, ApiClient(backend.settings, engine = flaky))
-        waitFor("In my rotation")
+        waitFor("Rating")
         offline.set(true)
         loseRating.set(true)
         rate(2)
@@ -230,16 +213,18 @@ class RecipeScreensTest {
         val asked = backend.requests.count { it == "GET /api/recipes/4" }
         compose.onNodeWithText("Retry").performClick()
         compose.waitUntil(timeoutMillis = 10_000) { backend.requests.count { it == "GET /api/recipes/4" } > asked }
-        val before = rotationSwitch()
-        tapRotation()
-        compose.waitUntil(timeoutMillis = 10_000) { rotationSwitch() != before }
+        // The page is scrolled to its end first, so that scrolling back to the star puts it at the top: lower, it sits
+        // under the line that the refresh failed, which takes the tap.
+        compose.onNodeWithText("Serve with rice or flatbread.").performScrollTo()
+        rate(3)
+        compose.waitUntil(timeoutMillis = 10_000) { ratingsSent().size == 2 }
         held.countDown()
 
         // The refresh succeeded: what is shown is the server's, though its answer, older than the change's, is not shown.
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithTag(RefreshNoticeTag).fetchSemanticsNodes().isEmpty() }
-        assertTrue(rotationSwitch() != before, "the change's answer stays")
+        // The page shows the three stars of the change: tapping them again clears the rating instead of setting it.
+        rate(3)
+        compose.waitUntil(timeoutMillis = 10_000) { ratingsSent().size == 3 }
+        assertEquals("""PUT /api/recipes/4/rating {"rating":null}""", ratingsSent().last())
     }
-
-    /** Whether the switch "In my rotation" is on, as the page shows it. */
-    private fun rotationSwitch() = compose.onAllNodes(isSwitch).onFirst().fetchSemanticsNode().config[SemanticsProperties.ToggleableState]
 }

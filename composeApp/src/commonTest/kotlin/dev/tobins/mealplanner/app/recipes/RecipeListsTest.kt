@@ -38,28 +38,13 @@ class RecipeListsTest {
     )
 
     @Test
-    fun eachChoiceShowsItsRecipesAndAllShowsEvery() {
-        assertEquals(listOf(1L, 2L, 4L), mine.filter(RotationChoice.IN_ROTATION::shows).map { it.id })
-        assertEquals(listOf(3L, 5L), mine.filter(RotationChoice.OUT_OF_ROTATION::shows).map { it.id })
-        assertEquals(5, mine.count(RotationChoice.ALL::shows))
-    }
-
-    @Test
-    fun mealsOnlyAndTheSearchWorkWithinTheChoiceAndItsNumbers() {
-        val meals = searched(mine, mealsOnly = true, query = "")
-        assertEquals(listOf(1L, 2L, 3L), meals.map { it.id })
-        assertEquals(
-            mapOf(RotationChoice.ALL to 3, RotationChoice.IN_ROTATION to 2, RotationChoice.OUT_OF_ROTATION to 1),
-            choiceCounts(meals),
-        )
-        // Without "Meals only" the sauce and the draft count too.
-        assertEquals(
-            mapOf(RotationChoice.ALL to 5, RotationChoice.IN_ROTATION to 3, RotationChoice.OUT_OF_ROTATION to 2),
-            choiceCounts(searched(mine, mealsOnly = false, query = "")),
-        )
-        // A search matches the title or a tag, and the numbers follow it.
+    fun mealsOnlyAndTheSearchNarrowTheRecipes() {
+        assertEquals(listOf(1L, 2L, 3L), searched(mine, mealsOnly = true, query = "").map { it.id })
+        // Without "Meals only" the sauce and the draft show too.
+        assertEquals(listOf(1L, 2L, 3L, 4L, 5L), searched(mine, mealsOnly = false, query = "").map { it.id })
+        // A search matches the title or a tag.
         assertEquals(listOf(1L), searched(mine, true, " QUICK ").map { it.id })
-        assertEquals(mapOf(RotationChoice.ALL to 1, RotationChoice.IN_ROTATION to 0, RotationChoice.OUT_OF_ROTATION to 1), choiceCounts(searched(mine, true, "tuna")))
+        assertEquals(listOf(3L), searched(mine, true, "tuna").map { it.id })
     }
 
     @Test

@@ -109,7 +109,6 @@ class RecipeStateTest {
             call("added $added $inRotation") { change { it.copy(added = added, inRotation = inRotation) } }
         override suspend fun deleteRecipe(id: Long) = call("delete $id") {}
         override suspend fun rateRecipe(id: Long, rating: Int?) = call("rate $rating") { change { it.copy(rating = rating) } }
-        override suspend fun setRecipeRotation(id: Long, inRotation: Boolean) = call("rotation $inRotation") { change { it.copy(inRotation = inRotation) } }
     }
 
     /**
@@ -341,31 +340,16 @@ class RecipeStateTest {
     }
 
     @Test
-    fun theRotationIsSavedWhileALineShowsItIsOnItsWay() = runTest {
+    fun aRatingIsSavedWhileALineShowsItIsOnItsWay() = runTest {
         val server = FakeServer(detail())
         val page = page(server)
         page.state.refresh()
 
-        page.state.setInRotation(false)
+        page.state.rate(4)
         runCurrent()
         assertTrue(page.state.busy)
         advanceUntilIdle()
-        assertFalse(page.state.shown().inRotation)
-        assertFalse(page.state.busy)
-    }
-
-    @Test
-    fun aFailedRotationKeepsWhatWasShownAndSaysSo() = runTest {
-        val server = FakeServer(detail())
-        val page = page(server)
-        page.state.refresh()
-        server.failing["rotation false"] = IOException("Unable to resolve host")
-
-        page.state.setInRotation(false)
-        advanceUntilIdle()
-
-        assertTrue(page.state.shown().inRotation)
-        assertEquals(listOf("Could not change the rotation: the server could not be reached."), page.voice.said)
+        assertEquals(4, page.state.shown().rating)
         assertFalse(page.state.busy)
     }
 
@@ -430,22 +414,21 @@ class RecipeStateTest {
         val left = Job(coroutineContext[Job])
         val first = page(server, memory, scope = CoroutineScope(coroutineContext + left), changes = changes)
         first.state.refresh()
-        val rotation = CompletableDeferred<Unit>().also { server.holding["rotation false"] = it }
-        first.state.setInRotation(false)
+        val earlier = CompletableDeferred<Unit>().also { server.holding["rate 5"] = it }
+        first.state.rate(5)
         runCurrent()
         left.cancel()
 
-        // Opened again at once, and a rating given before the rotation is in.
+        // Opened again at once, and a rating given before the first is in.
         val again = page(server, memory, changes = changes)
         launch { again.state.refresh() }
         runCurrent()
         again.state.rate(3)
         advanceTimeBy(1_000)
-        assertEquals(1, server.asked.count { it == "recipe 4" }, "the recipe is not asked for before the rotation is in")
-        rotation.complete(Unit)
+        assertEquals(1, server.asked.count { it == "recipe 4" }, "the recipe is not asked for before the first rating is in")
+        earlier.complete(Unit)
         advanceUntilIdle()
 
-        assertFalse(again.state.shown().inRotation, "the rating's answer has the rotation made before it")
         assertEquals(3, again.state.shown().rating)
     }
 
@@ -472,16 +455,16 @@ class RecipeStateTest {
 
         page.state.rate(2)
         runCurrent()
-        page.state.setInRotation(false)
+        page.state.rate(3)
         page.state.putBack()
         runCurrent()
         assertTrue(page.state.busy, "a line shows that changes are on their way")
         advanceUntilIdle()
 
-        assertEquals(listOf("rate 2", "rotation false", "added false true"), server.asked)
+        assertEquals(listOf("rate 2", "rate 3", "added false true"), server.asked)
         assertEquals(1, server.mostAtOnce, "one change at a time")
         with(page.state.shown()) {
-            assertEquals(2, rating)
+            assertEquals(3, rating)
             assertFalse(added)
         }
         assertTrue(page.voice.said.isEmpty())
@@ -498,13 +481,12 @@ class RecipeStateTest {
 
         page.state.rate(2)
         runCurrent()
-        page.state.setInRotation(false)
+        page.state.rate(3)
         advanceUntilIdle()
 
-        assertEquals(listOf("rate 2", "recipe 4", "rotation false"), server.asked, "the recipe asked for again after a lost answer")
+        assertEquals(listOf("rate 2", "recipe 4", "rate 3"), server.asked, "the recipe asked for again after a lost answer")
         assertEquals(1, server.mostAtOnce)
-        assertNull(page.state.shown().rating)
-        assertFalse(page.state.shown().inRotation)
+        assertEquals(3, page.state.shown().rating)
         assertEquals(listOf("Could not save the rating: the server could not be reached."), page.voice.said)
     }
 
@@ -680,14 +662,14 @@ class RecipeStateTest {
         runCurrent()
         // The menu's choices, in a coroutine of their own that ends as the menu closes, while the rating is still on its way.
         val closing = launch {
-            page.state.setInRotation(false)
+            page.state.rate(3)
             page.state.putBack()
         }
         runCurrent()
         closing.cancel()
         advanceUntilIdle()
 
-        assertEquals(listOf("rate 2", "rotation false", "added false true"), server.asked)
+        assertEquals(listOf("rate 2", "rate 3", "added false true"), server.asked)
         assertFalse(page.state.shown().added)
     }
 
@@ -752,8 +734,8 @@ class RecipeStateTest {
         val page = page(server)
         page.state.refresh()
         server.tooLate += "rate 4"
-        // What the server has by then, also of what the page did not change: the rotation.
-        val now = server.held.summary.copy(inRotation = false)
+        // What the server has by then, also of what the page did not change.
+        val now = server.held.summary.copy(removedFromSite = true)
         server.held = server.held.copy(summary = now)
 
         page.state.rate(4)

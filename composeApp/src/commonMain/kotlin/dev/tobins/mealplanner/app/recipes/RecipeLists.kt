@@ -3,28 +3,12 @@ package dev.tobins.mealplanner.app.recipes
 import dev.tobins.mealplanner.api.RecipeKind
 import dev.tobins.mealplanner.api.RecipeSource
 import dev.tobins.mealplanner.api.RecipeSummary
-import dev.tobins.mealplanner.app.Msg
 
 /*
  * What the Recipes tab and the bank show of the recipes the server sent: which rows a choice, a
  * search and a section leave, and what a bulk action does with a selection. Kept apart from the
  * screens so that it is tested without drawing them.
  */
-
-/** The choice above the list of my recipes: all of them, those the planner picks from, or those it leaves alone. */
-enum class RotationChoice(val label: Msg) {
-    ALL(RecipesMsg.FILTER_ALL),
-    IN_ROTATION(RecipesMsg.FILTER_IN_ROTATION),
-    OUT_OF_ROTATION(RecipesMsg.FILTER_OUT_OF_ROTATION),
-    ;
-
-    /** Whether [recipe] is one this choice shows. */
-    fun shows(recipe: RecipeSummary): Boolean = when (this) {
-        ALL -> true
-        IN_ROTATION -> recipe.inRotation
-        OUT_OF_ROTATION -> !recipe.inRotation
-    }
-}
 
 /** Whether [this] matches what was typed in a search field: the title or a tag, without regard to case. */
 internal fun RecipeSummary.matches(query: String): Boolean {
@@ -35,10 +19,6 @@ internal fun RecipeSummary.matches(query: String): Boolean {
 /** The recipes "Meals only" and the search leave, before a choice picks among them. */
 internal fun searched(recipes: List<RecipeSummary>, mealsOnly: Boolean, query: String): List<RecipeSummary> =
     recipes.filter { (!mealsOnly || it.kind == RecipeKind.MEAL) && it.matches(query) }
-
-/** How many of [searched] recipes each choice shows, for the number next to its name. */
-internal fun choiceCounts(searched: List<RecipeSummary>): Map<RotationChoice, Int> =
-    RotationChoice.entries.associateWith { choice -> searched.count(choice::shows) }
 
 /** How many of [mine] that match [query] "Meals only" leaves out, so that a recipe just added does not seem to have vanished. */
 internal fun notMealsHidden(mine: List<RecipeSummary>, query: String): Int =

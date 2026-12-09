@@ -3,7 +3,6 @@ package dev.tobins.mealplanner.app.recipes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -25,7 +24,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -40,8 +38,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.tobins.mealplanner.api.RecipeKind
@@ -69,12 +65,9 @@ import dev.tobins.mealplanner.app.ui.rowText
 import dev.tobins.mealplanner.app.ui.AppTextField
 
 /**
- * The Recipes tab: my recipes, the ones added from the bank and the ones made in the app. A choice above
- * the list shows all of them, those in the rotation or those the planner leaves alone; a row's switch
- * changes that without opening the recipe, and a long press (or "Select recipes" in the menu, for
- * whoever has no long press) selects several, to put in or take out of the rotation or remove in one step.
- * [initialChoice] and [initiallySelected] only say where a new screen starts: pictures and tests start it
- * on another choice, or with a selection. With [onBack] the list is a screen opened from the Recipes tab ("All my recipes")
+ * The Recipes tab: my recipes, the ones added from the bank and the ones made in the app. A long press (or
+ * "Select recipes" in the menu, for whoever has no long press) selects several, to remove in one step.
+ * [initiallySelected] only says where a new screen starts: pictures and tests start it with a selection. With [onBack] the list is a screen opened from the Recipes tab ("All my recipes")
  * and has a back arrow; without, it is a tab.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -84,7 +77,6 @@ fun RecipeListScreen(
     onOpen: (Long) -> Unit,
     onOpenBank: () -> Unit,
     onNewRecipe: () -> Unit,
-    initialChoice: RotationChoice = RotationChoice.ALL,
     initiallySelected: Set<Long>? = null,
     onBack: (() -> Unit)? = null,
 ) {
@@ -93,9 +85,6 @@ fun RecipeListScreen(
     val listState = rememberLazyListState()
     var query by rememberSaveable { mutableStateOf("") }
     var mealsOnly by rememberSaveable { mutableStateOf(true) }
-    // Saved by name: a choice is not something Android can keep as it is.
-    var choiceName by rememberSaveable { mutableStateOf(initialChoice.name) }
-    val choice = RotationChoice.valueOf(choiceName)
     val selection = rememberSaveable(saver = Selection.Saver) { Selection(initiallySelected) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -143,16 +132,10 @@ fun RecipeListScreen(
         bottomBar = {
             Column {
                 if (selection.selecting) {
-                    val shown = searched(mine, mealsOnly, query).filter(choice::shows)
+                    val shown = searched(mine, mealsOnly, query)
                     SelectionBar(chosen.size, onSelectAll = { selection.selectAll(shown.map { it.id }) }, aboveSystemBar = false) {
                         val any = chosen.isNotEmpty() && !state.acting
                         val picked = { mine.filter { it.id in chosen } }
-                        SelectionAction(t(RecipesMsg.ADD_TO_ROTATION), any) {
-                            state.setRotation(chosen, true)
-                        }
-                        SelectionAction(t(RecipesMsg.TAKE_OUT_OF_ROTATION), any) {
-                            state.setRotation(chosen, false)
-                        }
                         // Only recipes of the cooking site not changed in the app go back to the bank; the rest are left out and counted.
                         SelectionAction(t(RecipesMsg.REMOVE_FROM_MINE), any) {
                             state.removeFromMine(picked())
@@ -174,15 +157,7 @@ fun RecipeListScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.ScreenEdge),
                 )
-                val counts = choiceCounts(searched(mine, mealsOnly, query))
                 FlowRow(Modifier.padding(horizontal = Spacing.ScreenEdge), horizontalArrangement = Arrangement.spacedBy(Spacing.Related)) {
-                    RotationChoice.entries.forEach { entry ->
-                        FilterChip(
-                            selected = choice == entry,
-                            onClick = { choiceName = entry.name },
-                            label = { Text("${t(entry.label)} (${counts[entry]})") },
-                        )
-                    }
                     FilterChip(
                         selected = mealsOnly,
                         onClick = { mealsOnly = !mealsOnly },
@@ -203,7 +178,7 @@ fun RecipeListScreen(
                 ErrorMessage(t(RecipesMsg.RECIPES_LOAD_FAILED), current) { state.reload() }
             }
             is Load.Ready -> {
-                val shown = searched(current.value, mealsOnly, query).filter(choice::shows)
+                val shown = searched(current.value, mealsOnly, query)
                 if (current.value.isEmpty()) {
                     Column(Modifier.padding(padding).fillMaxSize()) {
                         header()
@@ -227,9 +202,6 @@ fun RecipeListScreen(
                                 onClick = { if (selecting) selection.toggle(recipe.id) else onOpen(recipe.id) },
                                 onLongClick = { if (!selecting) selection.start(recipe.id) },
                                 selected = if (selecting) selection.contains(recipe.id) else null,
-                                trailing = if (selecting) null else ({
-                                    RotationSwitch(recipe, state.pending[recipe.id] ?: recipe.inRotation) { state.setRotation(recipe, it) }
-                                }),
                             )
                             HorizontalDivider()
                         }
@@ -271,28 +243,9 @@ private fun BankLink(count: Int, onClick: () -> Unit) {
 }
 
 /**
- * The switch at the end of a row: whether the recipe is in my rotation, which files it under the choice "Rotation" or "Not in
- * rotation" of this list, with the name of that choice under it (the longer "In my rotation" of the recipe screen would
- * narrow the row's text).
- */
-@Composable
-private fun RotationSwitch(recipe: RecipeSummary, checked: Boolean, onChange: (Boolean) -> Unit) {
-    val t = LocalStrings.current
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Switch(
-            checked = checked,
-            onCheckedChange = onChange,
-            modifier = Modifier.semantics { contentDescription = t(if (checked) RecipesMsg.ROTATION_OF else RecipesMsg.ROTATION_NOT_OF, recipe.title) },
-        )
-        Text(t(RecipesMsg.FILTER_IN_ROTATION), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-/**
  * A recipe in a list: the title, then nutrition left and cost right, then details and a warning badge.
  * A recipe with a photo shows it as a thumbnail at the end of the row, so the text of every row starts
- * at the same place; one without keeps the plain row, with no box in its place. [trailing] is what sits
- * last, beside the text (the rotation switch); [action] is a button under it, which has the text's whole width
+ * at the same place; one without keeps the plain row, with no box in its place. [action] is a button under it, which has the text's whole width
  * (the bank's Add, whose Dutch word would squeeze it); [selected] is a checkbox in front while selecting several, and a
  * long press runs [onLongClick].
  */
@@ -302,7 +255,6 @@ internal fun RecipeRow(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     selected: Boolean? = null,
-    trailing: (@Composable () -> Unit)? = null,
     action: (@Composable () -> Unit)? = null,
 ) {
     val t = LocalStrings.current
@@ -335,7 +287,6 @@ internal fun RecipeRow(
             action?.invoke()
         }
         picture?.let { RecipePhoto(it, Modifier.size(72.dp)) }
-        trailing?.let { Box(Modifier.align(Alignment.CenterVertically)) { it() } }
     }
 }
 

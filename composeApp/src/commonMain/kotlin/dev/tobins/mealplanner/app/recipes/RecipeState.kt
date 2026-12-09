@@ -234,8 +234,6 @@ internal class RecipeState(
     /** Rates the recipe, or clears the rating for null. */
     fun rate(rating: Int?) = changeRecipe(RecipesMsg.RATING_FAILED) { server.rateRecipe(recipeId, rating) }
 
-    fun setInRotation(inRotation: Boolean) = changeRecipe(RecipesMsg.ROTATION_FAILED) { server.setRecipeRotation(recipeId, inRotation) }
-
     /** Offers again the "Undo" the re-created page kept ([offered]), for the time it has left; the screen runs it once. */
     fun offerKept() {
         offered?.let(::offer)

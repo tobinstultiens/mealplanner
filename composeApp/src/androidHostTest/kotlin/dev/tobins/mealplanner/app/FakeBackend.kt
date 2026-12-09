@@ -99,7 +99,7 @@ class FakeBackend(
     /** The log-food screen's lists (issue 468): the foods of the design in the catalogue, six recent foods, three combos and three recipes. */
     internal val logFood: Boolean = false,
 ) : AutoCloseable {
-    /** Every call that changed something, as `PUT /api/recipes/7/rotation {"inRotation":false}`, for a test to read. */
+    /** Every call that changed something, as `PUT /api/recipes/7/rating {"rating":4}`, for a test to read. */
     val changes: MutableList<String> = CopyOnWriteArrayList()
 
     /** What the shopping list of the picks has since the server started (issue 476): the rows ticked (the chicken's is), the own items and the suggestions put on the list. */
@@ -124,10 +124,6 @@ class FakeBackend(
      */
     @Volatile
     var changesHeld: java.util.concurrent.CountDownLatch? = null
-
-    /** A sentence that makes every change of recipes answer 409, as the server does for a recipe planned on Friday. */
-    @Volatile
-    var refusing: String? = null
 
     /**
      * While set, a recipe asked for (`GET /api/recipes/{id}`) is read at once but its answer is sent only once it opens, on a
