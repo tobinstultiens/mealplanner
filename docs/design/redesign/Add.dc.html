@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Log food</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#111312}
+a{color:#1F5C2E}a:hover{color:#123C1D}
+button,input{font-family:inherit}
+button{cursor:pointer}
+</style>
+</helmet>
+<div style="width: 390px; min-height: 850px; box-sizing: border-box; background: #F1F5EE; display: flex; flex-direction: column; font-variant-numeric: tabular-nums">
+
+<header style="padding: 16px; display: flex; align-items: center; gap: 12px">
+<a href="Main.dc.html" aria-label="Close" style="width: 44px; height: 44px; margin-left: -10px; color: #111312; display: flex; align-items: center; justify-content: center; text-decoration: none">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+</a>
+<h1 style="margin: 0; flex: 1; letter-spacing: -0.025em; font-size: 24px; font-weight: 700">Log food</h1>
+<div style="display: flex; align-items: center; background: #E2E9DF; border-radius: 14px; height: 44px">
+<button type="button" aria-label="An hour earlier" onClick="{{ earlier }}" style="width: 40px; height: 44px; border: none; background: none; font-size: 20px; color: #111312">−</button>
+<span style="letter-spacing: -0.025em; font-size: 16px; font-weight: 700; min-width: 48px; text-align: center">{{time}}</span>
+<button type="button" aria-label="An hour later" onClick="{{ later }}" style="width: 40px; height: 44px; border: none; background: none; font-size: 20px; color: #111312">+</button>
+</div>
+</header>
+
+<main style="padding: 0 16px 16px; display: flex; flex-direction: column; gap: 14px; flex-grow: 1">
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="search" style="font-size: 13px; font-weight: 600; color: #56605A">Search foods, products and recipes</label>
+<input id="search" type="search" placeholder="skyr, protein bar, traybake" style="height: 48px; border-radius: 14px; border: none; box-shadow: 0 0 0 1px rgba(17,19,18,0.05), 0 1px 3px rgba(17,19,18,0.06); background: #FFFFFF; padding: 0 14px; font-size: 16px; box-sizing: border-box; width: 100%">
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 13px; font-weight: 600; color: #56605A">Not in the list yet? Scan the barcode, photograph the label or type it. Once.</span>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: #FFFFFF; box-shadow: 0 0 0 1px rgba(17,19,18,0.05), 0 1px 3px rgba(17,19,18,0.06); border-radius: 18px">
+<a href="Label.dc.html" style="min-height: 56px; display: flex; align-items: center; justify-content: center; gap: 8px; color: #111312; text-decoration: none; font-size: 14px; font-weight: 600"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6v12M8 6v12M11 6v12M15 6v12M18 6v12M20 6v12"/></svg><span>Scan</span></a>
+<a href="Label.dc.html" style="min-height: 56px; display: flex; align-items: center; justify-content: center; gap: 8px; color: #111312; text-decoration: none; font-size: 14px; font-weight: 600; border-left: 1px solid #E2E9DF"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Photo</span></a>
+<a href="Label.dc.html" style="min-height: 56px; display: flex; align-items: center; justify-content: center; gap: 8px; color: #111312; text-decoration: none; font-size: 14px; font-weight: 600; border-left: 1px solid #E2E9DF"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg><span>Type</span></a>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; background: #E2E9DF; border-radius: 14px; padding: 4px">
+<sc-for list="{{ tabs }}" as="t" hint-placeholder-count="3">
+<button type="button" onClick="{{ t.pick }}" style="min-height: 40px; border: none; border-radius: 11px; font-size: 14px; font-weight: 600; background: {{t.bg}}; color: #111312">{{t.name}}</button>
+</sc-for>
+</div>
+
+<sc-if value="{{ showCombos }}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; font-size: 13px; color: #56605A; line-height: 1.45">A combo is a set of foods you eat together. One tap logs all of it as one group on the timeline.</p>
+</sc-if>
+<sc-if value="{{ showRecipes }}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; font-size: 13px; color: #56605A; line-height: 1.45">One serving of a recipe, with the numbers worked out from its ingredients.</p>
+</sc-if>
+
+<div style="background: #FFFFFF; box-shadow: 0 0 0 1px rgba(17,19,18,0.05), 0 1px 3px rgba(17,19,18,0.06); border-radius: 22px; padding: 4px 14px">
+<sc-for list="{{ items }}" as="it" hint-placeholder-count="5">
+<div style="display: flex; align-items: center; gap: 10px; min-height: 60px; border-bottom: 1px solid #EEF0EC">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 15px; font-weight: 500">{{it.name}}</span>
+<span style="font-size: 12px; color: #56605A">{{it.detail}}</span>
+</div>
+<span style="font-size: 14px; font-weight: 600; white-space: nowrap">{{it.kcal}} kcal</span>
+<button type="button" aria-label="{{it.aria}}" onClick="{{ it.toggle }}" style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid {{it.border}}; background: {{it.bg}}; color: {{it.fg}}; font-size: 20px; font-weight: 600; line-height: 1">{{it.mark}}</button>
+</div>
+</sc-for>
+<sc-if value="{{ showCombos }}" hint-placeholder-val="{{ false }}">
+<div style="min-height: 52px; display: flex; align-items: center; font-size: 14px; font-weight: 600; color: #1F5C2E">Save what is picked below as a new combo</div>
+</sc-if>
+</div>
+
+</main>
+
+<footer style="padding: 12px 16px 20px; background: #FFFFFF; box-shadow: 0 -1px 0 rgba(17,19,18,0.07); display: flex; align-items: center; gap: 12px">
+<div style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 15px; font-weight: 700">{{pickedKcal}} kcal picked</span>
+<span style="font-size: 12px; color: #56605A">{{pickedText}}</span>
+</div>
+<a href="Main.dc.html" style="min-height: 48px; padding: 0 20px; border-radius: 16px; background: #1B6B3C; color: #FEFEFE; font-size: 15px; font-weight: 600; text-decoration: none; display: flex; align-items: center">{{logLabel}}</a>
+</footer>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":850}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { tab: 'Recent', hour: 16, picked: {} }; }
+  renderVals() {
+    const s = this.state;
+    const lists = {
+      Recent: [
+        ['Protein bar, caramel', '1 bar · 55 g · 20 g protein', 198],
+        ['Apple', '1 piece · 150 g · 3.6 g fibre', 78],
+        ['Skyr, plain', '300 g · 33 g protein', 189],
+        ['Rice cakes', '2 pieces · 18 g', 69],
+        ['Banana', '1 piece · 120 g · 3 g fibre', 107],
+        ['Cottage cheese', '200 g · 24 g protein', 174],
+      ],
+      Combos: [
+        ['Afternoon snack', 'Apple + protein bar · 20 g protein', 276],
+        ['Breakfast bowl', 'Skyr + oats + blueberries · 39 g protein', 394],
+        ['Evening tea', 'Rice cakes + cottage cheese · 26 g protein', 243],
+      ],
+      Recipes: [
+        ['Chicken and leek traybake', '1 serving · 52 g protein · 9 g fibre', 610],
+        ['Lentil soup with spinach', '1 serving · 24 g protein · 14 g fibre', 420],
+        ['Salmon, potatoes and green beans', '1 serving · 38 g protein · 8 g fibre', 560],
+      ],
+    };
+    const all = [].concat(lists.Recent, lists.Combos, lists.Recipes);
+    const names = Object.keys(s.picked).filter((n) => s.picked[n]);
+    const kcal = all.filter((r) => s.picked[r[0]]).reduce((a, r) => a + r[2], 0);
+    const pad = (h) => (h < 10 ? '0' : '') + h + ':00';
+    return {
+      time: pad(s.hour),
+      logLabel: 'Log at ' + pad(s.hour),
+      earlier: () => this.setState({ hour: (s.hour + 23) % 24 }),
+      later: () => this.setState({ hour: (s.hour + 1) % 24 }),
+      tabs: ['Recent', 'Combos', 'Recipes'].map((name) => ({ name, bg: s.tab === name ? '#FFFFFF' : 'transparent', pick: () => this.setState({ tab: name }) })),
+      showCombos: s.tab === 'Combos',
+      showRecipes: s.tab === 'Recipes',
+      items: lists[s.tab].map((r) => {
+        const on = !!s.picked[r[0]];
+        return { name: r[0], detail: r[1], kcal: r[2], mark: on ? '✓' : '+', aria: (on ? 'Remove ' : 'Add ') + r[0],
+          bg: on ? '#1B6B3C' : '#E6ECE3', fg: on ? '#FEFEFE' : '#111312', border: on ? '#1B6B3C' : '#E6ECE3',
+          toggle: () => this.setState({ picked: Object.assign({}, s.picked, { [r[0]]: !on }) }) };
+      }),
+      pickedKcal: kcal,
+      pickedText: names.length ? names.join(', ') : 'Tap + on a food, a combo or a recipe',
+    };
+  }
+}
+</script>
+</body>
+</html>

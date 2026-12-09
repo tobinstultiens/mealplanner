@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Diary</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#111312}
+a{color:#1F5C2E}a:hover{color:#123C1D}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 390px; min-height: 1540px; box-sizing: border-box; background: #F1F5EE; color: #111312; display: flex; flex-direction: column; position: relative; font-variant-numeric: tabular-nums">
+
+<header style="padding: 20px 16px 12px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: baseline; justify-content: space-between">
+<h1 style="margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -0.025em">Today</h1>
+<span style="font-size: 14px; color: #56605A">Wednesday 9 December</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr))">
+<sc-for list="{{ days }}" as="d" hint-placeholder-count="7">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 4px">
+<span style="font-size: 11px; font-weight: 600; color: #56605A">{{d.name}}</span>
+<span style="width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; background: {{d.bg}}; color: {{d.fg}}">{{d.num}}</span>
+<span style="width: 22px; height: 3px; border-radius: 2px; background: #D3DCD0; overflow: hidden; display: block"><span style="display: block; height: 3px; width: {{d.pct}}; background: #1F5C2E"></span></span>
+</div>
+</sc-for>
+</div>
+</header>
+
+<main style="padding: 0 16px 96px; display: flex; flex-direction: column; gap: 16px; flex-grow: 1">
+
+<section style="background: #FFFFFF; box-shadow: 0 0 0 1px rgba(17,19,18,0.05), 0 1px 3px rgba(17,19,18,0.06); border-radius: 22px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: center; gap: 20px">
+<div style="position: relative; width: 124px; height: 124px; flex-shrink: 0">
+<svg aria-hidden="true" width="124" height="124" viewBox="0 0 124 124">
+<circle cx="62" cy="62" r="52" fill="none" stroke="#E2E9DF" stroke-width="12"/>
+<circle cx="62" cy="62" r="52" fill="none" stroke="#1B6B3C" stroke-width="12" stroke-linecap="round" transform="rotate(-90 62 62)" style="stroke-dasharray: {{ringDash}}"/>
+</svg>
+<div style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center">
+<span style="font-size: 30px; font-weight: 800; letter-spacing: -0.03em; line-height: 1">{{left}}</span>
+<span style="font-size: 11px; font-weight: 600; color: #56605A; margin-top: 4px">kcal left</span>
+</div>
+</div>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px">
+<sc-for list="{{ macros }}" as="m" hint-placeholder-count="4">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; justify-content: space-between; align-items: baseline">
+<span style="font-size: 13px; font-weight: 600">{{m.name}}</span>
+<span style="font-size: 12px; color: #56605A">{{m.text}}</span>
+</div>
+<div style="height: 5px; border-radius: 3px; background: #E2E9DF; overflow: hidden">
+<div style="height: 5px; border-radius: 3px; width: {{m.pct}}; background: {{m.color}}"></div>
+</div>
+</div>
+</sc-for>
+</div>
+</div>
+<span style="font-size: 13px; color: #56605A">{{eatenText}}</span>
+</section>
+
+<div style="position: relative; display: flex; flex-direction: column; gap: 10px">
+<div style="position: absolute; left: 21px; top: 20px; bottom: 20px; width: 1px; background: #D3DCD0"></div>
+<sc-for list="{{ groups }}" as="g" hint-placeholder-count="3">
+<section style="position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; align-items: start">
+<span style="margin-top: 14px; padding: 3px 0; background: #F1F5EE; text-align: center; font-size: 12px; font-weight: 700; color: #56605A">{{g.time}}</span>
+<div style="background: #FFFFFF; box-shadow: 0 0 0 1px rgba(17,19,18,0.05), 0 1px 3px rgba(17,19,18,0.06); border-radius: 20px; padding: 4px 16px 6px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px">
+<span style="font-size: 13px; font-weight: 700; color: {{g.labelColor}}">{{g.label}}</span>
+<span style="font-size: 13px; color: #56605A">{{g.sub}}</span>
+</div>
+<sc-for list="{{ g.entries }}" as="e" hint-placeholder-count="2">
+<div style="display: flex; align-items: center; justify-content: space-between; min-height: 44px; gap: 8px">
+<div style="display: flex; flex-direction: column; min-width: 0">
+<span style="font-size: 15px; font-weight: 500">{{e.name}}</span>
+<span style="font-size: 12px; color: #56605A">{{e.amount}}</span>
+</div>
+<span style="font-size: 14px; font-weight: 600; white-space: nowrap">{{e.kcal}}</span>
+</div>
+</sc-for>
+</div>
+</section>
+</sc-for>
+</div>
+
+<section style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: baseline; justify-content: space-between">
+<h2 style="margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.015em">Dinner picks this week</h2>
+<a href="Recipes.dc.html" style="font-size: 14px; font-weight: 600; text-decoration: none; min-height: 24px">Pick more</a>
+</div>
+<span style="font-size: 13px; color: #56605A; line-height: 1.45">No days attached. Log the one you feel like when you eat it.</span>
+<div style="background: #FFFFFF; box-shadow: 0 0 0 1px rgba(17,19,18,0.05), 0 1px 3px rgba(17,19,18,0.06); border-radius: 22px; padding: 6px 16px">
+<sc-for list="{{ picks }}" as="p" hint-placeholder-count="3">
+<div style="display: flex; align-items: center; gap: 12px; padding: 10px 0">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px">
+<a href="Recipe.dc.html" style="font-size: 15px; font-weight: 600; color: #111312; text-decoration: none; line-height: 1.3">{{p.name}}</a>
+<span style="font-size: 13px; color: #56605A">{{p.numbers}}</span>
+<span style="font-size: 12px; font-weight: 600; color: #1F5C2E">{{p.leaves}} <span style="color: #8A3D00">{{p.deal}}</span></span>
+</div>
+<button type="button" onClick="{{ p.log }}" style="min-height: 44px; padding: 0 18px; border: none; border-radius: 14px; background: #DDF0DF; color: #14522C; font-size: 14px; font-weight: 700">Log</button>
+</div>
+</sc-for>
+</div>
+</section>
+
+</main>
+
+<a href="Add.dc.html" style="position: absolute; left: 50%; transform: translateX(-50%); bottom: 80px; height: 52px; padding: 0 24px 0 18px; border-radius: 26px; background: #1B6B3C; color: #FEFEFE; display: flex; align-items: center; gap: 8px; text-decoration: none; font-size: 15px; font-weight: 700; white-space: nowrap; box-shadow: 0 8px 20px rgba(17,19,18,0.22)">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#CFF57A" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+<span>Log food</span>
+</a>
+
+<nav style="height: 64px; display: flex; box-shadow: 0 -1px 0 rgba(17,19,18,0.07); background: #FFFFFF">
+<a href="Main.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 11px; font-weight: 700; color: #1B6B3C; text-decoration: none">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Diary</a>
+<a href="Recipes.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 11px; font-weight: 600; color: #56605A; text-decoration: none">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12l-8 8-9-9V3h8z"/><path d="M7.5 7.5h.01"/></svg>Recipes</a>
+<a href="Shopping.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 11px; font-weight: 600; color: #56605A; text-decoration: none">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h16l-1.5 10h-13z"/><path d="M8 9l4-5 4 5"/></svg>Shopping</a>
+<a href="Progress.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 11px; font-weight: 600; color: #56605A; text-decoration: none">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h16"/><path d="M5 15l4-5 4 3 6-8"/></svg>Progress</a>
+</nav>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1540}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { logged: null }; }
+  renderVals() {
+    const all = [
+      { name: 'Chicken and leek traybake', kcal: 610, p: 52, c: 48, f: 21, fib: 9, deal: 'Save €2.40 at AH' },
+      { name: 'Turkey chilli with kidney beans', kcal: 540, p: 46, c: 45, f: 16, fib: 15, deal: 'Save €1.80 at AH' },
+      { name: 'Salmon, potatoes and green beans', kcal: 560, p: 38, c: 42, f: 24, fib: 8, deal: 'Save €3.00 at Jumbo' },
+      { name: 'Lentil soup with spinach', kcal: 420, p: 24, c: 52, f: 10, fib: 14, deal: 'Save €1.10 at Lidl' },
+    ];
+    const base = { kcal: 980, p: 81, c: 115, f: 20, fib: 20 };
+    const done = all.find((r) => r.name === this.state.logged);
+    const sum = (k) => base[k] + (done ? done[k] : 0);
+    const left = 1900 - sum('kcal');
+    const bar = (name, k, target, color) => ({ name, color, text: sum(k) + ' / ' + target + ' g', pct: Math.min(100, Math.round(sum(k) / target * 100)) + '%' });
+    const day = (name, num, pct, today) => ({ name, num, pct: pct + '%', bg: today ? '#1B6B3C' : 'transparent', fg: today ? '#FEFEFE' : '#111312' });
+    const group = (time, label, kcal, protein, entries) => ({ time, label: label || entries.length + ' foods', labelColor: label ? '#1F5C2E' : '#56605A', sub: kcal + ' kcal · ' + protein + ' g protein', entries });
+    const groups = [
+      group('07:30', '', 394, 39, [
+        { name: 'Skyr, plain', amount: '300 g', kcal: '189 kcal' },
+        { name: 'Rolled oats', amount: '40 g', kcal: '148 kcal' },
+        { name: 'Blueberries', amount: '100 g', kcal: '57 kcal' }]),
+      group('12:30', '', 310, 22, [
+        { name: 'Wholegrain bread', amount: '2 slices · 70 g', kcal: '168 kcal' },
+        { name: 'Chicken breast slices', amount: '60 g', kcal: '62 kcal' },
+        { name: 'Hummus', amount: '30 g', kcal: '80 kcal' }]),
+      group('15:30', 'Afternoon snack', 276, 20, [
+        { name: 'Apple', amount: '1 piece · 150 g', kcal: '78 kcal' },
+        { name: 'Protein bar, caramel', amount: '1 bar · 55 g', kcal: '198 kcal' }]),
+    ];
+    if (done) groups.push(group('18:00', 'Dinner', done.kcal, done.p, [{ name: done.name, amount: '1 serving', kcal: done.kcal + ' kcal' }]));
+    return {
+      left,
+      eatenText: sum('kcal') + ' of 1900 kcal eaten',
+      ringDash: Math.round(327 * Math.min(1, sum('kcal') / 1900)) + ' 327',
+      macros: [bar('Protein', 'p', 150, '#1D4F9C'), bar('Fibre', 'fib', 30, '#1F5C2E'), bar('Carbs', 'c', 190, '#6B4BB3'), bar('Fat', 'f', 60, '#96690A')],
+      days: [day('Mon', 7, 99), day('Tue', 8, 94), day('Wed', 9, Math.round(sum('kcal') / 19), true), day('Thu', 10, 0), day('Fri', 11, 0), day('Sat', 12, 0), day('Sun', 13, 0)],
+      groups,
+      picks: all.filter((r) => r !== done).map((r) => ({
+        name: r.name,
+        numbers: r.kcal + ' kcal · ' + r.p + ' g protein · ' + r.fib + ' g fibre',
+        leaves: left - r.kcal >= 0 ? 'Leaves ' + (left - r.kcal) + ' kcal ·' : (r.kcal - left) + ' kcal over ·',
+        deal: r.deal,
+        log: () => this.setState({ logged: r.name }),
+      })),
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shopping list, dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#EAF2EA}
+a{color:#86E29B}a:hover{color:#B5F0C1}
+button,input{font-family:inherit}
+input[type=checkbox]{accent-color:#86E29B}
+</style>
+</helmet>
+<div style="width: 390px; min-height: 1390px; box-sizing: border-box; background: #0B110D; display: flex; flex-direction: column; font-variant-numeric: tabular-nums">
+
+<header style="padding: 20px 16px 12px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: baseline; justify-content: space-between">
+<h1 style="margin: 0; letter-spacing: -0.025em; font-size: 30px; font-weight: 800">Shopping</h1>
+<span style="font-size: 13px; color: #9DAB9F">{{doneText}}</span>
+</div>
+<span style="font-size: 13px; color: #9DAB9F; line-height: 1.45">What your four dinner picks need, per store, and what is worth stocking up on. <strong style="color: #FFB877">€8.30 saved</strong> with this week's offers.</span>
+</header>
+
+<main style="padding: 0 16px 24px; display: flex; flex-direction: column; gap: 12px; flex-grow: 1">
+
+<section style="display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.015em">Stock up</h2>
+<span style="font-size: 13px; color: #9DAB9F; line-height: 1.45">On offer now, and in your diary often over the last 30 days.</span>
+<div style="background: #131B16; box-shadow: 0 0 0 1px rgba(234,242,234,0.07), 0 1px 3px rgba(0,0,0,0.3); border-radius: 22px; padding: 6px 16px">
+<sc-for list="{{ stock }}" as="k" hint-placeholder-count="3">
+<div style="display: flex; align-items: center; gap: 12px; padding: 10px 0">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px">
+<span style="font-size: 15px; font-weight: 600">{{k.name}}</span>
+<span style="font-size: 12px; color: #9DAB9F">{{k.habit}}</span>
+<span style="font-size: 12px; font-weight: 600; color: #FFB877">{{k.deal}}</span>
+</div>
+<button type="button" aria-pressed="{{ k.on }}" onClick="{{ k.toggle }}" style="min-height: 44px; min-width: 76px; padding: 0 16px; border: none; border-radius: 14px; background: {{k.bg}}; color: {{k.fg}}; font-size: 14px; font-weight: 700; font-family: inherit; cursor: pointer">{{k.text}}</button>
+</div>
+</sc-for>
+</div>
+</section>
+
+<h2 style="margin: 8px 0 0; font-size: 18px; font-weight: 700; letter-spacing: -0.015em">For this week's picks</h2>
+
+<sc-for list="{{ groups }}" as="g" hint-placeholder-count="3">
+<section style="background: #131B16; box-shadow: 0 0 0 1px rgba(234,242,234,0.07), 0 1px 3px rgba(0,0,0,0.3); border-radius: 22px; padding: 6px 14px">
+<div style="display: flex; align-items: center; justify-content: space-between; min-height: 40px">
+<h2 style="margin: 0; letter-spacing: -0.025em; font-size: 16px; font-weight: 700">{{g.store}}</h2>
+<span style="font-size: 12px; color: #9DAB9F">{{g.count}}</span>
+</div>
+<sc-for list="{{ g.rows }}" as="r" hint-placeholder-count="3">
+<label style="display: flex; align-items: center; gap: 12px; min-height: 54px; border-top: 1px solid #222B25; cursor: pointer">
+<input type="checkbox" checked="{{ r.done }}" onChange="{{ r.toggle }}" style="width: 22px; height: 22px; flex-shrink: 0; margin: 0">
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 15px; font-weight: 500; color: {{r.color}}; text-decoration: {{r.strike}}">{{r.name}}</span>
+<span style="font-size: 12px; color: #9DAB9F">{{r.forWhat}}</span>
+</span>
+<span style="font-size: 12px; font-weight: 600; color: #FFB877; white-space: nowrap">{{r.deal}}</span>
+</label>
+</sc-for>
+</section>
+</sc-for>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="own-item" style="font-size: 13px; font-weight: 600; color: #9DAB9F">Something else to buy</label>
+<input id="own-item" type="text" placeholder="coffee, dish soap" style="height: 48px; border-radius: 14px; border: none; box-shadow: 0 0 0 1px rgba(234,242,234,0.07), 0 1px 3px rgba(0,0,0,0.3); background: #131B16; padding: 0 14px; font-size: 16px; box-sizing: border-box; width: 100%">
+</div>
+
+</main>
+
+<nav style="height: 64px; display: flex; box-shadow: 0 -1px 0 rgba(234,242,234,0.09); background: #131B16">
+<a href="MainDark.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 11px; font-weight: 600; color: #9DAB9F; text-decoration: none">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Diary</a>
+<a href="RecipesDark.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 11px; font-weight: 600; color: #9DAB9F; text-decoration: none">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12l-8 8-9-9V3h8z"/><path d="M7.5 7.5h.01"/></svg>Recipes</a>
+<a href="ShoppingDark.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 11px; font-weight: 700; color: #86E29B; text-decoration: none">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h16l-1.5 10h-13z"/><path d="M8 9l4-5 4 5"/></svg>Shopping</a>
+<a href="ProgressDark.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 11px; font-weight: 600; color: #9DAB9F; text-decoration: none">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h16"/><path d="M5 15l4-5 4 3 6-8"/></svg>Progress</a>
+</nav>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1390}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { done: { 'Potatoes, 400 g': true }, stock: {} }; }
+  renderVals() {
+    const s = this.state;
+    const data = [
+      ['AH', [
+        ['Chicken thighs, 1 kg', 'Chicken and leek traybake', '35% off'],
+        ['Leeks, 2', 'Chicken and leek traybake', '2 for €1.50'],
+        ['Turkey mince, 500 g', 'Turkey chilli', '30% off'],
+        ['Kidney beans, 3 tins', 'Turkey chilli', '3 for €2.00'],
+        ['Potatoes, 400 g', 'Chicken and leek traybake', ''],
+      ]],
+      ['Jumbo', [
+        ['Salmon fillet, 2 pieces', 'Salmon, potatoes and green beans', '1 + 1 free'],
+        ['Green beans, 400 g', 'Salmon, potatoes and green beans', '25% off'],
+      ]],
+      ['Lidl', [
+        ['Spinach, 450 g', 'Lentil soup with spinach', '30% off'],
+        ['Red lentils, 250 g', 'Lentil soup with spinach', ''],
+      ]],
+    ];
+    let total = 0, ticked = 0;
+    const groups = data.map((g) => {
+      const rows = g[1].map((r) => {
+        const on = !!s.done[r[0]];
+        total += 1; if (on) ticked += 1;
+        return { name: r[0], forWhat: r[1], deal: r[2], done: on, color: on ? '#9DAB9F' : '#EAF2EA', strike: on ? 'line-through' : 'none',
+          toggle: () => this.setState({ done: Object.assign({}, s.done, { [r[0]]: !on }) }) };
+      });
+      const left = rows.filter((r) => !r.done).length;
+      return { store: g[0], rows, count: left ? left + ' to get' : 'All done' };
+    });
+    const stock = [
+      ['Skyr, plain, 500 g', 'Logged on 19 of the last 30 days', '2 for €3.00 at AH'],
+      ['Rolled oats, 1 kg', 'Logged on 17 of the last 30 days', '30% off at Lidl'],
+      ['Protein bar, caramel', 'Logged on 14 of the last 30 days', '25% off at Jumbo'],
+    ].map((k) => {
+      const on = !!s.stock[k[0]];
+      return { name: k[0], habit: k[1], deal: k[2], on, text: on ? 'On list' : 'Add', bg: on ? '#183A24' : '#86E29B', fg: on ? '#A8EDB6' : '#06250F',
+        toggle: () => this.setState({ stock: Object.assign({}, s.stock, { [k[0]]: !on }) }) };
+    });
+    return { groups, stock, doneText: ticked + ' of ' + total + ' ticked' };
+  }
+}
+</script>
+</body>
+</html>
