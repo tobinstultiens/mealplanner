@@ -53,6 +53,18 @@ class TargetCalculatorTest {
     }
 
     @Test
+    fun carbsAndFatHaveNoSuggestionAndAreTheProfilesOwnOnly() {
+        assertEquals(null to null, TargetCalculator.suggest(profile.copy(carbsOverrideG = 200, fatOverrideG = 60)).let { it.carbsG to it.fatG })
+        assertEquals(null to null, TargetCalculator.targets(profile).let { it.carbsG to it.fatG }, "empty until set by hand")
+        assertEquals(DailyTargets(2040, 160, 36, carbsG = 200, fatG = 60), TargetCalculator.targets(profile.copy(carbsOverrideG = 200, fatOverrideG = 60)))
+        assertEquals(DailyTargets(2040, 160, 36, fatG = 60), TargetCalculator.targets(profile.copy(fatOverrideG = 60)))
+        assertEquals(
+            listOf("carbsOverrideG must be between 20 and 800", "fatOverrideG must be between 10 and 300"),
+            TargetCalculator.problems(profile.copy(carbsOverrideG = 5, fatOverrideG = 400)),
+        )
+    }
+
+    @Test
     fun implausibleProfilesAreRejected() {
         assertEquals(emptyList(), TargetCalculator.problems(profile))
         assertEquals(3, TargetCalculator.problems(profile.copy(weightKg = 5.0, ageYears = 12, goalKgPerWeek = 2.0)).size)

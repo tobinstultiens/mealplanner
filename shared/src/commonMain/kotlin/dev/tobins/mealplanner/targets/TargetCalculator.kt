@@ -45,12 +45,17 @@ object TargetCalculator {
         )
     }
 
-    /** The suggestion with the profile's overrides applied. */
+    /**
+     * The suggestion with the profile's overrides applied. Carbs and fat have no suggestion, as how they get a first value
+     * is not decided (issue 465): they are the profile's own, or none.
+     */
     fun targets(profile: Profile): DailyTargets = suggest(profile).let {
         DailyTargets(
             kcal = profile.kcalOverride ?: it.kcal,
             proteinG = profile.proteinOverrideG ?: it.proteinG,
             fibreG = profile.fibreOverrideG ?: it.fibreG,
+            carbsG = profile.carbsOverrideG,
+            fatG = profile.fatOverrideG,
         )
     }
 
@@ -65,6 +70,8 @@ object TargetCalculator {
         profile.kcalOverride?.let { if (it !in 1000..6000) add("kcalOverride must be between 1000 and 6000") }
         profile.proteinOverrideG?.let { if (it !in 20..400) add("proteinOverrideG must be between 20 and 400") }
         profile.fibreOverrideG?.let { if (it !in 10..100) add("fibreOverrideG must be between 10 and 100") }
+        profile.carbsOverrideG?.let { if (it !in 20..800) add("carbsOverrideG must be between 20 and 800") }
+        profile.fatOverrideG?.let { if (it !in 10..300) add("fatOverrideG must be between 10 and 300") }
     }
 
     private fun roundTo(value: Int, step: Int): Int = (value.toDouble() / step).roundToInt() * step

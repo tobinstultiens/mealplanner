@@ -53,6 +53,12 @@ data class Profile(
     val priority: PlanPriority = PlanPriority.BALANCED,
     /** Set to use a fixed fibre target instead of the suggested one; kept like [priority] by an older app. */
     val fibreOverrideG: Int? = null,
+    /**
+     * Grams of carbohydrates and of fat a day, set by hand (issue 465). They have no suggestion: until one is decided the
+     * targets have none without these. Kept like [priority] by an app that does not send them.
+     */
+    val carbsOverrideG: Int? = null,
+    val fatOverrideG: Int? = null,
 ) {
     companion object {
         /** The weight loss a new profile starts from, which the profile form shows before anything is saved. */
@@ -66,6 +72,9 @@ data class DailyTargets(
     val proteinG: Int,
     /** Grams of fibre a day; null from a server before fibre counted, and then the planner leaves fibre out. */
     val fibreG: Int? = null,
+    /** Grams of carbohydrates and of fat a day; null until the profile sets them ([Profile.carbsOverrideG]). */
+    val carbsG: Int? = null,
+    val fatG: Int? = null,
 )
 
 /** Response of `GET /api/profile`. All fields are null until a profile is saved. */

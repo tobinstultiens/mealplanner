@@ -33,8 +33,8 @@ class Profiles(private val store: ProfileStore) {
      * Saves [profile] as `PUT /api/profile` sent it, [sent] being the fields its body had. An app from
      * before a field sends a profile without it: the stored value is kept rather than reset to the
      * default, as such an app neither shows the field nor means to change it. So are the portion range
-     * (issue 227), the priority and the fibre target (issue 223). An app that knows the fibre target
-     * sends it as null to have none.
+     * (issue 227), the priority and the fibre target (issue 223), and the carbs and fat targets (issue 465).
+     * An app that knows such a target sends it as null to have none.
      */
     fun save(profile: Profile, sent: Set<String>): ProfileState = store.writing {
         val stored = profile()
@@ -45,6 +45,8 @@ class Profiles(private val store: ProfileStore) {
                 maxPortions = kept(Profile::maxPortions),
                 priority = kept(Profile::priority),
                 fibreOverrideG = kept(Profile::fibreOverrideG),
+                carbsOverrideG = kept(Profile::carbsOverrideG),
+                fatOverrideG = kept(Profile::fatOverrideG),
             ),
         )
     }
