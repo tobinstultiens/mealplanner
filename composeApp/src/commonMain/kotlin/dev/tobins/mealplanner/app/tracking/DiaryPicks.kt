@@ -103,13 +103,12 @@ internal fun pickNumbers(pick: DiaryPick, t: Strings): String? {
 @Composable
 private fun leavesLine(pick: DiaryPick, t: Strings): AnnotatedString? {
     val colors = MaterialTheme.appColors
-    val leavesColor = if (pick.over) MaterialTheme.colorScheme.error else colors.greenText
     val leaves = pick.left?.let { if (it >= 0) t(TrackingMsg.PICK_LEAVES, it) else t(TrackingMsg.PICK_OVER, abs(it)) }
     val deal = pick.pick.recipe.saveText(t)
     if (leaves == null && deal == null) return null
     return buildAnnotatedString {
-        withStyle(SpanStyle(color = leavesColor)) { append(leaves.orEmpty()) }
-        if (leaves != null && deal != null) withStyle(SpanStyle(color = leavesColor)) { append(" · ") }
+        withStyle(SpanStyle(color = colors.greenText)) { append(leaves.orEmpty()) }
+        if (leaves != null && deal != null) withStyle(SpanStyle(color = colors.greenText)) { append(" · ") }
         withStyle(SpanStyle(color = colors.offer)) { append(deal.orEmpty()) }
     }
 }

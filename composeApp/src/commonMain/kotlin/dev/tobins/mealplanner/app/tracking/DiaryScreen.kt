@@ -394,7 +394,7 @@ private fun EntryRow(entry: DiaryEntry, onClick: () -> Unit) {
             Text(food?.name ?: entry.description, style = diaryText(15, FontWeight.Medium), maxLines = 2, overflow = TextOverflow.Ellipsis)
             food?.let { Text(foodAmount(it.amount, it.unit, t), style = diaryText(12), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        entry.kcal?.let { Text(t(TrackingMsg.ENTRY_KCAL, kotlin.math.round(it).toInt()), style = diaryText(14, FontWeight.SemiBold), maxLines = 1) }
+        entry.shownKcal()?.let { Text(t(TrackingMsg.ENTRY_KCAL, it), style = diaryText(14, FontWeight.SemiBold), maxLines = 1) }
     }
 }
 

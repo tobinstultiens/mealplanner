@@ -77,11 +77,17 @@ data class DiaryPick(val pick: RecipePick, val left: Int?) {
     val over: Boolean get() = (left ?: 0) < 0
 }
 
-/** The kcal these entries add up to, for a group's line; an entry that does not know its kcal adds nothing. */
-fun List<DiaryEntry>.kcalSum(): Int = sumOf { it.kcal ?: 0.0 }.roundToInt()
+/** The kcal of an entry as its row shows it: rounded half up, the one rule the group's sum uses too. */
+fun DiaryEntry.shownKcal(): Int? = kcal?.roundToInt()
 
-/** The grams of protein these entries add up to, as [kcalSum]. */
-fun List<DiaryEntry>.proteinSum(): Int = sumOf { it.proteinG ?: 0.0 }.roundToInt()
+/**
+ * The kcal these entries add up to, for a group's line: the sum of what their rows show, so that a group of one entry reads the
+ * same in both places; an entry that does not know its kcal adds nothing.
+ */
+fun List<DiaryEntry>.kcalSum(): Int = sumOf { it.shownKcal() ?: 0 }
+
+/** The grams of protein these entries add up to, each rounded as [kcalSum] does. */
+fun List<DiaryEntry>.proteinSum(): Int = sumOf { it.proteinG?.roundToInt() ?: 0 }
 
 /** [text] as the `HH:mm` the server takes (`7:30` and `07:30` both), or null when it is no time of day. */
 fun entryTime(text: String): String? {

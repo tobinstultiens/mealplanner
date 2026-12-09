@@ -451,6 +451,19 @@ class DiaryStateTest {
         assertEquals(1, screen.said.size)
     }
 
+    @Test
+    fun aGroupOfOneEntryShowsTheSameKcalInItsHeadingAndItsRow() {
+        // 434.5 kcal: rounded half up in both places (the row once rounded it to even and the heading its sum up).
+        val chili = food(20, "18:00", "Chili con carne", 1.0, 434.5, protein = 33.4)
+        val sum = listOf(chili).kcalSum()
+        assertEquals(435, sum)
+        assertEquals(sum, chili.shownKcal())
+        // Several entries add up to what their rows show.
+        val two = listOf(chili, chili.copy(id = 21, kcal = 100.4))
+        assertEquals(435 + 100, two.kcalSum())
+        assertEquals(33 + 33, two.proteinSum())
+    }
+
     // --- The week's picks (issue 473)
 
     private fun pick(id: Long, title: String, kcal: Double?, servingsLeft: Int = 2) =
