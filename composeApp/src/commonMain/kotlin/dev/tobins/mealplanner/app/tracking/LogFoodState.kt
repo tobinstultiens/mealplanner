@@ -324,7 +324,9 @@ internal class LogFoodState(
      */
     fun changed(food: Ingredient) {
         catalogue = Load.Ready(ingredients.orEmpty().map { if (it.id == food.id) food else it })
-        picks.replaceAll { pick -> if (pick is Pick.OfFood && pick.ingredientId == food.id && amountOf(food, pick.amount, pick.unit).grams == null) pickOf(food) else pick }
+        picks.forEachIndexed { at, pick ->
+            if (pick is Pick.OfFood && pick.ingredientId == food.id && amountOf(food, pick.amount, pick.unit).grams == null) picks[at] = pickOf(food)
+        }
         editFood = null
     }
 
