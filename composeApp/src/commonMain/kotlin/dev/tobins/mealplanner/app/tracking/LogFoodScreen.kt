@@ -74,6 +74,7 @@ import dev.tobins.mealplanner.app.ui.LoadingState
 import dev.tobins.mealplanner.app.ui.appClock
 import dev.tobins.mealplanner.app.ui.appColors
 import dev.tobins.mealplanner.app.ui.formatAmount
+import dev.tobins.mealplanner.app.ui.PrimaryButton
 import dev.tobins.mealplanner.app.ui.hairlineShadow
 import dev.tobins.mealplanner.app.ui.numeric
 import dev.tobins.mealplanner.app.ui.reasonOf
@@ -413,11 +414,10 @@ private fun Footer(state: LogFoodState, onLog: () -> Unit) {
                 style = text(12), color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
         }
-        Box(
-            Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(16.dp)).background(colors.primary).alpha(if (enabled) 1f else 0.5f)
-                .clickable(enabled = enabled, role = Role.Button, onClick = onLog).padding(horizontal = 20.dp),
-            contentAlignment = Alignment.Center,
-        ) { Text(t(TrackingMsg.LOG_AT, state.time), style = text(15, FontWeight.SemiBold), color = colors.onPrimary, maxLines = 1) }
+        // The app's primary button (its colours, disabled look and press feedback come from the theme), 48 high as the design has it.
+        PrimaryButton(onLog, Modifier.heightIn(min = 48.dp), enabled) {
+            Text(t(TrackingMsg.LOG_AT, state.time), style = text(15, FontWeight.SemiBold), maxLines = 1)
+        }
     }
 }
 
