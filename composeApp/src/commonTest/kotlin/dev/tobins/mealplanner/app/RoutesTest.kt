@@ -10,7 +10,7 @@ import kotlin.test.assertNull
 class RoutesTest {
     private val today = Route.TabRoute(Tab.TODAY)
 
-    private val allRoutes = Tab.entries.map { Route.TabRoute(it) } + listOf(
+    private val allRoutes = Tab.bar.map { Route.TabRoute(it) } + listOf(
         Route.Recipe(12), Route.RecipeEditor(12), Route.RecipeEditor(null), Route.Bank,
         Route.Mapping, Route.Profile, Route.Pantry, Route.Offers, Route.Prices, Route.Settings,
         Route.AdjustMeal(MealPlace("2026-11-16", 4, MealSlot.DINNER)),
@@ -68,9 +68,24 @@ class RoutesTest {
     }
 
     @Test
+    fun theBottomBarHasTheDiaryRecipesShoppingAndProgressInThatOrder() {
+        assertEquals(listOf(Tab.TODAY, Tab.RECIPES, Tab.SHOPPING, Tab.PROGRESS), Tab.bar)
+        assertEquals(listOf("Diary", "Recipes", "Shopping", "Progress"), Tab.bar.map { it.label.english })
+    }
+
+    @Test
+    fun anAddressOrANotificationForThePlanLandsOnTheDiary() {
+        // The Plan has no tab since issue 473: an old link, a notification and a saved tab open the diary.
+        assertEquals(Tab.TODAY, Route.TabRoute(Tab.PLAN).openScreens().tab)
+        assertEquals(Tab.TODAY, Tab.PLAN.landing)
+        assertEquals(Tab.TODAY, parseOpening("#/plan|2026-11-23|planning").route.openScreens().tab)
+        for (tab in Tab.bar) assertEquals(tab, tab.landing)
+    }
+
+    @Test
     fun theAddressFollowsTheOpenScreenWhileLoggedIn() {
         assertEquals("#/recipes/5", addressFor(OpenScreens(tab = Tab.PLAN, recipeId = 5), loggedIn = true))
-        assertEquals("#/plan", addressFor(OpenScreens(tab = Tab.PLAN), loggedIn = true))
+        assertEquals("#/shopping", addressFor(OpenScreens(tab = Tab.SHOPPING), loggedIn = true))
         // Settings is on top of everything else that is open.
         assertEquals("#/settings", addressFor(OpenScreens(recipeId = 5, settings = true), loggedIn = true))
     }
@@ -92,10 +107,10 @@ class RoutesTest {
     }
 
     @Test
-    fun anAdjustedMealHasAnAddressOfItsOwnOverThePlan() {
+    fun anAdjustedMealHasAnAddressOfItsOwnOverTheDiary() {
         val place = MealPlace("2026-11-16", 4, MealSlot.DINNER)
         assertEquals("#/meals/2026-11-16/4/dinner", Route.AdjustMeal(place).hash)
-        assertEquals(OpenScreens(tab = Tab.PLAN, adjusting = place), Route.AdjustMeal(place).openScreens())
+        assertEquals(OpenScreens(tab = Tab.TODAY, adjusting = place), Route.AdjustMeal(place).openScreens())
         // Not a meal's place: a day outside the week, an unknown slot, no date, or a part missing.
         for (address in listOf("#/meals/2026-11-16/7/dinner", "#/meals/2026-11-16/4/supper", "#/meals/today/4/dinner", "#/meals/2026-11-16/4")) {
             assertEquals(today, parseRoute(address), address)

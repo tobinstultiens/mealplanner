@@ -2,6 +2,7 @@ package dev.tobins.mealplanner.app.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -106,6 +107,29 @@ fun SecondaryButton(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             contentColor = MaterialTheme.colorScheme.onSurface,
         ),
+        content = content,
+    )
+}
+
+/**
+ * A soft button: the soft green fill with its own text, 14 corners, at least 44 high; for a small action in a row that
+ * should not weigh as much as a primary one, such as "Log" on a pick.
+ */
+@Composable
+fun SoftButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val colors = MaterialTheme.appColors
+    Button(
+        onClick,
+        modifier.heightIn(min = 44.dp),
+        enabled,
+        shape = MaterialTheme.shapes.small,
+        colors = ButtonDefaults.buttonColors(containerColor = colors.softGreen, contentColor = colors.onSoftGreen),
+        contentPadding = PaddingValues(horizontal = 18.dp),
         content = content,
     )
 }

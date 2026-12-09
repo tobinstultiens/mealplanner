@@ -1,6 +1,7 @@
 package dev.tobins.mealplanner.app
 
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
@@ -31,6 +32,7 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import kotlin.test.assertEquals
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -105,60 +107,17 @@ class ScreensKeepPlaceTest {
     }
 
     @Test
-    fun theWeekAndTheScrollOfThePlanSurviveOpeningARecipeAndARecreatedActivity() {
+    fun theBottomBarHasTheDiaryRecipesShoppingAndProgressInThatOrderAndNoPlan() {
         startApp()
         waitFor("Today")
-        openTab("Plan")
-        waitFor("Week of 16 Nov")
-        compose.onNodeWithContentDescription("Next week").performClick()
-        waitFor("Week of 23 Nov")
-        waitFor("Mon 16 Nov")
-        compose.onNode(hasScrollAction()).performScrollToIndex(6)
-        waitFor("Sat 21 Nov")
-        compose.onNodeWithText("Sat 21 Nov").assertIsDisplayed()
 
-        // Open a recipe from the plan and come back.
-        compose.onAllNodesWithText("Lentil soup").onLast().performClick()
-        goBack()
-        waitFor("Week of 23 Nov")
-        compose.onNodeWithText("Sat 21 Nov").assertIsDisplayed()
-
-        // Android re-creates the activity: still next week, still scrolled.
-        restoration.emulateSavedInstanceStateRestore()
-        waitFor("Week of 23 Nov")
-        waitFor("Sat 21 Nov")
-        compose.onNodeWithText("Sat 21 Nov").assertIsDisplayed()
-        compose.onAllNodesWithText("Mon 16 Nov").assertCountEquals(0)
-    }
-
-    @Test
-    fun anotherLoginStartsThePlanAfreshThisWeekAtTheTop() {
-        startApp()
-        waitFor("Today")
-        openTab("Plan")
-        waitFor("Week of 16 Nov")
-        compose.onNodeWithContentDescription("Next week").performClick()
-        waitFor("Week of 23 Nov")
-        waitFor("Mon 16 Nov")
-        compose.onNode(hasScrollAction()).performScrollToIndex(6)
-        waitFor("Sat 21 Nov")
-
-        // Logged out in the settings, and in again, maybe as someone else (issue 263).
-        openTab("Progress")
-        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithContentDescription("Settings").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithContentDescription("Settings").performClick()
-        waitFor("Log out")
-        compose.onNodeWithText("Log out").performScrollTo().performClick()
-        waitFor("You are logged out.")
-        storage.saveSession(Session("bert-token", expiresAt = Long.MAX_VALUE))
-        compose.runOnIdle { storage.onChange() }
-
-        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Plan").fetchSemanticsNodes().isNotEmpty() }
-        openTab("Plan")
-        waitFor("Week of 16 Nov")
-        waitFor("Mon 16 Nov")
-        compose.onNodeWithText("Mon 16 Nov").assertIsDisplayed()
-        compose.onAllNodesWithText("Week of 23 Nov").assertCountEquals(0)
+        // Each tab's label is in the bar, left to right in this order; the Plan has none (issue 473).
+        val lefts = listOf("Diary", "Recipes", "Shopping", "Progress").map { name ->
+            compose.onAllNodesWithText(name, useUnmergedTree = true).onFirst().getUnclippedBoundsInRoot().left
+        }
+        assertEquals(lefts.sorted(), lefts)
+        assertEquals(4, lefts.toSet().size)
+        compose.onAllNodesWithText("Plan").assertCountEquals(0)
     }
 
     @Test
@@ -174,7 +133,7 @@ class ScreensKeepPlaceTest {
         storage.saveSession(Session("bert-token", expiresAt = Long.MAX_VALUE))
         compose.runOnIdle { storage.onChange() }
 
-        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Plan").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Recipes").fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(isSelected() and hasAnyDescendant(hasText("Diary")), useUnmergedTree = true).assertExists()
         compose.onNode(isSelected() and hasAnyDescendant(hasText("Progress")), useUnmergedTree = true).assertDoesNotExist()
     }

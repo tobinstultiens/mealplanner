@@ -125,7 +125,7 @@ data class OpenScreens(
 
 /** The screens a route opens, with the tab it was opened from underneath for going back. */
 fun Route.openScreens(): OpenScreens = when (this) {
-    is Route.TabRoute -> OpenScreens(tab = tab)
+    is Route.TabRoute -> OpenScreens(tab = tab.landing)
     is Route.Recipe -> OpenScreens(tab = Tab.RECIPES, recipeId = id)
     is Route.RecipeEditor -> OpenScreens(tab = Tab.RECIPES, recipeId = id, editing = id ?: -1)
     Route.Bank -> OpenScreens(tab = Tab.RECIPES, bank = true)
@@ -135,8 +135,8 @@ fun Route.openScreens(): OpenScreens = when (this) {
     Route.Offers -> OpenScreens(tab = Tab.SHOPPING, offers = true)
     Route.Prices -> OpenScreens(tab = Tab.SHOPPING, offers = true, prices = true)
     Route.Settings -> OpenScreens(settings = true)
-    // Opened from Today or the Plan; the address does not say which, and the Plan has the meal's week.
-    is Route.AdjustMeal -> OpenScreens(tab = Tab.PLAN, adjusting = place)
+    // Opened from the diary, or from the Plan an older app had; the address does not say which, and the diary is all that is left.
+    is Route.AdjustMeal -> OpenScreens(tab = Tab.TODAY, adjusting = place)
 }
 
 /**

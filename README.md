@@ -1037,6 +1037,17 @@ an entry opens "Change entry": its time, for a food still in the catalogue its a
 day the server answers is shown at once. "Log food" floats above the bottom bar. A day without a profile shows what was eaten and
 no targets.
 
+Under the timeline the diary lists the week's dinner picks that still have a serving to eat (`GET /api/picks/{weekStart}`, issue 473;
+`tracking/DiaryPicks.kt`): each with its kcal, protein and fibre per serving, the kcal the shown day would have left after one serving
+(or how much over, in the error colour) and what the week's offers save on it. "Log" puts one serving on the shown day, now
+(`POST /api/diary/picks`): it appears on the timeline as a group named after the recipe, the ring moves, and a pick with no serving
+left leaves the list. The pick's text opens its recipe and "Pick more" the Recipes tab. A week without picks, or with every pick eaten,
+says so instead of listing; picks that cannot be loaded leave the block out.
+
+The bottom bar has four tabs: Diary, Recipes, Shopping and Progress. The Plan has none: its screens stay in the app until issue 478
+removes them, and what still asks for it (a `#/plan` address, the "plan next week" and "throw away" notifications, a tab saved by an older app) opens
+the diary.
+
 Routes, each answering the `DiaryDay` (the date, the targets, `untimed` entries, the `groups` by time with their entries,
 and the totals `eaten`):
 

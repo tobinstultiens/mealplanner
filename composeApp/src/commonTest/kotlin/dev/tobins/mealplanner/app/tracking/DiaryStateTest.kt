@@ -7,6 +7,9 @@ import dev.tobins.mealplanner.api.DiaryGroup
 import dev.tobins.mealplanner.api.DiaryTotals
 import dev.tobins.mealplanner.api.LoggedFood
 import dev.tobins.mealplanner.api.MealFoodInput
+import dev.tobins.mealplanner.api.RecipePick
+import dev.tobins.mealplanner.api.RecipeServing
+import dev.tobins.mealplanner.api.WeekPicks
 import dev.tobins.mealplanner.app.ScreenMemory
 import dev.tobins.mealplanner.app.ui.AppError
 import dev.tobins.mealplanner.app.ui.ChangeQueue
@@ -100,6 +103,23 @@ class DiaryStateTest {
             call("remove $id")
             entries = entries.filterNot { it.id == id }
             return build("2026-11-18", entries)
+        }
+
+        /** The week's picks, which logging a serving takes one serving from. */
+        var picks = WeekPicks("2026-11-16", emptyList())
+
+        override suspend fun picks(week: String): WeekPicks {
+            call("picks $week")
+            return picks
+        }
+
+        override suspend fun logPick(date: String, pickId: Long): DiaryDay {
+            call("pick $date $pickId")
+            val pick = picks.picks.first { it.id == pickId }
+            picks = picks.copy(picks = picks.picks.map { if (it.id == pickId) it.copy(servingsEaten = it.servingsEaten + 1, servingsLeft = it.servingsLeft - 1) else it })
+            val serving = pick.recipe
+            entries = entries + DiaryEntry(900 + pickId, date, "18:00", "1 serving ${serving.title}", serving.kcal, serving.proteinG, serving.carbsG, serving.fatG, serving.fibreG)
+            return build(date, entries)
         }
     }
 
@@ -429,6 +449,155 @@ class DiaryStateTest {
         // The day was asked for twice before saying so (the server may have made the change all the same).
         assertEquals(listOf("time 1 08:00", "day $wednesday", "day $wednesday"), screen.server.asked.drop(1))
         assertEquals(1, screen.said.size)
+    }
+
+    // --- The week's picks (issue 473)
+
+    private fun pick(id: Long, title: String, kcal: Double?, servingsLeft: Int = 2) =
+        RecipePick(id, servings = 3, servingsEaten = 3 - servingsLeft, servingsLeft = servingsLeft, recipe = RecipeServing(id - 100, title, kcal = kcal, proteinG = 40.0, fibreG = 9.0))
+
+    private val traybake = pick(101, "Chicken and leek traybake", 610.0)
+    private val chilli = pick(102, "Turkey chilli", 540.0)
+
+    private suspend fun TestScope.screenWithPicks(vararg picks: RecipePick, entries: List<DiaryEntry> = listOf(skyr, oats, bread)): Screen {
+        val server = server(*entries.toTypedArray()).apply { this.picks = WeekPicks(monday, picks.toList()) }
+        return screen(server).also {
+            it.state.refresh()
+            it.state.refreshPicks()
+        }
+    }
+
+    @Test
+    fun thePicksWithAServingLeftAreListedWithTheKcalLeftAfterEach() = runTest {
+        val eaten = pick(103, "Lentil soup", 420.0, servingsLeft = 0)
+        val screen = screenWithPicks(traybake, eaten, chilli)
+
+        // 505 of 1900 kcal eaten leaves 1395; a pick with no serving left stays out.
+        assertEquals(listOf("Chicken and leek traybake", "Turkey chilli"), screen.state.picks.map { it.pick.recipe.title })
+        assertEquals(listOf(785, 855), screen.state.picks.map { it.left })
+        assertEquals(listOf(false, false), screen.state.picks.map { it.over })
+        assertEquals(listOf("picks $monday"), screen.server.asked.filter { it.startsWith("picks") })
+    }
+
+    @Test
+    fun aPickThatGoesOverTheTargetSaysHowMuchOver() = runTest {
+        val screen = screenWithPicks(traybake, entries = listOf(skyr, bread, typed.copy(kcal = 1500.0)))
+
+        // 1857 eaten, 43 left, and a serving of 610 kcal.
+        assertEquals(-567, screen.state.picks.single().left)
+        assertTrue(screen.state.picks.single().over)
+    }
+
+    @Test
+    fun withoutATargetOrKnownKcalThereIsNothingLeftToSayOfAPick() = runTest {
+        val unknown = pick(104, "Soup of the day", null)
+        val screen = screenWithPicks(traybake, unknown)
+        assertEquals(listOf(785, null), screen.state.picks.map { it.left })
+
+        val noTarget = screen(FakeServer(listOf(skyr)) { date, entries -> dayOf(date, entries, targets = null) }.apply { picks = WeekPicks(monday, listOf(traybake)) })
+        noTarget.state.refresh()
+        noTarget.state.refreshPicks()
+        assertEquals(listOf(null), noTarget.state.picks.map { it.left })
+    }
+
+    @Test
+    fun noPicksAreListedUntilTheyAreLoadedAndTheyAreNoneWhenTheWeekHasNone() = runTest {
+        val screen = screen(server(skyr).apply { picks = WeekPicks(monday, emptyList()) })
+        screen.state.refresh()
+        assertEquals(false, screen.state.picksKnown)
+        assertEquals(emptyList(), screen.state.picks)
+
+        screen.state.refreshPicks()
+        assertTrue(screen.state.picksKnown)
+        assertTrue(screen.state.picksAreNone)
+    }
+
+    @Test
+    fun picksThatCannotBeLoadedLeaveTheDayAlone() = runTest {
+        val server = server(skyr).apply { failing["picks $monday"] = IOException("offline") }
+        val screen = screen(server)
+        screen.state.refresh()
+        screen.state.refreshPicks()
+
+        assertEquals(false, screen.state.picksKnown)
+        assertEquals(emptyList(), screen.state.picks)
+        assertEquals(189, screen.state.numbers!!.eaten)
+    }
+
+    @Test
+    fun aLoggedPickLeavesTheListAndEntersTheTimelineAndTheRing() = runTest {
+        val last = pick(105, "Lentil soup", 420.0, servingsLeft = 1)
+        val screen = screenWithPicks(last, traybake)
+
+        screen.state.logPick(last.copy())
+        advanceUntilIdle()
+
+        assertEquals(listOf("pick $wednesday 105"), screen.server.asked.filter { it.startsWith("pick ") })
+        assertEquals(listOf("Chicken and leek traybake"), screen.state.picks.map { it.pick.recipe.title })
+        val groups = screen.state.shown().groups
+        assertEquals(listOf("07:30", "12:30", "18:00"), groups.map { it.time })
+        assertEquals(1, groups.last().entries.size)
+        assertEquals(925, screen.state.numbers!!.eaten, "505 and the serving's 420 kcal")
+        // What is left of the others is counted from the day with the serving in it.
+        assertEquals(1900 - 925 - 610, screen.state.picks.single().left)
+    }
+
+    @Test
+    fun aPickWithServingsLeftAfterLoggingStaysWithOneFewer() = runTest {
+        val screen = screenWithPicks(traybake)
+
+        screen.state.logPick(traybake)
+        advanceUntilIdle()
+
+        assertEquals(1, screen.state.picks.single().pick.servingsLeft)
+        assertEquals(2, screen.state.picks.single().pick.servingsEaten)
+    }
+
+    @Test
+    fun aSecondTapOnAPickBeingLoggedLogsNoSecondServing() = runTest {
+        val screen = screenWithPicks(traybake)
+
+        screen.state.logPick(traybake)
+        screen.state.logPick(traybake)
+        advanceUntilIdle()
+
+        assertEquals(1, screen.server.asked.count { it.startsWith("pick ") })
+        assertEquals(1, screen.state.picks.single().pick.servingsLeft)
+    }
+
+    @Test
+    fun aFailedLogIsSaidAndLeavesThePickInTheList() = runTest {
+        val server = server(skyr).apply {
+            picks = WeekPicks(monday, listOf(traybake))
+            failing["pick $wednesday 101"] = AppError("No pick with id 101")
+        }
+        val screen = screen(server)
+        screen.state.refresh()
+        screen.state.refreshPicks()
+
+        screen.state.logPick(traybake)
+        advanceUntilIdle()
+
+        assertEquals(listOf("No pick with id 101."), screen.said)
+        assertEquals(2, screen.state.picks.single().pick.servingsLeft)
+        // The pick can be tried again.
+        server.failing.clear()
+        screen.state.logPick(traybake)
+        advanceUntilIdle()
+        assertEquals(1, screen.state.picks.single().pick.servingsLeft)
+    }
+
+    @Test
+    fun aPickIsLoggedOnTheDayShownAndAnotherDayOfTheSameWeekKeepsTheWeeksPicks() = runTest {
+        val screen = screenWithPicks(traybake)
+
+        screen.state.show(monday)
+        assertEquals(1, screen.state.picks.size)
+        screen.state.logPick(traybake)
+        advanceUntilIdle()
+
+        assertEquals(listOf("pick $monday 101"), screen.server.asked.filter { it.startsWith("pick ") })
+        assertEquals(1, screen.state.picks.single().pick.servingsLeft)
     }
 
     // --- The time as typed

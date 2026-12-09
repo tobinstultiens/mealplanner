@@ -91,10 +91,11 @@ import kotlinx.coroutines.launch
  * The app's home (issue 466): what is left of the day's kcal and how far its bars have come, and what was eaten when,
  * on a timeline of the groups it was logged in, as `docs/design/redesign/Main.dc.html` draws it. A strip of the week's
  * days chooses the day; a tap on an entry changes its amount or time, or removes it; "Log food" stays where it is
- * wherever the day is scrolled to.
+ * wherever the day is scrolled to. Under the timeline are the week's picks with a serving left ([PicksBlock], issue 473):
+ * [onOpenRecipe] opens the recipe of one, [onOpenRecipes] the Recipes tab.
  */
 @Composable
-fun DiaryScreen(api: ApiClient) {
+fun DiaryScreen(api: ApiClient, onOpenRecipe: (Long) -> Unit, onOpenRecipes: () -> Unit) {
     val t = LocalStrings.current
     val now = rememberToday()
     val frontReturns = rememberFrontReturns()
@@ -118,6 +119,7 @@ fun DiaryScreen(api: ApiClient) {
     }
     LaunchedEffect(state, state.loaded, state.reloads, frontReturns) { state.refresh() }
     LaunchedEffect(state, state.week, state.reloads, frontReturns) { state.refreshWeek() }
+    LaunchedEffect(state, state.picksLoaded, state.reloads, frontReturns) { state.refreshPicks() }
 
     if (logging) {
         // Back asks for the day again: a food saved there without an answer in time may be logged all the same (issue 437).
@@ -143,6 +145,7 @@ fun DiaryScreen(api: ApiClient) {
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     SummaryCard(current.value, state.numbers!!)
                     Timeline(current.value, onOpen = { editing = it })
+                    PicksBlock(state, onOpenRecipe, onPickMore = onOpenRecipes)
                 }
             }
         }
@@ -160,7 +163,7 @@ fun DiaryScreen(api: ApiClient) {
 
 /** The text style of [size] sp and [weight], with figures of one width as the design has them. */
 @Composable
-private fun text(size: Int, weight: FontWeight = FontWeight.Normal): TextStyle =
+internal fun diaryText(size: Int, weight: FontWeight = FontWeight.Normal): TextStyle =
     MaterialTheme.typography.bodyMedium.numeric().copy(fontSize = size.sp, fontWeight = weight, lineHeight = (size * 1.3f).sp)
 
 /** The day's name with its date, and the strip of the week's days with a bar of the kcal eaten against the target. */
@@ -175,7 +178,7 @@ private fun Header(state: DiaryState, onShow: (String) -> Unit) {
                 style = MaterialTheme.typography.headlineMedium,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            if (date == state.today) Text(dayLabel(date, t.locale), style = text(14), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (date == state.today) Text(dayLabel(date, t.locale), style = diaryText(14), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Row(Modifier.fillMaxWidth()) {
             state.week.forEachIndexed { index, dayDate ->
@@ -204,11 +207,11 @@ private fun DayCell(name: String, dayDate: String, shown: Boolean, isToday: Bool
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(name, style = text(11, FontWeight.SemiBold), color = colors.onSurfaceVariant, maxLines = 1)
+        Text(name, style = diaryText(11, FontWeight.SemiBold), color = colors.onSurfaceVariant, maxLines = 1)
         Box(Modifier.size(34.dp).background(if (shown) colors.primary else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
             Text(
                 dayDate.substringAfterLast('-').toInt().toString(),
-                style = text(15, FontWeight.Bold),
+                style = diaryText(15, FontWeight.Bold),
                 color = if (shown) colors.onPrimary else if (isToday) colors.primary else colors.onSurface,
             )
         }
@@ -235,11 +238,11 @@ private fun SummaryCard(day: DiaryDay, numbers: DayNumbers) {
             }
             Text(
                 numbers.target?.let { t(TrackingMsg.EATEN_OF, numbers.eaten, it) } ?: t(TrackingMsg.EATEN_ONLY, numbers.eaten),
-                style = text(13),
+                style = diaryText(13),
                 color = colors.onSurfaceVariant,
             )
             // Without a profile there are no targets to count against.
-            if (day.targets == null) Text(t(PlanMsg.SET_UP_PROFILE_HINT), style = text(13), color = colors.onSurfaceVariant)
+            if (day.targets == null) Text(t(PlanMsg.SET_UP_PROFILE_HINT), style = diaryText(13), color = colors.onSurfaceVariant)
         }
     }
 }
@@ -265,13 +268,13 @@ private fun Ring(numbers: DayNumbers) {
             val left = numbers.left
             Text(
                 (if (left == null) numbers.eaten else kotlin.math.abs(left)).toString(),
-                style = text(30, FontWeight.ExtraBold).copy(letterSpacing = (-0.03).em, lineHeight = 30.sp),
+                style = diaryText(30, FontWeight.ExtraBold).copy(letterSpacing = (-0.03).em, lineHeight = 30.sp),
                 color = if (numbers.over) colors.error else colors.onSurface,
                 maxLines = 1,
             )
             Text(
                 t(if (left == null) TrackingMsg.KCAL_EATEN_LABEL else if (numbers.over) TrackingMsg.KCAL_OVER else TrackingMsg.KCAL_LEFT),
-                style = text(11, FontWeight.SemiBold),
+                style = diaryText(11, FontWeight.SemiBold),
                 color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),
                 maxLines = 1,
@@ -298,10 +301,10 @@ private fun Bar(bar: NutrientBar, t: Strings) {
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-            Text(t(name), style = text(13, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text(t(name), style = diaryText(13, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             Text(
                 bar.target?.let { t(TrackingMsg.NUTRIENT_OF, bar.eaten, it) } ?: t(TrackingMsg.NUTRIENT_ONLY, bar.eaten),
-                style = text(12),
+                style = diaryText(12),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 softWrap = false,
@@ -323,7 +326,7 @@ private fun Timeline(day: DiaryDay, onOpen: (DiaryEntry) -> Unit) {
     val t = LocalStrings.current
     val line = MaterialTheme.appColors.line
     if (day.untimed.isEmpty() && day.groups.isEmpty()) {
-        Text(t(TrackingMsg.EMPTY_DAY), style = text(13), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(t(TrackingMsg.EMPTY_DAY), style = diaryText(13), color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
     }
     if (day.untimed.isNotEmpty()) GroupCard(t(TrackingMsg.NO_TIME_GROUP), false, day.untimed, onOpen, Modifier.fillMaxWidth())
@@ -346,7 +349,7 @@ private fun GroupRow(group: DiaryGroup, onOpen: (DiaryEntry) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
         Text(
             group.time,
-            style = text(12, FontWeight.Bold),
+            style = diaryText(12, FontWeight.Bold),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             maxLines = 1,
@@ -370,8 +373,8 @@ private fun GroupCard(label: String, named: Boolean, entries: List<DiaryEntry>, 
     ) {
         // The label stays whole; what the group adds up to takes the rest of the line, and wraps when the screen is narrow.
         Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = text(13, FontWeight.Bold), color = if (named) MaterialTheme.appColors.greenText else muted, maxLines = 1, softWrap = false, modifier = Modifier.padding(end = 8.dp))
-            Text(t(TrackingMsg.GROUP_NUMBERS, entries.kcalSum(), entries.proteinSum()), style = text(13), color = muted, textAlign = TextAlign.End, modifier = Modifier.weight(1f, fill = false))
+            Text(label, style = diaryText(13, FontWeight.Bold), color = if (named) MaterialTheme.appColors.greenText else muted, maxLines = 1, softWrap = false, modifier = Modifier.padding(end = 8.dp))
+            Text(t(TrackingMsg.GROUP_NUMBERS, entries.kcalSum(), entries.proteinSum()), style = diaryText(13), color = muted, textAlign = TextAlign.End, modifier = Modifier.weight(1f, fill = false))
         }
         for (entry in entries) EntryRow(entry, onClick = { onOpen(entry) })
     }
@@ -388,10 +391,10 @@ private fun EntryRow(entry: DiaryEntry, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(food?.name ?: entry.description, style = text(15, FontWeight.Medium), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            food?.let { Text(foodAmount(it.amount, it.unit, t), style = text(12), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            Text(food?.name ?: entry.description, style = diaryText(15, FontWeight.Medium), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            food?.let { Text(foodAmount(it.amount, it.unit, t), style = diaryText(12), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        entry.kcal?.let { Text(t(TrackingMsg.ENTRY_KCAL, kotlin.math.round(it).toInt()), style = text(14, FontWeight.SemiBold), maxLines = 1) }
+        entry.kcal?.let { Text(t(TrackingMsg.ENTRY_KCAL, kotlin.math.round(it).toInt()), style = diaryText(14, FontWeight.SemiBold), maxLines = 1) }
     }
 }
 

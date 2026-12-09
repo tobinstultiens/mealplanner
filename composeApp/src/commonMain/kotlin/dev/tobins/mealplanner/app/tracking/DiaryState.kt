@@ -10,6 +10,8 @@ import androidx.compose.runtime.setValue
 import dev.tobins.mealplanner.api.DiaryDay
 import dev.tobins.mealplanner.api.DiaryEntry
 import dev.tobins.mealplanner.api.MealFoodInput
+import dev.tobins.mealplanner.api.RecipePick
+import dev.tobins.mealplanner.api.WeekPicks
 import dev.tobins.mealplanner.app.LoadState
 import dev.tobins.mealplanner.app.ScreenMemory
 import dev.tobins.mealplanner.app.followedDate
@@ -66,6 +68,15 @@ fun DiaryDay.numbers(): DayNumbers = DayNumbers(
     ),
 )
 
+/**
+ * A pick the diary offers to eat: the [pick] with servings left, and the kcal [left] of the shown day after one serving of
+ * it (negative when that goes over the target); null when the day has no target or the serving's kcal are not known.
+ */
+data class DiaryPick(val pick: RecipePick, val left: Int?) {
+    /** Whether eating the serving goes over the day's target. */
+    val over: Boolean get() = (left ?: 0) < 0
+}
+
 /** The kcal these entries add up to, for a group's line; an entry that does not know its kcal adds nothing. */
 fun List<DiaryEntry>.kcalSum(): Int = sumOf { it.kcal ?: 0.0 }.roundToInt()
 
@@ -88,7 +99,8 @@ fun entryTime(text: String): String? {
  * stays in the [memory].
  *
  * It holds the day shown ([date]) and the day that was today when the screen last looked ([today]), which the shown day
- * follows when it moves on ([followedDate]), and the shown day ([day]). The strip of the week's days needs the kcal of the
+ * follows when it moves on ([followedDate]), and the shown day ([day]). Under the day it lists the week's picks that still
+ * have a serving to eat ([picks]), each with the kcal the day would have left after it, and logs a serving of one ([logPick]). The strip of the week's days needs the kcal of the
  * other six, which are asked for one by one behind the shown one ([refreshWeek]); one that cannot be had leaves its bar empty.
  *
  * A change of an entry goes to the server at once, in the app's [changes] ([ChangeQueue.alongside]), which outlive the
@@ -123,6 +135,29 @@ internal class DiaryState(
     /** What the screen shows of the day: the spinner, the day, or why there is none. */
     val day: Load<DiaryDay> get() = loaded.value
 
+    /** The picks of the shown day's week as they are loaded; nothing is shown of them until they are there. */
+    var picksLoaded: LoadState<WeekPicks> by mutableStateOf(LoadState(memory, picksKey(place.date)))
+        private set
+
+    /** The picks that still have a serving to eat, in the order they were picked; empty until the day and the picks are loaded. */
+    val picks: List<DiaryPick>
+        get() {
+            val ready = (picksLoaded.value as? Load.Ready)?.value ?: return emptyList()
+            val left = numbers?.left
+            return ready.picks.filter { it.servingsLeft > 0 }.map { pick ->
+                DiaryPick(pick, left?.let { l -> pick.recipe.kcal?.let { l - it.roundToInt() } })
+            }
+        }
+
+    /** Whether the week's picks are known, so that the block can say there are none instead of showing nothing. */
+    val picksKnown: Boolean get() = picksLoaded.value is Load.Ready
+
+    /** Whether the week has no pick at all, as opposed to picks that are all eaten. */
+    val picksAreNone: Boolean get() = (picksLoaded.value as? Load.Ready)?.value?.picks.isNullOrEmpty()
+
+    /** The picks being logged, so that a second tap on the same one does not log a second serving. */
+    private val logging = mutableStateMapOf<Long, Boolean>()
+
     /** The ring's and the bars' numbers of the shown day; null until it is there. */
     val numbers: DayNumbers? get() = (day as? Load.Ready)?.value?.numbers()
 
@@ -155,8 +190,10 @@ internal class DiaryState(
     fun show(other: String) {
         if (other == date) return
         (day as? Load.Ready)?.let { otherDays[date] = it.value.eaten.kcal.roundToInt() }
+        val previous = date
         date = other
         loaded = LoadState(memory, dayKey(other))
+        if (mondayOf(other) != mondayOf(previous)) picksLoaded = LoadState(memory, picksKey(other))
     }
 
     /**
@@ -176,6 +213,12 @@ internal class DiaryState(
         loaded.refresh { server.day(shown) }
     }
 
+    /** Asks for the week's picks again behind what is shown; a failure keeps them. */
+    suspend fun refreshPicks() {
+        val week = mondayOf(date)
+        picksLoaded.refresh { server.picks(week) }
+    }
+
     /** Asks for the kcal of the week's other days, for the strip; a day that cannot be had keeps what it had. */
     suspend fun refreshWeek() {
         for (other in week) {
@@ -193,21 +236,39 @@ internal class DiaryState(
         val food = entry.food
         val newFood = food?.ingredientId?.let { id -> amount?.takeIf { it != food.amount }?.let { MealFoodInput(id, it, food.unit) } }
         if (newTime == null && newFood == null) return
-        change {
+        change({
             val recounted = newFood?.let { server.changeAmount(entry.id, it) }
             newTime?.let { server.changeTime(entry.id, it) } ?: recounted!!
-        }
+        })
+    }
+
+    /**
+     * Logs one serving of [pick] on the shown day, now. The day it answers is shown, which has the serving on its timeline
+     * and in its ring, and the pick has one serving fewer left; with none left it leaves the list. A pick being logged is
+     * not logged again by a second tap.
+     */
+    fun logPick(pick: RecipePick) {
+        if (logging.put(pick.id, true) == true) return
+        val ofThisWeek = picksLoaded
+        val on = date
+        change(
+            action = { server.logPick(on, pick.id) },
+            afterwards = { saved ->
+                logging.remove(pick.id)
+                if (saved) (ofThisWeek.value as? Load.Ready)?.let { ofThisWeek.value = Load.Ready(it.value.eatenOne(pick.id)) }
+            },
+        )
     }
 
     /** Takes [entry] out of the diary. */
-    fun remove(entry: DiaryEntry) = change { server.remove(entry.id) }
+    fun remove(entry: DiaryEntry) = change({ server.remove(entry.id) })
 
     /**
      * Runs a change at once and shows the day it answers, saying a failure and then asking for the day again. The change
      * outlives the screen; what follows it is the screen's, and is left once the person has left it. One that got no
      * answer in time may have been made all the same (issue 437): the day is asked for before that is said.
      */
-    private fun change(action: suspend () -> DiaryDay) {
+    private fun change(action: suspend () -> DiaryDay, afterwards: (saved: Boolean) -> Unit = {}) {
         // The answer is of the day shown now: it goes to that day's load, not to whichever day is shown when it arrives.
         val ofThisDay = loaded
         changes.alongside {
@@ -216,6 +277,7 @@ internal class DiaryState(
             if (scope.isActive) {
                 scope.launch {
                     (result as? Load.Ready)?.let { ofThisDay.value = it }
+                    afterwards(result is Load.Ready)
                     failed?.let { say(it) }
                     if (failed != null) reload()
                 }
@@ -240,5 +302,12 @@ internal class DiaryState(
         )
 
         private fun dayKey(date: String) = "diary:$date"
+
+        private fun picksKey(date: String) = "diary-picks:${mondayOf(date)}"
+
+        /** These picks after a serving of pick [id] was eaten. */
+        private fun WeekPicks.eatenOne(id: Long) = copy(
+            picks = picks.map { if (it.id == id) it.copy(servingsEaten = it.servingsEaten + 1, servingsLeft = maxOf(0, it.servingsLeft - 1)) else it },
+        )
     }
 }

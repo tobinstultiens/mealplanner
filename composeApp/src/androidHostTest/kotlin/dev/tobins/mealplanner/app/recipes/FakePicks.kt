@@ -1,6 +1,7 @@
 package dev.tobins.mealplanner.app.recipes
 
 import dev.tobins.mealplanner.api.DiaryDay
+import dev.tobins.mealplanner.api.DiaryEntry
 import dev.tobins.mealplanner.api.DiaryTotals
 import dev.tobins.mealplanner.api.LogPickInput
 import dev.tobins.mealplanner.api.LogRecipeInput
@@ -16,6 +17,8 @@ import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.WeekPicks
 import dev.tobins.mealplanner.app.FakeBackend
+import dev.tobins.mealplanner.app.tracking.diaryDay
+import dev.tobins.mealplanner.app.tracking.diaryEntriesOf
 import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.units.Dimension
 import kotlinx.serialization.decodeFromString
@@ -99,6 +102,15 @@ private fun FakeBackend.dayAfterServing(date: String): DiaryDay {
     )
 }
 
+/** The diary day [date] with [serving] logged on it at [time], as the server answers a pick logged: a group of its own named after the recipe. */
+private fun FakeBackend.diaryAfterPick(date: String, time: String, serving: RecipeServing): DiaryDay {
+    groupNames["$date $time"] = serving.title
+    diaryEntries[date] = diaryEntriesOf(date) + DiaryEntry(
+        nextLogId.getAndIncrement(), date, time, "1 serving ${serving.title}", serving.kcal, serving.proteinG, serving.carbsG, serving.fatG, serving.fibreG,
+    )
+    return diaryDay(date)
+}
+
 /**
  * The calls of the Recipes tab and the recipe's page, or null for a path that is not theirs: the ranking
  * (`GET /api/recipes/ranked`), the picks, a serving logged in the diary.
@@ -136,7 +148,10 @@ internal fun FakeBackend.picksRoute(method: String, parts: List<String>, query: 
             val id = input.pickId - 100
             changes += "POST /api/diary/picks $sent"
             eatenOfPick[id] = eatenOfPick.getOrDefault(id, 0) + 1
-            servingsLogged += servingOf(row(id), Store.entries.toSet())
+            val serving = servingOf(row(id), Store.entries.toSet())
+            servingsLogged += serving
+            // With the diary's own days the serving lands on its timeline, in a group named after the recipe as the server names it.
+            if (diary) return json.encodeToString(diaryAfterPick(input.date, input.time ?: "18:00", serving))
             json.encodeToString(dayAfterServing(input.date))
         }
         else -> null
