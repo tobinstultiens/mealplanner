@@ -1,4 +1,4 @@
-package dev.tobins.mealplanner.server.plan
+package dev.tobins.mealplanner.server.tracking
 
 import dev.tobins.mealplanner.server.accounts.Account
 import dev.tobins.mealplanner.server.user
