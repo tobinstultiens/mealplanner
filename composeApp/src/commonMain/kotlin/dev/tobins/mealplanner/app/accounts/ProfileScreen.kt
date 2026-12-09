@@ -86,6 +86,8 @@ private data class ProfileForm(
     val maxPortions: String = "",
     val priority: PlanPriority = PlanPriority.BALANCED,
     val fibreOverride: String = "",
+    val carbsOverride: String = "",
+    val fatOverride: String = "",
 ) {
     companion object {
         /**
@@ -108,6 +110,8 @@ private data class ProfileForm(
                 maxPortions = formatAmount(it.maxPortions, locale),
                 priority = it.priority,
                 fibreOverride = it.fibreOverrideG?.toString().orEmpty(),
+                carbsOverride = it.carbsOverrideG?.toString().orEmpty(),
+                fatOverride = it.fatOverrideG?.toString().orEmpty(),
             )
         } ?: ProfileForm(
             goal = formatAmount(Profile.DEFAULT_GOAL_KG_PER_WEEK, locale),
@@ -117,12 +121,12 @@ private data class ProfileForm(
 
         private fun ProfileForm.fields() = listOf(
             weight, height, age, sex.name, activity.name, goal, kcalOverride, proteinOverride, likes, dislikes, minPortions, maxPortions,
-            priority.name, fibreOverride,
+            priority.name, fibreOverride, carbsOverride, fatOverride,
         )
 
         private fun fromFields(v: List<String>) = ProfileForm(
             v[0], v[1], v[2], Sex.valueOf(v[3]), ActivityLevel.valueOf(v[4]), v[5], v[6], v[7], v[8], v[9], v[10], v[11],
-            PlanPriority.valueOf(v[12]), v[13],
+            PlanPriority.valueOf(v[12]), v[13], v[14], v[15],
         )
 
         val Saver = listSaver<ProfileForm, String>(save = { it.fields() }, restore = ::fromFields)
@@ -165,7 +169,7 @@ fun ProfileScreen(api: ApiClient, onBack: () -> Unit) {
     val leave = UnsavedChangesGuard(unsaved, onBack)
 
     fun number(text: String) = text.trim().replace(',', '.').toDoubleOrNull()
-    val overridesValid = listOf(form.kcalOverride, form.proteinOverride, form.fibreOverride).all { it.isBlank() || it.trim().toIntOrNull() != null }
+    val overridesValid = listOf(form.kcalOverride, form.proteinOverride, form.fibreOverride, form.carbsOverride, form.fatOverride).all { it.isBlank() || it.trim().toIntOrNull() != null }
     val draft = run {
         val w = number(form.weight) ?: return@run null
         val h = number(form.height) ?: return@run null
@@ -176,6 +180,8 @@ fun ProfileScreen(api: ApiClient, onBack: () -> Unit) {
         Profile(
             w, h, a, form.sex, form.activity, g, form.kcalOverride.trim().toIntOrNull(), form.proteinOverride.trim().toIntOrNull(),
             words(form.likes), words(form.dislikes), priority = form.priority, fibreOverrideG = form.fibreOverride.trim().toIntOrNull(),
+            // Blank is "none": the save sends that on purpose, so a target taken away is taken away (see saveProfile).
+            carbsOverrideG = form.carbsOverride.trim().toIntOrNull(), fatOverrideG = form.fatOverride.trim().toIntOrNull(),
         )
     }
     val problems = draft?.let(TargetCalculator::problems)
@@ -237,6 +243,8 @@ fun ProfileScreen(api: ApiClient, onBack: () -> Unit) {
                 NumberField(t(AccountsMsg.CALORIES_PER_DAY), form.kcalOverride, decimal = false) { form = form.copy(kcalOverride = it) }
                 NumberField(t(AccountsMsg.PROTEIN_PER_DAY), form.proteinOverride, decimal = false) { form = form.copy(proteinOverride = it) }
                 NumberField(t(AccountsMsg.FIBRE_PER_DAY), form.fibreOverride, decimal = false) { form = form.copy(fibreOverride = it) }
+                NumberField(t(AccountsMsg.CARBS_PER_DAY), form.carbsOverride, decimal = false) { form = form.copy(carbsOverride = it) }
+                NumberField(t(AccountsMsg.FAT_PER_DAY), form.fatOverride, decimal = false) { form = form.copy(fatOverride = it) }
 
                 Text(t(AccountsMsg.PRIORITY), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Related)) {

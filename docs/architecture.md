@@ -225,6 +225,7 @@ The tracking (`tracking`), as its classes came out of `TrackingRepository`:
 | `Diary` | The diary's day: the log by time of day in the groups it was logged in, with their names and the five numbers eaten and the targets; the foods logged most recently |
 | `Combos` | The account's combos: makes one by hand or from a group of the day, renames, changes and deletes one, and reads them for listing and logging |
 | `EatenServings` | A serving of a recipe eaten, of a pick of the week or not: one entry in a group named after the recipe, counted against the pick |
+| `DiaryWeeks` | A week of the diary for the Progress tab: each day's totals and how many entries it has |
 | `Weights` | What was weighed: the weighings with their trend and the targets they suggest, and the profile's weight, which follows the newest weighing in the transaction that records or removes it |
 | `TrackingScope` | Builds the store and these classes for one account; `UserScope` builds it |
 

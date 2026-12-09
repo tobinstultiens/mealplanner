@@ -87,6 +87,8 @@ fun Route.trackingRoutes() {
         call.respond(HttpStatusCode.NoContent)
     }
 
+    diaryWeekRoutes()
+
     get("/api/weights") { call.respond(call.user.tracking.weights.weights()) }
 
     put("/api/weights/{date}") { call.respond(call.user.tracking.weights.setWeight(call.parameters["date"]!!, call.receive<Double>())) }

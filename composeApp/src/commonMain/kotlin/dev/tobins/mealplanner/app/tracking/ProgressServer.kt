@@ -1,5 +1,6 @@
 package dev.tobins.mealplanner.app.tracking
 
+import dev.tobins.mealplanner.api.DiaryWeek
 import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.ProfileState
 import dev.tobins.mealplanner.api.WeightLog
@@ -15,6 +16,9 @@ import dev.tobins.mealplanner.app.saveProfile
 internal interface ProgressServer {
     suspend fun weights(): WeightLog
 
+    /** The week that holds [date], with what each of its days added up to. */
+    suspend fun diaryWeek(date: String): DiaryWeek
+
     suspend fun setWeight(date: String, kg: Double): WeightLog
 
     suspend fun deleteWeight(date: String): WeightLog
@@ -29,6 +33,7 @@ internal fun ApiClient.progressServer(): ProgressServer {
     val api = this
     return object : ProgressServer {
         override suspend fun weights() = api.weights()
+        override suspend fun diaryWeek(date: String) = api.diaryWeek(date)
         override suspend fun setWeight(date: String, kg: Double) = api.setWeight(date, kg)
         override suspend fun deleteWeight(date: String) = api.deleteWeight(date)
         override suspend fun profile() = api.profile()

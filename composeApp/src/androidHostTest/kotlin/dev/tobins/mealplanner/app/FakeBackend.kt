@@ -7,6 +7,7 @@ import dev.tobins.mealplanner.api.LoginRefusal
 import dev.tobins.mealplanner.api.CookingSyncStatus
 import dev.tobins.mealplanner.api.DailyTargets
 import dev.tobins.mealplanner.api.DiaryEntry
+import dev.tobins.mealplanner.api.DiaryTotals
 import dev.tobins.mealplanner.api.FoodDataset
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.LabelNutrition
@@ -39,6 +40,8 @@ import dev.tobins.mealplanner.api.WeightLog
 import dev.tobins.mealplanner.api.Food
 import dev.tobins.mealplanner.api.FoodBasis
 import dev.tobins.mealplanner.app.accounts.profileJson
+import dev.tobins.mealplanner.app.tracking.diaryWeekRoute
+import dev.tobins.mealplanner.app.tracking.sampleWeek
 import dev.tobins.mealplanner.app.accounts.registrationRoute
 import dev.tobins.mealplanner.app.ingredients.changeIngredient
 import dev.tobins.mealplanner.app.ingredients.createIngredient
@@ -371,6 +374,7 @@ class FakeBackend(
         if (parts.getOrNull(1) == "plans" && parts.getOrNull(6) == "foods") return foodsRoute(method, path, parts, sent)
         if (parts.getOrNull(1) == "log") return logRoute(method, path, parts, sent)
         if (parts.getOrNull(1) == "diary" && parts.getOrNull(2) == "entries") return diaryEntryRoute(method, path, parts, sent)
+        if (parts.getOrNull(1) == "diary" && parts.getOrNull(2) == "week") return diaryWeekRoute(parts[3])
         return when {
             path == "/api/me" -> json.encodeToString(Me("anna", "Anna", approvesRequests = owner))
             path == "/api/foods/dataset" -> json.encodeToString(FoodDataset(2328, "NEVO online version 2025/9.0, RIVM, Bilthoven"))
@@ -572,6 +576,10 @@ class FakeBackend(
         actualKgPerWeek = 0.2,
         suggestion = TargetSuggestion(2100, 1950, 0.2, 0.5),
     )
+
+    /** The days of the week the fake diary has entries on, from Monday: their totals; the days after them have none. */
+    @Volatile
+    var diaryWeekLogged: List<DiaryTotals> = sampleWeek
 
     /** The recipes chosen for the week's dinners, in the order they were, and those hidden for it. */
     val picks: MutableList<Long> = CopyOnWriteArrayList(listOf(5L, 6L))

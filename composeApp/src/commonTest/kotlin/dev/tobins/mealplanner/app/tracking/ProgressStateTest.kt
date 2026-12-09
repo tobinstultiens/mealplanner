@@ -1,6 +1,10 @@
 package dev.tobins.mealplanner.app.tracking
 
 import dev.tobins.mealplanner.api.ActivityLevel
+import dev.tobins.mealplanner.api.DailyTargets
+import dev.tobins.mealplanner.api.DiaryTotals
+import dev.tobins.mealplanner.api.DiaryWeek
+import dev.tobins.mealplanner.api.DiaryWeekDay
 import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.ProfileState
 import dev.tobins.mealplanner.api.Sex
@@ -33,6 +37,9 @@ class ProgressStateTest {
 
     private fun logOf(vararg entries: WeightEntry, suggestion: TargetSuggestion? = null) = WeightLog(entries.toList(), actualKgPerWeek = null, suggestion = suggestion)
 
+    /** The day the screen is made for: a Wednesday. */
+    private val today = "2026-11-18"
+
     private val person = Profile(80.0, 180.0, 30, Sex.MALE, ActivityLevel.LIGHT)
 
     private fun profileState(profile: Profile?) = ProfileState(profile, suggested = null, targets = null, maintenanceKcal = null)
@@ -42,6 +49,7 @@ class ProgressStateTest {
         val asked = mutableListOf<String>()
         var latency = 100L
         var profile: ProfileState = ProfileState(null, null, null, null)
+        var week = DiaryWeek("2026-11-16", DailyTargets(1900, 150, 30), emptyList())
         val savedProfiles = mutableListOf<Profile>()
 
         /** The call, by its name, that fails with this; the others go on answering. */
@@ -58,6 +66,7 @@ class ProgressStateTest {
         }
 
         override suspend fun weights() = call("weights") { log }
+        override suspend fun diaryWeek(date: String) = call("week $date") { week }
         override suspend fun setWeight(date: String, kg: Double) = call("set $date $kg") {
             val entry = WeightEntry(date, kg, kg)
             log = log.copy(entries = (log.entries.filter { it.date != date } + entry).sortedBy { it.date })
@@ -91,7 +100,7 @@ class ProgressStateTest {
         val offered = mutableListOf<String>()
         lateinit var screen: Screen
         val state = ProgressState(
-            server, this, memory, { Strings.English },
+            server, this, memory, today, { Strings.English },
             say = { said += it; delay(4000) },
             offerUndo = { offered += it; delay(1000); screen.tapsUndo },
         )
@@ -320,5 +329,85 @@ class ProgressStateTest {
         assertEquals(listOf("set 2026-11-18 80.5", "weights", "weights"), server.asked)
         assertEquals(listOf(80.5), screen.state.shown().entries.map { it.kg }, "the log as the server has it")
         assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.said)
+    }
+
+    /** A day of the week as the server counts it. */
+    private fun dayOf(date: String, entries: Int, kcal: Double, proteinG: Double = 0.0, fibreG: Double = 0.0) =
+        DiaryWeekDay(date, entries, DiaryTotals(kcal = kcal, proteinG = proteinG, fibreG = fibreG))
+
+    /** Monday to Sunday of the week of [today], Monday and Tuesday full, today (Wednesday) going and the rest not logged. */
+    private fun threeDaysLogged() = DiaryWeek(
+        "2026-11-16", DailyTargets(1900, 150, 30),
+        listOf(
+            dayOf("2026-11-16", 3, 1880.0, 150.0, 30.0), dayOf("2026-11-17", 4, 1790.0, 142.0, 26.0), dayOf("2026-11-18", 2, 980.0, 60.0, 12.0),
+            dayOf("2026-11-19", 0, 0.0), dayOf("2026-11-20", 0, 0.0), dayOf("2026-11-21", 0, 0.0), dayOf("2026-11-22", 0, 0.0),
+        ),
+    )
+
+    @Test
+    fun theAveragesLeaveOutTodayAndTheDaysWithoutEntries() = runTest {
+        val server = FakeServer(logOf(first)).apply { week = threeDaysLogged() }
+        val screen = screen(server)
+
+        screen.state.refreshWeek()
+
+        val week = (screen.state.week as Load.Ready).value
+        assertEquals(listOf("week $today"), server.asked)
+        assertEquals(listOf(DayKind.FULL, DayKind.FULL, DayKind.GOING, DayKind.EMPTY, DayKind.EMPTY, DayKind.EMPTY, DayKind.EMPTY), week.days.map { it.kind })
+        // Of Monday and Tuesday alone: 980 kcal of the day still going and the four empty days would pull them down.
+        val averages = week.averages!!
+        assertEquals(2, averages.days)
+        assertEquals(listOf(1835, 146, 28), listOf(averages.kcal, averages.proteinG, averages.fibreG))
+        assertEquals(listOf(1880, 1790, 980, 0, 0, 0, 0), week.days.map { it.kcal })
+        assertEquals(listOf(1900, 150, 30), listOf(week.kcalTarget, week.proteinTarget, week.fibreTarget))
+    }
+
+    @Test
+    fun todayCountsOnceItIsOver() = runTest {
+        val server = FakeServer(logOf(first)).apply { week = threeDaysLogged() }
+        val tomorrow = ProgressState(server, this, ScreenMemory(), "2026-11-19", { Strings.English }, say = {}, offerUndo = { false })
+
+        tomorrow.refreshWeek()
+
+        val week = (tomorrow.week as Load.Ready).value
+        assertEquals(3, week.averages!!.days)
+        assertEquals(1550, week.averages!!.kcal)  // (1880 + 1790 + 980) / 3
+    }
+
+    @Test
+    fun aWeekWithNoFullDayHasNoAverages() = runTest {
+        val server = FakeServer(logOf(first)).apply {
+            week = threeDaysLogged().let { it.copy(days = it.days.map { day -> if (day.date < today) dayOf(day.date, 0, 0.0) else day }) }
+        }
+        val screen = screen(server)
+
+        screen.state.refreshWeek()
+
+        assertEquals(null, (screen.state.week as Load.Ready).value.averages)
+    }
+
+    @Test
+    fun aWeekThatCannotBeLoadedIsShownAsFailedWhileTheLogLoads() = runTest {
+        val server = FakeServer(logOf(first)).apply { failing["week $today"] = IOException("Unable to resolve host") }
+        val screen = screen(server)
+
+        screen.state.refresh()
+        screen.state.refreshWeek()
+
+        assertEquals(logOf(first), screen.state.shown())
+        assertTrue(screen.state.week is Load.Failed)
+    }
+
+    @Test
+    fun theWeekIsKeptForTheScreenThatComesBackOnlyForTheSameWeek() = runTest {
+        val server = FakeServer(logOf(first)).apply { week = threeDaysLogged() }
+        val screen = screen(server)
+        screen.state.refreshWeek()
+
+        val sameWeek = ProgressState(server, this, screen.memory, "2026-11-20", { Strings.English }, say = {}, offerUndo = { false })
+        val nextWeek = ProgressState(server, this, screen.memory, "2026-11-23", { Strings.English }, say = {}, offerUndo = { false })
+
+        assertTrue(sameWeek.week is Load.Ready)
+        assertEquals(Load.Loading, nextWeek.week)
     }
 }

@@ -18,6 +18,10 @@ import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 
 /*
  * Server calls that more than one feature makes. A call only one feature makes is in that feature's package.
@@ -52,7 +56,21 @@ suspend fun ApiClient.searchFoods(query: String): List<Food> = http.get("api/foo
 
 suspend fun ApiClient.profile(): ProfileState = http.get("api/profile").body()
 
+/**
+ * Saves [profile]. The carbs and fat targets are always written, a missing one as an explicit `null`: [Profile] itself
+ * leaves them out when null, so that an older app's save keeps them, but a screen that shows them has to be able to
+ * take one away, and every save of this app knows what it holds (the profile screen's form, or the profile as the
+ * server gave it).
+ */
 suspend fun ApiClient.saveProfile(profile: Profile): ProfileState = http.put("api/profile") {
     contentType(ContentType.Application.Json)
-    setBody(profile)
+    setBody(profile.withTargetsWritten())
 }.body()
+
+private val writingDefaults = Json { encodeDefaults = true }
+
+/** [this] as the body of a save, with `carbsOverrideG` and `fatOverrideG` in it even when null. */
+internal fun Profile.withTargetsWritten(): JsonObject = JsonObject(
+    writingDefaults.encodeToJsonElement(Profile.serializer(), this).jsonObject +
+        mapOf("carbsOverrideG" to JsonPrimitive(carbsOverrideG), "fatOverrideG" to JsonPrimitive(fatOverrideG)),
+)

@@ -24,6 +24,7 @@ class TrackingScope(
 ) {
     val store = TrackingStore(db, userId)
     val diary = Diary(store, profiles)
+    val diaryWeeks = DiaryWeeks(diary, profiles)
     val combos = Combos(store, ingredients)
     val foodLog = FoodLogging(store, weekMeals, profiles, ingredients, diary, combos)
     val weights = Weights(store, profiles)

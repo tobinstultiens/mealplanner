@@ -95,10 +95,10 @@ class ProgressUndoTest {
         show()
         waitFor("Remove")
 
-        compose.onNodeWithText("Remove").performClick()
+        compose.onNodeWithText("Remove").performScrollTo().performClick()
         waitFor(Strings.English(TrackingMsg.WEIGHT_KEPT))
         assertEquals(170.0, backend.profile!!.weightKg)
-        compose.onNodeWithText("Open profile").performClick()
+        compose.onNodeWithText("Open profile").performScrollTo().performClick()
         assertEquals(1, openedProfile)
 
         // Undoing brings the weigh-in back and the note goes.
