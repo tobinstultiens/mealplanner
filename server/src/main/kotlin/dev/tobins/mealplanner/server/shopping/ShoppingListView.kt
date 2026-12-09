@@ -3,7 +3,6 @@ package dev.tobins.mealplanner.server.shopping
 import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.ShoppingItem
 import dev.tobins.mealplanner.api.ShoppingList
-import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.ingredients.ShoppingKey
 import dev.tobins.mealplanner.server.ingredients.StockKeeping
@@ -13,24 +12,14 @@ import dev.tobins.mealplanner.shopping.ShopSection
 import java.time.LocalDate
 
 /**
- * What a tick in `shoppingCheck` remembers of its row of the meals' needs when it was ticked: what
- * the row said, and what its offer saved. All null when it remembers nothing: a tick of another
- * kind of key, or one from before ticks did; [saving] is null too for a tick from before version 16.
- */
-internal class Tick(val name: String?, val grams: Double?, val pieces: Double?, val saving: Saving?)
-
-/** The euros a row's offer saved as it was ticked, and the store of that offer when it saved anything. */
-internal class Saving(val euros: Double, val store: Store?)
-
-/**
  * One account's shopping list for a week as the app shows it ([ShoppingList]), which every change of it answers:
  * what the planned meals need and the account's own items ([WeekNeeds]), with the ticks, what is on hand and the
- * offers on each row, and the advice next to it ([ListAdvice]). The ticks are the account's own rows of
+ * offers on each row, and the advice next to it ([ListAdvice]). The ticks ([WeekTicks]) are the account's own rows of
  * `shoppingCheck`, kept under [ShoppingKey]s with what a row of the meals' needs said and saved when it was ticked
  * ([Ticking]), except those of own items, which are kept with the item in `shoppingExtra` ([OwnItems]).
  */
 class ShoppingListView(
-    private val store: ShoppingStore,
+    private val weekTicks: WeekTicks,
     private val weekNeeds: WeekNeeds,
     private val listAdvice: ListAdvice,
     private val ingredients: Catalogue,
@@ -61,7 +50,7 @@ class ShoppingListView(
      */
     private fun list(start: LocalDate, advised: Boolean): ShoppingList {
         val needs = weekNeeds.of(start)
-        val ticks = ticks(start)
+        val ticks = weekTicks.of(start)
         val checked = ticks.keys
         // Only own items on this week's list come back, so one with a week it was bought in was ticked off in this one.
         val ticked = checked + needs.ownRows.filter { it.boughtWeek != null }.map { ShoppingKey.Extra(it.id) }
@@ -125,24 +114,6 @@ class ShoppingListView(
         else -> toCook.totalGrams
     }
 
-    /**
-     * The week's ticks by key, dismissed groups among them. A stored key that is no key
-     * ([ShoppingKey.parseOrNull]) matched no row before either, so it is left out.
-     */
-    internal fun ticks(start: LocalDate): Map<ShoppingKey, Tick> =
-        store.checks(start).mapNotNull { row ->
-            // A store this server does not know (written by a later one) is as good as none.
-            val saving = row.saving?.let { Saving(it, Store.entries.firstOrNull { store -> store.name == row.savingStore }) }
-            ShoppingKey.parseOrNull(row.itemKey)?.let { it to Tick(row.name, row.grams, row.pieces, saving) }
-        }.toMap()
-
-    /** This row with what [tick] remembers was bought of it and saved; as it is when not ticked. */
-    private fun ShoppingItem.withBought(tick: Tick?): ShoppingItem = if (tick == null) {
-        this
-    } else {
-        copy(boughtGrams = tick.grams, boughtPieces = tick.pieces, boughtSaving = tick.saving?.euros, boughtOfferStore = tick.saving?.store)
-    }
-
     /** This row of ingredient [id] with the grams left of it in [stock] (by id), where that is known. */
     private fun ShoppingItem.withStock(id: Long?, stock: Map<Long, Double?>): ShoppingItem =
         id?.let(stock::get)?.let { copy(onHandGrams = it) } ?: this
@@ -198,11 +169,3 @@ class ShoppingListView(
      */
     internal fun noLongerNeeded(start: LocalDate): List<ShoppingItem> = list(start, advised = false).noLongerNeeded
 }
-
-/**
- * The order of the walk through the shop, as [shoppingNeeds] gives it: by section, then by name, the
- * name of the ingredient a row is for where it has one. So an own item named by an alias
- * ("Olijfolie") sorts next to the meals' row of its ingredient ("Olive oil"), after it, as the sort
- * keeps the meals' rows first among equals (issue 116).
- */
-private val walkingOrder = compareBy<ShoppingNeed>({ it.section.ordinal }, { (it.ingredient?.name ?: it.name).lowercase() })

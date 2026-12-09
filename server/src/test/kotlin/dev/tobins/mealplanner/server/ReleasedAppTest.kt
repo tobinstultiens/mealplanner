@@ -3,6 +3,7 @@ package dev.tobins.mealplanner.server
 import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.WeekPicks
+import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.released.Health
 import dev.tobins.mealplanner.released.api.ActivityLevel
 import dev.tobins.mealplanner.released.api.AuthConfig
@@ -268,6 +269,7 @@ class ReleasedAppTest {
         http.readsADayWithALoggedFood(chicken)
         http.readsADayLoggedInTheDiary(chicken)
         http.readsADayWithAServingOfAPick(mine.summary.id)
+        http.readsItsListAfterTheListOfThePicksChanged(mine.summary.id)
 
         // The day, a log entry and weights.
         val date = "2026-11-17"
@@ -481,6 +483,22 @@ class ReleasedAppTest {
         assertEquals(listOf(Math.round(pick.recipe.kcal!!), Math.round(pick.recipe.proteinG!!)), listOf(Math.round(serving.kcal), Math.round(serving.proteinG)))
         assertEquals(Math.round(before.eatenKcal + serving.kcal), Math.round(day.eatenKcal))
         read<WeekPlan>("/api/plans/$week")
+    }
+
+    /**
+     * Recipe [recipeId] picked for the week in a newer app, whose list of the picks (issue 474) has a row ticked and an own
+     * item added: the installed app reads its list of the plan's days, which keeps its ticks and own items in the same
+     * place, with the own item as a row of it.
+     */
+    private suspend fun HttpClient.readsItsListAfterTheListOfThePicksChanged(recipeId: Long) {
+        put("/api/picks/$week/$recipeId") { setBody("""{"servings":2}""") }.read<WeekPicks>()
+        val picks = get("/api/shopping/$week").read<WeekShopping>()
+        val ticked = put("/api/shopping/$week") { setBody("""{"key":"${picks.groups.first().rows.first().key}","checked":true}""") }
+        assertTrue(ticked.status.isSuccess(), ticked.bodyAsText())
+        val added = post("/api/shopping/$week/extras") { setBody("""{"name":"Tea"}""") }
+        assertTrue(added.status.isSuccess(), added.bodyAsText())
+
+        assertTrue(read<ShoppingList>("/api/plans/$week/shopping").items.any { it.name == "Tea" })
     }
 
     /**

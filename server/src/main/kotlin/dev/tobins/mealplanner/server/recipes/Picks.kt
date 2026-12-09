@@ -51,6 +51,13 @@ class Picks(
     }
 
     /**
+     * The recipes picked for the week starting [start], each with all its servings, those eaten too, in the order picked:
+     * what the week's shopping list buys for. A serving eaten was bought with the rest, so eating does not change the list.
+     */
+    fun toShopFor(start: LocalDate): List<PickedRecipe> =
+        store.week(start).map { PickedRecipe(it.recipeId, it.title, it.servings.toInt()) }
+
+    /**
      * A serving of the account's pick [id] (another's is not there, 404), for the diary to log as eaten of it; every serving
      * eaten already is a 409. Inside the diary's transaction, so that two servings logged at once do not both take the last.
      */
@@ -74,6 +81,9 @@ class Picks(
         )
     }
 }
+
+/** One of my recipes [recipeId] picked for a week with [servings], as the shopping list reads it. */
+class PickedRecipe(val recipeId: Long, val title: String, val servings: Int)
 
 /** A week of the picks and the ranking, as a request names it: the ISO date of its Monday; anything else is a 400. */
 internal fun parseWeek(weekStart: String): LocalDate {

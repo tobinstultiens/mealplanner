@@ -2,7 +2,6 @@ package dev.tobins.mealplanner.server.shopping
 
 import dev.tobins.mealplanner.api.PlannedMeal
 import dev.tobins.mealplanner.api.PlannedSlot
-import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.server.db.ShoppingExtra
 import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.ingredients.ShoppingKey
@@ -54,7 +53,7 @@ class WeekNeeds(
         val toCook = needsOf(start, weekMeals.stillToCook(start, meals), sectionOf, lines).needs.associateBy { it.key }
         countTaken(weekShortfalls.shortfallsIn(start, meals), week.needs.associateBy { it.key }, toCook)
         val ownRows = store.ownItemsOf(start)
-        val own = ownNeeds(ownRows, sectionOf)
+        val own = ownNeeds(ownRows, sectionOf, ingredients)
         return Needs(meals, sectionOf, week, toCook, ownRows, own)
     }
 
@@ -89,21 +88,6 @@ class WeekNeeds(
                     row.recipes += took.demand.meal.title
                 }
             }
-        }
-    }
-
-    /**
-     * The account's own items as rows of the list: no amounts and no recipes. One whose name is an
-     * ingredient of the catalogue, found the way a recipe line's is, has that ingredient's section (and
-     * with it its offers, picture and on-hand mark); it stays a row of its own next to the meals' row
-     * for that ingredient, so the meals' amounts stay readable. Any other is in section Other.
-     */
-    private fun ownNeeds(rows: List<ShoppingExtra>, sectionOf: Map<Long, ShopSection>): List<ShoppingNeed> {
-        if (rows.isEmpty()) return emptyList()
-        val resolve = ingredients.resolver()
-        return rows.map { row ->
-            val ingredient = resolve(IngredientLine(null, null, null, null, row.name, null))
-            ShoppingNeed(ShoppingKey.Extra(row.id), ingredient, row.name, ingredient?.let { sectionOf[it.id] } ?: ShopSection.OTHER)
         }
     }
 }

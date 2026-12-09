@@ -13,10 +13,12 @@ CREATE TABLE weekPick (
 
 CREATE INDEX weekPick_recipe ON weekPick(recipeId);
 
--- The account's picks of a week in the order they were made, each with how many of its servings the log has eaten.
+-- The account's picks of a week in the order they were made, each with its recipe's title and how many of its servings
+-- the log has eaten.
 selectWeekPicks:
-SELECT p.id, p.recipeId, p.servings, count(f.id) AS eaten
-FROM weekPick p LEFT JOIN foodLog f ON f.pickId = p.id AND f.userId = p.userId
+SELECT p.id, p.recipeId, p.servings, count(f.id) AS eaten, r.title
+FROM weekPick p JOIN recipe r ON r.id = p.recipeId
+LEFT JOIN foodLog f ON f.pickId = p.id AND f.userId = p.userId
 WHERE p.userId = ? AND p.weekStart = ?
 GROUP BY p.id
 ORDER BY p.id;

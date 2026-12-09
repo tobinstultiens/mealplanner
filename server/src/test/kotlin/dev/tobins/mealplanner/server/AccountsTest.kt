@@ -44,6 +44,7 @@ import dev.tobins.mealplanner.api.LogRecipeInput
 import dev.tobins.mealplanner.api.PickInput
 import dev.tobins.mealplanner.api.RankedRecipes
 import dev.tobins.mealplanner.api.WeekPicks
+import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.api.RecentFood
 import dev.tobins.mealplanner.api.LogFoodsInput
 import dev.tobins.mealplanner.api.TypedEntry
@@ -514,6 +515,50 @@ class AccountsTest {
         assertEquals(listOf(bobPick.id to 1), bob.get("/api/picks/$week").body<WeekPicks>().picks.map { it.id to it.servingsLeft })
         assertEquals(emptyList(), bob.get("/api/diary/$date").body<DiaryDay>().groups)
         assertEquals(listOf(aliceStew.id), alice.get("/api/recipes/ranked").body<RankedRecipes>().recipes.map { it.recipeId })
+    }
+
+    /**
+     * Issue 474: the list of the week's picks is the account's own. Another account does not see its rows or own items, and
+     * ticking the same keys, ticking again or deleting and ticking the other's own item changes only its own list.
+     */
+    @Test
+    fun anotherAccountsListOfThePicksCanNeitherBeReadNorChanged() = testApplication {
+        start()
+        val week = "2026-11-16"
+        suspend fun HttpClient.list() = get("/api/shopping/$week").body<WeekShopping>()
+        suspend fun HttpClient.tick(key: String, checked: Boolean) = put("/api/shopping/$week") { setBody(ShoppingCheck(key, checked)) }
+        val alice = clientFor("alice")
+        val bob = clientFor("bob")
+        val stew = alice.post("/api/recipes") { setBody(recipe) }.body<RecipeDetail>().summary
+        alice.put("/api/picks/$week/${stew.id}") { setBody(PickInput(2)) }
+        val coffee = alice.post("/api/shopping/$week/extras") { setBody(ShoppingExtraInput("Coffee")) }.body<WeekShopping>()
+            .groups.flatMap { it.rows }.single { it.name == "Coffee" }
+        val rows = alice.list().groups.flatMap { it.rows }
+        // The beef is linked to no ingredient, so its key (t:beef) would be the same in Bob's list.
+        val beef = rows.single { it.name == "Beef" }.key
+        assertEquals("t:beef", beef)
+        alice.tick(beef, true)
+        val hers = alice.list()
+
+        // Bob sees none of it.
+        assertEquals(emptyList(), bob.list().groups)
+
+        // Her tick is not his to tick again; her own item not his to tick or delete. Un-ticking and ticking the same key
+        // change his own ticks, which name no row of his list.
+        assertEquals(HttpStatusCode.NotFound, bob.put("/api/shopping/$week/again") { setBody(ShoppingRowKey(beef)) }.status)
+        assertEquals(HttpStatusCode.NotFound, bob.tick(coffee.key, true).status)
+        assertEquals(HttpStatusCode.NotFound, bob.delete("/api/shopping/$week/extras/${coffee.key.removePrefix("x:")}").status)
+        assertEquals(HttpStatusCode.OK, bob.tick(beef, false).status)
+        assertEquals(HttpStatusCode.OK, bob.tick(beef, true).status)
+        assertEquals(emptyList(), bob.list().groups)
+        assertEquals(hers, alice.list())
+
+        // Her un-tick leaves his tick, which his own pick of the same stew shows; hers is un-ticked.
+        alice.tick(beef, false)
+        val his = bob.post("/api/recipes") { setBody(recipe) }.body<RecipeDetail>().summary
+        bob.put("/api/picks/$week/${his.id}") { setBody(PickInput(2)) }
+        assertEquals(listOf(beef), bob.list().groups.flatMap { it.rows }.filter { it.checked }.map { it.key })
+        assertTrue(alice.list().groups.flatMap { it.rows }.none { it.checked })
     }
 
     /** Issue 226: a recipe's toppings and its quick add-ons are the account's own. */

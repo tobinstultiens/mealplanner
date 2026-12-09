@@ -1,0 +1,92 @@
+package dev.tobins.mealplanner.api
+
+import kotlinx.serialization.Serializable
+
+/**
+ * The shopping list of the week's picks (`GET /api/shopping/{weekStart}`, issue 474): what the recipes picked for the
+ * week starting on Monday [weekStart] (ISO) need for all their servings, the same ingredient of several picks added up,
+ * and the account's own items. Nothing is taken off for what is at home. The rows are in [groups], one per store with
+ * the offers they go by and then "Any store"; [saving] is what this week's offers save on the list, the sum of the
+ * groups' savings.
+ *
+ * A row is ticked with a [ShoppingCheck] (`PUT /api/shopping/{weekStart}`), ticked again for what it needs now with a
+ * [ShoppingRowKey] (`PUT .../again`), and own items are added with a [ShoppingExtraInput] (`POST .../extras`) and deleted
+ * (`DELETE .../extras/{id}`); each answers the list.
+ *
+ * New routes and types next to the list of the plan's days ([ShoppingList]), which the installed app keeps reading
+ * until that list goes (issue 479). Both lists keep their ticks and own items in the same place, so a row ticked on one
+ * is ticked on the other for the same week.
+ */
+@Serializable
+data class WeekShopping(
+    val weekStart: String,
+    val groups: List<ShoppingGroup>,
+    /** Names of staples the picks use, as a reminder to check the cupboard: they are never rows. */
+    val staples: List<String> = emptyList(),
+    /** Seasoning and garnish the picks use "to taste", without an amount. */
+    val toTaste: List<String> = emptyList(),
+    /** Euros this week's offers save on the rows, the sum of [ShoppingGroup.saving]; 0 when nothing is known to be saved. */
+    val saving: Double = 0.0,
+)
+
+/**
+ * The rows of a [WeekShopping] to buy at one [store]: those whose [ShoppingRow.offer] is that store's. [store] is null
+ * for "Any store", the rows without an offer, which comes last; the stores come in the order of [Store]. A group
+ * without rows is left out. [saving] is the sum of its rows' [ShoppingRow.saving].
+ */
+@Serializable
+data class ShoppingGroup(
+    val store: Store? = null,
+    val rows: List<ShoppingRow>,
+    val saving: Double = 0.0,
+)
+
+/**
+ * One thing to buy on a [WeekShopping], in walking order within its group: by shop section ([category]), then by name.
+ * [key] ticks it off and on as on the list of the plan's days: `i<id>` for an ingredient of the catalogue, `t:<text>` for
+ * a recipe line linked to none, `x:<id>` for an own item, which has no amounts and no recipes.
+ */
+@Serializable
+data class ShoppingRow(
+    val key: String,
+    val name: String,
+    /** The shop section's title ([dev.tobins.mealplanner.shopping.ShopSection.title]); "Other" when unknown. */
+    val category: String,
+    /** Total weight the picks need, when every use could be converted to grams; as [ShoppingItem.grams]. */
+    val grams: Double? = null,
+    /** As [ShoppingItem.knownGrams]: the weight of the uses that could be weighed, when [grams] is null for the others. */
+    val knownGrams: Double? = null,
+    /** As [ShoppingItem.pieces]. */
+    val pieces: Double? = null,
+    /** As [ShoppingItem.ownPieces]. */
+    val ownPieces: Double? = null,
+    /** As [ShoppingItem.otherAmounts]: `1 bag`, `250 ml`. */
+    val otherAmounts: List<String> = emptyList(),
+    /** The titles of the picks that use it. */
+    val recipes: List<String> = emptyList(),
+    val checked: Boolean = false,
+    /**
+     * True for a row that was ticked off and that no pick needs any more (its recipe was unpicked, or no longer uses it):
+     * bought, it stays on the list, [checked], with what was bought, under the store of
+     * the offer its tick saved with, or "Any store" when it saved nothing. Un-ticking it takes it off.
+     */
+    val noLongerNeeded: Boolean = false,
+    /**
+     * The week's best offer of the row's ingredient at the account's stores whose deal can be valued
+     * ([Offer.paidShare]): the deal the row shows, and the store whose group it is in. Null for a row without one.
+     */
+    val offer: Offer? = null,
+    /**
+     * Euros [offer] saves on what the picks need of it, as the picks count it (each pick's [RecipeOffer.savingPerServing]
+     * times its servings); null when it can't be worked out, or saves less than a cent on them.
+     */
+    val saving: Double? = null,
+    /** A picture to recognise the row by: [offer]'s, else the product its regular price comes from. */
+    val imageUrl: String? = null,
+    /** As [ShoppingItem.boughtGrams]: the weight the row said when it was ticked off. */
+    val boughtGrams: Double? = null,
+    /** As [ShoppingItem.boughtPieces]. */
+    val boughtPieces: Double? = null,
+    /** As [ShoppingItem.boughtSaving]: what the row's offer saved when it was ticked off, which stays as it was. */
+    val boughtSaving: Double? = null,
+)
