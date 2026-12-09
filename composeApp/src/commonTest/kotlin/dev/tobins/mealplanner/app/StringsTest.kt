@@ -29,7 +29,7 @@ class StringsTest {
     /** Texts that are the same in both languages on purpose: names, units, examples and words both share. */
     private val sameInBothLanguages = setOf(
         CommonMsg.DETAILS, AppMsg.SLOT_LUNCH, AccountsMsg.CARD_SERVER, AccountsMsg.CARD_ACCOUNT, AccountsMsg.CARD_APP, AppMsg.LATER,
-        AppMsg.LANGUAGE_ENGLISH, AppMsg.LANGUAGE_DUTCH, CommonMsg.OFFER_WAS, PricesMsg.PRICE_PER_KG, TrackingMsg.WEIGHING_ROW,
+        AppMsg.LANGUAGE_ENGLISH, AppMsg.LANGUAGE_DUTCH, CommonMsg.OFFER_WAS, PricesMsg.PRICE_PER_KG, TrackingMsg.WEIGHING_ROW, TrackingMsg.AVG_KCAL,
         AccountsMsg.SERVER_ADDRESS_HINT, ShoppingMsg.PACKS_TO_TAKE, AccountsMsg.APP_NAME, PlanMsg.ADJUST_SHORT_MEAL, PlanMsg.PREP_MEAL_NOTES,
         PlanMsg.STANDARD_CHIP, PricesMsg.VERDICT_UNIT_KG, RecipesMsg.ROW_COUNTED, RecipesMsg.ROW_NOT_COUNTED, IngredientsMsg.PRODUCT_SUMMARY, PlanMsg.FOOD_AMOUNT,
         TrackingMsg.NUTRIENT_OF, TrackingMsg.NUTRIENT_ONLY, TrackingMsg.ENTRY_KCAL,

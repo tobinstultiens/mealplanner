@@ -45,7 +45,7 @@ class WeighInTest {
         compose.setContent {
             CompositionLocalProvider(LocalStrings provides Strings.English) { ProgressScreen(api, onOpenProfile = {}, onOpenServer = {}) }
         }
-        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Today's weight (kg)").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Today's weight, kg").fetchSemanticsNodes().isNotEmpty() }
 
         val field = compose.onNode(hasSetTextAction())
         field.performClick()

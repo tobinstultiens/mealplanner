@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.tobins.mealplanner.api.DiaryWeek
 import dev.tobins.mealplanner.api.TargetSuggestion
 import dev.tobins.mealplanner.api.WeightEntry
 import dev.tobins.mealplanner.api.WeightLog
@@ -14,13 +15,16 @@ import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.changeFailure
 import dev.tobins.mealplanner.app.ui.dayLabel
 import dev.tobins.mealplanner.app.ui.load
+import dev.tobins.mealplanner.app.ui.mondayOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
  * What the progress screen loads, sends and shows while that runs or fails; the composable draws what is here and tells it
  * what the person did. A plain class in the screen's own [scope], as [DiaryState] is; the
- * weight log stays in the [memory] for the next visit. What is typed and the suggestion put aside stay with the composable.
+ * weight log and the week stay in the [memory] for the next visit. What is typed and the suggestion put aside stay with
+ * the composable. [today] is the day the screen was made for: the week is the one that holds it, and a new day makes a
+ * new state.
  *
  * A change is sent at once, as the person made it, and its answer is shown as the log; a failure is said with [say] and
  * keeps what was shown, but one that got no answer in time is said once the log was asked for again, as the server may
@@ -30,6 +34,7 @@ internal class ProgressState(
     private val server: ProgressServer,
     private val scope: CoroutineScope,
     memory: ScreenMemory,
+    private val today: String,
     private val strings: () -> Strings,
     /** Shows a sentence to the person (a snackbar) and returns when it is gone. */
     private val say: suspend (String) -> Unit,
@@ -41,6 +46,17 @@ internal class ProgressState(
 
     /** What the screen shows of the log: the spinner, the log, or why there is none. */
     val log: Load<WeightLog> get() = loaded.value
+
+    /** The week's days as the server counted them, for [RefreshNotice][dev.tobins.mealplanner.app.RefreshNotice]. */
+    val loadedWeek = LoadState<DiaryWeek>(memory, "diaryWeek:${mondayOf(today)}")
+
+    /** What the screen shows of the week: the spinner, the bars and averages, or why there are none. */
+    val week: Load<WeekProgress>
+        get() = when (val current = loadedWeek.value) {
+            is Load.Ready -> Load.Ready(WeekProgress.of(current.value, today))
+            is Load.Failed -> current
+            Load.Loading -> Load.Loading
+        }
 
     /** Set once the last weigh-in is removed: the profile keeps its weight, which the log can no longer say. */
     var keptProfileWeight: Boolean by mutableStateOf(false)
@@ -57,6 +73,9 @@ internal class ProgressState(
 
     /** Asks for the log again behind what is shown, answering whether it was answered; a failure keeps it (see [LoadState.refresh]). */
     suspend fun refresh(): Boolean = loaded.refresh { server.weights() }
+
+    /** Asks for the week again behind what is shown, as [refresh] does for the log. */
+    suspend fun refreshWeek(): Boolean = loadedWeek.refresh { server.diaryWeek(today) }
 
     /** Saves [kg] as the weigh-in of [date], a new one or over the one of that day. */
     fun saveWeight(date: String, kg: Double) {

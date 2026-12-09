@@ -113,13 +113,15 @@ fun SecondaryButton(
 /**
  * A text field without an outline: the surface colour, 14 corners and the hairline shadow around the field
  * (not around its [supportingText], which sits below it). Focus shows as a line in the primary colour under
- * the text and an error as one in the error colour, so neither depends on the shadow alone.
+ * the text and an error as one in the error colour, so neither depends on the shadow alone. [onCard]: the field sits
+ * inside a card, where the surface colour and its shadow would vanish; it has the quiet fill and no shadow instead.
  */
 @Composable
 fun AppTextField(
     value: String,
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onCard: Boolean = false,
     enabled: Boolean = true,
     label: @Composable (() -> Unit)? = null,
     placeholder: @Composable (() -> Unit)? = null,
@@ -131,7 +133,7 @@ fun AppTextField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     singleLine: Boolean = false,
     minLines: Int = 1,
-) = FieldWithSupport(modifier, supportingText, isError) { fieldModifier, shape, colors ->
+) = FieldWithSupport(modifier, supportingText, isError, onCard) { fieldModifier, shape, colors ->
     TextField(
         value, onValueChange, fieldModifier, enabled = enabled, label = label, placeholder = placeholder, suffix = suffix,
         isError = isError, visualTransformation = visualTransformation, keyboardOptions = keyboardOptions,
@@ -166,10 +168,11 @@ private fun FieldWithSupport(
     modifier: Modifier,
     supportingText: @Composable (() -> Unit)?,
     isError: Boolean,
+    onCard: Boolean = false,
     field: @Composable (Modifier, Shape, TextFieldColors) -> Unit,
 ) {
     val shape = MaterialTheme.shapes.small
-    val surface = MaterialTheme.colorScheme.surfaceContainer
+    val surface = if (onCard) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainer
     val colors = TextFieldDefaults.colors(
         focusedContainerColor = surface,
         unfocusedContainerColor = surface,
@@ -179,7 +182,8 @@ private fun FieldWithSupport(
         disabledIndicatorColor = Color.Transparent,
     )
     Column(modifier) {
-        field(Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp).hairlineShadow(shape), shape, colors)
+        val box = Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp)
+        field(if (onCard) box else box.hairlineShadow(shape), shape, colors)
         supportingText?.let { text ->
             val color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
             CompositionLocalProvider(LocalContentColor provides color) {

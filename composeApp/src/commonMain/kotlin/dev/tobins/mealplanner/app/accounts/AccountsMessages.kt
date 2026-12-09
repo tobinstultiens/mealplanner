@@ -205,6 +205,8 @@ enum class AccountsMsg(override val english: String, override val dutch: String)
     CALORIES_PER_DAY("Calories per day", "Calorieën per dag"),
     PROTEIN_PER_DAY("Protein per day (g)", "Eiwit per dag (g)"),
     FIBRE_PER_DAY("Fibre per day (g)", "Vezels per dag (g)"),
+    CARBS_PER_DAY("Carbs per day (g)", "Koolhydraten per dag (g)"),
+    FAT_PER_DAY("Fat per day (g)", "Vet per dag (g)"),
     PRIORITY("What the planner weighs most", "Waar de planner het zwaarst op let"),
     PRIORITY_BALANCED("Balanced", "In balans"),
     PRIORITY_PROTEIN("Protein", "Eiwit"),

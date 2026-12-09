@@ -115,7 +115,7 @@ class NotificationOpeningsTest {
         startApp()
         waitFor("Today")
         compose.onAllNodesWithText("Progress").onFirst().performClick()
-        waitFor("Weight")
+        waitFor("Today's weight")
 
         // Android killed the process with the task in Recents; a notification tapped then starts a new process,
         // whose openings hold the tap, and re-creates the screen with the saved state of Progress.

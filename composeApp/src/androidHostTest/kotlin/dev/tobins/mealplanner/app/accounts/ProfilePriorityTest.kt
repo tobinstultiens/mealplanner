@@ -103,4 +103,30 @@ class ProfilePriorityTest {
         compose.onNodeWithText("Save").performScrollTo().assertIsNotEnabled()
         assertEquals(emptyList(), backend.changes.filter { it.startsWith("PUT /api/profile") })
     }
+
+    @Test
+    fun carbsAndFatTargetsAreShownSavedAndTakenAwayByEmptyingThem() {
+        backend.profile = stored.copy(carbsOverrideG = 220)
+        show()
+        waitFor("Carbs per day (g)")
+        compose.onNodeWithText("Carbs per day (g)").assertTextContains("220")
+        compose.onNodeWithText("Fat per day (g)").performScrollTo().performTextReplacement("65")
+        compose.onNodeWithText("Carbs per day (g)").performScrollTo().performTextReplacement("")
+        compose.onNodeWithText("Save").performScrollTo().assertIsEnabled().performClick()
+        waitFor("Profile saved")
+        assertEquals(stored.copy(carbsOverrideG = null, fatOverrideG = 65), backend.profile)
+        // A target taken away is sent as null on purpose: the profile type leaves a null out, and the server then keeps it.
+        val sent = backend.changes.last { it.startsWith("PUT /api/profile") }
+        assertTrue("\"carbsOverrideG\":null" in sent && "\"fatOverrideG\":65" in sent, sent)
+    }
+
+    @Test
+    fun aCarbsTargetOutsideTwentyToEightHundredIsExplainedAndNotSaved() {
+        backend.profile = stored
+        show()
+        waitFor("Carbs per day (g)")
+        compose.onNodeWithText("Carbs per day (g)").performScrollTo().performTextReplacement("5")
+        waitFor("Carbs per day (g) must be between 20 and 800")
+        compose.onNodeWithText("Save").performScrollTo().assertIsNotEnabled()
+    }
 }

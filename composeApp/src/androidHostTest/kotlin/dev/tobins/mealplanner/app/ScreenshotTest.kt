@@ -67,6 +67,7 @@ import dev.tobins.mealplanner.api.PrepMeal
 import dev.tobins.mealplanner.api.PrepSlot
 import dev.tobins.mealplanner.api.SparePortion
 import dev.tobins.mealplanner.api.PlanPriority
+import dev.tobins.mealplanner.api.WeightLog
 import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeKind
@@ -241,7 +242,7 @@ private fun shopping(api: ApiClient, shoppingMode: Boolean, view: ShoppingView =
 /** A saved profile with a portion range, a priority and a fibre target other than the defaults, for the profile screen. */
 private val sampleProfile = Profile(
     82.5, 180.0, 40, Sex.MALE, ActivityLevel.LIGHT, likes = listOf("Korean", "spicy"), dislikes = listOf("mushroom"),
-    minPortions = 1.0, maxPortions = 1.75, priority = PlanPriority.FIBRE, fibreOverrideG = 35,
+    minPortions = 1.0, maxPortions = 1.75, priority = PlanPriority.FIBRE, fibreOverrideG = 35, carbsOverrideG = 220, fatOverrideG = 65,
 )
 
 /** Controls of three kinds; the test gives the one tagged [FOCUSED] keyboard focus, to see the ring on each. */
@@ -537,6 +538,8 @@ enum class Shot(
     val writing: Boolean = false,
     /** The fake backend's week with foods in slots (issue 358): Monday's snack two foods alone, its breakfast a food next to the oats. */
     val slotFoods: Boolean = false,
+    /** The fake backend without a weigh-in and without anything logged this week, as an account that has just begun. */
+    val emptyProgress: Boolean = false,
     /** The fake backend's log with foods (issue 362): after the typed apple, a bar of the protein bar and a muesli bar since gone. */
     val loggedFoods: Boolean = false,
     /** The fake backend's diary of three groups (issue 466). */
@@ -887,7 +890,11 @@ enum class Shot(
     ),
     PRICES(heightDp = 800, content = { api, _ -> PricesScreen(api, {}) }),
     PRICES_EMPTY(emptyPrices = true, content = { api, _ -> PricesScreen(api, {}) }),
+    // The Progress tab (issue 477): the trend and its chart, the week with three days logged (the third still going) and the
+    // averages of the two full ones, the advice and the weighings; in Dutch; and for an account without a weigh-in or a day logged.
     PROGRESS(heightDp = 1800, content = { api, _ -> ProgressScreen(api, {}, {}) }),
+    PROGRESS_NL(dutch = true, heightDp = 1800, content = { api, _ -> ProgressScreen(api, {}, {}) }),
+    PROGRESS_EMPTY(emptyProgress = true, heightDp = 1050, content = { api, _ -> ProgressScreen(api, {}, {}) }),
     // After the only weigh-in was removed (issue 196): the note that the profile keeps its weight, and the undo snackbar, in both languages.
     PROGRESS_KEPT(heightDp = 360, content = { _, _ -> removedWeighIn() }),
     PROGRESS_KEPT_NL(dutch = true, heightDp = 400, content = { _, _ -> removedWeighIn() }),
@@ -1106,6 +1113,12 @@ class ScreenshotTest(private val shot: Shot, private val look: Look) {
         diary = shot.diary,
     )
         .also { it.profile = shot.profile }
+        .also {
+            if (shot.emptyProgress) {
+                it.weights = WeightLog(emptyList(), actualKgPerWeek = null, suggestion = null)
+                it.diaryWeekLogged = emptyList()
+            }
+        }
     private val api = ApiClient(backend.settings)
 
     @Before

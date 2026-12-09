@@ -100,6 +100,8 @@ class Strings private constructor(val language: Language, val locale: FormatLoca
         "kcalOverride" -> AccountsMsg.CALORIES_PER_DAY
         "proteinOverrideG" -> AccountsMsg.PROTEIN_PER_DAY
         "fibreOverrideG" -> AccountsMsg.FIBRE_PER_DAY
+        "carbsOverrideG" -> AccountsMsg.CARBS_PER_DAY
+        "fatOverrideG" -> AccountsMsg.FAT_PER_DAY
         "minPortions" -> AppMsg.SMALLEST_PORTION
         "maxPortions" -> AppMsg.LARGEST_PORTION
         else -> null

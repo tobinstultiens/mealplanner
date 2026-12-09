@@ -1049,6 +1049,10 @@ and the totals `eaten`):
   amount, as `PUT /api/log/{id}/food`; `PUT /api/diary/entries/{id}/typed` with an `entry` as above, which types any entry
   over; `DELETE /api/diary/entries/{id}`.
 
+- `GET /api/diary/week/{date}` (issue 477) answers a `DiaryWeek`: the seven days, Monday to Sunday, of the week that holds
+  the date, each with its `eaten` totals and how many `entries` it has, and the targets. The Progress tab reads its week
+  of kcal bars and the averages from it in one request; a day without entries is told from one that adds up to zero.
+
 404 for an entry or ingredient not in the account, 400 for a date, time or number that cannot be, 409 as for the log.
 
 The log was rebuilt for this (version 30 of the database, `29.sqm`): `time`, `groupId`, `carbsG` and `fatG` were added,
