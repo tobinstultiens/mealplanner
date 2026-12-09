@@ -1,0 +1,54 @@
+// Frozen from v0.1.16 (5384c93e14e02fb6fd2c160348500946dc53643d) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
+package dev.tobins.mealplanner.released.api
+
+import kotlinx.serialization.Serializable
+
+/**
+ * A combo (issue 467): the account's own named set of foods eaten together, such as a snack of two or three foods, saved
+ * once and logged in one go (`POST /api/diary/combos`). Logging it copies its foods into the day as one group with its
+ * name ([DiaryGroup.name]), so that a combo changed or deleted later leaves what was logged as it was.
+ */
+@Serializable
+data class Combo(val id: Long, val name: String, val foods: List<ComboFood>)
+
+/**
+ * A food of a combo in [amount] of [unit] (`g`, `ml`, `piece` or one of its portions' names). [ingredientId] is null once
+ * the food is gone from the catalogue: [name] is then the name it had when it was put in the combo, and logging the combo
+ * logs its other foods. While the food is there, [name] is its name now.
+ */
+@Serializable
+data class ComboFood(val ingredientId: Long? = null, val name: String, val amount: Double, val unit: String)
+
+/**
+ * Body of `POST /api/combos` (a new combo) and of `PUT /api/combos/{id}` (a combo's name and foods replaced): its [name]
+ * and the account's [foods], each in an amount of one of its units, in the order they are listed. A food gone from the
+ * catalogue cannot be sent, so a combo changed so loses its gone foods.
+ */
+@Serializable
+data class ComboInput(val name: String, val foods: List<MealFoodInput>)
+
+/** Body of `PUT /api/combos/{id}/name`: the combo renamed, its foods as they are, gone ones too. */
+@Serializable
+data class ComboName(val name: String)
+
+/**
+ * Body of `POST /api/combos/from-group`: a new combo named [name] of the foods of the diary's group [groupId]
+ * ([DiaryGroup.id]), in their amounts and units. Typed entries and foods gone from the catalogue are not foods it can
+ * hold, and are left out.
+ */
+@Serializable
+data class ComboFromGroupInput(val groupId: Long, val name: String)
+
+/**
+ * Body of `POST /api/diary/combos`: the account's combo [comboId] eaten on [date] (ISO) at [time] (`HH:mm`, or the time
+ * it is logged when left out), each food counted from its values now. The answer is the day's [DiaryDay].
+ */
+@Serializable
+data class LogComboInput(val date: String, val time: String? = null, val comboId: Long)
+
+/**
+ * A food of the account logged lately (`GET /api/diary/recent-foods`), in the [amount] and [unit] it was picked in last,
+ * so that it is logged again with one tap. [name] is the food's name now.
+ */
+@Serializable
+data class RecentFood(val ingredientId: Long, val name: String, val amount: Double, val unit: String)

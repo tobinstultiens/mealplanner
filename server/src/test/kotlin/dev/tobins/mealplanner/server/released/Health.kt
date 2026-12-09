@@ -1,4 +1,4 @@
-// Frozen from v0.1.15 (1d1358d0e303d775d1205a2a178d65527506f2d9) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
+// Frozen from v0.1.16 (5384c93e14e02fb6fd2c160348500946dc53643d) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
 package dev.tobins.mealplanner.released
 
 import kotlinx.serialization.Serializable
