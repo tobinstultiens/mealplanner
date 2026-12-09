@@ -39,6 +39,11 @@ import dev.tobins.mealplanner.api.ComboFromGroupInput
 import dev.tobins.mealplanner.api.ComboInput
 import dev.tobins.mealplanner.api.ComboName
 import dev.tobins.mealplanner.api.LogComboInput
+import dev.tobins.mealplanner.api.LogPickInput
+import dev.tobins.mealplanner.api.LogRecipeInput
+import dev.tobins.mealplanner.api.PickInput
+import dev.tobins.mealplanner.api.RankedRecipes
+import dev.tobins.mealplanner.api.WeekPicks
 import dev.tobins.mealplanner.api.RecentFood
 import dev.tobins.mealplanner.api.LogFoodsInput
 import dev.tobins.mealplanner.api.TypedEntry
@@ -469,6 +474,46 @@ class AccountsTest {
         assertEquals(listOf(RecentFood(aliceBanana.id, "Banana", 1.0, "piece")), alice.get("/api/diary/recent-foods").body<List<RecentFood>>())
         assertEquals(listOf(bobs), bob.get("/api/combos").body<List<Combo>>())
         assertEquals(emptyList(), bob.get("/api/diary/$date").body<DiaryDay>().groups)
+    }
+
+    /**
+     * Issue 471: the week's picks are the account's own. Another account neither lists them, nor picks, changes or unpicks
+     * one of the other's recipes, nor logs a serving of the other's pick or recipe as eaten; its ranking has its recipes alone.
+     */
+    @Test
+    fun anotherAccountsPicksCanNeitherBeReadNorChanged() = testApplication {
+        start()
+        val week = "2026-11-16"
+        val date = "2026-11-17"
+        val accounts = listOf("alice", "bob").associateWith { name ->
+            val client = clientFor(name)
+            client to client.post("/api/recipes") { setBody(recipe.copy(title = "Stew of $name")) }.body<RecipeDetail>().summary
+        }
+        val (alice, aliceStew) = accounts.getValue("alice")
+        val (bob, bobStew) = accounts.getValue("bob")
+        val alicePicks = alice.put("/api/picks/$week/${aliceStew.id}") { setBody(PickInput(2)) }.body<WeekPicks>()
+        val alicePick = alicePicks.picks.single()
+
+        // Bob sees none of it.
+        assertEquals(emptyList(), bob.get("/api/picks/$week").body<WeekPicks>().picks)
+        assertEquals(listOf(bobStew.id), bob.get("/api/recipes/ranked").body<RankedRecipes>().recipes.map { it.recipeId })
+
+        // Nor picks, changes or unpicks Alice's recipe, nor logs a serving of her pick or her recipe.
+        assertEquals(HttpStatusCode.NotFound, bob.put("/api/picks/$week/${aliceStew.id}") { setBody(PickInput(5)) }.status)
+        assertEquals(HttpStatusCode.NotFound, bob.delete("/api/picks/$week/${aliceStew.id}").status)
+        assertEquals(HttpStatusCode.NotFound, bob.post("/api/diary/picks") { setBody(LogPickInput(date, "19:00", alicePick.id)) }.status)
+        assertEquals(HttpStatusCode.NotFound, bob.post("/api/diary/recipes") { setBody(LogRecipeInput(date, "19:00", aliceStew.id)) }.status)
+        // His own pick, of his own recipe, is his alone too.
+        val bobPick = bob.put("/api/picks/$week/${bobStew.id}") { setBody(PickInput(1)) }.body<WeekPicks>().picks.single()
+        assertEquals(HttpStatusCode.NotFound, alice.post("/api/diary/picks") { setBody(LogPickInput(date, "19:00", bobPick.id)) }.status)
+        assertEquals(HttpStatusCode.NotFound, alice.delete("/api/picks/$week/${bobStew.id}").status)
+
+        // Alice's picks and day are as she made them, and Bob's his own.
+        assertEquals(alicePicks, alice.get("/api/picks/$week").body<WeekPicks>())
+        assertEquals(emptyList(), alice.get("/api/diary/$date").body<DiaryDay>().groups)
+        assertEquals(listOf(bobPick.id to 1), bob.get("/api/picks/$week").body<WeekPicks>().picks.map { it.id to it.servingsLeft })
+        assertEquals(emptyList(), bob.get("/api/diary/$date").body<DiaryDay>().groups)
+        assertEquals(listOf(aliceStew.id), alice.get("/api/recipes/ranked").body<RankedRecipes>().recipes.map { it.recipeId })
     }
 
     /** Issue 226: a recipe's toppings and its quick add-ons are the account's own. */

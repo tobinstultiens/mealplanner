@@ -299,7 +299,7 @@ internal fun parseDate(date: String): LocalDate = try {
 }
 
 /** How a time of day is stored and given: hours and minutes, `15:30`. */
-private val TIME = DateTimeFormatter.ofPattern("HH:mm")
+internal val TIME = DateTimeFormatter.ofPattern("HH:mm")
 
 /** A time of day as a request gives it (`15:30`, seconds are dropped), as stored; anything else is a 400. */
 internal fun parseTime(time: String): String = try {

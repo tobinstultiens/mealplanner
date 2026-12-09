@@ -12,7 +12,7 @@ import dev.tobins.mealplanner.pricing.Pricing
 import dev.tobins.mealplanner.server.ingredients.StockKeeping
 import dev.tobins.mealplanner.server.plan.WeekMeals.Companion.DAYS
 import dev.tobins.mealplanner.server.recipes.RecipeCandidates
-import dev.tobins.mealplanner.shopping.bestOffer
+import dev.tobins.mealplanner.server.recipes.WeekOffers
 import java.time.LocalDate
 
 /**
@@ -39,10 +39,7 @@ class WeekCosts(
     internal fun prices(start: LocalDate): Pricing = pricing(start, start.plusDays(DAYS - 1L))
 
     /** The best offer of the week starting [start] at the account's stores for each ingredient on offer there, by ingredient id. */
-    internal fun bestOffers(start: LocalDate): Map<Long, Offer> {
-        val inUse = shops()
-        return offersByIngredient(start, start.plusDays(DAYS - 1L)).mapNotNull { (id, offers) -> bestOffer(offers.filter { it.store in inUse })?.let { id to it } }.toMap()
-    }
+    internal fun bestOffers(start: LocalDate): Map<Long, Offer> = WeekOffers.bestAt(offersByIngredient(start, start.plusDays(DAYS - 1L)), shops())
 
     /**
      * The ingredients on offer during the week starting [start] at a store the account shops at:

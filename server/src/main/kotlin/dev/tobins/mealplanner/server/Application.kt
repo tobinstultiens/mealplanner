@@ -36,6 +36,7 @@ import dev.tobins.mealplanner.server.plan.notificationRoutes
 import dev.tobins.mealplanner.server.prices.offerRoutes
 import dev.tobins.mealplanner.server.plan.planRoutes
 import dev.tobins.mealplanner.server.ingredients.productRoutes
+import dev.tobins.mealplanner.server.recipes.pickRoutes
 import dev.tobins.mealplanner.server.recipes.recipeRoutes
 import dev.tobins.mealplanner.server.accounts.registrationRoutes
 import dev.tobins.mealplanner.server.shopping.shoppingRoutes
@@ -266,6 +267,7 @@ fun Application.module(
             accountRequestRoutes(registrations, ::approves)
             accountRoutes(::approves)
             recipeRoutes(cooking)
+            pickRoutes()
             ingredientRoutes(config, foods, users, ::scope)
             planRoutes()
             shoppingRoutes()

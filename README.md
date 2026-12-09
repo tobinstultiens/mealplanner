@@ -1017,13 +1017,14 @@ what is logged in one request is one group, and a day counts kcal, protein, carb
   as `serverTime()` gives it; the routes of the installed app above log at that time too. Entries from before the diary
   have no time and no group.
 - A group is what one request logged: the foods of `POST /api/diary/foods`, or one typed entry, or one entry of the
-  installed app's routes, or a combo (below). It is a row of its own (`foodLogGroup`), which has the combo's name when it
-  was logged from one (`DiaryGroup.name`, null otherwise). An entry whose time is changed leaves its group for one of its
+  installed app's routes, or a combo (below), or a serving of a recipe ("Picks and recipes on offer"). It is a row of its
+  own (`foodLogGroup`), which has the combo's or the recipe's name when it was logged from one (`DiaryGroup.name`, null
+  otherwise). An entry whose time is changed leaves its group for one of its
   own, without a name, so a group is always at one time; alone in its group, the group moves with it. A group goes with
   its last entry.
 - A number not known stays null in the entry (a food without that value, a typed entry without it) and adds nothing to the
-  day's totals. The diary's day counts the log alone, not the meals of the plan; a serving of a recipe will be logged as an
-  entry (issue 471).
+  day's totals. The diary's day counts the log alone, not the meals of the plan; a serving of a recipe eaten is an entry
+  of the log ("Picks and recipes on offer").
 - The profile's `carbsOverrideG` and `fatOverrideG` (20 to 800 g and 10 to 300 g) are the targets' `carbsG` and `fatG`.
   Nothing suggests them yet, so they are empty until set by hand; an app that does not send them keeps them, as the fibre
   target, and a `null` sent takes one away. `Profile` leaves them out when null, so an app whose profile screen does not
@@ -1083,6 +1084,47 @@ Routes:
 
 The combos are `combo` and `comboFood`, and a group's name `foodLogGroup.name` (version 31 of the database, `30.sqm`). The
 migration adds the column and the two tables and changes no row: every group there was has no name.
+
+## Picks and recipes on offer
+
+The week's dinners are picked without a day, which is decided when they are eaten (issue 471, decided by the owner on 9
+December 2026); my recipes are ranked by what this week's offers save on them. The plan with days stays as it was for the
+installed app until issue 479, and nothing here changes it.
+
+- A week is named by its Monday (ISO date); any other date is a 400. Any week can be picked for, past ones too.
+- A pick is one of my recipes with a number of servings (1 to 50) for a week. A recipe is picked once a week: picking it
+  again changes its servings. Another account's recipe is a 404, one only in the bank or without a number of servings a
+  409. A pick goes with its recipe when the recipe is deleted; putting the recipe back in the bank leaves the pick.
+- A serving of a recipe, of a pick or of one of my recipes without one, is logged as eaten at a date and time (or the time
+  it is logged): one typed entry, "1 serving Stew", in a group of its own named after the recipe, with the five numbers a
+  serving of the recipe has then, which it keeps whatever the recipe does later. A line that cannot be counted (an
+  ingredient without nutrition, one not linked) counts for nothing, as on the recipe's own page; a recipe with no amounts
+  at all logs its numbers as unknown.
+- The entry of a pick's serving points at the pick (`foodLog.pickId`): the pick has a serving fewer still to eat
+  (`servingsLeft`) until the entry is removed from the diary. Every serving eaten, logging another is a 409; a pick with
+  fewer servings than were eaten has none left. Unpicked, or gone with its recipe, what was logged stays in the diary.
+- A serving's cost is that of the recipe's page, with the offers of the week at the account's stores, and its saving what
+  those offers take off it; the offers it uses are those the planning screen's suggestions name, the best one per
+  ingredient, each with what it alone saves (`WeekOffers` in `recipes`). Offers the account said are not its ingredient
+  count for nothing.
+- The ranking holds my recipes that are meals with a number of servings, ordered by saving, protein or fibre per serving,
+  the most first, then by title; one whose number is not known comes last.
+
+Routes:
+
+- `GET /api/picks/{weekStart}`: the `WeekPicks`, each `RecipePick` with `servings`, `servingsEaten`, `servingsLeft` and its
+  `recipe` (`RecipeServing`: the five numbers per serving, `nutritionComplete`, `costPerServing`, `savingPerServing` and
+  its `offers`, each `RecipeOffer` with the ingredient, store, product, deal and saving), in the order picked.
+- `PUT /api/picks/{weekStart}/{recipeId}` with `{"servings": 2}` picks the recipe or changes its servings; `DELETE
+  /api/picks/{weekStart}/{recipeId}` unpicks it (404 when it is not picked). Both answer the `WeekPicks`.
+- `POST /api/diary/picks` with `{"date": "2026-11-18", "time": "19:00", "pickId": 3}` and `POST /api/diary/recipes` with
+  `{"date": "2026-11-18", "time": "19:00", "recipeId": 12}` (201) log a serving and answer the `DiaryDay`.
+- `GET /api/recipes/ranked?week=2026-11-16&order=PROTEIN&stores=AH,LIDL`: the `RankedRecipes`, a `RecipeServing` per
+  recipe. Without `week` this week, without `order` by saving (`SAVING`, `PROTEIN` or `FIBRE`, in any case), without
+  `stores` every store the account shops at; a store asked for that it does not shop at is left out, and none left is a 400.
+
+The picks are `weekPick`, and the log's `pickId` (version 32 of the database, `31.sqm`). The migration adds the table and
+the column, NULL for every entry there is, and changes no row.
 
 ## Web client
 

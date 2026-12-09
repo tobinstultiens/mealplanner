@@ -19,6 +19,7 @@ import dev.tobins.mealplanner.server.prices.WeeklyOffers
 import dev.tobins.mealplanner.server.recipes.GenerationService
 import dev.tobins.mealplanner.server.recipes.RecipePictures
 import dev.tobins.mealplanner.server.recipes.RecipeScope
+import dev.tobins.mealplanner.server.recipes.WeekOffers
 import dev.tobins.mealplanner.server.recipes.generation.RecipeGenerator
 import dev.tobins.mealplanner.server.shopping.ShopChoice
 import dev.tobins.mealplanner.server.shopping.ShopSections
@@ -61,7 +62,13 @@ class UserScope(
     /** The stores the account shops at ([ShopChoice]). */
     val shops = ShopChoice(shoppingStore)
     /** The recipes' store and the classes with their rules ([RecipeScope]). */
-    val recipes = RecipeScope(db, ingredients, accountId, today) { from, until -> prices.pricing(ingredients, from, until, shops.inUse()) }
+    val recipes = RecipeScope(
+        db, ingredients, accountId, today,
+        shops = shops::inUse,
+        weekOffers = { start, stores -> WeekOffers.of(prices, ingredients, start, stores) },
+    ) { from, until ->
+        prices.pricing(ingredients, from, until, shops.inUse())
+    }
     /** The account's profile, with the targets and portions every feature reads ([Profiles]). */
     val profiles = Profiles(ProfileStore(db, accountId))
     val pictures = RecipePictures(recipes.store, imageDir, accountId)
@@ -92,7 +99,7 @@ class UserScope(
         )
     }
     /** The tracking's store and the classes with its rules ([TrackingScope]). */
-    val tracking by lazy { TrackingScope(db, accountId, plan.weekMeals, profiles, ingredients) }
+    val tracking by lazy { TrackingScope(db, accountId, plan.weekMeals, profiles, ingredients, recipes.servings, recipes.picks) }
     val notifications by lazy { DueNotifications(shopping.view, plan.weekMeals, plan.spares, tracking.weights::lastWeighed, profiles, shops::inUse, today) }
     val generation by lazy { generator?.let { GenerationService(it, recipes.edits, recipes.view, recipes.mine, ingredients, stock, profiles, plan.weekMeals, offers, shops::inUse) } }
 }

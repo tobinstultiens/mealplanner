@@ -7,7 +7,7 @@ a change to it touches is in one place, and what several features share is in a 
 |---|---|
 | `plan` | The week's plan: planning, meals and their changes, preps and batches, standard meals, what is due today (the notifications) |
 | `shopping` | The shopping list, its advice and shops, the sections of a shop |
-| `recipes` | The bank and the account's own recipes, their pictures and toppings, the cooking site, recipe generation |
+| `recipes` | The bank and the account's own recipes, their pictures and toppings, the cooking site, recipe generation, the week's picks and the recipes ranked by the week's offers |
 | `ingredients` | The account's ingredients, their foods (NEVO), the stock, products found by label or barcode |
 | `prices` | Offers, regular prices, the price history, deal verdicts, the stores' sources |
 | `tracking` | What was eaten, planned or not, and the progress against the targets |
@@ -53,6 +53,8 @@ has; it is not a design. Some of it one would rather not have, as these pairs of
 `plan` and `shopping` (the plan feeds the list and reads its rows; the list reads the plan's week and shortfalls),
 `plan` and `recipes` (the plan reads recipes as candidates; toppings and generation read the plan's meals, and `RecipeStore` reads `Plan.sq`
 to see where a recipe is planned), `ingredients` and `recipes`, and `ingredients` and `prices` (offers excluded for an ingredient).
+`tracking` uses `recipes` to log a serving of a recipe or a pick eaten (`EatenServings`), as it uses `ingredients` to log a food;
+`recipes` uses no `tracking`, and reads how many servings of a pick the log has in `WeekPick.sq`.
 `ShoppingKey` is in `ingredients`, as the ingredients' ticks and stock read it and the list uses it; the cooking site's sync routes are
 `recipes`' (`RecipeRoutes.kt`), and `DueNotifications` is handed the day of the newest weighing by `UserScope`, not `Weights`.
 Removing such a use is later work; adding one is a reason to ask where the thing belongs instead.
@@ -140,7 +142,11 @@ The recipes (`recipes`), as their classes came out of `RecipeRepository`, `Recip
 | `BankSync` | Brings the account's bank in line with its cooking site as `CookingSync` read it: new, changed and removed recipes |
 | `RecipeToppings` | A recipe's toppings, which nothing counts until a meal has one added, and the add-ons a meal of it is offered: its toppings, then what its earlier meals had added |
 | `RecipePictures` | The web-sized copies of the bank's pictures in the account's folder: brings them in line with the cooking site, finds one, forgets the bank's or a deleted recipe's |
-| `RecipeScope` | Builds the store and these classes but `RecipePictures` for one account, as they call each other; `UserScope` builds it, and `RecipePictures` on its store, as that needs the pictures' folder too |
+| `WeekOffers` | A week's prices with the offers of some stores and the best offer per ingredient: what a recipe costs that week and the offers it uses, each with what it alone saves, which the planning screen's suggestions, the picks and the ranking name alike |
+| `RecipeServings` | A serving of the account's recipes in a week: its five numbers, cost, saving and offers; my meals ranked by saving, protein or fibre; a serving eaten, as the diary logs it |
+| `PickStore` | The picks' store: reads and writes the recipes picked for a week (`weekPick`, `WeekPick.sq`) with the servings the log has eaten of each, for one account |
+| `Picks` | The week's picks (issue 471): picks a recipe with its servings, changes and unpicks it, lists the week, and gives a serving still to eat for the diary to log |
+| `RecipeScope` | Builds the stores and these classes but `RecipePictures` for one account, as they call each other; `UserScope` builds it, and `RecipePictures` on its store, as that needs the pictures' folder too |
 
 `CookingSync` and `GenerationService` were classes of their own before and call no query.
 
@@ -218,6 +224,7 @@ The tracking (`tracking`), as its classes came out of `TrackingRepository`:
 | `FoodLogging` | What was eaten: a day with its planned meals, the log and the totals against the targets; logs a typed entry, foods in an amount or a combo at a time, in a group, recounts or types one over, moves one to another time, removes one |
 | `Diary` | The diary's day: the log by time of day in the groups it was logged in, with their names and the five numbers eaten and the targets; the foods logged most recently |
 | `Combos` | The account's combos: makes one by hand or from a group of the day, renames, changes and deletes one, and reads them for listing and logging |
+| `EatenServings` | A serving of a recipe eaten, of a pick of the week or not: one entry in a group named after the recipe, counted against the pick |
 | `Weights` | What was weighed: the weighings with their trend and the targets they suggest, and the profile's weight, which follows the newest weighing in the transaction that records or removes it |
 | `TrackingScope` | Builds the store and these classes for one account; `UserScope` builds it |
 

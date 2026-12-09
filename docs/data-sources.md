@@ -158,7 +158,8 @@ November under other packs ("Los per kilo" then "Bak 1 kilo"; bags of 150 or 200
 Wherever the account's offers are matched, the pair is left out, and the offer is matched as if the ingredient
 were not in the catalogue (it may still be another ingredient whose term it has): `/api/offers`, the shopping list's
 offers (the deal chips and the savings counted from them), buying ahead and stocking up, the plan's cost with
-offers, the planning suggestions' "on offer" reason, the offers named to recipe generation, and the verdicts
+offers, the planning suggestions' "on offer" reason, the week's picks and my recipes ranked by the week's offers
+(their cost, saving and offers), the offers named to recipe generation, and the verdicts
 ("Is it a good deal?", whose history rows are matched with the same exclusions). A row ticked before keeps the
 saving it stored, as one whose offer ended does: it says what the shopping saved then; a tick made after it saves
 nothing from that offer. The shared offers, regular prices and price history are not touched: the history's
