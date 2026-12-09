@@ -172,3 +172,11 @@ fun gramsUsed(recipe: RecipeLines, portions: Double): Map<Long, Double> {
     }
     return grams
 }
+
+/**
+ * The order of the walk through the shop, as [shoppingNeeds] gives it: by section, then by name, the
+ * name of the ingredient a row is for where it has one. So an own item named by an alias
+ * ("Olijfolie") sorts next to the meals' row of its ingredient ("Olive oil"), after it, as the sort
+ * keeps the meals' rows first among equals (issue 116).
+ */
+internal val walkingOrder = compareBy<ShoppingNeed>({ it.section.ordinal }, { (it.ingredient?.name ?: it.name).lowercase() })

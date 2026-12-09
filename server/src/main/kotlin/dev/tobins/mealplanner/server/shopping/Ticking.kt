@@ -26,6 +26,7 @@ import java.time.LocalDate
 class Ticking(
     private val store: ShoppingStore,
     private val view: ShoppingListView,
+    private val weekTicks: WeekTicks,
     private val ownItems: OwnItems,
     private val stock: StockKeeping,
     /** The stores the account shops at: only their offers count for what a tick saves. */
@@ -69,21 +70,28 @@ class Ticking(
 
     /**
      * Stores the tick of [key] with what [row] says, the weight the known part when not all could be
-     * weighed, and what it saves now ([savingNow]); a tick there already stays as it is. A tick sent
-     * late brings what the phone [shown] of the row, which replaces those parts that are within its
-     * bounds ([gramsFor], [piecesFor], [savingFor]); the row's name is always the server's.
+     * weighed, and what it saves now ([savingNow], by the rule of the list [row] is of: the plan's days' by default);
+     * a tick there already stays as it is. A tick sent late brings what the phone [shown] of the row, which replaces
+     * those parts that are within its bounds ([gramsFor], [piecesFor], [savingFor]); the row's name is always the
+     * server's. The list of the picks ([WeekShoppingChanges]) stores its ticks with this too, so both keep the same.
      */
-    private fun insertTick(start: LocalDate, key: ShoppingKey, row: ShoppingItem?, shown: ShoppingCheck.Shown? = null) {
+    internal fun insertTick(
+        start: LocalDate,
+        key: ShoppingKey,
+        row: ShoppingItem?,
+        shown: ShoppingCheck.Shown? = null,
+        savingNow: (ShoppingItem) -> Saving = { it.savingNow() },
+    ) {
         val grams = row?.let { shown?.gramsFor(it) ?: it.grams ?: it.knownGrams }
         val pieces = row?.let { shown?.piecesFor(it) ?: it.pieces }
-        val saving = row?.let { savingKept(it, shown) }
+        val saving = row?.let { savingKept(it, shown, savingNow) }
         store.insertCheck(start, key, row?.name, grams, pieces, saving?.euros, saving?.store)
     }
 
-    /** The saving a tick of [row] keeps: the phone's [shown] one when it is to be believed, else what the row saves now. */
-    private fun savingKept(row: ShoppingItem, shown: ShoppingCheck.Shown?): Saving {
+    /** The saving a tick of [row] keeps: the phone's [shown] one when it is to be believed, else what the row saves [now]. */
+    private fun savingKept(row: ShoppingItem, shown: ShoppingCheck.Shown?, now: (ShoppingItem) -> Saving): Saving {
         val day = today()
-        val sent = shown?.savingFor(row, day) ?: return row.savingNow()
+        val sent = shown?.savingFor(row, day) ?: return now(row)
         return Saving(sent, shown.storeFor(row, day, shops(), offered)?.takeIf { sent > 0 })
     }
 
@@ -146,7 +154,7 @@ class Ticking(
                 throw NotFoundException("Nothing bought of ${input.key} in the week of $start that no meal needs")
             }
             // The group lists ticks only, read in this same transaction.
-            val tick = view.ticks(start).getValue(key)
+            val tick = weekTicks.of(start).getValue(key)
             val grams = tick.grams?.takeIf { it >= StockKeeping.USED_UP_GRAMS }
             // Both refuse an ingredient of another account (NotFoundException), and the transaction takes it all back.
             if (grams == null) stock.setOnHand(key.id, true) else stock.addToStock(key.id, start, grams)

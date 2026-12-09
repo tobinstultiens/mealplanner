@@ -1126,6 +1126,38 @@ Routes:
 The picks are `weekPick`, and the log's `pickId` (version 32 of the database, `31.sqm`). The migration adds the table and
 the column, NULL for every entry there is, and changes no row.
 
+### The shopping list of the picks
+
+The week's shopping list holds what the picks need (issue 474). It is new routes and types next to the list of the plan's
+days (`/api/plans/{weekStart}/shopping`, `ShoppingList`), which stays as it was for the installed app until issue 479.
+
+- What the picks need for all their servings, those already eaten too (they were bought with the rest, so eating does not
+  change the list), added up per ingredient by the rules of the list of the plan's days: one row per ingredient, staples
+  only named, seasoning "to taste" named apart, a line without an amount a row without one. Plus the account's own items.
+  Nothing is taken off for what is at home, and there is no advice to buy ahead or stock up.
+- A row whose ingredient has an offer this week at the account's stores, with a deal that can be valued, shows the best
+  one (the same offer the picks name for it, `WeekOffers`; of two stores the one whose deal takes off the largest share)
+  and is under that store; every other row is under "Any store", last. A row's saving is what the picks count for that
+  offer: each pick's saving per serving times its servings, added up. A group's saving is the sum of its rows', and the
+  list's the sum of the groups'. An own item has no amount, so its offer saves nothing known.
+- Ticks and own items are those of the list of the plan's days: the same rows of `shoppingCheck` and `shoppingExtra` under
+  the same keys, so a row ticked on one list is ticked on the other in that week. A tick remembers what the row said and
+  what its offer saved, and a tick an app sends late keeps what the phone showed within the same bounds
+  (`docs/data-sources.md`, "What a tick remembers" and "A tick sent late keeps what the phone showed").
+- Unpicking a recipe takes away the rows no other pick needs. A row ticked before stays, as bought:
+  `checked`, `noLongerNeeded`, with what was bought, under the store its tick saved at; un-ticking it takes it off.
+
+Routes, each answering the `WeekShopping` (`groups` of `ShoppingGroup`, each a `store` or null for "Any store", its
+`rows` of `ShoppingRow` and its `saving`; `staples`, `toTaste` and the list's `saving`):
+
+- `GET /api/shopping/{weekStart}`; a week is named by its Monday, any other date is a 400.
+- `PUT /api/shopping/{weekStart}` with a `ShoppingCheck` (`{"key": "i12", "checked": true}`, with `shown` for a tick sent
+  late) ticks a row off or on; the keys of the old list's advice (`ahead:`, `stock:`, `dismissed:`) are a 400.
+- `PUT /api/shopping/{weekStart}/again` with `{"key": "i12"}` ticks a ticked row again for what it needs now (404 without a
+  tick, 409 when no pick needs it).
+- `POST /api/shopping/{weekStart}/extras` with `{"name": "Coffee"}` (201) and `DELETE /api/shopping/{weekStart}/extras/{id}`
+  add and delete an own item, as on the list of the plan's days.
+
 ## Web client
 
 `composeApp` also builds for the browser (`./gradlew :composeApp:wasmJsBrowserDistribution`), and the
@@ -1627,7 +1659,8 @@ ingredient texts to catalogue ingredients), `/api/profile` (body data, daily tar
 with `shopping/dismissed/{group}` and the account's own items, `POST shopping/extras` with `{"name": "Coffee"}` and
 `DELETE shopping/extras/{id}`, rows of the list with keys `x:<id>`; see `docs/data-sources.md`, "Own items on the shopping list";
 `PUT shopping/again` and `POST shopping/use-up` with `{"key": "i12"}` tick a row that needs more again and put a bought item
-no meal needs on hand, see "What the app shows of it" there,
+no meal needs on hand, see "What the app shows of it" there; the list of the week's picks is `/api/shopping/{weekStart}`,
+see "The shopping list of the picks",
 and per meal `reroll`, `lock`, `status` and delete, the first three 404 for a slot without a meal; `PUT meals/{day}/{slot}` with `{"recipeId": 12}` puts the account's recipe there,
 locked, and a skipped meal leaves the day's and the week's totals; a meal that was eaten, or the leftover lunch of an eaten
 dinner, keeps its recipe and its place: `reroll`, `PUT` and delete answer 409, `POST meals/{day}/{slot}/generate` 422, and

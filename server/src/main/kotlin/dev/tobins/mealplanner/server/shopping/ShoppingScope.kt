@@ -11,6 +11,7 @@ import dev.tobins.mealplanner.server.prices.IngredientPrices
 import dev.tobins.mealplanner.server.prices.PriceHistory
 import dev.tobins.mealplanner.server.prices.PriceStore
 import dev.tobins.mealplanner.server.recipes.RecipeScope
+import dev.tobins.mealplanner.server.recipes.WeekOffers
 import dev.tobins.mealplanner.server.serverToday
 import java.time.LocalDate
 
@@ -41,15 +42,24 @@ class ShoppingScope(
     /** Today as the household sees it: the day a tick's saving is worked out for. */
     today: () -> LocalDate = ::serverToday,
 ) {
+    private val ticks = WeekTicks(store)
     val needs = WeekNeeds(store, plan.weekMeals, plan.shortfalls, recipes.candidates, ingredients, sections::byIngredient)
     val buyingAhead = BuyingAhead(plan.weekMeals, plan.costs, recipes.candidates, profiles, stock)
     val advice = ListAdvice(store, buyingAhead, ingredients, shops, sections::keepsByIngredient, withVerdicts)
     val view = ShoppingListView(
-        store, needs, advice, ingredients, stock,
+        ticks, needs, advice, ingredients, stock,
         offersByIngredient = { from, until -> prices.offers(ingredients, from, until) },
         regularPerKg = { prices.perKg(ingredients) },
         productImages = { prices.productImages(ingredients) },
     )
     val ownItems = OwnItems(store, view)
-    val ticking = Ticking(store, view, ownItems, stock, shops, PriceHistory(PriceStore(db))::offered, today)
+    val ticking = Ticking(store, view, ticks, ownItems, stock, shops, PriceHistory(PriceStore(db))::offered, today)
+
+    /** The list of the week's picks (issue 474), which keeps its ticks and own items with the list above. */
+    val week = WeekShoppingView(
+        store, ticks, recipes.picks, recipes.candidates, ingredients, sections::byIngredient, shops,
+        weekOffers = { start, stores -> WeekOffers.of(prices, ingredients, start, stores) },
+        productImages = { prices.productImages(ingredients) },
+    )
+    val weekChanges = WeekShoppingChanges(store, week, ticking, ownItems)
 }

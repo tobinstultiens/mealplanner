@@ -6,7 +6,7 @@ a change to it touches is in one place, and what several features share is in a 
 | Feature | What it holds |
 |---|---|
 | `plan` | The week's plan: planning, meals and their changes, preps and batches, standard meals, what is due today (the notifications) |
-| `shopping` | The shopping list, its advice and shops, the sections of a shop |
+| `shopping` | The shopping list of the plan's days with its advice, the list of the week's picks, the shops, the sections of a shop |
 | `recipes` | The bank and the account's own recipes, their pictures and toppings, the cooking site, recipe generation, the week's picks and the recipes ranked by the week's offers |
 | `ingredients` | The account's ingredients, their foods (NEVO), the stock, products found by label or barcode |
 | `prices` | Offers, regular prices, the price history, deal verdicts, the stores' sources |
@@ -145,7 +145,7 @@ The recipes (`recipes`), as their classes came out of `RecipeRepository`, `Recip
 | `WeekOffers` | A week's prices with the offers of some stores and the best offer per ingredient: what a recipe costs that week and the offers it uses, each with what it alone saves, which the planning screen's suggestions, the picks and the ranking name alike |
 | `RecipeServings` | A serving of the account's recipes in a week: its five numbers, cost, saving and offers; my meals ranked by saving, protein or fibre; a serving eaten, as the diary logs it |
 | `PickStore` | The picks' store: reads and writes the recipes picked for a week (`weekPick`, `WeekPick.sq`) with the servings the log has eaten of each, for one account |
-| `Picks` | The week's picks (issue 471): picks a recipe with its servings, changes and unpicks it, lists the week, and gives a serving still to eat for the diary to log |
+| `Picks` | The week's picks (issue 471): picks a recipe with its servings, changes and unpicks it, lists the week, gives a serving still to eat for the diary to log, and the recipes and servings the week's shopping list buys for |
 | `RecipeScope` | Builds the stores and these classes but `RecipePictures` for one account, as they call each other; `UserScope` builds it, and `RecipePictures` on its store, as that needs the pictures' folder too |
 
 `CookingSync` and `GenerationService` were classes of their own before and call no query.
@@ -157,6 +157,9 @@ The shopping list (`shopping`), as its classes came out of `ShoppingListReposito
 |---|---|
 | `ShoppingStore` | The store: reads and writes a week's ticks, the dismissed advice groups among them, and the own items (`Shopping.sq`), and which advice the list gives and which stores the account shops at (`userMeta`), for one account, and opens their transactions |
 | `ShoppingListView` | The week's list as the app shows it (`ShoppingList`), which every change answers: its rows with their ticks, stock and offers, what was bought that no meal needs any more, and the advice next to it |
+| `WeekTicks` | A week's ticks as both lists read them, with what each remembers of its row |
+| `WeekShoppingView` | The list of the week's picks (`WeekShopping`, issue 474), which its changes answer: what the picks need, by `shoppingNeeds` as the list above, and the own items, in a group per store of the offer each row goes by (`WeekOffers`) and "Any store", with what the offers save; the bought rows no pick needs any more |
+| `WeekShoppingChanges` | Ticks a row of the list of the picks off and on and again, adds and deletes own items, through `Ticking.insertTick` and `OwnItems`, so both lists keep the same ticks and own items |
 | `WeekNeeds` | What a week's list is to hold, row by row in its shop section: what the planned meals need, all of them and those still to cook, and the own items |
 | `ListAdvice` | The advice next to the list, unless switched off or dismissed: which advice the account chose, which offers of the account's stores it goes by, stocking up, and buying ahead |
 | `BuyingAhead` | What to buy this week for next week's meals: those planned, or a provisional pick when next week has no plan yet |

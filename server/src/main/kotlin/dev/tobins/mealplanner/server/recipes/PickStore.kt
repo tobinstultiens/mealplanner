@@ -2,6 +2,7 @@ package dev.tobins.mealplanner.server.recipes
 
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.db.SelectWeekPick
+import dev.tobins.mealplanner.server.db.SelectWeekPicks
 import dev.tobins.mealplanner.server.writing
 import java.time.LocalDate
 
@@ -16,9 +17,8 @@ class PickStore(private val db: Database, private val userId: Long) {
     /** Runs [body] in a transaction that holds the write lock ([writing]); inside another one on this thread it joins that one. */
     fun <T> writing(body: () -> T): T = db.writing(body)
 
-    /** The account's picks of the week starting [weekStart], in the order they were made, each with the servings eaten. */
-    fun week(weekStart: LocalDate): List<SelectWeekPick> =
-        q.selectWeekPicks(userId, weekStart.toString(), ::SelectWeekPick).executeAsList()
+    /** The account's picks of the week starting [weekStart], in the order they were made, each with its recipe's title and the servings eaten. */
+    fun week(weekStart: LocalDate): List<SelectWeekPicks> = q.selectWeekPicks(userId, weekStart.toString()).executeAsList()
 
     /** The account's pick [id] with the servings eaten; null when it has none such. */
     fun pick(id: Long): SelectWeekPick? = q.selectWeekPick(userId, id).executeAsOneOrNull()

@@ -1,0 +1,46 @@
+package dev.tobins.mealplanner.server.shopping
+
+import dev.tobins.mealplanner.api.ShoppingCheck
+import dev.tobins.mealplanner.api.ShoppingExtraInput
+import dev.tobins.mealplanner.api.ShoppingRowKey
+import dev.tobins.mealplanner.server.user
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.request.receive
+import io.ktor.server.response.respond
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.delete
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.put
+import io.ktor.server.routing.route
+
+/**
+ * The shopping list of the week's picks (issue 474), each route answering the week's
+ * [dev.tobins.mealplanner.api.WeekShopping]. The list of the plan's days stays at `/api/plans/{weekStart}/shopping`
+ * for the installed app.
+ */
+fun Route.weekShoppingRoutes() {
+    route("/api/shopping/{weekStart}") {
+        get { call.respond(call.user.shopping.week.get(call.weekStart())) }
+
+        // Ticks a row off, or back on.
+        put { call.respond(call.user.shopping.weekChanges.setChecked(call.weekStart(), call.receive<ShoppingCheck>())) }
+
+        // Ticks a ticked row that needs more again, for what it needs now, in one step.
+        put("/again") { call.respond(call.user.shopping.weekChanges.tickAgain(call.weekStart(), call.receive<ShoppingRowKey>())) }
+
+        // Puts an own item (coffee, toilet paper) on the list from this week on.
+        post("/extras") {
+            call.respond(HttpStatusCode.Created, call.user.shopping.weekChanges.addOwnItem(call.weekStart(), call.receive<ShoppingExtraInput>()))
+        }
+
+        // Takes an own item off every list.
+        delete("/extras/{id}") {
+            val id = call.parameters["id"]?.toLongOrNull() ?: throw IllegalArgumentException("Own item id must be a number")
+            call.respond(call.user.shopping.weekChanges.deleteOwnItem(call.weekStart(), id))
+        }
+    }
+}
+
+private fun ApplicationCall.weekStart(): String = parameters["weekStart"]!!

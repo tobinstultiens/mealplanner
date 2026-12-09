@@ -40,6 +40,7 @@ import dev.tobins.mealplanner.server.recipes.pickRoutes
 import dev.tobins.mealplanner.server.recipes.recipeRoutes
 import dev.tobins.mealplanner.server.accounts.registrationRoutes
 import dev.tobins.mealplanner.server.shopping.shoppingRoutes
+import dev.tobins.mealplanner.server.shopping.weekShoppingRoutes
 import dev.tobins.mealplanner.server.tracking.trackingRoutes
 import io.ktor.server.plugins.compression.Compression
 import io.ktor.server.plugins.compression.gzip
@@ -271,6 +272,7 @@ fun Application.module(
             ingredientRoutes(config, foods, users, ::scope)
             planRoutes()
             shoppingRoutes()
+            weekShoppingRoutes()
             trackingRoutes()
             notificationRoutes { account -> registrations?.takeIf { approves(account) }?.waiting().orEmpty().map { it.username } }
             offerRoutes(offers, prices, priceScope.lookup)
