@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Progress</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#111312}
+a{color:#1F5C2E}a:hover{color:#123C1D}
+button,input{font-family:inherit}
+button{cursor:pointer}
+</style>
+</helmet>
+<div style="width: 390px; min-height: 1030px; box-sizing: border-box; background: #F1F5EE; display: flex; flex-direction: column; font-variant-numeric: tabular-nums">
+
+<header style="padding: 20px 16px 12px">
+<h1 style="margin: 0; letter-spacing: -0.025em; font-size: 30px; font-weight: 800">Progress</h1>
+</header>
+
+<main style="padding: 0 16px 24px; display: flex; flex-direction: column; gap: 12px; flex-grow: 1">
+
+<section style="background: #FFFFFF; box-shadow: 0 0 0 1px rgba(17,19,18,0.05), 0 1px 3px rgba(17,19,18,0.06); border-radius: 22px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: flex-end; justify-content: space-between">
+<div style="display: flex; flex-direction: column">
+<span style="font-size: 13px; font-weight: 600; color: #56605A">Trend weight</span>
+<span style="letter-spacing: -0.025em; font-size: 40px; font-weight: 700; line-height: 1.1">84.6 kg</span>
+</div>
+<span style="font-size: 13px; color: #56605A; text-align: right; line-height: 1.45"><strong style="color: #1F5C2E">0.5 kg down</strong> a week<br>over 4 weeks</span>
+</div>
+<svg role="img" aria-label="Weight over four weeks: the trend falls from 86.6 kg to 84.6 kg" viewBox="0 0 326 150" style="width: 100%; height: auto; display: block">
+<g stroke="#E7EAE5" stroke-width="1"><path d="M36 10H322M36 50H322M36 90H322M36 130H322"/></g>
+<g font-family="Inter, sans-serif" font-size="11" fill="#56605A"><text x="0" y="14">87</text><text x="0" y="54">86</text><text x="0" y="94">85</text><text x="0" y="134">84</text><text x="36" y="148">11 Nov</text><text x="286" y="148">9 Dec</text></g>
+<g fill="#A9B2AB"><circle cx="43" cy="20" r="3"/><circle cx="66" cy="34" r="3"/><circle cx="90" cy="30" r="3"/><circle cx="113" cy="48" r="3"/><circle cx="136" cy="58" r="3"/><circle cx="159" cy="50" r="3"/><circle cx="182" cy="72" r="3"/><circle cx="206" cy="62" r="3"/><circle cx="229" cy="88" r="3"/><circle cx="252" cy="80" r="3"/><circle cx="275" cy="100" r="3"/><circle cx="299" cy="92" r="3"/><circle cx="320" cy="110" r="3"/></g>
+<path d="M43 26L90 38L136 52L182 66L229 82L275 95L320 106" fill="none" stroke="#1F5C2E" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+<span style="font-size: 12px; color: #56605A">Grey dots are weigh-ins, the green line is the trend.</span>
+<div style="display: flex; align-items: flex-end; gap: 8px; border-top: 1px solid #E7EAE5; padding-top: 12px">
+<div style="flex: 1; display: flex; flex-direction: column; gap: 6px">
+<label for="weight" style="font-size: 13px; font-weight: 600; color: #56605A">Today's weight, kg</label>
+<input id="weight" type="text" inputMode="decimal" placeholder="84.8" style="height: 48px; border-radius: 14px; border: none; background: #E6ECE3; padding: 0 14px; font-size: 16px; box-sizing: border-box; width: 100%">
+</div>
+<button type="button" style="height: 48px; padding: 0 20px; border-radius: 16px; border: none; background: #1B6B3C; color: #FEFEFE; font-size: 15px; font-weight: 600">Save</button>
+</div>
+</section>
+
+<section style="background: #FFFFFF; box-shadow: 0 0 0 1px rgba(17,19,18,0.05), 0 1px 3px rgba(17,19,18,0.06); border-radius: 22px; padding: 16px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: baseline; justify-content: space-between">
+<span style="font-size: 13px; font-weight: 600; color: #56605A">This week, kcal a day</span>
+<span style="font-size: 12px; color: #56605A">line = 1900 target</span>
+</div>
+<div style="position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; height: 96px; align-items: end">
+<div style="position: absolute; left: 0; right: 0; bottom: 76px; border-top: 1.5px dashed #8E978F"></div>
+<div style="height: 75px; background: #1B6B3C; border-radius: 6px 6px 0 0"></div>
+<div style="height: 72px; background: #1B6B3C; border-radius: 6px 6px 0 0"></div>
+<div style="height: 39px; background: #8E978F; border-radius: 6px 6px 0 0"></div>
+<div style="height: 2px; background: #DDE1DC"></div>
+<div style="height: 2px; background: #DDE1DC"></div>
+<div style="height: 2px; background: #DDE1DC"></div>
+<div style="height: 2px; background: #DDE1DC"></div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; font-size: 12px; color: #56605A; text-align: center">
+<span>Mon<br><strong style="color: #111312">1880</strong></span><span>Tue<br><strong style="color: #111312">1790</strong></span><span>Wed<br><strong style="color: #111312">980</strong></span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+</div>
+<div style="border-top: 1px solid #E7EAE5; padding-top: 12px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 17px; font-weight: 700">1835</span><span style="font-size: 12px; color: #56605A">kcal, of 1900</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 17px; font-weight: 700; color: #1D4F9C">146 g</span><span style="font-size: 12px; color: #56605A">protein, of 150</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 17px; font-weight: 700; color: #1F5C2E">28 g</span><span style="font-size: 12px; color: #56605A">fibre, of 30</span></div>
+</div>
+<span style="font-size: 12px; color: #56605A">Averages of the two full days. Today counts once it is over.</span>
+</section>
+
+<section style="background: #FFFFFF; box-shadow: 0 0 0 1px rgba(17,19,18,0.05), 0 1px 3px rgba(17,19,18,0.06); border-radius: 22px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+<span style="font-size: 13px; font-weight: 600; color: #56605A">Target</span>
+<p style="margin: 0; font-size: 14px; line-height: 1.55">You aim to lose 0.5 kg a week and the trend does exactly that. <strong>Keep 1900 kcal.</strong></p>
+<a href="Progress.dc.html" style="min-height: 44px; display: flex; align-items: center; font-size: 14px; font-weight: 600; text-decoration: none">Change goal, protein and fibre targets</a>
+</section>
+
+</main>
+
+<nav style="height: 64px; display: flex; box-shadow: 0 -1px 0 rgba(17,19,18,0.07); background: #FFFFFF">
+<a href="Main.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 11px; font-weight: 600; color: #56605A; text-decoration: none">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Diary</a>
+<a href="Recipes.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 11px; font-weight: 600; color: #56605A; text-decoration: none">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12l-8 8-9-9V3h8z"/><path d="M7.5 7.5h.01"/></svg>Recipes</a>
+<a href="Shopping.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 11px; font-weight: 600; color: #56605A; text-decoration: none">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h16l-1.5 10h-13z"/><path d="M8 9l4-5 4 5"/></svg>Shopping</a>
+<a href="Progress.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 11px; font-weight: 700; color: #1B6B3C; text-decoration: none">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h16"/><path d="M5 15l4-5 4 3 6-8"/></svg>Progress</a>
+</nav>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1030}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

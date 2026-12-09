@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>New food from a label</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#111312}
+a{color:#1F5C2E}a:hover{color:#123C1D}
+button,input{font-family:inherit}
+button{cursor:pointer}
+</style>
+</helmet>
+<div style="width: 390px; min-height: 1010px; box-sizing: border-box; background: #F1F5EE; display: flex; flex-direction: column; font-variant-numeric: tabular-nums">
+
+<header style="padding: 16px; display: flex; align-items: center; gap: 12px">
+<a href="Add.dc.html" aria-label="Back" style="width: 44px; height: 44px; margin-left: -10px; color: #111312; display: flex; align-items: center; justify-content: center; text-decoration: none">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+</a>
+<h1 style="margin: 0; letter-spacing: -0.025em; font-size: 24px; font-weight: 700">New food</h1>
+</header>
+
+<main style="padding: 0 16px 16px; display: flex; flex-direction: column; gap: 14px; flex-grow: 1">
+
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; background: #E2E9DF; border-radius: 14px; padding: 4px">
+<sc-for list="{{ sources }}" as="t" hint-placeholder-count="3">
+<button type="button" onClick="{{ t.pick }}" style="min-height: 40px; border: none; border-radius: 11px; font-size: 14px; font-weight: 600; background: {{t.bg}}; color: #111312">{{t.name}}</button>
+</sc-for>
+</div>
+
+<sc-if value="{{ isPhoto }}" hint-placeholder-val="{{ true }}">
+<section style="background: #123F26; color: #FDFDFD; border-radius: 22px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; justify-content: space-between; align-items: center">
+<span style="font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #CFF57A">Read from your photo</span>
+<span style="font-size: 12px; color: #C9D0CA">5 of 5 values</span>
+</div>
+<div style="background: #FFFFFF; color: #111312; border-radius: 8px; padding: 10px 12px; font-size: 13px; line-height: 1.9">
+<div style="font-weight: 700; border-bottom: 2px solid #111312">Voedingswaarde per 100 g</div>
+<div style="display: flex; justify-content: space-between; border-bottom: 1px solid #DDE1DC"><span>Energie</span><span>1507 kJ / 360 kcal</span></div>
+<div style="display: flex; justify-content: space-between; border-bottom: 1px solid #DDE1DC"><span>Vetten</span><span>12 g</span></div>
+<div style="display: flex; justify-content: space-between; border-bottom: 1px solid #DDE1DC"><span>Koolhydraten</span><span>31 g</span></div>
+<div style="display: flex; justify-content: space-between; border-bottom: 1px solid #DDE1DC"><span>Vezels</span><span>5,5 g</span></div>
+<div style="display: flex; justify-content: space-between"><span>Eiwitten</span><span>36 g</span></div>
+</div>
+<span style="font-size: 12px; color: #C9D0CA; line-height: 1.45">The table is read on the phone itself. The photo is not kept and nothing is sent anywhere.</span>
+</section>
+</sc-if>
+
+<sc-if value="{{ isBarcode }}" hint-placeholder-val="{{ false }}">
+<section style="background: #123F26; color: #FDFDFD; border-radius: 22px; padding: 16px; display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #CFF57A">Found at AH</span>
+<span style="letter-spacing: -0.025em; font-size: 20px; font-weight: 700">8 712345 678906</span>
+<span style="font-size: 13px; color: #C9D0CA; line-height: 1.45">The values below come from the shop's product page. A barcode AH does not know is looked up at Open Food Facts; one that neither knows goes on to a photo of the label.</span>
+</section>
+</sc-if>
+
+<sc-if value="{{ isTyped }}" hint-placeholder-val="{{ false }}">
+<section style="background: #FFFFFF; box-shadow: 0 0 0 1px rgba(17,19,18,0.05), 0 1px 3px rgba(17,19,18,0.06); border-radius: 22px; padding: 16px; font-size: 13px; color: #56605A; line-height: 1.45">Copy the table on the pack, per 100 g. Only kcal is required; what you leave empty counts as unknown, not as zero.</section>
+</sc-if>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="food-name" style="font-size: 13px; font-weight: 600; color: #56605A">Name</label>
+<input id="food-name" type="text" defaultValue="Protein bar, caramel" style="height: 48px; border-radius: 14px; border: none; box-shadow: 0 0 0 1px rgba(17,19,18,0.05), 0 1px 3px rgba(17,19,18,0.06); background: #FFFFFF; padding: 0 14px; font-size: 16px; box-sizing: border-box; width: 100%">
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 13px; font-weight: 600; color: #56605A">Per 100 g</span>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<sc-for list="{{ fields }}" as="f" hint-placeholder-count="6">
+<div style="display: flex; flex-direction: column; gap: 4px; background: #FFFFFF; border: 1px solid {{f.border}}; border-radius: 12px; padding: 8px 10px">
+<label for="{{f.id}}" style="font-size: 12px; font-weight: 600; color: #56605A">{{f.label}}</label>
+<input id="{{f.id}}" type="text" inputMode="decimal" value="{{ f.value }}" onChange="{{ f.change }}" style="border: none; outline-offset: 2px; background: none; padding: 0; height: 28px; font-size: 18px; font-weight: 700; width: 100%; box-sizing: border-box; color: #111312">
+</div>
+</sc-for>
+</div>
+<span style="font-size: 12px; color: #8A3D00; line-height: 1.45">Fibre was hard to read. Check it against the pack.</span>
+</div>
+
+<section style="background: #FFFFFF; box-shadow: 0 0 0 1px rgba(17,19,18,0.05), 0 1px 3px rgba(17,19,18,0.06); border-radius: 22px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+<span style="font-size: 13px; font-weight: 600; color: #56605A">One portion</span>
+<div style="display: flex; align-items: center; gap: 8px">
+<label for="portion-name" style="position: absolute; left: -9999px">Portion name</label>
+<input id="portion-name" type="text" defaultValue="bar" style="flex: 1; min-width: 0; height: 44px; border-radius: 12px; border: none; background: #E6ECE3; padding: 0 12px; font-size: 16px; box-sizing: border-box">
+<span style="font-size: 15px; color: #56605A">=</span>
+<label for="portion-g" style="position: absolute; left: -9999px">Portion weight in grams</label>
+<input id="portion-g" type="text" inputMode="decimal" value="{{ grams }}" onChange="{{ setGrams }}" style="width: 84px; height: 44px; border-radius: 12px; border: none; background: #E6ECE3; padding: 0 12px; font-size: 16px; font-weight: 700; box-sizing: border-box">
+<span style="font-size: 15px; color: #56605A">g</span>
+</div>
+<div style="border-top: 1px solid #E7EAE5; padding-top: 10px; font-size: 14px; line-height: 1.5">
+<strong style="letter-spacing: -0.025em; font-size: 22px">{{pKcal}} kcal</strong> per portion<br>
+<span style="color: #56605A">{{pProtein}} g protein · {{pCarbs}} g carbs · {{pFat}} g fat · {{pFibre}} g fibre</span>
+</div>
+</section>
+
+</main>
+
+<footer style="padding: 12px 16px 20px; background: #FFFFFF; box-shadow: 0 -1px 0 rgba(17,19,18,0.07); display: flex; gap: 8px">
+<a href="Add.dc.html" style="flex: 1; min-height: 48px; border-radius: 16px; background: #E2E9DF; color: #111312; font-size: 15px; font-weight: 600; text-decoration: none; display: flex; align-items: center; justify-content: center">Save only</a>
+<a href="Main.dc.html" style="flex: 2; min-height: 48px; border-radius: 16px; background: #1B6B3C; color: #FEFEFE; font-size: 15px; font-weight: 600; text-decoration: none; display: flex; align-items: center; justify-content: center">Save and log one portion</a>
+</footer>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1010}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { source: 'Photo', grams: '55', kcal: '360', protein: '36', carbs: '31', fat: '12', fibre: '5.5', sugar: '4.2' };
+  }
+  renderVals() {
+    const s = this.state;
+    const num = (v) => { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? 0 : n; };
+    const part = (k, digits) => { const v = num(s[k]) * num(s.grams) / 100; return digits ? Math.round(v * 10) / 10 : Math.round(v); };
+    const field = (key, label, warn) => ({ id: 'f-' + key, label, value: s[key], border: warn ? '#B4610F' : '#DDE1DC', change: (e) => this.setState({ [key]: e.target.value }) });
+    return {
+      sources: ['Barcode', 'Photo', 'Typed'].map((name) => ({ name, bg: s.source === name ? '#FFFFFF' : 'transparent', pick: () => this.setState({ source: name }) })),
+      isPhoto: s.source === 'Photo',
+      isBarcode: s.source === 'Barcode',
+      isTyped: s.source === 'Typed',
+      fields: [field('kcal', 'kcal'), field('protein', 'Protein g'), field('fibre', 'Fibre g', true), field('carbs', 'Carbs g'), field('sugar', 'of which sugar'), field('fat', 'Fat g')],
+      grams: s.grams,
+      setGrams: (e) => this.setState({ grams: e.target.value }),
+      pKcal: part('kcal'), pProtein: part('protein'), pCarbs: part('carbs'), pFat: part('fat', true), pFibre: part('fibre', true),
+    };
+  }
+}
+</script>
+</body>
+</html>
