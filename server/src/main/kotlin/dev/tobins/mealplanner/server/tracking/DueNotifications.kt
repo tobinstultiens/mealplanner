@@ -1,4 +1,4 @@
-package dev.tobins.mealplanner.server.plan
+package dev.tobins.mealplanner.server.tracking
 
 import dev.tobins.mealplanner.api.DinnerToday
 import dev.tobins.mealplanner.api.EndingOffer
