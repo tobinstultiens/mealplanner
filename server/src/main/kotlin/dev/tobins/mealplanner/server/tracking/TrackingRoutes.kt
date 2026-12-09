@@ -27,7 +27,7 @@ import io.ktor.server.routing.put
 
 /** What was eaten and weighed: a day with its totals, the log of extras, the diary with its combos and servings of recipes, and the weights. */
 fun Route.trackingRoutes() {
-    // One day: planned meals with their status, extras, and totals against the targets.
+    // One day as apps before the diary read it: the log, and totals against the targets.
     get("/api/days/{date}") { call.respond(call.user.tracking.foodLog.day(call.parameters["date"]!!)) }
 
     // A typed entry, as every app sends it.

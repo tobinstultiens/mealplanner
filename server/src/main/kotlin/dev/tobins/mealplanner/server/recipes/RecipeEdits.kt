@@ -3,16 +3,13 @@ package dev.tobins.mealplanner.server.recipes
 import dev.tobins.mealplanner.api.MappedLine
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeInput
-import dev.tobins.mealplanner.api.RecipeKeeps
 import dev.tobins.mealplanner.api.RecipeKind
 import dev.tobins.mealplanner.api.RecipeLineInput
 import dev.tobins.mealplanner.api.RecipeSettings
 import dev.tobins.mealplanner.api.RecipeSource
-import dev.tobins.mealplanner.api.StandardSwitch
 import dev.tobins.mealplanner.recipes.HugoRecipeParser
 import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.recipes.toIngredientLine
-import dev.tobins.mealplanner.server.ConflictException
 import dev.tobins.mealplanner.server.NotFoundException
 import dev.tobins.mealplanner.server.db.Recipe
 import dev.tobins.mealplanner.server.ingredients.Catalogue
@@ -24,21 +21,19 @@ private const val MANUAL_SECTION = "own"
 
 /**
  * Writing a recipe: a new one, an edit of one of mine, the lines of one being edited as they would be saved, and its
- * rating, kind and slots, how long it keeps and whether it is a standard meal. Each answers the recipe as it is then.
+ * rating, kind and slots. Each answers the recipe as it is then.
  */
 class RecipeEdits(
     private val store: RecipeStore,
     private val view: RecipeView,
     private val mine: MyRecipes,
-    private val candidates: RecipeCandidates,
     private val ingredients: Catalogue,
 ) {
-    /** Creates a recipe of the user's own, or one generated for them ([source] GENERATED): one of mine, in the rotation. */
-    fun create(input: RecipeInput, source: RecipeSource = RecipeSource.MANUAL): RecipeDetail = store.writing {
-        require(source != RecipeSource.COOKING_SITE) { "cooking site recipes come from the sync" }
+    /** Creates a recipe of the user's own: one of mine, in the rotation. */
+    fun create(input: RecipeInput): RecipeDetail = store.writing {
         val lines = linesFrom(input, before = emptyList())
         val id = store.insert(
-            source = source,
+            source = RecipeSource.MANUAL,
             sourcePath = null,
             contentHash = null,
             section = MANUAL_SECTION,
@@ -112,47 +107,6 @@ class RecipeEdits(
         return view.found(id)
     }
 
-    /**
-     * Sets how many days the recipe keeps once made, in a normal box and vacuum sealed (issue 234): what a prep
-     * of it may span. Per account, as the recipe is; any recipe of the account's, also one only in the bank.
-     */
-    fun setKeeps(id: Long, keeps: RecipeKeeps): RecipeDetail {
-        for (days in listOfNotNull(keeps.days, keeps.vacuumDays)) {
-            require(days in 1..RecipeKeeps.MAX_DAYS) { "keeps must be 1 to ${RecipeKeeps.MAX_DAYS} days, or null" }
-        }
-        store.writing {
-            mine.ownRecipe(id)
-            store.setKeeps(id, keeps.days, keeps.vacuumDays)
-        }
-        return view.found(id)
-    }
-
-    /**
-     * Makes one of my meals a standard meal (issue 265), or no longer one. Marking makes the ingredients it is made of
-     * staples ([RecipeCandidates.standardIngredients]), as what is always at home, and says which were not yet;
-     * unmarking leaves the staples as they are, as other meals may need them. Its own route, so that released apps saving
-     * [RecipeSettings] leave it alone. Only a meal of mine with amounts is one: a bank recipe ([MyRecipes.requireMine]),
-     * a building block and a recipe with nothing to size a portion by are a [ConflictException]; another account's is
-     * not there (404).
-     */
-    fun setStandard(id: Long, standard: Boolean): StandardSwitch {
-        val (added, unlinked) = store.writing {
-            val row = mine.requireMine(id)
-            if (!standard) {
-                store.setStandardMeal(id, false)
-                return@writing emptyList<String>() to emptyList()
-            }
-            if (row.kind == RecipeKind.COMPONENT.name) throw ConflictException("A building block is no standard meal: make it a meal first")
-            candidates.candidate(id) ?: throw ConflictException("This recipe has no amounts to plan with")
-            store.setStandardMeal(id, true)
-            val (made, unlinked) = candidates.standardIngredients(id)
-            val added = made.filterNot { it.isStaple }
-            for (ingredient in added) ingredients.setStaple(ingredient.id, true)
-            added.map { it.name } to unlinked
-        }
-        return StandardSwitch(view.found(id), added, unlinked)
-    }
-
     fun updateSettings(id: Long, settings: RecipeSettings): RecipeDetail {
         store.writing {
             mine.ownRecipe(id)
@@ -164,7 +118,7 @@ class RecipeEdits(
     /**
      * The lines [input] saves, checked: its [RecipeInput.lines] when it has them, else those of its text, which keep the
      * ingredients of the recipe's lines [before] ([keepingIngredients]). An ingredient that is not the account's is a
-     * [NotFoundException], as for toppings.
+     * [NotFoundException].
      */
     private fun linesFrom(input: RecipeInput, before: List<IngredientLine>): List<IngredientLine> {
         require(input.title.isNotBlank()) { "title must not be blank" }
@@ -175,7 +129,7 @@ class RecipeEdits(
         return lines
     }
 
-    /** Refuses [lines] with an ingredient that is not the account's, as for toppings: as one that does not exist (404). */
+    /** Refuses [lines] with an ingredient that is not the account's: as one that does not exist (404). */
     private fun requireOwnIngredients(lines: List<IngredientLine>) {
         for (id in lines.mapNotNullTo(LinkedHashSet()) { it.ingredientId }) {
             ingredients.find(id) ?: throw NotFoundException("No ingredient with id $id")

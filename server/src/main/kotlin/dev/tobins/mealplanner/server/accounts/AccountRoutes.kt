@@ -2,7 +2,6 @@ package dev.tobins.mealplanner.server.accounts
 
 import dev.tobins.mealplanner.api.Me
 import dev.tobins.mealplanner.api.Profile
-import dev.tobins.mealplanner.api.ShoppingAdvice
 import dev.tobins.mealplanner.api.ShopsSetting
 import dev.tobins.mealplanner.server.user
 import io.ktor.serialization.kotlinx.json.DefaultJson
@@ -15,16 +14,13 @@ import io.ktor.server.routing.put
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 
-/**
- * The calling account: who it is (and whether it [approves] the requests for an account), its profile, shops and shopping
- * advice.
- */
-fun Route.accountRoutes(approves: (Account) -> Boolean) {
+/** The calling account: who it is, its profile and its shops. */
+fun Route.accountRoutes() {
     get("/api/ping") { call.respond(mapOf("pong" to true)) }
 
     get("/api/me") {
         val account = call.principal<Account>()!!
-        call.respond(Me(account.username, account.displayName, approvesRequests = approves(account)))
+        call.respond(Me(account.username, account.displayName))
     }
 
     get("/api/profile") { call.respond(call.user.profiles.state()) }
@@ -35,13 +31,8 @@ fun Route.accountRoutes(approves: (Account) -> Boolean) {
         call.respond(call.user.profiles.save(DefaultJson.decodeFromJsonElement<Profile>(sent), sent.keys))
     }
 
-    // The stores the account shops at; offers elsewhere don't count for its plans and costs.
+    // The stores the account shops at; offers elsewhere don't count for its recipes' costs and its shopping list.
     get("/api/shops") { call.respond(call.user.shops.setting()) }
 
     put("/api/shops") { call.respond(call.user.shops.save(call.receive<ShopsSetting>())) }
-
-    // Whether the shopping list advises buying ahead for next week and stocking up.
-    get("/api/shopping-advice") { call.respond(call.user.shopping.advice.setting()) }
-
-    put("/api/shopping-advice") { call.respond(call.user.shopping.advice.save(call.receive<ShoppingAdvice>())) }
 }

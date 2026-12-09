@@ -1,4 +1,4 @@
-package dev.tobins.mealplanner.server.plan
+package dev.tobins.mealplanner.server.accounts
 
 import dev.tobins.mealplanner.api.ActivityLevel
 import dev.tobins.mealplanner.api.Profile
@@ -34,7 +34,7 @@ class PortionRangeApiTest {
 
     private fun ApplicationTestBuilder.start(): HttpClient {
         val config = ServerConfig(port = 0, databaseUrl = "jdbc:sqlite::memory:", cookingRepo = null)
-        application { module(config, openDatabase(config.databaseUrl).second, offerSources = emptyList(), priceSource = null, generator = null, verifier = TestTokens) }
+        application { module(config, openDatabase(config.databaseUrl).second, offerSources = emptyList(), priceSource = null, verifier = TestTokens) }
         return createClient {
             install(ContentNegotiation) { json() }
             defaultRequest {

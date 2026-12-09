@@ -11,21 +11,14 @@ import dev.tobins.mealplanner.api.LogFoodInput
 import dev.tobins.mealplanner.api.LogTextInput
 import dev.tobins.mealplanner.api.LoggedFood
 import dev.tobins.mealplanner.api.MealFoodInput
-import dev.tobins.mealplanner.api.MealSlot
-import dev.tobins.mealplanner.api.MealStatus
 import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.api.Portion
 import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.Sex
-import dev.tobins.mealplanner.api.ShoppingList
 import app.cash.sqldelight.db.SqlDriver
 import dev.tobins.mealplanner.server.ServerConfig
 import dev.tobins.mealplanner.server.TestTokens
 import dev.tobins.mealplanner.server.db.Database
-import dev.tobins.mealplanner.server.ingredients.FoodStore
-import dev.tobins.mealplanner.server.ingredients.IngredientScope
-import dev.tobins.mealplanner.server.ingredients.NevoFoods
-import dev.tobins.mealplanner.server.ingredients.StockSource
 import dev.tobins.mealplanner.server.module
 import dev.tobins.mealplanner.server.openDatabase
 import io.ktor.client.HttpClient
@@ -54,15 +47,13 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Food eaten outside the plan picked from the catalogue (issue 362): counted from the food's values when it is logged or
- * its amount changed, in the day's totals with the plan's, and kept as it was whatever happens to the food afterwards;
- * typed entries as before.
+ * Food picked from the catalogue and logged (issue 362): counted from the food's values when it is logged or its amount
+ * changed, in the day's totals, and kept as it was whatever happens to the food afterwards; typed entries as before.
  */
 class FoodLogTest {
-    /** Per 100 g: banana 90 kcal, 1 g protein, 2 g fibre; rice 350, 7, 2. */
+    /** Per 100 g: rice 350 kcal, 7 g protein, 2 g fibre. */
     private val nevo = listOf(
         "\"NEVO-versie/NEVO-version\"|\"Voedingsmiddelgroep\"|\"Food group\"|\"NEVO-code\"|\"Voedingsmiddelnaam/Dutch food name\"|\"Engelse naam/Food name\"|\"Synoniem\"|\"Hoeveelheid/Quantity\"|\"ENERCC (kcal)\"|\"PROT (g)\"|\"FAT (g)\"|\"FASAT (g)\"|\"CHO (g)\"|\"SUGAR (g)\"|\"FIBT (g)\"|\"NA (mg)\"",
-        "NEVO-Online 2025 9.0|Fruit|Fruit|9101|Log banaan|Log banana||per 100g|90|1|0|0|20|15|2|1",
         "NEVO-Online 2025 9.0|Graan|Cereals|9102|Log rijst|Log rice||per 100g|350|7|1|0|78|0|2|5",
     ).joinToString("\r\n")
 
@@ -78,7 +69,7 @@ class FoodLogTest {
         val opened = openDatabase(config.databaseUrl)
         driver = opened.first
         db = opened.second
-        application { module(config, db, offerSources = emptyList(), priceSource = null, generator = null, verifier = TestTokens, today = { LocalDate.parse(week) }) }
+        application { module(config, db, offerSources = emptyList(), priceSource = null, verifier = TestTokens, today = { LocalDate.parse(week) }) }
     }
 
     private fun ApplicationTestBuilder.clientFor(token: String): HttpClient = createClient {
@@ -96,16 +87,13 @@ class FoodLogTest {
         portions = listOf(Portion("bar", grams = 45.0)),
     )
 
-    /** A profile, a banana of 120 g a piece, rice and the protein bar. */
-    private class Kitchen(val banana: Ingredient, val rice: Ingredient, val bar: Ingredient, val userId: Long)
+    /** A profile, rice and the protein bar. */
+    private class Kitchen(val rice: Ingredient, val bar: Ingredient)
 
-    private suspend fun HttpClient.kitchen(token: String): Kitchen {
+    private suspend fun HttpClient.kitchen(): Kitchen {
         put("/api/profile") { setBody(Profile(80.0, 180.0, 30, Sex.MALE, ActivityLevel.LIGHT, kcalOverride = 2000)) }
         suspend fun ingredient(input: IngredientInput) = post("/api/ingredients") { setBody(input) }.body<Ingredient>()
-        val banana = ingredient(IngredientInput("Banana", 9101, gramsPerPiece = 120.0))
-        val rice = ingredient(IngredientInput("Rice", 9102))
-        val bar = ingredient(barInput)
-        return Kitchen(banana, rice, bar, db.userQueries.selectBySubject("sub-$token").executeAsOne().id)
+        return Kitchen(ingredient(IngredientInput("Rice", 9102)), ingredient(barInput))
     }
 
     private suspend fun HttpClient.logFood(ingredient: Ingredient, amount: Double, unit: String, date: String = week): HttpResponse =
@@ -130,49 +118,39 @@ class FoodLogTest {
     fun aProductLoggedInItsPortionCountsItsValuesInTheDayAndFollowsItsAmount() = testApplication {
         start()
         val http = clientFor("alice")
-        val k = http.kitchen("alice")
-        // A banana planned as Monday's snack, not eaten yet: 108 kcal, 1.2 g protein, 2.4 g fibre.
-        ok(http.post("/api/plans/$week/meals/0/SNACK/foods") { setBody(MealFoodInput(k.banana.id, 1.0, "piece")) })
-        val stock = IngredientScope(db, NevoFoods(FoodStore(db)), k.userId).stock
-        stock.putOnHandFrom(k.bar.id, LocalDate.parse(week), 90.0, StockSource.STOCK_UP)
-
-        // One bar of 45 g: 180 kcal, 13.5 g protein, 2.25 g fibre, eaten; and in the day's forecast with the planned banana.
+        val k = http.kitchen()
+        // One bar of 45 g: 180 kcal, 13.5 g protein, 2.25 g fibre, eaten; with no plan, the day expects what was eaten.
         val logged = ok(http.logFood(k.bar, 1.0, "bar"), HttpStatusCode.Created).body<DayView>()
         val entry = logged.extras.single()
         assertEquals("1 bar Protein bar", entry.description, "the line an app that does not know foods shows")
         assertEquals(LoggedFood(k.bar.id, "Protein bar", 1.0, "bar"), entry.food)
         assertEquals(listOf(180.0, 13.5, 2.25), numbers(entry))
         assertEquals(listOf(180.0, 13.5, 2.25), listOf(logged.eatenKcal, logged.eatenProteinG, logged.eatenFibreG).map(::rounded))
-        assertEquals(listOf(288.0, 14.7, 4.65), listOf(logged.expectedKcal, logged.expectedProteinG, logged.expectedFibreG).map(::rounded))
-        ok(http.put("/api/plans/$week/meals/0/SNACK/status") { setBody(MealStatus.EATEN) })
-        assertEquals(listOf(288.0, 14.7, 4.65), http.day().let { listOf(it.eatenKcal, it.eatenProteinG, it.eatenFibreG) }.map(::rounded))
-        // It was eaten outside the plan: not on the list, and the bars at home are all still there.
-        val list = http.get("/api/plans/$week/shopping").body<ShoppingList>().items.map { it.name }
-        assertTrue("Banana" in list && "Protein bar" !in list, "$list")
-        assertEquals(90.0, db.pantryQueries.selectStockOfAccount(k.userId).executeAsList().single { it.ingredientId == k.bar.id }.grams)
-        // A bar is what it starts in the next time it is picked, as in a slot or a recipe.
+        assertEquals(listOf(180.0, 13.5, 2.25), listOf(logged.expectedKcal, logged.expectedProteinG, logged.expectedFibreG).map(::rounded))
+        assertEquals(emptyList(), logged.meals)
+        // A bar is what it starts in the next time it is picked, as in a recipe.
         assertEquals("bar", http.get("/api/ingredients").body<List<Ingredient>>().single { it.id == k.bar.id }.lastUnit)
 
         // Two bars instead: recounted, and the totals follow; then 30 g, in another of its units.
         val two = ok(http.put("/api/log/${entry.id}/food") { setBody(MealFoodInput(k.bar.id, 2.0, "bar")) }).body<DayView>()
         assertEquals(listOf(360.0, 27.0, 4.5), numbers(two.extras.single()))
         assertEquals("2 bar Protein bar", two.extras.single().description)
-        assertEquals(listOf(468.0, 28.2, 6.9), listOf(two.eatenKcal, two.eatenProteinG, two.eatenFibreG).map(::rounded))
+        assertEquals(listOf(360.0, 27.0, 4.5), listOf(two.eatenKcal, two.eatenProteinG, two.eatenFibreG).map(::rounded))
         val grams = ok(http.put("/api/log/${entry.id}/food") { setBody(MealFoodInput(k.bar.id, 30.0, "g")) }).body<DayView>().extras.single()
         assertEquals(listOf(120.0, 9.0, 1.5), numbers(grams))
         assertEquals("30 g Protein bar" to LoggedFood(k.bar.id, "Protein bar", 30.0, "g"), grams.description to grams.food)
         assertEquals(entry.id to week, grams.id to grams.date, "the same entry, on its day")
 
-        // Removed: the day is the banana's alone.
+        // Removed: the day is empty again.
         ok(http.delete("/api/log/${entry.id}"), HttpStatusCode.NoContent)
-        assertEquals(listOf(108.0, 108.0), http.day().let { listOf(it.eatenKcal, it.expectedKcal) }.map(::rounded))
+        assertEquals(listOf(0.0, 0.0), http.day().let { listOf(it.eatenKcal, it.expectedKcal) }.map(::rounded))
     }
 
     @Test
     fun aLoggedFoodKeepsItsNumbersWhenItsValuesChangeAndWhenItIsGoneAndTypedEntriesWorkAsBefore() = testApplication {
         start()
         val http = clientFor("alice")
-        val k = http.kitchen("alice")
+        val k = http.kitchen()
         val yesterday = "2026-11-15"
         val entry = ok(http.logFood(k.bar, 1.0, "bar", date = yesterday), HttpStatusCode.Created).body<DayView>().extras.single()
         val typed = ok(http.post("/api/log") { setBody(LogEntry(0, yesterday, "Apple", 80.0, 0.5)) }, HttpStatusCode.Created).body<DayView>().extras.last()
@@ -217,7 +195,7 @@ class FoodLogTest {
     fun aFoodIsLoggedOnlyInAnAmountItCanBeInAndATypedEntryOnlyAsText() = testApplication {
         start()
         val http = clientFor("alice")
-        val k = http.kitchen("alice")
+        val k = http.kitchen()
         assertEquals(HttpStatusCode.BadRequest, http.logFood(k.rice, 1.0, "piece").status, "rice has no weight per piece")
         assertEquals(HttpStatusCode.BadRequest, http.logFood(k.rice, 0.0, "g").status)
         assertEquals(HttpStatusCode.BadRequest, http.logFood(k.rice, 6000.0, "g").status)

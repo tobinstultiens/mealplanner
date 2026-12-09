@@ -6,8 +6,6 @@ import dev.tobins.mealplanner.api.OffersState
 import dev.tobins.mealplanner.api.PastOffer
 import dev.tobins.mealplanner.api.PriceRaise
 import dev.tobins.mealplanner.api.PriceVerdict
-import dev.tobins.mealplanner.api.ShoppingItem
-import dev.tobins.mealplanner.api.ShoppingList
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.VerdictKind
 import dev.tobins.mealplanner.api.VerdictMeasure
@@ -64,10 +62,8 @@ class DealVerdictRepository(
         DealVerdicts(judged(now).map { (offer, verdict) -> view(offer, verdict) }.sortedWith(compareBy({ it.store }, { it.verdict }, { it.title })))
 
     /**
-     * The verdicts on the account's offers valid at [now], judged once: a request that needs them in more than one place
-     * (the shopping list's advice and its answer) keeps this and attaches them as often as it likes. Judging that fails
-     * leaves no verdicts: a verdict is an extra, and a fault in reading the history must never cost the app its offers
-     * or its shopping list.
+     * The verdicts on the account's offers valid at [now], judged once. Judging that fails leaves no verdicts: a verdict is
+     * an extra, and a fault in reading the history must never cost the app its offers.
      */
     fun judgement(now: Instant): Judgement {
         val verdicts = try {
@@ -85,30 +81,12 @@ class DealVerdictRepository(
      */
     fun on(state: OffersState, now: Instant): OffersState = judgement(now).on(state)
 
-    /** [offers] with their verdicts as [on] the offers of an answer, for a caller that needs them alone. */
-    fun onOffers(offers: List<Offer>, now: Instant): List<Offer> = judgement(now).onOffers(offers)
-
-    /** [list]'s offers with their verdicts, as [on] the offers. */
-    fun on(list: ShoppingList, now: Instant): ShoppingList = judgement(now).on(list)
-
     /** The verdicts of one [judgement], by offer, to attach to what an answer carries. */
     class Judgement internal constructor(private val verdicts: Map<OfferKey, PriceVerdict>) {
         private fun attach(offer: Offer): Offer = verdicts[OfferKey(offer)]?.let { offer.copy(verdict = it) } ?: offer
 
         /** [state]'s offers with their verdicts. */
         fun on(state: OffersState): OffersState = state.copy(offers = state.offers.map(::attach))
-
-        /** [offers] with their verdicts: for the stock-up advice, which goes by them before the list is made (issue 118, step d). */
-        fun onOffers(offers: List<Offer>): List<Offer> = offers.map(::attach)
-
-        /**
-         * [list]'s offers with their verdicts: on every row's offers, the advice's and those of what is no longer needed, so
-         * that the list the app keeps offline has them too.
-         */
-        fun on(list: ShoppingList): ShoppingList {
-            fun List<ShoppingItem>.judged() = map { item -> item.copy(offers = item.offers.map(::attach)) }
-            return list.copy(items = list.items.judged(), buyAhead = list.buyAhead.judged(), stockUp = list.stockUp.judged(), noLongerNeeded = list.noLongerNeeded.judged())
-        }
     }
 
     /**

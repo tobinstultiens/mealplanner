@@ -1,4 +1,4 @@
-package dev.tobins.mealplanner.server
+package dev.tobins.mealplanner.server.tracking
 
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.MealFoodInput
@@ -10,18 +10,14 @@ import dev.tobins.mealplanner.nutrition.units
 import dev.tobins.mealplanner.nutrition.values
 import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.recipes.toIngredientLine
-import dev.tobins.mealplanner.server.plan.MealAdjustments
-import dev.tobins.mealplanner.server.plan.SlotFoods
-import dev.tobins.mealplanner.server.tracking.FoodLogging
 
 /*
- * A food of the account's catalogue picked in an amount of one of its units: what a slot of the plan holds (issue 358,
- * [SlotFoods]) and what the log of food eaten outside the plan records (issue 362, [FoodLogging]). Both check and
- * count it alike, so that a bar in the log counts what the same bar in a slot does.
+ * A food of the account's catalogue picked in an amount of one of its units: what the log records (issue 362,
+ * [FoodLogging]), a food of the diary and of a combo alike.
  */
 
-/** More than one food weighs: a typing mistake rather than an amount, as for a meal's own lines. */
-const val MAX_FOOD_GRAMS = MealAdjustments.MAX_GRAMS
+/** More than one food weighs: a typing mistake rather than an amount. */
+const val MAX_FOOD_GRAMS = 5000.0
 
 /**
  * [input] as the line of a food of [ingredient], the one it names: a positive amount of one of the units [ingredient] has
@@ -40,7 +36,7 @@ fun foodLine(ingredient: Ingredient, input: MealFoodInput): IngredientLine {
 /**
  * What a food's [line] of [ingredient] weighs and counts. [counted] is false when it counts as nothing: no values, or no
  * weight; then every number is null. A number is null too when the food's values do not have it (issue 465): unknown, which
- * the log keeps as such and a slot counts as zero.
+ * the log keeps as such.
  */
 data class FoodCount(
     val grams: Double?,

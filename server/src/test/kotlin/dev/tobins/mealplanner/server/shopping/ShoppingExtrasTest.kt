@@ -9,9 +9,10 @@ import dev.tobins.mealplanner.api.RecipeInput
 import dev.tobins.mealplanner.api.SectionChoice
 import dev.tobins.mealplanner.api.ShoppingCheck
 import dev.tobins.mealplanner.api.ShoppingExtraInput
-import dev.tobins.mealplanner.api.ShoppingItem
-import dev.tobins.mealplanner.api.ShoppingList
+import dev.tobins.mealplanner.api.PickInput
+import dev.tobins.mealplanner.api.ShoppingRow
 import dev.tobins.mealplanner.api.Store
+import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.server.ConflictException
 import dev.tobins.mealplanner.server.ServerConfig
 import dev.tobins.mealplanner.server.TestTokens
@@ -45,6 +46,7 @@ import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import java.io.File
+import java.time.LocalDate
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -57,7 +59,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Own items on the shopping list: coffee, toilet paper, anything no recipe needs (issue 93). */
+/** Own items on the shopping list of the week's picks: coffee, toilet paper, anything no recipe needs (issue 93). */
 class ShoppingExtrasTest {
     private class FixedOffers(override val store: Store, val offers: List<Offer>) : OfferSource {
         override suspend fun fetch() = offers
@@ -85,7 +87,7 @@ class ShoppingExtrasTest {
             listOf(Offer(Store.JUMBO, "Jumbo Olijfolie 1 l", "25% korting", packSize = "1 l", validFrom = week, validUntil = "2026-11-22", imageUrl = oilPicture)),
         )
         db = openDatabase(config.databaseUrl).second
-        application { module(config, db, listOf(jumbo), priceSource = null, generator = null, verifier = TestTokens) }
+        application { module(config, db, listOf(jumbo), priceSource = null, verifier = TestTokens, today = { LocalDate.parse(week) }) }
         return createClient {
             install(ContentNegotiation) { json() }
             defaultRequest {
@@ -95,21 +97,30 @@ class ShoppingExtrasTest {
         }
     }
 
-    private suspend fun HttpClient.list(weekStart: String = week) = get("/api/plans/$weekStart/shopping").body<ShoppingList>()
+    private suspend fun HttpClient.list(weekStart: String = week) = get("/api/shopping/$weekStart").body<WeekShopping>()
 
     private suspend fun HttpClient.add(name: String, weekStart: String = week) =
-        post("/api/plans/$weekStart/shopping/extras") { setBody(ShoppingExtraInput(name)) }
+        post("/api/shopping/$weekStart/extras") { setBody(ShoppingExtraInput(name)) }
 
     private suspend fun HttpClient.tick(key: String, checked: Boolean = true, weekStart: String = week) =
-        put("/api/plans/$weekStart/shopping") { setBody(ShoppingCheck(key, checked)) }
+        put("/api/shopping/$weekStart") { setBody(ShoppingCheck(key, checked)) }
+
+    /** Picks a new recipe of [servings] and [lines] for the week with all its servings. */
+    private suspend fun HttpClient.pickNew(title: String, servings: Int, lines: String) {
+        val recipe = post("/api/recipes") { setBody(RecipeInput(title = title, servings = servings, ingredients = lines, instructions = "Mix.")) }
+            .body<RecipeDetail>().summary
+        assertEquals(HttpStatusCode.OK, put("/api/picks/$week/${recipe.id}") { setBody(PickInput(servings)) }.status)
+    }
 
     private suspend fun HttpClient.ingredient(name: String) = get("/api/ingredients").body<List<Ingredient>>().single { it.name == name }
 
     /** The weeks of [weeks] whose list has [key], and whether it is ticked there. */
     private suspend fun HttpClient.listsWith(key: String): Map<String, Boolean> =
-        weeks.mapNotNull { w -> list(w).items.singleOrNull { it.key == key }?.let { w to it.checked } }.toMap()
+        weeks.mapNotNull { w -> list(w).rows.singleOrNull { it.key == key }?.let { w to it.checked } }.toMap()
 
-    private fun ShoppingList.own(name: String): ShoppingItem = items.single { it.key.startsWith("x:") && it.name == name }
+    private val WeekShopping.rows: List<ShoppingRow> get() = groups.flatMap { it.rows }
+
+    private fun WeekShopping.own(name: String): ShoppingRow = rows.single { it.key.startsWith("x:") && it.name == name }
 
     @Test
     fun anOwnItemIsOnEveryListFromItsWeekUntilTickedOff() = testApplication {
@@ -117,44 +128,44 @@ class ShoppingExtrasTest {
         val added = http.add("  Coffee ")
         assertEquals(HttpStatusCode.Created, added.status)
 
-        // The week has no meals: the item shows all the same, a row like any other without amounts or recipes.
-        val coffee = added.body<ShoppingList>().items.single()
+        // The week has no picks: the item shows all the same, a row like any other without amounts or recipes.
+        val coffee = added.body<WeekShopping>().rows.single()
         assertTrue(coffee.key.matches(Regex("x:[0-9]+")), coffee.key)
         assertEquals("Coffee", coffee.name)
         assertEquals(ShopSection.OTHER.title, coffee.category)
         assertNull(coffee.grams)
         assertNull(coffee.pieces)
-        assertNull(coffee.regularPrice)
         assertEquals(emptyList(), coffee.recipes)
-        assertEquals(emptyList(), coffee.offers)
-        assertFalse(coffee.checked || coffee.onHand)
+        assertNull(coffee.offer)
+        assertNull(coffee.saving)
+        assertFalse(coffee.checked)
         val key = coffee.key
         // Added in this week: on its list and every later one, not on the week before.
         assertEquals(mapOf(week to false, "2026-11-23" to false, "2026-11-30" to false), http.listsWith(key))
 
         // Ticked off next week, it belongs to next week: ticked there, gone from the lists before and after.
-        assertTrue(http.tick(key, weekStart = "2026-11-23").body<ShoppingList>().own("Coffee").checked)
+        assertTrue(http.tick(key, weekStart = "2026-11-23").body<WeekShopping>().own("Coffee").checked)
         assertEquals(mapOf("2026-11-23" to true), http.listsWith(key))
         // Its tick is kept with the item, not with the week's ticks.
         val userId = db.userQueries.selectBySubject("sub-t").executeAsOne().id
         assertEquals(emptyList(), db.shoppingQueries.selectChecks(userId, "2026-11-23").executeAsList())
 
         // Un-ticked, it is back on every list from the week it was added in.
-        assertFalse(http.tick(key, checked = false, weekStart = "2026-11-23").body<ShoppingList>().own("Coffee").checked)
+        assertFalse(http.tick(key, checked = false, weekStart = "2026-11-23").body<WeekShopping>().own("Coffee").checked)
         assertEquals(mapOf(week to false, "2026-11-23" to false, "2026-11-30" to false), http.listsWith(key))
 
         // Deleted, it is gone from every list.
         val id = key.removePrefix("x:")
-        assertEquals(emptyList(), http.delete("/api/plans/$week/shopping/extras/$id").body<ShoppingList>().items)
+        assertEquals(emptyList(), http.delete("/api/shopping/$week/extras/$id").body<WeekShopping>().rows)
         assertEquals(emptyMap(), http.listsWith(key))
-        assertEquals(HttpStatusCode.NotFound, http.delete("/api/plans/$week/shopping/extras/$id").status)
+        assertEquals(HttpStatusCode.NotFound, http.delete("/api/shopping/$week/extras/$id").status)
         assertEquals(HttpStatusCode.NotFound, http.tick(key).status)
     }
 
     @Test
     fun anOwnItemIsTickedOnlyOnAListItIsOn() = testApplication {
         val http = start()
-        val key = http.add("Coffee").body<ShoppingList>().own("Coffee").key
+        val key = http.add("Coffee").body<WeekShopping>().own("Coffee").key
 
         // Not on the list of the week before it was added.
         assertEquals(HttpStatusCode.Conflict, http.tick(key, weekStart = "2026-11-09").status)
@@ -172,75 +183,49 @@ class ShoppingExtrasTest {
     }
 
     @Test
-    fun aCatalogueNameTakesItsIngredientsSectionAndOffersAndOtherNamesGoLast() = testApplication {
+    fun aCatalogueNameTakesItsIngredientsSectionAndOfferAndOtherNamesGoLast() = testApplication {
         val http = start()
         http.post("/api/offers/refresh")
-        // This week's salad needs olive oil, so the list has the meals' row for it.
-        val salad = http.post("/api/recipes") {
-            setBody(RecipeInput(title = "Salad", servings = 2, ingredients = "30 | ml | olive oil\n200 | g | lettuce", instructions = "Mix."))
-        }.body<RecipeDetail>().summary
-        val userId = db.userQueries.selectBySubject("sub-t").executeAsOne().id
-        db.planQueries.upsertMeal(userId, week, 0, "DINNER", salad.id, salad.title, 2.0, 500.0, 10.0, 0, 0, "PLANNED")
+        // This week's salad needs olive oil, so the list has the picks' row for it.
+        http.pickNew("Salad", 2, "30 | ml | olive oil\n200 | g | lettuce")
         val oil = http.ingredient("Olive oil")
         val oilSection = http.get("/api/ingredients/sections").body<List<IngredientSection>>().single { it.ingredientId == oil.id }
-        http.put("/api/pantry/on-hand/${oil.id}")
 
         http.add("Toilet paper")
-        val list = http.add("Olive oil").body<ShoppingList>()
+        val list = http.add("Olive oil").body<WeekShopping>()
 
-        // Olive oil is in the catalogue: the own item has its section, offers, picture and on-hand mark...
+        // Olive oil is in the catalogue: the own item has its section, offer and picture, but no amount or saving...
         val own = list.own("Olive oil")
         assertEquals(assertNotNull(ShopSection.fromKey(oilSection.section)).title, own.category)
-        assertEquals(listOf("Jumbo Olijfolie 1 l"), own.offers.map { it.title })
+        assertEquals("Jumbo Olijfolie 1 l", own.offer?.title)
         assertEquals(oilPicture, own.imageUrl)
-        assertTrue(own.onHand)
         assertNull(own.grams)
-        assertNull(own.regularPrice)
-        // ...and is a row of its own, next to the meals' row, which keeps its amount.
-        val meals = list.items.single { it.key == "i${oil.id}" }
-        assertEquals(27.6, assertNotNull(meals.grams), 1e-9)
-        assertEquals(listOf("Salad"), meals.recipes)
-        assertEquals(list.items.indexOf(meals) + 1, list.items.indexOf(own), "${list.items.map { it.key }}")
-        // A name the catalogue doesn't know is in section Other, at the end of the walk.
-        val paper = list.items.last()
+        assertNull(own.saving)
+        // ...and is a row of its own in the store's group, next to the picks' row, which keeps its amount.
+        val jumbo = list.groups.single { it.store == Store.JUMBO }.rows
+        val picked = jumbo.single { it.key == "i${oil.id}" }
+        assertEquals(27.6, assertNotNull(picked.grams), 1e-9)
+        assertEquals(listOf("Salad"), picked.recipes)
+        assertEquals(listOf(picked.key, own.key), jumbo.map { it.key })
+        // A name the catalogue doesn't know is in section Other, at the end of the walk of its group.
+        val paper = list.groups.single { it.store == null }.rows.last()
         assertEquals("Toilet paper" to ShopSection.OTHER.title, paper.name to paper.category)
     }
 
     @Test
-    fun anOwnItemNamedByAnAliasSortsNextToTheMealsRowOfItsIngredient() = testApplication {
+    fun anOwnItemNamedByAnAliasSortsNextToThePicksRowOfItsIngredient() = testApplication {
         val http = start()
         // Mayonnaise and olive oil in one section, both needed by this week's salad.
         val mayonnaise = http.post("/api/ingredients") { setBody(IngredientInput("Mayonnaise")) }.body<Ingredient>()
         val oil = http.ingredient("Olive oil")
         for (id in listOf(mayonnaise.id, oil.id)) http.put("/api/ingredients/$id/section") { setBody(SectionChoice("SAUCES")) }
-        val salad = http.post("/api/recipes") {
-            setBody(RecipeInput(title = "Salad", servings = 2, ingredients = "30 | ml | olive oil\n30 | g | mayonnaise", instructions = "Mix."))
-        }.body<RecipeDetail>().summary
-        val userId = db.userQueries.selectBySubject("sub-t").executeAsOne().id
-        db.planQueries.upsertMeal(userId, week, 0, "DINNER", salad.id, salad.title, 2.0, 500.0, 10.0, 0, 0, "PLANNED")
+        http.pickNew("Salad", 2, "30 | ml | olive oil\n30 | g | mayonnaise")
 
         // "Extra virgin olive oil" is one of the seed's aliases of olive oil: by its own name it would come
-        // before the mayonnaise; it sorts by its ingredient's name, right after the meals' row.
-        val list = http.add("Extra virgin olive oil").body<ShoppingList>()
-        assertEquals(listOf("i${mayonnaise.id}", "i${oil.id}", list.own("Extra virgin olive oil").key), list.items.map { it.key })
-        assertEquals("Extra virgin olive oil", list.items.last().name, "it keeps the name it was given")
-    }
-
-    @Test
-    fun anOwnItemOnTheListIsNotAdvisedAsStockUpAsWell() = testApplication {
-        val http = start()
-        http.post("/api/offers/refresh")
-        val oil = http.ingredient("Olive oil")
-        http.put("/api/ingredients/${oil.id}") {
-            setBody(IngredientInput(oil.name, oil.food?.nevoCode, oil.gramsPerPiece, oil.gramsPerMl, oil.category, pricePerKg = 8.0))
-        }
-        http.put("/api/pantry/staples/${oil.id}")
-        assertEquals(listOf("Olive oil"), http.list().stockUp.map { it.name }, "a staple that keeps, on offer")
-
-        val key = http.add("olive oil").body<ShoppingList>().own("olive oil").key
-        assertEquals(emptyList(), http.list().stockUp, "it is on the list already")
-        http.delete("/api/plans/$week/shopping/extras/${key.removePrefix("x:")}")
-        assertEquals(listOf("Olive oil"), http.list().stockUp.map { it.name })
+        // before the mayonnaise; it sorts by its ingredient's name, right after the picks' row.
+        val list = http.add("Extra virgin olive oil").body<WeekShopping>()
+        assertEquals(listOf("i${mayonnaise.id}", "i${oil.id}", list.own("Extra virgin olive oil").key), list.rows.map { it.key })
+        assertEquals("Extra virgin olive oil", list.rows.last().name, "it keeps the name it was given")
     }
 
     @Test
@@ -249,10 +234,10 @@ class ShoppingExtrasTest {
 
         assertEquals(HttpStatusCode.BadRequest, http.add("   ").status)
         assertEquals(HttpStatusCode.BadRequest, http.add("x".repeat(81)).status)
-        assertEquals(HttpStatusCode.BadRequest, http.post("/api/plans/$week/shopping/extras") { setBody("{}") }.status)
+        assertEquals(HttpStatusCode.BadRequest, http.post("/api/shopping/$week/extras") { setBody("{}") }.status)
         assertEquals(HttpStatusCode.BadRequest, http.add("Coffee", weekStart = "next-week").status)
-        assertEquals(HttpStatusCode.BadRequest, http.delete("/api/plans/$week/shopping/extras/coffee").status)
-        assertEquals(emptyList(), http.list().items, "nothing was stored")
+        assertEquals(HttpStatusCode.BadRequest, http.delete("/api/shopping/$week/extras/coffee").status)
+        assertEquals(emptyList(), http.list().rows, "nothing was stored")
         // 80 characters is the most, counting a character outside the BMP (a roll of paper) as one.
         val paper = "🧻"
         assertEquals(HttpStatusCode.BadRequest, http.add(paper.repeat(81)).status)
@@ -263,7 +248,7 @@ class ShoppingExtrasTest {
         assertEquals(HttpStatusCode.Conflict, full.status)
         val message = full.bodyAsText()
         assertTrue("100 own items that are not ticked off" in message, message)
-        assertEquals(ShoppingExtraInput.MAX_OPEN, http.list().items.size, "the refused one was not kept")
+        assertEquals(ShoppingExtraInput.MAX_OPEN, http.list().rows.size, "the refused one was not kept")
 
         // One ticked off is not open any more: it makes room for another.
         http.tick(http.list().own("Item 2").key)
@@ -298,8 +283,8 @@ class ShoppingExtrasTest {
         val priceScope = PriceScope(db, emptyList(), null, foods)
         val offers = priceScope.offers
         val userId = Logins(AccountStore(db)).resolve(Identity("sub-t", "t")).id
-        val shopping = UserScope(userId, db, foods, offers, priceScope.prices, null, pictures).shopping.ownItems
-        repeat(ShoppingExtraInput.MAX_OPEN - 2) { shopping.addExtra(week, ShoppingExtraInput("Item $it")) }
+        val shopping = UserScope(userId, db, foods, offers, priceScope.prices, pictures).shopping.weekChanges
+        repeat(ShoppingExtraInput.MAX_OPEN - 2) { shopping.addOwnItem(week, ShoppingExtraInput("Item $it")) }
 
         val start = CountDownLatch(1)
         val pool = Executors.newFixedThreadPool(8)
@@ -307,7 +292,7 @@ class ShoppingExtrasTest {
             pool.submit<String> {
                 start.await()
                 try {
-                    shopping.addExtra(week, ShoppingExtraInput("Racing $i"))
+                    shopping.addOwnItem(week, ShoppingExtraInput("Racing $i"))
                     "added"
                 } catch (e: ConflictException) {
                     "full"

@@ -120,7 +120,7 @@ class RecipeBankRealDataTest {
         val priceScope = PriceScope(db, emptyList(), null, foods)
         val offers = priceScope.offers
         for (account in AccountStore(db).all()) {
-            val recipes = UserScope(account, db, foods, offers, priceScope.prices, null, createTempDirectory("pictures").toFile()).recipes
+            val recipes = UserScope(account, db, foods, offers, priceScope.prices, createTempDirectory("pictures").toFile()).recipes
             val taken = recipes.view.list().filter { it.source == RecipeSource.COOKING_SITE }.associate { it.id to recipes.view.find(it.id) }
             val result = recipes.bankSync.syncCookingSite(emptyList())
             println("Account $account: ${taken.size} taken, ${recipes.view.list().size} mine; a sync of no file hides ${result.removed}")
@@ -161,7 +161,7 @@ class RecipeBankRealDataTest {
         val priceScope = PriceScope(db, emptyList(), null, foods)
         val offers = priceScope.offers
         for (account in AccountStore(db).all()) {
-            val scope = UserScope(account, db, foods, offers, priceScope.prices, null, createTempDirectory("pictures").toFile())
+            val scope = UserScope(account, db, foods, offers, priceScope.prices, createTempDirectory("pictures").toFile())
             assertTrue(scope.ingredients.list().all { it.label == null && it.portions.isEmpty() && it.removedPortions.isEmpty() }, "account $account")
             val recipes = scope.recipes.view.list()
             println("Account $account: ${recipes.size} recipes, ${recipes.count { it.nutrition?.complete == true }} counted in full")
@@ -171,11 +171,12 @@ class RecipeBankRealDataTest {
 
     /**
      * Across 27.sqm (issue 358): every table keeps its rows and every row what it had, no recipe is the foods of a slot and no
-     * planned meal has foods, and every account reads its recipes, its bank and every planned meal of every week as the
-     * rows had them before. Run as the tests above; prints each account's weeks and meals.
+     * planned meal has foods, and every account reads its recipes and its bank as the rows had them before. The plan's
+     * meals are no longer read by the app once 32.sqm (issue 479) drops them, so only their rows are compared. Run as the
+     * tests above.
      */
     @Test
-    fun aCopyOfARealDatabaseKeepsEveryRowAndEveryPlannedMealAsItWas() {
+    fun aCopyOfARealDatabaseKeepsEveryRowAcrossTheFoodsOfASlot() {
         val original = System.getenv("RECIPES_DB")?.let(::File) ?: return
         val copy = File(createTempDirectory("recipes").toFile(), "copy.db")
         original.copyTo(copy)
@@ -184,15 +185,9 @@ class RecipeBankRealDataTest {
         val tables = query(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
         val added = mapOf("recipe" to "slotFoods", "planMeal" to "foodsId")
         fun rows() = tables.associateWith { table -> query(url, "SELECT ${columnsOf(url, table).filterNot { added[table] == it }.joined()} FROM \"$table\"") }
-        fun meals(account: Long) = query(
-            url,
-            "SELECT weekStart || ' ' || day || ' ' || slot || ' ' || recipeId || ' ' || title || ' ' || printf('%.3f', portions) || ' ' || printf('%.3f', kcal) || ' ' || status " +
-                "FROM planMeal WHERE userId = $account ORDER BY weekStart, day, slot",
-        )
         val before = counts(url)
         val rows = rows()
         val accounts = query(url, "SELECT id FROM appUser ORDER BY id").map { it.toLong() }
-        val plans = accounts.associateWith(::meals)
         val lists = accounts.associateWith { account ->
             query(url, "SELECT id FROM recipe WHERE userId = $account AND addedAt IS NOT NULL ORDER BY id") to
                 query(url, "SELECT id FROM recipe WHERE userId = $account AND addedAt IS NULL AND removedAt IS NULL ORDER BY id")
@@ -211,16 +206,7 @@ class RecipeBankRealDataTest {
         val priceScope = PriceScope(db, emptyList(), null, foods)
         val offers = priceScope.offers
         for (account in accounts) {
-            val scope = UserScope(account, db, foods, offers, priceScope.prices, null, createTempDirectory("pictures").toFile())
-            val weeks = query(url, "SELECT DISTINCT weekStart FROM planMeal WHERE userId = $account ORDER BY weekStart").map(java.time.LocalDate::parse)
-            val read = weeks.flatMap { week ->
-                scope.plan.weekMeals.of(week).sortedWith(compareBy({ it.day }, { it.slot.name })).map { meal ->
-                    assertTrue(meal.foodsId == null && !meal.foodsOnly && meal.foods.isEmpty(), "account $account, $week: $meal")
-                    "$week ${meal.day} ${meal.slot} ${meal.recipeId} ${meal.title} ${"%.3f".format(java.util.Locale.ROOT, meal.portions)} ${"%.3f".format(java.util.Locale.ROOT, meal.kcal)} ${meal.status}"
-                }
-            }
-            println("Account $account: ${weeks.size} weeks, ${read.size} meals")
-            assertEquals(plans.getValue(account), read, "account $account: every planned meal as it was")
+            val scope = UserScope(account, db, foods, offers, priceScope.prices, createTempDirectory("pictures").toFile())
             val ids = scope.recipes.view.list().map { it.id.toString() }.sortedBy(String::toLong) to scope.recipes.view.bank().map { it.id.toString() }.sortedBy(String::toLong)
             assertEquals(lists.getValue(account), ids, "account $account: the same recipes mine and in the bank")
         }
@@ -264,7 +250,7 @@ class RecipeBankRealDataTest {
         val priceScope = PriceScope(db, emptyList(), null, foods)
         val offers = priceScope.offers
         for (account in accounts) {
-            val scope = UserScope(account, db, foods, offers, priceScope.prices, null, createTempDirectory("pictures").toFile())
+            val scope = UserScope(account, db, foods, offers, priceScope.prices, createTempDirectory("pictures").toFile())
             val dates = query(url, "SELECT DISTINCT date FROM foodLog WHERE userId = $account ORDER BY date")
             val read = dates.flatMap { date ->
                 scope.tracking.foodLog.day(date).extras.map { entry ->

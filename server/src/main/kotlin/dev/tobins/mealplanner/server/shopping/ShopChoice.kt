@@ -10,7 +10,7 @@ import dev.tobins.mealplanner.api.Store
 class ShopChoice(private val store: ShoppingStore) {
     fun setting(): ShopsSetting = ShopsSetting(stored())
 
-    /** The stores whose offers count for this account's plans and costs. */
+    /** The stores whose offers count for this account's recipes, picks and shopping list. */
     fun inUse(): Set<Store> = setting().storesInUse()
 
     /** Saves the account's stores; null goes back to every store. An empty list is refused. */

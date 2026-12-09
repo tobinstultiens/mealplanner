@@ -22,10 +22,9 @@ import dev.tobins.mealplanner.server.db.IngredientPortion as PortionRow
 
 /**
  * One account's ingredient catalogue, as every feature reads it: its ingredients, the one a recipe line means
- * ([resolver]), the names the offers are matched by, and the marks other features set on one (a staple, whether it
- * keeps, its shop section). New and changed ingredients, the default catalogue and the texts linked to a NEVO food by
- * their exact name are added here, each in one transaction with moving the ticks of the texts it linked ([linking]), as is
- * a text's link taken away ([unlinking]);
+ * ([resolver]), the names the offers are matched by, and the shop section other features set on one. New and changed
+ * ingredients, the default catalogue and the texts linked to a NEVO food by their exact name are added here, each in one
+ * transaction with moving the ticks of the texts it linked ([linking]), as is a text's link taken away ([unlinking]);
  * checking and writing an ingredient's values is [IngredientEdits]', and the texts the account links by hand are
  * [TextMappings]'. It reads and writes through [store], built for the account, so it never names one.
  */
@@ -125,17 +124,6 @@ class Catalogue(private val store: IngredientStore, private val foods: NevoFoods
         val excluded = store.excludedMatches()
             .mapTo(HashSet()) { ExcludedMatch(Store.valueOf(it.store), it.titleKey, it.ingredientId) }
         return OfferTerms(ingredients.mapValues { (id, ingredient) -> listOf(ingredient.name) + aliases[id].orEmpty() }, excluded)
-    }
-
-    fun setStaple(id: Long, staple: Boolean) = store.writing { requireIngredient(id).also { store.setStaple(id, staple) } }
-
-    /** Whether ingredients keep until next week, where the account set it by hand, by id. */
-    fun keepsByHand(): Map<Long, Boolean> = store.keepsByHand().associate { it.id to (it.keeps != 0L) }
-
-    /** Sets by hand whether an ingredient keeps until next week; null goes back to its shop section's answer. */
-    fun setKeeps(id: Long, keeps: Boolean?): Unit = store.writing {
-        requireIngredient(id)
-        store.setKeeps(id, keeps)
     }
 
     /** The ingredients my recipes use, by id; recipes only in the bank are not cooked from, so they do not count. */

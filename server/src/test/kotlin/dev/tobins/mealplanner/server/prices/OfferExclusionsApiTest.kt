@@ -55,7 +55,7 @@ class OfferExclusionsApiTest {
 
     private fun ApplicationTestBuilder.start(): HttpClient {
         val config = ServerConfig(port = 0, databaseUrl = "jdbc:sqlite::memory:", cookingRepo = null)
-        application { module(config, openDatabase(config.databaseUrl).second, listOf(jumbo, ah), priceSource = null, generator = null, verifier = TestTokens) }
+        application { module(config, openDatabase(config.databaseUrl).second, listOf(jumbo, ah), priceSource = null, verifier = TestTokens) }
         return createClient {
             install(ContentNegotiation) { json() }
             defaultRequest {

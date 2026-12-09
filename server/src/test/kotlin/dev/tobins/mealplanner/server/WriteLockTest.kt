@@ -12,14 +12,12 @@ import dev.tobins.mealplanner.api.ActivityLevel
 import dev.tobins.mealplanner.api.AddedInput
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
-import dev.tobins.mealplanner.api.MealChoice
-import dev.tobins.mealplanner.api.MealStatus
+import dev.tobins.mealplanner.api.PickInput
 import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeInput
 import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.api.RotationInput
-import dev.tobins.mealplanner.api.Routines
 import dev.tobins.mealplanner.api.Sex
 import dev.tobins.mealplanner.api.ShoppingCheck
 import dev.tobins.mealplanner.api.ShoppingExtraInput
@@ -38,7 +36,6 @@ import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.bearerAuth
-import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.put
@@ -97,7 +94,7 @@ class WriteLockTest {
         dir.deleteRecursively()
     }
 
-    /** Another connection's write, to run once inside [within] ("StockKeeping.useUp"), right after a read there. */
+    /** Another connection's write, to run once inside [within] ("Picks.pick"), right after a read there. */
     private class Meddling(val within: String, val write: () -> Unit) {
         fun isIn(stack: Array<StackTraceElement>): Boolean {
             val (type, function) = within.split('.')
@@ -145,10 +142,10 @@ class WriteLockTest {
     private lateinit var driver: MeddlingDriver
 
     /** Another connection, as a second server process has; [lastWrite] reads what it wrote last. */
-    private val otherDatabase = lazy { openDatabase(url).also { it.second.planQueries.ensureSource("AH") } }
+    private val otherDatabase = lazy { openDatabase(url).also { it.second.offerQueries.ensureSource("AH") } }
     private val other by lazy { otherDatabase.value.second }
 
-    private fun lastWrite() = other.planQueries.selectSources().executeAsList().single().error
+    private fun lastWrite() = other.offerQueries.selectSources().executeAsList().single().error
 
     private fun ApplicationTestBuilder.start(): HttpClient {
         val repo = File(dir, "cooking")
@@ -160,7 +157,7 @@ class WriteLockTest {
         )
         driver = MeddlingDriver(openDatabase(url).first)
         val db = Database(driver)
-        application { module(config, db, offerSources = emptyList(), priceSource = null, generator = null, verifier = names) }
+        application { module(config, db, offerSources = emptyList(), priceSource = null, verifier = names) }
         return createClient {
             install(ContentNegotiation) { json() }
             defaultRequest {
@@ -179,7 +176,7 @@ class WriteLockTest {
         var writer: Thread? = null
         driver.meddling.set(Meddling(within) {
             // Time to commit, as it would when nothing holds the lock; then the request goes on without it.
-            writer = thread { other.planQueries.recordFailure("written during $change", "AH") }.apply { join(300) }
+            writer = thread { other.offerQueries.recordFailure("written during $change", "AH") }.apply { join(300) }
         })
         val response = request()
         assertTrue(response.status.isSuccess(), "$change: ${response.status} ${response.bodyAsText()}")
@@ -192,29 +189,15 @@ class WriteLockTest {
         val http = start()
         http.post("/api/sync/cooking")
         http.addWholeBank()
-        http.put("/api/profile") { setBody(Profile(90.0, 180.0, 30, Sex.MALE, ActivityLevel.LIGHT, kcalOverride = 2000)) }
         val beef = http.get("/api/ingredients").body<List<Ingredient>>().first { it.name == "Beef raw" }.id
         val dinner = http.get("/api/recipes").body<List<RecipeSummary>>().first { it.title == "Dinner 1" }
 
-        // The plan (WeekPlans, Eating), and a stock change joined from inside it (StockKeeping.useUp, giveBack).
-        whileAnotherWrites("a replan", "WeekPlans.generate") { http.post("/api/plans/$week/generate") }
-        whileAnotherWrites("eating a meal", "Eating.setStatus") { http.put("/api/plans/$week/meals/1/dinner/status") { setBody(MealStatus.EATEN) } }
-        whileAnotherWrites("un-eating it", "Eating.setStatus") { http.put("/api/plans/$week/meals/1/dinner/status") { setBody(MealStatus.PLANNED) } }
-
-        // The stock on its own (StockKeeping) and from the shopping list (Ticking).
-        val stockUp = ShoppingKey.Stock(beef).toString()
-        whileAnotherWrites("a stock-up tick", "StockKeeping.putOnHandFrom") { http.put("/api/plans/$week/shopping") { setBody(ShoppingCheck(stockUp, true, grams = 500.0)) } }
-        whileAnotherWrites("taking it back", "StockKeeping.takeBackOnHand") { http.put("/api/plans/$week/shopping") { setBody(ShoppingCheck(stockUp, false)) } }
-        whileAnotherWrites("on hand by hand", "StockKeeping.setOnHand") { http.put("/api/pantry/on-hand/$beef") }
-        whileAnotherWrites("off hand by hand", "StockKeeping.setOnHand") { http.delete("/api/pantry/on-hand/$beef") }
-
-        // A bought item no meal needs any more, used up (Ticking.useUp, StockKeeping.addToStock).
-        val later = "2026-11-23"
-        http.put("/api/plans/$later/meals/0/dinner") { setBody(MealChoice(dinner.id)) }
-        http.put("/api/plans/$later/shopping") { setBody(ShoppingCheck(ShoppingKey.Ingredient(beef).toString(), true)) }
-        http.delete("/api/plans/$later/meals/1/lunch")
-        http.delete("/api/plans/$later/meals/0/dinner")
-        whileAnotherWrites("using up what was bought", "Ticking.useUp") { http.post("/api/plans/$later/shopping/use-up") { setBody(ShoppingRowKey("i$beef")) } }
+        // The week's picks (Picks) and their shopping list (WeekShoppingChanges), which reads the row a tick remembers.
+        whileAnotherWrites("picking a recipe", "Picks.pick") { http.put("/api/picks/$week/${dinner.id}") { setBody(PickInput(4)) } }
+        val tick = ShoppingCheck(ShoppingKey.Ingredient(beef).toString(), true)
+        whileAnotherWrites("ticking a row", "WeekShoppingChanges.setChecked") { http.put("/api/shopping/$week") { setBody(tick) } }
+        http.put("/api/picks/$week/${dinner.id}") { setBody(PickInput(8)) }
+        whileAnotherWrites("ticking it again", "WeekShoppingChanges.tickAgain") { http.put("/api/shopping/$week/again") { setBody(ShoppingRowKey(tick.key)) } }
 
         // The catalogue (Catalogue.linking) and the recipes (RecipeEdits, MyRecipes, BankSync).
         whileAnotherWrites("a new ingredient", "Catalogue.linking") { http.post("/api/ingredients") { setBody(IngredientInput("Pepper")) } }
@@ -222,7 +205,6 @@ class WriteLockTest {
         whileAnotherWrites("editing a recipe", "RecipeEdits.update") { http.put("/api/recipes/${own.id}") { setBody(RecipeInput("Beef bowl", 2, "300 | g | beef")) } }
         whileAnotherWrites("taking it out of the rotation", "MyRecipes.changeRotation") { http.put("/api/recipes/${own.id}/rotation") { setBody(RotationInput(false)) } }
         whileAnotherWrites("adding it again, in the rotation", "MyRecipes.changeAdded") { http.put("/api/recipes/${own.id}/added") { setBody(AddedInput(added = true)) } }
-        whileAnotherWrites("pinning it as a routine", "MyRecipes.saveRoutines") { http.put("/api/routines") { setBody(Routines(snack = own.id)) } }
         File(dir, "cooking/content/recipes/dinner0.md").appendText("\nA new note.")
         whileAnotherWrites("a sync of the cooking site", "BankSync.syncCookingSite") { http.post("/api/sync/cooking") }
 
@@ -372,7 +354,7 @@ class WriteLockTest {
     fun aRequestThatWaitsTooLongToWriteIsAnsweredBusy() = testApplication {
         val (opened, db) = openDatabase(url, writeWait = Duration.ofMillis(300))
         val config = ServerConfig(port = 0, databaseUrl = url, cookingRepo = null, dataDir = File(dir, "data"))
-        application { module(config, db, offerSources = emptyList(), priceSource = null, generator = null, verifier = names) }
+        application { module(config, db, offerSources = emptyList(), priceSource = null, verifier = names) }
         try {
             val http = createClient {
                 install(ContentNegotiation) { json() }
@@ -392,7 +374,7 @@ class WriteLockTest {
                 val busy = http.put("/api/profile") { setBody(profile) }
                 assertEquals(HttpStatusCode.ServiceUnavailable, busy.status)
                 assertTrue("try again" in busy.bodyAsText(), busy.bodyAsText())
-                assertFalse("reason" in busy.bodyAsText(), "a busy write is not \"generation is off\": ${busy.bodyAsText()}")
+                assertFalse("reason" in busy.bodyAsText(), "a busy write gives no reason: ${busy.bodyAsText()}")
             } finally {
                 release.countDown()
             }
@@ -445,7 +427,7 @@ class WriteLockTest {
         val prices = priceScope.prices
         val pictures = File(dir, "pictures")
         val nevoFile = File(dir, "nevo.csv").apply { writeText(nevo) }
-        fun scope(account: Long) = UserScope(account, db, foods, offers, prices, null, pictures)
+        fun scope(account: Long) = UserScope(account, db, foods, offers, prices, pictures)
         val accounts = (1..6).map { Logins(users).resolve(Identity("sub-$it", "user$it")).id }
         val writers = accounts.map { account ->
             elsewhere("account-$account") {
@@ -453,8 +435,9 @@ class WriteLockTest {
                 repeat(8) { n ->
                     val recipe = user.recipes.edits.create(RecipeInput("Dish $account-$n", 2, "${100 + n} | g | beef"))
                     assertEquals("Dish $account-$n" to 100.0 + n, recipe.summary.title to recipe.ingredients.single().line.amount)
-                    val item = user.shopping.ownItems.addExtra(week, ShoppingExtraInput("Item $n")).items.single { it.key.startsWith("x:") && it.name == "Item $n" }
-                    user.shopping.ticking.setChecked(week, ShoppingCheck(item.key, true))
+                    val item = user.shopping.weekChanges.addOwnItem(week, ShoppingExtraInput("Item $n")).groups.flatMap { it.rows }
+                        .single { it.key.startsWith("x:") && it.name == "Item $n" }
+                    user.shopping.weekChanges.setChecked(week, ShoppingCheck(item.key, true))
                     users.setMeta(account, "last", "$n")
                 }
             }
@@ -463,7 +446,8 @@ class WriteLockTest {
         for (account in accounts) {
             val user = scope(account)
             assertEquals((0..7).map { "Dish $account-$it" }, user.recipes.view.list().map { it.title }.sorted(), "account $account")
-            assertEquals((0..7).map { "Item $it" }, user.shopping.view.get(week).items.filter { it.key.startsWith("x:") && it.checked }.map { it.name }.sorted())
+            val rows = user.shopping.week.get(week).groups.flatMap { it.rows }
+            assertEquals((0..7).map { "Item $it" }, rows.filter { it.key.startsWith("x:") && it.checked }.map { it.name }.sorted())
             assertEquals("7", users.meta(account, "last"))
         }
     }

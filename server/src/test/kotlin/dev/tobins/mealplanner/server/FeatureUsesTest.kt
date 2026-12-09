@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
  * uses a feature this list does not allow fails the test; so does an entry no file uses any more, so that the list
  * only gets shorter. It reads the source files' package and import lines, nothing more.
  *
- * Some entries are uses one would rather not have (a cycle, such as plan and shopping using each other); they are
+ * Some entries are uses one would rather not have (a cycle, such as ingredients and recipes using each other); they are
  * here because they exist, and removing them is later work, never a reason to add another.
  * The root package may use every feature (it starts the server and builds each account's repositories) and every
  * feature may use the root, so neither is listed.
@@ -19,11 +19,10 @@ class FeatureUsesTest {
     private val allowed: Map<String, Set<String>> = mapOf(
         "accounts" to emptySet(),
         "ingredients" to setOf("accounts", "prices", "recipes"),
-        "plan" to setOf("accounts", "ingredients", "recipes", "shopping"),
         "prices" to setOf("ingredients"),
-        "recipes" to setOf("accounts", "ingredients", "plan", "prices"),
-        "shopping" to setOf("accounts", "ingredients", "plan", "prices", "recipes"),
-        "tracking" to setOf("accounts", "ingredients", "plan", "recipes"),
+        "recipes" to setOf("accounts", "ingredients", "prices"),
+        "shopping" to setOf("ingredients", "prices", "recipes"),
+        "tracking" to setOf("accounts", "ingredients", "recipes"),
     )
 
     private val base = "dev.tobins.mealplanner.server"

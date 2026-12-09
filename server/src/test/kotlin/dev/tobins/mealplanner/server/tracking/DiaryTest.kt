@@ -82,7 +82,7 @@ class DiaryTest {
         val opened = openDatabase(config.databaseUrl)
         driver = opened.first
         db = opened.second
-        application { module(config, db, offerSources = emptyList(), priceSource = null, generator = null, verifier = TestTokens, today = { LocalDate.parse(date) }) }
+        application { module(config, db, offerSources = emptyList(), priceSource = null, verifier = TestTokens, today = { LocalDate.parse(date) }) }
     }
 
     private fun ApplicationTestBuilder.clientFor(token: String): HttpClient = createClient {

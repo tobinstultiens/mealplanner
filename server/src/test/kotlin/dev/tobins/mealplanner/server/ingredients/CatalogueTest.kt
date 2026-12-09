@@ -4,7 +4,6 @@ import dev.tobins.mealplanner.api.ActivityLevel
 import dev.tobins.mealplanner.api.AddedInput
 import dev.tobins.mealplanner.api.DailyTargets
 import dev.tobins.mealplanner.api.Ingredient
-import dev.tobins.mealplanner.api.Pantry
 import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.ProfileState
 import dev.tobins.mealplanner.api.Sex
@@ -273,24 +272,5 @@ class CatalogueTest {
         assertEquals(overridden, http.get("/api/profile").body<ProfileState>())
 
         assertEquals(HttpStatusCode.BadRequest, http.put("/api/profile") { setBody(profile.copy(weightKg = 5.0)) }.status)
-    }
-
-    @Test
-    fun pantryTracksStaplesAndOnHandItems() = testApplication {
-        val http = start()
-        val catalogue = http.get("/api/ingredients").body<List<Ingredient>>()
-        val onion = catalogue.first { it.name == "Onion" }
-        val soy = catalogue.first { it.name == "Soy sauce" }
-        assertEquals(Pantry(emptyList(), emptyList()), http.get("/api/pantry").body<Pantry>())
-
-        http.put("/api/pantry/staples/${soy.id}")
-        http.put("/api/pantry/on-hand/${onion.id}")
-        val pantry = http.put("/api/pantry/on-hand/${onion.id}").body<Pantry>()
-        assertEquals(listOf("Soy sauce"), pantry.staples.map { it.name })
-        assertEquals(listOf("Onion"), pantry.onHand.map { it.name }, "adding twice keeps one entry")
-
-        http.delete("/api/pantry/staples/${soy.id}")
-        assertEquals(Pantry(emptyList(), emptyList()), http.delete("/api/pantry/on-hand/${onion.id}").body<Pantry>())
-        assertEquals(HttpStatusCode.NotFound, http.put("/api/pantry/on-hand/99999").status)
     }
 }

@@ -37,7 +37,6 @@ dependencies {
     implementation(libs.ktor.client.okhttp)
     implementation(libs.ktor.client.content.negotiation)
     implementation(libs.jgit)
-    implementation(libs.anthropic.java)
     implementation(libs.kaml)
     implementation(libs.logback)
 

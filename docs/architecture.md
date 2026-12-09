@@ -5,13 +5,12 @@ a change to it touches is in one place, and what several features share is in a 
 
 | Feature | What it holds |
 |---|---|
-| `plan` | The week's plan: planning, meals and their changes, preps and batches, standard meals, what is due today (the notifications) |
-| `shopping` | The shopping list of the plan's days with its advice, the list of the week's picks with what is eaten often to stock up on, the shops, the sections of a shop |
-| `recipes` | The bank and the account's own recipes, their pictures and toppings, the cooking site, recipe generation, the week's picks and the recipes ranked by the week's offers |
-| `ingredients` | The account's ingredients, their foods (NEVO), the stock, products found by label or barcode |
+| `shopping` | The list of the week's picks with what is eaten often to stock up on, the shops, the sections of a shop |
+| `recipes` | The bank and the account's own recipes, their pictures, the cooking site, the week's picks and the recipes ranked by the week's offers |
+| `ingredients` | The account's ingredients, their foods (NEVO), products found by label or barcode |
 | `prices` | Offers, regular prices, the price history, deal verdicts, the stores' sources |
-| `tracking` | What was eaten, planned or not, and the progress against the targets |
-| `accounts` | Login, registration, the profile (weight, targets), the account's settings |
+| `tracking` | What was eaten, the weighings and the weigh-in that is due (the notifications), and the progress against the targets |
+| `accounts` | Login, the profile (weight, targets), the account's settings |
 
 `shared` is not ordered this way: it is pure rules and the API's types, frozen per release by
 `ReleasedAppTest`.
@@ -19,12 +18,11 @@ a change to it touches is in one place, and what several features share is in a 
 ## The server
 
 `server/src/main/kotlin/dev/tobins/mealplanner/server/` has the root package and one package per
-feature (`plan`, `shopping`, `recipes`, `ingredients`, `prices`, `tracking`, `accounts`). A feature's
+feature (`shopping`, `recipes`, `ingredients`, `prices`, `tracking`, `accounts`). A feature's
 routes, rules and database code are in its package: its `*Routes.kt`, its stores, the classes with
 its rules. Packages a feature had for one outside source go under it, and keep their name:
 `prices.offers` (the stores' offers), `prices.history` (price history and verdicts), `shopping.sections`
-(a shop's sections), `recipes.generation` (the recipe writer), `ingredients.products` (label and barcode
-lookup). The `.sq` files and the generated `db` package stay where they are: the tables are shared, not
+(a shop's sections), `ingredients.products` (label and barcode lookup). The `.sq` files and the generated `db` package stay where they are: the tables are shared, not
 a feature's.
 
 ### What stays in the root package
@@ -39,8 +37,7 @@ Only what starts the server, or what several features share:
 | `Errors.kt` | The errors every route maps to an answer |
 | `BackgroundJobs.kt` | The scheduled loops that refresh the shared data and sync the cooking sites |
 | `BuildInfo.kt` | What version and commit run |
-| `ServerToday.kt` | The server's today (Amsterdam), for plan, shopping and tracking |
-| `PickedFood.kt` | A food picked in an amount of its unit, which a plan slot (`plan`) and the food log (`tracking`) check and count alike |
+| `ServerToday.kt` | The server's today (Amsterdam), for recipes, shopping and tracking |
 | `PublicRoutes.kt` | What needs no login: the web client, the health checks, the login's address and the app links; it belongs to no one feature |
 
 The root may use every feature, and every feature may use the root.
@@ -50,13 +47,11 @@ The root may use every feature, and every feature may use the root.
 `FeatureUsesTest` holds the list of allowed uses between feature packages and fails for a file that uses
 a feature the list does not allow, and for an entry no file uses any more. The list records what the code
 has; it is not a design. Some of it one would rather not have, as these pairs of features use each other:
-`plan` and `shopping` (the plan feeds the list and reads its rows; the list reads the plan's week and shortfalls),
-`plan` and `recipes` (the plan reads recipes as candidates; toppings and generation read the plan's meals, and `RecipeStore` reads `Plan.sq`
-to see where a recipe is planned), `ingredients` and `recipes`, and `ingredients` and `prices` (offers excluded for an ingredient).
+`ingredients` and `recipes`, and `ingredients` and `prices` (offers excluded for an ingredient).
 `tracking` uses `recipes` to log a serving of a recipe or a pick eaten (`EatenServings`), as it uses `ingredients` to log a food;
 `recipes` uses no `tracking`, and reads how many servings of a pick the log has in `WeekPick.sq`. `shopping` uses no `tracking`
 either: `ShoppingScope` is handed the days each food was logged on (`Diary.daysLogged`) by `UserScope`, as plain values.
-`ShoppingKey` is in `ingredients`, as the ingredients' ticks and stock read it and the list uses it; the cooking site's sync routes are
+`ShoppingKey` is in `ingredients`, as the ingredients' ticks read it and the list uses it; the cooking site's sync routes are
 `recipes`' (`RecipeRoutes.kt`), and `DueNotifications` is handed the days of the weighings by `UserScope`, not `Weights`.
 Removing such a use is later work; adding one is a reason to ask where the thing belongs instead.
 
@@ -93,115 +88,73 @@ of files, so that a new file is checked as it is added:
   stores and the classes with rules from it: `Database.kt`, `Application.kt` and the `*Scope.kt` classes;
 - a store names no class with rules, which the test takes to be a class built on a store, or on another such class.
 
-Every feature is split so: the plan (#385), the recipes (#386), the shopping list (#387), the ingredients (#409), the
-prices (#410), and the tracking and the accounts (#412).
-
-The plan (`plan`), as its classes came out of `PlanRepository`, `PrepRepository`, `Batches.kt`, `PlanningRepository`,
-`MealAdjustments` and `SlotFoods`:
-
-| Class | What it does |
-|---|---|
-| `PlanStore` | The store: reads and writes the plan's tables (`Plan.sq`, what the stock gave a meal, and the recipes of the slots' foods with their lines) for one account, and opens its transactions |
-| `WeekMeals` | Reads a week's meals with their batches and sides, as the shopping list and the stock count them, and stores a meal in a slot with what stays there (its side, a share in the box, its foods) |
-| `KeptMeals` | Which meals stay as they are, and why: those planning keeps, a meal the stock went down for or that makes a batch, a side that stays, the slots no standard meal can take |
-| `WeekPlans` | Plans a week with the planner (Generate, and Done on the planning screen), and what the planner is given for a week |
-| `MealChanges` | Changes one meal: chosen, rerolled, a dinner moved to another day with its leftovers, a standard meal in its place, locked, removed |
-| `FoodChanges` | Puts foods in a meal's slot, changes them and takes them out |
-| `Eating` | Cooks or eats a meal: eaten, skipped or planned again, what was in it, and what either takes from the stock or gives back |
-| `WeekShortfalls` | What the adjusted meals of a week leave later meals short of, for the shopping list and the Adjust screen's warnings |
-| `WeekCosts` | What a week costs: its prices and offers, what each meal and the week cost, the day's sums, the rests of fresh packs |
-| `WeekView` | The week as the Plan shows it (`WeekPlan`), which every change answers |
-| `Prepping` | Preps a meal: makes a batch in its meals or as sides, grows it by a side, takes a side out, removes the batch |
-| `SpareShares` | What is left of a batch in the box: the skipped shares still to eat and where, eating one in a later meal, the batches past their last day |
-| `Planning` | The planning screen: chooses dinners for a week and hides recipes for it, the days still open and the totals, and Done, which plans the week with the chosen dinners |
-| `SuggestedDinners` | The dinners the planning screen suggests for a week, or finds for a search, with what each card says of its grounds (offers, on hand, the rests of packs) |
-| `MealAdjustments` | What a meal ate that differs from its recipe: its lines, its numbers and what eating it takes, and storing those changes |
-| `SlotFoods` | The foods in a slot as the recipe the plan makes for it: adds, changes and takes out a food, their title, and the numbers they count |
-| `Batch` (`Batches.kt`) | A batch with its meals as the store reads them, and what follows from them: the meal that makes it, made or not, its servings, what may be left after its last day |
-| `PlanScope` | Builds the store and these classes for one account, as they call each other; `UserScope` builds it |
+Every feature is split so: the recipes (#386), the shopping list (#387), the ingredients (#409), the prices (#410), and
+the tracking and the accounts (#412). (The plan, split in #385, went with the features issue 479 removed.)
 
 A feature's remaining classes, split after its first ones, go through the store the feature has, not one of their own:
-their queries are added to it, as the preps' (#407) were to `PlanStore`. The preps read and write the plan's own tables
-(`prep` and `prepPortion` go with a meal's row and are read with every week), and `PlanStore` read them before, so a
-second store would have split one set of tables between two classes. A feature gets a second store only for tables its
-store does not read, named after them, or when its store would pass about 400 lines. The recipes of the slots' foods
-(#408, `recipe.slotFoods` and their lines in `Recipe.sq`) went to `PlanStore` for that reason: a meal's row points at
-them, and the store read `recipe` already for the planning screen's rows.
+their queries are added to it. A feature gets a second store only for tables its store does not read, named after them,
+or when its store would pass about 400 lines.
 
-`StandardMealRepository` (the standard meals) and `DueNotifications` (what is due today) were classes of their own
-before and call no query; choosing a standard meal opens its transaction with `PlanStore`'s `writing`.
-
-The recipes (`recipes`), as their classes came out of `RecipeRepository`, `RecipeToppings` and `RecipePictures`:
+The recipes (`recipes`), as their classes came out of `RecipeRepository` and `RecipePictures`:
 
 | Class | What it does |
 |---|---|
-| `RecipeStore` | The store: reads and writes the recipes, their lines, toppings and what is stored of their pictures, and the routines for one account, where a recipe is planned (which keeps it from being deleted or put back) and what its meals had in them, and opens their transactions |
-| `RecipeView` | The recipes as the app shows them: my recipes, the bank, one recipe with its lines, toppings, nutrition and this week's cost, which every change answers |
-| `MyRecipes` | Which recipes are mine: adds them from the bank and puts them back, the rotation, the routines, deleting one; a recipe of another account or only in the bank is refused here (404, 409) |
-| `RecipeEdits` | Writes a recipe: a new one, an edit, the lines of one being edited as they would be saved, its rating, kind and slots, how long it keeps, a standard meal or not |
-| `RecipeCandidates` | The recipes as the plan, the planner and the shopping list read them: candidates to plan, the standard meals, their lines with their ingredients, fibre and cost |
+| `RecipeStore` | The store: reads and writes the recipes, their lines and what is stored of their pictures for one account, and opens their transactions |
+| `RecipeView` | The recipes as the app shows them: my recipes, the bank, one recipe with its lines, nutrition and this week's cost, which every change answers |
+| `MyRecipes` | Which recipes are mine: adds them from the bank and puts them back, the rotation, deleting one; a recipe of another account or only in the bank is refused here (404, 409) |
+| `RecipeEdits` | Writes a recipe: a new one, an edit, the lines of one being edited as they would be saved, its rating, kind and slots |
+| `RecipeCandidates` | The recipes as the list of the week's picks reads them: their lines with the ingredient each one means |
 | `BankSync` | Brings the account's bank in line with its cooking site as `CookingSync` read it: new, changed and removed recipes |
-| `RecipeToppings` | A recipe's toppings, which nothing counts until a meal has one added, and the add-ons a meal of it is offered: its toppings, then what its earlier meals had added |
 | `RecipePictures` | The web-sized copies of the bank's pictures in the account's folder: brings them in line with the cooking site, finds one, forgets the bank's or a deleted recipe's |
-| `WeekOffers` | A week's prices with the offers of some stores and the best offer per ingredient: what a recipe costs that week and the offers it uses, each with what it alone saves, which the planning screen's suggestions, the picks and the ranking name alike |
+| `WeekOffers` | A week's prices with the offers of some stores and the best offer per ingredient: what a recipe costs that week and the offers it uses, each with what it alone saves, which the picks, their list and the ranking name alike |
 | `RecipeServings` | A serving of the account's recipes in a week: its five numbers, cost, saving and offers; my meals ranked by saving, protein or fibre; a serving eaten, as the diary logs it |
 | `PickStore` | The picks' store: reads and writes the recipes picked for a week (`weekPick`, `WeekPick.sq`) with the servings the log has eaten of each, for one account |
 | `Picks` | The week's picks (issue 471): picks a recipe with its servings, changes and unpicks it, lists the week, gives a serving still to eat for the diary to log, and the recipes and servings the week's shopping list buys for |
 | `RecipeScope` | Builds the stores and these classes but `RecipePictures` for one account, as they call each other; `UserScope` builds it, and `RecipePictures` on its store, as that needs the pictures' folder too |
 
-`CookingSync` and `GenerationService` were classes of their own before and call no query.
+`CookingSync` was a class of its own before and calls no query.
 
-The shopping list (`shopping`), as its classes came out of `ShoppingListRepository`, `ShopsRepository` and
-`ShoppingAdviceRepository`:
+The shopping list (`shopping`), as its classes came out of `ShoppingListRepository` and `ShopsRepository`:
 
 | Class | What it does |
 |---|---|
-| `ShoppingStore` | The store: reads and writes a week's ticks, the dismissed advice groups among them, and the own items (`Shopping.sq`), and which advice the list gives and which stores the account shops at (`userMeta`), for one account, and opens their transactions |
-| `ShoppingListView` | The week's list as the app shows it (`ShoppingList`), which every change answers: its rows with their ticks, stock and offers, what was bought that no meal needs any more, and the advice next to it |
-| `WeekTicks` | A week's ticks as both lists read them, with what each remembers of its row |
-| `WeekShoppingView` | The list of the week's picks (`WeekShopping`, issue 474), which its changes answer: what the picks need, by `shoppingNeeds` as the list above, and the own items, in a group per store of the offer each row goes by (`WeekOffers`) and "Any store", with what the offers save; the bought rows no pick needs any more; the suggestions to stock up (`EatenOften`) by the same offers |
-| `WeekShoppingChanges` | Ticks a row of the list of the picks off and on and again, adds and deletes own items, through `Ticking.insertTick` and `OwnItems`, so both lists keep the same ticks and own items; puts a suggestion to stock up on the list as an own item, or dismisses it for the week |
+| `ShoppingStore` | The store: reads and writes a week's ticks, the dismissed suggestions to stock up among them, and the own items (`Shopping.sq`), and which stores the account shops at (`userMeta`), for one account, and opens their transactions |
+| `WeekTicks` | A week's ticks as the list reads them, with what each remembers of its row |
+| `WeekShoppingView` | The list of the week's picks (`WeekShopping`, issue 474), which its changes answer: what the picks need, by `shoppingNeeds`, and the own items, in a group per store of the offer each row goes by (`WeekOffers`) and "Any store", with what the offers save; the bought rows no pick needs any more; the suggestions to stock up (`EatenOften`) by the same offers |
+| `WeekShoppingChanges` | Ticks a row off and on and again, adds and deletes own items, through `Ticking.insertTick` and `OwnItems`; puts a suggestion to stock up on the list as an own item, or dismisses it for the week |
 | `EatenOften` | What the account eats often (issue 475): the foods the diary has on at least 8 of the last 30 days, suggested to stock up on when the list of the picks has an offer for them and no row |
-| `WeekNeeds` | What a week's list is to hold, row by row in its shop section: what the planned meals need, all of them and those still to cook, and the own items |
-| `ListAdvice` | The advice next to the list, unless switched off or dismissed: which advice the account chose, which offers of the account's stores it goes by, stocking up, and buying ahead |
-| `BuyingAhead` | What to buy this week for next week's meals: those planned, or a provisional pick when next week has no plan yet |
-| `Ticking` | Ticks a row off or back on with what it remembers and puts on hand, ticks a row again, uses up a bought item no meal needs any more, hides an advice group |
+| `Ticking` | What a tick remembers of its row: what the row said and what its offer saved, or for a tick sent late what the phone showed, within bounds (`LateTick.kt`) |
 | `OwnItems` | Adds an own item, ticks it off as bought in a week, deletes it |
 | `ShopChoice` | The stores the account shops at, which every feature's offers go by: at least one, or all of them |
 | `ShoppingScope` | Builds these classes for one account on its store, as they call each other; `UserScope` builds it |
 
-`UserScope` builds the store and `ShopChoice`, before the list's other classes: the recipes, the plan and the deal
-verdicts read the stores the account shops at, and the list's rules are built from those features. The advice and the
-shops are two of the account's settings in `userMeta`, as the routines are in `RecipeStore`: a few values read with the
-list, so they are in the list's store rather than one of their own. `ShoppingNeeds`, `ShoppingAdvisor`
-and `ShopSections` were classes of their own before and call no query.
+`UserScope` builds the store and `ShopChoice`, before the list's other classes: the recipes and the deal verdicts read
+the stores the account shops at, and the list's rules are built from those features. The shops are one of the account's
+settings in `userMeta`: a value read with the list, so it is in the list's store rather than one of its own.
+`ShoppingNeeds` and `ShopSections` were classes of their own before and call no query.
 
-The ingredients (`ingredients`), as their classes came out of `IngredientRepository`, `StockRepository` and
-`FoodRepository`:
+The ingredients (`ingredients`), as their classes came out of `IngredientRepository` and `FoodRepository`:
 
 | Class | What it does |
 |---|---|
 | `IngredientStore` | The store: reads and writes the account's ingredients with their labels, portions and marks, the links from line texts to them and the lines of my recipes (`Ingredient.sq`), the offers the account said are not an ingredient, and the ticks of the list's rows a link moves, for one account, and opens their transactions |
-| `StockStore` | The stock's store: reads and writes what is on hand by hand, the stock and what meals took from it (`Pantry.sq`), with a week's ticks and whether an ingredient is the account's, for one account |
 | `FoodStore` | The NEVO foods' store: reads them and the release they came from, and replaces them all (`Food.sq`); shared by every account |
-| `Catalogue` | The account's ingredients as every feature reads them: the list, one ingredient, the one a recipe line means, the names offers are matched by, the ingredients my recipes use; the marks other features set (a staple, keeps, a shop section); adding and changing an ingredient, the default catalogue and the texts linked by a NEVO food's exact name, each moving the ticks of the texts it linked; a text's link taken away, moving its tick back |
+| `Catalogue` | The account's ingredients as every feature reads them: the list, one ingredient, the one a recipe line means, the names offers are matched by, the ingredients my recipes use; the shop section other features set; adding and changing an ingredient, the default catalogue and the texts linked by a NEVO food's exact name, each moving the ticks of the texts it linked; a text's link taken away, moving its tick back |
 | `IngredientEdits` | Checks and writes an ingredient's values: its name, NEVO food, weights, label and portions, new or replaced |
 | `TextMappings` | The texts the account links by hand: links one to an ingredient (made from a NEVO food if asked), takes a link back, and lists the texts still to link with suggestions |
-| `StockKeeping` | The stock: the pantry, what is at home for a week, what a tick puts there or takes back, what a meal eats from it and gives back |
 | `NevoFoods` | The NEVO foods: looks one up, searches them, imports a release; built once for every account |
 | `IngredientScope` | Builds the account's stores and these classes, as they call each other; `UserScope` builds it |
 
-The ingredients have three stores, by the rule above. `StockStore` has the tables of `Pantry.sq`, which
-`IngredientStore` does not read: the stock was a class of its own, kept apart from the catalogue, and stays so.
-`FoodStore` has the NEVO foods, which are not an account's: it is built once for the server, while the other two are
-built for one account. Every other feature takes `Catalogue` or `StockKeeping`, as it took the repositories before.
+The ingredients have two stores, by the rule above. `FoodStore` has the NEVO foods, which are not an account's: it is
+built once for the server, while `IngredientStore` is built for one account. Every other feature takes `Catalogue`, as it
+took the repository before.
 
 The prices (`prices`), as their classes came out of `PriceRepository`, `OfferRepository`, `PriceHistoryRepository` and
 `OfferExclusionRepository`:
 
 | Class | What it does |
 |---|---|
-| `PriceStore` | The shared prices' store: reads and writes the stores' offers and when each was fetched (`Plan.sq`), the regular prices and when they were last looked up (`Price.sq`) and the price history (`PriceHistory.sq`), reads every account's ingredient names and aliases to match offers and products by, and opens their transactions; shared by every account |
+| `PriceStore` | The shared prices' store: reads and writes the stores' offers and when each was fetched (`Offer.sq`), the regular prices and when they were last looked up (`Price.sq`) and the price history (`PriceHistory.sq`), reads every account's ingredient names and aliases to match offers and products by, and opens their transactions; shared by every account |
 | `OfferExclusionStore` | The exclusions' store: reads and writes the offers the account said are not one of its ingredients (`OfferExclusion.sq`), for one account |
 | `WeeklyOffers` | The stores' weekly offers: fetches them per store and keeps the latest good result (a result that cannot be the store's real week is refused), the offers of a day or a week matched to an account's ingredients, and what is wrong with them for the health check |
 | `PriceLookup` | Looks up the regular price of every ingredient name of every account in the store's product search, weekly or when asked, keeping the stored prices when most names find none; whether a lookup runs, and whether the prices have gone stale |
@@ -225,8 +178,8 @@ The tracking (`tracking`), as its classes came out of `TrackingRepository`:
 
 | Class | What it does |
 |---|---|
-| `TrackingStore` | The store: reads and writes the food eaten outside the plan (`foodLog`), the groups it was logged in (`foodLogGroup`), the combos with their foods (`combo`, `comboFood`) and the weighings (`weight`, all `Tracking.sq`) for one account, and opens their transactions |
-| `FoodLogging` | What was eaten: a day with its planned meals, the log and the totals against the targets; logs a typed entry, foods in an amount or a combo at a time, in a group, recounts or types one over, moves one to another time, removes one |
+| `TrackingStore` | The store: reads and writes the food eaten (`foodLog`), the groups it was logged in (`foodLogGroup`), the combos with their foods (`combo`, `comboFood`) and the weighings (`weight`, all `Tracking.sq`) for one account, and opens their transactions |
+| `FoodLogging` | What was eaten: a day of the log with the totals against the targets; logs a typed entry, foods in an amount or a combo at a time, in a group, recounts or types one over, moves one to another time, removes one |
 | `Diary` | The diary's day: the log by time of day in the groups it was logged in, with their names and the five numbers eaten and the targets; the foods logged most recently; on how many days each food was logged |
 | `Combos` | The account's combos: makes one by hand or from a group of the day, renames, changes and deletes one, and reads them for listing and logging |
 | `EatenServings` | A serving of a recipe eaten, of a pick of the week or not: one entry in a group named after the recipe, counted against the pick |
@@ -234,32 +187,28 @@ The tracking (`tracking`), as its classes came out of `TrackingRepository`:
 | `Weights` | What was weighed: the weighings with their trend and the targets they suggest, and the profile's weight, which follows the newest weighing in the transaction that records or removes it |
 | `TrackingScope` | Builds the store and these classes for one account; `UserScope` builds it |
 
-`DueNotifications` (the weigh-in that is due) is handed `Weights.lastWeighed` and `Weights.weighedOn` by `UserScope`.
+`DueNotifications` (the weigh-in that is due, `GET /api/notifications`) is handed `Weights.lastWeighed` and `Weights.weighedOn`
+by `UserScope`.
 
-The accounts (`accounts`), as their classes came out of `UserRepository`, `Registrations` and `ProfileRepository`:
+The accounts (`accounts`), as their classes came out of `UserRepository` and `ProfileRepository`:
 
 | Class | What it does |
 |---|---|
 | `AccountStore` | The accounts' store: reads and writes the accounts (`appUser`) and their small settings by account (`userMeta`, both `User.sq`); shared by every account |
-| `RegistrationStore` | The requests' store: reads and writes the requests for an account that wait for the owner (`accountRequest`, `Registration.sq`), and whether an account has a user name; shared by every account |
 | `ProfileStore` | The profile's store: reads and writes the account's profile, one JSON value in `userMeta`, for one account |
 | `Logins` | Logging in: the account of an identity the provider vouched for, made or claimed (the data from before accounts) on its first login, its names kept as the provider says them; whether an identity is an account already; which account is the owner's |
-| `Registrations` | The requests for an account: asking, with its limits, approving and rejecting, which the directory's helper carries out, and the expiry |
 | `Profiles` | The account's profile, with the targets and the portion range it gives, as every feature reads it; saving it, keeping what an older app does not send |
 
-The accounts have three stores, by the rule above. The accounts themselves belong to no account: `AccountStore` is built
+The accounts have two stores, by the rule above. The accounts themselves belong to no account: `AccountStore` is built
 once for the server, as `PriceStore` is, and so names an account where a setting is one's; `Logins` is built on it once,
 in `Application.kt`, and the cooking sites' sync (`CookingSync`, which reads and writes every account's cooking-site
-settings) is given it, as are the start and the NEVO import, which read every account's id from it. The requests for an account are
-in a table `AccountStore` does not read and are no account's either: `RegistrationStore` is built once beside it, and
-`Registrations` on it, only on a server with the registration helper. The profile is the account's own: `ProfileStore`
+settings) is given it, as are the start and the NEVO import, which read every account's id from it. The profile is the account's own: `ProfileStore`
 is built for one account, and `Profiles` with it, in `UserScope`, as `OfferExclusionStore` is beside `PriceStore`. Every
-other feature takes `Profiles`, as it took the repository before. The login (`Auth.kt`), the directory's helper
-(`DirectoryHelper.kt`) and the app's login pages (`AppLogin.kt`) call no query and were classes of their own before.
+other feature takes `Profiles`, as it took the repository before. The login (`Auth.kt`) and the app's login pages
+(`AppLogin.kt`) call no query and were classes of their own before.
 
 A store is a class, not an interface: no test needs another store. The tests run on an in-memory SQLite database, and
-a write that fails halfway is made by the driver (`RefusingWrites`, as `MealChangesTest`, `RecipeEditsTest` and
-`TickingTest` do). An
+a write that fails halfway is made by the driver (`RefusingWrites`, as `RecipeEditsTest` and `PricesTest` do). An
 interface goes in front of a store only when a test needs one.
 
 A new query goes in its feature's store; a new rule goes in the class of what a person does with it.

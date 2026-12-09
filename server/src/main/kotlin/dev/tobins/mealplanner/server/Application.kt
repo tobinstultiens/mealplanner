@@ -2,13 +2,9 @@ package dev.tobins.mealplanner.server
 
 import dev.tobins.mealplanner.server.accounts.Account
 import dev.tobins.mealplanner.server.accounts.AccountStore
-import dev.tobins.mealplanner.server.accounts.DirectoryHelper
-import dev.tobins.mealplanner.server.accounts.HttpDirectoryHelper
 import dev.tobins.mealplanner.server.accounts.Logins
 import dev.tobins.mealplanner.server.accounts.NoLogin
 import dev.tobins.mealplanner.server.accounts.OidcVerifier
-import dev.tobins.mealplanner.server.accounts.RegistrationStore
-import dev.tobins.mealplanner.server.accounts.Registrations
 import dev.tobins.mealplanner.server.accounts.TokenVerifier
 import dev.tobins.mealplanner.server.accounts.requireMember
 import dev.tobins.mealplanner.server.db.Database
@@ -29,18 +25,14 @@ import io.ktor.server.netty.Netty
 import io.ktor.server.plugins.calllogging.CallLogging
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.statuspages.StatusPages
-import dev.tobins.mealplanner.server.accounts.accountRequestRoutes
 import dev.tobins.mealplanner.server.accounts.accountRoutes
 import dev.tobins.mealplanner.server.ingredients.ingredientRoutes
-import dev.tobins.mealplanner.server.plan.notificationRoutes
 import dev.tobins.mealplanner.server.prices.offerRoutes
-import dev.tobins.mealplanner.server.plan.planRoutes
 import dev.tobins.mealplanner.server.ingredients.productRoutes
 import dev.tobins.mealplanner.server.recipes.pickRoutes
 import dev.tobins.mealplanner.server.recipes.recipeRoutes
-import dev.tobins.mealplanner.server.accounts.registrationRoutes
-import dev.tobins.mealplanner.server.shopping.shoppingRoutes
 import dev.tobins.mealplanner.server.shopping.weekShoppingRoutes
+import dev.tobins.mealplanner.server.tracking.notificationRoutes
 import dev.tobins.mealplanner.server.tracking.trackingRoutes
 import io.ktor.server.plugins.compression.Compression
 import io.ktor.server.plugins.compression.gzip
@@ -48,8 +40,6 @@ import io.ktor.server.plugins.compression.minimumSize
 import io.ktor.server.plugins.compression.excludeContentType
 import io.ktor.http.ContentType
 import io.ktor.server.routing.routing
-import dev.tobins.mealplanner.server.recipes.generation.ClaudeRecipeGenerator
-import dev.tobins.mealplanner.server.recipes.generation.RecipeGenerator
 import dev.tobins.mealplanner.server.prices.offers.AhApp
 import dev.tobins.mealplanner.server.prices.offers.AhOfferSource
 import dev.tobins.mealplanner.server.prices.offers.JumboOfferSource
@@ -95,12 +85,6 @@ data class ServerConfig(
      * every account the issuer knows, as before the setting. See [requireMember].
      */
     val oidcGroup: String? = null,
-    /**
-     * Whether people may ask for an account (`MEALPLANNER_REGISTRATION`, issue 314, `POST /api/registration`). Off unless set,
-     * and then only with the registration helper set up ([HttpDirectoryHelper.fromEnv]) and [oidcGroup] set: without the
-     * group check, an account in no group, waiting for approval, could use the meal planner at once.
-     */
-    val registration: Boolean = false,
     /** Username that takes over the data from before accounts; unset: the first account to log in. */
     val owner: String? = null,
     /** Where per-account files (cooking repo clones) go. */
@@ -141,7 +125,6 @@ data class ServerConfig(
                 oidcIssuer = env["MEALPLANNER_OIDC_ISSUER"]?.takeIf { it.isNotBlank() },
                 oidcClientId = env["MEALPLANNER_OIDC_CLIENT_ID"]?.takeIf { it.isNotBlank() } ?: "mealplanner",
                 oidcGroup = env["MEALPLANNER_OIDC_GROUP"]?.trim()?.takeIf { it.isNotEmpty() },
-                registration = env["MEALPLANNER_REGISTRATION"]?.trim()?.lowercase() in setOf("on", "true", "1"),
                 owner = env["MEALPLANNER_OWNER"]?.takeIf { it.isNotBlank() },
                 androidCertificates = env["MEALPLANNER_ANDROID_CERTS"].orEmpty().split(',', ' ').map { it.trim() }.filter { it.isNotEmpty() },
                 dataDir = dataDir,
@@ -170,27 +153,14 @@ fun Application.module(
     database: Database,
     offerSources: List<OfferSource> = defaultOfferSources(),
     priceSource: PriceSource? = defaultPriceSource(),
-    generator: RecipeGenerator? = ClaudeRecipeGenerator.fromEnv(),
     verifier: TokenVerifier = config.oidcIssuer?.let { OidcVerifier(it, config.oidcClientId) } ?: NoLogin,
     /** Today as the household sees it, for every account ([UserScope]); a test sets the day, so it does not depend on when it runs. */
     today: () -> LocalDate = ::serverToday,
-    /** The registration helper next to the directory (issue 314); null when none is set up, and then nobody can ask for an account. */
-    directory: DirectoryHelper? = HttpDirectoryHelper.fromEnv(),
     /** Where a product's label is looked up (issue 354); a test gives one that answers from recorded answers. */
     products: ProductFinder = defaultProductFinder(config),
 ) {
     if (config.oidcIssuer == null && verifier === NoLogin) log.error("MEALPLANNER_OIDC_ISSUER is not set: nobody can log in")
     if (config.openFoodFactsContact == null) log.info("MEALPLANNER_OPENFOODFACTS_CONTACT is not set: a barcode is looked up at AH only")
-    val registrations = directory?.let { Registrations(RegistrationStore(database), it) }
-    val registrationOpen = config.registration && registrations != null && config.oidcGroup != null
-    if (config.registration && !registrationOpen) {
-        log.error(
-            "MEALPLANNER_REGISTRATION is on, but nobody can ask for an account: it needs MEALPLANNER_REGISTRATION_HELPER_URL, " +
-                "MEALPLANNER_REGISTRATION_HELPER_SECRET and MEALPLANNER_OIDC_GROUP",
-        )
-    }
-    // The owner's account decides on the requests for an account, on a server with the helper set up; no other does.
-    fun approves(account: Account) = registrations != null && Logins.isOwner(account, config.owner)
     // Shared by every account: nutrition data, store offers and regular prices.
     val foods = NevoFoods(FoodStore(database))
     val priceScope = PriceScope(database, offerSources, priceSource, foods)
@@ -200,14 +170,12 @@ fun Application.module(
     val users = AccountStore(database)
     val logins = Logins(users)
     // Everything else belongs to one account and is reached through its scope.
-    fun scope(accountId: Long) = UserScope(accountId, database, foods, offers, prices, generator, config.imageDir, today)
+    fun scope(accountId: Long) = UserScope(accountId, database, foods, offers, prices, config.imageDir, today)
     val serverSite = CookingSync.serverSite(config.cookingRepo, config.cookingRepoUrl, config.dataDir)
     val cooking = CookingSync(users, config.dataDir, serverSite, config.cookingRepoShared, ::scope, config.cookingFetchInterval)
 
     // Cooking sites the server fetches itself: synced a few times a day.
     launch { repeatEvery(CookingSync.EVERY_HOURS.hours, "Cooking site sync") { cooking.syncScheduled() } }
-    // Requests for an account nobody decided on in time are rejected; also after registration was switched off.
-    registrations?.let { launch { repeatEvery(1.hours, "Expiry of account requests") { it.expire() } } }
     if (config.fetchOffers) {
         // Stores publish their offers weekly; checking every six hours and fetching
         // what is older than a day keeps up without hammering them. Each job is logged
@@ -247,10 +215,7 @@ fun Application.module(
         bearer("api") {
             authenticate { credential ->
                 val identity = verifier.verify(credential.token) ?: return@authenticate null
-                // Authelia's access tokens may not name the account; then the provider is asked, only when a request waits.
-                requireMember(identity, config.oidcGroup) {
-                    registrations?.isWaiting { identity.username ?: verifier.userinfo(credential.token)?.username } == true
-                }
+                requireMember(identity, config.oidcGroup)
                 // Access tokens may not carry names; ask once, when the account is new.
                 val known = logins.isKnown(identity)
                 val named = if (identity.username == null && !known) verifier.userinfo(credential.token) ?: identity else identity
@@ -263,18 +228,14 @@ fun Application.module(
 
     routing {
         publicRoutes(config, verifier, offers, priceScope.lookup)
-        registrationRoutes(registrationOpen, registrations)
         authenticate("api") {
-            accountRequestRoutes(registrations, ::approves)
-            accountRoutes(::approves)
+            accountRoutes()
             recipeRoutes(cooking)
             pickRoutes()
             ingredientRoutes(config, foods, users, ::scope)
-            planRoutes()
-            shoppingRoutes()
             weekShoppingRoutes()
             trackingRoutes()
-            notificationRoutes { account -> registrations?.takeIf { approves(account) }?.waiting().orEmpty().map { it.username } }
+            notificationRoutes()
             offerRoutes(offers, prices, priceScope.lookup)
             productRoutes(products)
         }

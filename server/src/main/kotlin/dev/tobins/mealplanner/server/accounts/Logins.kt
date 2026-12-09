@@ -63,13 +63,5 @@ class Logins(private val store: AccountStore) {
     companion object {
         /** The account that holds the data from before accounts existed: the owner's, claimed by [resolve]'s `owner` or the first login. */
         const val OWNER_ID = 1L
-
-        /**
-         * Whether [account] is the owner's, which approves the requests for an account (issue 314): account [OWNER_ID], and
-         * with `MEALPLANNER_OWNER` set ([owner]) only under that user name. On a database made new, account 1 is whoever
-         * logged in first, and the setting must still decide.
-         */
-        fun isOwner(account: Account, owner: String?): Boolean =
-            account.id == OWNER_ID && (owner == null || owner.equals(account.username, ignoreCase = true))
     }
 }

@@ -95,7 +95,7 @@ class PriceHistoryRealDataTest {
 
         val (driver, db) = openDatabase(url)
 
-        val stored = db.planQueries.selectOffersOverlapping(until = "9999-12-31", from = "0000-01-01").executeAsList().map {
+        val stored = db.offerQueries.selectOffersOverlapping(until = "9999-12-31", from = "0000-01-01").executeAsList().map {
             Offer(Store.valueOf(it.store), it.title, it.deal, it.price, it.originalPrice, it.packSize, it.category, it.validFrom, it.validUntil, it.url, imageUrl = it.imageUrl)
         }
         // After the last fetch and the last recording, on the day of the last fetch, so that every stored offer still runs.

@@ -11,8 +11,7 @@ cooking site or are written in the app.
 | `composeApp` | Compose Multiplatform UI for Android and the web (WebAssembly). |
 | `androidApp` | Thin Android application that hosts `composeApp`. |
 
-The server is ordered by feature (`plan`, `shopping`, `recipes`, `ingredients`, `prices`, `tracking`,
-`accounts`); [docs/architecture.md](docs/architecture.md) says how, where a new file goes, and where the app is headed.
+The server is ordered by feature (`shopping`, `recipes`, `ingredients`, `prices`, `tracking`, `accounts`); [docs/architecture.md](docs/architecture.md) says how, where a new file goes, and where the app is headed.
 
 ## Requirements
 
@@ -54,18 +53,11 @@ read again for every token so a change shows at the next renewal) and the server
 `MEALPLANNER_OIDC_GROUP=mealplanner`. Without users anyone can log in, in the group `mealplanner`
 (`--default-groups`). `python3 scripts/test_dev_oidc_provider.py` is the stand-in's own test.
 
-To try registration (issue 314) without LLDAP, the stand-in plays the registration helper on its own directory: start it
-with `--helper-secret <any 32 characters>`, and the server with `MEALPLANNER_REGISTRATION=on`,
-`MEALPLANNER_OIDC_GROUP=mealplanner`, `MEALPLANNER_REGISTRATION_HELPER_URL=http://localhost:8090` and
-`MEALPLANNER_REGISTRATION_HELPER_SECRET` set to the same secret. A registered user logs in on the stand-in's page (it asks
-no password) in no group until approved. The real helper, `scripts/registration-helper.py`, is tested against a fake
-LLDAP by `python3 -I scripts/test_registration_helper.py` (CI runs it).
-
 ## Accounts and login
 
 Users log in with an OpenID Connect provider (Authelia in the homelab); every account it knows may
 use the app, or with `MEALPLANNER_OIDC_GROUP` only the members of that group (see below), and each gets
-its own recipes, ingredient catalogue, pantry, profile, plans, shopping lists, log and weights. Store
+its own recipes, ingredient catalogue, profile, picks, shopping lists, diary and weights. Store
 offers, regular prices, their history and the NEVO data are shared.
 
 - Clients use the authorization code flow with PKCE as the public client `mealplanner`; the server
@@ -141,37 +133,11 @@ offers, regular prices, their history and the NEVO data are shared.
   the server's sentence where a screen fails to load, until the user logs out and in again.
 - Data from before accounts existed belongs to account 1, which `MEALPLANNER_OWNER` (a username)
   claims on first login, or else the first account to log in.
-- **Registration** (issue 314; `docs/deploy.md`, "Registration"): with `MEALPLANNER_REGISTRATION` on, the registration
-  helper set up (`MEALPLANNER_REGISTRATION_HELPER_URL`, `..._SECRET`) and `MEALPLANNER_OIDC_GROUP` set, a person can ask
-  for an account without logging in. `GET /api/registration` answers `{"open": true}` then (else `false`), and
-  `POST /api/registration` with `{"username", "displayName", "email", "password"}` makes the account in the directory
-  (LLDAP) through the helper at once, in no group, with that password, and answers 201 `{"username": "<in lower case>"}`.
-  The server keeps the user name, name, address and time, never the password. Refusals are
-  `{"error": "<a sentence>", "reason": "..."}` (`RegistrationRefusal`): 404 `registration_off`; 400 `invalid`, with
-  `"field"` naming the field that breaks a rule of `RegistrationRules` (shared, so the form checks the same; an e-mail
-  address is printable ASCII), or without one should the helper's own check refuse what the server let through (both
-  sides' tests read `scripts/registration-rules-cases.json`, so that they agree); 409
-  `unavailable` for a user name or e-mail address in use in the directory, a user name waiting already, and the user name
-  of a meal planner account (Authelia would give the new person that account's subject), one answer for all, so the form
-  tells nobody which; 429 `too_many` with `Retry-After` (5 requests an hour per address, the last one of
-  `X-Forwarded-For`; 30 a day from everyone; counted before the body is read); 503 `full` (20 waiting) and
-  `directory_down`. Until approved, every route answers that person's tokens 403 with
-  `"error": "Your request is waiting for approval."`, `"reason": "not_in_group"` (which installed apps act on) and
-  `"detail": "waiting_for_approval"`; when the access token has no user name the provider's userinfo is asked, and only
-  while a request waits.
-- The owner's account (account 1, and with `MEALPLANNER_OWNER` set only under that name) decides: `GET /api/me` says
-  `"approvesRequests": true`, `GET /api/notifications` lists the user names waiting in `accountRequests`, oldest first,
-  `GET /api/registrations` lists the requests (`AccountRequest`, with `requestedAt` and `expiresAt`), and
-  `POST /api/registrations/{username}/approve` (the helper puts the account in the group) and `.../reject` (it deletes the
-  account) answer the requests still waiting. Every other account gets 403 `not_owner`; a request not waiting is 404, one
-  decided in LLDAP by hand meanwhile 409 (and gone from the list), the helper down 503 (the request stays). A request
-  waiting 14 days is rejected by the server's hourly round. Requests, decisions and the expiry run one at a time, so none
-  acts on an account another is still making or removing.
-- The app and the web client no longer offer the form that asks for an account, nor the owner's card of requests and
-  its notification (issue 478; the server's side of registration goes in issue 479): the owner turns
-  `MEALPLANNER_REGISTRATION` off, and a request still waiting is decided with the routes above. A login the server
-  refuses with `waiting_for_approval` ends as one outside the group does, and the login screen says "Your request is
-  waiting for approval." (installed apps up to v0.1.11 say the not-a-member sentence).
+- **Registration** (issue 314), where a person asked for an account and the owner approved it, is gone: the apps no
+  longer offer it since issue 478, and the server no longer has it since issue 479 (`/api/registration` and
+  `/api/registrations` answer 404; `docs/deploy.md`, "Registration (removed)"). The owner adds a person to the group in
+  LLDAP. The apps still know the refusal `"detail": "waiting_for_approval"`, which the server no longer sends, and
+  `GET /api/me` says `"approvesRequests": false` for every account.
 - The server's cooking site (`COOKING_REPO_URL`, or the checkout at `COOKING_REPO_PATH`) is the bank of every
   account that has not chosen otherwise (issue 208); with `COOKING_REPO_SHARED=0` it is the owner's alone, as
   before. On the recipe bank screen an account chooses where its bank comes from (`PUT /api/sync/cooking/repo`):
@@ -208,20 +174,14 @@ The cooking site is a bank of recipes to choose from, not the list of what an ac
 
 - **The bank** is every recipe on the account's cooking site that it has not added (`GET /api/recipes/bank`).
   A sync puts a new file's recipe there. Bank recipes can be read, rated and have their pictures, but
-  nothing else uses them: they are not in the recipe list, the planner never picks them, they cannot be
-  put in a meal by hand (409 "Add … to your recipes first") or pinned as a routine, and their ingredient
-  texts are not linked automatically nor listed as texts to link (`/api/mappings/unmapped`). Their nutrition comes from what
+  nothing else uses them: they are not in the recipe list, they cannot be picked for a week (409 "Add … to your
+  recipes first"), and their ingredient texts are not linked automatically nor listed as texts to link (`/api/mappings/unmapped`). Their nutrition comes from what
   the account has linked already, so it is often incomplete (and says so).
-- **My recipes** are the bank recipes the account added, plus those it made in the app or had Claude write
-  (`GET /api/recipes`). Adding one (`PUT /api/recipes/{id}/added` with `{"added": true}`) links its
+- **My recipes** are the bank recipes the account added, plus those it made in the app (`GET /api/recipes`). Adding one (`PUT /api/recipes/{id}/added` with `{"added": true}`) links its
   ingredients that are exactly the name of a NEVO food, as a sync does. Putting one back
   (`{"added": false}`) returns it to the bank with its rating, kind and slots kept for when it is added
-  again; that is refused (409, naming the days) while it is planned this week or later, and while it is
-  the breakfast or snack routine. A recipe made in the app has no bank to go back to: it is deleted
-  (`DELETE /api/recipes/{id}`), and putting it back is refused. Deleting a recipe that is a routine unpins it, so
-  the planner fills that slot from the rotation again. A routine whose recipe was deleted before deleting did that
-  (issue 398) is read as not pinned (`GET /api/routines`), and saving the routines (`PUT /api/routines`) leaves it
-  out, also when an app sends it back as it read it earlier. Ingredient amounts may be written with a decimal
+  again. A recipe made in the app has no bank to go back to: it is deleted (`DELETE /api/recipes/{id}`), and putting
+  it back is refused. Ingredient amounts may be written with a decimal
   comma (`0,5 | kg | banaan`); a line that cannot be read is refused (400) with `Unreadable ingredient line: ...`,
   one per line of the error, and the app shows those lines. A bank recipe whose file leaves the site is hidden
   until the file is back.
@@ -237,18 +197,16 @@ The cooking site is a bank of recipes to choose from, not the list of what an ac
   recipe is the site's: changing or deleting it is refused (409 "Add … to your recipes first"). The recipes taken
   before this (database version 26, `25.sqm`) became such copies; those whose file had left the site lost that
   mark.
-- **The rotation** is the part of my recipes the planner picks from on its own: planning or replanning a
-  week, "Another recipe" and the buy-ahead advice for an unplanned week. The app has no planner since issue 478: there
-  the app shows nothing of it (issue 503: no switch, no choice in the list, and the editor saves the meal types a recipe
-  has as they were), and the ranking of "Cook this week" does not read it. Any of my recipes can still be
-  put in a meal by hand. Adding a recipe puts it in the rotation unless the request says
-  `"inRotation": false`; recipes made in the app start in it. Taking one out
-  (`PUT /api/recipes/{id}/rotation` with `{"inRotation": false}`) leaves the meals planned with it as they
-  are. Pinning a routine puts its recipe in the rotation, and a routine cannot leave it (409).
+- **The rotation** was the part of my recipes the planner picked from on its own. The planner is gone (issues 478 and
+  479) and nothing reads the rotation any more: the app shows nothing of it (issue 503: no switch, no choice in the
+  list, and the editor saves the meal types a recipe has as they were), and the ranking of "Cook this week" does not
+  read it. The server still keeps it, for installed apps: adding a recipe puts it in the rotation unless the request
+  says `"inRotation": false`, recipes made in the app start in it, and `PUT /api/recipes/{id}/rotation` with
+  `{"inRotation": false}` takes one out; a bank recipe cannot go in (409).
 
 `PUT /api/recipes/added` and `PUT /api/recipes/rotation` do the same for many recipes at once
 (`{"ids": [1, 2, 3], "added": false}`) and answer my recipes; if one of them cannot be changed (another
-account's: 404; planned or a routine: 409), none is. Whether a recipe is added and in the rotation is the
+account's: 404; a bank recipe into the rotation, or a recipe made in the app back to the bank: 409), none is. Whether a recipe is added and in the rotation is the
 account's: a sync never changes it, nor does saving a recipe's settings. `RecipeSummary` says it in `added`,
 `inRotation` and `removedFromSite`, which default to what servers before the bank meant (`true`, `true`,
 `false`). Recipes there before the bank (database version 17, `16.sqm`) stayed added and in the rotation,
@@ -261,9 +219,8 @@ in them once it is added from a newer app.
 A recipe's ingredient line is an amount, a unit, a text and the `# Group` heading it sits under, and it can carry
 the catalogue ingredient it is (issue 340). A line with one is that ingredient whatever its text says and whatever
 the account's links of texts (`/api/mappings`) say; a line without one is looked up by its text as before: the
-account's link for the text, then an ingredient of that name. Nutrition, cost, the shopping list, the stock, what a
-meal had in it, standard meals, toppings, the planner's dislikes and the texts to link all read a line's ingredient
-through that one lookup (`Catalogue.resolver`), so a linked line counts everywhere and is never listed to
+account's link for the text, then an ingredient of that name. Nutrition, cost, the shopping list and the texts to
+link all read a line's ingredient through that one lookup (`Catalogue.resolver`), so a linked line counts everywhere and is never listed to
 link. A line's ingredient is one of the account's own: another account's is refused (404). Lines read from the
 cooking site carry none.
 
@@ -352,8 +309,7 @@ values per 100 ml count a line in ml by its volume, without a density, as a drin
 **Portions.** An ingredient has any number of named portions (`Ingredient.portions`: "bar" of 45 g, or for a drink
 "glass" of 250 ml; each is a weight or a volume, not both). A portion is a unit of that ingredient: a recipe line of it
 with the portion's name as its unit (`2 | bar | Protein bar`, saved with its `ingredientId`) is weighed by the portion
-each time it is counted, in nutrition, cost, the shopping list (as grams, not pieces), the stock and what a meal had in
-it; so correcting a portion's weight corrects every recipe that uses it. Names are compared without regard to case. A
+each time it is counted, in nutrition, cost and the shopping list (as grams, not pieces); so correcting a portion's weight corrects every recipe that uses it. Names are compared without regard to case. A
 name must not be empty, hold `|` or a line break, or be a unit of the unit table (`g`, `el`, `tbsp`, `piece`, `stuks`
 and so on, which a line would be read in instead), and two portions of one ingredient may not share one: each is
 refused with a 400 that says why. A word such as `blik` or `plak`, which the table does not know, may be a portion; a
@@ -435,28 +391,14 @@ product's label".
 
 ## Portion per meal
 
-The planner sizes every meal to its slot's share of the daily calories (breakfast 22 %, lunch 30 %,
-dinner 38 %, snack 10 %) in quarter servings, within the profile's range: `Profile.minPortions` to
-`maxPortions`, 0.75 to 1.5 servings unless set otherwise (the profile screen had "Portion per meal" from
-issue 227 until issue 478). A range runs from 0.25 to 3 servings in quarter steps, the smallest no larger than the
-largest; anything else is a 400. All the rules are in `PortionRange`:
-
-- A recipe that cannot reach half its slot's calories at the largest portion is not a meal there: the
-  planner does not pick it on its own, nor does the buy-ahead advice. When nothing in the rotation fits,
-  the slots stay empty and the plan says so (`emptySlots`).
-- Breakfast and snack go up to 2 servings even when the range stops lower: a bowl of quark written as
-  one serving is simply made larger.
-- A leftover lunch gets what the dinner left, at most the largest portion; less than the smallest one
-  (down to half a serving) rather than nothing.
-- A recipe put in a meal by hand is sized within the range too, also one too light to be a meal there.
-- Meals already planned keep their portions; a new range counts from the next plan, "Another recipe" or
-  choice.
-
-An app from before the range saves a profile without its two fields; the server keeps the stored range
-then, rather than going back to the defaults. The app plans no more (see "What the app no longer has"), and its
-profile screen no longer shows the range, the priority below, likes or "Never use": only the server's planner and its
-recipe writer read them. Saving the profile from the screen sends them back as the server last answered them, so they
-stay as they were stored (`ProfileScreenState.save`).
+The profile keeps a portion range for the planner, which sized every meal within it: `Profile.minPortions` to
+`maxPortions`, 0.75 to 1.5 servings unless set otherwise (the profile screen had "Portion per meal" from issue 227 until
+issue 478). The planner is gone (issues 478 and 479), and nothing reads the range, the priority below, likes or "Never
+use" any more; the server still checks and keeps them, for installed apps. A range runs from 0.25 to 3 servings in
+quarter steps, the smallest no larger than the largest; anything else is a 400 (`PortionRange`). An app from before the
+range saves a profile without its two fields; the server keeps the stored range then, rather than going back to the
+defaults. Saving the profile from the app's screen sends them back as the server last answered them, so they stay as
+they were stored (`ProfileScreenState.save`).
 
 ## What the app no longer has
 
@@ -476,53 +418,41 @@ Since issue 478 the Android app and the web client no longer have:
 | The notifications of what is due today (offers ending, plan next week, dinner, prepped food, account requests) | The update notice and the weigh-in reminder ("Android app", "Notifications") |
 
 An address of a removed screen (`#/plan`, `#/pantry`, `#/offers`, `#/prices`, `#/mapping`, `#/register` and the like)
-and a tab an older app saved open the diary. The server still answers the routes of these features for installed apps
-until issue 479 removes them; the README of release v0.1.15 (`git show v0.1.15:README.md`) describes them.
+and a tab an older app saved open the diary. Since issue 479 the server no longer has the routes and tables of the plan,
+its meal prep, the foods of a slot, the pantry and the stock, the old shopping list with its advice, toppings, standard
+meals, the routines, recipe generation and registration (404); the README of release v0.1.15 (`git show
+v0.1.15:README.md`) describes them. The routes the installed app v0.1.16 calls stay: the offers and prices, the
+mappings, the old log (`/api/days`, `/api/log`; a day has no planned meals, and what it expects is what was logged),
+the rotation and `/api/notifications`, which tells of the weigh-in alone (see "API compatibility").
 
-## Fibre and what the planner weighs most
+## Fibre
 
 Fibre counts next to protein (issue 223). The daily targets (`DailyTargets.fibreG`) suggest 14 g of fibre
 per 1000 kcal of what keeps the weight (`TargetCalculator`), not of the lower target when losing it: the
 Gezondheidsraad advises 3.0 to 3.5 g per MJ of the energy requirement (Voedingsnormen 2026, as the
 Voedingscentrum gives it), and 14 g per 1000 kcal is 3.35 g per MJ. The profile can set its own target
-(`Profile.fibreOverrideG`, 10 to 100 g). A recipe's fibre is its ingredients' per serving (their own values or their NEVO food's); one without a
-fibre value counts as none, and the recipe is planned all the same. Extras typed in the installed app have no fibre, and
-those typed in the diary the fibre typed, if any (issue 465); a food logged from the catalogue has its own, stored with its
-entry (issue 362).
+(`Profile.fibreOverrideG`, 10 to 100 g). A recipe's fibre is its ingredients' per serving (their own values or their NEVO
+food's); one without a fibre value counts as none. Extras typed in the installed app have no fibre, and those typed in
+the diary the fibre typed, if any (issue 465); a food logged from the catalogue has its own, stored with its entry (issue
+362). The day view's (`DayView.eatenFibreG`, `expectedFibreG`) is the log's.
 
-The planner rewards fibre as it does protein: how far a meal goes towards its slot's share of the target,
-up to 1.5 (`WeekPlanner.score`). `Profile.priority` raises one part of the score and lowers none:
-
-| Priority | Effect |
-|---|---|
-| Balanced (default) | calorie fit ×2, protein fit ×2, fibre fit ×1, price as is (+0.6 to −1.2) |
-| Protein | protein fit ×3 |
-| Fibre | fibre fit ×2 |
-| Price | price doubled (+1.2 to −2.4) |
-
-Calorie fit and the penalties for repeats and recently eaten recipes are the same under every priority.
-The fibre of planned meals (`PlannedMeal.fibreG`) and of a plan's days (`PlanDay.fibreG`) is not stored: it follows
-from the recipes' nutrition as it is now, as a meal's cost follows from this week's prices, so meals planned before
-fibre counted have it too. The day view's (`DayView.eatenFibreG`, `expectedFibreG`) is that of the plan's meals the
-same way, with the fibre stored with each food logged off the plan (issue 362) added.
-All of them are null from a server before fibre counted, and the app then shows no fibre. An app from
-before the priority and the fibre target saves a profile without them; the server keeps the stored ones,
-as it does the portion range. A newer app sends `"fibreOverrideG": null` to take its own target away.
+`Profile.priority` (Balanced, Protein, Fibre or Price) told the planner which part of a meal's score to raise; it is
+stored and read by nothing since the planner went (issue 479). An app from before the priority and the fibre target
+saves a profile without them; the server keeps the stored ones, as it does the portion range. A newer app sends
+`"fibreOverrideG": null` to take its own target away.
 
 ## Food eaten outside the plan
 
-What was eaten besides the plan is logged from the diary, the app's first tab (see "The diary"): "Log food" opens the log-food
+What was eaten is logged from the diary, the app's first tab (see "The diary"): "Log food" opens the log-food
 screen (see "Logging food" below) for the day shown. A food of the catalogue, an ingredient or a product, is logged in an amount
 of one of its units, starting in the unit it was last picked or saved in. An entry's amount, time and removal are changed in the
 diary (see "The diary").
 
 How a logged food counts:
 
-- The server counts it from the food's values when it is logged, as a food in a slot is counted (its label's values, or
-  else its NEVO food's), and keeps the kcal, protein, carbs, fat and fibre it found with the entry. A value the food does
-  not have is kept as unknown, not as 0 (issue 465). The day counts those in what was eaten and in the forecast, and its
-  fibre with the plan's fibre (a typed entry has the fibre typed in the diary, and none from the installed app); an
-  unknown value counts as nothing. A food that counts as nothing
+- The server counts it from the food's values when it is logged (its label's values, or else its NEVO food's), and keeps the kcal, protein, carbs, fat and fibre it found with the entry. A value the food does
+  not have is kept as unknown, not as 0 (issue 465). The day counts those in what was eaten (a typed entry has the fibre typed in the diary, and none from the installed app);
+  an unknown value counts as nothing. A food that counts as nothing
   (no values, or an amount it cannot weigh) has no numbers, reads as 0 in the installed app and says "not counted".
 - The numbers stay what they were: a product's values changed later do not reach a day logged before, so a day that is
   over keeps its totals. Changing the amount (or unit, or food) counts it again from the values of that moment. Saved in
@@ -533,8 +463,8 @@ How a logged food counts:
 - A food gone from the catalogue leaves its entries as they were, with its name, amount and numbers: they can no longer
   be counted again (409), and a tap opens the typed dialog, which says so, to type its numbers over or remove it. Typed
   over, an entry is a typed one.
-- It was eaten outside the plan, so a logged food is not on the shopping list and takes nothing from the stock.
-- Its unit counts as the one last picked for that food, as in a slot or a recipe.
+- A logged food is not on the shopping list.
+- Its unit counts as the one last picked for that food, as in a recipe.
 
 The log is `foodLog`; a food's columns (version 29 of the database, `28.sqm`) hold the ingredient (`ON DELETE SET NULL`),
 its name, amount and unit as picked, its fibre, whether it counted, and when it was picked. An installed app that does
@@ -567,7 +497,7 @@ what is logged in one request is one group, and a day counts kcal, protein, carb
   own, without a name, so a group is always at one time; alone in its group, the group moves with it. A group goes with
   its last entry.
 - A number not known stays null in the entry (a food without that value, a typed entry without it) and adds nothing to the
-  day's totals. The diary's day counts the log alone, not the meals of the plan; a serving of a recipe eaten is an entry
+  day's totals. The diary's day counts the log alone; a serving of a recipe eaten is an entry
   of the log ("Picks and recipes on offer").
 - The profile's `carbsOverrideG` and `fatOverrideG` (20 to 800 g and 10 to 300 g) are the targets' `carbsG` and `fatG`.
   Nothing suggests them yet, so they are empty until set by hand; an app that does not send them keeps them, as the fibre
@@ -719,8 +649,7 @@ migration adds the column and the two tables and changes no row: every group the
 ## Picks and recipes on offer
 
 The week's dinners are picked without a day, which is decided when they are eaten (issue 471, decided by the owner on 9
-December 2026); my recipes are ranked by what this week's offers save on them. The plan with days stays as it was for the
-installed app until issue 479, and nothing here changes it.
+December 2026); my recipes are ranked by what this week's offers save on them.
 
 - A week is named by its Monday (ISO date); any other date is a 400. Any week can be picked for, past ones too.
 - A pick is one of my recipes with a number of servings (1 to 50) for a week. A recipe is picked once a week: picking it
@@ -735,8 +664,7 @@ installed app until issue 479, and nothing here changes it.
   (`servingsLeft`) until the entry is removed from the diary. Every serving eaten, logging another is a 409; a pick with
   fewer servings than were eaten has none left. Unpicked, or gone with its recipe, what was logged stays in the diary.
 - A serving's cost is that of the recipe's page, with the offers of the week at the account's stores, and its saving what
-  those offers take off it; the offers it uses are those the server's planning suggestions name, the best one per
-  ingredient, each with what it alone saves (`WeekOffers` in `recipes`). Offers the account said are not its ingredient
+  those offers take off it; the offers it uses are the best one per ingredient, each with what it alone saves (`WeekOffers` in `recipes`). Offers the account said are not its ingredient
   count for nothing.
 - The ranking holds my recipes that are meals with a number of servings, ordered by saving, protein or fibre per serving,
   the most first, then by title; one whose number is not known comes last.
@@ -759,27 +687,25 @@ the column, NULL for every entry there is, and changes no row.
 
 ### The shopping list of the picks
 
-The week's shopping list holds what the picks need (issue 474). It is new routes and types next to the list of the plan's
-days (`/api/plans/{weekStart}/shopping`, `ShoppingList`), which stays as it was for the installed app until issue 479.
+The week's shopping list holds what the picks need (issue 474). It took the place of the list of the plan's days
+(`/api/plans/{weekStart}/shopping`, `ShoppingList`), which issue 479 removed with the plan.
 
 - What the picks need for all their servings, those already eaten too (they were bought with the rest, so eating does not
-  change the list), added up per ingredient by the rules of the list of the plan's days: one row per ingredient, staples
-  only named, seasoning "to taste" named apart, a line without an amount a row without one. Plus the account's own items.
-  Nothing is taken off for what is at home, and there is no advice to buy ahead or to stock up from the plan and the stock;
-  what the account eats often is suggested instead (below).
+  change the list), added up per ingredient: one row per ingredient, staples only named, seasoning "to taste" named apart, a line without an amount a row without one. Plus the account's own items.
+  Nothing is taken off for what is at home; what the account eats often is suggested to stock up on (below).
 - A row whose ingredient has an offer this week at the account's stores, with a deal that can be valued, shows the best
   one (the same offer the picks name for it, `WeekOffers`; of two stores the one whose deal takes off the largest share)
   and is under that store; every other row is under "Any store", last. A row's saving is what the picks count for that
   offer: each pick's saving per serving times its servings, added up. A group's saving is the sum of its rows', and the
   list's the sum of the groups'. An own item has no amount, so its offer saves nothing known.
-- Ticks and own items are those of the list of the plan's days: the same rows of `shoppingCheck` and `shoppingExtra` under
-  the same keys, so a row ticked on one list is ticked on the other in that week. A tick remembers what the row said and
+- Ticks and own items are the rows of `shoppingCheck` and `shoppingExtra` the list of the plan's days had, under the same
+  keys, so what was ticked there stays ticked. A tick remembers what the row said and
   what its offer saved, and a tick an app sends late keeps what the phone showed within the same bounds
   (`docs/data-sources.md`, "What a tick remembers" and "A tick sent late keeps what the phone showed").
 - The Shopping tab shows this list (issue 476): the header with how many rows are ticked, a card to stock up on (the
   suggestions, each with "Add"), a card per store with the rows under it and "Any store" last, and a field to add an own
   item (Enter adds it). A tap on a row ticks it; a tick the server does not get is kept, shown ticked and sent later, as
-  before (`docs/data-sources.md`, "When the app asks"). Adding and removing an item and putting a suggestion on the list
+  before (`docs/data-sources.md`, "Ticks in the app"). Adding and removing an item and putting a suggestion on the list
   need a connection. A suggestion put on the list becomes an own item of the food's name. The tab always shows the
   current week, and there is no way to dismiss a suggestion yet. The pantry and the Offers and Prices screens are gone
   from the app (see "What the app no longer has").
@@ -796,7 +722,7 @@ Routes, each answering the `WeekShopping` (`groups` of `ShoppingGroup`, each a `
 - `PUT /api/shopping/{weekStart}/again` with `{"key": "i12"}` ticks a ticked row again for what it needs now (404 without a
   tick, 409 when no pick needs it).
 - `POST /api/shopping/{weekStart}/extras` with `{"name": "Coffee"}` (201) and `DELETE /api/shopping/{weekStart}/extras/{id}`
-  add and delete an own item, as on the list of the plan's days.
+  add and delete an own item (`docs/data-sources.md`, "Own items on the shopping list").
 
 #### Stocking up on what is eaten often
 
@@ -1038,6 +964,11 @@ fails to read). So, for a response or request that an installed app uses:
 they were at the latest release (read the tag in the header of the files under
 `server/src/test/kotlin/dev/tobins/mealplanner/server/released/`, where they are frozen), and
 checks that no enum has a value the frozen one lacks. A pull request that breaks the rule fails `:server:test`.
+
+When the owner drops support for installs from before a named release, the pull request that removes their routes also
+removes the `ReleasedAppTest` checks that call them, and `released/` stays as frozen. Issue 479 did so for the routes of
+the features the app lost in issue 478, which only installs before v0.1.16 called; every route v0.1.16 calls stays, and
+`GET /api/notifications` answers the weigh-in alone, with the other facts empty.
 
 The app's `ApiClient` turns an unknown enum value into the field's default, so a new value is safe for an
 app from the first release after v0.1.3 on, for a field that has a default; a list of enums is not covered.
@@ -1311,10 +1242,7 @@ installed side by side: they share the application id but not the signing key.
 | `MEALPLANNER_OIDC_ISSUER` | unset | OpenID Connect issuer whose access tokens are accepted, e.g. `https://authelia.example.nl`; without it nobody can log in |
 | `MEALPLANNER_OIDC_CLIENT_ID` | `mealplanner` | The app's client id at the issuer |
 | `MEALPLANNER_OIDC_GROUP` | unset | Only accounts whose access token lists this group (`groups` claim) may use the server; unset: every account of the issuer. Switch it on only as `docs/deploy.md`, "Who may use it", says, or people are locked out |
-| `MEALPLANNER_REGISTRATION` | off | `on` lets people ask for an account (issue 314; `POST /api/registration`; the app has no form for it since issue 478, so leave it off), when the two settings below and `MEALPLANNER_OIDC_GROUP` are set too; otherwise it stays off and the server logs what is missing. See `docs/deploy.md`, "Registration" |
-| `MEALPLANNER_REGISTRATION_HELPER_URL` | unset | The registration helper next to LLDAP (`scripts/registration-helper.py`), e.g. `http://mealplanner-registration:8091`; with the secret, the owner can decide on requests (also with registration off) |
-| `MEALPLANNER_REGISTRATION_HELPER_SECRET` | unset | The secret the server and the helper share (the helper's `HELPER_SECRET`) |
-| `MEALPLANNER_OWNER` | unset | Username that claims the data from before accounts, and with registration the only account that decides on requests; unset: the first login |
+| `MEALPLANNER_OWNER` | unset | Username that claims the data from before accounts; unset: the first login |
 | `MEALPLANNER_ANDROID_CERTS` | unset | SHA-256 fingerprints of the app's signing certificates, for `assetlinks.json` |
 | `MEALPLANNER_DATA_DIR` | the database's directory | Where per-account cooking repo clones go (and the server's, without `COOKING_REPO_PATH`) |
 | `MEALPLANNER_IMAGE_DIR` | `recipe-images` in the database's directory | Where web-sized copies of the cooking sites' recipe pictures go, one folder per account. Keep it on the same persistent volume as the database: the database says which copies exist |
@@ -1324,8 +1252,6 @@ installed side by side: they share the application id but not the signing key.
 | `COOKING_REPO_PATH` | `.runtime/cooking` with a URL | The server's checkout of that site; without `COOKING_REPO_URL` it is used as is (and synced only when asked) |
 | `COOKING_REPO_SHARED` | on | Set to `0` (or `off`, `false`) to keep the server's cooking site to the owner, as before issue 208; other accounts then set a site of their own or have none |
 | `COOKING_REPO_FETCH_INTERVAL_MINUTES` | `5` | The least time between two fetches of the server's cooking site, which any account's Sync asks for while the others' imports wait; a Sync within it imports the clone as it is. `0` fetches on every Sync. A value that is not a whole number of minutes stops the server at start |
-| `ANTHROPIC_API_KEY` | unset | Enables recipe generation (`POST /api/recipes/generate`) with Claude; pay per use. Without it both generate routes answer 503 `{"error": "...", "reason": "generation_off"}`; the optional `reason` let the app tell this from the 503 of a write that waited too long. The app no longer asks for a recipe to be written (issue 478) |
-| `MEALPLANNER_MODEL` | `claude-opus-5-5` | Claude model for generation |
 | `MEALPLANNER_FETCH_OFFERS` | on | Set to `off` to stop fetching store offers and regular prices in the background |
 | `MEALPLANNER_OPENFOODFACTS_CONTACT` | unset | How Open Food Facts can reach whoever runs the server (an e-mail address or a web page), sent in the `User-Agent` its terms ask for (`MealPlanner/<version> (<contact>)`). Unset: a barcode AH cannot answer is not looked up at Open Food Facts, and the product form says so. See "An ingredient's nutrition and its portions" and `docs/data-sources.md` |
 | `NEVO_CSV_PATH` | unset | NEVO main csv (`NEVO2025_v9.0.csv`). Imported on first start; `POST /api/foods/import` re-imports |
@@ -1336,44 +1262,33 @@ which is ignored by git.
 `shared`'s `CookingRepoParseTest` parses every page of the cooking repo. It looks in
 `../cooking`, or wherever `-PcookingRepo=<path>` points, and is skipped when that is missing.
 
-API overview: `/api/registration` and `/api/registrations` (asking for an account and the owner's decisions, see
-"Accounts and login"), `/api/recipes` (my recipes; `POST` and `PUT /api/recipes/{id}` with the ingredients as `lines`,
+API overview: `/api/recipes` (my recipes; `POST` and `PUT /api/recipes/{id}` with the ingredients as `lines`,
 each with the catalogue ingredient it is, or as the text of the import format, see "A recipe's lines and their
 ingredients"; `PUT` and `DELETE` also for a recipe taken from the cooking site, the account's own copy; `POST /api/recipes/lines` looks lines up without saving;
 `GET /api/recipes/bank` the bank, `PUT /api/recipes/{id}/added` with
 `{"added": true, "inRotation": true}` and `PUT /api/recipes/{id}/rotation` with `{"inRotation": false}` answering the
 recipe, `PUT /api/recipes/added` and `PUT /api/recipes/rotation` with `{"ids": [1, 2, 3], ...}` for many at once
-answering my recipes; see "Recipes: the bank, my recipes and the rotation"), `/api/sync/cooking`, `/api/foods` (NEVO search), `/api/ingredients` (catalogue), `/api/products` (a product's label
-looked up at AH and Open Food Facts, saving nothing; see "An ingredient's nutrition and its portions"),
-`/api/ingredients/sections` (each ingredient's shop section, which orders the shopping list; `PUT
-/api/ingredients/{id}/section` corrects one for the account, `PUT /api/ingredients/{id}/keeps` whether it
-keeps until next week), `/api/mappings` (links from recipe
-ingredient texts to catalogue ingredients), `/api/profile` (body data, daily targets and the portion range; see
-"Portion per meal"), `/api/shops` (the stores the account shops at; only their offers count for plans and costs),
-`/api/shopping-advice` (whether the shopping list advises buying ahead and stocking up; see
-`docs/data-sources.md`, "Buying ahead and stocking up"), `/api/pantry` (staples and on-hand items), `/api/plans/{weekStart}` (week plans: `generate`, `shopping`
-with `shopping/dismissed/{group}` and the account's own items, `POST shopping/extras` with `{"name": "Coffee"}` and
-`DELETE shopping/extras/{id}`, rows of the list with keys `x:<id>`; see `docs/data-sources.md`, "Own items on the shopping list";
-`PUT shopping/again` and `POST shopping/use-up` with `{"key": "i12"}` tick a row that needs more again and put a bought item
-no meal needs on hand, see "What the app shows of it" there; the list of the week's picks is `/api/shopping/{weekStart}`,
-see "The shopping list of the picks",
-and per meal `reroll`, `lock`, `status` and delete, the first three 404 for a slot without a meal; `PUT meals/{day}/{slot}` with `{"recipeId": 12}` puts the account's recipe there,
-locked, and a skipped meal leaves the day's and the week's totals; a meal that was eaten, or the leftover lunch of an eaten
-dinner, keeps its recipe and its place: `reroll`, `PUT` and delete answer 409, `POST meals/{day}/{slot}/generate` 422, and
-`generate` keeps it; see `docs/data-sources.md`, "Un-eating"; `preps` and `preps/{id}` with `preps/{id}/spare` for prepped
-meals, `DELETE meals/{day}/{slot}/side` for a side, and `GET /api/preps/spare/{date}`, see "Prepped meals" in the README of v0.1.15; `GET standard-meals`
-and `PUT meals/{day}/{slot}/standard`, with `PUT /api/recipes/{id}/standard`, see "Standard meals" in the README of v0.1.15; `planning` with its
-suggestions, picks, `not-this-week` and `done`, and `POST meals/{day}/DINNER/move`, see "Planning the week" in the README of v0.1.15), `/api/days/{date}` and `/api/log` (what was eaten; a food of the catalogue logged with `/api/log/foods`, see "Food eaten outside the plan")
+answering my recipes; see "Recipes: the bank, my recipes and the rotation"; `GET /api/recipes/ranked`, see "Picks and
+recipes on offer"), `/api/picks/{weekStart}` (the week's picks, same section), `/api/sync/cooking`, `/api/foods` (NEVO
+search), `/api/ingredients` (catalogue), `/api/products` (a product's label looked up at AH and Open Food Facts, saving
+nothing; see "An ingredient's nutrition and its portions"), `/api/ingredients/sections` (each ingredient's shop section,
+which orders the shopping list; `PUT /api/ingredients/{id}/section` corrects one for the account), `/api/mappings`
+(links from recipe ingredient texts to catalogue ingredients), `/api/profile` (body data, daily targets and the portion
+range; see "Portion per meal"), `/api/shops` (the stores the account shops at; only their offers count for costs, picks
+and the list), `/api/shopping/{weekStart}` (the shopping list of the picks with its ticks, own items and suggestions to
+stock up, see "The shopping list of the picks"), `/api/diary` and `/api/combos` (what was eaten, see "The diary"),
+`/api/days/{date}` and `/api/log` (the log as installed apps read it; a food of the catalogue logged with
+`/api/log/foods`, see "Food eaten outside the plan"), `/api/diary/week/{date}` (a week for Progress),
+`/api/notifications` (the weigh-in that is due, see "Android app", "Notifications"),
 `/api/weights` (weight log, trend and target suggestion; the newest weighing is the profile's weight, so the targets follow it:
 a weighing for an earlier day leaves the profile alone, and removing the newest one gives the profile the weight of the newest
-one left. Removing the only one keeps the profile's weight, as what it was before is not stored; plans already made keep their
-portions), `/api/offers` (weekly store offers;
-`POST /api/offers/refresh` fetches them now; today's offers, like the shopping list's, carry whether each of the
+one left. Removing the only one keeps the profile's weight, as what it was before is not stored), `/api/offers` (weekly store offers;
+`POST /api/offers/refresh` fetches them now; today's offers carry whether each of the
 account's offers is a good deal by its own pack's price history (`Offer.verdict`), and `GET /api/offers/verdicts` gives
 the verdicts with what they rest on, for reading; see `docs/data-sources.md`, "Is it a good deal?"; `GET`, `PUT` and
 `DELETE /api/offers/exclusions` keep the offers the account said are not one of its ingredients, see "Which ingredient an
 offer is for" there) and `/api/prices` (regular AH prices per ingredient, the
-baseline for costing meals; `POST /api/prices/refresh` starts a lookup).
+baseline for costing recipes; `POST /api/prices/refresh` starts a lookup).
 
 Ingredient texts are linked without manual work where the match is clear: through the default
 catalogue in `server/src/main/resources/catalogue-seed.csv` (common ingredients, their NEVO food,

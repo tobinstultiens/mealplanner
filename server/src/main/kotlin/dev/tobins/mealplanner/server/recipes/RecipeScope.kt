@@ -19,7 +19,7 @@ class RecipeScope(
     /** The catalogue the recipes' lines mean ingredients of. */
     ingredients: Catalogue,
     userId: Long,
-    /** Today as the household sees it: this week's prices, and which planned weeks are over. */
+    /** Today as the household sees it: this week's prices. */
     today: () -> LocalDate = ::serverToday,
     /** The stores the account shops at: the week's picks and the ranking count their offers. */
     shops: () -> Set<Store> = { Store.entries.toSet() },
@@ -31,10 +31,9 @@ class RecipeScope(
     val store = RecipeStore(db, userId)
     val view = RecipeView(store, ingredients, today, pricing)
     val candidates = RecipeCandidates(store, ingredients)
-    val mine = MyRecipes(store, view, ingredients, today)
-    val edits = RecipeEdits(store, view, mine, candidates, ingredients)
+    val mine = MyRecipes(store, view, ingredients)
+    val edits = RecipeEdits(store, view, mine, ingredients)
     val bankSync = BankSync(store)
-    val toppings = RecipeToppings(store, ingredients, view, candidates)
     val servings = RecipeServings(store, mine, ingredients, today, shops, weekOffers)
     val picks = Picks(PickStore(db, userId), mine, servings)
 }

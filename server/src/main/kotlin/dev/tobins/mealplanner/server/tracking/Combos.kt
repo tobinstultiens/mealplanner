@@ -9,7 +9,6 @@ import dev.tobins.mealplanner.api.MealFoodInput
 import dev.tobins.mealplanner.server.ConflictException
 import dev.tobins.mealplanner.server.NotFoundException
 import dev.tobins.mealplanner.server.db.SelectComboFoods
-import dev.tobins.mealplanner.server.foodLine
 import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.db.Combo as ComboRow
 

@@ -1,15 +1,10 @@
 package dev.tobins.mealplanner.server
 
 import dev.tobins.mealplanner.server.accounts.LoginRefusedException
-import dev.tobins.mealplanner.server.accounts.RegistrationRefusedException
-import dev.tobins.mealplanner.server.recipes.generation.GenerationException
-import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
-import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.log
 import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.statuspages.StatusPagesConfig
-import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -19,37 +14,14 @@ class NotFoundException(message: String) : RuntimeException(message)
 /** Thrown when a request cannot be carried out in the current state; mapped to 409. */
 class ConflictException(message: String) : RuntimeException(message)
 
-/**
- * The machine-readable `reason` of the 503 answered when recipe generation is not set up, next to its
- * sentence: the app tells it from the 503 of a busy write (a wording is not something to compare).
- * An optional field; apps that do not know it read the `error` sentence only.
- */
-const val GENERATION_OFF = "generation_off"
-
-/** Answers 503 "Recipe generation is off", for a server without an `ANTHROPIC_API_KEY`. */
-suspend fun ApplicationCall.respondGenerationOff() = respond(
-    HttpStatusCode.ServiceUnavailable,
-    mapOf("error" to "Recipe generation is off: set ANTHROPIC_API_KEY on the server", "reason" to GENERATION_OFF),
-)
-
 /** Maps what routes throw to a status and `{"error": ...}`. */
 fun StatusPagesConfig.errorMapping() {
     exception<NotFoundException> { call, cause ->
         call.respond(HttpStatusCode.NotFound, mapOf("error" to (cause.message ?: "not found")))
     }
-    exception<GenerationException> { call, cause ->
-        call.respond(HttpStatusCode.BadGateway, mapOf("error" to (cause.message ?: "generation failed")))
-    }
     // Thrown while the login is checked, before any route runs (see requireMember).
     exception<LoginRefusedException> { call, cause ->
-        val body = mapOf("error" to (cause.message ?: "forbidden"), "reason" to cause.reason, "detail" to cause.detail)
-        call.respond(HttpStatusCode.Forbidden, body.filterValues { it != null })
-    }
-    // Requests for an account (issue 314). Only the server's own sentence: nothing of the request, which holds a password.
-    exception<RegistrationRefusedException> { call, cause ->
-        cause.retryAfter?.let { call.response.header(HttpHeaders.RetryAfter, maxOf(1, it.toSeconds()).toString()) }
-        val body = mapOf("error" to cause.message, "reason" to cause.reason, "field" to cause.field)
-        call.respond(cause.status, body.filterValues { it != null })
+        call.respond(HttpStatusCode.Forbidden, mapOf("error" to (cause.message ?: "forbidden"), "reason" to cause.reason))
     }
     exception<ConflictException> { call, cause ->
         call.respond(HttpStatusCode.Conflict, mapOf("error" to (cause.message ?: "conflict")))

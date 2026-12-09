@@ -2,21 +2,15 @@ package dev.tobins.mealplanner.server.recipes
 
 import dev.tobins.mealplanner.api.AddedInput
 import dev.tobins.mealplanner.api.CookingRepoSetting
-import dev.tobins.mealplanner.api.GenerateRequest
 import dev.tobins.mealplanner.api.ManyAddedInput
 import dev.tobins.mealplanner.api.ManyRotationInput
 import dev.tobins.mealplanner.api.RatingInput
 import dev.tobins.mealplanner.api.RecipeInput
 import dev.tobins.mealplanner.api.RecipeLineInput
-import dev.tobins.mealplanner.api.RecipeKeeps
 import dev.tobins.mealplanner.api.RecipeOrder
 import dev.tobins.mealplanner.api.RecipeSettings
 import dev.tobins.mealplanner.api.RotationInput
-import dev.tobins.mealplanner.api.StandardInput
 import dev.tobins.mealplanner.api.Store
-import dev.tobins.mealplanner.api.Routines
-import dev.tobins.mealplanner.api.ToppingsInput
-import dev.tobins.mealplanner.server.respondGenerationOff
 import dev.tobins.mealplanner.server.NotFoundException
 import dev.tobins.mealplanner.server.accountId
 import dev.tobins.mealplanner.server.user
@@ -35,8 +29,8 @@ import io.ktor.server.routing.put
 import io.ktor.server.routing.route
 
 /**
- * Recipes: my recipes and the bank, adding and the rotation, reading and writing them, routines, generating one
- * with Claude, a recipe's settings, rating and picture, and the sync of the account's cooking-site repository.
+ * Recipes: my recipes and the bank, adding and the rotation, reading and writing them, a recipe's settings, rating and
+ * picture, and the sync of the account's cooking-site repository.
  */
 fun Route.recipeRoutes(cooking: CookingSync) {
     // My recipes only, so that a released app, which knows nothing of the bank, lists the right ones.
@@ -71,16 +65,6 @@ fun Route.recipeRoutes(cooking: CookingSync) {
         }
     }
 
-    get("/api/routines") { call.respond(call.user.recipes.mine.routines()) }
-
-    put("/api/routines") { call.respond(call.user.recipes.mine.saveRoutines(call.receive<Routines>())) }
-
-    // Writes a new recipe with Claude and stores it. Takes up to a minute or so.
-    post("/api/recipes/generate") {
-        val service = call.user.generation ?: return@post call.respondGenerationOff()
-        call.respond(HttpStatusCode.Created, service.generate(call.receive<GenerateRequest>()))
-    }
-
     post("/api/recipes") { call.respond(HttpStatusCode.Created, call.user.recipes.edits.create(call.receive<RecipeInput>())) }
 
     // Lines as a recipe saved with them would have them, each with its ingredient; nothing is saved (issue 342).
@@ -96,17 +80,9 @@ fun Route.recipeRoutes(cooking: CookingSync) {
             call.respond(HttpStatusCode.NoContent)
         }
         put("/settings") { call.respond(call.user.recipes.edits.updateSettings(call.id(), call.receive<RecipeSettings>())) }
-        // How many days it keeps once made (issue 234), body {"days": 3, "vacuumDays": 6}; null for a way it is not prepped.
-        put("/keeps") { call.respond(call.user.recipes.edits.setKeeps(call.id(), call.receive<RecipeKeeps>())) }
-        // A standard meal (issue 265), body {"standard": true}: marking makes its ingredients staples and says which.
-        put("/standard") { call.respond(call.user.recipes.edits.setStandard(call.id(), call.receive<StandardInput>().standard)) }
         put("/rating") { call.respond(call.user.recipes.edits.setRating(call.id(), call.receive<RatingInput>().rating)) }
         put("/added") { call.respond(call.user.recipes.mine.setAdded(call.id(), call.receive<AddedInput>())) }
         put("/rotation") { call.respond(call.user.recipes.mine.setRotation(call.id(), call.receive<RotationInput>())) }
-        // Optional toppings (issue 226), body {"toppings": [{"ingredientId": 7, "grams": 60}]}: all of them, replacing those before.
-        put("/toppings") { call.respond(call.user.recipes.toppings.set(call.id(), call.receive<ToppingsInput>())) }
-        // What a meal of the recipe can have added with one tap: its toppings, then what its meals had added before.
-        get("/add-ons") { call.respond(call.user.recipes.toppings.addOns(call.id())) }
         // The recipe's picture, at the URL in its summary. That URL changes with the picture, so
         // clients may keep it for good; private, since it is this account's.
         get("/image") {

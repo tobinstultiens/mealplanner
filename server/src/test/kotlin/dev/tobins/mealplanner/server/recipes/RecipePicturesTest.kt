@@ -150,7 +150,7 @@ class RecipePicturesTest {
     fun aSyncKeepsWebSizedCopiesAndServesThemWithLongCaching() = testApplication {
         val images = createTempDirectory("images").toFile()
         val config = ServerConfig(port = 0, databaseUrl = "jdbc:sqlite::memory:", cookingRepo = site(*siteFiles), imageDir = images)
-        application { module(config, openDatabase(config.databaseUrl).second, offerSources = emptyList(), priceSource = null, generator = null, verifier = TestTokens) }
+        application { module(config, openDatabase(config.databaseUrl).second, offerSources = emptyList(), priceSource = null, verifier = TestTokens) }
         val http = createClient {
             install(ContentNegotiation) { json() }
             defaultRequest { bearerAuth("t") }
@@ -197,7 +197,7 @@ class RecipePicturesTest {
         // A file where the folder should be: no copy can be written.
         val images = kotlin.io.path.createTempFile("images").toFile()
         val config = ServerConfig(port = 0, databaseUrl = "jdbc:sqlite::memory:", cookingRepo = site(*siteFiles), imageDir = images)
-        application { module(config, openDatabase(config.databaseUrl).second, offerSources = emptyList(), priceSource = null, generator = null, verifier = TestTokens) }
+        application { module(config, openDatabase(config.databaseUrl).second, offerSources = emptyList(), priceSource = null, verifier = TestTokens) }
         val http = createClient {
             install(ContentNegotiation) { json() }
             defaultRequest { bearerAuth("t") }
@@ -216,7 +216,7 @@ class RecipePicturesTest {
         private val foods = NevoFoods(FoodStore(db))
         private val priceScope = PriceScope(db, emptyList(), null, foods)
         private val offers = priceScope.offers
-        val user = UserScope(Logins(AccountStore(db)).resolve(Identity("a", "alice")).id, db, foods, offers, priceScope.prices, null, images)
+        val user = UserScope(Logins(AccountStore(db)).resolve(Identity("a", "alice")).id, db, foods, offers, priceScope.prices, images)
 
         fun sync(): RecipePictures.Outcome {
             val pages = CookingSiteReader(dir).readAll()!!
@@ -282,7 +282,7 @@ class RecipePicturesTest {
         val dir = site(*siteFiles)
         val images = createTempDirectory("images").toFile()
         val config = ServerConfig(port = 0, databaseUrl = "jdbc:sqlite::memory:", cookingRepo = dir, imageDir = images)
-        application { module(config, openDatabase(config.databaseUrl).second, offerSources = emptyList(), priceSource = null, generator = null, verifier = TestTokens) }
+        application { module(config, openDatabase(config.databaseUrl).second, offerSources = emptyList(), priceSource = null, verifier = TestTokens) }
         val http = createClient {
             install(ContentNegotiation) { json() }
             defaultRequest {
