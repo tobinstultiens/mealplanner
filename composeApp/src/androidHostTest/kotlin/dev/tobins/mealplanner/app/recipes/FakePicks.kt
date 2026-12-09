@@ -85,7 +85,7 @@ private fun FakeBackend.week(start: String): WeekPicks {
 }
 
 /** The day [date] as the diary shows it: what was eaten before the sample's servings, and the servings logged since. */
-private fun FakeBackend.diaryDay(date: String): DiaryDay {
+private fun FakeBackend.dayAfterServing(date: String): DiaryDay {
     val logged = servingsLogged.toList()
     return DiaryDay(
         date, targets, emptyList(), emptyList(),
@@ -101,7 +101,7 @@ private fun FakeBackend.diaryDay(date: String): DiaryDay {
 
 /**
  * The calls of the Recipes tab and the recipe's page, or null for a path that is not theirs: the ranking
- * (`GET /api/recipes/ranked`), the picks, a day of the diary (`GET /api/diary/2026-11-18`) and a serving logged.
+ * (`GET /api/recipes/ranked`), the picks, a serving logged in the diary.
  */
 internal fun FakeBackend.picksRoute(method: String, parts: List<String>, query: Map<String, String>, sent: String): String? {
     val third = parts.getOrNull(2)
@@ -125,12 +125,11 @@ internal fun FakeBackend.picksRoute(method: String, parts: List<String>, query: 
             changes += "DELETE /api/picks/$third/${parts[3]}"
             json.encodeToString(week(third!!))
         }
-        parts[1] == "diary" && parts.size == 3 && method == "GET" && third!![0].isDigit() -> json.encodeToString(diaryDay(third))
         parts[1] == "diary" && method == "POST" && third == "recipes" -> {
             val input = json.decodeFromString<LogRecipeInput>(sent)
             changes += "POST /api/diary/recipes $sent"
             servingsLogged += servingOf(row(input.recipeId), Store.entries.toSet())
-            json.encodeToString(diaryDay(input.date))
+            json.encodeToString(dayAfterServing(input.date))
         }
         parts[1] == "diary" && method == "POST" && third == "picks" -> {
             val input = json.decodeFromString<LogPickInput>(sent)
@@ -138,7 +137,7 @@ internal fun FakeBackend.picksRoute(method: String, parts: List<String>, query: 
             changes += "POST /api/diary/picks $sent"
             eatenOfPick[id] = eatenOfPick.getOrDefault(id, 0) + 1
             servingsLogged += servingOf(row(id), Store.entries.toSet())
-            json.encodeToString(diaryDay(input.date))
+            json.encodeToString(dayAfterServing(input.date))
         }
         else -> null
     }
