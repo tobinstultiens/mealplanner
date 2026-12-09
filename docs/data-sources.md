@@ -1451,3 +1451,20 @@ in the form after the lookup, `;changed` follows
 (`ah:61758;changed`), and the form shows "Values from AH, changed by hand". A value is saved as it was given or typed:
 the form shows at most three decimals, and a value whose text is left as shown is saved as the number it stood for, so a
 product opened and saved without a change is the same product.
+
+### Read from a photo of the label (issue 470)
+
+In the Android app a photo of the nutrition table fills the new-food form. The table is read on the phone: no request is
+made, no language model is used, and the photo is neither saved nor shown outside the camera screen (it is held in memory,
+read and discarded).
+
+- **Engine:** Tesseract 5.5 (Apache License 2.0) through Tesseract4Android 4.9.0 (Apache License 2.0, from JitPack, the
+  `cz.adaptech.tesseract4android` group only). It needs no Google Play services (`verify<Variant>NoPlayServices` stays true).
+- **Language data:** `eng.traineddata` and `nld.traineddata` of tessdata_fast (Apache License 2.0), in
+  `composeApp/src/androidMain/assets/tessdata`. They are copied to the app's private storage on first use.
+- **Reading:** two recognitions per photo (page segmentation as a single column and as a single block) are merged by
+  `LabelReader` (`shared/.../nutrition/LabelReader.kt`), which holds the rules and is tested on the uncorrected text of real
+  tables (`LabelFixtures.kt`, each with the barcode of its product at Open Food Facts; no pictures are kept). A number read
+  with doubt is marked "check this"; one not read stays empty, never zero.
+- **Limit:** on photos of curved or coloured packs Tesseract misreads digits (a lost decimal point, a "g" read as 9); the
+  rules repair what the table's own sums show, and mark what they cannot be sure of.

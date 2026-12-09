@@ -88,17 +88,20 @@ import dev.tobins.mealplanner.app.ui.hairlineShadow
 import dev.tobins.mealplanner.app.ui.inlineMarkdown
 import dev.tobins.mealplanner.app.ui.numeric
 import dev.tobins.mealplanner.app.ui.tableOutline
+import dev.tobins.mealplanner.nutrition.LabelNutrient
+import dev.tobins.mealplanner.nutrition.LabelReading
 
 /**
  * The form of a food the app does not know (issue 469), drawn as `docs/design/redesign/Label.dc.html` has it: the source
- * (a barcode or typing), the name, six values per 100 g or 100 ml, one portion with what it counts, and "Save only" and
+ * (a barcode, a photo of the label or typing), the name, six values per 100 g or 100 ml, one portion with what it counts, and "Save only" and
  * "Save and log one portion". [onSaved] gets the food as saved and whether one portion of it is to be logged; [onCancel]
  * leaves, after asking when something was typed. A new food starts as [source] says, with [name] typed in.
  *
  * Only the energy is needed; a value left empty is unknown, not zero. A value a source could not read has the outline of
  * "check this" until it is typed over. A barcode is looked up at AH, then at Open Food Facts, and fills the form; one neither
  * knows leads on to the label. Where there is a [scanner] (the Android app on a phone with a camera) the barcode can be scanned;
- * elsewhere it is typed.
+ * elsewhere it is typed. Where there is a [photos] reader (the same) the table on the pack can be photographed and is read on
+ * the phone (issue 470); the browser has no photo, so its source control has two entries.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -110,6 +113,7 @@ fun NewFoodScreen(
     name: String = "",
     catalogue: List<Ingredient> = emptyList(),
     scanner: BarcodeScanner? = rememberBarcodeScanner(),
+    photos: LabelPhotoReader? = rememberLabelPhotoReader(),
 ) {
     val t = LocalStrings.current
     val latest = rememberUpdatedState(t)
@@ -120,8 +124,9 @@ fun NewFoodScreen(
     // What it loads, sends and shows while that runs or fails is the state's; the composable draws it.
     fun newState(place: NewFoodState.Place) = NewFoodState(server, scope, { latest.value }, catalogue, { made, log -> latestSaved(made, log) }, { snackbar.showSnackbar(it) }, place)
     val state = rememberSaveable(server, saver = NewFoodState.saver(::newState)) { newState(NewFoodState.start(source, name)) }
-    // Why the last scan gave no barcode, said in the panel until the next lookup or scan.
+    // Why the last scan gave no barcode, or the last photo no reading, said in the panel until the next lookup, scan or photo.
     var scanProblem by remember { mutableStateOf<ScanResult?>(null) }
+    var photoProblem by remember { mutableStateOf<PhotoResult?>(null) }
     val leave = UnsavedChangesGuard(state.edited && !state.saving, onCancel)
     KeyboardMakesRoom()
 
@@ -136,9 +141,18 @@ fun NewFoodScreen(
         }
         onDispose { scanner?.onResult = null }
     }
+    DisposableEffect(photos) {
+        photos?.onResult = { result ->
+            photoProblem = result.takeIf { it == PhotoResult.Refused || it == PhotoResult.Unavailable }
+            state.photoResult(result)
+        }
+        onDispose { photos?.onResult = null }
+    }
     // The refusal is no longer true once the camera has been allowed (in the settings, then back to the form).
     val cameraAllowed = scanner?.cameraAllowed == true
     LaunchedEffect(cameraAllowed) { if (cameraAllowed && scanProblem == ScanResult.Refused) scanProblem = null }
+    val photoAllowed = photos?.cameraAllowed == true
+    LaunchedEffect(photoAllowed) { if (photoAllowed && photoProblem == PhotoResult.Refused) photoProblem = null }
 
     Scaffold(
         Modifier.imePadding(),
@@ -152,9 +166,10 @@ fun NewFoodScreen(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Sources(state)
+                Sources(state, photos = photos != null)
                 when (state.source) {
-                    FoodSource.BARCODE -> BarcodePanel(state, scanner, scanProblem, onScan = { scanProblem = null; scanner?.scan() }, onOpenSettings = scanner?.let { it::openSettings })
+                    FoodSource.BARCODE -> BarcodePanel(state, scanner, scanProblem, photos != null, onScan = { scanProblem = null; scanner?.scan() }, onOpenSettings = scanner?.let { it::openSettings })
+                    FoodSource.PHOTO -> PhotoPanel(state, photoProblem, onTake = { photoProblem = null; photos?.photograph() }, onOpenSettings = photos?.let { it::openSettings })
                     FoodSource.TYPED -> TypedPanel(state)
                 }
                 NameField(state)
@@ -188,19 +203,20 @@ private fun Header(onBack: () -> Unit) {
     }
 }
 
-/** The segmented control of the sources: the one in use on the selected segment over the track. */
+/** The segmented control of the sources: the one in use on the selected segment over the track; no photo where [photos] is false. */
 @Composable
-private fun Sources(state: NewFoodState) {
+private fun Sources(state: NewFoodState, photos: Boolean) {
     val t = LocalStrings.current
     val app = MaterialTheme.appColors
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(app.track).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        FoodSource.entries.forEach { source ->
+        FoodSource.entries.filter { it != FoodSource.PHOTO || photos }.forEach { source ->
             val label = t(
                 when (source) {
                     FoodSource.BARCODE -> IngredientsMsg.NEW_FOOD_BARCODE
+                    FoodSource.PHOTO -> IngredientsMsg.NEW_FOOD_PHOTO
                     FoodSource.TYPED -> IngredientsMsg.NEW_FOOD_TYPED
                 },
             )
@@ -248,13 +264,13 @@ private fun PanelLink(label: String, onClick: () -> Unit) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BarcodePanel(state: NewFoodState, scanner: BarcodeScanner?, scanProblem: ScanResult?, onScan: () -> Unit, onOpenSettings: (() -> Unit)?) {
+private fun BarcodePanel(state: NewFoodState, scanner: BarcodeScanner?, scanProblem: ScanResult?, photos: Boolean, onScan: () -> Unit, onOpenSettings: (() -> Unit)?) {
     val t = LocalStrings.current
     val onForest = MaterialTheme.appColors.onForest
     ForestPanel {
         val lookup = state.lookup
         if (lookup is BarcodeLookup.Answered) {
-            AnsweredBarcode(state, lookup.answer)
+            AnsweredBarcode(state, lookup.answer, photos)
             return@ForestPanel
         }
         PanelLabel(t(IngredientsMsg.NEW_FOOD_BARCODE))
@@ -294,9 +310,98 @@ private fun BarcodePanel(state: NewFoodState, scanner: BarcodeScanner?, scanProb
     }
 }
 
+/**
+ * The photo of the label. Before one is taken the panel says what to photograph and has the button; while it is read, that
+ * it is; once read, the values it found as a table, how many, and "Another photo"; when nothing could be read, that.
+ */
+@Composable
+private fun PhotoPanel(state: NewFoodState, problem: PhotoResult?, onTake: () -> Unit, onOpenSettings: (() -> Unit)?) {
+    val t = LocalStrings.current
+    val photo = state.labelPhoto
+    ForestPanel {
+        if (photo is LabelPhoto.Read && !photo.nothing) {
+            ReadFromPhoto(state, photo.reading)
+            PanelLink(t(IngredientsMsg.NEW_FOOD_PHOTO_AGAIN), onTake)
+            return@ForestPanel
+        }
+        PanelLabel(t(if (photo is LabelPhoto.Read) IngredientsMsg.NEW_FOOD_PHOTO_NOTHING else IngredientsMsg.NEW_FOOD_PHOTO))
+        PanelText(
+            t(
+                when (photo) {
+                    is LabelPhoto.Read -> IngredientsMsg.NEW_FOOD_PHOTO_NOTHING_HINT
+                    LabelPhoto.Failed -> IngredientsMsg.NEW_FOOD_PHOTO_FAILED
+                    else -> IngredientsMsg.NEW_FOOD_PHOTO_HINT
+                },
+            ),
+        )
+        val reading = photo == LabelPhoto.Reading
+        SecondaryButton(onTake, enabled = !reading) {
+            Text(t(if (photo is LabelPhoto.Read || photo == LabelPhoto.Failed) IngredientsMsg.NEW_FOOD_PHOTO_AGAIN else IngredientsMsg.NEW_FOOD_PHOTO_TAKE), style = text(15, FontWeight.SemiBold))
+        }
+        when (problem) {
+            PhotoResult.Refused -> {
+                PanelText(t(IngredientsMsg.PHOTO_REFUSED))
+                onOpenSettings?.let { PanelLink(t(IngredientsMsg.SCAN_SETTINGS), it) }
+            }
+            PhotoResult.Unavailable -> PanelText(t(IngredientsMsg.PHOTO_UNAVAILABLE))
+            else -> Unit
+        }
+        if (reading) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.appColors.onForest)
+                Text(t(IngredientsMsg.NEW_FOOD_PHOTO_READING), style = text(13), color = MaterialTheme.appColors.onForest)
+            }
+        }
+    }
+}
+
+/** What a photo gave, as the design has it: how many values, the table of them on the surface colour, and the small print. */
+@Composable
+private fun ReadFromPhoto(state: NewFoodState, reading: LabelReading) {
+    val t = LocalStrings.current
+    val app = MaterialTheme.appColors
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        PanelLabel(t(IngredientsMsg.NEW_FOOD_PHOTO_READ))
+        Text(t(IngredientsMsg.NEW_FOOD_PHOTO_COUNT, reading.values.size.toString()), style = text(12), color = app.mutedOnForest)
+    }
+    val rows = LabelNutrient.entries.filter { it in reading.values }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        val on = MaterialTheme.colorScheme.onSurface
+        Text(
+            t(IngredientsMsg.NEW_FOOD_PHOTO_TABLE, "100 ${state.unit}"),
+            Modifier.fillMaxWidth().drawBehind { drawLine(on, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 2.dp.toPx()) },
+            style = text(13, FontWeight.Bold).copy(lineHeight = 25.sp), color = on,
+        )
+        rows.forEachIndexed { index, nutrient ->
+            val last = index == rows.lastIndex
+            Row(
+                Modifier.fillMaxWidth().then(if (last) Modifier else Modifier.drawBehind { drawLine(app.tableLine, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1.dp.toPx()) }),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(t(nutrient.labelValue.msg), style = text(13).copy(lineHeight = 25.sp), color = on)
+                Text(readText(nutrient, reading, t), style = text(13).copy(lineHeight = 25.sp), color = on)
+            }
+        }
+    }
+    PanelText(t(IngredientsMsg.NEW_FOOD_PHOTO_PRIVACY))
+}
+
+/** A value as the table of a photo's reading shows it: the energy with its kilojoules when the table gave them. */
+private fun readText(nutrient: LabelNutrient, reading: LabelReading, t: Strings): String {
+    val amount = formatLabelValue(reading.values.getValue(nutrient).amount, t.locale)
+    val kilojoules = reading.kilojoules
+    return when {
+        nutrient != LabelNutrient.ENERGY -> "$amount g"
+        kilojoules != null -> "${formatLabelValue(kilojoules, t.locale)} kJ / $amount kcal"
+        else -> "$amount kcal"
+    }
+}
+
 /** A barcode the sources answered: where it was found with its digits and what the values are, or that neither knows it. */
 @Composable
-private fun AnsweredBarcode(state: NewFoodState, answer: ProductLookup) {
+private fun AnsweredBarcode(state: NewFoodState, answer: ProductLookup, photos: Boolean) {
     val t = LocalStrings.current
     val found = state.foundAt
     PanelLabel(if (found != null) t(IngredientsMsg.NEW_FOOD_FOUND_AT, found) else t(IngredientsMsg.NEW_FOOD_NOT_FOUND))
@@ -313,7 +418,11 @@ private fun AnsweredBarcode(state: NewFoodState, answer: ProductLookup) {
             style = text(12), color = MaterialTheme.appColors.mutedOnForest,
         )
     }
-    if (state.offersLabel) SecondaryButton(state::toLabel) { Text(t(IngredientsMsg.NEW_FOOD_TO_LABEL), style = text(15, FontWeight.SemiBold)) }
+    if (state.offersLabel) {
+        SecondaryButton({ state.toLabel(photo = photos) }) {
+            Text(t(if (photos) IngredientsMsg.NEW_FOOD_TO_PHOTO else IngredientsMsg.NEW_FOOD_TO_LABEL), style = text(15, FontWeight.SemiBold))
+        }
+    }
     PanelLink(t(IngredientsMsg.NEW_FOOD_OTHER_BARCODE), state::forgetBarcode)
 }
 

@@ -72,6 +72,8 @@ kotlin {
             implementation(libs.androidx.camera.lifecycle)
             implementation(libs.androidx.camera.view)
             implementation(libs.zxing.core)
+            // The new-food form's photo of a nutrition table (issue 470): recognised on the phone by Tesseract, whose Dutch and English data are in the app's assets.
+            implementation(libs.tesseract4android)
         }
     }
 }

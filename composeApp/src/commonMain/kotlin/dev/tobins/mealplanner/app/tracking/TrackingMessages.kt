@@ -105,6 +105,11 @@ enum class TrackingMsg(override val english: String, override val dutch: String)
     LOG_SEARCH("Search foods, products and recipes", "Zoek producten, ingrediënten en recepten"),
     LOG_SEARCH_EXAMPLE("skyr, protein bar, traybake", "skyr, eiwitreep, ovenschotel"),
     LOG_NEW_FOOD("Not in the list yet? Scan the barcode or type it. Once.", "Nog niet in de lijst? Scan de barcode of typ het. Eén keer."),
+    LOG_NEW_FOOD_PHOTO(
+        "Not in the list yet? Scan the barcode, photograph the label or type it. Once.",
+        "Nog niet in de lijst? Scan de barcode, fotografeer het etiket of typ het. Eén keer.",
+    ),
+    LOG_PHOTO("Photo", "Foto"),
     LOG_SCAN("Scan", "Scan"),
     LOG_TYPE("Type", "Typ"),
     LOG_TAB_RECENT("Recent", "Recent"),

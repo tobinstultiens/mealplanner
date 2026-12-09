@@ -74,7 +74,12 @@ import dev.tobins.mealplanner.app.accounts.Session
 import dev.tobins.mealplanner.app.accounts.saveSession
 import dev.tobins.mealplanner.app.ingredients.BarcodeScanner
 import dev.tobins.mealplanner.app.ingredients.FoodSource
+import dev.tobins.mealplanner.app.ingredients.LabelPhotoReader
 import dev.tobins.mealplanner.app.ingredients.NewFoodScreen
+import dev.tobins.mealplanner.app.ingredients.PhotoResult
+import dev.tobins.mealplanner.nutrition.LabelNutrient
+import dev.tobins.mealplanner.nutrition.LabelReading
+import dev.tobins.mealplanner.nutrition.ReadAmount
 import dev.tobins.mealplanner.app.ingredients.ProductScreen
 import dev.tobins.mealplanner.app.ingredients.ScanResult
 import dev.tobins.mealplanner.app.recipes.CookMode
@@ -459,6 +464,26 @@ enum class Shot(
         heightDp = 1100, fills = listOf("Name" to "Protein bar", "Fat g" to "twelve", "Portion name" to "bar"),
         content = { api, _ -> NewFoodScreen(api, FoodSource.TYPED, { _, _ -> }, {}) },
     ),
+    // The form's photo of the label (issue 470): before a photo, a photo read with the fibre marked to check, the same in Dutch, and a photo
+    // with nothing in it that could be read. The camera is not pictured: the reader is a fake.
+    NEW_FOOD_PHOTO_OPEN(heightDp = 1050, content = { api, _ -> NewFoodScreen(api, FoodSource.PHOTO, { _, _ -> }, {}, scanner = refusingScanner, photos = photographing(photoTable)) }),
+    NEW_FOOD_PHOTO_READ(
+        heightDp = 1450,
+        fills = listOf("Name" to "Protein bar, caramel", "Portion name" to "bar", "Portion size in g" to "55"),
+        taps = listOf("Take a photo" to "READ FROM YOUR PHOTO"),
+        content = { api, _ -> NewFoodScreen(api, FoodSource.PHOTO, { _, _ -> }, {}, scanner = refusingScanner, photos = photographing(photoTable)) },
+    ),
+    NEW_FOOD_PHOTO_READ_NL(
+        dutch = true, heightDp = 1500,
+        fills = listOf("Naam" to "Eiwitreep, karamel", "Naam van de portie" to "reep", "Grootte van de portie in g" to "55"),
+        taps = listOf("Maak een foto" to "GELEZEN UIT JE FOTO"),
+        content = { api, _ -> NewFoodScreen(api, FoodSource.PHOTO, { _, _ -> }, {}, scanner = refusingScanner, photos = photographing(photoTable)) },
+    ),
+    NEW_FOOD_PHOTO_NOTHING(
+        heightDp = 1150,
+        taps = listOf("Take a photo" to "NOTHING READ"),
+        content = { api, _ -> NewFoodScreen(api, FoodSource.PHOTO, { _, _ -> }, {}, scanner = refusingScanner, photos = photographing(LabelReading())) },
+    ),
     // Cook mode the way it opens: the recipe's amounts, the first step current.
     COOK_MODE(heightDp = 1400, content = { api, _ -> RecipeDetailScreen(api, 4, null, {}, {}, initiallyCooking = true) }),
     COOK_MODE_NL(dutch = true, heightDp = 1400, content = { api, _ -> RecipeDetailScreen(api, 4, null, {}, {}, initiallyCooking = true) }),
@@ -747,6 +772,32 @@ private fun recipesRefreshFailed(api: ApiClient) {
         ApiClient(ServerSettings("http://localhost"), engine = MockEngine { respond("""{"error":"down"}""", HttpStatusCode.InternalServerError) })
     }
     CompositionLocalProvider(LocalScreenMemory provides memory) { RecipeListScreen(unreachable, {}, {}, {}) }
+}
+
+/** The table of the design's photo state: five values, the fibre read with doubt. */
+private val photoTable = LabelReading(
+    values = mapOf(
+        LabelNutrient.ENERGY to ReadAmount(360.0),
+        LabelNutrient.FAT to ReadAmount(12.0),
+        LabelNutrient.CARBS to ReadAmount(31.0),
+        LabelNutrient.FIBRE to ReadAmount(5.5, doubt = true),
+        LabelNutrient.PROTEIN to ReadAmount(36.0),
+    ),
+    perMl = false,
+    kilojoules = 1507.0,
+)
+
+/** A photo reader whose camera is allowed and whose photo is read as [reading], for the pictures of the form's photo. */
+private fun photographing(reading: LabelReading) = object : LabelPhotoReader {
+    override var onResult: ((PhotoResult) -> Unit)? = null
+    override val cameraAllowed = true
+
+    override fun photograph() {
+        onResult?.invoke(PhotoResult.Reading)
+        onResult?.invoke(PhotoResult.Read(reading))
+    }
+
+    override fun openSettings() = Unit
 }
 
 /** A scanner whose camera permission is refused, for the pictures of the form's scan button. */

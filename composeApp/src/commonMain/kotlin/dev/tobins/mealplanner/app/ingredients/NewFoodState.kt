@@ -12,6 +12,8 @@ import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.changeFailureSentence
 import dev.tobins.mealplanner.app.ui.load
+import dev.tobins.mealplanner.nutrition.LabelNutrient
+import dev.tobins.mealplanner.nutrition.LabelReading
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -19,17 +21,33 @@ import kotlinx.serialization.json.Json
 import kotlin.math.roundToLong
 
 /**
- * Where the values of a new food come from. The form is the same for each: only the panel above the fields differs. A
- * source that reads a photo of the label (issue 470) is a third one, which fills the same fields and marks the values it
- * read with doubt ([NewFoodState.check]).
+ * Where the values of a new food come from. The form is the same for each: only the panel above the fields differs. A photo
+ * of the label (issue 470) fills the same fields as a barcode does and marks the values it read with doubt ([NewFoodState.check]);
+ * the browser has no photo, so its form offers the other two. The order is the order of the source control.
  */
 @Serializable
-enum class FoodSource { BARCODE, TYPED }
+enum class FoodSource { BARCODE, PHOTO, TYPED }
 
 /** The six values the form shows, in the order of its grid: kcal, protein, fibre, carbs, sugar, fat. */
 internal val FORM_VALUES = listOf(
     LabelValue.ENERGY, LabelValue.PROTEIN, LabelValue.FIBRE, LabelValue.CARBS, LabelValue.SUGARS, LabelValue.FAT,
 )
+
+/** The value of the form that a nutrient read from a photo is. */
+internal val LabelNutrient.labelValue: LabelValue
+    get() = when (this) {
+        LabelNutrient.ENERGY -> LabelValue.ENERGY
+        LabelNutrient.FAT -> LabelValue.FAT
+        LabelNutrient.SATURATED_FAT -> LabelValue.SATURATED_FAT
+        LabelNutrient.CARBS -> LabelValue.CARBS
+        LabelNutrient.SUGARS -> LabelValue.SUGARS
+        LabelNutrient.FIBRE -> LabelValue.FIBRE
+        LabelNutrient.PROTEIN -> LabelValue.PROTEIN
+        LabelNutrient.SALT -> LabelValue.SALT
+    }
+
+/** Whether the form shows the nutrient: saturated fat and salt it only keeps. */
+private val LabelNutrient.shown: Boolean get() = labelValue in FORM_VALUES
 
 /** Where the barcode lookup is. */
 internal sealed interface BarcodeLookup {
@@ -44,6 +62,22 @@ internal sealed interface BarcodeLookup {
 
     /** The sources answered; [answer] has no product when neither knows the barcode. */
     data class Answered(val answer: ProductLookup) : BarcodeLookup
+}
+
+/** Where the photo of the label is. */
+internal sealed interface LabelPhoto {
+    data object Idle : LabelPhoto
+
+    /** A photo was taken and is being read. */
+    data object Reading : LabelPhoto
+
+    /** The photo was read: [reading] holds what it gave, which is nothing at all when no table was found in it. */
+    data class Read(val reading: LabelReading) : LabelPhoto {
+        val nothing: Boolean get() = reading.values.isEmpty()
+    }
+
+    /** The recogniser failed on the photo. */
+    data object Failed : LabelPhoto
 }
 
 /** What one portion counts, as the form says it under the portion: kcal, protein and carbs whole, fat and fibre to a tenth; each null while unknown. */
@@ -79,7 +113,9 @@ internal class NewFoodState(
         val answer: ProductLookup? = null,
         val draft: ProductDraft = ProductDraft(),
         val toCheck: Set<LabelValue> = emptySet(),
-        /** The form as it was just before the lookup filled it, and as the lookup left it: what [NewFoodState.forgetLookup] takes away again. */
+        /** What the last photo of the label gave, shown in the photo's panel. */
+        val photo: LabelReading? = null,
+        /** The form as it was just before a lookup or a photo filled it, and as it left it: what [NewFoodState.forgetLookup] takes away again. */
         val before: ProductDraft? = null,
         val filledByLookup: ProductDraft? = null,
         /** What the form started with, to tell whether anything was typed. */
@@ -103,6 +139,10 @@ internal class NewFoodState(
     var toCheck: Set<LabelValue> by mutableStateOf(place.toCheck)
         private set
 
+    /** Where the photo of the label is. */
+    var labelPhoto: LabelPhoto by mutableStateOf(place.photo?.let { LabelPhoto.Read(it) } ?: LabelPhoto.Idle)
+        private set
+
     /** True while a save is on its way; once it went through it stays, as the screen is left. */
     var saving: Boolean by mutableStateOf(false)
         private set
@@ -112,7 +152,7 @@ internal class NewFoodState(
 
     private val start = place.start
 
-    val place: Place get() = Place(source, barcode, (lookup as? BarcodeLookup.Answered)?.answer, draft, toCheck, before, filledByLookup, start)
+    val place: Place get() = Place(source, barcode, (lookup as? BarcodeLookup.Answered)?.answer, draft, toCheck, (labelPhoto as? LabelPhoto.Read)?.reading, before, filledByLookup, start)
 
     /** Whether anything was typed or filled in, so that leaving asks first and what is still needed is said. */
     val edited: Boolean get() = draft != start
@@ -130,8 +170,8 @@ internal class NewFoodState(
     val offersLabel: Boolean
         get() = (lookup as? BarcodeLookup.Answered)?.let { it.answer.product?.hasValues != true } == true
 
-    /** Goes on to the label from a barcode nobody knows: the source that reads the label, which is typing it until photos are read (issue 470). */
-    fun toLabel() = choose(FoodSource.TYPED)
+    /** Goes on to the label from a barcode nobody knows: a photo of it where one can be taken ([photo]), else typing it. */
+    fun toLabel(photo: Boolean) = choose(if (photo) FoodSource.PHOTO else FoodSource.TYPED)
 
     /** The source's name, "AH" or "Open Food Facts", of the product the lookup found; null when it found none. */
     val foundAt: String?
@@ -150,7 +190,7 @@ internal class NewFoodState(
     }
 
     /**
-     * Takes away what a lookup filled in, so that one product's numbers are never saved for another: the name, each value
+     * Takes away what a lookup or a photo filled in, so that one product's numbers are never saved for another: the name, each value
      * (the saturated fat and salt that are not shown too), the portion and the basis go back to what they were before the
      * lookup, unless the person changed them since; the source of the values and the marks to check go. What was typed
      * stays.
@@ -204,6 +244,48 @@ internal class NewFoodState(
         before = old
         filledByLookup = draft
         toCheck = if (found.hasValues) found.unread.mapNotNull(::labelValueOf).filter { it in FORM_VALUES }.toSet() else emptySet()
+    }
+
+    /**
+     * Takes what taking a photo of the label came to. A photo being read ends what the last lookup or photo filled in (what
+     * was typed stays), and a barcode that was found, whose values go with it, is forgotten. What the reading gave fills the
+     * form: each value it read, marked to check when it read it with doubt; each it did not read stays as it was, empty
+     * unless typed. A refused or unavailable camera is the screen's to say.
+     */
+    fun photoResult(result: PhotoResult) {
+        when (result) {
+            PhotoResult.Reading -> {
+                forgetLookup()
+                if ((lookup as? BarcodeLookup.Answered)?.answer?.product != null) forgetBarcode()
+                labelPhoto = LabelPhoto.Reading
+            }
+            is PhotoResult.Read -> {
+                labelPhoto = LabelPhoto.Read(result.reading)
+                fillFromPhoto(result.reading)
+            }
+            PhotoResult.Failed -> labelPhoto = LabelPhoto.Failed
+            PhotoResult.Refused, PhotoResult.Unavailable -> if (labelPhoto == LabelPhoto.Reading) labelPhoto = LabelPhoto.Idle
+        }
+    }
+
+    /**
+     * Fills the form with [reading]: its values, and per 100 ml or 100 g as it says, asking the person to choose when it does
+     * not. Saturated fat and salt are saved though the form does not show them, as a barcode lookup's are, but not when they
+     * were read with doubt: the person cannot check them, so they stay unknown.
+     */
+    private fun fillFromPhoto(reading: LabelReading) {
+        if (reading.values.isEmpty()) return
+        val locale = strings().locale
+        val old = draft
+        val read = reading.values.filter { (nutrient, amount) -> !amount.doubt || nutrient.shown }
+        draft = old.copy(
+            values = old.values + read.entries.associate { (nutrient, amount) -> nutrient.labelValue to formatLabelValue(amount.amount, locale) },
+            perMl = reading.perMl ?: old.perMl,
+            basisNeeded = reading.perMl == null,
+        )
+        before = old
+        filledByLookup = draft
+        toCheck = reading.doubtful.map { it.labelValue }.filter { it in FORM_VALUES }.toSet()
     }
 
     /** Marks [values] to be checked: a source read them with doubt. Each stays marked until it is typed over. */
