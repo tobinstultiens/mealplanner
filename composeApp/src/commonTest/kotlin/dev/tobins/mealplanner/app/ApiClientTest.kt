@@ -8,9 +8,7 @@ import dev.tobins.mealplanner.app.recipes.rateRecipe
 import dev.tobins.mealplanner.app.recipes.recipeBank
 import dev.tobins.mealplanner.app.recipes.recipes
 import dev.tobins.mealplanner.app.recipes.setRecipeAdded
-import dev.tobins.mealplanner.app.recipes.setRecipeRotation
 import dev.tobins.mealplanner.app.recipes.setRecipesAdded
-import dev.tobins.mealplanner.app.recipes.setRecipesRotation
 import dev.tobins.mealplanner.app.recipes.syncCookingSite
 import dev.tobins.mealplanner.app.shopping.setOfferExcluded
 import dev.tobins.mealplanner.app.shopping.setWeekShoppingChecked
@@ -167,21 +165,17 @@ class ApiClientTest {
     }
 
     @Test
-    fun addingAndTheRotationSendTheirBodiesToTheirRoutes() = runTest {
+    fun addingSendsItsBodiesToItsRoutesToTheirRoutes() = runTest {
         val detail = """{"summary":$bankRecipe,"ingredients":[],"instructions":"","problems":[]}"""
         val asked = mutableListOf<String>()
         val api = recipeServer(HttpStatusCode.OK, detail, asked)
         api.setRecipeAdded(8, added = true, inRotation = false)
-        api.setRecipeRotation(8, inRotation = true)
         val many = recipeServer(HttpStatusCode.OK, "[$bankRecipe]", asked)
         many.setRecipesAdded(listOf(8, 9), added = true)
-        many.setRecipesRotation(listOf(1, 2), inRotation = false)
         assertEquals(
             listOf(
                 """PUT /api/recipes/8/added {"added":true,"inRotation":false}""",
-                """PUT /api/recipes/8/rotation {"inRotation":true}""",
                 """PUT /api/recipes/added {"ids":[8,9],"added":true,"inRotation":true}""",
-                """PUT /api/recipes/rotation {"ids":[1,2],"inRotation":false}""",
             ),
             asked,
         )

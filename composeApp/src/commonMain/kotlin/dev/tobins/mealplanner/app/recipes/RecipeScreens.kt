@@ -64,7 +64,6 @@ import dev.tobins.mealplanner.app.ui.OverflowMenu
 import dev.tobins.mealplanner.app.ui.SectionHeader
 import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.SubScreen
-import dev.tobins.mealplanner.app.ui.SwitchRow
 import dev.tobins.mealplanner.app.ui.displayText
 import dev.tobins.mealplanner.app.ui.formatEuro
 import dev.tobins.mealplanner.app.ui.formatGrams
@@ -175,11 +174,9 @@ fun RecipeDetailScreen(
                     }
                     recipe.summary.nutrition?.let { NutritionCard(it, nutritionSource) }
                     recipe.summary.cost?.let { CostCard(it) }
-                    // Rating and the rotation are about one of my recipes: none until it is added.
+                    // The rating is about one of my recipes: none until it is added.
                     if (recipe.summary.added) {
-                        // Each control sends what it shows it will do; one tapped while a change is on its way goes after it.
-                        RatingRow(recipe.summary.rating) { rating -> page.rate(rating) }
-                        RotationRow(recipe.summary.inRotation) { inRotation -> page.setInRotation(inRotation) }
+                                                RatingRow(recipe.summary.rating) { rating -> page.rate(rating) }
                     }
                     // The reading content can be selected and copied; the controls above stay out of it.
                     SelectionContainer {
@@ -258,23 +255,6 @@ private class SnackbarVoice(
     private companion object {
         /** How long Material shows a [SnackbarDuration.Long] snackbar. */
         const val LONG_SNACKBAR_MILLIS = 10_000L
-    }
-}
-
-/**
- * The switch that puts one of my recipes in my rotation, with a line on what that means: the choice of the list of my recipes
- * it is filed under. Nothing else in the app reads it since the planner went (issue 478); the server's planner still does.
- */
-@Composable
-private fun RotationRow(inRotation: Boolean, onChange: (Boolean) -> Unit) {
-    val t = LocalStrings.current
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.Tight)) {
-        SwitchRow(t(RecipesMsg.IN_MY_ROTATION), inRotation, enabled = true, onChange)
-        Text(
-            t(if (inRotation) RecipesMsg.ROTATION_ON_HINT else RecipesMsg.ROTATION_OFF_HINT),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 

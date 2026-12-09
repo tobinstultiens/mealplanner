@@ -4,14 +4,12 @@ import dev.tobins.mealplanner.api.AddedInput
 import dev.tobins.mealplanner.api.CookingRepoSetting
 import dev.tobins.mealplanner.api.CookingSyncStatus
 import dev.tobins.mealplanner.api.ManyAddedInput
-import dev.tobins.mealplanner.api.ManyRotationInput
 import dev.tobins.mealplanner.api.MappedLine
 import dev.tobins.mealplanner.api.RatingInput
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeInput
 import dev.tobins.mealplanner.api.RecipeLineInput
 import dev.tobins.mealplanner.api.RecipeSummary
-import dev.tobins.mealplanner.api.RotationInput
 import dev.tobins.mealplanner.api.SyncResult
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.longJob
@@ -27,7 +25,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 
 /*
- * The recipes' server calls: my recipes and the bank, their editing, rotation and ratings, and the cooking site.
+ * The recipes' server calls: my recipes and the bank, their editing and ratings, and the cooking site.
  * They are extensions of [ApiClient], which keeps the address, the login, the errors and the retries for all of them.
  */
 
@@ -59,24 +57,11 @@ suspend fun ApiClient.setRecipeAdded(id: Long, added: Boolean, inRotation: Boole
         setBody(AddedInput(added, inRotation))
     }.body()
 
-/** Puts one of my recipes in the rotation, or takes it out. */
-suspend fun ApiClient.setRecipeRotation(id: Long, inRotation: Boolean): RecipeDetail = http.put("api/recipes/$id/rotation") {
-    contentType(ContentType.Application.Json)
-    setBody(RotationInput(inRotation))
-}.body()
-
 /** [setRecipeAdded] for many recipes, all or none; answers my recipes. */
 suspend fun ApiClient.setRecipesAdded(ids: List<Long>, added: Boolean, inRotation: Boolean = true): List<RecipeSummary> =
     http.put("api/recipes/added") {
         contentType(ContentType.Application.Json)
         setBody(ManyAddedInput(ids, added, inRotation))
-    }.body()
-
-/** [setRecipeRotation] for many recipes, all or none; answers my recipes. */
-suspend fun ApiClient.setRecipesRotation(ids: List<Long>, inRotation: Boolean): List<RecipeSummary> =
-    http.put("api/recipes/rotation") {
-        contentType(ContentType.Application.Json)
-        setBody(ManyRotationInput(ids, inRotation))
     }.body()
 
 suspend fun ApiClient.recipe(id: Long): RecipeDetail = http.get("api/recipes/$id").body()

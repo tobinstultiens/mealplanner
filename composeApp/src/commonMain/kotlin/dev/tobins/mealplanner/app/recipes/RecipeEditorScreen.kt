@@ -26,7 +26,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
@@ -63,7 +62,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import dev.tobins.mealplanner.api.Ingredient
-import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.api.RecipeNutrition
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.KeyboardMakesRoom
@@ -101,8 +99,8 @@ import dev.tobins.mealplanner.app.ui.SecondaryButton
  * one of those adds it to the catalogue), and its row gets an amount and a unit that ingredient has; no syntax is typed.
  * The bar under the title says what a serving has, as the saved recipe will ([RecipeDraft.nutrition]). Pasted lines
  * become rows ([PlainLines]), looked up as a save looks them up (`POST /api/recipes/lines`); a row that means nothing is
- * tapped to choose its ingredient, or left as text, which it says is not counted. Tags, groups, steps, slots and how
- * long it keeps are edited here too, and what is not changed is saved as it was ([DraftRow.input]). Under what the search
+ * tapped to choose its ingredient, or left as text, which it says is not counted. Tags, groups, steps and how
+ * long it keeps are edited here too, and what is not changed (the meal types, which no screen shows, too) is saved as it was ([DraftRow.input]). Under what the search
  * finds, "New product" opens the product's form with the text typed (issue 354); saved, the product is a row.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -221,16 +219,6 @@ fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                 modifier = Modifier.fillMaxWidth(),
             )
-            Text(t(RecipesMsg.PLAN_AS), style = MaterialTheme.typography.labelLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Related)) {
-                MealSlot.entries.forEach { slot ->
-                    FilterChip(
-                        selected = slot in state.draft.slots,
-                        onClick = { state.draft = state.draft.copy(slots = if (slot in state.draft.slots) state.draft.slots - slot else state.draft.slots + slot) },
-                        label = { Text(t.slot(slot, capitalised = true)) },
-                    )
-                }
-            }
 
             Text(t(RecipesMsg.INGREDIENTS), style = MaterialTheme.typography.titleMedium)
             if (state.draft.unread.isNotEmpty()) {

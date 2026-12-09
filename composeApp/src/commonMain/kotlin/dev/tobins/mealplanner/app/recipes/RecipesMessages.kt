@@ -12,7 +12,6 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     NEW_RECIPE("New recipe", "Nieuw recept"),
     EDIT_RECIPE("Edit recipe", "Recept bewerken"),
     SERVINGS("Servings", "Porties"),
-    PLAN_AS("Plan as", "Plannen als"),
     INGREDIENTS("Ingredients", "Ingrediënten"),
     STEPS_OPTIONAL("Steps (optional)", "Stappen (optioneel)"),
     EDITOR_PER_SERVING("Per serving: {0}", "Per portie: {0}"),
@@ -98,12 +97,7 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     ),
     NO_RECIPES_MATCH("No recipes match.", "Geen recepten gevonden."),
 
-    // --- Recipes: my recipes, the rotation and the bank
-    FILTER_ALL("All", "Alle"),
-    FILTER_IN_ROTATION("Rotation", "Rotatie"),
-    FILTER_OUT_OF_ROTATION("Not in rotation", "Niet in rotatie"),
-    ROTATION_OF("In the rotation: {0}", "In de rotatie: {0}"),
-    ROTATION_NOT_OF("Not in the rotation: {0}", "Niet in de rotatie: {0}"),
+    // --- Recipes: my recipes and the bank
     NOT_A_MEAL_SKIPPED("Not a meal: not under Cook this week", "Geen maaltijd: niet bij Kook deze week"),
     REMOVED_FROM_SITE("No longer on the cooking site", "Niet meer op de kookwebsite"),
     BROWSE_BANK("Browse the bank", "Bekijk de receptenbank"),
@@ -123,11 +117,8 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     STOP_SELECTING("Stop selecting", "Stoppen met selecteren"),
     SELECTED_COUNT("{0} selected", "{0} geselecteerd"),
     SELECT_ALL("Select all", "Alles selecteren"),
-    ADD_TO_ROTATION("Add to rotation", "Aan rotatie toevoegen"),
-    TAKE_OUT_OF_ROTATION("Take out of rotation", "Uit rotatie halen"),
     REMOVE_FROM_MINE("Remove from my recipes", "Uit mijn recepten halen"),
     REMOVED_ONE("“{0}” is back in the bank", "“{0}” staat weer in de receptenbank"),
-    ROTATION_FAILED("Could not change the rotation: {0}", "De rotatie aanpassen is niet gelukt: {0}"),
     RATING_FAILED("Could not save the rating: {0}", "De beoordeling opslaan is niet gelukt: {0}"),
     RECIPE_SAVING("Saving your change…", "Je wijziging wordt opgeslagen…"),
     REMOVE_FAILED("Could not remove: {0}", "Uit mijn recepten halen is niet gelukt: {0}"),
@@ -135,9 +126,6 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
         "Nothing was removed: recipes made or changed in the app have no bank to go back to. Delete them from their own screen.",
         "Er is niets uit je recepten gehaald: recepten die je in de app maakte of aanpaste kunnen niet terug naar de receptenbank. Verwijder ze op hun eigen scherm.",
     ),
-    IN_MY_ROTATION("In my rotation", "In mijn rotatie"),
-    ROTATION_ON_HINT("Listed under Rotation in my recipes", "Staat onder Rotatie bij mijn recepten"),
-    ROTATION_OFF_HINT("Listed under Not in rotation in my recipes", "Staat onder Niet in rotatie bij mijn recepten"),
     DELETE_RECIPE_TITLE("Delete “{0}”?", "“{0}” verwijderen?"),
     DELETE_RECIPE_TEXT("The recipe is deleted for good.", "Het recept wordt voorgoed verwijderd."),
     DELETE_TAKEN_RECIPE_TEXT(
@@ -277,14 +265,6 @@ enum class RecipesPlural(
     NOT_SHOWN(
         "{0} recipe not shown (not a meal)", "{0} recipes not shown (not meals)",
         "{0} recept niet getoond (geen maaltijd)", "{0} recepten niet getoond (geen maaltijden)",
-    ),
-    IN_ROTATION_NOW(
-        "{0} recipe is in the rotation now", "{0} recipes are in the rotation now",
-        "{0} recept zit nu in de rotatie", "{0} recepten zitten nu in de rotatie",
-    ),
-    OUT_OF_ROTATION_NOW(
-        "{0} recipe is out of the rotation now", "{0} recipes are out of the rotation now",
-        "{0} recept zit niet meer in de rotatie", "{0} recepten zitten niet meer in de rotatie",
     ),
     REMOVED_MANY(
         "{0} recipe is back in the bank", "{0} recipes are back in the bank",

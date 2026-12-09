@@ -87,7 +87,7 @@ class RecipeRestorationTest {
     fun theUndoAfterPuttingARecipeBackStaysThroughARecreatedScreenForTheTimeItHadLeft() {
         val restoration = StateRestorationTester(compose)
         showRecipe(restoration, 3)
-        waitFor("In my rotation")
+        waitFor("Rating")
         compose.onNodeWithContentDescription("More").performClick()
         compose.onNodeWithText("Remove from my recipes").performClick()
         waitFor("“Tuna pasta salad” is back in the bank")
@@ -121,7 +121,7 @@ class RecipeRestorationTest {
         editing = true
         waitFor("Editing")
         editing = false
-        waitFor("In my rotation")
+        waitFor("Rating")
 
         // Its time ran on while the editor was open: it comes back after a rotation only (issue 433).
         compose.onAllNodesWithText("Undo").assertCountEquals(0)

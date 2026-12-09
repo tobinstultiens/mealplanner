@@ -16,8 +16,6 @@ internal interface RecipeServer {
     suspend fun deleteRecipe(id: Long)
 
     suspend fun rateRecipe(id: Long, rating: Int?): RecipeDetail
-
-    suspend fun setRecipeRotation(id: Long, inRotation: Boolean): RecipeDetail
 }
 
 /** The recipe page's server: the calls of `RecipesCalls.kt` on this client. */
@@ -28,6 +26,5 @@ internal fun ApiClient.recipeServer(): RecipeServer {
         override suspend fun setRecipeAdded(id: Long, added: Boolean, inRotation: Boolean) = api.setRecipeAdded(id, added, inRotation)
         override suspend fun deleteRecipe(id: Long) = api.deleteRecipe(id)
         override suspend fun rateRecipe(id: Long, rating: Int?) = api.rateRecipe(id, rating)
-        override suspend fun setRecipeRotation(id: Long, inRotation: Boolean) = api.setRecipeRotation(id, inRotation)
     }
 }

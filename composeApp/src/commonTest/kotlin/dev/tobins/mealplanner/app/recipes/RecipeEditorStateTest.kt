@@ -5,6 +5,7 @@ import dev.tobins.mealplanner.api.FoodBasis
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.MappedLine
+import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeInput
@@ -354,6 +355,22 @@ class RecipeEditorStateTest {
 
         assertEquals(listOf("ingredients", "recipe 9", "updateRecipe 9"), screen.server.asked)
         assertEquals(listOf<Long?>(9), screen.saved)
+    }
+
+    @Test
+    fun aRecipeRenamedAndSavedSendsTheMealTypesTheServerHolds() = runTest {
+        // The editor shows neither the meal types nor the rotation, but the server holds both and a save must not reset them.
+        val held = stew.copy(summary = stew.summary.copy(mealSlots = listOf(MealSlot.LUNCH, MealSlot.SNACK), inRotation = false))
+        val screen = screen(FakeServer(held, listOf(rice)), recipeId = 9)
+        screen.state.load()
+        screen.state.draft = screen.state.draft.copy(title = "Better stew")
+
+        screen.state.save()
+        advanceUntilIdle()
+
+        val sent = screen.server.sent.single()
+        assertEquals("Better stew", sent.title)
+        assertEquals(listOf(MealSlot.LUNCH, MealSlot.SNACK), sent.mealSlots)
     }
 
     @Test

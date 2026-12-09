@@ -96,7 +96,6 @@ import dev.tobins.mealplanner.app.recipes.RecipePageScreen
 import dev.tobins.mealplanner.app.recipes.RecipesTab
 import dev.tobins.mealplanner.app.recipes.withUnlinkedLine
 import dev.tobins.mealplanner.app.recipes.RecipesMsg
-import dev.tobins.mealplanner.app.recipes.RotationChoice
 import dev.tobins.mealplanner.app.recipes.SiteChoice
 import dev.tobins.mealplanner.app.recipes.announceAdded
 import dev.tobins.mealplanner.app.recipes.recipe
@@ -341,8 +340,6 @@ enum class Shot(
     SHOPPING_X2(fontScale = 2.0f, heightDp = 3000, content = { api, _ -> shopping(api) }),
     SHOPPING_EMPTY(emptyWeek = true, content = { api, _ -> shopping(api) }),
     RECIPES(heightDp = 1100, content = { api, _ -> RecipeListScreen(api, {}, {}, {}) }),
-    RECIPES_ROTATION(heightDp = 1100, content = { api, _ -> RecipeListScreen(api, {}, {}, {}, initialChoice = RotationChoice.IN_ROTATION) }),
-    RECIPES_NOT_IN_ROTATION(heightDp = 800, content = { api, _ -> RecipeListScreen(api, {}, {}, {}, initialChoice = RotationChoice.OUT_OF_ROTATION) }),
     // Two recipes ticked: the bar has the count, "Select all" and the three buttons.
     RECIPES_SELECTING(heightDp = 1100, content = { api, _ -> RecipeListScreen(api, {}, {}, {}, initiallySelected = setOf(3L, 6L)) }),
     // In Dutch at 360 dp with the larger font, where the choices and the bar's buttons are longest (#190).
@@ -354,8 +351,8 @@ enum class Shot(
     BANK_SHORT_NL(dutch = true, heightDp = 360, content = { api, _ -> RecipeBankScreen(api, {}, {}) }),
     // A recipe of the bank opened: read-only, with the way to add it.
     BANK_RECIPE(heightDp = 1700, content = { api, _ -> RecipeDetailScreen(api, 9, "NEVO online version 2025/9.0, RIVM, Bilthoven", {}, {}) }),
-    // One of my recipes outside the rotation, and one whose file has left the cooking site.
-    RECIPE_NOT_IN_ROTATION(heightDp = 1700, content = { api, _ -> RecipeDetailScreen(api, 3, "NEVO online version 2025/9.0, RIVM, Bilthoven", {}, {}) }),
+    // One of my recipes taken from the cooking site, and one whose file has left it.
+    RECIPE_ADDED(heightDp = 1700, content = { api, _ -> RecipeDetailScreen(api, 3, "NEVO online version 2025/9.0, RIVM, Bilthoven", {}, {}) }),
     RECIPE_REMOVED_FROM_SITE(heightDp = 1700, content = { api, _ -> RecipeDetailScreen(api, 6, "NEVO online version 2025/9.0, RIVM, Bilthoven", {}, {}) }),
     // The list was loaded, then the server could not be reached on a refresh: the list stays, with the line and its Retry below.
     RECIPES_REFRESH_FAILED(heightDp = 1100, content = { api, _ -> recipesRefreshFailed(api) }),

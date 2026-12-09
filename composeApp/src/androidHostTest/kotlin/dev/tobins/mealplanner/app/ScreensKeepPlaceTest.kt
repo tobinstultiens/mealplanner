@@ -204,26 +204,25 @@ class ScreensKeepPlaceTest {
     }
 
     @Test
-    fun theChoiceOfTheRecipeListSurvivesOpeningARecipeAndARecreatedActivity() {
+    fun theMealsOnlyChoiceOfTheRecipeListSurvivesOpeningARecipeAndARecreatedActivity() {
         startApp()
         waitFor("Today")
         openTab("Recipes")
         openAllRecipes()
-        waitFor("Not in rotation (2)")
-        compose.onNodeWithText("Rotation (4)").performClick()
         waitFor("Lentil soup")
-        compose.onAllNodesWithText("Tuna pasta salad").assertCountEquals(0)
+        compose.onAllNodesWithText("Peanut sauce").assertCountEquals(0)
+        compose.onNodeWithText("Meals only").performClick()
+        waitFor("Peanut sauce")
 
         compose.onNodeWithText("Lentil soup").performClick()
         goBack()
         waitFor("Lentil soup")
-        compose.onAllNodesWithText("Tuna pasta salad").assertCountEquals(0)
+        waitFor("Peanut sauce")
 
-        // Android re-creates the activity: still the rotation, still without the recipes outside it.
+        // Android re-creates the activity: still without "Meals only", so the sauce is still there.
         restoration.emulateSavedInstanceStateRestore()
         waitFor("Lentil soup")
-        compose.onAllNodesWithText("Tuna pasta salad").assertCountEquals(0)
-        compose.onAllNodesWithText("Shakshuka").assertCountEquals(0)
+        waitFor("Peanut sauce")
     }
 
     @Test

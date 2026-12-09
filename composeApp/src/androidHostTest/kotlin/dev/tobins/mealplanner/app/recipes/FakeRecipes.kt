@@ -2,7 +2,6 @@ package dev.tobins.mealplanner.app.recipes
 
 import dev.tobins.mealplanner.api.AddedInput
 import dev.tobins.mealplanner.api.ManyAddedInput
-import dev.tobins.mealplanner.api.ManyRotationInput
 import dev.tobins.mealplanner.api.MappedLine
 import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.api.RatingInput
@@ -15,7 +14,6 @@ import dev.tobins.mealplanner.api.RecipeLineInput
 import dev.tobins.mealplanner.api.RecipeNutrition
 import dev.tobins.mealplanner.api.RecipeSource
 import dev.tobins.mealplanner.api.RecipeSummary
-import dev.tobins.mealplanner.api.RotationInput
 import dev.tobins.mealplanner.app.FakeBackend
 import dev.tobins.mealplanner.app.FakeBackend.Refusal
 import dev.tobins.mealplanner.app.ingredients.mapped
@@ -91,7 +89,7 @@ internal fun FakeBackend.bank() = rows.filter { !it.added }
 /** The recipes that are planned in the sample week: the server refuses to put them back. */
 internal val FakeBackend.planned get() = setOf(2L, 4L, 5L)
 
-/** The recipe pinned as the breakfast routine (see `/api/routines`): it can neither leave the rotation nor my recipes. */
+/** The recipe pinned as the breakfast routine (see `/api/routines`): it cannot leave my recipes. */
 internal val FakeBackend.routine get() = 1L
 
 internal fun FakeBackend.row(id: Long) = rows.first { it.id == id }
@@ -160,7 +158,7 @@ internal fun FakeBackend.asInput(recipe: RecipeDetail) = RecipeInput(
 /**
  * The changes of recipes the app can make, answering as the server does, refusals included: a recipe
  * that is planned or the routine cannot be put back (409), nor can one made in the app, which is
- * deleted instead. [refusing] makes every change fail with its sentence. Many at once is all or nothing.
+ * deleted instead. Many at once is all or nothing.
  */
 internal fun FakeBackend.changeRecipes(method: String, parts: List<String>, sent: String): String? {
     // Looking lines up saves nothing.
@@ -181,7 +179,6 @@ internal fun FakeBackend.changeRecipes(method: String, parts: List<String>, sent
     if (writing && (method == "POST" && parts.size == 2 || editing)) return json.encodeToString(save(parts.getOrNull(2)?.toLong(), json.decodeFromString<RecipeInput>(sent)))
     if (method == "POST" || editing) return detailJson(parts.getOrNull(2)?.toLong() ?: 4)
     if (olderServer || method != "PUT") return null
-    refusing?.let { throw Refusal(409, it) }
     val many = parts.size == 3
     return when (parts.last()) {
         "added" -> if (many) {
@@ -198,15 +195,6 @@ internal fun FakeBackend.changeRecipes(method: String, parts: List<String>, sent
             val id = parts[2].toLong()
             val rating = json.decodeFromString<RatingInput>(sent).rating
             rows.replaceAll { if (it.id == id) it.copy(rating = rating) else it }
-            detailJson(id)
-        }
-        "rotation" -> if (many) {
-            val input = json.decodeFromString<ManyRotationInput>(sent)
-            setRotation(input.ids, input.inRotation)
-            recipesJson(mine())
-        } else {
-            val id = parts[2].toLong()
-            setRotation(listOf(id), json.decodeFromString<RotationInput>(sent).inRotation)
             detailJson(id)
         }
         else -> null
@@ -228,14 +216,6 @@ internal fun FakeBackend.setAdded(ids: List<Long>, added: Boolean, inRotation: B
         }
     }
     rows.replaceAll { if (it.id !in ids) it else if (added) it.copy(added = true, inRotation = inRotation) else it.copy(added = false, inRotation = false) }
-}
-
-internal fun FakeBackend.setRotation(ids: List<Long>, inRotation: Boolean) {
-    val targets = ids.map(::row)
-    if (!inRotation) {
-        targets.firstOrNull { it.id == routine }?.let { throw Refusal(409, "“${it.title}” is the breakfast routine, so it cannot leave the rotation") }
-    }
-    rows.replaceAll { if (it.id in ids) it.copy(inRotation = inRotation) else it }
 }
 
 internal fun FakeBackend.recipeDetail(id: Long) = RecipeDetail(

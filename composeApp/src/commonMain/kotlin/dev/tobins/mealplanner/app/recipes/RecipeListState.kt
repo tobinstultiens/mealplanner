@@ -27,11 +27,11 @@ internal interface RecipeListVoice {
 /**
  * What the Recipes tab loads, sends and shows while that runs or fails; the composable draws what is here and tells it what
  * the person did. A plain class in the screen's own [scope], as [PlanState][dev.tobins.mealplanner.app.plan.PlanState] is;
- * what it loaded stays in the [memory]. What is typed, the choice above the list, the selection and the open dialog stay
+ * what it loaded stays in the [memory]. What is typed, the selection and the open dialog stay
  * with the composable; [onChanged] tells it that a change of the selected recipes went through, which ends selecting.
  *
  * My recipes are [loaded] (kept under `recipes`) and asked for again after a sync; a failed refresh
- * keeps what was shown. A row's switch changes at once ([pending]) and goes back when the change fails; changes of the
+ * keeps what was shown. Changes of the
  * selected recipes take one at a time ([acting]): a second tap meanwhile does nothing. A change that got no answer in time
  * may have been made all the same, so my recipes are asked for again before that is said (issue 437).
  */
@@ -48,10 +48,6 @@ internal class RecipeListState(
 
     /** What the screen shows of my recipes: the spinner, the recipes, or why there are none. */
     val recipes: Load<List<RecipeSummary>> get() = loaded.value
-
-    /** What a row's switch was just set to, until the server has answered: the row shows it at once and goes back if the change fails. */
-    var pending: Map<Long, Boolean> by mutableStateOf(emptyMap())
-        private set
 
     /** True while a change of the selected recipes is on its way. */
     var acting: Boolean by mutableStateOf(false)
@@ -72,25 +68,6 @@ internal class RecipeListState(
 
     /** Loads my recipes; whether they were answered. */
     suspend fun refresh(): Boolean = loaded.refresh { server.recipes() }
-
-    /** Puts [recipe] in the rotation or takes it out, as its row's switch was set. */
-    fun setRotation(recipe: RecipeSummary, inRotation: Boolean) {
-        pending = pending + (recipe.id to inRotation)
-        scope.launch {
-            val result = load { server.setRecipeRotation(recipe.id, inRotation) }
-            if (result is Load.Ready) (loaded.value as? Load.Ready)?.let { show(it.value.replacing(result.value.summary)) }
-            val failure = (result as? Load.Failed)?.let { changeFailure(it, RecipesMsg.ROTATION_FAILED) { refresh() } }
-            // The row is the server's again, which on a failure is as it was, before the sentence is shown: that waits until it is gone.
-            pending = pending - recipe.id
-            failure?.let { voice.say(it) }
-        }
-    }
-
-    /** Puts the recipes [ids] in the rotation or takes them out, in one call. */
-    fun setRotation(ids: Set<Long>, inRotation: Boolean) {
-        val plural = if (inRotation) RecipesPlural.IN_ROTATION_NOW else RecipesPlural.OUT_OF_ROTATION_NOW
-        change(RecipesMsg.ROTATION_FAILED, { server.setRecipesRotation(ids.toList(), inRotation) }) { strings().plural(plural, ids.size) }
-    }
 
     /**
      * Puts the selected recipes back in the bank. Only recipes of the cooking site not changed in the app go back; the rest
