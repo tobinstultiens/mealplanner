@@ -1,6 +1,8 @@
 package dev.tobins.mealplanner.api
 
 import dev.tobins.mealplanner.planner.PortionRange
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 enum class Sex { MALE, FEMALE }
@@ -21,6 +23,7 @@ enum class ActivityLevel(val factor: Double) {
 enum class PlanPriority { BALANCED, PROTEIN, FIBRE, PRICE }
 
 /** What the daily targets are derived from. */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class Profile(
     val weightKg: Double,
@@ -55,9 +58,13 @@ data class Profile(
     val fibreOverrideG: Int? = null,
     /**
      * Grams of carbohydrates and of fat a day, set by hand (issue 465). They have no suggestion: until one is decided the
-     * targets have none without these. Kept like [priority] by an app that does not send them.
+     * targets have none without these. Kept like [priority] by an app that does not send them; and not sent when null, so
+     * that an app whose profile screen does not show them yet saves the body it saved before and keeps them. Taking one
+     * away is a `null` sent on purpose, which this type does not write: the screen that shows them decides how.
      */
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
     val carbsOverrideG: Int? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
     val fatOverrideG: Int? = null,
 ) {
     companion object {

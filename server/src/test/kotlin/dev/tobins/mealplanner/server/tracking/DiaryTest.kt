@@ -315,10 +315,13 @@ class DiaryTest {
         assertEquals(220 to 65, http.diary().targets?.let { it.carbsG to it.fatG }, "the diary's day has them")
         assertEquals(null to null, saved.suggested?.let { it.carbsG to it.fatG }, "nothing is suggested for them")
 
-        // An app that does not know them saves the profile without them: they stay. One that does takes them away with null.
+        // An app that does not know them saves the profile without them: they stay, also from an app built on this type
+        // whose screen leaves them null, as it does not write a null. A null sent on purpose takes one away.
         http.put("/api/profile") { setBody("""{"weightKg":80.0,"heightCm":180.0,"ageYears":30,"sex":"MALE","activity":"LIGHT","kcalOverride":1900}""") }
         assertEquals(220 to 65, targets())
-        http.put("/api/profile") { setBody(profile.copy(carbsOverrideG = 220, fatOverrideG = null)) }
+        http.put("/api/profile") { setBody(profile) }
+        assertEquals(220 to 65, targets())
+        http.put("/api/profile") { setBody("""{"weightKg":80.0,"heightCm":180.0,"ageYears":30,"sex":"MALE","activity":"LIGHT","fatOverrideG":null}""") }
         assertEquals(220 to null, targets())
         assertEquals(HttpStatusCode.BadRequest, http.put("/api/profile") { setBody(profile.copy(carbsOverrideG = 2000)) }.status)
         assertEquals(220 to null, targets())

@@ -1023,7 +1023,8 @@ what is logged in one request is one group, and a day counts kcal, protein, carb
   entry (issue 471).
 - The profile's `carbsOverrideG` and `fatOverrideG` (20 to 800 g and 10 to 300 g) are the targets' `carbsG` and `fatG`.
   Nothing suggests them yet, so they are empty until set by hand; an app that does not send them keeps them, as the fibre
-  target, and one that sends null takes them away.
+  target, and a `null` sent takes one away. `Profile` leaves them out when null, so an app whose profile screen does not
+  show them yet saves the body it saved before and keeps them.
 
 Routes, each answering the `DiaryDay` (the date, the targets, `untimed` entries, the `groups` by time with their entries,
 and the totals `eaten`):
