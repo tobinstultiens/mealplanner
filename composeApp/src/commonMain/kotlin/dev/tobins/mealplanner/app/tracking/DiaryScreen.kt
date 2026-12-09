@@ -60,11 +60,14 @@ import androidx.compose.ui.unit.sp
 import dev.tobins.mealplanner.api.DiaryDay
 import dev.tobins.mealplanner.api.DiaryEntry
 import dev.tobins.mealplanner.api.DiaryGroup
+import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.AppMsg
 import dev.tobins.mealplanner.app.BackHandler
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.RefreshNotice
+import dev.tobins.mealplanner.app.ingredients.FoodSource
+import dev.tobins.mealplanner.app.ingredients.NewFoodScreen
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.rememberFrontReturns
 import dev.tobins.mealplanner.app.rememberScreenMemory
@@ -110,6 +113,8 @@ fun DiaryScreen(api: ApiClient, onOpenRecipe: (Long) -> Unit, onOpenRecipes: () 
     // The log-food screen, open over the day: kept over a re-created activity.
     var logging by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<DiaryEntry?>(null) }
+    // The food whose form is open to change it ("Edit food" in an entry's sheet): kept over a re-created activity.
+    var editFood by rememberSaveable { mutableStateOf<Long?>(null) }
 
     LaunchedEffect(now) {
         if (state.followToday(now)) scroll.scrollTo(0)
@@ -117,6 +122,12 @@ fun DiaryScreen(api: ApiClient, onOpenRecipe: (Long) -> Unit, onOpenRecipes: () 
     LaunchedEffect(state, state.loaded, state.reloads, frontReturns) { state.refresh() }
     LaunchedEffect(state, state.week, state.reloads, frontReturns) { state.refreshWeek() }
     LaunchedEffect(state, state.picksLoaded, state.reloads, frontReturns) { state.refreshPicks() }
+
+    LaunchedEffect(state, editing, editFood) { if (editing != null || editFood != null) state.loadFoods() }
+    editFood?.let { id -> state.foodOf(id) }?.let { food ->
+        NewFoodScreen(api, FoodSource.TYPED, onSaved = { made, _ -> editFood = null; state.foodChanged(made) }, onCancel = { editFood = null }, edit = food, catalogue = state.foods.let { (it as? Load.Ready)?.value.orEmpty() })
+        return
+    }
 
     if (logging) {
         // Back asks for the day again: a food saved there without an answer in time may be logged all the same (issue 437).
@@ -151,6 +162,8 @@ fun DiaryScreen(api: ApiClient, onOpenRecipe: (Long) -> Unit, onOpenRecipes: () 
     editing?.let { entry ->
         EntryDialog(
             entry,
+            editableFood = state.editableFood(entry),
+            onEditFood = { id -> editing = null; editFood = id },
             onDismiss = { editing = null },
             onSave = { time, amount -> editing = null; state.edit(entry, time, amount) },
             onRemove = { editing = null; state.remove(entry) },
@@ -415,11 +428,44 @@ private fun LogFoodButton(onClick: () -> Unit) {
 }
 
 /**
- * What a tap on [entry] opens: its time, and for a food still in the catalogue its amount in the unit it was logged in,
- * to save, and to remove it. A typed entry, or a food that is gone, can change its time and be removed.
+ * The fields of the sheet that opens on [entry]: its name, its time and (for a food that is still there) its amount, and for a food
+ * of the account's own ([editableFood]) "Edit food", which opens its form; the entry keeps the numbers it was counted with. Apart
+ * from the dialog so that a picture can show it: a dialog with a focused field never lets the screenshot test's clock rest.
  */
 @Composable
-private fun EntryDialog(entry: DiaryEntry, onDismiss: () -> Unit, onSave: (time: String?, amount: Double?) -> Unit, onRemove: () -> Unit) {
+internal fun EntryFields(
+    entry: DiaryEntry,
+    timeText: String,
+    onTime: (String) -> Unit,
+    amountText: String,
+    onAmount: (String) -> Unit,
+    editableFood: Ingredient?,
+    onEditFood: (Long) -> Unit,
+) {
+    val t = LocalStrings.current
+    val food = entry.food?.takeIf { it.ingredientId != null }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(entry.food?.name ?: entry.description, style = MaterialTheme.typography.bodyMedium)
+        AppTextField(timeText, onTime, label = { Text(t(TrackingMsg.ENTRY_TIME)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        if (food != null) {
+            AppTextField(
+                amountText, onAmount,
+                label = { Text(t(TrackingMsg.ENTRY_AMOUNT, food.unit)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        editableFood?.let { TextButton(onClick = { onEditFood(it.id) }) { Text(t(TrackingMsg.ENTRY_EDIT_FOOD)) } }
+    }
+}
+
+/**
+ * What a tap on [entry] opens: its time, and for a food still in the catalogue its amount in the unit it was logged in,
+ * to save, and to remove it; for a food of the account's own ([editableFood]) also "Edit food", which opens its form. A typed entry, or a food that is gone, can change its time and be removed.
+ */
+@Composable
+private fun EntryDialog(entry: DiaryEntry, editableFood: Ingredient?, onEditFood: (Long) -> Unit, onDismiss: () -> Unit, onSave: (time: String?, amount: Double?) -> Unit, onRemove: () -> Unit) {
     val t = LocalStrings.current
     val food = entry.food?.takeIf { it.ingredientId != null }
     var timeText by remember { mutableStateOf(entry.time.orEmpty()) }
@@ -433,21 +479,7 @@ private fun EntryDialog(entry: DiaryEntry, onDismiss: () -> Unit, onSave: (time:
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(t(TrackingMsg.ENTRY_TITLE)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(entry.food?.name ?: entry.description, style = MaterialTheme.typography.bodyMedium)
-                AppTextField(timeText, { timeText = it }, label = { Text(t(TrackingMsg.ENTRY_TIME)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                if (food != null) {
-                    AppTextField(
-                        amountText, { amountText = it },
-                        label = { Text(t(TrackingMsg.ENTRY_AMOUNT, food.unit)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-        },
+        text = { EntryFields(entry, timeText, { timeText = it }, amountText, { amountText = it }, editableFood, onEditFood) },
         confirmButton = {
             Row {
                 TextButton(onClick = onRemove) { Text(t(CommonMsg.REMOVE), color = MaterialTheme.colorScheme.error) }

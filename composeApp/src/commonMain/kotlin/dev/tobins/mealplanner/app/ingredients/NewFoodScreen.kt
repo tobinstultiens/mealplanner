@@ -102,6 +102,10 @@ import dev.tobins.mealplanner.nutrition.LabelReading
  * knows leads on to the label. Where there is a [scanner] (the Android app on a phone with a camera) the barcode can be scanned;
  * elsewhere it is typed. Where there is a [photos] reader (the same) the table on the pack can be photographed and is read on
  * the phone (issue 470); the browser has no photo, so its source control has two entries.
+ *
+ * With [edit] the form changes that food of the account instead (issue 501): the same fields and layout, filled in with the
+ * food's name, values and portion, without the source control and its panel (the values are already there), titled "Edit
+ * food" and with one button, "Save changes", which calls [onSaved] with false. A portion after the first is kept as it is.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -111,6 +115,7 @@ fun NewFoodScreen(
     onSaved: (Ingredient, Boolean) -> Unit,
     onCancel: () -> Unit,
     name: String = "",
+    edit: Ingredient? = null,
     catalogue: List<Ingredient> = emptyList(),
     scanner: BarcodeScanner? = rememberBarcodeScanner(),
     photos: LabelPhotoReader? = rememberLabelPhotoReader(),
@@ -123,7 +128,7 @@ fun NewFoodScreen(
     val server = remember(api) { api.newFoodServer() }
     // What it loads, sends and shows while that runs or fails is the state's; the composable draws it.
     fun newState(place: NewFoodState.Place) = NewFoodState(server, scope, { latest.value }, catalogue, { made, log -> latestSaved(made, log) }, { snackbar.showSnackbar(it) }, place)
-    val state = rememberSaveable(server, saver = NewFoodState.saver(::newState)) { newState(NewFoodState.start(source, name)) }
+    val state = rememberSaveable(server, saver = NewFoodState.saver(::newState)) { newState(edit?.let { NewFoodState.start(it, t.locale) } ?: NewFoodState.start(source, name)) }
     // Why the last scan gave no barcode, or the last photo no reading, said in the panel until the next lookup, scan or photo.
     var scanProblem by remember { mutableStateOf<ScanResult?>(null) }
     var photoProblem by remember { mutableStateOf<PhotoResult?>(null) }
@@ -164,13 +169,13 @@ fun NewFoodScreen(
         val scroll = rememberScrollState()
         LaunchedEffect(state.labelPhoto) { if (state.labelPhoto != LabelPhoto.Idle) scroll.scrollTo(0) }
         Column(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize()) {
-            Header(onBack = leave)
+            Header(edit != null, onBack = leave)
             Column(
                 Modifier.weight(1f).verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Sources(state, photos = photos != null)
-                when (state.source) {
+                if (edit == null) Sources(state, photos = photos != null)
+                if (edit == null) when (state.source) {
                     FoodSource.BARCODE -> BarcodePanel(state, scanner, scanProblem, photos != null, onScan = { scanProblem = null; scanner?.scan() }, onOpenSettings = scanner?.let { it::openSettings })
                     FoodSource.PHOTO -> PhotoPanel(state, photoProblem, onTake = { photoProblem = null; photos?.photograph() }, onOpenSettings = photos?.let { it::openSettings })
                     FoodSource.TYPED -> TypedPanel(state)
@@ -190,7 +195,7 @@ private fun text(size: Int, weight: FontWeight = FontWeight.Normal): TextStyle =
 
 /** The way back and the title. */
 @Composable
-private fun Header(onBack: () -> Unit) {
+private fun Header(editing: Boolean, onBack: () -> Unit) {
     val t = LocalStrings.current
     // The arrow sits 10 closer to the edge than the 16 of the rest, so that its drawing, not its touch area, is in line with it.
     Row(
@@ -202,7 +207,7 @@ private fun Header(onBack: () -> Unit) {
             Modifier.size(44.dp).clickable(role = Role.Button, onClick = onBack).semantics { contentDescription = t(CommonMsg.BACK) },
             contentAlignment = Alignment.Center,
         ) { Icon(AppIcons.ChevronLeft, contentDescription = null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface) }
-        Text(t(IngredientsMsg.NEW_FOOD), style = text(24, FontWeight.Bold))
+        Text(t(if (editing) IngredientsMsg.EDIT_FOOD else IngredientsMsg.NEW_FOOD), style = text(24, FontWeight.Bold))
     }
 }
 
@@ -595,13 +600,13 @@ private fun PortionCard(state: NewFoodState) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 PortionField(row.name, state::setPortionName, t(IngredientsMsg.NEW_FOOD_PORTION_NAME), t(IngredientsMsg.NEW_FOOD_PORTION_NAME_HINT), !state.saving, Modifier.weight(1f), KeyboardType.Text, FontWeight.Normal)
                 Text("=", style = text(15), color = colors.onSurfaceVariant)
-                PortionField(row.size, state::setPortionSize, t(IngredientsMsg.NEW_FOOD_PORTION_SIZE, state.unit), state.unit, !state.saving, Modifier.width(84.dp), KeyboardType.Decimal, FontWeight.Bold)
-                Text(state.unit, style = text(15), color = colors.onSurfaceVariant)
+                PortionField(row.size, state::setPortionSize, t(IngredientsMsg.NEW_FOOD_PORTION_SIZE, state.portionUnit), state.portionUnit, !state.saving, Modifier.width(84.dp), KeyboardType.Decimal, FontWeight.Bold)
+                Text(state.portionUnit, style = text(15), color = colors.onSurfaceVariant)
             }
             if (state.edited) {
                 state.portionNameProblem?.let { Text(portionNameText(it, row.name, t), style = text(12), color = colors.error) }
                 state.portionSizeProblem?.let {
-                    Text(numberProblemText(it, t(IngredientsMsg.PORTION_SIZE_NEEDED, state.unit), t), style = text(12), color = colors.error)
+                    Text(numberProblemText(it, t(IngredientsMsg.PORTION_SIZE_NEEDED, state.portionUnit), t), style = text(12), color = colors.error)
                 }
             }
             HorizontalDivider(color = MaterialTheme.appColors.divider)
@@ -671,7 +676,7 @@ private fun Counted(state: NewFoodState) {
 
 private const val DASH = "–"
 
-/** "Save only" and "Save and log one portion", on the surface with a hairline above. */
+/** "Save only" and "Save and log one portion", or for a saved food "Save changes", on the surface with a hairline above. */
 @Composable
 private fun Footer(state: NewFoodState) {
     val t = LocalStrings.current
@@ -682,6 +687,12 @@ private fun Footer(state: NewFoodState) {
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (state.editing != null) {
+            PrimaryButton({ state.save(logPortion = false) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = state.canSave) {
+                Text(t(IngredientsMsg.EDIT_FOOD_SAVE), style = text(15, FontWeight.SemiBold))
+            }
+            return@Row
+        }
         SecondaryButton({ state.save(logPortion = false) }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = state.canSave) {
             Text(t(IngredientsMsg.NEW_FOOD_SAVE_ONLY), style = text(15, FontWeight.SemiBold))
         }

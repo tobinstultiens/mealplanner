@@ -4,6 +4,8 @@ import dev.tobins.mealplanner.api.FoodBasis
 import dev.tobins.mealplanner.api.FoundProduct
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
+import dev.tobins.mealplanner.api.LabelNutrition
+import dev.tobins.mealplanner.api.Portion
 import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.api.PackSize
 import dev.tobins.mealplanner.api.ProductLookup
@@ -40,6 +42,7 @@ class NewFoodStateTest {
     private class FakeServer(var answer: ProductLookup) : NewFoodServer {
         val asked = mutableListOf<String>()
         val sent = mutableListOf<IngredientInput>()
+        val changed = mutableListOf<Pair<Long, IngredientInput>>()
         var failing: Exception? = null
 
         override suspend fun productByBarcode(barcode: String): ProductLookup {
@@ -54,6 +57,13 @@ class NewFoodStateTest {
             failing?.let { throw it }
             sent += input
             return Ingredient(70, input.name, null, null, null, null, null, false)
+        }
+
+        override suspend fun updateIngredient(id: Long, input: IngredientInput): Ingredient {
+            delay(100)
+            failing?.let { throw it }
+            changed += id to input
+            return Ingredient(id, input.name, null, null, null, null, null, false, label = input.label, portions = input.portions.orEmpty())
         }
     }
 
@@ -80,6 +90,86 @@ class NewFoodStateTest {
         setValue(LabelValue.FIBRE, "5.5")
         setPortionName("bar")
         setPortionSize("55")
+    }
+
+    // --- A saved food (issue 501)
+
+    /** The protein bar as the account has it: 360 kcal per 100 g, a bar of 55 g, and a pack of 220 g the form does not show. */
+    private val savedBar = Ingredient(
+        12, "Protein bar", null, null, null, null, null, false,
+        label = LabelNutrition(FoodBasis.PER_100_G, Nutrition(360.0, 36.0, 12.0, null, 31.0, 4.2, 5.5, null), source = "ah:41"),
+        portions = listOf(Portion("bar", grams = 55.0), Portion("pack", grams = 220.0)),
+    )
+
+    private fun TestScope.editing(server: FakeServer = FakeServer(ProductLookup(bar)), catalogue: List<Ingredient> = listOf(savedBar)): Screen {
+        val saved = mutableListOf<Pair<Ingredient, Boolean>>()
+        val said = mutableListOf<String>()
+        val state = NewFoodState(server, this, { Strings.English }, catalogue, { made, log -> saved += made to log }, { said += it }, NewFoodState.start(savedBar, Strings.English.locale))
+        return Screen(state, saved, said)
+    }
+
+    @Test
+    fun aSavedFoodOpensFilledInWithItsNameValuesAndPortion() = runTest {
+        val state = editing().state
+
+        assertEquals(savedBar, state.editing)
+        assertEquals("Protein bar", state.draft.name)
+        assertEquals("360", state.draft.value(LabelValue.ENERGY))
+        assertEquals("36", state.draft.value(LabelValue.PROTEIN))
+        assertEquals("bar", state.portion.name)
+        assertEquals("55", state.portion.size)
+        assertEquals(PortionNumbers(kcal = 198, proteinG = 20, carbsG = 17, fatG = 6.6, fibreG = 3.0), state.perPortion)
+        assertFalse(state.edited)
+        assertTrue(state.canSave, "its own name is not taken by itself")
+    }
+
+    @Test
+    fun aChangedValueIsSavedToTheSameFoodAndTheOtherPortionsStay() = runTest {
+        val server = FakeServer(ProductLookup(bar))
+        val screen = editing(server)
+
+        screen.state.setValue(LabelValue.ENERGY, "380")
+        assertTrue(screen.state.edited)
+        screen.state.save(logPortion = false)
+        advanceUntilIdle()
+
+        val (id, input) = server.changed.single()
+        assertEquals(12, id)
+        assertEquals(emptyList(), server.sent, "nothing is made new")
+        assertEquals(380.0, input.label?.per100?.kcal)
+        assertEquals(36.0, input.label?.per100?.proteinG)
+        assertEquals("ah:41;changed", input.label?.source)
+        assertEquals(listOf(Portion("bar", grams = 55.0), Portion("pack", grams = 220.0)), input.portions, "the pack the form does not show is kept")
+        assertEquals(listOf(12L to false), screen.saved.map { it.first.id to it.second })
+    }
+
+    @Test
+    fun theShownPortionIsChangedWithoutLosingTheOthers() = runTest {
+        val server = FakeServer(ProductLookup(bar))
+        val screen = editing(server)
+
+        screen.state.setPortionSize("60")
+        screen.state.setPortionName("stick")
+        screen.state.save(logPortion = false)
+        advanceUntilIdle()
+
+        assertEquals(listOf(Portion("stick", grams = 60.0), Portion("pack", grams = 220.0)), server.changed.single().second.portions)
+    }
+
+    @Test
+    fun theFirstPortionOfASavedFoodCannotBeEmptiedAwayAndAnotherFoodsNameIsTaken() = runTest {
+        val state = editing(catalogue = listOf(savedBar, Ingredient(13, "Skyr", null, null, null, null, null, false))).state
+
+        state.setPortionName("")
+        state.setPortionSize("")
+        assertFalse(state.canSave)
+        assertEquals(PortionNameProblem.NEEDED, state.portionNameProblem)
+
+        state.setPortionName("bar")
+        state.setPortionSize("55")
+        state.setName("skyr")
+        assertTrue(state.nameTaken)
+        assertFalse(state.canSave)
     }
 
     // --- What one portion counts

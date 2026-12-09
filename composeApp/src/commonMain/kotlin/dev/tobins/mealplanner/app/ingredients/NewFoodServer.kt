@@ -16,6 +16,9 @@ internal interface NewFoodServer {
     suspend fun productByBarcode(barcode: String): ProductLookup
 
     suspend fun createIngredient(input: IngredientInput): Ingredient
+
+    /** Changes the account's food [id] to what [input] says. */
+    suspend fun updateIngredient(id: Long, input: IngredientInput): Ingredient
 }
 
 /** The new-food form's server: these calls on this client. */
@@ -24,5 +27,6 @@ internal fun ApiClient.newFoodServer(): NewFoodServer {
     return object : NewFoodServer {
         override suspend fun productByBarcode(barcode: String) = api.productByBarcode(barcode)
         override suspend fun createIngredient(input: IngredientInput) = api.createIngredient(input)
+        override suspend fun updateIngredient(id: Long, input: IngredientInput) = api.updateIngredient(id, input)
     }
 }

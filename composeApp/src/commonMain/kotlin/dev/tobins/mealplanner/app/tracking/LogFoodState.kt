@@ -92,6 +92,8 @@ internal sealed interface LogRow {
         val fibreG: Double?,
         /** The NEVO food this row stands for, while the account has no ingredient of it. */
         val newFood: Food? = null,
+        /** Whether the food is one the account made, with values of its own, which "Edit food" can change. */
+        val editable: Boolean = false,
     ) : LogRow {
         /**
          * The one number a row says besides its amount: the protein of a food that is rich in it, else its fibre when it has
@@ -166,6 +168,8 @@ internal class LogFoodState(
         val query: String = "",
         val picks: List<Pick> = emptyList(),
         val newFood: FoodSource? = null,
+        /** The id of the food whose form is open to change it, or null. */
+        val editFood: Long? = null,
     )
 
     /** The ISO date the food is logged on: the day the diary showed. */
@@ -184,6 +188,10 @@ internal class LogFoodState(
 
     /** The source the new-food form is open with, or null while it is not open. */
     var newFood: FoodSource? by mutableStateOf(place.newFood)
+        private set
+
+    /** The id of the food the new-food form is open to change, or null while it is not. */
+    var editFood: Long? by mutableStateOf(place.editFood)
         private set
 
     /** What is picked, in the order it was picked. */
@@ -208,7 +216,10 @@ internal class LogFoodState(
     /** The account's ingredients once loaded. */
     val ingredients: List<Ingredient>? get() = (catalogue as? Load.Ready)?.value
 
-    val place: Place get() = Place(date, time, tab, query, picks.toList(), newFood)
+    val place: Place get() = Place(date, time, tab, query, picks.toList(), newFood, editFood)
+
+    /** The food the form is open to change, from the catalogue as it is now. */
+    val editing: Ingredient? get() = editFood?.let { id -> ingredients?.firstOrNull { it.id == id } }
 
     /** Whether the list shows what the search found instead of the open tab. */
     val searching: Boolean get() = query.trim().length >= MIN_QUERY
@@ -297,6 +308,26 @@ internal class LogFoodState(
     /** Closes the new-food form: nothing was saved. */
     fun cancelNew() {
         newFood = null
+        editFood = null
+    }
+
+    /** Opens the form filled in with the food of [row], to change it; nothing happens for a food that is not the account's to change. */
+    fun edit(row: LogRow) {
+        if (busy || row !is LogRow.OfFood || !row.editable) return
+        editFood = row.pick?.ingredientId
+    }
+
+    /**
+     * Takes the food as the form saved it into the catalogue, in the place it had, so that its rows say its new name and
+     * values at once. What was picked of it stays, in the unit it has still; a unit the food no longer has is picked again
+     * as a food starts. What was logged before is not touched: an entry keeps the numbers it was counted with.
+     */
+    fun changed(food: Ingredient) {
+        catalogue = Load.Ready(ingredients.orEmpty().map { if (it.id == food.id) food else it })
+        picks.forEachIndexed { at, pick ->
+            if (pick is Pick.OfFood && pick.ingredientId == food.id && amountOf(food, pick.amount, pick.unit).grams == null) picks[at] = pickOf(food)
+        }
+        editFood = null
     }
 
     /**
@@ -425,6 +456,7 @@ internal class LogFoodState(
         val counted = amountOf(ingredient, pick.amount, pick.unit)
         return LogRow.OfFood(
             pick.key, ingredient.name, counted.kcal?.roundToInt(), pick, pick.amount, pick.unit, counted.grams, counted.proteinG, counted.fibreG,
+            editable = ingredient.label != null,
         )
     }
 

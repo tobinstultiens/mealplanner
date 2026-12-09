@@ -2,6 +2,7 @@ package dev.tobins.mealplanner.app.tracking
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -84,7 +85,7 @@ class LogFoodScreenTest {
     private fun press(description: String) {
         waitForButton(description)
         val button = compose.onNodeWithContentDescription(description)
-        if (description.startsWith("Add ") || description.startsWith("Remove ")) button.performScrollTo()
+        if (description.startsWith("Add ") || description.startsWith("Remove ") || description.startsWith("Edit food ")) button.performScrollTo()
         button.performClick()
     }
 
@@ -237,6 +238,38 @@ class LogFoodScreenTest {
         waitFor("New food")
         waitFor("Look up")
         assertTrue(compose.onAllNodesWithText("Search foods, products and recipes").fetchSemanticsNodes().isEmpty())
+    }
+
+    // --- Edit food (issue 501)
+
+    @Test
+    fun editFoodOnARowOpensTheFormFilledInAndSavingShowsTheNewValueInTheRow() {
+        show()
+        waitFor("189 kcal")
+
+        press("Edit food Skyr, plain")
+        waitFor("Edit food")
+        assertEquals("Skyr, plain", compose.onNode(hasContentDescription("Name") and hasSetTextAction()).fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        assertTrue(compose.onAllNodesWithText("Save and log one portion").fetchSemanticsNodes().isEmpty(), "a saved food has one button")
+        typeInto("kcal", "80")
+        compose.onNodeWithText("Save changes").performClick()
+
+        waitFor("240 kcal")
+        waitFor("Skyr, plain")
+        val changed = json.decodeFromString<IngredientInput>(sent("PUT /api/ingredients/303").single())
+        assertEquals(80.0, changed.label?.per100?.kcal)
+        assertEquals(emptyList(), sent("POST /api/ingredients"), "a new food is not made")
+        assertEquals(0, done)
+    }
+
+    @Test
+    fun aFoodFoundInTheSharedCatalogueHasNoEditFood() {
+        show()
+        waitFor("Skyr, plain")
+        compose.onNode(hasSetTextAction()).performTextReplacement("Lentils")
+
+        waitFor("Lentils red raw")
+        assertTrue(compose.onAllNodesWithContentDescription("Edit food", substring = true).fetchSemanticsNodes().isEmpty())
     }
 
     @Test

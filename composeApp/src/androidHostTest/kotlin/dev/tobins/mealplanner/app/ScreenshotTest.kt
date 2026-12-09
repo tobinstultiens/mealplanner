@@ -107,6 +107,7 @@ import dev.tobins.mealplanner.app.shopping.ShoppingSession
 import dev.tobins.mealplanner.app.shopping.shoppingServer
 import dev.tobins.mealplanner.app.tracking.KeptWeightNote
 import dev.tobins.mealplanner.app.tracking.DiaryScreen
+import dev.tobins.mealplanner.app.tracking.EntryFields
 import dev.tobins.mealplanner.app.tracking.LogFoodScreen
 import dev.tobins.mealplanner.app.tracking.ProgressScreen
 import dev.tobins.mealplanner.app.tracking.TrackingMsg
@@ -196,6 +197,19 @@ private val proteinBar = dev.tobins.mealplanner.api.Ingredient(
     ),
     portions = listOf(dev.tobins.mealplanner.api.Portion("bar", grams = 45.0), dev.tobins.mealplanner.api.Portion("half bar", grams = 22.5)),
 )
+
+/** The fields of the sheet of a diary entry of the protein bar, which offers "Edit food" (issue 501); the dialog around them is not pictured. */
+@Composable
+private fun entrySheet() {
+    val entry = dev.tobins.mealplanner.api.DiaryEntry(
+        1, FakeBackend.TODAY, "15:30", "1 bar Protein bar chocolate", 171.0, 14.0, 15.0, 6.0, 3.0,
+        dev.tobins.mealplanner.api.LoggedFood(proteinBar.id, proteinBar.name, 1.0, "bar"),
+    )
+    Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text(LocalStrings.current(TrackingMsg.ENTRY_TITLE), style = MaterialTheme.typography.headlineSmall)
+        EntryFields(entry, "15:30", {}, "1", {}, proteinBar, {})
+    }
+}
 
 /** The cooking-site dialog's body on a server that offers its site, with [choice] made and [url] typed. */
 @Composable
@@ -307,6 +321,9 @@ enum class Shot(
     DIARY_PICKS(diary = true, heightDp = 2000, shows = "Dinner picks this week", setup = { it.pickedRecipes += listOf(4L to 3, 2L to 2, 5L to 1) }, content = { api, _ -> DiaryScreen(api, {}, {}) }),
     DIARY_PICKS_NL(diary = true, dutch = true, heightDp = 2000, shows = "Dinerkeuzes van deze week", setup = { it.pickedRecipes += listOf(4L to 3, 2L to 2, 5L to 1) }, content = { api, _ -> DiaryScreen(api, {}, {}) }),
     DIARY_EMPTY(heightDp = 700, content = { api, _ -> DiaryScreen(api, {}, {}) }),
+    // A tap on an entry of a food of the account's own offers "Edit food" in its sheet (issue 501).
+    DIARY_ENTRY_EDIT(heightDp = 330, content = { _, _ -> entrySheet() }),
+    DIARY_ENTRY_EDIT_NL(dutch = true, heightDp = 330, content = { _, _ -> entrySheet() }),
     // The log-food screen (issue 468): the three lists with something picked from each, in English, in Dutch and at the largest font.
     LOG_FOOD_RECENT(
         writing = true, logFood = true, heightDp = 900,
@@ -321,6 +338,11 @@ enum class Shot(
     LOG_FOOD_RECENT_X2(
         writing = true, logFood = true, fontScale = 2.0f, heightDp = 1500,
         presses = listOf("Add Apple" to "78 kcal picked"),
+        content = { api, _ -> LogFoodScreen(api, FakeBackend.TODAY, {}, {}) },
+    ),
+    // The search finds foods of the account, each with its pencil for "Edit food" (issue 501), and a food of the shared catalogue without.
+    LOG_FOOD_SEARCH_EDIT(
+        writing = true, logFood = true, heightDp = 900, types = listOf("skyr, protein bar, traybake" to "rice"), shows = "Rice white raw",
         content = { api, _ -> LogFoodScreen(api, FakeBackend.TODAY, {}, {}) },
     ),
     LOG_FOOD_COMBOS(
@@ -456,6 +478,9 @@ enum class Shot(
         fills = listOf("Naam" to "Eiwitreep, karamel", "kcal" to "360", "Eiwit g" to "36", "Vezels g" to "5,5", "Koolh. g" to "31", "Vet g" to "12", "Naam van de portie" to "reep", "Grootte van de portie in g" to "55"),
         content = { api, _ -> NewFoodScreen(api, FoodSource.TYPED, { _, _ -> }, {}) },
     ),
+    // The form on a saved food (issue 501): the same layout filled in, with "Save changes"; in Dutch too. Its second portion is kept, not shown.
+    EDIT_FOOD(heightDp = 1000, content = { api, _ -> NewFoodScreen(api, FoodSource.TYPED, { _, _ -> }, {}, edit = proteinBar) }),
+    EDIT_FOOD_NL(dutch = true, heightDp = 1050, content = { api, _ -> NewFoodScreen(api, FoodSource.TYPED, { _, _ -> }, {}, edit = proteinBar) }),
     // What keeps saving off, said under the values: a value that is no number and the energy that is missing.
     NEW_FOOD_TYPED_PROBLEMS(
         heightDp = 1100, fills = listOf("Name" to "Protein bar", "Fat g" to "twelve", "Portion name" to "bar"),

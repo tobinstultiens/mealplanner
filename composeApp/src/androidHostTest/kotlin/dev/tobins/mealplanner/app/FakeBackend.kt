@@ -295,6 +295,8 @@ class FakeBackend(
 
     init {
         if (logFood) catalogue += logFoodCatalogue()
+        // The protein bar of the diary's snack is the account's own food, which its entry offers to edit (issue 501).
+        if (diary && writing) catalogue += proteinBar
     }
 
     /** The account's combos (issue 468); one made on the log-food screen stays. */

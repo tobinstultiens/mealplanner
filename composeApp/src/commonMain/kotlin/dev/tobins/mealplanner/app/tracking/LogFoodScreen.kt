@@ -118,6 +118,16 @@ fun LogFoodScreen(api: ApiClient, date: String, onBack: () -> Unit, onDone: () -
     // The keyboard makes room below the column instead of sliding the window up under the status bar.
     KeyboardMakesRoom()
 
+    state.editing?.let { food ->
+        NewFoodScreen(
+            api, FoodSource.TYPED,
+            onSaved = { made, _ -> state.changed(made) },
+            onCancel = state::cancelNew,
+            edit = food,
+            catalogue = state.ingredients.orEmpty(),
+        )
+        return
+    }
     state.newFood?.let { source ->
         NewFoodScreen(
             api, source,
@@ -149,6 +159,7 @@ fun LogFoodScreen(api: ApiClient, date: String, onBack: () -> Unit, onDone: () -
                 ListCard(
                     state,
                     onToggle = state::toggle,
+                    onEdit = state::edit,
                     onAmount = { amountOf = it },
                     onSaveCombo = { namingCombo = true },
                 )
@@ -297,7 +308,7 @@ private fun ListNote(state: LogFoodState) {
 
 /** The list shown: its rows in a card, what it says while it loads or when it is empty, and on Combos the row that saves a combo. */
 @Composable
-private fun ListCard(state: LogFoodState, onToggle: (LogRow) -> Unit, onAmount: (LogRow.OfFood) -> Unit, onSaveCombo: () -> Unit) {
+private fun ListCard(state: LogFoodState, onToggle: (LogRow) -> Unit, onEdit: (LogRow) -> Unit, onAmount: (LogRow.OfFood) -> Unit, onSaveCombo: () -> Unit) {
     val t = LocalStrings.current
     when (val rows = state.rows) {
         Load.Loading -> LoadingState(Modifier.fillMaxWidth().height(160.dp))
@@ -313,7 +324,7 @@ private fun ListCard(state: LogFoodState, onToggle: (LogRow) -> Unit, onAmount: 
                 if (rows.value.isEmpty()) {
                     Text(emptyText(state), Modifier.padding(vertical = 16.dp), style = text(14), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                rows.value.forEach { row -> ItemRow(row, state.isPicked(row), onToggle = { onToggle(row) }, onAmount = onAmount, enabled = !state.busy) }
+                rows.value.forEach { row -> ItemRow(row, state.isPicked(row), onToggle = { onToggle(row) }, onEdit = { onEdit(row) }, onAmount = onAmount, enabled = !state.busy) }
                 if (state.tab == LogTab.COMBOS && !state.searching) {
                     val canSave = state.pickedFoods.isNotEmpty() && !state.busy
                     Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(enabled = canSave, role = Role.Button, onClick = onSaveCombo), contentAlignment = Alignment.CenterStart) {
@@ -342,9 +353,12 @@ private fun emptyText(state: LogFoodState): String {
     )
 }
 
-/** One row: the name with its detail, the kcal and the plus that picks it. A tap on a food's name changes its amount. */
+/**
+ * One row: the name with its detail, the kcal, the pencil that edits the food (only on a food of the account's own) and the
+ * plus that picks it. A tap on a food's name changes its amount.
+ */
 @Composable
-private fun ItemRow(row: LogRow, picked: Boolean, onToggle: () -> Unit, onAmount: (LogRow.OfFood) -> Unit, enabled: Boolean) {
+private fun ItemRow(row: LogRow, picked: Boolean, onToggle: () -> Unit, onEdit: () -> Unit, onAmount: (LogRow.OfFood) -> Unit, enabled: Boolean) {
     val t = LocalStrings.current
     val colors = MaterialTheme.colorScheme
     val app = MaterialTheme.appColors
@@ -362,6 +376,15 @@ private fun ItemRow(row: LogRow, picked: Boolean, onToggle: () -> Unit, onAmount
             Text(detailOf(row, t), style = text(12), color = colors.onSurfaceVariant)
         }
         row.kcal?.let { Text(t(TrackingMsg.ENTRY_KCAL, it), style = text(14, FontWeight.SemiBold), maxLines = 1) }
+        // A small pencil on the rows of the account's own foods, which opens the new-food form filled in.
+        if (food?.editable == true) {
+            Box(
+                Modifier.size(36.dp).alpha(if (enabled) 1f else 0.5f)
+                    .clickable(enabled = enabled, role = Role.Button, onClick = onEdit)
+                    .semantics { contentDescription = t(TrackingMsg.LOG_EDIT_FOOD, row.name) },
+                contentAlignment = Alignment.Center,
+            ) { Icon(AppIcons.Edit, contentDescription = null, Modifier.size(18.dp), tint = colors.onSurfaceVariant) }
+        }
         Box(
             Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(if (picked) colors.primary else app.quietFill)
                 .alpha(if (enabled) 1f else 0.5f)

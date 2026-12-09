@@ -6,6 +6,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -34,6 +35,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.TimeZone
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -93,6 +95,33 @@ class DiaryScreenTest {
         // By its action, not a touch: scrolled into view an entry may lie under the floating "Log food", which a touch would hit.
         compose.onNodeWithText(name).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
         waitFor("Change entry")
+    }
+
+    // --- Edit food (issue 501)
+
+    @Test
+    fun anEntrySheetOffersEditFoodForTheAccountsOwnFoodAndTheFormSavesTheChange() {
+        showDiary()
+        open("Protein bar chocolate")
+        waitFor("Edit food")
+
+        compose.onNodeWithText("Edit food").performClick()
+        waitFor("Save changes")
+        compose.onNode(hasContentDescription("kcal") and hasSetTextAction()).performScrollTo().performTextReplacement("400")
+        compose.onNodeWithText("Save changes").performClick()
+
+        waitFor("Skyr, plain")
+        val sent = backend.changes.single { it.startsWith("PUT /api/ingredients/40 ") }
+        assertTrue("\"kcal\":400.0" in sent, sent)
+        assertTrue(backend.changes.none { it.startsWith("POST /api/ingredients") }, "a new food is not made")
+    }
+
+    @Test
+    fun anEntryOfAFoodThatIsNotInTheCatalogueOffersNoEditFood() {
+        showDiary()
+        open("Skyr, plain")
+
+        assertTrue(compose.onAllNodesWithText("Edit food").fetchSemanticsNodes().isEmpty())
     }
 
     @Test
