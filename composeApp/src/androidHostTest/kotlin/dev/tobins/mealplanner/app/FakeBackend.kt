@@ -375,8 +375,9 @@ class FakeBackend(
 
     internal fun route(method: String, path: String, sent: String, query: Map<String, String> = emptyMap()): String? {
         val parts = path.trim('/').split('/')
+        // The log-food screen asks for the same ranked recipes as the Recipes tab: its own answer goes first, when it is the screen shown.
+        if (logFood) logFoodRoute(method, path, sent)?.let { return it }
         picksRoute(method, parts, query, sent)?.let { return it }
-        logFoodRoute(method, path, sent)?.let { return it }
         if (parts.getOrNull(1) == "plans" && (parts.getOrNull(3) == "planning" || parts.lastOrNull() == "move")) return planningRoute(method, path, sent, query)
         if (parts.getOrNull(1) == "recipes" && method != "GET") return changeRecipes(method, parts, sent)
         if (parts.getOrNull(1) == "registration" || parts.getOrNull(1) == "registrations") return registrationRoute(method, parts, sent)
