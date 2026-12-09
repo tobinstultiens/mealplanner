@@ -63,6 +63,7 @@ import dev.tobins.mealplanner.api.ShopsSetting
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.app.accounts.AccountShops
 import dev.tobins.mealplanner.app.accounts.ExcludedOffers
+import dev.tobins.mealplanner.app.accounts.HealthWeightCard
 import dev.tobins.mealplanner.app.accounts.LoggedOut
 import dev.tobins.mealplanner.app.accounts.LoginExchange
 import dev.tobins.mealplanner.app.accounts.LoginLauncher
@@ -606,6 +607,7 @@ enum class Shot(
             onSave = {},
             onBack = {},
             notifications = NotificationSettings(MemorySettingsStorage(), notificationAccess(allowed = true)),
+            healthWeights = HealthWeightSettings(MemorySettingsStorage(), healthSource(HealthAccess.NotAllowed)),
         )
     }),
     // The "Not this ingredient" list of the Shopping card (issue 316): two offers set apart, each with "Take back"; in Dutch
@@ -620,6 +622,30 @@ enum class Shot(
     NOTIFICATIONS_REFUSED(heightDp = 960, content = { _, _ -> notificationsCard(allowed = false) }),
     NOTIFICATIONS_X2(heightDp = 1600, fontScale = 2.0f, content = { _, _ -> notificationsCard(allowed = true) }),
     NOTIFICATIONS_X2_NL(dutch = true, heightDp = 1800, fontScale = 2.0f, content = { _, _ -> notificationsCard(allowed = true) }),
+    // The Health Connect card (Android only, issue 506): switched on and allowed, switched on but refused (with the way to Health
+    // Connect's settings), and where Health Connect is missing; the refusal also in Dutch.
+    HEALTH_WEIGHT_ON(heightDp = 360, content = { _, _ -> healthWeightCard(HealthAccess.Allowed, on = true) }),
+    HEALTH_WEIGHT_REFUSED(heightDp = 480, content = { _, _ -> healthWeightCard(HealthAccess.NotAllowed, on = true) }),
+    HEALTH_WEIGHT_REFUSED_NL(dutch = true, heightDp = 520, content = { _, _ -> healthWeightCard(HealthAccess.NotAllowed, on = true) }),
+    HEALTH_WEIGHT_MISSING(heightDp = 400, content = { _, _ -> healthWeightCard(HealthAccess.Missing, on = false) }),
+}
+
+/** The Health Connect card with its switch [on] (as the person left it) where Health Connect is at [access]. */
+@Composable
+private fun healthWeightCard(access: HealthAccess, on: Boolean) {
+    val storage = remember { MemorySettingsStorage().also { it.saveHealthWeightOn(on) } }
+    Column(Modifier.padding(16.dp)) { HealthWeightCard(HealthWeightSettings(storage, healthSource(access))) }
+}
+
+/** A Health Connect at [access] that is asked for nothing and holds nothing. */
+private fun healthSource(access: HealthAccess) = object : HealthWeightSource {
+    override val access = MutableStateFlow(access)
+
+    override fun ask() = Unit
+
+    override fun openSettings() = Unit
+
+    override suspend fun weighingsSince(from: Instant) = emptyList<HealthWeighing>()
 }
 
 /** The Notifications card with its default switch; [allowed] is whether Android lets the app post. */

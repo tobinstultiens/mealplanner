@@ -74,6 +74,8 @@ kotlin {
             implementation(libs.zxing.core)
             // The new-food form's photo of a nutrition table (issue 470): recognised on the phone by Tesseract, whose Dutch and English data are in the app's assets.
             implementation(libs.tesseract4android)
+            // The weighings a smart scale put into Health Connect (issue 506), read only.
+            implementation(libs.androidx.health.connect)
         }
     }
 }

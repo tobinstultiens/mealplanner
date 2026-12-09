@@ -77,10 +77,11 @@ internal fun kg(value: Double, locale: FormatLocale): String = "${formatAmount((
 /**
  * The Progress tab (issues 464 and 477): the trend weight with the chart and today's weighing, the week's kcal a day
  * against the target with the averages of its full days, and the advice on the calorie target, which leads to the targets.
- * The weighings follow, each with a way to remove it.
+ * The weighings follow, each with a way to remove it. [weighingsImported] counts the imports from Health Connect that added a
+ * weighing (issue 506): the log is asked for again after each, so that it shows without a refresh by hand.
  */
 @Composable
-fun ProgressScreen(api: ApiClient, onOpenProfile: () -> Unit, onOpenServer: () -> Unit) {
+fun ProgressScreen(api: ApiClient, onOpenProfile: () -> Unit, onOpenServer: () -> Unit, weighingsImported: Int = 0) {
     val t = LocalStrings.current
     val today = rememberToday()
     val frontReturns = rememberFrontReturns()
@@ -106,7 +107,7 @@ fun ProgressScreen(api: ApiClient, onOpenProfile: () -> Unit, onOpenServer: () -
         )
     }
 
-    LaunchedEffect(state, state.reloads, frontReturns) {
+    LaunchedEffect(state, state.reloads, frontReturns, weighingsImported) {
         coroutineScope {
             launch { state.refreshWeek() }
             state.refresh()

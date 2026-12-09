@@ -8,18 +8,22 @@ import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.profile
 import dev.tobins.mealplanner.app.saveProfile
 
+/** The two calls on the weight log that the import of Health Connect's weighings makes as well as the progress screen. */
+internal interface WeightsServer {
+    suspend fun weights(): WeightLog
+
+    /** Sets the weighing of [date], a new one or over the one of that day. */
+    suspend fun setWeight(date: String, kg: Double): WeightLog
+}
+
 /**
  * What the progress screen asks of the server, so that [ProgressState] is tested with a server that answers what a test
  * says. Like the [ApiClient] calls they stand for, they throw when the call fails; the state turns that into what the
  * screen shows.
  */
-internal interface ProgressServer {
-    suspend fun weights(): WeightLog
-
+internal interface ProgressServer : WeightsServer {
     /** The week that holds [date], with what each of its days added up to. */
     suspend fun diaryWeek(date: String): DiaryWeek
-
-    suspend fun setWeight(date: String, kg: Double): WeightLog
 
     suspend fun deleteWeight(date: String): WeightLog
 
