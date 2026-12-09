@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -172,7 +171,7 @@ internal fun ErrorMessage(title: String, failed: Load.Failed, onRetry: () -> Uni
             ErrorBanner(summary = detail.lineSequence().first().take(100) + "…", details = detail, modifier = Modifier.fillMaxWidth())
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Related)) {
-            Button(onClick = onRetry) { Text(t(CommonMsg.TRY_AGAIN)) }
+            PrimaryButton(onClick = onRetry) { Text(t(CommonMsg.TRY_AGAIN)) }
             if (openServer != null) TextButton(onClick = openServer) { Text(t(CommonMsg.SERVER_SETTINGS)) }
         }
     }

@@ -5,10 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,6 +34,8 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
+import dev.tobins.mealplanner.app.ui.PrimaryButton
+import dev.tobins.mealplanner.app.ui.SecondaryButton
 
 /**
  * What the owner's Requests card needs of the server (issue 314): the requests for an account that wait, and approving or
@@ -134,8 +134,8 @@ private fun RequestRow(request: AccountRequest, enabled: Boolean, onApprove: () 
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Related)) {
-            Button(enabled = enabled, onClick = onApprove) { Text(t(AccountsMsg.APPROVE)) }
-            OutlinedButton(enabled = enabled, onClick = onReject) { Text(t(AccountsMsg.REJECT)) }
+            PrimaryButton(enabled = enabled, onClick = onApprove) { Text(t(AccountsMsg.APPROVE)) }
+            SecondaryButton(enabled = enabled, onClick = onReject) { Text(t(AccountsMsg.REJECT)) }
         }
     }
 }

@@ -15,10 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -69,6 +66,9 @@ import dev.tobins.mealplanner.app.ui.plusDays
 import dev.tobins.mealplanner.app.ui.servingsText
 import dev.tobins.mealplanner.app.ui.todayIso
 import dev.tobins.mealplanner.app.ui.unbrokenParts
+import dev.tobins.mealplanner.app.ui.AppCard
+import dev.tobins.mealplanner.app.ui.AppTextField
+import dev.tobins.mealplanner.app.ui.PrimaryButton
 
 /**
  * Planning the week starting [weekStart] from suggestions (issue 255): the dinners chosen so far and how the week stands
@@ -131,7 +131,7 @@ private fun PlanningWeek(
         notice = {
             if (ready != null) {
                 Surface(tonalElevation = 3.dp) {
-                    Button(
+                    PrimaryButton(
                         enabled = !state.busy,
                         onClick = { state.done() },
                         modifier = Modifier.fillMaxWidth().padding(Spacing.ScreenEdge),
@@ -285,7 +285,7 @@ internal fun LazyListScope.suggestionItems(
     }
     if (query != null) {
         item(key = "search") {
-            OutlinedTextField(query, onValueChange = onQuery, label = { Text(LocalStrings.current(PlanMsg.PLANNING_SEARCH)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            AppTextField(query, onValueChange = onQuery, label = { Text(LocalStrings.current(PlanMsg.PLANNING_SEARCH)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         }
     }
     when (page) {
@@ -317,7 +317,7 @@ internal fun LazyListScope.suggestionItems(
 @Composable
 private fun PlanningStrip(week: WeekPlanning) {
     val t = LocalStrings.current
-    Card(Modifier.fillMaxWidth()) {
+    AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Spacing.InsideCard), verticalArrangement = Arrangement.spacedBy(Spacing.Related)) {
             Text(t(PlanMsg.PLANNING_STRIP_TITLE), style = MaterialTheme.typography.titleSmall)
             val lines = week.totals.lines(t)
@@ -393,7 +393,7 @@ internal fun SuggestionCard(
     chosen: Boolean = false,
 ) {
     val t = LocalStrings.current
-    Card(Modifier.fillMaxWidth().clickable(enabled = enabled && !chosen, onClick = onAction)) {
+    AppCard(Modifier.fillMaxWidth().clickable(enabled = enabled && !chosen, onClick = onAction)) {
         Column(Modifier.padding(Spacing.InsideCard), verticalArrangement = Arrangement.spacedBy(Spacing.Related)) {
             Row(verticalAlignment = Alignment.Top) {
                 Text(suggestion.title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -408,7 +408,7 @@ internal fun SuggestionCard(
                 Text(t(PlanMsg.PLANNING_ALREADY_CHOSEN), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             } else {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Related)) {
-                    Button(enabled = enabled, onClick = onAction) { Text(actionLabel) }
+                    PrimaryButton(enabled = enabled, onClick = onAction) { Text(actionLabel) }
                     TextButton(enabled = enabled, onClick = onNotThisWeek) { Text(t(PlanMsg.PLANNING_NOT_THIS_WEEK)) }
                 }
             }

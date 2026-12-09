@@ -16,11 +16,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -67,6 +65,8 @@ import dev.tobins.mealplanner.app.ui.changeFailureSentence
 import dev.tobins.mealplanner.app.ui.failedFrom
 import dev.tobins.mealplanner.app.ui.instantLabel
 import kotlinx.coroutines.launch
+import dev.tobins.mealplanner.app.ui.AppTextField
+import dev.tobins.mealplanner.app.ui.SecondaryButton
 
 /**
  * The bank as a screen that only offers it (the Recipes tab, the recipe picker) knows it ([BankOfferedState]): null until
@@ -203,7 +203,7 @@ internal fun CookingSiteChoices(
         if (serverSite) RadioOption(t(RecipesMsg.SITE_OF_SERVER), serverUrl, selected = choice == SiteChoice.SERVER) { onChoice(SiteChoice.SERVER) }
         RadioOption(t(RecipesMsg.SITE_OWN), t(RecipesMsg.COOKING_SITE_EXPLAIN), selected = choice == SiteChoice.OWN) { onChoice(SiteChoice.OWN) }
         if (choice == SiteChoice.OWN) {
-            OutlinedTextField(
+            AppTextField(
                 url, onUrl,
                 label = { Text(t(RecipesMsg.REPO_URL)) },
                 placeholder = { Text(t(RecipesMsg.REPO_URL_EXAMPLE)) },
@@ -283,7 +283,7 @@ fun RecipeBankScreen(api: ApiClient, onBack: () -> Unit, onOpen: (Long) -> Unit,
         // The header scrolls with the rows, so that a short screen (landscape, a large font) is not taken up by it.
         val header: @Composable () -> Unit = {
             Column {
-                OutlinedTextField(
+                AppTextField(
                     value = query,
                     onValueChange = { query = it },
                     label = { Text(t(RecipesMsg.SEARCH_RECIPES)) },
@@ -335,7 +335,7 @@ fun RecipeBankScreen(api: ApiClient, onBack: () -> Unit, onOpen: (Long) -> Unit,
                             onLongClick = { if (!selecting) selection.start(recipe.id) },
                             selected = if (selecting) selection.contains(recipe.id) else null,
                             action = if (selecting) null else ({
-                                FilledTonalButton(
+                                SecondaryButton(
                                     onClick = { state.add(listOf(recipe)) },
                                     enabled = !state.acting,
                                     modifier = Modifier.semantics { contentDescription = t(RecipesMsg.ADD_RECIPE, recipe.title) },

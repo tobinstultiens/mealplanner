@@ -18,10 +18,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -62,6 +60,8 @@ import dev.tobins.mealplanner.app.ui.numeric
 import dev.tobins.mealplanner.nutrition.values
 import dev.tobins.mealplanner.shopping.ShopSection
 import kotlin.math.roundToLong
+import dev.tobins.mealplanner.app.ui.AppCard
+import dev.tobins.mealplanner.app.ui.AppTextField
 
 /** `Chicken fillet raw · 109 kcal, 23 g protein per 100 g`. */
 private fun Food.summary(t: Strings): String {
@@ -215,7 +215,7 @@ fun MappingScreen(api: ApiClient, onBack: () -> Unit) {
 @Composable
 private fun UnmappedCard(unmapped: UnmappedText, onPick: (Food?) -> Unit) {
     val t = LocalStrings.current
-    Card(Modifier.fillMaxWidth()) {
+    AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Spacing.InsideCard), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(unmapped.text, style = MaterialTheme.typography.titleMedium)
             Text(
@@ -272,7 +272,7 @@ private fun LinkDialog(
                     Text(food.summary(t))
                     TextButton(onClick = { selected = null }) { Text(t(IngredientsMsg.CHOOSE_OTHER_FOOD)) }
                 } else {
-                    OutlinedTextField(
+                    AppTextField(
                         value = query,
                         onValueChange = { query = it },
                         label = { Text(t(IngredientsMsg.SEARCH_FOODS)) },
@@ -287,7 +287,7 @@ private fun LinkDialog(
                     }
                 }
                 if (unmapped.countedInPieces) {
-                    OutlinedTextField(
+                    AppTextField(
                         value = gramsText,
                         onValueChange = { gramsText = it },
                         label = { Text(t(IngredientsMsg.GRAMS_PER_PIECE)) },
@@ -345,7 +345,7 @@ private fun SectionsIntro(query: String, onQuery: (String) -> Unit, inOther: Int
             t(IngredientsMsg.SECTIONS_INTRO) + " " + (if (inOther == 0) t(IngredientsMsg.SECTIONS_ALL_SET) else t(IngredientsMsg.SECTIONS_SOME_OTHER)) + " " + t.onWeb(IngredientsMsg.SECTIONS_TAP, IngredientsMsg.SECTIONS_TAP_BROWSER),
             style = MaterialTheme.typography.bodyMedium,
         )
-        OutlinedTextField(
+        AppTextField(
             value = query,
             onValueChange = onQuery,
             label = { Text(t(IngredientsMsg.FIND_INGREDIENT)) },

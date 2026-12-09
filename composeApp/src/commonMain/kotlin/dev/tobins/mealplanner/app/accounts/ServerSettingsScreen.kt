@@ -13,13 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -69,6 +65,10 @@ import dev.tobins.mealplanner.app.ui.load
 import dev.tobins.mealplanner.app.ui.warning
 import dev.tobins.mealplanner.app.updateCheckFailure
 import kotlinx.coroutines.launch
+import dev.tobins.mealplanner.app.ui.AppCard
+import dev.tobins.mealplanner.app.ui.AppTextField
+import dev.tobins.mealplanner.app.ui.PrimaryButton
+import dev.tobins.mealplanner.app.ui.SecondaryButton
 
 /**
  * App settings in cards: the server address (first while not logged in, when the login screen's
@@ -125,7 +125,7 @@ internal fun ServerSettingsScreen(
         // Without an account the server comes first: nothing else works until it is set.
         val server: @Composable () -> Unit = {
             SettingsCard(t(AccountsMsg.CARD_SERVER)) {
-                OutlinedTextField(
+                AppTextField(
                     url, { url = it; connection.forget() },
                     label = { Text(t(AccountsMsg.SERVER_ADDRESS)) },
                     supportingText = { Text(t(AccountsMsg.SERVER_ADDRESS_HINT)) },
@@ -135,11 +135,11 @@ internal fun ServerSettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.BetweenCards)) {
-                    OutlinedButton(
+                    SecondaryButton(
                         enabled = urlValid && !connection.testing,
                         onClick = { connection.test(draft) },
                     ) { Text(if (connection.testing) t(AccountsMsg.TESTING) else t(AccountsMsg.TEST_CONNECTION)) }
-                    Button(enabled = urlValid && draft != current, onClick = { onSave(draft) }) { Text(t(CommonMsg.SAVE)) }
+                    PrimaryButton(enabled = urlValid && draft != current, onClick = { onSave(draft) }) { Text(t(CommonMsg.SAVE)) }
                 }
                 connection.result?.let {
                     if (it.ok) Text(it.text, style = MaterialTheme.typography.bodyMedium)
@@ -156,13 +156,13 @@ internal fun ServerSettingsScreen(
             SettingsCard(t(AccountsMsg.CARD_ACCOUNT)) {
                 if (loggedIn) {
                     Text(if (account != null) t(AccountsMsg.LOGGED_IN_AS, account) else t(AccountsMsg.LOGGED_IN), style = MaterialTheme.typography.bodyMedium)
-                    OutlinedButton(onClick = onLogout) { Text(t(AccountsMsg.LOG_OUT)) }
+                    SecondaryButton(onClick = onLogout) { Text(t(AccountsMsg.LOG_OUT)) }
                 } else {
                     Text(
                         t(AccountsMsg.LOGIN_EXPLAIN),
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    Button(enabled = urlValid && !loggingIn, onClick = { onLogin(draft) }) {
+                    PrimaryButton(enabled = urlValid && !loggingIn, onClick = { onLogin(draft) }) {
                         Text(if (loggingIn) t(AccountsMsg.LOGGING_IN) else t(AccountsMsg.LOG_IN))
                     }
                 }
@@ -294,7 +294,7 @@ internal fun NotificationsCard(settings: NotificationSettings, approvesRequests:
         Text(t(AccountsMsg.NOTIFICATIONS_INTRO), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (!allowed && on.values.any { it }) {
             Text(t(AccountsMsg.NOTIFICATIONS_BLOCKED), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.warning)
-            OutlinedButton(onClick = settings.access::openSettings) { Text(t(AccountsMsg.NOTIFICATIONS_OPEN_SETTINGS)) }
+            SecondaryButton(onClick = settings.access::openSettings) { Text(t(AccountsMsg.NOTIFICATIONS_OPEN_SETTINGS)) }
         }
         kinds.forEach { kind ->
             SwitchRow(t(kind.title), t(kind.hint), on.getValue(kind)) { checked ->
@@ -325,7 +325,7 @@ private fun SwitchRow(title: String, hint: String, checked: Boolean, onChange: (
 /** One group of settings: a card with its title. */
 @Composable
 internal fun SettingsCard(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Card(Modifier.fillMaxWidth()) {
+    AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Spacing.InsideCard), verticalArrangement = Arrangement.spacedBy(Spacing.BetweenCards)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             content()
@@ -343,7 +343,7 @@ private fun AppVersionSection(updater: UpdateInstaller) {
     val scope = rememberCoroutineScope()
     SettingsCard(t(AccountsMsg.CARD_APP)) {
         Text(t(AccountsMsg.VERSION, updater.currentVersion), style = MaterialTheme.typography.bodyMedium)
-        OutlinedButton(enabled = !checking, onClick = {
+        SecondaryButton(enabled = !checking, onClick = {
             checking = true
             message = null
             scope.launch {

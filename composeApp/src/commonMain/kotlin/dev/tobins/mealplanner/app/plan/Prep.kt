@@ -10,13 +10,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,6 +49,9 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import dev.tobins.mealplanner.app.ui.AppCard
+import dev.tobins.mealplanner.app.ui.PrimaryButton
+import dev.tobins.mealplanner.app.ui.SecondaryButton
 
 /*
  * Prepped meals (issue 234): one recipe made once and eaten over several days, started by hand on the Plan. The
@@ -277,7 +277,7 @@ fun PrepChoices(choice: PrepChoice, weekDays: List<String>, recipes: List<Recipe
         Text(t(PlanMsg.PREP_RECIPE), style = MaterialTheme.typography.labelLarge)
         Box {
             var open by remember { mutableStateOf(false) }
-            OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
+            SecondaryButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
                 Text(choice.recipe?.title ?: t(PlanMsg.PREP_PICK_RECIPE))
             }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -412,7 +412,7 @@ private fun madeText(prep: MealPrep): Msg = when {
 fun SpareCard(spare: SparePortion, today: String, enabled: Boolean, onEat: (PrepSlot) -> Unit) {
     val proposal = spare.proposed?.takeIf { it in spare.room }
     val t = LocalStrings.current
-    Card(Modifier.fillMaxWidth()) {
+    AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Spacing.InsideCard), verticalArrangement = Arrangement.spacedBy(Spacing.Related)) {
             Text(spare.titleText(t), style = MaterialTheme.typography.titleMedium)
             Text(spare.whenText(today, t), style = MaterialTheme.typography.bodyMedium)
@@ -420,12 +420,12 @@ fun SpareCard(spare: SparePortion, today: String, enabled: Boolean, onEat: (Prep
                 Text(t(PlanMsg.SPARE_NO_ROOM), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Related), verticalArrangement = Arrangement.spacedBy(Spacing.Related)) {
-                    proposal?.let { slot -> Button(enabled = enabled, onClick = { onEat(slot) }) { Text(t(PlanMsg.SPARE_EAT_PROPOSED, slotLabel(slot, t))) } }
+                    proposal?.let { slot -> PrimaryButton(enabled = enabled, onClick = { onEat(slot) }) { Text(t(PlanMsg.SPARE_EAT_PROPOSED, slotLabel(slot, t))) } }
                     val others = spare.room - setOfNotNull(proposal)
                     if (others.isNotEmpty()) {
                         Box {
                             var open by remember { mutableStateOf(false) }
-                            OutlinedButton(enabled = enabled, onClick = { open = true }) { Text(t(PlanMsg.SPARE_EAT_ON)) }
+                            SecondaryButton(enabled = enabled, onClick = { open = true }) { Text(t(PlanMsg.SPARE_EAT_ON)) }
                             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                                 for (slot in others) {
                                     DropdownMenuItem(text = { Text(slotLabel(slot, t)) }, onClick = { open = false; onEat(slot) })

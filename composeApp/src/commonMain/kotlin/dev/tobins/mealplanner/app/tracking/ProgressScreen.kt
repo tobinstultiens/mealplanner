@@ -13,11 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -76,6 +73,9 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import dev.tobins.mealplanner.app.ui.AppCard
+import dev.tobins.mealplanner.app.ui.AppTextField
+import dev.tobins.mealplanner.app.ui.PrimaryButton
 
 private fun kg(value: Double, locale: FormatLocale): String = "${formatAmount((value * 10).roundToInt() / 10.0, locale)} kg"
 
@@ -138,14 +138,14 @@ fun ProgressScreen(api: ApiClient, onOpenProfile: () -> Unit, onOpenServer: () -
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.BetweenCards)) {
                         val value = weightText.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in 30.0..300.0 }
-                        OutlinedTextField(
+                        AppTextField(
                             weightText, { weightText = it },
                             label = { Text(t(TrackingMsg.TODAYS_WEIGHT)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.weight(1f),
                         )
-                        Button(enabled = value != null, onClick = {
+                        PrimaryButton(enabled = value != null, onClick = {
                             state.saveWeight(today, value!!)
                             weightText = ""
                             // The number pad would stay up over the tab bar once the weigh-in is saved.
@@ -197,7 +197,7 @@ fun ProgressScreen(api: ApiClient, onOpenProfile: () -> Unit, onOpenServer: () -
 @Composable
 internal fun KeptWeightNote(onOpenProfile: () -> Unit) {
     val t = LocalStrings.current
-    Card(Modifier.fillMaxWidth()) {
+    AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Spacing.InsideCard), verticalArrangement = Arrangement.spacedBy(Spacing.Related)) {
             Text(t(TrackingMsg.WEIGHT_KEPT))
             TextButton(onClick = onOpenProfile) { Text(t(CommonMsg.OPEN_PROFILE)) }
@@ -210,7 +210,7 @@ private fun TrendSummary(log: WeightLog) {
     val t = LocalStrings.current
     val last = log.entries.last()
     val first = log.entries.first()
-    Card(Modifier.fillMaxWidth()) {
+    AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Spacing.InsideCard), verticalArrangement = Arrangement.spacedBy(Spacing.Tight)) {
             Text(t(TrackingMsg.TREND_WEIGHT), style = MaterialTheme.typography.labelLarge)
             Text(kg(last.trendKg, t.locale), style = MaterialTheme.typography.headlineMedium)
@@ -236,7 +236,7 @@ private fun TrendSummary(log: WeightLog) {
 @Composable
 private fun SuggestionCard(suggestion: TargetSuggestion, onAccept: () -> Unit, onDismiss: () -> Unit) {
     val t = LocalStrings.current
-    Card(Modifier.fillMaxWidth()) {
+    AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Spacing.InsideCard), verticalArrangement = Arrangement.spacedBy(Spacing.Related)) {
             Text(t(TrackingMsg.ADJUST_TARGET), style = MaterialTheme.typography.titleMedium)
             val rate = formatAmount((abs(suggestion.actualKgPerWeek) * 100).roundToInt() / 100.0, t.locale)
@@ -247,7 +247,7 @@ private fun SuggestionCard(suggestion: TargetSuggestion, onAccept: () -> Unit, o
                 ),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Related)) {
-                Button(onClick = onAccept) { Text(t(TrackingMsg.USE_KCAL, suggestion.suggestedKcal)) }
+                PrimaryButton(onClick = onAccept) { Text(t(TrackingMsg.USE_KCAL, suggestion.suggestedKcal)) }
                 TextButton(onClick = onDismiss) { Text(t(TrackingMsg.NOT_NOW)) }
             }
         }

@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +32,8 @@ import dev.tobins.mealplanner.app.ui.displayText
 import dev.tobins.mealplanner.app.ui.inlineMarkdown
 import dev.tobins.mealplanner.app.ui.parseMarkdown
 import dev.tobins.mealplanner.app.ui.scaled
+import dev.tobins.mealplanner.app.ui.AppCard
+import dev.tobins.mealplanner.app.ui.PrimaryButton
 
 /**
  * The steps of a recipe's instructions as cook mode shows them, one card each. The numbered list is
@@ -133,14 +133,14 @@ fun CookMode(
         if (steps.isEmpty()) {
             if (recipe.ingredients.isEmpty()) Text(t(RecipesMsg.COOK_NO_INSTRUCTIONS), color = MaterialTheme.colorScheme.onSurfaceVariant)
             // Nothing to step through: the meal can be marked eaten from the end of the ingredients.
-            else if (onMarkEaten != null) Button(onClick = onMarkEaten, Modifier.fillMaxWidth()) { Text(t(RecipesMsg.COOK_MARK_EATEN)) }
+            else if (onMarkEaten != null) PrimaryButton(onClick = onMarkEaten, Modifier.fillMaxWidth()) { Text(t(RecipesMsg.COOK_MARK_EATEN)) }
         } else {
             Text(t(RecipesMsg.COOK_STEPS), style = MaterialTheme.typography.titleLarge)
             val linkStyle = SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline)
             steps.forEachIndexed { index, step ->
                 val done = index in progress.steps
                 val highlighted = index == current
-                Card(
+                AppCard(
                     Modifier.fillMaxWidth().clickable(role = Role.Checkbox) { onProgress(progress.toggleStep(index)) }.alpha(if (done) DONE_ALPHA else 1f),
                     colors = CardDefaults.cardColors(
                         containerColor = if (highlighted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
@@ -161,7 +161,7 @@ fun CookMode(
             }
             if (current == null) {
                 Text(t(RecipesMsg.COOK_ALL_DONE), style = MaterialTheme.typography.titleMedium)
-                if (onMarkEaten != null) Button(onClick = onMarkEaten, Modifier.fillMaxWidth()) { Text(t(RecipesMsg.COOK_MARK_EATEN)) }
+                if (onMarkEaten != null) PrimaryButton(onClick = onMarkEaten, Modifier.fillMaxWidth()) { Text(t(RecipesMsg.COOK_MARK_EATEN)) }
             }
         }
     }

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,6 +30,7 @@ import dev.tobins.mealplanner.app.ui.AppIcons
 import dev.tobins.mealplanner.app.ui.BarAction
 import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.numeric
+import dev.tobins.mealplanner.app.ui.SecondaryButton
 
 /** The toppings as `PUT .../toppings` takes them, with [ingredientId] at [grams]: changed where it is, or added at the end. */
 fun List<RecipeTopping>.withTopping(ingredientId: Long, grams: Double): List<ToppingInput> {
@@ -78,7 +78,7 @@ internal fun ToppingsSettings(
                 BarAction(AppIcons.Close, t(RecipesMsg.TOPPING_REMOVE, topping.name), onClick = { onRemove(topping.ingredientId) })
             }
         }
-        OutlinedButton(onClick = { picking = true }) { Text(t(RecipesMsg.TOPPING_ADD)) }
+        SecondaryButton(onClick = { picking = true }) { Text(t(RecipesMsg.TOPPING_ADD)) }
     }
 
     editing?.let { topping ->

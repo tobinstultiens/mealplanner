@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,6 +37,7 @@ import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.LoadingState
 import dev.tobins.mealplanner.app.ui.SectionHeader
 import kotlinx.coroutines.launch
+import dev.tobins.mealplanner.app.ui.AppTextField
 
 /**
  * The recipes to choose a meal from, in the groups the picker shows: [standard] first (issue 265), then [rotation], then
@@ -137,7 +137,7 @@ fun RecipePickerBody(
     KeepTopForStandardMeals(list, shown.standard.map { it.id })
     Column {
         note?.let { Text(it, Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        OutlinedTextField(
+        AppTextField(
             value = query,
             onValueChange = { query = it },
             label = { Text(t(RecipesMsg.SEARCH_RECIPES)) },

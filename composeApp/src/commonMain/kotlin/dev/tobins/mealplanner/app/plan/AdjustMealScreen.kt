@@ -17,14 +17,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -69,6 +65,10 @@ import dev.tobins.mealplanner.app.ui.numeric
 import dev.tobins.mealplanner.app.ui.plusDays
 import dev.tobins.mealplanner.app.ui.servingsText
 import dev.tobins.mealplanner.app.ui.unbrokenParts
+import dev.tobins.mealplanner.app.ui.AppCard
+import dev.tobins.mealplanner.app.ui.AppTextField
+import dev.tobins.mealplanner.app.ui.PrimaryButton
+import dev.tobins.mealplanner.app.ui.SecondaryButton
 
 /**
  * What was in one planned meal (issue 226): its recipe's ingredients for its portions, each of which can
@@ -138,7 +138,7 @@ fun AdjustMealScreen(api: ApiClient, place: MealPlace, onBack: () -> Unit) {
                         )
                     }
                     item {
-                        Button(enabled = !state.busy, onClick = { picking = true }, modifier = Modifier.padding(top = Spacing.Related)) { Text(t(PlanMsg.ADJUST_ADD)) }
+                        PrimaryButton(enabled = !state.busy, onClick = { picking = true }, modifier = Modifier.padding(top = Spacing.Related)) { Text(t(PlanMsg.ADJUST_ADD)) }
                     }
                 }
                 editing?.let { line ->
@@ -184,7 +184,7 @@ private fun MealHeader(meal: MealLines, enabled: Boolean, onReset: () -> Unit) {
             Text(t(PlanMsg.ADJUST_INCOMPLETE, meal.uncounted.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
         Text(t(PlanMsg.ADJUST_EXPLAIN), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (meal.adjusted) OutlinedButton(enabled = enabled, onClick = onReset) { Text(t(PlanMsg.ADJUST_RESET)) }
+        if (meal.adjusted) SecondaryButton(enabled = enabled, onClick = onReset) { Text(t(PlanMsg.ADJUST_RESET)) }
     }
 }
 
@@ -195,7 +195,7 @@ private fun MealHeader(meal: MealLines, enabled: Boolean, onReset: () -> Unit) {
 @Composable
 private fun LaterMealsShort(meal: MealLines) {
     val t = LocalStrings.current
-    Card(
+    AppCard(
         Modifier.fillMaxWidth().padding(top = Spacing.Related),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer),
     ) {
@@ -291,7 +291,7 @@ internal fun AmountDialog(name: String, gramsPerPiece: Double?, grams: Double?, 
                         FilterChip(selected = !inPieces, onClick = { switchTo(false) }, label = { Text(t(PlanMsg.AMOUNT_GRAMS)) })
                     }
                 }
-                OutlinedTextField(
+                AppTextField(
                     text, { text = it },
                     label = { Text(if (inPieces) t(PlanMsg.AMOUNT_PIECES) else t(PlanMsg.AMOUNT_GRAMS)) },
                     singleLine = true,

@@ -11,10 +11,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,6 +37,8 @@ import dev.tobins.mealplanner.app.ui.AppIcons
 import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.SubScreen
 import kotlinx.coroutines.launch
+import dev.tobins.mealplanner.app.ui.AppTextField
+import dev.tobins.mealplanner.app.ui.PrimaryButton
 
 /**
  * Asking for an account (issue 314), opened from the login screen while the server takes requests: name, user name,
@@ -165,7 +165,7 @@ fun RegistrationForm(
             Text(t(AccountsMsg.REGISTER_INTRO), narrow, style = MaterialTheme.typography.bodyMedium)
             for (field in FormField.entries) {
                 val problem = problems[field]
-                OutlinedTextField(
+                AppTextField(
                     draft.value(field), { onChange(draft.with(field, it)) },
                     label = { Text(t(field.label)) },
                     supportingText = (problem ?: field.hint?.let(t::invoke))?.let { { Text(it) } },
@@ -177,7 +177,7 @@ fun RegistrationForm(
                     modifier = narrow.onFocusChanged { onFocus(field, it.isFocused) },
                 )
             }
-            Button(enabled = !sending, onClick = onSend, modifier = narrow) {
+            PrimaryButton(enabled = !sending, onClick = onSend, modifier = narrow) {
                 Text(if (sending) t(AccountsMsg.REGISTER_SENDING) else t(AccountsMsg.REGISTER_SEND))
             }
             refusal?.let { PlainError(it, narrow) }
@@ -233,7 +233,7 @@ fun RegistrationSent(username: String, onBack: () -> Unit) {
             val narrow = Modifier.widthIn(max = 420.dp).fillMaxWidth()
             Text(t(AccountsMsg.REGISTER_SENT_TITLE), narrow, style = MaterialTheme.typography.titleMedium)
             Text(t(AccountsMsg.REGISTER_SENT, username), narrow, style = MaterialTheme.typography.bodyLarge)
-            Button(onClick = onBack, modifier = narrow) { Text(t(AccountsMsg.BACK_TO_LOGIN)) }
+            PrimaryButton(onClick = onBack, modifier = narrow) { Text(t(AccountsMsg.BACK_TO_LOGIN)) }
         }
     }
 }

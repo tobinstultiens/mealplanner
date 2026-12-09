@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,6 +42,7 @@ import dev.tobins.mealplanner.app.ui.LoadingState
 import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.SubScreen
 import dev.tobins.mealplanner.app.ui.dayMonthLabel
+import dev.tobins.mealplanner.app.ui.AppTextField
 
 /**
  * What the pantry says under an on-hand ingredient: `280 g left · for the week of 23 Nov`, from the
@@ -108,7 +108,7 @@ fun PantryScreen(api: ApiClient, onBack: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = Spacing.ScreenEdge),
                     )
-                    OutlinedTextField(
+                    AppTextField(
                         query, { query = it },
                         label = { Text(t(CommonMsg.SEARCH_INGREDIENTS)) },
                         singleLine = true,

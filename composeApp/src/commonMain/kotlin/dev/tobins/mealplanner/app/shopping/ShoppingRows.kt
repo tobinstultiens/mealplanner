@@ -28,7 +28,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.focus.FocusRequester
@@ -62,6 +61,7 @@ import dev.tobins.mealplanner.app.ui.formatEuro
 import dev.tobins.mealplanner.app.ui.numeric
 import dev.tobins.mealplanner.app.ui.sectionIcon
 import dev.tobins.mealplanner.app.ui.shortName
+import dev.tobins.mealplanner.app.ui.AppTextField
 
 /**
  * The field and button that put an own item on the list. Enter or the button adds it; the field
@@ -84,7 +84,7 @@ internal fun AddItemRow(session: ShoppingSession) {
         }
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.ScreenEdge, vertical = 4.dp), verticalAlignment = Alignment.Top) {
-        OutlinedTextField(
+        AppTextField(
             text,
             { text = it.take(ShoppingExtraInput.MAX_NAME_LENGTH) },
             label = { Text(t(ShoppingMsg.EXTRA_FIELD)) },

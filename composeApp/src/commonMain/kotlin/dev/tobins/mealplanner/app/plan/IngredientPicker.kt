@@ -10,7 +10,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,6 +28,7 @@ import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.failureSentence
+import dev.tobins.mealplanner.app.ui.AppTextField
 
 /**
  * Searches the account's ingredients for one to add, under [title]; those in [left] are left out, as they have a
@@ -47,7 +47,7 @@ internal fun IngredientPicker(api: ApiClient, title: String, left: Set<Long>, on
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.Related)) {
-                OutlinedTextField(query, { query = it }, label = { Text(t(CommonMsg.SEARCH_INGREDIENTS)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                AppTextField(query, { query = it }, label = { Text(t(CommonMsg.SEARCH_INGREDIENTS)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 when (val all = state.catalogue) {
                     Load.Loading -> Text(t(CommonMsg.LOADING))
                     is Load.Failed -> Text(failureSentence(all), color = MaterialTheme.colorScheme.error)
