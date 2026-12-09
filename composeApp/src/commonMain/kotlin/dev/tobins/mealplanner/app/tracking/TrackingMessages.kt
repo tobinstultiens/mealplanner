@@ -85,6 +85,19 @@ enum class TrackingMsg(override val english: String, override val dutch: String)
     ENTRY_TIME("Time (hh:mm)", "Tijd (uu:mm)"),
     ENTRY_AMOUNT("Amount ({0})", "Hoeveelheid ({0})"),
 
+    // --- The week's picks under the timeline (issue 473)
+    PICKS_TITLE("Dinner picks this week", "Dinerkeuzes van deze week"),
+    PICKS_MORE("Pick more", "Kies meer"),
+    PICKS_NOTE("No days attached. Log the one you feel like when you eat it.", "Zonder dag eraan. Log degene waar je zin in hebt als je hem eet."),
+    PICKS_NONE("Nothing is picked for this week yet.", "Er is nog niets gekozen voor deze week."),
+    PICKS_ALL_EATEN("Every pick of this week is eaten.", "Alles wat je deze week koos is gegeten."),
+    PICK_PROTEIN("{0} g protein", "{0} g eiwit"),
+    PICK_FIBRE("{0} g fibre", "{0} g vezels"),
+    PICK_LEAVES("Leaves {0} kcal", "Laat {0} kcal over"),
+    PICK_OVER("{0} kcal over", "{0} kcal te veel"),
+    PICK_LOG("Log", "Log"),
+    PICK_LOG_LABEL("Log one serving of {0}", "Log één portie {0}"),
+
     // --- The log-food screen (issue 468)
     LOG_EARLIER("An hour earlier", "Een uur eerder"),
     LOG_LATER("An hour later", "Een uur later"),

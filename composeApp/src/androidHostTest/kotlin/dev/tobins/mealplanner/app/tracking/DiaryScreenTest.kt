@@ -55,6 +55,10 @@ class DiaryScreenTest {
     private val backend = FakeBackend(writing = true, diary = true)
     private val api = ApiClient(backend.settings)
 
+    /** The recipes the screen was asked to open, and how often "Pick more" opened the Recipes tab. */
+    private val opened = mutableListOf<Long>()
+    private var pickMore = 0
+
     @Before
     fun fixToday() {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
@@ -77,7 +81,7 @@ class DiaryScreenTest {
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
 
     private fun showDiary() {
-        compose.setContent { CompositionLocalProvider(LocalStrings provides Strings.English) { DiaryScreen(api) } }
+        compose.setContent { CompositionLocalProvider(LocalStrings provides Strings.English) { DiaryScreen(api, onOpenRecipe = { opened += it }, onOpenRecipes = { pickMore++ }) } }
         waitFor("Skyr, plain")
     }
 
@@ -117,6 +121,61 @@ class DiaryScreenTest {
         waitFor("Afternoon snack")
         waitFor("3 foods")
         assertEquals(0, compose.onAllNodesWithText("2 foods", useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    // --- The week's picks (issue 473)
+
+    @Test
+    fun theWeeksPicksAreListedUnderTheTimelineWithWhatEatingOneLeaves() {
+        backend.pickedRecipes += listOf(5L to 2, 4L to 3)
+        showDiary()
+
+        waitFor("Dinner picks this week")
+        waitFor("Lentil soup")
+        // 520 kcal of the 1147 left today leave 627; a serving of more than what is left says how much over.
+        waitFor("520 kcal · 31 g protein · 9 g fibre")
+        waitFor("Leaves 627 kcal", substring = true)
+        waitFor("Leaves 337 kcal", substring = true)
+        assertEquals(2, compose.onAllNodesWithText("Log").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun logOnAPickPutsOneServingOnTheTimelineAndTheRingMoves() {
+        backend.pickedRecipes += 5L to 1
+        showDiary()
+        waitFor("Leaves 627 kcal", substring = true)
+        waitFor("953 of 2100 kcal eaten")
+
+        compose.onNodeWithContentDescription("Log one serving of Lentil soup").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+
+        // The serving is a group of its own named after the recipe, the pick leaves the list, and its kcal are in the ring.
+        compose.waitUntil(timeoutMillis = 10_000) { backend.changes.any { it.startsWith("POST /api/diary/picks") } }
+        assertEquals(true, backend.changes.single { it.startsWith("POST /api/diary/picks") }.let { """"date":"${FakeBackend.TODAY}"""" in it && """"pickId":105""" in it })
+        waitFor("1473 of 2100 kcal eaten")
+        waitFor("627")
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Leaves 627 kcal", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
+        waitFor("Every pick of this week is eaten.")
+        assertEquals(1, compose.onAllNodesWithText("Lentil soup", useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun theNameOfAPickOpensItsRecipeAndPickMoreOpensTheRecipesTab() {
+        backend.pickedRecipes += 5L to 1
+        showDiary()
+        waitFor("Lentil soup")
+
+        compose.onNodeWithText("Lentil soup").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(listOf(5L), opened)
+        compose.onNodeWithText("Pick more").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(1, pickMore)
+    }
+
+    @Test
+    fun withoutPicksTheBlockSaysSoAndKeepsPickMore() {
+        showDiary()
+
+        waitFor("Nothing is picked for this week yet.")
+        waitFor("Pick more")
     }
 
     @Test

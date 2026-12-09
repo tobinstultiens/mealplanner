@@ -1,5 +1,8 @@
 package dev.tobins.mealplanner.app
 
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -73,41 +76,22 @@ class NotificationOpeningsTest {
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
 
     @Test
-    fun planNextWeekOpensThePlanOnNextWeekFromAClosedApp() {
-        // The notification was tapped before the app started: its screen is the first one drawn.
+    fun planNextWeekFromAClosedAppOpensTheDiary() {
+        // The Plan has no tab since issue 473; the notification lands on the diary, not a crash.
         openings.open(nextWeek)
         startApp()
-        waitFor("Week of 23 Nov")
+        waitFor("kcal left")
+        compose.onNode(isSelected() and hasAnyDescendant(hasText("Diary")), useUnmergedTree = true).assertExists()
     }
 
     @Test
-    fun planNextWeekOpensThePlanOnNextWeekFromAnOpenApp() {
+    fun planNextWeekFromAnOpenAppOpensTheDiary() {
         startApp()
-        waitFor("Today")
+        compose.onAllNodesWithText("Progress").onFirst().performClick()
+        waitFor("Today's weight")
         openings.open(nextWeek)
-        waitFor("Week of 23 Nov")
-
-        // Stepped back to this week and on to Today; the next notification shows next week afresh.
-        compose.onNodeWithContentDescription("Previous week").performClick()
-        waitFor("Week of 16 Nov")
-        openings.open(Opening(Route.TabRoute(Tab.TODAY)))
-        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Week of 16 Nov").fetchSemanticsNodes().isEmpty() }
-        openings.open(nextWeek)
-        waitFor("Week of 23 Nov")
-    }
-
-    @Test
-    fun theTabsKeepTheirPlaceWhenNoWeekIsAskedFor() {
-        startApp()
-        waitFor("Today")
-        compose.onAllNodesWithText("Plan").onFirst().performClick()
-        waitFor("Week of 16 Nov")
-        compose.onNodeWithContentDescription("Next week").performClick()
-        waitFor("Week of 23 Nov")
-        openings.open(Opening(Route.TabRoute(Tab.TODAY)))
-        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Week of 23 Nov").fetchSemanticsNodes().isEmpty() }
-        compose.onAllNodesWithText("Plan").onFirst().performClick()
-        waitFor("Week of 23 Nov")
+        waitFor("kcal left")
+        compose.onNode(isSelected() and hasAnyDescendant(hasText("Diary")), useUnmergedTree = true).assertExists()
     }
 
     @Test
@@ -121,6 +105,6 @@ class NotificationOpeningsTest {
         // whose openings hold the tap, and re-creates the screen with the saved state of Progress.
         openings = Openings().apply { open(nextWeek) }
         restoration.emulateSavedInstanceStateRestore()
-        waitFor("Week of 23 Nov")
+        waitFor("kcal left")
     }
 }

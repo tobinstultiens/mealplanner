@@ -531,9 +531,11 @@ enum class Shot(
 ) {
     // The diary (issue 466): a day of three groups with the ring and the bars, in both languages;
     // the empty day (no entries, the targets) and a day without targets are the same screen with less in it.
-    DIARY(diary = true, heightDp = 1500, content = { api, _ -> DiaryScreen(api) }),
-    DIARY_NL(diary = true, dutch = true, heightDp = 1500, content = { api, _ -> DiaryScreen(api) }),
-    DIARY_EMPTY(heightDp = 700, content = { api, _ -> DiaryScreen(api) }),
+    DIARY(diary = true, heightDp = 1500, content = { api, _ -> DiaryScreen(api, {}, {}) }),
+    DIARY_NL(diary = true, dutch = true, heightDp = 1500, content = { api, _ -> DiaryScreen(api, {}, {}) }),
+    DIARY_PICKS(diary = true, heightDp = 2000, shows = "Dinner picks this week", setup = { it.pickedRecipes += listOf(4L to 3, 2L to 2, 5L to 1) }, content = { api, _ -> DiaryScreen(api, {}, {}) }),
+    DIARY_PICKS_NL(diary = true, dutch = true, heightDp = 2000, shows = "Dinerkeuzes van deze week", setup = { it.pickedRecipes += listOf(4L to 3, 2L to 2, 5L to 1) }, content = { api, _ -> DiaryScreen(api, {}, {}) }),
+    DIARY_EMPTY(heightDp = 700, content = { api, _ -> DiaryScreen(api, {}, {}) }),
     PLAN(weekRest = true, heightDp = 4400, content = { api, _ -> PlanScreen(api, { _, _ -> }, {}, {}, {}) }),
     // The planning screen (issue 255): the dinners left to choose, the strip, the two chosen, six suggestions with their
     // reasons, "Show others", the recipe hidden and "Fill the rest"; in Dutch, and at the largest font in both languages.

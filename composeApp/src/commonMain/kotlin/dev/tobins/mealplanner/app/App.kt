@@ -20,7 +20,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -44,8 +43,6 @@ import dev.tobins.mealplanner.app.ingredients.LocalProductImageLoader
 import dev.tobins.mealplanner.app.ingredients.MappingScreen
 import dev.tobins.mealplanner.app.ingredients.PantryScreen
 import dev.tobins.mealplanner.app.plan.AdjustMealScreen
-import dev.tobins.mealplanner.app.plan.PlanMsg
-import dev.tobins.mealplanner.app.plan.PlanScreen
 import dev.tobins.mealplanner.app.plan.PlanState
 import dev.tobins.mealplanner.app.prices.OffersScreen
 import dev.tobins.mealplanner.app.prices.PricesScreen
@@ -89,7 +86,7 @@ import dev.tobins.mealplanner.app.ui.AppNavigationBar
 import dev.tobins.mealplanner.app.ui.AppNavigationBarItem
 
 /**
- * Root of the app: five tabs (Today, Plan, Shopping, Recipes, Progress) and the
+ * Root of the app: four tabs (Diary, Recipes, Shopping, Progress) and the
  * screens opened from them. [defaults] are the server settings built into the app,
  * used until the user saves their own in [storage].
  */
@@ -194,14 +191,11 @@ fun App(
     val opened = remember { openings?.take() }
     val start = remember { opened?.route?.openScreens() ?: parseRoute(routes.read()).openScreens() }
     var tab by rememberSaveable { mutableStateOf(start.tab) }
+    // An installed app may have saved the Plan, which is no tab any more: it comes back on the diary.
+    if (tab == Tab.PLAN) tab = Tab.PLAN.landing
     var openRecipeId by rememberSaveable { mutableStateOf(start.recipeId) }
     // The planned meal the open recipe was opened from, for how much to cook; none from the recipe list.
     var openMeal by rememberSaveable(stateSaver = MealToCook.Saver) { mutableStateOf(opened?.meal) }
-    // The week a tapped notification asked the Plan to show, whether on its planning screen, and how often one asked:
-    // each asking shows it afresh.
-    var planWeek by rememberSaveable { mutableStateOf(opened?.week) }
-    var planPlanning by rememberSaveable { mutableStateOf(opened?.planning == true) }
-    var planAsked by rememberSaveable { mutableIntStateOf(0) }
     // Null: no editor open. -1: a new recipe. Otherwise the id of the recipe being edited.
     var editing by rememberSaveable { mutableStateOf(start.editing) }
     var mapping by rememberSaveable { mutableStateOf(start.mapping) }
@@ -264,8 +258,6 @@ fun App(
         if (loggedIn) registering = false
         if (wasLoggedIn && !loggedIn) {
             (Tab.entries.map { "tab:${it.slug}" } + openKeys).forEach(screenStates::removeState)
-            planWeek = null
-            planPlanning = false
             // The next account starts on the first tab, not on the one the last left (it may be a newly approved person).
             tab = Tab.entries.first()
         }
@@ -281,11 +273,6 @@ fun App(
         tab = now.tab
         openRecipeId = now.recipeId
         openMeal = opening.meal
-        opening.week?.let {
-            planWeek = it
-            planPlanning = opening.planning
-            planAsked++
-        }
         editing = now.editing
         mapping = now.mapping
         profileOpen = now.profile
@@ -313,12 +300,6 @@ fun App(
     DisposableEffect(routes) { onDispose(routes.watch { followAddress.value(it) }) }
     // A login made in another tab of the browser is the login of this one too.
     DisposableEffect(storage) { onDispose(storage.watch { if (session == null) session = storage.session() }) }
-    // Leaving the Plan tab the plan may have changed: the current week's list is fetched for the shop.
-    var previousTab by remember { mutableStateOf(tab) }
-    LaunchedEffect(tab) {
-        if (previousTab == Tab.PLAN && tab != Tab.PLAN && session != null) shopping.prefetch()
-        previousTab = tab
-    }
 
     // What came of the login page's answer, whether it came while this screen or an earlier one was there.
     val progress by logins.progress.collectAsState()
@@ -564,7 +545,7 @@ fun App(
                     else -> Scaffold(
                         bottomBar = {
                             AppNavigationBar {
-                                Tab.entries.forEach { entry ->
+                                Tab.bar.forEach { entry ->
                                     AppNavigationBarItem(
                                         selected = tab == entry,
                                         onClick = { tab = entry },
@@ -582,20 +563,12 @@ fun App(
                             // Each tab keeps its own place while another tab or a screen opened from it is in front.
                             screenStates.SaveableStateProvider("tab:${tab.slug}") {
                               when (tab) {
-                                Tab.TODAY -> DiaryScreen(api)
-                                // A week asked for by a notification starts the Plan afresh on it; otherwise it keeps its place.
-                                Tab.PLAN -> key(planAsked) {
-                                    PlanScreen(
-                                        api,
-                                        onOpenRecipe = { recipeId, meal -> openRecipeId = recipeId; openMeal = meal; recipePage = true },
-                                        onOpenProfile = { profileOpen = true },
-                                        onOpenRecipes = { tab = Tab.RECIPES },
-                                        onOpenBank = { tab = Tab.RECIPES; bankOpen = true },
-                                        onAdjust = { adjusting = it },
-                                        startWeek = planWeek,
-                                        startPlanning = planPlanning,
-                                    )
-                                }
+                                // The Plan has no tab; it never is the open one (see [Tab.landing]).
+                                Tab.TODAY, Tab.PLAN -> DiaryScreen(
+                                    api,
+                                    onOpenRecipe = { openRecipeId = it; openMeal = null; recipePage = true },
+                                    onOpenRecipes = { tab = Tab.RECIPES },
+                                )
                                 Tab.SHOPPING -> ShoppingScreen(shopping)
                                 Tab.RECIPES -> RecipesTab(
                                     api,
@@ -622,18 +595,32 @@ fun App(
     }
 }
 
-/** The five tabs; the icon is filled in for the one that is open (the diary's has no filled form). */
+/** The tabs, the Plan last and not in the bar; the icon is filled in for the one that is open (the diary's has no filled form). */
 enum class Tab(val slug: String, val label: Msg, val icon: ImageVector, val selectedIcon: ImageVector) {
     /** The diary, the app's home; its address stays `today`, as links to it were made. */
     TODAY("today", TrackingMsg.TAB_DIARY, AppIcons.Diary, AppIcons.Diary),
-    PLAN("plan", AppMsg.TAB_PLAN, AppIcons.Plan, AppIcons.PlanFilled),
-    SHOPPING("shopping", AppMsg.TAB_SHOPPING, AppIcons.Shopping, AppIcons.ShoppingFilled),
     RECIPES("recipes", RecipesMsg.TAB_RECIPES, AppIcons.Recipes, AppIcons.RecipesFilled),
+    SHOPPING("shopping", AppMsg.TAB_SHOPPING, AppIcons.Shopping, AppIcons.ShoppingFilled),
     PROGRESS("progress", TrackingMsg.TAB_PROGRESS, AppIcons.Progress, AppIcons.ProgressFilled),
+
+    /**
+     * The plan, which is no tab of the bar any more (issue 473) and whose screens go with issue 478. It stays a value only so
+     * that what an installed app saved, an address, or a notification it posted before can still name it: [landing] sends
+     * each of them to the diary.
+     */
+    PLAN("plan", AppMsg.TAB_PLAN, AppIcons.Plan, AppIcons.PlanFilled);
+
+    /** The tab that shows where this one was asked for: itself, or the diary for the plan that has no tab. */
+    val landing: Tab get() = if (this == PLAN) TODAY else this
+
+    companion object {
+        /** The tabs of the bottom bar, in the order it shows them. */
+        val bar: List<Tab> = listOf(TODAY, RECIPES, SHOPPING, PROGRESS)
+    }
 }
 
 /**
- * A bottom bar label on one line (wrapping would make the bar taller on some tabs only). Five
+ * A bottom bar label on one line (wrapping would make the bar taller on some tabs only). Four
  * labels share the width, so the label grows with the user's font size only up to
  * [MaxLabelFontScale]; beyond that the icon and the rest of the app still follow the setting.
  */
@@ -641,7 +628,7 @@ enum class Tab(val slug: String, val label: Msg, val icon: ImageVector, val sele
 private fun NavigationLabel(text: String) {
     val density = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = minOf(density.fontScale, MaxLabelFontScale))) {
-        // All five share one size, a little under the theme's, and without letter spacing, so the longest word ("Boodschappen") fits its tab whole.
+        // All four share one size, a little under the theme's, and without letter spacing, so the longest word ("Boodschappen") fits its tab whole.
         Text(text, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = LabelFontSize, letterSpacing = 0.sp))
     }
 }
