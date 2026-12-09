@@ -84,6 +84,7 @@ import dev.tobins.mealplanner.app.ui.SecondaryButton
 import dev.tobins.mealplanner.app.ui.UnsavedChangesGuard
 import dev.tobins.mealplanner.app.ui.appColors
 import dev.tobins.mealplanner.app.ui.failureSentence
+import dev.tobins.mealplanner.app.ui.hairlineShadow
 import dev.tobins.mealplanner.app.ui.inlineMarkdown
 import dev.tobins.mealplanner.app.ui.numeric
 import dev.tobins.mealplanner.app.ui.tableOutline
@@ -339,27 +340,37 @@ private fun FieldLabel(label: String) {
     Text(label, style = text(13, FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** The name, with its label above it as the design has it. */
+/**
+ * The name, with its label above it as the design has it. A name that is missing or taken has the error outline all round
+ * and its reason under it.
+ */
 @Composable
 private fun NameField(state: NewFoodState) {
     val t = LocalStrings.current
     val problem = when {
-        state.nameTaken -> t(IngredientsMsg.PRODUCT_NAME_TAKEN)
+        state.nameTaken -> t(IngredientsMsg.NEW_FOOD_NAME_TAKEN)
         state.edited && state.nameNeeded -> t(IngredientsMsg.PRODUCT_NAME_NEEDED)
         else -> null
     }
+    val shape = MaterialTheme.shapes.small
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         FieldLabel(t(IngredientsMsg.NEW_FOOD_NAME_HINT))
-        AppTextField(
-            state.draft.name, state::setName,
-            isError = problem != null,
-            supportingText = problem?.let { { Text(it) } },
-            enabled = !state.saving,
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            description = t(IngredientsMsg.NEW_FOOD_NAME_HINT),
-            modifier = Modifier.fillMaxWidth(),
-        )
+        Box(
+            Modifier.fillMaxWidth().height(48.dp).hairlineShadow(shape).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer)
+                .tableOutline(shape, if (problem != null) Outline.ERROR else Outline.NONE).padding(horizontal = 14.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            BasicTextField(
+                state.draft.name, state::setName,
+                Modifier.fillMaxWidth().semantics { contentDescription = t(IngredientsMsg.NEW_FOOD_NAME_HINT) },
+                enabled = !state.saving,
+                textStyle = text(16).copy(color = MaterialTheme.colorScheme.onSurface),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            )
+        }
+        problem?.let { Text(it, style = text(12), color = MaterialTheme.colorScheme.error) }
     }
 }
 
@@ -470,9 +481,9 @@ private fun PortionCard(state: NewFoodState) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             FieldLabel(t(IngredientsMsg.NEW_FOOD_PORTION))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                PortionField(row.name, state::setPortionName, t(IngredientsMsg.NEW_FOOD_PORTION_NAME), !state.saving, Modifier.weight(1f), KeyboardType.Text, FontWeight.Normal)
+                PortionField(row.name, state::setPortionName, t(IngredientsMsg.NEW_FOOD_PORTION_NAME), t(IngredientsMsg.NEW_FOOD_PORTION_NAME_HINT), !state.saving, Modifier.weight(1f), KeyboardType.Text, FontWeight.Normal)
                 Text("=", style = text(15), color = colors.onSurfaceVariant)
-                PortionField(row.size, state::setPortionSize, t(IngredientsMsg.NEW_FOOD_PORTION_SIZE, state.unit), !state.saving, Modifier.width(84.dp), KeyboardType.Decimal, FontWeight.Bold)
+                PortionField(row.size, state::setPortionSize, t(IngredientsMsg.NEW_FOOD_PORTION_SIZE, state.unit), state.unit, !state.saving, Modifier.width(84.dp), KeyboardType.Decimal, FontWeight.Bold)
                 Text(state.unit, style = text(15), color = colors.onSurfaceVariant)
             }
             if (state.edited) {
@@ -495,7 +506,16 @@ private fun portionNameText(problem: PortionNameProblem, name: String, t: String
 }
 
 @Composable
-private fun PortionField(value: String, onChange: (String) -> Unit, description: String, enabled: Boolean, modifier: Modifier, type: KeyboardType, weight: FontWeight) {
+private fun PortionField(
+    value: String,
+    onChange: (String) -> Unit,
+    description: String,
+    hint: String,
+    enabled: Boolean,
+    modifier: Modifier,
+    type: KeyboardType,
+    weight: FontWeight,
+) {
     Box(
         modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.appColors.quietFill).padding(horizontal = 12.dp),
         contentAlignment = Alignment.CenterStart,
@@ -508,6 +528,11 @@ private fun PortionField(value: String, onChange: (String) -> Unit, description:
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = type, imeAction = ImeAction.Next),
+            decorationBox = { field ->
+                // What the field is for, faint, while it is empty.
+                if (value.isEmpty()) Text(hint, style = text(16, weight), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+                field()
+            },
         )
     }
 }

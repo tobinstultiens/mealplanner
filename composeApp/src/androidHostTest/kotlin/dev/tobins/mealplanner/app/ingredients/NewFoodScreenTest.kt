@@ -204,6 +204,6 @@ class NewFoodScreenTest {
         val taken = backend.catalogue.first().name
         show(FoodSource.TYPED, name = taken, catalogue = backend.catalogue)
 
-        waitFor("There is already an ingredient with this name")
+        waitFor("There is already a food with this name")
     }
 }

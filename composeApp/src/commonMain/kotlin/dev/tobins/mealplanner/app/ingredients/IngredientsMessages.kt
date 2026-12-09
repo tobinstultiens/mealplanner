@@ -156,6 +156,8 @@ enum class IngredientsMsg(override val english: String, override val dutch: Stri
     NEW_FOOD_FAT("Fat g", "Vet g"),
     NEW_FOOD_CHECK("Hard to read: {0}. Check against the pack.", "Moeilijk te lezen: {0}. Controleer het aan de hand van de verpakking."),
     NEW_FOOD_PORTION("One portion", "Eén portie"),
+    NEW_FOOD_NAME_TAKEN("There is already a food with this name", "Er is al een voedingsmiddel met deze naam"),
+    NEW_FOOD_PORTION_NAME_HINT("bar", "reep"),
     NEW_FOOD_PORTION_NAME("Portion name", "Naam van de portie"),
     NEW_FOOD_PORTION_SIZE("Portion size in {0}", "Grootte van de portie in {0}"),
     NEW_FOOD_PER_PORTION("per portion", "per portie"),

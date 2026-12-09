@@ -79,6 +79,9 @@ internal class NewFoodState(
         val answer: ProductLookup? = null,
         val draft: ProductDraft = ProductDraft(),
         val toCheck: Set<LabelValue> = emptySet(),
+        /** The form as it was just before the lookup filled it, and as the lookup left it: what [NewFoodState.forgetLookup] takes away again. */
+        val before: ProductDraft? = null,
+        val filledByLookup: ProductDraft? = null,
         /** What the form started with, to tell whether anything was typed. */
         val start: ProductDraft = draft,
     )
@@ -104,9 +107,12 @@ internal class NewFoodState(
     var saving: Boolean by mutableStateOf(false)
         private set
 
+    private var before: ProductDraft? = place.before
+    private var filledByLookup: ProductDraft? = place.filledByLookup
+
     private val start = place.start
 
-    val place: Place get() = Place(source, barcode, (lookup as? BarcodeLookup.Answered)?.answer, draft, toCheck, start)
+    val place: Place get() = Place(source, barcode, (lookup as? BarcodeLookup.Answered)?.answer, draft, toCheck, before, filledByLookup, start)
 
     /** Whether anything was typed or filled in, so that leaving asks first and what is still needed is said. */
     val edited: Boolean get() = draft != start
@@ -138,13 +144,40 @@ internal class NewFoodState(
 
     /** Asks for another barcode: the lookup is forgotten, what it filled in stays to be changed. */
     fun forgetBarcode() {
+        forgetLookup()
         barcode = ""
         lookup = BarcodeLookup.Idle
+    }
+
+    /**
+     * Takes away what a lookup filled in, so that one product's numbers are never saved for another: the name, each value
+     * (the saturated fat and salt that are not shown too), the portion and the basis go back to what they were before the
+     * lookup, unless the person changed them since; the source of the values and the marks to check go. What was typed
+     * stays.
+     */
+    private fun forgetLookup() {
+        val old = before ?: return
+        val filled = filledByLookup ?: return
+        val now = draft
+        draft = now.copy(
+            name = if (now.name == filled.name) old.name else now.name,
+            values = LabelValue.entries.mapNotNull { v ->
+                (if (now.value(v) == filled.value(v)) old.value(v) else now.value(v)).takeIf { it.isNotEmpty() }?.let { v to it }
+            }.toMap(),
+            portions = if (now.portions == filled.portions) old.portions else now.portions,
+            perMl = if (now.perMl == filled.perMl) old.perMl else now.perMl,
+            filled = null,
+            basisNeeded = false,
+        )
+        toCheck = emptySet()
+        before = null
+        filledByLookup = null
     }
 
     /** Looks up the barcode in [text] (also what the scanner read) and fills the form with what is found. One lookup at a time. */
     fun lookUp(text: String = barcode) {
         if (lookup == BarcodeLookup.Busy) return
+        forgetLookup()
         barcode = text
         val digits = barcodeIn(text)
         if (digits == null) {
@@ -165,9 +198,11 @@ internal class NewFoodState(
     private fun fill(answer: ProductLookup) {
         val found = answer.product ?: return
         val t = strings()
-        val before = draft.portions
-        val filled = draft.filledWith(found, t(if (found.pack?.single == true) IngredientsMsg.PORTION_ITEM else IngredientsMsg.PORTION_PACK), t.locale)
-        draft = filled.copy(portions = before.ifEmpty { filled.portions }.take(1))
+        val old = draft
+        val filled = old.filledWith(found, t(if (found.pack?.single == true) IngredientsMsg.PORTION_ITEM else IngredientsMsg.PORTION_PACK), t.locale)
+        draft = filled.copy(portions = old.portions.ifEmpty { filled.portions }.take(1))
+        before = old
+        filledByLookup = draft
         toCheck = if (found.hasValues) found.unread.mapNotNull(::labelValueOf).filter { it in FORM_VALUES }.toSet() else emptySet()
     }
 

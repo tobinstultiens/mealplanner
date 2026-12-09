@@ -71,8 +71,8 @@ private fun DrawScope.grown(shape: Shape, grow: Float, down: Float, color: Color
     }
 }
 
-/** What a box of the label's table is outlined for: nothing to say, a value to check, a value that keeps saving off. */
-enum class Outline { TABLE, CHECK, ERROR }
+/** What a box of the label's table is outlined for: no outline, nothing to say, a value to check, a value that keeps saving off. */
+enum class Outline { NONE, TABLE, CHECK, ERROR }
 
 /**
  * The 1 px outline of a box of the new-food form's table (`Label.dc.html`): the table's line, the "check this" colour of a
@@ -81,6 +81,7 @@ enum class Outline { TABLE, CHECK, ERROR }
 @Composable
 fun Modifier.tableOutline(shape: Shape, kind: Outline): Modifier {
     val color = when (kind) {
+        Outline.NONE -> return this
         Outline.TABLE -> MaterialTheme.appColors.tableLine
         Outline.CHECK -> MaterialTheme.appColors.checkThis
         Outline.ERROR -> MaterialTheme.colorScheme.error

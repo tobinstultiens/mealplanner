@@ -366,7 +366,7 @@ class NewFoodStateTest {
     }
 
     @Test
-    fun aLookupKeepsThePortionThatWasTypedAndAnotherBarcodeKeepsTheValues() = runTest {
+    fun aLookupKeepsThePortionThatWasTypedAndAnotherBarcodeTakesTheValuesAway() = runTest {
         val screen = screen(source = FoodSource.BARCODE)
         screen.state.setPortionName("half")
         screen.state.setPortionSize("27,5")
@@ -378,7 +378,8 @@ class NewFoodStateTest {
 
         screen.state.forgetBarcode()
         assertEquals(BarcodeLookup.Idle, screen.state.lookup)
-        assertEquals("360", screen.state.draft.value(LabelValue.ENERGY))
+        assertEquals("", screen.state.draft.value(LabelValue.ENERGY))
+        assertEquals("half", screen.state.portion.name)
     }
 
     @Test
@@ -428,5 +429,91 @@ class NewFoodStateTest {
         state.check(setOf(LabelValue.SUGARS))
 
         assertEquals(setOf(LabelValue.SUGARS), state.toCheck)
+    }
+
+    // --- Another barcode takes away what the lookup filled
+
+    private val other = FoundProduct(
+        source = "off:5", name = "Crisps", basis = FoodBasis.PER_100_G,
+        per100 = Nutrition(kcal = 520.0, proteinG = 6.0, fatG = 30.0, saturatedFatG = 3.0, carbsG = 50.0, sugarG = 1.0, fibreG = 4.0, sodiumMg = 400.0),
+        pack = PackSize(grams = 40.0),
+    )
+
+    @Test
+    fun aBarcodeNobodyKnowsAfterAFoundOneLeavesNothingOfTheFirst() = runTest {
+        val server = FakeServer(ProductLookup(bar))
+        val screen = screen(server, FoodSource.BARCODE)
+        screen.state.lookUp("8712345678906")
+        advanceUntilIdle()
+
+        screen.state.forgetBarcode()
+        server.answer = ProductLookup(product = null)
+        screen.state.lookUp("8712345000009")
+        advanceUntilIdle()
+        screen.state.toLabel()
+
+        val draft = screen.state.draft
+        assertEquals("", draft.name)
+        LabelValue.entries.forEach { assertEquals("", draft.value(it), "$it") }
+        assertEquals(emptyList(), draft.portions)
+        assertNull(draft.label())
+        assertNull(draft.source)
+        assertFalse(draft.basisNeeded)
+        assertEquals(emptySet(), screen.state.toCheck)
+    }
+
+    @Test
+    fun anotherFoundBarcodeReplacesTheFirstAndKeepsNoValueOfIt() = runTest {
+        val server = FakeServer(ProductLookup(bar))
+        val screen = screen(server, FoodSource.BARCODE)
+        screen.state.lookUp("8712345678906")
+        advanceUntilIdle()
+
+        server.answer = ProductLookup(other.copy(source = "off:5", per100 = other.per100.copy(fibreG = null, saturatedFatG = null, sodiumMg = null)))
+        screen.state.lookUp("5000000000001")
+        advanceUntilIdle()
+
+        val label = screen.state.draft.label()!!
+        assertEquals("Crisps", screen.state.draft.name)
+        assertEquals(Nutrition(520.0, 6.0, 30.0, null, 50.0, 1.0, null, null), label.per100)
+        assertEquals("off:5", label.source)
+        assertEquals(1, screen.state.draft.portions.size)
+        assertEquals(40.0, screen.state.portion.sizeValue)
+        assertEquals(emptySet(), screen.state.toCheck)
+    }
+
+    @Test
+    fun whatWasTypedOverAfterALookupStaysWhenAnotherBarcodeIsAsked() = runTest {
+        val server = FakeServer(ProductLookup(bar))
+        val screen = screen(server, FoodSource.BARCODE)
+        screen.state.lookUp("8712345678906")
+        advanceUntilIdle()
+        screen.state.setValue(LabelValue.FIBRE, "5.5")
+        screen.state.setName("My bar")
+
+        screen.state.forgetBarcode()
+
+        val draft = screen.state.draft
+        assertEquals("My bar", draft.name)
+        assertEquals("5.5", draft.value(LabelValue.FIBRE))
+        assertEquals("", draft.value(LabelValue.ENERGY))
+        assertEquals("", draft.value(LabelValue.PROTEIN))
+        assertNull(draft.label()!!.per100.saturatedFatG)
+        assertNull(draft.label()!!.per100.sodiumMg)
+        assertNull(draft.source)
+        assertEquals(emptyList(), draft.portions)
+    }
+
+    @Test
+    fun valuesTypedBeforeALookupComeBackWhenItIsForgotten() = runTest {
+        val screen = screen(source = FoodSource.BARCODE)
+        screen.state.setValue(LabelValue.CARBS, "10")
+        screen.state.lookUp("8712345678906")
+        advanceUntilIdle()
+        assertEquals("31", screen.state.draft.value(LabelValue.CARBS))
+
+        screen.state.forgetBarcode()
+
+        assertEquals("10", screen.state.draft.value(LabelValue.CARBS))
     }
 }
