@@ -1,6 +1,5 @@
 package dev.tobins.mealplanner.server.shopping
 
-import dev.tobins.mealplanner.api.ShoppingAdvice
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.db.SelectChecks
@@ -10,25 +9,18 @@ import dev.tobins.mealplanner.server.writing
 import kotlinx.serialization.json.Json
 import java.time.LocalDate
 
-private const val SHOPPING_ADVICE_KEY = "shoppingAdvice"
 private const val SHOPS_KEY = "shops"
 
 /**
  * What the shopping list's rules read and write in the database for one account (`Shopping.sq`): the ticks of a
- * week's list (`shoppingCheck`, dismissed advice groups among them) and the account's own items (`shoppingExtra`), and
- * which advice the list gives and which stores the account shops at among its other small settings (`userMeta`, so no
- * table changes for them). Rows in, values out, and no rule of what may change. It is built for the account [userId],
- * so a caller never names one, and every query it runs is of that account only. The rules ([ShoppingListView],
- * [Ticking], [OwnItems], [ListAdvice], [ShopChoice], ...) call it and no query.
+ * week's list (`shoppingCheck`, dismissed suggestions to stock up among them) and the account's own items
+ * (`shoppingExtra`), and which stores the account shops at among its other small settings (`userMeta`, so no table
+ * changes for it). Rows in, values out, and no rule of what may change. It is built for the account [userId], so a
+ * caller never names one, and every query it runs is of that account only. The rules ([WeekShoppingView], [Ticking],
+ * [OwnItems], [ShopChoice], ...) call it and no query.
  */
 class ShoppingStore(private val db: Database, private val userId: Long) {
     private val q = db.shoppingQueries
-
-    // The advice chosen is stored in full, so a later change of the defaults doesn't change what was chosen.
-    private val adviceJson = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-    }
 
     /**
      * Runs [body] in a transaction that holds the write lock ([writing]); inside another one on this thread it joins
@@ -69,12 +61,6 @@ class ShoppingStore(private val db: Database, private val userId: Long) {
 
     /** Deletes own item [id]; gives how many were deleted, 0 or 1. */
     fun deleteOwnItem(id: Long): Long = q.deleteExtra(userId, id).value
-
-    /** Which advice the account's list gives; an account that never chose gets both. */
-    fun shoppingAdvice(): ShoppingAdvice =
-        db.userQueries.selectUserMeta(userId, SHOPPING_ADVICE_KEY).executeAsOneOrNull()?.let { adviceJson.decodeFromString<ShoppingAdvice>(it) } ?: ShoppingAdvice()
-
-    fun saveShoppingAdvice(advice: ShoppingAdvice) = db.userQueries.upsertUserMeta(userId, SHOPPING_ADVICE_KEY, adviceJson.encodeToString(advice))
 
     /** The names of the stores the account shops at, as stored, those this version does not know among them; null when never chosen. */
     fun shopNames(): List<String>? =

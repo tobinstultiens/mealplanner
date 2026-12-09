@@ -3,13 +3,10 @@ package dev.tobins.mealplanner.server.recipes
 import dev.tobins.mealplanner.api.DeletedRecipe
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeSource
-import dev.tobins.mealplanner.api.Routines
-import dev.tobins.mealplanner.api.ToppingInput
 import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.server.ConflictException
 import dev.tobins.mealplanner.server.NotFoundException
 import dev.tobins.mealplanner.server.db.Recipe
-import dev.tobins.mealplanner.server.db.SelectPlanPicksOfRecipe
 import dev.tobins.mealplanner.server.db.SelectWeekPicksOfRecipe
 import java.time.Duration
 import java.time.Instant
@@ -17,18 +14,15 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * What deleting a recipe took away (issue 535), kept so that Undo can put it back as it was: its row with its rating, kind,
- * rotation and picture, its lines and toppings, the planning screen's rows of it, the week's picks of it with the servings
- * the log has eaten of each, and the routines it was pinned as. Deleting the recipe takes all of these: the lines, toppings
- * and picks go with its row (ON DELETE CASCADE), the log's servings point at no pick then, and the routines are unpinned.
+ * rotation and picture, its lines, and the week's picks of it with the servings the log has eaten of each. Deleting the
+ * recipe takes all of these: the lines and picks go with its row (ON DELETE CASCADE), and the log's servings point at no
+ * pick then.
  */
 internal class KeptRecipe(
     val row: Recipe,
     val lines: List<IngredientLine>,
-    val toppings: List<ToppingInput>,
-    val planPicks: List<SelectPlanPicksOfRecipe>,
     /** Each pick with the ids of the log's entries that were servings of it. */
     val picks: List<Pair<SelectWeekPicksOfRecipe, List<Long>>>,
-    val routines: Routines,
 )
 
 /**
@@ -72,8 +66,7 @@ class DeletedRecipes(
  * A recipe taken from the cooking site and not changed in the app goes back to the bank at once, as the same recipe with
  * the same id, out of the rotation; one changed in the app is deleted, and the site's file is in the bank again after the next
  * sync, as before. Either way what deleting took is [kept] for a few minutes ([DeletedRecipes]), and [restore] writes it back
- * with the recipe's own id: what still points at that id (the plan's past meals) finds it again. Only the account that
- * deleted can bring it back, only once, and only what that deletion took.
+ * with the recipe's own id. Only the account that deleted can bring it back, only once, and only what that deletion took.
  */
 class RecipeDeletions(
     private val store: RecipeStore,
@@ -83,8 +76,8 @@ class RecipeDeletions(
     private val kept: DeletedRecipes.Of,
 ) {
     /**
-     * Deletes one of my recipes [id] as [MyRecipes.delete] does (another account's: 404; one only in the bank or planned:
-     * 409), keeping what it takes for [restore]; one that goes back to the bank ([toBank]) is in it again at once.
+     * Deletes one of my recipes [id] as [MyRecipes.delete] does (another account's: 404; one only in the bank: 409), keeping
+     * what it takes for [restore]; one that goes back to the bank ([toBank]) is in it again at once.
      */
     fun delete(id: Long): DeletedRecipe {
         val recipe = store.writing {
@@ -92,10 +85,7 @@ class RecipeDeletions(
             val recipe = KeptRecipe(
                 row = row,
                 lines = store.linesOf(id),
-                toppings = store.toppings(id).map { ToppingInput(it.ingredientId, it.grams) },
-                planPicks = store.planPicksOf(id),
                 picks = pickStore.picksOf(id).map { it to pickStore.servingsOf(it.id) },
-                routines = store.routines(),
             )
             mine.delete(id)
             if (row.toBank()) write(row.copy(addedAt = null, inRotation = 0L, standardMeal = 0L), recipe)
@@ -107,7 +97,7 @@ class RecipeDeletions(
     }
 
     /**
-     * Brings back recipe [id] as deleting it found it, picks and routines included, and answers it. Nothing to bring back
+     * Brings back recipe [id] as deleting it found it, picks included, and answers it. Nothing to bring back
      * (never deleted with Undo, another account's, brought back already, or deleted longer ago than the window) is a 404, as
      * a recipe that is not the account's is. When it cannot go back (it was added to my recipes from the bank again since,
      * [makeRoom]) that is a 409, and what was kept stays for the rest of the window.
@@ -118,9 +108,7 @@ class RecipeDeletions(
             store.writing {
                 makeRoom(recipe.row)
                 write(recipe.row, recipe)
-                recipe.planPicks.forEach { store.restorePlanPick(id, it) }
                 recipe.picks.forEach { (pick, servings) -> pickStore.restore(id, pick, servings) }
-                pinAgain(id, recipe.routines)
             }
         } catch (e: Exception) {
             kept.keep(recipe, deletedAt)
@@ -142,21 +130,10 @@ class RecipeDeletions(
         inTheWay.forEach { store.deleteFromBank(it.id) }
     }
 
-    /** Writes [row] with the lines and toppings [recipe] kept. An ingredient is never deleted on its own, so each is still there. */
+    /** Writes [row] with the lines [recipe] kept. An ingredient is never deleted on its own, so each is still there. */
     private fun write(row: Recipe, recipe: KeptRecipe) {
         store.restore(row)
         store.replaceLines(row.id, recipe.lines)
-        store.replaceToppings(row.id, recipe.toppings)
-    }
-
-    /** Pins recipe [id] again as the routine it was in [before], where no other recipe is pinned since. */
-    private fun pinAgain(id: Long, before: Routines) {
-        val current = store.routines()
-        val pinned = Routines(
-            breakfast = current.breakfast ?: id.takeIf { before.breakfast == it },
-            snack = current.snack ?: id.takeIf { before.snack == it },
-        )
-        if (pinned != current) store.saveRoutines(pinned)
     }
 
     /** Whether the recipe goes back to the bank when deleted: taken from the cooking site and not changed in the app since. */

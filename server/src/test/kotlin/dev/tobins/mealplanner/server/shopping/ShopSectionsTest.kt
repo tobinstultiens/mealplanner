@@ -1,13 +1,12 @@
 package dev.tobins.mealplanner.server.shopping
 
 import dev.tobins.mealplanner.api.IngredientInput
-import dev.tobins.mealplanner.api.MealSlot
-import dev.tobins.mealplanner.api.MealStatus
+import dev.tobins.mealplanner.api.PickInput
 import dev.tobins.mealplanner.api.RecipeInput
 import dev.tobins.mealplanner.api.SectionChoice
 import dev.tobins.mealplanner.api.ShoppingCheck
-import dev.tobins.mealplanner.api.ShoppingList
 import dev.tobins.mealplanner.api.Store
+import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.server.NotFoundException
 import dev.tobins.mealplanner.server.UserScope
 import dev.tobins.mealplanner.server.accounts.AccountStore
@@ -22,7 +21,7 @@ import dev.tobins.mealplanner.server.prices.PriceSource
 import dev.tobins.mealplanner.server.prices.StoreProduct
 import dev.tobins.mealplanner.server.releasedJson
 import dev.tobins.mealplanner.shopping.ShopSection
-import dev.tobins.mealplanner.released.api.ShoppingList as ReleasedShoppingList
+import dev.tobins.mealplanner.released.api.WeekShopping as ReleasedWeekShopping
 import io.ktor.serialization.kotlinx.json.DefaultJson
 import kotlinx.coroutines.runBlocking
 import java.time.Duration
@@ -34,7 +33,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** The shopping list in walking order, and where each ingredient's section comes from. */
+/** The shopping list of the week's picks in walking order, and where each ingredient's section comes from. */
 class ShopSectionsTest {
     private val header = "\"NEVO-versie/NEVO-version\"|\"Voedingsmiddelgroep\"|\"Food group\"|\"NEVO-code\"|" +
         "\"Voedingsmiddelnaam/Dutch food name\"|\"Engelse naam/Food name\"|\"Synoniem\"|\"Hoeveelheid/Quantity\"|" +
@@ -64,7 +63,7 @@ class ShopSectionsTest {
     private data class Setup(val db: Database, val user: UserScope, val week: String)
 
     /**
-     * An account whose week has one recipe using every food above under a short name, plus
+     * An account whose week has one recipe picked that uses every food above under a short name, plus
      * rice (no NEVO food, but an AH category from its price), baking paper (neither) and an
      * unlinked line.
      */
@@ -77,7 +76,7 @@ class ShopSectionsTest {
         val offers = priceScope.offers
         val prices = priceScope.prices
         val accountId = Logins(AccountStore(db)).resolve(Identity("a", "alice")).id
-        val user = UserScope(accountId, db, foodRepo, offers, prices, null, createTempDirectory("pictures").toFile())
+        val user = UserScope(accountId, db, foodRepo, offers, prices, createTempDirectory("pictures").toFile())
 
         val names = listOf(
             "Banana", "Onion", "Bread", "Gouda", "Ham", "Pesto", "Chicken", "Salmon", "Milk", "Eggs",
@@ -93,7 +92,7 @@ class ShopSectionsTest {
         val lines = (names.shuffled(kotlin.random.Random(1)) + "Rice" + "Baking paper" + "Unobtainium").joinToString("\n") { "100 | g | ${it.lowercase()}" }
         val recipe = user.recipes.edits.create(RecipeInput("Everything", 1, lines))
         val week = "2026-11-16"
-        db.planQueries.upsertMeal(accountId, week, 0, MealSlot.DINNER.name, recipe.summary.id, "Everything", 1.0, 500.0, 30.0, 0, 0, MealStatus.PLANNED.name)
+        user.recipes.picks.pick(week, recipe.summary.id, PickInput(1))
         return Setup(db, user, week)
     }
 
@@ -116,35 +115,32 @@ class ShopSectionsTest {
         "Other" to listOf("Unobtainium"),
     )
 
-    private fun ShoppingList.sections() = items.groupBy { it.category }.map { (category, items) -> category to items.map { it.name } }
+    /** The rows of the list by section, in the order they come; no store has an offer, so they are in one group. */
+    private fun WeekShopping.sections() = groups.single().rows.groupBy { it.category }.map { (category, rows) -> category to rows.map { it.name } }
 
     @Test
     fun aTypicalWeeksListFollowsTheRouteThroughTheShop() {
         val (_, user, week) = setup()
-        assertEquals(route, user.shopping.view.get(week).sections())
+        assertEquals(route, user.shopping.week.get(week).sections())
     }
 
     @Test
-    fun tickedAndOnHandItemsKeepTheirPlace() {
+    fun tickedItemsKeepTheirPlace() {
         val (_, user, week) = setup()
-        val before = user.shopping.view.get(week)
-        val milk = before.items.single { it.name == "Milk" }
-        user.shopping.ticking.setChecked(week, ShoppingCheck(milk.key, true))
-        user.stock.setOnHand(before.items.single { it.name == "Onion" }.key.removePrefix("i").toLong(), true)
-
-        val after = user.shopping.view.get(week)
-        assertTrue(after.items.single { it.name == "Milk" }.checked)
-        assertTrue(after.items.single { it.name == "Onion" }.onHand)
-        assertEquals(before.items.map { it.key }, after.items.map { it.key })
+        val before = user.shopping.week.get(week)
+        val milk = before.groups.single().rows.single { it.name == "Milk" }
+        val after = user.shopping.weekChanges.setChecked(week, ShoppingCheck(milk.key, true))
+        assertTrue(after.groups.single().rows.single { it.name == "Milk" }.checked)
+        assertEquals(before.groups.single().rows.map { it.key }, after.groups.single().rows.map { it.key })
     }
 
     @Test
     fun theReleasedAppReadsTheListInWalkingOrder() {
         val (_, user, week) = setup()
-        val text = DefaultJson.encodeToString(ShoppingList.serializer(), user.shopping.view.get(week))
-        // Such an app groups the items by category in the order they come.
-        val old = releasedJson.decodeFromString<ReleasedShoppingList>(text)
-        assertEquals(route, old.items.groupBy { it.category }.map { (category, items) -> category to items.map { it.name } })
+        val text = DefaultJson.encodeToString(WeekShopping.serializer(), user.shopping.week.get(week))
+        // Such an app shows the rows of a group in the order they come, under their category.
+        val old = releasedJson.decodeFromString<ReleasedWeekShopping>(text)
+        assertEquals(route, old.groups.single().rows.groupBy { it.category }.map { (category, rows) -> category to rows.map { it.name } })
     }
 
     private class OneProductStore(val product: StoreProduct) : PriceSource {
@@ -173,7 +169,7 @@ class ShopSectionsTest {
         lookup.refresh(pause = Duration.ZERO)
         assertEquals("Albert Heijn: Kaas › Goudse kaas", gouda().source, "the store's category, now known, comes before the food group")
         assertEquals(ShopSection.DAIRY.name, gouda().section)
-        assertEquals("Dairy and eggs", user.shopping.view.get(setup.week).items.single { it.name == "Gouda" }.category)
+        assertEquals("Dairy and eggs", user.shopping.week.get(setup.week).groups.single().rows.single { it.name == "Gouda" }.category)
 
         // Cleared, the automatic section is back.
         assertFalse(user.sections.set(gouda.id, SectionChoice(null)).byHand)

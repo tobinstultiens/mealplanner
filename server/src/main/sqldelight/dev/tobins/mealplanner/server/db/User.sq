@@ -9,7 +9,8 @@ CREATE TABLE appUser (
     createdAt TEXT NOT NULL
 );
 
--- Small per-user settings and state: profile, routines, cooking-site repo and its sync status.
+-- Small per-user settings and state: profile, shops, cooking-site repo and its sync status. Keys of removed features
+-- (routines, shoppingAdvice; issue 479) may still be there and are read by nothing.
 CREATE TABLE userMeta (
     userId INTEGER NOT NULL REFERENCES appUser(id) ON DELETE CASCADE,
     key TEXT NOT NULL,

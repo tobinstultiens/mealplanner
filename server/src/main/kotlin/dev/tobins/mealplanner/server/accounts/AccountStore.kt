@@ -8,8 +8,7 @@ import dev.tobins.mealplanner.server.writing
  * What the accounts are in the database: who they are (`appUser`) and their small settings by account (`userMeta`,
  * both `User.sq`). Rows in, values out, and no rule. The accounts belong to no account, so it is built once for the
  * server and names an account where a setting is one's: [Logins] makes an identity an account with it, and the cooking
- * sites' sync reads and writes every account's settings. An account's own profile is [ProfileStore]'s, and the requests
- * for an account [RegistrationStore]'s.
+ * sites' sync reads and writes every account's settings. An account's own profile is [ProfileStore]'s.
  */
 class AccountStore(private val db: Database) {
     private val q = db.userQueries

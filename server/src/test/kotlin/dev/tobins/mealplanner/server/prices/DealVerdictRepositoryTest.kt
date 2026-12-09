@@ -4,8 +4,6 @@ import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.MappingRequest
 import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.OfferExclusionRequest
-import dev.tobins.mealplanner.api.ShoppingItem
-import dev.tobins.mealplanner.api.ShoppingList
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.VerdictKind
 import dev.tobins.mealplanner.api.VerdictMeasure
@@ -115,9 +113,9 @@ class DealVerdictRepositoryTest {
         IngredientScope(db, foods, alice).catalogue.create(IngredientInput("Zeekraal"))
         recordTenWeeks()
         val repository = DealVerdictRepository(PriceStore(db), sharedOffers(db, emptyList()), IngredientScope(db, foods, alice).catalogue, { Store.entries.toSet() })
-        val today = sharedOffers(db, emptyList()).state(serverDay(night(TODAY))).offers
-        val judged = repository.onOffers(today, night(TODAY))
-        assertEquals(today.size, judged.size)
+        val today = sharedOffers(db, emptyList()).state(serverDay(night(TODAY)))
+        val judged = repository.on(today, night(TODAY)).offers
+        assertEquals(today.offers.size, judged.size)
         assertEquals(
             listOf("AH Zeekraal 100 gram" to VerdictKind.WORSE_THAN_USUAL),
             judged.filter { it.verdict != null }.map { it.title to it.verdict!!.verdict },
@@ -230,14 +228,13 @@ class DealVerdictRepositoryTest {
     }
 
     @Test
-    fun theAppGetsTheVerdictsWithTheOffersAndTheShoppingList() {
+    fun theAppGetsTheVerdictsWithTheOffers() {
         val alice = users.resolve(Identity("sub-alice", "alice")).id
         val ingredients = IngredientScope(db, foods, alice).catalogue
         ingredients.create(IngredientInput("Kipfilet"))
         recordChickenWeighedEachWeek()
         val repository = DealVerdictRepository(PriceStore(db), sharedOffers(db, emptyList()), ingredients) { Store.entries.toSet() }
         val state = sharedOffers(db, emptyList()).state(serverDay(night(TODAY)))
-        val chicken = state.offers.single { it.title == "Jumbo Kipfilet" }
 
         val judged = repository.on(state, night(TODAY)).offers.associate { it.title to it.verdict }
         val verdict = judged.getValue("Jumbo Kipfilet")!!
@@ -246,12 +243,6 @@ class DealVerdictRepositoryTest {
         assertEquals(null, verdict.lastAsCheap, "the lowest so far")
         assertEquals(TODAY + 1 to 56, verdict.daysRead to verdict.daysNeeded)
         assertEquals(null, judged.getValue("Jumbo Jong belegen kaas"), "no ingredient of hers: no verdict")
-
-        // The shopping list's offers are matched by what the store published, whatever the server added to them.
-        val row = ShoppingItem("i1", "Kipfilet", 450.0, null, "Meat", emptyList(), onHand = false, checked = false, offers = listOf(chicken.copy(paidShare = 0.83, ingredientId = null)))
-        val list = repository.on(ShoppingList("2026-11-16", listOf(row), emptyList(), stockUp = listOf(row.copy(key = "stock:i1"))), night(TODAY))
-        assertEquals(listOf(VerdictKind.REAL_DEAL, VerdictKind.REAL_DEAL), (list.items + list.stockUp).map { it.offers.single().verdict?.verdict })
-        assertEquals(0.83, list.items.single().offers.single().paidShare)
     }
 
     /** The app's verdicts are the server's by name: a value added to one and not the other would fail every answer judged. */

@@ -110,7 +110,7 @@ class EatenOftenTest {
     @Test
     fun aDismissedSuggestionStaysAwayThatWeekAndReturnsTheNext() = testApplication {
         val db = Database(pickServer())
-        db.planQueries.insertOffer("AH", "AH Chicken 1 kg", "25% korting", 7.5, 10.0, "1 kg", null, nextWeek, "2026-11-29", null, null)
+        db.offerQueries.insertOffer("AH", "AH Chicken 1 kg", "25% korting", 7.5, 10.0, "1 kg", null, nextWeek, "2026-11-29", null, null)
         val http = pickClient("alice")
         val kitchen = http.pickKitchen()
         for (back in 0..7) http.logFood(back, kitchen.chicken.id)

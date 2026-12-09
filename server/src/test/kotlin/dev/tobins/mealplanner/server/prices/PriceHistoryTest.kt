@@ -55,8 +55,8 @@ class PriceHistoryTest {
 
     /** The titles of the store offers stored now, and whether the last refresh of each store succeeded. */
     private fun stored(): Pair<List<String>, List<Pair<String?, String?>>> =
-        db.planQueries.selectOffersValidOn("2026-11-18").executeAsList().map { it.title } to
-            db.planQueries.selectSources().executeAsList().map { it.fetchedAt to it.error }
+        db.offerQueries.selectOffersValidOn("2026-11-18").executeAsList().map { it.title } to
+            db.offerQueries.selectSources().executeAsList().map { it.fetchedAt to it.error }
 
     /** The warnings [logger] logs while [block] runs. */
     private fun warningsOf(logger: Class<*>, block: () -> Unit): List<String> {
@@ -77,7 +77,7 @@ class PriceHistoryTest {
         val warned = warningsOf(PriceHistory::class.java) { refresh(ah, 0) }
 
         assertEquals(listOf("Ham", "Kaas") to listOf(night(0).toString() to null), stored(), "the store's offers are refreshed")
-        assertEquals(2, db.planQueries.countOffers().executeAsOne().n, "both offers are stored, as always")
+        assertEquals(2, db.offerQueries.countOffers().executeAsOne().n, "both offers are stored, as always")
         assertEquals(mapOf("Kaas" to listOf(0 to 0)), periods(), "the rest of the store is recorded")
         assertTrue(warned.single().contains("Ham, 2026-11-16 to 29-11-2026"), "$warned")
 
@@ -93,7 +93,7 @@ class PriceHistoryTest {
         val ah = FakeSource(Store.AH, listOf(offer("Kaas")) + huge.mapIndexed { i, deal -> offer("Ham $i", deal = deal) })
         refresh(ah, 0)
 
-        assertEquals(5, db.planQueries.countOffers().executeAsOne().n, "every offer is stored")
+        assertEquals(5, db.offerQueries.countOffers().executeAsOne().n, "every offer is stored")
         assertEquals(setOf("Kaas") + huge.indices.map { "Ham $it" }, periods().keys, "and recorded, the store's history is not skipped")
         val tiny = "0." + "0".repeat(310) + "1"
         refresh(FakeSource(Store.AH, listOf(offer("Rijst", deal = "2 voor 3,99", originalPrice = 2.0, packSize = "$tiny g"), offer("Melk", deal = "2 voor 3,99", originalPrice = 2.0, packSize = "$tiny l"))), 1)

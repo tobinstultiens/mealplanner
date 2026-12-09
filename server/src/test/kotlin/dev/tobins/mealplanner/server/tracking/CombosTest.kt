@@ -73,7 +73,7 @@ class CombosTest {
         )
         val (opened, db) = openDatabase(config.databaseUrl)
         driver = opened
-        application { module(config, db, offerSources = emptyList(), priceSource = null, generator = null, verifier = TestTokens, today = { LocalDate.parse(date) }) }
+        application { module(config, db, offerSources = emptyList(), priceSource = null, verifier = TestTokens, today = { LocalDate.parse(date) }) }
     }
 
     private fun ApplicationTestBuilder.clientFor(token: String): HttpClient = createClient {

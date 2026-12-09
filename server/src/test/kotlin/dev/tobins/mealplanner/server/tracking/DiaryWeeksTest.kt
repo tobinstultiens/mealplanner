@@ -34,7 +34,7 @@ class DiaryWeeksTest {
     private fun ApplicationTestBuilder.start() {
         val config = ServerConfig(port = 0, databaseUrl = "jdbc:sqlite::memory:", cookingRepo = null)
         val (_, db) = openDatabase(config.databaseUrl)
-        application { module(config, db, offerSources = emptyList(), priceSource = null, generator = null, verifier = TestTokens, today = { LocalDate.parse("2026-11-18") }) }
+        application { module(config, db, offerSources = emptyList(), priceSource = null, verifier = TestTokens, today = { LocalDate.parse("2026-11-18") }) }
     }
 
     private fun ApplicationTestBuilder.clientFor(token: String): HttpClient = createClient {

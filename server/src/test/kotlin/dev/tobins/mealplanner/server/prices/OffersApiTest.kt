@@ -22,15 +22,13 @@ import io.ktor.server.testing.testApplication
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.http.contentType
-import dev.tobins.mealplanner.api.ShoppingItem
-import dev.tobins.mealplanner.api.ShoppingList
-import dev.tobins.mealplanner.api.Profile
-import dev.tobins.mealplanner.api.Sex
-import dev.tobins.mealplanner.api.ActivityLevel
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
-import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.api.RecipeInput
+import dev.tobins.mealplanner.api.PickInput
+import dev.tobins.mealplanner.api.RecipeSummary
+import dev.tobins.mealplanner.api.ShoppingRow
+import dev.tobins.mealplanner.api.WeekShopping
 import io.ktor.client.HttpClient
 import io.ktor.server.testing.ApplicationTestBuilder
 import kotlinx.coroutines.runBlocking
@@ -201,8 +199,8 @@ class OffersApiTest {
         val writes = RefusingWrites(opened.first)
         val db = writes.database
         val lastNight = Instant.parse("2026-11-16T10:00:00Z")
-        db.planQueries.ensureSource(Store.AH.name)
-        db.planQueries.recordSuccess(lastNight.toString(), Store.AH.name)
+        db.offerQueries.ensureSource(Store.AH.name)
+        db.offerQueries.recordSuccess(lastNight.toString(), Store.AH.name)
         // AH finds the database busy from its fetch until Jumbo's begins.
         val ah = object : OfferSource {
             override val store = Store.AH
@@ -321,21 +319,32 @@ class OffersApiTest {
             Offer(Store.AH, "AH Gemengd gehakt 500 gram", "VOOR 3.49", price = 3.49, category = "Vlees", validFrom = "2026-11-09", validUntil = "2026-11-15"),
             Offer(Store.AH, "Kwekkeboom gehaktballen", "2 voor 5.99", category = "Diepvries", validFrom = "2026-11-09", validUntil = "2026-11-15"),
         ))
-        val lidl = FakeSource(Store.LIDL, listOf(Offer(Store.LIDL, "Rundergehakt", null, price = 4.29, validFrom = "2026-11-17", validUntil = "2026-11-22")))
-        application { module(config, openDatabase(config.databaseUrl).second, listOf(ah, lidl), verifier = TestTokens) }
+        val lidl = FakeSource(Store.LIDL, listOf(Offer(Store.LIDL, "Rundergehakt", null, price = 4.29, packSize = "500 g", validFrom = "2026-11-17", validUntil = "2026-11-22")))
+        val db = openDatabase(config.databaseUrl).second
+        application { module(config, db, listOf(ah, lidl), verifier = TestTokens) }
         val http = clientFor("t")
         http.post("/api/sync/cooking")
         http.addWholeBank()
         http.post("/api/offers/refresh")
-        http.put("/api/profile") { setBody(Profile(90.0, 180.0, 30, Sex.MALE, ActivityLevel.LIGHT, kcalOverride = 2000)) }
-        http.post("/api/plans/2026-11-09/generate")
+        // The list shows an offer whose deal it can value against the regular price, as the weekly lookup stores it.
+        db.priceQueries.upsertPrice("Minced beef", "AH", "AH Rundergehakt", "300 g", 3.0, 10.0, "2026-11-15T00:00:00Z", "Vlees", null, null)
+        for (week in listOf("2026-11-09", "2026-11-16")) http.pickChili(week)
 
-        val mince = http.get("/api/plans/2026-11-09/shopping").body<ShoppingList>().items.single { it.name == "Minced beef" }
-        assertEquals(listOf("AH Gemengd gehakt 500 gram"), mince.offers.map { it.title }, "frozen meatballs are not mince; Lidl's offer is next week")
+        val mince = http.mince("2026-11-09")
+        assertEquals("AH Gemengd gehakt 500 gram", mince.offer?.title, "frozen meatballs are not mince; Lidl's offer is next week")
+        assertEquals(Store.LIDL, http.mince("2026-11-16").offer?.store, "the AH offer ends on the 15th")
+    }
 
-        http.post("/api/plans/2026-11-16/generate")
-        val nextWeek = http.get("/api/plans/2026-11-16/shopping").body<ShoppingList>().items.single { it.name == "Minced beef" }
-        assertEquals(listOf(Store.LIDL), nextWeek.offers.map { it.store }, "the AH offer ends on the 15th")
+    /** Picks the account's chili for the week of [week], four servings. */
+    private suspend fun HttpClient.pickChili(week: String) {
+        val chili = get("/api/recipes").body<List<RecipeSummary>>().single { "chili" in it.title.lowercase() }
+        assertEquals(HttpStatusCode.OK, put("/api/picks/$week/${chili.id}") { setBody(PickInput(4)) }.status)
+    }
+
+    /** The minced beef's row on the account's list of the picks of the week of [week]. */
+    private suspend fun HttpClient.mince(week: String): ShoppingRow {
+        val rows = get("/api/shopping/$week").body<WeekShopping>().groups.flatMap { it.rows }
+        return assertNotNull(rows.singleOrNull { it.name == "Minced beef" }, "the list holds ${rows.map { it.name }}")
     }
 
     @Test
@@ -354,7 +363,7 @@ class OffersApiTest {
         ))
         // A picture somewhere else than Lidl's image host is not stored.
         val lidl = FakeSource(Store.LIDL, listOf(
-            Offer(Store.LIDL, "Rundergehakt", null, price = 4.29, validFrom = "2026-11-17", validUntil = "2026-11-22", imageUrl = "https://tracker.example/rundergehakt.png"),
+            Offer(Store.LIDL, "Rundergehakt", null, price = 4.29, packSize = "500 g", validFrom = "2026-11-17", validUntil = "2026-11-22", imageUrl = "https://tracker.example/rundergehakt.png"),
         ))
         application { module(config, db, listOf(ah, jumbo, lidl), verifier = TestTokens) }
         val owner = clientFor("t")
@@ -364,25 +373,18 @@ class OffersApiTest {
         owner.post("/api/offers/refresh")
         // The regular price's product, as the weekly lookup stores it for every account.
         db.priceQueries.upsertPrice("Minced beef", "AH", "AH Rundergehakt", "300 g", 3.0, 10.0, "2026-11-15T00:00:00Z", "Vlees", null, productPicture)
-        val profile = Profile(90.0, 180.0, 30, Sex.MALE, ActivityLevel.LIGHT, kcalOverride = 2000)
-        owner.put("/api/profile") { setBody(profile) }
-        bob.put("/api/profile") { setBody(profile) }
         // Bob's chili uses the minced beef of his own catalogue.
-        bob.post("/api/recipes") { setBody(RecipeInput("Bob's chili", 4, "1200 | g | minced beef", mealSlots = listOf(MealSlot.LUNCH, MealSlot.DINNER))) }
+        bob.post("/api/recipes") { setBody(RecipeInput("Bob's chili", 4, "1200 | g | minced beef")) }
         for (week in listOf("2026-11-09", "2026-11-16")) {
-            owner.post("/api/plans/$week/generate")
-            bob.post("/api/plans/$week/generate")
-        }
-        suspend fun HttpClient.mince(week: String): ShoppingItem {
-            val items = get("/api/plans/$week/shopping").body<ShoppingList>().items
-            return assertNotNull(items.singleOrNull { it.name == "Minced beef" }, "the list holds ${items.map { it.name }}")
+            owner.pickChili(week)
+            bob.pickChili(week)
         }
 
         val thisWeek = owner.mince("2026-11-09")
-        assertEquals(listOf(Store.AH, Store.JUMBO), thisWeek.offers.map { it.store })
-        assertEquals(jumboPicture, thisWeek.imageUrl, "the offer that saves most is the one shown")
+        assertEquals(Store.JUMBO, thisWeek.offer?.store, "the offer that saves most is the one shown")
+        assertEquals(jumboPicture, thisWeek.imageUrl, "with its picture")
         val nextWeek = owner.mince("2026-11-16")
-        assertNull(nextWeek.offers.single().imageUrl)
+        assertNull(assertNotNull(nextWeek.offer).imageUrl)
         assertEquals(productPicture, nextWeek.imageUrl, "the offer has no picture, so the product's")
 
         // The owner prices minced beef by hand: the product is no longer the one that counts.

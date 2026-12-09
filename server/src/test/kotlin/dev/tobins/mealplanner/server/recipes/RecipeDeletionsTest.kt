@@ -10,9 +10,6 @@ import dev.tobins.mealplanner.api.RatingInput
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeInput
 import dev.tobins.mealplanner.api.RecipeSummary
-import dev.tobins.mealplanner.api.Routines
-import dev.tobins.mealplanner.api.ToppingInput
-import dev.tobins.mealplanner.api.ToppingsInput
 import dev.tobins.mealplanner.api.WeekPicks
 import dev.tobins.mealplanner.server.NotFoundException
 import dev.tobins.mealplanner.server.ServerConfig
@@ -52,9 +49,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Deleting a recipe so that Undo brings it back as it was (issue 535): its lines, rating, toppings and rotation, the week's
- * picks of it with the servings the diary logged of them, and the routine it was; a recipe of the cooking site goes back to
- * the bank and comes back from it. Bringing back is once, within the window, and never over a recipe that is the
+ * Deleting a recipe so that Undo brings it back as it was (issue 535): its lines, rating and rotation, and the week's picks
+ * of it with the servings the diary logged of them; a recipe of the cooking site goes back to the bank and comes back from
+ * it. Bringing back is once, within the window, and never over a recipe that is the
  * account's again. That another account can do neither is in `AccountsTest`.
  */
 class RecipeDeletionsTest {
@@ -62,16 +59,14 @@ class RecipeDeletionsTest {
     fun aDeletedRecipeIsBroughtBackAsItWasWithItsPicksAndTheServingsEatenOfThem() = testApplication {
         pickServer()
         val http = pickClient("alice")
-        val kitchen = http.pickKitchen()
+        http.pickKitchen()
         val stew = http.newRecipe("Stew", 4, "400 | g | Beef\n200 | g | Lentils")
         http.put("/api/recipes/${stew.id}/rating") { setBody(RatingInput(4)) }
-        http.put("/api/recipes/${stew.id}/toppings") { setBody(ToppingsInput(listOf(ToppingInput(kitchen.lettuce.id, 30.0)))) }
-        http.put("/api/routines") { setBody(Routines(snack = stew.id)) }
         http.pick(stew.id, 3)
         http.pick(stew.id, 2, week = "2026-11-23")
         val pick = http.get("/api/picks/$PICK_WEEK").body<WeekPicks>().picks.single()
         val eaten = answer(http.post("/api/diary/picks") { setBody(LogPickInput("2026-11-17", "19:00", pick.id)) }, HttpStatusCode.Created).body<DiaryDay>()
-        val before = Triple(http.get("/api/recipes/${stew.id}").body<RecipeDetail>(), http.weeks(), http.get("/api/routines").body<Routines>())
+        val before = http.get("/api/recipes/${stew.id}").body<RecipeDetail>() to http.weeks()
         assertEquals(listOf(3 to 1, 2 to 0), before.second.map { it.servings to it.servingsEaten }, "a serving of this week's pick is eaten")
 
         val deleted = answer(http.post("/api/recipes/${stew.id}/delete"), HttpStatusCode.OK).body<DeletedRecipe>()
@@ -79,13 +74,12 @@ class RecipeDeletionsTest {
         assertEquals(DeletedRecipe(stew.id, "Stew", toBank = false), deleted)
         answer(http.get("/api/recipes/${stew.id}"), HttpStatusCode.NotFound)
         assertEquals(emptyList(), http.weeks(), "its picks went with it")
-        assertEquals(Routines(), http.get("/api/routines").body<Routines>())
         assertEquals(eaten.groups, http.get("/api/diary/2026-11-17").body<DiaryDay>().groups, "the serving eaten stays in the diary")
 
         val back = answer(http.post("/api/recipes/${stew.id}/restore"), HttpStatusCode.OK).body<RecipeDetail>()
 
-        assertEquals(before.first, back, "its lines, rating, toppings and rotation as they were")
-        assertEquals(before, Triple(http.get("/api/recipes/${stew.id}").body<RecipeDetail>(), http.weeks(), http.get("/api/routines").body<Routines>()))
+        assertEquals(before.first, back, "its lines, rating and rotation as they were")
+        assertEquals(before, http.get("/api/recipes/${stew.id}").body<RecipeDetail>() to http.weeks())
         answer(http.post("/api/recipes/${stew.id}/restore"), HttpStatusCode.NotFound)
     }
 
@@ -174,7 +168,7 @@ class RecipeDeletionsTest {
         val foods = NevoFoods(FoodStore(db))
         val prices = PriceScope(db, emptyList(), null, foods)
         return UserScope(
-            Logins(AccountStore(db)).resolve(Identity("alice", "alice")).id, db, foods, prices.offers, prices.prices, null,
+            Logins(AccountStore(db)).resolve(Identity("alice", "alice")).id, db, foods, prices.offers, prices.prices,
             createTempDirectory("pictures").toFile(), deletedRecipes = deleted,
         ).also { it.ingredients.create(IngredientInput("Beef")) }
     }
@@ -189,7 +183,7 @@ class RecipeDeletionsTest {
             File(repo, "content/$path").apply { parentFile.mkdirs() }.writeText("---\ntitle: $title\n---\n```ingredients\nservings: 4\n1200 | g | beef\n```\nBrown it.")
         }
         val config = ServerConfig(port = 0, databaseUrl = "jdbc:sqlite::memory:", cookingRepo = repo)
-        application { module(config, openDatabase(config.databaseUrl).second, offerSources = emptyList(), priceSource = null, generator = null, verifier = TestTokens) }
+        application { module(config, openDatabase(config.databaseUrl).second, offerSources = emptyList(), priceSource = null, verifier = TestTokens) }
         val http = createClient {
             install(ContentNegotiation) { json() }
             defaultRequest {
