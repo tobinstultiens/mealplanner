@@ -44,6 +44,14 @@ sealed interface ShoppingKey {
         override fun toString() = "$DISMISSED${group.path}"
     }
 
+    /**
+     * Not a row: a suggestion to stock up on ingredient [id], eaten often and on offer (issue 475), dismissed for the week,
+     * kept with the week's ticks as a dismissed advice group is.
+     */
+    data class StockUpDismissed(val id: Long) : ShoppingKey {
+        override fun toString() = "$STOCK_UP_DISMISSED$id"
+    }
+
     companion object {
         private const val INGREDIENT = "i"
         private const val TEXT = "t:"
@@ -51,6 +59,7 @@ sealed interface ShoppingKey {
         private const val STOCK = "stock:i"
         private const val EXTRA = "x:"
         private const val DISMISSED = "dismissed:"
+        private const val STOCK_UP_DISMISSED = "stock-up-dismissed:i"
 
         /** The key [key] stands for; an [IllegalArgumentException] (a 400) when it is no key a list has. */
         fun parse(key: String): ShoppingKey = parseOrNull(key) ?: throw IllegalArgumentException("Unknown shopping item $key")
@@ -61,6 +70,7 @@ sealed interface ShoppingKey {
          */
         fun parseOrNull(key: String): ShoppingKey? {
             val parsed = when {
+                key.startsWith(STOCK_UP_DISMISSED) -> key.removePrefix(STOCK_UP_DISMISSED).toLongOrNull()?.let(::StockUpDismissed)
                 key.startsWith(AHEAD) -> key.removePrefix(AHEAD).toLongOrNull()?.let(::Ahead)
                 key.startsWith(STOCK) -> key.removePrefix(STOCK).toLongOrNull()?.let(::Stock)
                 key.startsWith(EXTRA) -> key.removePrefix(EXTRA).toLongOrNull()?.let(::Extra)

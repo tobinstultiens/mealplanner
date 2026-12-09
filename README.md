@@ -1145,7 +1145,8 @@ days (`/api/plans/{weekStart}/shopping`, `ShoppingList`), which stays as it was 
 - What the picks need for all their servings, those already eaten too (they were bought with the rest, so eating does not
   change the list), added up per ingredient by the rules of the list of the plan's days: one row per ingredient, staples
   only named, seasoning "to taste" named apart, a line without an amount a row without one. Plus the account's own items.
-  Nothing is taken off for what is at home, and there is no advice to buy ahead or stock up.
+  Nothing is taken off for what is at home, and there is no advice to buy ahead or to stock up from the plan and the stock;
+  what the account eats often is suggested instead (below).
 - A row whose ingredient has an offer this week at the account's stores, with a deal that can be valued, shows the best
   one (the same offer the picks name for it, `WeekOffers`; of two stores the one whose deal takes off the largest share)
   and is under that store; every other row is under "Any store", last. A row's saving is what the picks count for that
@@ -1163,11 +1164,41 @@ Routes, each answering the `WeekShopping` (`groups` of `ShoppingGroup`, each a `
 
 - `GET /api/shopping/{weekStart}`; a week is named by its Monday, any other date is a 400.
 - `PUT /api/shopping/{weekStart}` with a `ShoppingCheck` (`{"key": "i12", "checked": true}`, with `shown` for a tick sent
-  late) ticks a row off or on; the keys of the old list's advice (`ahead:`, `stock:`, `dismissed:`) are a 400.
+  late) ticks a row off or on; the keys of the old list's advice (`ahead:`, `stock:`, `dismissed:`) and of a dismissed
+  suggestion (`stock-up-dismissed:`) are a 400.
 - `PUT /api/shopping/{weekStart}/again` with `{"key": "i12"}` ticks a ticked row again for what it needs now (404 without a
   tick, 409 when no pick needs it).
 - `POST /api/shopping/{weekStart}/extras` with `{"name": "Coffee"}` (201) and `DELETE /api/shopping/{weekStart}/extras/{id}`
   add and delete an own item, as on the list of the plan's days.
+
+#### Stocking up on what is eaten often
+
+The list suggests stocking up on what the account eats often while it is on offer (issue 475, asked for by the owner on
+9 December 2026: "things I eat frequently in the last month"), in its `stockUp`.
+
+- A food is eaten often when the diary has it on at least 8 of the last 30 days: today and the 29 days before, whatever
+  week the list is of. A day counts once however often the food was logged on it. Only an entry of a food counts: one
+  logged on its own or through a combo (whose foods are entries of their own). A typed entry, a serving of a recipe (one
+  entry without its ingredients) and an entry whose food is gone name no food. Each food of the catalogue, a product
+  added by label or barcode too, is counted on its own. The 8 days are `EatenOften.LEAST_DAYS` in the server, proposed with
+  the issue and not the owner's choice.
+- It is suggested when it has an offer this week at the account's stores, the one a row of it would show (the best,
+  with a deal that can be valued), and is not on the list: not a row of what the picks need, not bought, not an own item
+  of its name. The most days first, then by name; there is no cap.
+- A suggestion put on the list is an own item of the food's name (cut to 80 characters), so it is on the lists from that
+  week on until ticked off, under the store of its offer, without a saving (it has no amount). Putting it on twice adds
+  it once.
+- A dismissed suggestion is kept with the week's ticks (`stock-up-dismissed:i<id>` in `shoppingCheck`): it stays away that
+  week and is back the next, when the food is still eaten often and on offer.
+
+Routes, each answering the `WeekShopping`, whose `stockUp` is a list of `StockUpSuggestion` (`ingredientId`, `name`, `days`
+it was logged on of the last `ofDays`, and the `offer` with its `deal` and `store`):
+
+- `PUT /api/shopping/{weekStart}/stock-up/{ingredientId}` puts a suggestion on the list; one on the list already changes
+  nothing, one not suggested (dismissed, not eaten often, no offer at the account's stores) is a 409.
+- `DELETE /api/shopping/{weekStart}/stock-up/{ingredientId}` dismisses it for the week.
+
+404 for an ingredient not in the account, 400 for an id that is no number or a week that is no Monday. No table changes.
 
 ## Web client
 

@@ -145,6 +145,14 @@ WHERE f.userId = :userId AND f.amount IS NOT NULL AND f.unit IS NOT NULL AND f.i
 ORDER BY julianday(f.pickedAt) DESC, f.id DESC
 LIMIT :limit;
 
+-- The account's foods logged from :from to :until (ISO dates, both included), each with on how many of those days it was
+-- logged (issue 475): an entry without a food (typed, a serving of a recipe, a food gone from the catalogue) is none.
+selectDaysLoggedByFood:
+SELECT i.id AS ingredientId, count(DISTINCT f.date) AS days
+FROM foodLog f JOIN ingredient i ON i.id = f.ingredientId AND i.userId = :userId
+WHERE f.userId = :userId AND f.date BETWEEN :from AND :until
+GROUP BY i.id;
+
 selectCombos:
 SELECT * FROM combo WHERE userId = ? ORDER BY name COLLATE NOCASE, id;
 

@@ -24,7 +24,11 @@ import dev.tobins.mealplanner.server.ingredients.StockSource
 import dev.tobins.mealplanner.server.plan.Batch
 import dev.tobins.mealplanner.server.prices.DealVerdicts
 import dev.tobins.mealplanner.server.recipes.CookingSync
+import dev.tobins.mealplanner.server.recipes.PICK_WEEK
 import dev.tobins.mealplanner.server.recipes.PictureFixtures
+import dev.tobins.mealplanner.server.recipes.pickClient
+import dev.tobins.mealplanner.server.recipes.pickKitchen
+import dev.tobins.mealplanner.server.recipes.pickServer
 import dev.tobins.mealplanner.server.recipes.RecipeStore
 import java.io.File
 import dev.tobins.mealplanner.api.AuthConfig
@@ -559,6 +563,46 @@ class AccountsTest {
         bob.put("/api/picks/$week/${his.id}") { setBody(PickInput(2)) }
         assertEquals(listOf(beef), bob.list().groups.flatMap { it.rows }.filter { it.checked }.map { it.key })
         assertTrue(alice.list().groups.flatMap { it.rows }.none { it.checked })
+    }
+
+    /**
+     * Issue 475: what an account eats often, and its suggestions to stock up, are its own. Another account's log counts
+     * nothing for it, and it neither sees the other's suggestions nor puts one on its list or dismisses it.
+     */
+    @Test
+    fun anotherAccountsLogAndSuggestionsToStockUpCanNeitherBeReadNorChanged() = testApplication {
+        pickServer()
+        val week = PICK_WEEK
+        val accounts = listOf("alice", "bob").associateWith { name -> pickClient(name).let { it to it.pickKitchen() } }
+        val (alice, aliceKitchen) = accounts.getValue("alice")
+        val (bob, bobKitchen) = accounts.getValue("bob")
+        suspend fun HttpClient.list() = get("/api/shopping/$week").body<WeekShopping>()
+        suspend fun HttpClient.logOn(days: IntRange, id: Long) = days.forEach { back ->
+            val date = java.time.LocalDate.parse(week).minusDays(back.toLong()).toString()
+            assertEquals(HttpStatusCode.Created, post("/api/diary/foods") { setBody(LogFoodsInput(date, "12:00", listOf(MealFoodInput(id, 100.0, "g")))) }.status)
+        }
+        // Alice eats chicken on 8 days, Bob on 4 of the same days: hers do not make his often.
+        alice.logOn(0..7, aliceKitchen.chicken.id)
+        bob.logOn(0..3, bobKitchen.chicken.id)
+        val hers = alice.list()
+        assertEquals(listOf(aliceKitchen.chicken.id to 8), hers.stockUp.map { it.ingredientId to it.days })
+        assertEquals(emptyList(), bob.list().stockUp)
+
+        // Bob can neither put her suggestion on his list nor dismiss it.
+        assertEquals(HttpStatusCode.NotFound, bob.put("/api/shopping/$week/stock-up/${aliceKitchen.chicken.id}").status)
+        assertEquals(HttpStatusCode.NotFound, bob.delete("/api/shopping/$week/stock-up/${aliceKitchen.chicken.id}").status)
+        assertEquals(hers, alice.list())
+        assertEquals(WeekShopping(week, emptyList()), bob.list())
+
+        // His own, once often, is his alone: her dismissing hers and his putting his on his list change only their own.
+        bob.logOn(4..7, bobKitchen.chicken.id)
+        assertEquals(listOf(bobKitchen.chicken.id to 8), bob.list().stockUp.map { it.ingredientId to it.days })
+        assertEquals(HttpStatusCode.OK, alice.delete("/api/shopping/$week/stock-up/${aliceKitchen.chicken.id}").status)
+        assertEquals(listOf(bobKitchen.chicken.id), bob.list().stockUp.map { it.ingredientId })
+        assertEquals(HttpStatusCode.OK, bob.put("/api/shopping/$week/stock-up/${bobKitchen.chicken.id}").status)
+        assertEquals(listOf("Chicken"), bob.list().groups.flatMap { g -> g.rows.map { it.name } })
+        assertEquals(emptyList(), alice.list().groups)
+        assertEquals(emptyList(), alice.list().stockUp)
     }
 
     /** Issue 226: a recipe's toppings and its quick add-ons are the account's own. */

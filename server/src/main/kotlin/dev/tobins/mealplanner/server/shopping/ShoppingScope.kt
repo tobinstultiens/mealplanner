@@ -39,7 +39,9 @@ class ShoppingScope(
     shops: () -> Set<Store>,
     /** Offers with the price verdicts on them, for the stock-up advice. */
     withVerdicts: (List<Offer>) -> List<Offer>,
-    /** Today as the household sees it: the day a tick's saving is worked out for. */
+    /** On how many days from the first date to the second each food was logged in the diary, by ingredient id. */
+    daysLogged: (LocalDate, LocalDate) -> Map<Long, Int>,
+    /** Today as the household sees it: the day a tick's saving is worked out for, and the last day counted for eating often. */
     today: () -> LocalDate = ::serverToday,
 ) {
     private val ticks = WeekTicks(store)
@@ -55,11 +57,15 @@ class ShoppingScope(
     val ownItems = OwnItems(store, view)
     val ticking = Ticking(store, view, ticks, ownItems, stock, shops, PriceHistory(PriceStore(db))::offered, today)
 
-    /** The list of the week's picks (issue 474), which keeps its ticks and own items with the list above. */
+    /**
+     * The list of the week's picks (issue 474), which keeps its ticks and own items with the list above, and suggests what the
+     * account eats often to stock up on (issue 475).
+     */
     val week = WeekShoppingView(
         store, ticks, recipes.picks, recipes.candidates, ingredients, sections::byIngredient, shops,
         weekOffers = { start, stores -> WeekOffers.of(prices, ingredients, start, stores) },
         productImages = { prices.productImages(ingredients) },
+        eatenOften = EatenOften(ingredients, daysLogged, today),
     )
-    val weekChanges = WeekShoppingChanges(store, week, ticking, ownItems)
+    val weekChanges = WeekShoppingChanges(store, week, ticking, ownItems, ingredients)
 }

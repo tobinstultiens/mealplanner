@@ -6,7 +6,7 @@ a change to it touches is in one place, and what several features share is in a 
 | Feature | What it holds |
 |---|---|
 | `plan` | The week's plan: planning, meals and their changes, preps and batches, standard meals, what is due today (the notifications) |
-| `shopping` | The shopping list of the plan's days with its advice, the list of the week's picks, the shops, the sections of a shop |
+| `shopping` | The shopping list of the plan's days with its advice, the list of the week's picks with what is eaten often to stock up on, the shops, the sections of a shop |
 | `recipes` | The bank and the account's own recipes, their pictures and toppings, the cooking site, recipe generation, the week's picks and the recipes ranked by the week's offers |
 | `ingredients` | The account's ingredients, their foods (NEVO), the stock, products found by label or barcode |
 | `prices` | Offers, regular prices, the price history, deal verdicts, the stores' sources |
@@ -54,7 +54,8 @@ has; it is not a design. Some of it one would rather not have, as these pairs of
 `plan` and `recipes` (the plan reads recipes as candidates; toppings and generation read the plan's meals, and `RecipeStore` reads `Plan.sq`
 to see where a recipe is planned), `ingredients` and `recipes`, and `ingredients` and `prices` (offers excluded for an ingredient).
 `tracking` uses `recipes` to log a serving of a recipe or a pick eaten (`EatenServings`), as it uses `ingredients` to log a food;
-`recipes` uses no `tracking`, and reads how many servings of a pick the log has in `WeekPick.sq`.
+`recipes` uses no `tracking`, and reads how many servings of a pick the log has in `WeekPick.sq`. `shopping` uses no `tracking`
+either: `ShoppingScope` is handed the days each food was logged on (`Diary.daysLogged`) by `UserScope`, as plain values.
 `ShoppingKey` is in `ingredients`, as the ingredients' ticks and stock read it and the list uses it; the cooking site's sync routes are
 `recipes`' (`RecipeRoutes.kt`), and `DueNotifications` is handed the day of the newest weighing by `UserScope`, not `Weights`.
 Removing such a use is later work; adding one is a reason to ask where the thing belongs instead.
@@ -158,8 +159,9 @@ The shopping list (`shopping`), as its classes came out of `ShoppingListReposito
 | `ShoppingStore` | The store: reads and writes a week's ticks, the dismissed advice groups among them, and the own items (`Shopping.sq`), and which advice the list gives and which stores the account shops at (`userMeta`), for one account, and opens their transactions |
 | `ShoppingListView` | The week's list as the app shows it (`ShoppingList`), which every change answers: its rows with their ticks, stock and offers, what was bought that no meal needs any more, and the advice next to it |
 | `WeekTicks` | A week's ticks as both lists read them, with what each remembers of its row |
-| `WeekShoppingView` | The list of the week's picks (`WeekShopping`, issue 474), which its changes answer: what the picks need, by `shoppingNeeds` as the list above, and the own items, in a group per store of the offer each row goes by (`WeekOffers`) and "Any store", with what the offers save; the bought rows no pick needs any more |
-| `WeekShoppingChanges` | Ticks a row of the list of the picks off and on and again, adds and deletes own items, through `Ticking.insertTick` and `OwnItems`, so both lists keep the same ticks and own items |
+| `WeekShoppingView` | The list of the week's picks (`WeekShopping`, issue 474), which its changes answer: what the picks need, by `shoppingNeeds` as the list above, and the own items, in a group per store of the offer each row goes by (`WeekOffers`) and "Any store", with what the offers save; the bought rows no pick needs any more; the suggestions to stock up (`EatenOften`) by the same offers |
+| `WeekShoppingChanges` | Ticks a row of the list of the picks off and on and again, adds and deletes own items, through `Ticking.insertTick` and `OwnItems`, so both lists keep the same ticks and own items; puts a suggestion to stock up on the list as an own item, or dismisses it for the week |
+| `EatenOften` | What the account eats often (issue 475): the foods the diary has on at least 8 of the last 30 days, suggested to stock up on when the list of the picks has an offer for them and no row |
 | `WeekNeeds` | What a week's list is to hold, row by row in its shop section: what the planned meals need, all of them and those still to cook, and the own items |
 | `ListAdvice` | The advice next to the list, unless switched off or dismissed: which advice the account chose, which offers of the account's stores it goes by, stocking up, and buying ahead |
 | `BuyingAhead` | What to buy this week for next week's meals: those planned, or a provisional pick when next week has no plan yet |
@@ -225,7 +227,7 @@ The tracking (`tracking`), as its classes came out of `TrackingRepository`:
 |---|---|
 | `TrackingStore` | The store: reads and writes the food eaten outside the plan (`foodLog`), the groups it was logged in (`foodLogGroup`), the combos with their foods (`combo`, `comboFood`) and the weighings (`weight`, all `Tracking.sq`) for one account, and opens their transactions |
 | `FoodLogging` | What was eaten: a day with its planned meals, the log and the totals against the targets; logs a typed entry, foods in an amount or a combo at a time, in a group, recounts or types one over, moves one to another time, removes one |
-| `Diary` | The diary's day: the log by time of day in the groups it was logged in, with their names and the five numbers eaten and the targets; the foods logged most recently |
+| `Diary` | The diary's day: the log by time of day in the groups it was logged in, with their names and the five numbers eaten and the targets; the foods logged most recently; on how many days each food was logged |
 | `Combos` | The account's combos: makes one by hand or from a group of the day, renames, changes and deletes one, and reads them for listing and logging |
 | `EatenServings` | A serving of a recipe eaten, of a pick of the week or not: one entry in a group named after the recipe, counted against the pick |
 | `DiaryWeeks` | A week of the diary for the Progress tab: each day's totals and how many entries it has |
