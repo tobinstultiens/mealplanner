@@ -3,6 +3,7 @@ package dev.tobins.mealplanner.app.recipes
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -31,6 +32,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.concurrent.CountDownLatch
 import kotlin.test.assertEquals
 
 /**
@@ -206,6 +208,23 @@ class RecipeBankScreensTest {
         waitFor("3 new recipes in the bank")
         compose.onNodeWithText("Show").performClick()
         assertEquals(1, bank)
+    }
+
+    @Test
+    fun theRowsOfMyRecipesStayWhereTheyAreWhenTheBanksAnswerComes() {
+        val fake = backend()
+        val bankComes = CountDownLatch(1).also { fake.bankAnswer = it }
+        showList(client(fake))
+        waitFor("Tuna pasta salad")
+        waitUntilTrue { "GET /api/recipes/bank" in fake.requests }
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Browse the bank", substring = true).assertCountEquals(0)
+        val before = compose.onNodeWithText("Tuna pasta salad").getBoundsInRoot().top
+
+        bankComes.countDown()
+        waitFor("Browse the bank")
+        compose.waitForIdle()
+        assertEquals(before, compose.onNodeWithText("Tuna pasta salad").getBoundsInRoot().top)
     }
 
     @Test
