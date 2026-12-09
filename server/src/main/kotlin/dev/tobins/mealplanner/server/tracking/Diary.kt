@@ -4,12 +4,14 @@ import dev.tobins.mealplanner.api.DiaryDay
 import dev.tobins.mealplanner.api.DiaryEntry
 import dev.tobins.mealplanner.api.DiaryGroup
 import dev.tobins.mealplanner.api.DiaryTotals
+import dev.tobins.mealplanner.api.RecentFood
 import dev.tobins.mealplanner.server.accounts.Profiles
 import dev.tobins.mealplanner.server.db.FoodLog
 
 /**
  * A day of the diary (issue 465): the log by time of day, in the groups it was logged in, with the five numbers eaten
- * against the targets. It reads the log alone; the plan's meals stay on the installed app's day ([FoodLogging.day]).
+ * against the targets. It reads the log alone; the plan's meals stay on the installed app's day ([FoodLogging.day]). And
+ * the foods logged lately, to log one again (issue 467).
  */
 class Diary(private val store: TrackingStore, private val profiles: Profiles) {
     fun day(date: String): DiaryDay {
@@ -17,8 +19,9 @@ class Diary(private val store: TrackingStore, private val profiles: Profiles) {
         val entries = store.entriesOn(day)
         // Only an entry from before times has none; it was logged with no group either.
         val (untimed, timed) = entries.partition { it.time == null || it.groupId == null }
+        val names = store.groupNamesOn(day)
         val groups = timed.groupBy { it.groupId!! }.map { (id, rows) ->
-            DiaryGroup(id, rows.minOf { it.time!! }, rows.map { it.toDiaryEntry() })
+            DiaryGroup(id, rows.minOf { it.time!! }, rows.map { it.toDiaryEntry() }, names[id])
         }
         return DiaryDay(
             date = day,
@@ -28,6 +31,14 @@ class Diary(private val store: TrackingStore, private val profiles: Profiles) {
             eaten = totalOf(entries),
         )
     }
+
+    /**
+     * The account's [RECENT_FOODS] foods logged most recently, newest first, each once, in the amount and unit it was
+     * picked in last (logged, or its amount changed). A food gone from the catalogue cannot be logged again and is not
+     * among them.
+     */
+    fun recentFoods(): List<RecentFood> =
+        store.recentFoods(RECENT_FOODS).map { RecentFood(it.ingredientId!!, it.name, it.amount, it.unit) }
 
     /** What [entries] add up to: each number of the entries that know it. */
     private fun totalOf(entries: List<FoodLog>) = DiaryTotals(
@@ -50,4 +61,9 @@ class Diary(private val store: TrackingStore, private val profiles: Profiles) {
         fibreG = fibreG,
         food = loggedFood(),
     )
+
+    private companion object {
+        /** About what a screen lists to pick from at a glance. */
+        const val RECENT_FOODS = 20L
+    }
 }

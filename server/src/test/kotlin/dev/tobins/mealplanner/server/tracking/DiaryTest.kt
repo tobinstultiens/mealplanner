@@ -23,6 +23,7 @@ import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.api.Portion
 import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.ProfileState
+import dev.tobins.mealplanner.api.RecentFood
 import dev.tobins.mealplanner.api.Sex
 import dev.tobins.mealplanner.api.TypedEntry
 import dev.tobins.mealplanner.server.ServerConfig
@@ -58,7 +59,8 @@ import kotlin.test.assertTrue
 
 /**
  * The diary (issue 465): every entry at a time of day, what is logged in one request one group, the day by time with its
- * five numbers, of which a food's unknown ones add nothing, and the carbs and fat targets set by hand.
+ * five numbers, of which a food's unknown ones add nothing, the carbs and fat targets set by hand, and the foods logged
+ * most recently (issue 467).
  */
 class DiaryTest {
     /** Per 100 g: banana 90 kcal, 1 g protein, 0 g fat, 20 g carbs, 2 g fibre; rice 350, 7, 1, 78, 2. */
@@ -298,6 +300,45 @@ class DiaryTest {
         answer(http.post("/api/diary/typed") { setBody(LogTypedInput(date, "noon", TypedEntry("Soup", 10.0))) }, HttpStatusCode.BadRequest)
         answer(http.post("/api/diary/typed") { setBody(LogTypedInput("16-11-2026", "10:00", TypedEntry("Soup", 10.0))) }, HttpStatusCode.BadRequest)
         assertEquals(emptyList(), http.diary().groups)
+    }
+
+    @Test
+    fun theFoodsLoggedMostRecentlyAreListedEachOnceWithTheAmountAndUnitUsedLast() = testApplication {
+        start()
+        val http = clientFor("alice")
+        val k = http.kitchen()
+        suspend fun recent() = http.get("/api/diary/recent-foods").body<List<RecentFood>>()
+        fun pickedAt(entry: DiaryEntry, at: String) = driver.execute(null, "UPDATE foodLog SET pickedAt = '$at' WHERE id = ${entry.id}", 0)
+        assertEquals(emptyList(), recent())
+
+        val (banana, rice) = http.logFoods("08:00", MealFoodInput(k.banana.id, 1.0, "piece"), MealFoodInput(k.rice.id, 150.0, "g")).groups.single().entries
+        val bar = http.logFoods("12:00", MealFoodInput(k.bar.id, 1.0, "bar")).groups.last().entries.single()
+        val bananas = http.logFoods("15:00", MealFoodInput(k.banana.id, 2.0, "piece")).groups.last().entries.single()
+        created(http.post("/api/diary/typed") { setBody(LogTypedInput(date, "16:00", TypedEntry("Tea", 2.0))) })
+        // When each was picked, set by hand: the rice half a second after the bar. Compared as text, the bar's whole second,
+        // written without a fraction, would sort after the rice.
+        pickedAt(banana, "2026-11-16T08:00:00Z")
+        pickedAt(rice, "2026-11-16T12:00:00.500Z")
+        pickedAt(bar, "2026-11-16T12:00:00Z")
+        pickedAt(bananas, "2026-11-16T15:00:00Z")
+        val bananaLast = RecentFood(k.banana.id, "Banana", 2.0, "piece")
+        val barOnce = RecentFood(k.bar.id, "Protein bar", 1.0, "bar")
+        assertEquals(listOf(bananaLast, RecentFood(k.rice.id, "Rice", 150.0, "g"), barOnce), recent(), "newest first, each once, the typed entry not among them")
+
+        // The rice's amount changed now: it is the newest, in that amount.
+        ok(http.put("/api/diary/entries/${rice.id}/food") { setBody(MealFoodInput(k.rice.id, 200.0, "g")) })
+        val riceNow = RecentFood(k.rice.id, "Rice", 200.0, "g")
+        assertEquals(listOf(riceNow, bananaLast, barOnce), recent())
+
+        // A food renamed is listed by its name now; one gone from the catalogue cannot be logged again and is not listed.
+        http.put("/api/ingredients/${k.banana.id}") { setBody(IngredientInput("Ripe banana", 9101, gramsPerPiece = 120.0)) }
+        driver.execute(null, "DELETE FROM ingredient WHERE id = ${k.bar.id}", 0)
+        assertEquals(listOf(riceNow, bananaLast.copy(name = "Ripe banana")), recent())
+
+        // At most 20: of 21 foods logged at once, the last ones logged.
+        val more = (1..21).map { http.post("/api/ingredients") { setBody(IngredientInput("Food $it", gramsPerPiece = 100.0)) }.body<Ingredient>() }
+        http.logFoods("20:00", *more.map { MealFoodInput(it.id, 1.0, "piece") }.toTypedArray())
+        assertEquals(more.reversed().take(20).map { it.name }, recent().map { it.name })
     }
 
     @Test

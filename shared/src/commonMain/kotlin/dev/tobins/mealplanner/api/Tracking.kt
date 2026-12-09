@@ -28,7 +28,10 @@ data class LogEntry(
     val description: String,
     val kcal: Double,
     val proteinG: Double,
-    /** A logged food's fibre, which the day's fibre counts as it counts a planned meal's; null for a typed entry. */
+    /**
+     * The entry's fibre, which the day's fibre counts as it counts a planned meal's: a logged food's, or what was typed in
+     * the diary; null when not known, as for an entry typed by `POST /api/log`.
+     */
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val fibreG: Double? = null,
     /** The food it is, in the amount and unit it was picked in; null for a typed entry. */
@@ -87,8 +90,8 @@ data class DayView(
     val expectedKcal: Double,
     val expectedProteinG: Double,
     /**
-     * Fibre eaten and expected, as the kcal; null from a server before fibre counted. A logged food's fibre counts here
-     * ([LogEntry.fibreG]); a typed extra has kcal and protein only, so it adds nothing.
+     * Fibre eaten and expected, as the kcal; null from a server before fibre counted. An extra's fibre counts here
+     * ([LogEntry.fibreG]); one typed by `POST /api/log` has kcal and protein only, so it adds nothing.
      */
     val eatenFibreG: Double? = null,
     val expectedFibreG: Double? = null,
@@ -117,7 +120,13 @@ data class DiaryDay(
  * changed leaves its group for one of its own, so that a group is always at one time.
  */
 @Serializable
-data class DiaryGroup(val id: Long, val time: String, val entries: List<DiaryEntry>)
+data class DiaryGroup(
+    val id: Long,
+    val time: String,
+    val entries: List<DiaryEntry>,
+    /** The name of the [Combo] it was logged from (issue 467), kept when the combo changes; null when logged food by food. */
+    val name: String? = null,
+)
 
 /**
  * An entry of the diary: a food of the catalogue in an amount ([food]) or a typed one. A number is null when it is not

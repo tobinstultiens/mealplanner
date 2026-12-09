@@ -1,6 +1,10 @@
 package dev.tobins.mealplanner.server.tracking
 
+import dev.tobins.mealplanner.api.ComboFromGroupInput
+import dev.tobins.mealplanner.api.ComboInput
+import dev.tobins.mealplanner.api.ComboName
 import dev.tobins.mealplanner.api.EntryTimeInput
+import dev.tobins.mealplanner.api.LogComboInput
 import dev.tobins.mealplanner.api.LogEntry
 import dev.tobins.mealplanner.api.LogFoodInput
 import dev.tobins.mealplanner.api.LogFoodsInput
@@ -19,7 +23,7 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 
-/** What was eaten and weighed: a day with its totals, the log of extras, the diary, and the weights. */
+/** What was eaten and weighed: a day with its totals, the log of extras, the diary and its combos, and the weights. */
 fun Route.trackingRoutes() {
     // One day: planned meals with their status, extras, and totals against the targets.
     get("/api/days/{date}") { call.respond(call.user.tracking.foodLog.day(call.parameters["date"]!!)) }
@@ -55,6 +59,27 @@ fun Route.trackingRoutes() {
 
     delete("/api/diary/entries/{id}") { call.respond(call.user.tracking.foodLog.deleteEntry(call.logId())) }
 
+    // A combo logged in one go, answering the day; and the foods logged lately, to log one again (issue 467).
+    post("/api/diary/combos") { call.respond(HttpStatusCode.Created, call.user.tracking.foodLog.logCombo(call.receive<LogComboInput>())) }
+
+    get("/api/diary/recent-foods") { call.respond(call.user.tracking.diary.recentFoods()) }
+
+    // The account's combos (issue 467): made by hand or from a group of the diary, changed, renamed and deleted.
+    get("/api/combos") { call.respond(call.user.tracking.combos.list()) }
+
+    post("/api/combos") { call.respond(HttpStatusCode.Created, call.user.tracking.combos.create(call.receive<ComboInput>())) }
+
+    post("/api/combos/from-group") { call.respond(HttpStatusCode.Created, call.user.tracking.combos.fromGroup(call.receive<ComboFromGroupInput>())) }
+
+    put("/api/combos/{id}") { call.respond(call.user.tracking.combos.change(call.comboId(), call.receive<ComboInput>())) }
+
+    put("/api/combos/{id}/name") { call.respond(call.user.tracking.combos.rename(call.comboId(), call.receive<ComboName>())) }
+
+    delete("/api/combos/{id}") {
+        call.user.tracking.combos.delete(call.comboId())
+        call.respond(HttpStatusCode.NoContent)
+    }
+
     get("/api/weights") { call.respond(call.user.tracking.weights.weights()) }
 
     put("/api/weights/{date}") { call.respond(call.user.tracking.weights.setWeight(call.parameters["date"]!!, call.receive<Double>())) }
@@ -63,3 +88,5 @@ fun Route.trackingRoutes() {
 }
 
 private fun ApplicationCall.logId(): Long = parameters["id"]?.toLongOrNull() ?: throw IllegalArgumentException("Log id must be a number")
+
+private fun ApplicationCall.comboId(): Long = parameters["id"]?.toLongOrNull() ?: throw IllegalArgumentException("Combo id must be a number")

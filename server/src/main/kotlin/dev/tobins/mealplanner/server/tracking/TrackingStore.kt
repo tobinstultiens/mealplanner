@@ -2,14 +2,18 @@ package dev.tobins.mealplanner.server.tracking
 
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.db.FoodLog
+import dev.tobins.mealplanner.server.db.SelectComboFoods
+import dev.tobins.mealplanner.server.db.SelectRecentFoods
 import dev.tobins.mealplanner.server.db.Weight
+import dev.tobins.mealplanner.server.db.Combo as ComboRow
 import dev.tobins.mealplanner.server.writing
 
 /**
  * What the food log and the weights read and write in the database for one account: what was eaten (`foodLog`), the
- * groups it was logged in (`foodLogGroup`) and the weighings (`weight`, all `Tracking.sq`). Rows in, rows out, and no
- * rule. It is built for the account [userId], so a caller never names one, and every statement it runs names that
- * account. The rules ([FoodLogging], [Diary], [Weights]) call it and no query.
+ * groups it was logged in (`foodLogGroup`), the combos and their foods (`combo`, `comboFood`) and the weighings (`weight`,
+ * all `Tracking.sq`). Rows in, rows out, and no rule. It is built for the account [userId], so a caller never names one,
+ * and every statement it runs names that account. The rules ([FoodLogging], [Diary], [Combos], [Weights]) call it and no
+ * query.
  */
 class TrackingStore(private val db: Database, private val userId: Long) {
     private val q = db.trackingQueries
@@ -26,11 +30,21 @@ class TrackingStore(private val db: Database, private val userId: Long) {
     /** The account's entry [id]; null when it has none such. */
     fun entry(id: Long): FoodLog? = q.selectLog(userId, id).executeAsOneOrNull()
 
-    /** A new, empty group of the account's log, for what is logged together; its id. Inside [writing]. */
-    fun newGroup(): Long {
-        q.insertLogGroup(userId)
+    /** A new, empty group of the account's log, for what is logged together, with the combo's [name] if any; its id. Inside [writing]. */
+    fun newGroup(name: String? = null): Long {
+        q.insertLogGroup(userId, name)
         return q.lastInsertedId().executeAsOne()
     }
+
+    /** The entries of the account's group [groupId], in the order they were logged; none when it has no such group. */
+    fun groupEntries(groupId: Long): List<FoodLog> = q.selectGroupEntries(userId, groupId).executeAsList()
+
+    /** The names of the account's groups of [date] that have one, by group id. */
+    fun groupNamesOn(date: String): Map<Long, String> =
+        q.selectGroupNamesOn(userId, date).executeAsList().associate { it.id to it.name!! }
+
+    /** The account's [limit] foods logged most recently, each once, in the amount and unit picked last. */
+    fun recentFoods(limit: Long): List<SelectRecentFoods> = q.selectRecentFoods(userId, limit).executeAsList()
 
     /** How many of the account's entries are in its group [groupId]. */
     fun entriesInGroup(groupId: Long): Long = q.countGroupEntries(userId, groupId).executeAsOne()
@@ -69,7 +83,41 @@ class TrackingStore(private val db: Database, private val userId: Long) {
     fun upsertWeight(date: String, kg: Double) = q.upsertWeight(userId, date, kg)
 
     fun deleteWeight(date: String) = q.deleteWeight(userId, date)
+
+    /** The account's combos, by name. */
+    fun combos(): List<ComboRow> = q.selectCombos(userId).executeAsList()
+
+    /** The account's combo [id]; null when it has none such. */
+    fun combo(id: Long): ComboRow? = q.selectCombo(userId, id).executeAsOneOrNull()
+
+    /** The foods of every combo of the account, each with its food's name now ([SelectComboFoods.currentName]). */
+    fun comboFoods(): List<SelectComboFoods> = q.selectComboFoods(userId).executeAsList()
+
+    /** The foods of the account's combo [id] in its order, as [comboFoods] gives them. */
+    fun foodsOfCombo(id: Long): List<SelectComboFoods> = q.selectFoodsOfCombo(userId, id, ::SelectComboFoods).executeAsList()
+
+    /** A new combo of the account named [name], without foods; its id. Inside [writing]. */
+    fun insertCombo(name: String): Long {
+        q.insertCombo(userId, name)
+        return q.lastInsertedId().executeAsOne()
+    }
+
+    fun renameCombo(id: Long, name: String) = q.renameCombo(name, userId, id)
+
+    /** The account's combo [id] holds [foods] in their order from now on, instead of what it held. */
+    fun replaceComboFoods(id: Long, foods: List<ComboFoodRow>) {
+        q.deleteComboFoods(userId, id)
+        foods.forEachIndexed { position, food ->
+            q.insertComboFood(position.toLong(), food.ingredientId, food.name, food.amount, food.unit, userId, id)
+        }
+    }
+
+    /** Deletes the account's combo [id] with its foods. */
+    fun deleteCombo(id: Long) = q.deleteCombo(userId, id)
 }
+
+/** A food of a combo as it is stored: the account's food, the name it has, and its amount in one of its units. */
+data class ComboFoodRow(val ingredientId: Long, val name: String, val amount: Double, val unit: String)
 
 /** An entry's five numbers, each null when it is not known. */
 data class Numbers(val kcal: Double?, val proteinG: Double?, val carbsG: Double?, val fatG: Double?, val fibreG: Double?)

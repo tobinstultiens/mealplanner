@@ -34,6 +34,12 @@ import dev.tobins.mealplanner.api.DayView
 import dev.tobins.mealplanner.api.DiaryDay
 import dev.tobins.mealplanner.api.DinnerMove
 import dev.tobins.mealplanner.api.EntryTimeInput
+import dev.tobins.mealplanner.api.Combo
+import dev.tobins.mealplanner.api.ComboFromGroupInput
+import dev.tobins.mealplanner.api.ComboInput
+import dev.tobins.mealplanner.api.ComboName
+import dev.tobins.mealplanner.api.LogComboInput
+import dev.tobins.mealplanner.api.RecentFood
 import dev.tobins.mealplanner.api.LogFoodsInput
 import dev.tobins.mealplanner.api.TypedEntry
 import dev.tobins.mealplanner.api.DinnerSuggestions
@@ -418,6 +424,51 @@ class AccountsTest {
         assertEquals(aliceDay, alice.get("/api/diary/$date").body<DiaryDay>())
         assertEquals(220 to 65, aliceDay.targets?.let { it.carbsG to it.fatG })
         assertEquals(listOf(bobEntry.id), bob.get("/api/diary/$date").body<DiaryDay>().groups.flatMap { g -> g.entries.map { it.id } })
+    }
+
+    /**
+     * Issue 467: combos and the foods logged lately are the account's own. Another account neither lists them, nor logs,
+     * renames, changes or deletes a combo, nor makes one of the other's food or of a group of the other's day.
+     */
+    @Test
+    fun anotherAccountsCombosAndRecentFoodsCanNeitherBeReadNorChanged() = testApplication {
+        start()
+        val date = "2026-11-16"
+        val accounts = listOf("alice", "bob").associateWith { name ->
+            val client = clientFor(name)
+            client to client.post("/api/ingredients") { setBody(IngredientInput("Banana", gramsPerPiece = 120.0)) }.body<Ingredient>()
+        }
+        val (alice, aliceBanana) = accounts.getValue("alice")
+        val (bob, bobBanana) = accounts.getValue("bob")
+        val snack = alice.post("/api/combos") { setBody(ComboInput("Snack", listOf(MealFoodInput(aliceBanana.id, 1.0, "piece")))) }.body<Combo>()
+        val aliceDay = alice.post("/api/diary/combos") { setBody(LogComboInput(date, "10:00", snack.id)) }.body<DiaryDay>()
+        val aliceGroup = aliceDay.groups.single()
+
+        // Bob sees none of it.
+        assertEquals(emptyList(), bob.get("/api/combos").body<List<Combo>>())
+        assertEquals(emptyList(), bob.get("/api/diary/recent-foods").body<List<RecentFood>>())
+
+        // Nor logs, renames, changes or deletes Alice's combo, nor makes one of her banana or her group.
+        val bobsFood = listOf(MealFoodInput(bobBanana.id, 1.0, "piece"))
+        assertEquals(HttpStatusCode.NotFound, bob.post("/api/diary/combos") { setBody(LogComboInput(date, "10:00", snack.id)) }.status)
+        assertEquals(HttpStatusCode.NotFound, bob.put("/api/combos/${snack.id}/name") { setBody(ComboName("Mine now")) }.status)
+        assertEquals(HttpStatusCode.NotFound, bob.put("/api/combos/${snack.id}") { setBody(ComboInput("Mine now", bobsFood)) }.status)
+        assertEquals(HttpStatusCode.NotFound, bob.delete("/api/combos/${snack.id}").status)
+        assertEquals(HttpStatusCode.NotFound, bob.post("/api/combos") { setBody(ComboInput("Hers", listOf(MealFoodInput(aliceBanana.id, 1.0, "piece")))) }.status)
+        assertEquals(HttpStatusCode.NotFound, bob.post("/api/combos/from-group") { setBody(ComboFromGroupInput(aliceGroup.id, "Hers")) }.status)
+        val bobs = bob.post("/api/combos") { setBody(ComboInput("Bob's snack", bobsFood)) }.body<Combo>()
+        assertEquals(
+            HttpStatusCode.NotFound,
+            bob.put("/api/combos/${bobs.id}") { setBody(ComboInput("Bob's snack", listOf(MealFoodInput(aliceBanana.id, 1.0, "piece")))) }.status,
+        )
+        assertEquals(HttpStatusCode.NotFound, alice.post("/api/diary/combos") { setBody(LogComboInput(date, "11:00", bobs.id)) }.status)
+
+        // Alice's combo, day and recent foods are as she made them, and Bob's his own.
+        assertEquals(listOf(snack), alice.get("/api/combos").body<List<Combo>>())
+        assertEquals(aliceDay, alice.get("/api/diary/$date").body<DiaryDay>())
+        assertEquals(listOf(RecentFood(aliceBanana.id, "Banana", 1.0, "piece")), alice.get("/api/diary/recent-foods").body<List<RecentFood>>())
+        assertEquals(listOf(bobs), bob.get("/api/combos").body<List<Combo>>())
+        assertEquals(emptyList(), bob.get("/api/diary/$date").body<DiaryDay>().groups)
     }
 
     /** Issue 226: a recipe's toppings and its quick add-ons are the account's own. */
