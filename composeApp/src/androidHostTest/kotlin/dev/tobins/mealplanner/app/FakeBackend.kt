@@ -6,6 +6,7 @@ import dev.tobins.mealplanner.api.AccountRequest
 import dev.tobins.mealplanner.api.LoginRefusal
 import dev.tobins.mealplanner.api.CookingSyncStatus
 import dev.tobins.mealplanner.api.DailyTargets
+import dev.tobins.mealplanner.api.DiaryEntry
 import dev.tobins.mealplanner.api.FoodDataset
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.LabelNutrition
@@ -70,6 +71,8 @@ import dev.tobins.mealplanner.app.recipes.recipesJson
 import dev.tobins.mealplanner.app.recipes.summary
 import dev.tobins.mealplanner.app.shopping.shopping
 import dev.tobins.mealplanner.app.tracking.changeWeights
+import dev.tobins.mealplanner.app.tracking.diaryDay
+import dev.tobins.mealplanner.app.tracking.diaryEntryRoute
 import dev.tobins.mealplanner.app.tracking.logRoute
 import dev.tobins.mealplanner.app.ui.mondayOf
 import dev.tobins.mealplanner.app.ui.plusDays
@@ -158,6 +161,11 @@ class FakeBackend(
      * and removed are kept, on any day.
      */
     internal val loggedFoods: Boolean = false,
+    /**
+     * The diary of three groups (issue 466): on today and the two days before, breakfast at 07:30, lunch at 12:30 and a snack
+     * at 15:30, with carbs and fat targets; without it every day of the diary is empty. Changes to an entry are kept.
+     */
+    internal val diary: Boolean = false,
 ) : AutoCloseable {
     /** Every call that changed something, as `PUT /api/recipes/7/rotation {"inRotation":false}`, for a test to read. */
     val changes: MutableList<String> = CopyOnWriteArrayList()
@@ -362,6 +370,7 @@ class FakeBackend(
         if (parts.getOrNull(1) == "registration" || parts.getOrNull(1) == "registrations") return registrationRoute(method, parts, sent)
         if (parts.getOrNull(1) == "plans" && parts.getOrNull(6) == "foods") return foodsRoute(method, path, parts, sent)
         if (parts.getOrNull(1) == "log") return logRoute(method, path, parts, sent)
+        if (parts.getOrNull(1) == "diary" && parts.getOrNull(2) == "entries") return diaryEntryRoute(method, path, parts, sent)
         return when {
             path == "/api/me" -> json.encodeToString(Me("anna", "Anna", approvesRequests = owner))
             path == "/api/foods/dataset" -> json.encodeToString(FoodDataset(2328, "NEVO online version 2025/9.0, RIVM, Bilthoven"))
@@ -394,6 +403,7 @@ class FakeBackend(
                     shared = true, serverSite = true, serverRepoUrl = "https://example.com/cooking.git",
                 ),
             )
+            parts.size == 3 && parts[1] == "diary" -> json.encodeToString(diaryDay(parts[2]))
             parts.size == 3 && parts[1] == "days" -> json.encodeToString(day(parts[2]))
             parts.size == 4 && parts[1] == "preps" && parts[2] == "spare" -> json.encodeToString(if (prepped) listOf(spare.copy(proposed = spareProposed)) else emptyList())
             // A share in the box eaten in another meal: the week as it was, as the test reads what was sent.
@@ -482,6 +492,9 @@ class FakeBackend(
      * and a muesli bar whose food is gone; and what was logged, changed and removed since. A fixture's ids are its day's own.
      */
     internal val log: MutableMap<String, List<LogEntry>> = java.util.concurrent.ConcurrentHashMap()
+
+    /** Every day of the diary, by date, once it is asked for; see [diaryEntriesOf]. */
+    internal val diaryEntries: MutableMap<String, List<DiaryEntry>> = java.util.concurrent.ConcurrentHashMap()
 
     /** The id the next entry logged gets: above every fixture's. */
     internal val nextLogId = java.util.concurrent.atomic.AtomicLong(1_000_000)

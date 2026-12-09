@@ -51,6 +51,31 @@ enum class TrackingMsg(override val english: String, override val dutch: String)
         "Lijn: trend. Stippen: dagelijkse metingen. Tik op de grafiek om een dag af te lezen.",
     ),
 
+    // --- The diary (issue 466)
+    TAB_DIARY("Diary", "Dagboek"),
+    DIARY_LOAD_FAILED("Could not load your diary", "Je dagboek kon niet worden geladen"),
+    LOG_FOOD("Log food", "Eten loggen"),
+    KCAL_LEFT("kcal left", "kcal over"),
+    KCAL_OVER("kcal over", "kcal te veel"),
+    KCAL_EATEN_LABEL("kcal eaten", "kcal gegeten"),
+    EATEN_OF("{0} of {1} kcal eaten", "{0} van {1} kcal gegeten"),
+    EATEN_ONLY("{0} kcal eaten", "{0} kcal gegeten"),
+    NUTRIENT_PROTEIN("Protein", "Eiwit"),
+    NUTRIENT_FIBRE("Fibre", "Vezels"),
+    NUTRIENT_CARBS("Carbs", "Koolhydraten"),
+    NUTRIENT_FAT("Fat", "Vet"),
+    NUTRIENT_OF("{0} / {1} g", "{0} / {1} g"),
+    NUTRIENT_ONLY("{0} g", "{0} g"),
+    EMPTY_DAY("Nothing logged on this day yet.", "Nog niets gelogd op deze dag."),
+    NO_TIME_GROUP("No time", "Zonder tijd"),
+    GROUP_ONE_FOOD("1 food", "1 product"),
+    GROUP_FOODS("{0} foods", "{0} producten"),
+    GROUP_NUMBERS("{0} kcal · {1} g protein", "{0} kcal · {1} g eiwit"),
+    ENTRY_KCAL("{0} kcal", "{0} kcal"),
+    ENTRY_TITLE("Change entry", "Invoer wijzigen"),
+    ENTRY_TIME("Time (hh:mm)", "Tijd (uu:mm)"),
+    ENTRY_AMOUNT("Amount ({0})", "Hoeveelheid ({0})"),
+
     // --- The web client's last resort and its own wording (browser, not phone)
     CHART_HINT_BROWSER(
         "Line: trend. Dots: daily weighings. Click the chart to read a day.",

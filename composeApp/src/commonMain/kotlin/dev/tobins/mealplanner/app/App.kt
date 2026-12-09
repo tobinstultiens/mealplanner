@@ -48,7 +48,6 @@ import dev.tobins.mealplanner.app.plan.AdjustMealScreen
 import dev.tobins.mealplanner.app.plan.PlanMsg
 import dev.tobins.mealplanner.app.plan.PlanScreen
 import dev.tobins.mealplanner.app.plan.PlanState
-import dev.tobins.mealplanner.app.plan.TodayScreen
 import dev.tobins.mealplanner.app.prices.OffersScreen
 import dev.tobins.mealplanner.app.prices.PricesScreen
 import dev.tobins.mealplanner.app.recipes.LocalRecipeImages
@@ -64,6 +63,7 @@ import dev.tobins.mealplanner.app.shopping.ShoppingCache
 import dev.tobins.mealplanner.app.shopping.ShoppingScreen
 import dev.tobins.mealplanner.app.shopping.ShoppingSession
 import dev.tobins.mealplanner.app.shopping.shoppingServer
+import dev.tobins.mealplanner.app.tracking.DiaryScreen
 import dev.tobins.mealplanner.app.tracking.ProgressScreen
 import dev.tobins.mealplanner.app.tracking.TrackingMsg
 import dev.tobins.mealplanner.app.ui.AppIcons
@@ -556,12 +556,7 @@ fun App(
                             // Each tab keeps its own place while another tab or a screen opened from it is in front.
                             screenStates.SaveableStateProvider("tab:${tab.slug}") {
                               when (tab) {
-                                Tab.TODAY -> TodayScreen(
-                                    api,
-                                    onOpenRecipe = { recipeId, meal -> openRecipeId = recipeId; openMeal = meal },
-                                    onOpenPlan = { tab = Tab.PLAN },
-                                    onAdjust = { adjusting = it },
-                                )
+                                Tab.TODAY -> DiaryScreen(api)
                                 // A week asked for by a notification starts the Plan afresh on it; otherwise it keeps its place.
                                 Tab.PLAN -> key(planAsked) {
                                     PlanScreen(
@@ -609,9 +604,10 @@ private fun shoppingPlaceSaver(create: (ShoppingSession.Place) -> ShoppingSessio
     },
 )
 
-/** The five tabs; the icon is filled in for the one that is open. */
+/** The five tabs; the icon is filled in for the one that is open (the diary's has no filled form). */
 enum class Tab(val slug: String, val label: Msg, val icon: ImageVector, val selectedIcon: ImageVector) {
-    TODAY("today", AppMsg.TAB_TODAY, AppIcons.Today, AppIcons.TodayFilled),
+    /** The diary, the app's home; its address stays `today`, as links to it were made. */
+    TODAY("today", TrackingMsg.TAB_DIARY, AppIcons.Diary, AppIcons.Diary),
     PLAN("plan", AppMsg.TAB_PLAN, AppIcons.Plan, AppIcons.PlanFilled),
     SHOPPING("shopping", AppMsg.TAB_SHOPPING, AppIcons.Shopping, AppIcons.ShoppingFilled),
     RECIPES("recipes", RecipesMsg.TAB_RECIPES, AppIcons.Recipes, AppIcons.RecipesFilled),

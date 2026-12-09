@@ -18,7 +18,7 @@ class FeatureUsesTest {
     private val allowed: Map<String, Set<String>> = mapOf(
         "accounts" to setOf("prices", "shopping", "ui"),
         "ingredients" to setOf("plan", "recipes", "shopping", "ui"),
-        "plan" to setOf("ingredients", "recipes", "tracking", "ui"),
+        "plan" to setOf("ingredients", "recipes", "ui"),
         "prices" to setOf("ingredients", "shopping", "ui"),
         "recipes" to setOf("ingredients", "plan", "prices", "ui"),
         "shopping" to setOf("accounts", "ingredients", "prices", "ui"),
