@@ -1,0 +1,34 @@
+package dev.tobins.mealplanner.app.tracking
+
+import dev.tobins.mealplanner.api.DiaryDay
+import dev.tobins.mealplanner.api.EntryTimeInput
+import dev.tobins.mealplanner.api.MealFoodInput
+import dev.tobins.mealplanner.app.ApiClient
+import io.ktor.client.call.body
+import io.ktor.client.request.delete
+import io.ktor.client.request.get
+import io.ktor.client.request.put
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
+
+/*
+ * The diary's server calls (issue 465's routes): a day by time of day, and the changes to one of its entries, each of
+ * which answers the day as it is then. They are extensions of [ApiClient], as the other `*Calls.kt` are.
+ */
+
+suspend fun ApiClient.diaryDay(date: String): DiaryDay = http.get("api/diary/$date").body()
+
+/** Entry [id] moved to [time] (`HH:mm`) on its own date. */
+suspend fun ApiClient.changeEntryTime(id: Long, time: String): DiaryDay = http.put("api/diary/entries/$id/time") {
+    contentType(ContentType.Application.Json)
+    setBody(EntryTimeInput(time))
+}.body()
+
+/** Entry [id] as [food] instead, recounted by the server; 409 when its food is gone. */
+suspend fun ApiClient.changeEntryAmount(id: Long, food: MealFoodInput): DiaryDay = http.put("api/diary/entries/$id/food") {
+    contentType(ContentType.Application.Json)
+    setBody(food)
+}.body()
+
+suspend fun ApiClient.removeEntry(id: Long): DiaryDay = http.delete("api/diary/entries/$id").body()

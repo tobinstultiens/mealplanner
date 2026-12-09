@@ -432,12 +432,13 @@ answer is shown with the suggestions asked for after it, and `busy` stays up unt
 under the suggestions do not move once their buttons are free. What the person is doing
 (the suggestions seen, the search typed) stays in the composable, saved with `rememberSaveable`, and keys the loads.
 
-Today, the Adjust screen and a slot's foods (`plan/TodayState.kt`, `AdjustMealState.kt`, `SlotFoodState.kt`) follow it with
-a server interface each (`TodayServer`, `AdjustMealServer`, `SlotFoodServer`), not one they share and not `PlanServer`:
-the three screens call different routes (the day and its log; a meal's lines and add-ons; a slot's foods), so a fake
-answers only what its screen asks. Today keeps the day and today's date in its `Place` and is made as the plan screen's;
-its changes are sent at once, as before, and the day is asked for again after each; they run beside each other in the
-app's `ChangeQueue` of Today (`alongside`), so they outlive the screen as the Plan's do. The Adjust
+The Adjust screen and a slot's foods (`plan/AdjustMealState.kt`, `SlotFoodState.kt`) follow it with
+a server interface each (`AdjustMealServer`, `SlotFoodServer`), not one they share and not `PlanServer`:
+the screens call different routes (a meal's lines and add-ons; a slot's foods), so a fake answers only what its screen asks.
+The diary (`tracking/DiaryState.kt`, `DiaryServer`, issue 466) is made the same way: it keeps the day shown and today's date in
+its `Place`, sends an entry's change at once and shows the day the server answers; its changes run beside each other in the app's
+`ChangeQueue` of the diary (`alongside`), so they outlive the screen as the Plan's do. The ring's and the bars' numbers
+(`DayNumbers`) are the state class's, so a test reads them without drawing. The Adjust
 screen's saves take their turn behind one `Mutex`, and an Undo is offered through a function the screen gives
 (`offerUndo`, as `say` is). The slot's foods are a thin class: the `FoodScreen` it sits in already says a failure. The ingredient picker they and the
 recipe page's toppings open (`plan/IngredientPicker.kt`) has `IngredientPickerState` and `IngredientPickerServer`; it makes
@@ -473,7 +474,7 @@ the form, keeps what the lookup said over a re-created activity (`ProductState.s
 
 The progress screen and the log's food screen (`tracking/ProgressState.kt`, `LogFoodState.kt`) follow it with a server interface
 each (`ProgressServer`, `LogFoodServer`), made from the `api` the screen is given, so `ProgressScreen` and `LogFoodScreen` keep
-their signatures for Today and the tabs. The progress screen keeps its weight log in the `ScreenMemory`, sends a weigh-in or its
+their signatures for the diary and the tabs. The progress screen keeps its weight log in the `ScreenMemory`, sends a weigh-in or its
 removal at once and shows the log the server answers; a failure is said with `say`, and the offer to put a removed weigh-in back
 goes through `offerUndo`, as the Adjust screen's. What is typed and the suggestion put aside stay in the composable. The food
 screen's state is thin, as the slot's: the `FoodScreen` it sits in says a failure.

@@ -120,7 +120,6 @@ import dev.tobins.mealplanner.app.plan.SkipSheetBody
 import dev.tobins.mealplanner.app.plan.SlotFoodScreen
 import dev.tobins.mealplanner.app.plan.SpareCard
 import dev.tobins.mealplanner.app.plan.StandardMealRow
-import dev.tobins.mealplanner.app.plan.TodayScreen
 import dev.tobins.mealplanner.app.plan.prepDays
 import dev.tobins.mealplanner.app.plan.slotLabel
 import dev.tobins.mealplanner.app.prices.DealDetail
@@ -153,6 +152,7 @@ import dev.tobins.mealplanner.app.shopping.dealOffers
 import dev.tobins.mealplanner.app.shopping.shoppingList
 import dev.tobins.mealplanner.app.shopping.shoppingServer
 import dev.tobins.mealplanner.app.tracking.KeptWeightNote
+import dev.tobins.mealplanner.app.tracking.DiaryScreen
 import dev.tobins.mealplanner.app.tracking.LogFoodPlace
 import dev.tobins.mealplanner.app.tracking.LogFoodScreen
 import dev.tobins.mealplanner.app.tracking.ProgressScreen
@@ -539,6 +539,8 @@ enum class Shot(
     val slotFoods: Boolean = false,
     /** The fake backend's log with foods (issue 362): after the typed apple, a bar of the protein bar and a muesli bar since gone. */
     val loggedFoods: Boolean = false,
+    /** The fake backend's diary of three groups (issue 466). */
+    val diary: Boolean = false,
     /** Texts to type before the [taps], each into the text field labelled with the first of the pair. */
     val types: List<Pair<String, String>> = emptyList(),
     /** Texts to tap in turn once each is shown, each with a text to wait for after it, such as a dialog's or a snackbar's. */
@@ -547,7 +549,11 @@ enum class Shot(
     val shows: String? = null,
     val content: @Composable (ApiClient, ServerSettings) -> Unit,
 ) {
-    TODAY(heightDp = 1300, content = { api, _ -> TodayScreen(api, { _, _ -> }, {}) }),
+    // The diary (issue 466): a day of three groups with the ring and the bars, in both languages;
+    // the empty day (no entries, the targets) and a day without targets are the same screen with less in it.
+    DIARY(diary = true, heightDp = 1500, content = { api, _ -> DiaryScreen(api) }),
+    DIARY_NL(diary = true, dutch = true, heightDp = 1500, content = { api, _ -> DiaryScreen(api) }),
+    DIARY_EMPTY(heightDp = 700, content = { api, _ -> DiaryScreen(api) }),
     PLAN(weekRest = true, heightDp = 4400, content = { api, _ -> PlanScreen(api, { _, _ -> }, {}, {}, {}) }),
     // The planning screen (issue 255): the dinners left to choose, the strip, the two chosen, six suggestions with their
     // reasons, "Show others", the recipe hidden and "Fill the rest"; in Dutch, and at the largest font in both languages.
@@ -569,17 +575,12 @@ enum class Shot(
     // The top of the Plan of a week with dinners chosen and not on days yet: "Continue planning", in both languages.
     PLAN_CONTINUE(planning = true, heightDp = 700, content = { api, _ -> PlanScreen(api, { _, _ -> }, {}, {}, {}) }),
     PLAN_CONTINUE_NL(planning = true, dutch = true, heightDp = 700, content = { api, _ -> PlanScreen(api, { _, _ -> }, {}, {}, {}) }),
-    // Fibre next to kcal and protein in Dutch, where the totals are longest (#223).
-    TODAY_NL(dutch = true, heightDp = 1300, content = { api, _ -> TodayScreen(api, { _, _ -> }, {}) }),
     PLAN_NL(weekRest = true, dutch = true, heightDp = 4400, content = { api, _ -> PlanScreen(api, { _, _ -> }, {}, {}, {}) }),
     // Foods in slots (issue 358): Monday's snack of two foods alone, each in its own unit with its kcal, and Greek yoghurt next to
     // the breakfast's oats; every day offers "Add a food…" for its empty snack. In both languages and at the largest font.
     PLAN_FOODS(slotFoods = true, heightDp = 1300, content = { api, _ -> PlanScreen(api, { _, _ -> }, {}, {}, {}) }),
     PLAN_FOODS_NL(slotFoods = true, dutch = true, heightDp = 1350, content = { api, _ -> PlanScreen(api, { _, _ -> }, {}, {}, {}) }),
     PLAN_FOODS_X2(slotFoods = true, fontScale = 2.0f, heightDp = 2600, content = { api, _ -> PlanScreen(api, { _, _ -> }, {}, {}, {}) }),
-    // Today's snack of two foods alone: the foods where a recipe's title is, then their numbers; no Adjust.
-    TODAY_FOODS(slotFoods = true, heightDp = 1700, content = { api, _ -> TodayScreen(api, { _, _ -> }, {}) }),
-    TODAY_FOODS_NL(slotFoods = true, dutch = true, heightDp = 1800, content = { api, _ -> TodayScreen(api, { _, _ -> }, {}) }),
     // A food picked for Tuesday's empty snack: the protein bar found among the account's own, starting in 100 g, its weight
     // and kcal under its name, its units on the button. In both languages and at the largest font.
     SLOT_FOOD_PICKED(
@@ -597,12 +598,6 @@ enum class Shot(
         types = listOf("Add an ingredient" to "protein"), taps = listOf("Protein bar chocolate" to "Amount"),
         content = { api, _ -> SlotFoodScreen(api, FakeBackend.WEEK_START, FoodPlace(1, MealSlot.SNACK), {}, {}) },
     ),
-    // Foods logged as eaten outside the plan (issue 362): under the typed apple, a bar of the protein bar in its unit with what
-    // it counted, and a muesli bar since gone from the catalogue, which reads as it did; both ways of adding under them. In
-    // both languages and at the largest font.
-    TODAY_LOGGED(loggedFoods = true, heightDp = 2000, content = { api, _ -> TodayScreen(api, { _, _ -> }, {}) }),
-    TODAY_LOGGED_NL(loggedFoods = true, dutch = true, heightDp = 2100, content = { api, _ -> TodayScreen(api, { _, _ -> }, {}) }),
-    TODAY_LOGGED_X2(loggedFoods = true, fontScale = 2.0f, heightDp = 3200, content = { api, _ -> TodayScreen(api, { _, _ -> }, {}) }),
     // A food picked for the log: "Also eaten" and the day above the protein bar found among the account's own, starting in
     // 100 g, its weight and kcal under its name. In both languages and at the largest font.
     LOG_FOOD_PICKED(
@@ -654,8 +649,6 @@ enum class Shot(
     // days it takes over the calories (issue 234, step 2); in both languages, and on Today, where the batch is made.
     PLAN_SIDES(sides = true, heightDp = 4800, content = { api, _ -> PlanScreen(api, { _, _ -> }, {}, {}, {}) }),
     PLAN_SIDES_NL(sides = true, dutch = true, heightDp = 4800, content = { api, _ -> PlanScreen(api, { _, _ -> }, {}, {}, {}) }),
-    TODAY_SIDES(sides = true, heightDp = 2000, content = { api, _ -> TodayScreen(api, { _, _ -> }, {}) }),
-    TODAY_SIDES_NL(sides = true, dutch = true, heightDp = 2000, content = { api, _ -> TodayScreen(api, { _, _ -> }, {}) }),
     // The Prep dialog eaten as a side: only the meals a side can go next to can be picked.
     PREP_SIDE_CHOICES(heightDp = 1500, content = { _, _ -> prepSideChoices() }),
     PREP_SIDE_CHOICES_NL(dutch = true, heightDp = 1650, content = { _, _ -> prepSideChoices() }),
@@ -702,8 +695,6 @@ enum class Shot(
     RECIPE_PICKER(heightDp = 1300, content = { api, _ -> recipePicker(api) }),
     // Standard meals (issue 265): Today with a skipped lunch and its chips, the Plan's skip sheet, the recipe's switch and the
     // picker with them first; in Dutch, and the sheet, switch and picker at font scale 2.
-    TODAY_STANDARD(standardMeals = true, heightDp = 1500, content = { api, _ -> TodayScreen(api, { _, _ -> }, {}) }),
-    TODAY_STANDARD_NL(standardMeals = true, dutch = true, heightDp = 1600, content = { api, _ -> TodayScreen(api, { _, _ -> }, {}) }),
     SKIP_SHEET(heightDp = 420, content = { _, _ -> skipSheet() }),
     SKIP_SHEET_NL(dutch = true, heightDp = 460, content = { _, _ -> skipSheet() }),
     SKIP_SHEET_X2(heightDp = 760, fontScale = 2.0f, content = { _, _ -> skipSheet() }),
@@ -1112,6 +1103,7 @@ class ScreenshotTest(private val shot: Shot, private val look: Look) {
         writing = shot.writing,
         slotFoods = shot.slotFoods,
         loggedFoods = shot.loggedFoods,
+        diary = shot.diary,
     )
         .also { it.profile = shot.profile }
     private val api = ApiClient(backend.settings)

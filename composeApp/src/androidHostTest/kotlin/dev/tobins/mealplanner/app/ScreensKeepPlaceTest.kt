@@ -173,7 +173,7 @@ class ScreensKeepPlaceTest {
         compose.runOnIdle { storage.onChange() }
 
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Plan").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNode(isSelected() and hasAnyDescendant(hasText("Today")), useUnmergedTree = true).assertExists()
+        compose.onNode(isSelected() and hasAnyDescendant(hasText("Diary")), useUnmergedTree = true).assertExists()
         compose.onNode(isSelected() and hasAnyDescendant(hasText("Progress")), useUnmergedTree = true).assertDoesNotExist()
     }
 
@@ -270,17 +270,16 @@ class ScreensKeepPlaceTest {
     }
 
     @Test
-    fun theDayOfTodaySurvivesOpeningAMeal() {
+    fun theDayOfTheDiarySurvivesAnotherTab() {
         startApp()
         waitFor("Today")
-        compose.onNodeWithContentDescription("Next day").performClick()
+        compose.onNodeWithText("19").performClick()
         waitFor("Thu 19 Nov")
-        waitFor("Overnight oats")
 
-        compose.onNodeWithText("Overnight oats", substring = true).performClick()
-        goBack()
+        openTab("Progress")
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithContentDescription("Settings").fetchSemanticsNodes().isNotEmpty() }
+        openTab("Diary")
 
         waitFor("Thu 19 Nov")
-        waitFor("Overnight oats")
     }
 }

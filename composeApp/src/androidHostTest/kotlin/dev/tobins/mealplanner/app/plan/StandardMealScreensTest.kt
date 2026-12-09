@@ -86,64 +86,6 @@ class StandardMealScreensTest {
     /** The calls that put a standard meal in a slot, as sent. */
     private fun chosen() = backend.changes.filter { it.contains("/standard ") && it.startsWith("PUT /api/plans/") }
 
-    // --- Today
-
-    @Test
-    fun aSkippedMealOnTodayOffersTheStandardMealsForItsSlotAndOneTapEatsIt() {
-        show { TodayScreen(api, { _, _ -> }, {}) }
-        waitFor("Instead, one of my standard meals:")
-        assertEquals(1, count("Tuna pasta salad · 610"))
-        assertEquals(1, count("no eggs at home"), "the chip says what is out, and can still be chosen")
-        // One place takes them: the skipped lunch, not the eaten breakfast or the dinner still to eat.
-        assertEquals(1, count("Instead, one of my standard meals:"))
-
-        compose.onNodeWithText("Shakshuka · 700", substring = true).performScrollTo().performClick()
-        compose.waitUntil(timeoutMillis = 10_000) { chosen().isNotEmpty() }
-        assertEquals("PUT /api/plans/${FakeBackend.WEEK_START}/meals/2/LUNCH/standard {\"recipeId\":6,\"eaten\":true}", chosen().single())
-        waitFor("Back among the staples, to restock: Eggs")
-    }
-
-    @Test
-    fun theChipsWaitWhileOneIsBeingPlacedSoADoubleTapSendsOneRequest() {
-        val answer = CountDownLatch(1)
-        backend.standardChoiceAnswer = answer
-        show { TodayScreen(api, { _, _ -> }, {}) }
-        waitFor("Instead, one of my standard meals:")
-        compose.onNodeWithText("Shakshuka · 700", substring = true).performScrollTo().performClick()
-        // The first tap is still being sent (the fake holds its answer): both chips are off, and a second tap goes nowhere.
-        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(hasText("Shakshuka · 700", substring = true) and isNotEnabled()).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Shakshuka · 700", substring = true).assertIsNotEnabled()
-        compose.onNodeWithText("Tuna pasta salad · 610", substring = true).assertIsNotEnabled()
-        compose.onNodeWithText("Shakshuka · 700", substring = true).performClick()
-        answer.countDown()
-        waitFor("Back among the staples, to restock: Eggs")
-        assertEquals(1, chosen().size, "one request, so no 409 and no failure snackbar")
-    }
-
-    @Test
-    fun aSkippedMealOfADayToComeIsPutThereStillToEat() {
-        show { TodayScreen(api, { _, _ -> }, {}) }
-        waitFor("Instead, one of my standard meals:")
-        // Thursday's dinner is skipped in the fake week.
-        compose.onNodeWithContentDescription("Next day").performClick()
-        waitFor("Thu 19 Nov")
-        waitFor("Instead, one of my standard meals:")
-        compose.onNodeWithText("Tuna pasta salad · 610", substring = true).performScrollTo().performClick()
-        compose.waitUntil(timeoutMillis = 10_000) { chosen().isNotEmpty() }
-        assertEquals("PUT /api/plans/${FakeBackend.WEEK_START}/meals/3/DINNER/standard {\"recipeId\":3,\"eaten\":false}", chosen().single())
-    }
-
-    @Test
-    fun withoutStandardMealsASkippedMealIsAsBefore() {
-        useBackend(standardMeals = false)
-        show { TodayScreen(api, { _, _ -> }, {}) }
-        compose.onNodeWithContentDescription("Next day").performClick()
-        waitFor("Skipped")
-        // The app asked, and the older server did not know the route.
-        compose.waitUntil(timeoutMillis = 10_000) { backend.requests.any { it.endsWith("/standard-meals") } }
-        assertEquals(0, count("Instead, one of my standard meals:"))
-    }
-
     // --- The Plan
 
     /** Shows the Plan of [backend], and once it is all there the menu of the [slot] meal ("lunch", "dinner") of the day headed [day]. */

@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 
 /**
  * What the progress screen loads, sends and shows while that runs or fails; the composable draws what is here and tells it
- * what the person did. A plain class in the screen's own [scope], as [dev.tobins.mealplanner.app.plan.TodayState] is; the
+ * what the person did. A plain class in the screen's own [scope], as [DiaryState] is; the
  * weight log stays in the [memory] for the next visit. What is typed and the suggestion put aside stay with the composable.
  *
  * A change is sent at once, as the person made it, and its answer is shown as the log; a failure is said with [say] and

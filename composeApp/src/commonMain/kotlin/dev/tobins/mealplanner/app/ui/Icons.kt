@@ -167,19 +167,11 @@ object AppIcons {
         )
     }
 
-    /** Material Symbol `today`. */
-    val Today: ImageVector by lazy {
+    /** Material Symbol `format_list_bulleted`: the diary's list of entries. */
+    val Diary: ImageVector by lazy {
         symbol(
-            "Today",
-            "M360-300q-42 0-71-29t-29-71q0-42 29-71t71-29q42 0 71 29t29 71q0 42-29 71t-71 29ZM200-80q-33 0-56.5-23.5T120-160v-560q0-33 23.5-56.5T200-800h40v-80h80v80h320v-80h80v80h40q33 0 56.5 23.5T840-720v560q0 33-23.5 56.5T760-80H200Zm0-80h560v-400H200v400Zm0-480h560v-80H200v80Zm0 0v-80 80Z",
-        )
-    }
-
-    /** Material Symbol `today (filled)`. */
-    val TodayFilled: ImageVector by lazy {
-        symbol(
-            "TodayFilled",
-            "M360-300q-42 0-71-29t-29-71q0-42 29-71t71-29q42 0 71 29t29 71q0 42-29 71t-71 29ZM200-80q-33 0-56.5-23.5T120-160v-560q0-33 23.5-56.5T200-800h40v-80h80v80h320v-80h80v80h40q33 0 56.5 23.5T840-720v560q0 33-23.5 56.5T760-80H200Zm0-80h560v-400H200v400Z",
+            "Diary",
+            "M360-200v-80h480v80H360Zm0-240v-80h480v80H360Zm0-240v-80h480v80H360ZM200-160q-33 0-56.5-23.5T120-240q0-33 23.5-56.5T200-320q33 0 56.5 23.5T280-240q0 33-23.5 56.5T200-160Zm0-240q-33 0-56.5-23.5T120-480q0-33 23.5-56.5T200-560q33 0 56.5 23.5T280-480q0 33-23.5 56.5T200-400Zm0-240q-33 0-56.5-23.5T120-720q0-33 23.5-56.5T200-800q33 0 56.5 23.5T280-720q0 33-23.5 56.5T200-640Z",
         )
     }
 
@@ -454,7 +446,7 @@ object AppIcons {
         listOf(
             Back, ChevronLeft, ChevronRight, More, Close, Torch, TorchOff, Add, Sync, Refresh, Edit, Person, Settings,
             Generate, Link, Offer, Pantry, Price,
-            Today, TodayFilled, Plan, PlanFilled, Shopping, ShoppingFilled, Recipes, RecipesFilled,
+            Diary, Plan, PlanFilled, Shopping, ShoppingFilled, Recipes, RecipesFilled,
             Progress, ProgressFilled, Lock, LockOpen, Swap, Star, StarFilled, Warning, Error,
             SectionFruitVeg, SectionBread, SectionDeli, SectionSauces, SectionMeat, SectionFish,
             SectionVegetarian, SectionDairy, SectionReadyMeals, SectionWorld, SectionTins,
