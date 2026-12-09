@@ -23,8 +23,6 @@ class LabelFixture(
     val shows: Map<LabelNutrient, Double>,
     /** How many of [shows] the rules read right, without doubt or with. */
     val readRight: Int,
-    /** Values the rules read wrongly and without doubt, because the recogniser's text is wrong there: listed so that no new one appears unseen. */
-    val readWrongly: Set<LabelNutrient>,
     /** What the recogniser made of the picture, one text per setting. */
     val texts: List<String>,
 )
@@ -36,7 +34,6 @@ val labelFixtures: List<LabelFixture> = listOf(
         perMl = false,
         shows = mapOf(ENERGY to 578.0, FAT to 46.0, SATURATED_FAT to 27.0, CARBS to 22.0, SUGARS to 15.0, PROTEIN to 12.5, SALT to 0.0125),
         readRight = 6,
-        readWrongly = setOf(),
         texts = listOf(
             """
 NUTRITION INFORMATION
@@ -73,7 +70,6 @@ Sodium Img 5mg
         perMl = false,
         shows = mapOf(ENERGY to 610.0, FAT to 48.0, SATURATED_FAT to 29.0, CARBS to 33.0, SUGARS to 29.0, PROTEIN to 6.9, SALT to 0.01),
         readRight = 4,
-        readWrongly = setOf(),
         texts = listOf(
             """
 RRA
@@ -209,8 +205,7 @@ Koel en droog bewaren. r “
         language = "English",
         perMl = false,
         shows = mapOf(ENERGY to 334.0, FAT to 3.5, SATURATED_FAT to 0.7, CARBS to 48.0, SUGARS to 18.0, FIBRE to 27.0, PROTEIN to 14.0, SALT to 0.95),
-        readRight = 4,
-        readWrongly = setOf(),
+        readRight = 5,
         texts = listOf(
             """
 NUTRITION INFORMATION
@@ -372,7 +367,6 @@ Jarn./ Rautaa / L{Snpoc
         perMl = false,
         shows = mapOf(ENERGY to 725.0, FAT to 71.4, SATURATED_FAT to 6.8, CARBS to 4.2, SUGARS to 4.1, FIBRE to 10.0, PROTEIN to 11.5, SALT to 0.01),
         readRight = 2,
-        readWrongly = setOf(),
         texts = listOf(
             """
 waarvan verzadigde vetzuren/dont acides gras
@@ -422,7 +416,6 @@ rwachsenen (8400 k1/2000 kcal)
         perMl = false,
         shows = mapOf(ENERGY to 260.0, FAT to 0.5, SATURATED_FAT to 0.1, CARBS to 30.0, SUGARS to 1.2, PROTEIN to 34.0, SALT to 10.8),
         readRight = 0,
-        readWrongly = setOf(PROTEIN),
         texts = listOf(
             """
 Nutrition Information
@@ -469,7 +462,6 @@ me contains approx 31 portion Seen Value
         perMl = false,
         shows = mapOf(ENERGY to 389.0, FAT to 1.2, SATURATED_FAT to 0.4, CARBS to 86.0, SUGARS to 7.9, FIBRE to 2.9, PROTEIN to 7.0, SALT to 1.0),
         readRight = 6,
-        readWrongly = setOf(),
         texts = listOf(
             """
 974] VALEURS NUTRITIONNELLES
@@ -510,7 +502,6 @@ Calcium
         perMl = false,
         shows = mapOf(ENERGY to 368.0, FAT to 11.0, SATURATED_FAT to 1.7, CARBS to 56.0, SUGARS to 49.0, FIBRE to 9.5, PROTEIN to 6.6, SALT to 0.02),
         readRight = 7,
-        readWrongly = setOf(),
         texts = listOf(
             """
 NUtRItIONeLe INFO / VALEURS NUTRITIONNELLES /
@@ -580,7 +571,6 @@ ee
         perMl = true,
         shows = mapOf(ENERGY to 14.0, FAT to 1.1, SATURATED_FAT to 0.0, CARBS to 0.0, SUGARS to 0.0, FIBRE to 0.3, PROTEIN to 0.5, SALT to 0.15),
         readRight = 7,
-        readWrongly = setOf(),
         texts = listOf(
             """
 NUTRITION
@@ -637,7 +627,6 @@ Calcium 120 mg*
         perMl = true,
         shows = mapOf(ENERGY to 20.0, FAT to 0.9, SATURATED_FAT to 0.9, CARBS to 2.7, SUGARS to 1.9, FIBRE to 0.1, PROTEIN to 0.1, SALT to 0.13),
         readRight = 5,
-        readWrongly = setOf(),
         texts = listOf(
             """
 Nutrition
@@ -700,7 +689,6 @@ which occur in natural ing trredients.
         perMl = true,
         shows = mapOf(ENERGY to 40.0, FAT to 1.5, SATURATED_FAT to 0.2, CARBS to 5.8, SUGARS to 0.0, FIBRE to 1.2, PROTEIN to 0.2, SALT to 0.11),
         readRight = 5,
-        readWrongly = setOf(),
         texts = listOf(
             """
 per 100 mi
@@ -749,7 +737,6 @@ _e Calcium on 120 mg”
         perMl = false,
         shows = mapOf(ENERGY to 510.0, FAT to 26.3, SATURATED_FAT to 13.5, CARBS to 55.9, SUGARS to 42.9, PROTEIN to 11.5, SALT to 0.445),
         readRight = 0,
-        readWrongly = setOf(ENERGY),
         texts = listOf(
             """
 Nani
@@ -815,7 +802,6 @@ cal) / “Referentni unos za proseËnu odraslu osobu (8 400
         perMl = false,
         shows = mapOf(ENERGY to 492.0, FAT to 47.0, SATURATED_FAT to 5.3, CARBS to 11.0, SUGARS to 5.0, FIBRE to 3.0, PROTEIN to 4.7, SALT to 3.2),
         readRight = 1,
-        readWrongly = setOf(SATURATED_FAT, PROTEIN),
         texts = listOf(
             """
 Déclaration Nutritionnelle. ee
@@ -874,7 +860,6 @@ GLUTEN AL IJTENVRI
         perMl = false,
         shows = mapOf(ENERGY to 329.0, FAT to 29.0, SATURATED_FAT to 3.4, CARBS to 12.0, SUGARS to 7.8, FIBRE to 2.3, PROTEIN to 3.8, SALT to 2.8),
         readRight = 2,
-        readWrongly = setOf(CARBS, PROTEIN, SALT),
         texts = listOf(
             """
 Déclaration nutritionnelle -
@@ -958,7 +943,6 @@ GLUTENFRI / GLUTENVAM
         perMl = false,
         shows = mapOf(ENERGY to 352.0, FAT to 1.2, SATURATED_FAT to 0.2, CARBS to 38.2, SUGARS to 8.0, FIBRE to 25.5, PROTEIN to 23.8, SALT to 0.04),
         readRight = 6,
-        readWrongly = setOf(),
         texts = listOf(
             """
 oedingswaarde per 100 g: energie 1478 kJ /
@@ -983,7 +967,6 @@ zout 0,04 g.
         perMl = false,
         shows = mapOf(ENERGY to 333.0, FAT to 0.9, SATURATED_FAT to 0.2, CARBS to 44.9, SUGARS to 2.1, FIBRE to 15.2, PROTEIN to 23.4, SALT to 0.04),
         readRight = 7,
-        readWrongly = setOf(),
         texts = listOf(
             """
 ygswaarde per 100 g: energie 1395 kJ /
@@ -1009,7 +992,6 @@ zout 0,04 q.
         perMl = false,
         shows = mapOf(ENERGY to 597.0, FAT to 48.5, SATURATED_FAT to 4.9, CARBS to 7.5, SUGARS to 1.5, FIBRE to 4.2, PROTEIN to 30.5, SALT to 0.0),
         readRight = 1,
-        readWrongly = setOf(SATURATED_FAT, CARBS, SUGARS, PROTEIN),
         texts = listOf(
             """
 Voedingswaarde/Nährwerte/Nutritional

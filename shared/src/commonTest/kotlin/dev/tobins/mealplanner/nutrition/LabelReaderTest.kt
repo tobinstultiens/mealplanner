@@ -31,7 +31,7 @@ class LabelReaderTest {
             right += readRight
             if (readRight < fixture.readRight) problems += "${fixture.barcode}: $readRight values right, were ${fixture.readRight}"
             for ((nutrient, read) in reading.values) {
-                if (read.amount != fixture.shows[nutrient] && !read.doubt && nutrient !in fixture.readWrongly) {
+                if (read.amount != fixture.shows[nutrient] && !read.doubt) {
                     problems += "${fixture.barcode}: $nutrient read as ${read.amount} without doubt, the table shows ${fixture.shows[nutrient]}"
                 }
             }
@@ -100,23 +100,23 @@ class LabelReaderTest {
     fun `a Dutch table is read, kJ and kcal on one line, with a decimal comma`() {
         val table = """
             Voedingswaarde per 100 g
-            Energie 1507 kJ / 360 kcal
+            Energie 1569 kJ / 375 kcal
             Vetten 12 g
             waarvan verzadigd 3,5 g
             Koolhydraten 31 g
             waarvan suikers 4,2 g
             Vezels 5,5 g
-            Eiwitten 36 g
+            Eiwitten 33 g
             Zout 0,75 g
         """.trimIndent()
         val reading = LabelReader.read(table)
         assertEquals(
-            mapOf(ENERGY to 360.0, FAT to 12.0, SATURATED_FAT to 3.5, CARBS to 31.0, SUGARS to 4.2, FIBRE to 5.5, PROTEIN to 36.0, SALT to 0.75),
+            mapOf(ENERGY to 375.0, FAT to 12.0, SATURATED_FAT to 3.5, CARBS to 31.0, SUGARS to 4.2, FIBRE to 5.5, PROTEIN to 33.0, SALT to 0.75),
             reading.values.mapValues { it.value.amount },
         )
         assertTrue(reading.doubtful.isEmpty())
         assertEquals(false, reading.perMl)
-        assertEquals(1507.0, reading.kilojoules)
+        assertEquals(1569.0, reading.kilojoules)
     }
 
     @Test
@@ -155,7 +155,7 @@ class LabelReaderTest {
 
     @Test
     fun `a g taken for a 9 is dropped when the other amounts show their g, and the value is marked`() {
-        val reading = LabelReader.read("Energie 169 kJ / 40 kcal\nVetten 1,5 g\nwaarvan verzadigdg 0,29\nKoolhydraten 9,89\nVezels 129\nEiwitten 0.29")
+        val reading = LabelReader.read("Energie 251 kJ / 60 kcal\nVetten 1,5 g\nwaarvan verzadigdg 0,29\nKoolhydraten 9,89\nVezels 129\nEiwitten 0.29")
         assertEquals(0.2, reading.values.getValue(SATURATED_FAT).amount)
         assertEquals(9.8, reading.values.getValue(CARBS).amount)
         assertEquals(1.2, reading.values.getValue(FIBRE).amount)
@@ -310,21 +310,75 @@ class LabelReaderTest {
         assertTrue(unfit.getValue(ENERGY).doubt && unfit.getValue(FAT).doubt && unfit.getValue(CARBS).doubt)
     }
 
+    // --- What the table's own sums say
+
+    @Test
+    fun `kilojoules and kilocalories that disagree give the one the macros fit, marked`() {
+        // 2135 kJ is 510 kcal and the 544 is misread: fat, carbohydrates and protein give 502
+        val reading = LabelReader.read("Energie 2135 kJ / 544 kcal\nVetten 26 g\nKoolhydraten 56 g\nEiwitten 11 g")
+        assertEquals(ReadAmount(510.0, doubt = true), reading.values[ENERGY])
+        // here the kilocalories fit and the kilojoules are misread: the kilocalories stay, marked
+        val other = LabelReader.read("Energie 2900 kJ / 510 kcal\nVetten 26 g\nKoolhydraten 56 g\nEiwitten 11 g")
+        assertEquals(ReadAmount(510.0, doubt = true), other.values[ENERGY])
+    }
+
+    @Test
+    fun `kilojoules and kilocalories that agree to the rounding are not in doubt`() {
+        val reading = LabelReader.read("Energie 59 kJ / 14 kcal\nVetten 1,1 g\nKoolhydraten 0,5 g\nEiwitten 0,5 g")
+        assertEquals(ReadAmount(14.0), reading.values[ENERGY])
+    }
+
+    @Test
+    fun `energy that the macros do not give marks every value in the sum`() {
+        val tooLittle = LabelReader.read("Energie 260 kcal\nVetten 0,5 g\nKoolhydraten 30 g\nEiwitten 3 g").values
+        assertTrue(listOf(ENERGY, FAT, CARBS, PROTEIN).all { tooLittle.getValue(it).doubt })
+        val tooMuch = LabelReader.read("Energie 100 kcal\nVetten 12 g\nKoolhydraten 30 g\nEiwitten 3 g").values
+        assertTrue(listOf(ENERGY, FAT, CARBS, PROTEIN).all { tooMuch.getValue(it).doubt })
+    }
+
+    @Test
+    fun `energy within the margin of the macros is not in doubt`() {
+        // polyols give less than the 4 kcal a gram: 0,88 of the energy is what a real table was seen to give
+        val reading = LabelReader.read("Energie 352 kcal\nVetten 1,2 g\nKoolhydraten 38,2 g\nEiwitten 30 g\nVezels 12 g")
+        assertTrue(reading.doubtful.isEmpty(), "${reading.doubtful}")
+    }
+
+    @Test
+    fun `a sum of more than 100 g in 100 g marks the values in it`() {
+        val reading = LabelReader.read("Vetten 60 g\nKoolhydraten 30 g\nEiwitten 20 g")
+        assertEquals(setOf(FAT, CARBS, PROTEIN), reading.doubtful)
+    }
+
+    @Test
+    fun `a value no table can have is not read, not even as zero`() {
+        val reading = LabelReader.read("Energie 1200 kcal\nVetten 140 g\nKoolhydraten 30 g")
+        assertNull(reading.values[ENERGY])
+        assertNull(reading.values[FAT])
+        assertEquals(30.0, reading.values.getValue(CARBS).amount)
+    }
+
+    @Test
+    fun `a number without its g is marked, since the line was misread`() {
+        val reading = LabelReader.read("Vetten 12\nKoolhydraten 31 g")
+        assertTrue(reading.values.getValue(FAT).doubt)
+        assertFalse(reading.values.getValue(CARBS).doubt)
+    }
+
     // --- Several recognitions
 
     @Test
     fun `a value two recognitions agree on is not in doubt, one they differ on is`() {
-        val a = "Energie 169 kJ / 40 kcal\nVetten 1,5 g\nEiwitten 0,2 g"
-        val b = "Energie 169 kJ / 40 kcal\nVetten 1,5 g\nEiwitten 0,3 g"
+        val a = "Energie 251 kJ / 60 kcal\nVetten 1,5 g\nEiwitten 0,2 g"
+        val b = "Energie 251 kJ / 60 kcal\nVetten 1,5 g\nEiwitten 0,3 g"
         val reading = LabelReader.read(listOf(a, b))
-        assertEquals(ReadAmount(40.0), reading.values[ENERGY])
+        assertEquals(ReadAmount(60.0), reading.values[ENERGY])
         assertEquals(ReadAmount(1.5), reading.values[FAT])
         assertTrue(reading.values.getValue(PROTEIN).doubt)
     }
 
     @Test
     fun `a value only one recognition read stays as it was read`() {
-        val reading = LabelReader.read(listOf("Energie 169 kJ / 40 kcal", "Energie 169 kJ / 40 kcal\nVetten 1,5 g"))
+        val reading = LabelReader.read(listOf("Energie 169 kJ / 40 kcal", "Energie 251 kJ / 60 kcal\nVetten 1,5 g"))
         assertEquals(ReadAmount(1.5), reading.values[FAT])
     }
 

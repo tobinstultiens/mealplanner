@@ -1466,5 +1466,10 @@ read and discarded).
   `LabelReader` (`shared/.../nutrition/LabelReader.kt`), which holds the rules and is tested on the uncorrected text of real
   tables (`LabelFixtures.kt`, each with the barcode of its product at Open Food Facts; no pictures are kept). A number read
   with doubt is marked "check this"; one not read stays empty, never zero.
+- **Doubt:** a value is marked when the table's own sums do not fit: kJ and kcal that differ by more than 3 % (the one the
+  macros fit is taken), energy more than 3 % over (or, with fat, carbohydrates and protein all read, less than 85 % of) what
+  9, 4, 4 and 2 kcal a gram of fat, carbohydrates, protein and fibre give (the true tables of the tests gave 0.88 to 1.00),
+  sugar over carbohydrates, saturated fat over fat, protein, carbohydrates, fat, fibre and salt over 100 g together; and a
+  number read without its g. What no table can have (over 100 g, over 900 kcal) is not read.
 - **Limit:** on photos of curved or coloured packs Tesseract misreads digits (a lost decimal point, a "g" read as 9); the
   rules repair what the table's own sums show, and mark what they cannot be sure of.

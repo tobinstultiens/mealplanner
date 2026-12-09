@@ -1,6 +1,7 @@
 package dev.tobins.mealplanner.nutrition
 
 import kotlinx.serialization.Serializable
+import kotlin.math.abs
 import kotlin.math.roundToLong
 
 /*
@@ -54,13 +55,13 @@ object LabelReader {
      * per 100 g is read, wherever it stands; where it cannot be told which amount of a row is which, the row is left
      * unread. Text with no table gives an empty reading.
      */
-    fun read(text: String): LabelReading = readOne(text)
+    fun read(text: String): LabelReading = audit(readOne(text))
 
     /**
      * The values in several recognitions of the same photo, made with different settings and so with different mistakes:
      * a value that two of them agree on is the more certain for it, and one they give differently is read with doubt.
      */
-    fun read(texts: List<String>): LabelReading = merge(texts.map(::readOne))
+    fun read(texts: List<String>): LabelReading = audit(merge(texts.map(::readOne)))
 
     private fun readOne(text: String): LabelReading {
         val lines = linesOf(text)
@@ -75,8 +76,33 @@ object LabelReader {
             cell(amount, unitsAttached, guessed = header.columns == null && row.size > 1)?.let { nutrient.reading!! to it }
         }.toMap().let { read -> if (LabelNutrient.SALT in read) read else read + listOfNotNull(sodiumAsSalt(rows[Nutrient.SODIUM].orEmpty(), header)?.let { LabelNutrient.SALT to it }) }
         val (values, broken) = settle(cells, energy?.kcal?.amount)
-        val kcal = energy?.kcal?.let { if (LabelNutrient.ENERGY in broken) it.copy(doubt = true) else it }
+        val kcal = energy?.let { kcalOf(it, values) }?.let { if (LabelNutrient.ENERGY in broken) it.copy(doubt = true) else it }
         return LabelReading(values + listOfNotNull(kcal?.let { LabelNutrient.ENERGY to it }), header.perMl, energy?.kilojoules)
+    }
+
+    /**
+     * What the table's own sums say of the values once they are merged: the values that do not fit each other (see [broken])
+     * are read with doubt, whichever text each came from.
+     */
+    private fun audit(reading: LabelReading): LabelReading {
+        val broken = broken(reading.values.mapValues { it.value.amount }, reading.values[LabelNutrient.ENERGY]?.amount)
+        if (broken.isEmpty()) return reading
+        return reading.copy(values = reading.values.mapValues { (nutrient, read) -> if (nutrient in broken) read.copy(doubt = true) else read })
+    }
+
+    /**
+     * The energy of a table that gives kilojoules and kilocalories that do not match: the one the other values fit is taken,
+     * and marked, since one of the two numbers is misread and which is only known from the sum.
+     */
+    private fun kcalOf(energy: Energy, values: Map<LabelNutrient, ReadAmount>): ReadAmount? {
+        val read = energy.kcal ?: return null
+        val kilojoules = energy.kilojoules
+        if (!energy.disagree || kilojoules == null) return read
+        val derived = (kilojoules / KJ_PER_KCAL).roundToLong().toDouble()
+        val amounts = values.mapValues { it.value.amount }
+        val given = energyOf(amounts)
+        val better = complete(amounts) && derived <= MOST_KCAL && abs(derived - given) < abs(read.amount - given)
+        return ReadAmount(if (better) derived else read.amount, doubt = true)
     }
 
     private fun merge(readings: List<LabelReading>): LabelReading {
@@ -108,7 +134,8 @@ object LabelReader {
     /** [guessed] when the row has several columns and nothing said which is the one per 100 g: the first was taken. */
     private fun cell(amount: Amount, unitsAttached: Boolean, guessed: Boolean): Cell? {
         val digits = amount.digits
-        var doubt = amount.fixed || amount.less || guessed
+        // A number without its g is one whose line was misread: the unit is lost or the number is a letter taken for a digit.
+        var doubt = amount.fixed || amount.less || guessed || amount.measure == null
         val candidates = when {
             // "01 g": the point was lost, which a whole number does not start with a 0 for.
             !amount.decimal && digits.length >= 2 && digits.startsWith("0") -> listOf("0." + digits.drop(1)).also { doubt = true }
@@ -159,15 +186,33 @@ object LabelReader {
         for ((part, whole) in listOf(LabelNutrient.SUGARS to LabelNutrient.CARBS, LabelNutrient.SATURATED_FAT to LabelNutrient.FAT)) {
             if (v(part) != null && v(whole) != null && v(part)!! > v(whole)!!) broken += listOf(part, whole)
         }
-        if (kcal != null) {
-            val given = 9 * (v(LabelNutrient.FAT) ?: 0.0) + 4 * (v(LabelNutrient.CARBS) ?: 0.0) + 4 * (v(LabelNutrient.PROTEIN) ?: 0.0) + 2 * (v(LabelNutrient.FIBRE) ?: 0.0)
-            val all = listOf(LabelNutrient.FAT, LabelNutrient.CARBS, LabelNutrient.PROTEIN).all { v(it) != null }
-            // Alcohol and polyols give energy the figures do not, so the margin is wide; what is too much is certainly wrong, too little only likely.
-            if (given > kcal * 1.3 + 20 || all && given < kcal * 0.7 - 20) {
-                broken += listOf(LabelNutrient.ENERGY, LabelNutrient.FAT, LabelNutrient.CARBS, LabelNutrient.PROTEIN, LabelNutrient.FIBRE).filter { it == LabelNutrient.ENERGY || it in values }
-            }
+        if (kcal != null && !energyFits(kcal, values)) {
+            broken += listOf(LabelNutrient.ENERGY, LabelNutrient.FAT, LabelNutrient.CARBS, LabelNutrient.PROTEIN, LabelNutrient.FIBRE).filter { it == LabelNutrient.ENERGY || it in values }
         }
+        // Nothing weighs more than 100 g per 100 g: the parts of the table together do not either (a gram of slack for rounding).
+        val weighed = listOf(LabelNutrient.PROTEIN, LabelNutrient.CARBS, LabelNutrient.FAT, LabelNutrient.FIBRE, LabelNutrient.SALT).filter { it in values }
+        if (weighed.sumOf { v(it)!! } > MOST_G + 1) broken += weighed
         return broken
+    }
+
+    /**
+     * Whether [kcal] is what the fat, carbohydrates, protein and fibre in [values] give (9, 4, 4 and 2 kcal a gram). The true
+     * values of the sixteen tables of the tests give 0,88 to 1,00 of the table's energy (polyols and alcohol give energy the
+     * figures leave out, rounding the rest), so more than 3 % over is wrong and, when all three of fat, carbohydrates and
+     * protein are there, less than 85 % is likely wrong; a few kcal of slack keep a small value from failing on rounding.
+     */
+    private fun energyFits(kcal: Double, values: Map<LabelNutrient, Double>): Boolean {
+        val given = energyOf(values)
+        // Too much energy from what is there is wrong whatever is missing; too little only shows when all three are there.
+        return given <= kcal * 1.03 + 5 && (!complete(values) || given >= kcal * 0.85 - 5)
+    }
+
+    private fun complete(values: Map<LabelNutrient, Double>) = listOf(LabelNutrient.FAT, LabelNutrient.CARBS, LabelNutrient.PROTEIN).all { it in values }
+
+    /** The kcal the fat, carbohydrates, protein and fibre of [values] give (those there are). */
+    private fun energyOf(values: Map<LabelNutrient, Double>): Double {
+        fun v(n: LabelNutrient) = values[n] ?: 0.0
+        return 9 * v(LabelNutrient.FAT) + 4 * v(LabelNutrient.CARBS) + 4 * v(LabelNutrient.PROTEIN) + 2 * v(LabelNutrient.FIBRE)
     }
 
     /** Salt from sodium when the table gives only that: a gram of sodium is 2,5 g of salt ([Salt]). */
@@ -178,7 +223,7 @@ object LabelReader {
     }
 
     /** The energy a row of the table gives, as kcal and as kJ, each the column per 100 g's. */
-    private class Energy(val kcal: ReadAmount?, val kilojoules: Double?) {
+    private class Energy(val kcal: ReadAmount?, val kilojoules: Double?, val disagree: Boolean = false) {
         companion object {
             fun of(found: List<Amount>, header: Header): Energy? {
                 val kcals = found.filter { it.measure == Measure.KCAL }
@@ -194,9 +239,10 @@ object LabelReader {
                 }
                 val read = kcal?.takeIf { it.number <= MOST_KCAL }
                 if (read != null) {
-                    val off = kj != null && kj / KJ_PER_KCAL / read.number !in 0.85..1.15
+                    // The two are one amount in two units, so they agree to the rounding of each (a kcal of slack for a small one).
+                    val off = kj != null && abs(kj / KJ_PER_KCAL - read.number) > read.number * 0.03 + 1
                     val guessed = header.columns == null && kcals.size > 1
-                    return Energy(ReadAmount(read.number, read.fixed || read.less || off || guessed), kj)
+                    return Energy(ReadAmount(read.number, read.fixed || read.less || off || guessed), kj, disagree = off)
                 }
                 if (kj == null) return null
                 // Only the kilojoules are given: kcal is worked out from them, and that is something to look at.
