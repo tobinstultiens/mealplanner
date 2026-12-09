@@ -1,3 +1,5 @@
+import java.util.zip.ZipFile
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
@@ -53,6 +55,9 @@ android {
             // The server a fresh install logs in to, straight away; still changeable in the settings.
             buildConfigField("String", "SERVER_URL", "\"$releaseServerUrl\"")
             buildConfigField("boolean", "SERVER_URL_BUILT_IN", "${releaseServerUrl.isNotEmpty()}")
+            // The label reader's native code (Tesseract) is about 8 MB per processor type; a current phone needs
+            // 64-bit ARM only (issue 502). The debug build keeps every type, so it runs on an x86_64 emulator.
+            ndk { abiFilters += NativeLibsCheck.RELEASE_ABI }
         }
     }
 
@@ -112,6 +117,63 @@ androidComponents {
             doLast { PlayServicesCheck.verify(runtime.get()) }
         }
         tasks.matching { it.name == "assemble$name" || it.name == "lint$name" }.configureEach { dependsOn(noPlayServices) }
+    }
+}
+
+/**
+ * The release carries native code for 64-bit ARM only (issue 502) and the debug build for the emulator too (x86_64).
+ * CI builds no release APK, so the first task checks the filter the build is configured with, and runs with
+ * assemble of either variant; the second looks into the built APK, whenever one is assembled.
+ */
+androidComponents {
+    onVariants { variant ->
+        val name = variant.name.replaceFirstChar { it.uppercase() }
+        val variantName = variant.name
+        val filters = android.buildTypes.getByName(variant.buildType ?: "debug").ndk.abiFilters.toList()
+        val config = tasks.register("verify${name}NativeLibsConfig") {
+            group = "verification"
+            description = "Fails when the ${variant.name} build is not set to pack the native libraries it should."
+            doLast { NativeLibsCheck.verifyFilters(variantName, filters) }
+        }
+        val apks = variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.APK)
+        val apk = tasks.register("verify${name}NativeLibs") {
+            group = "verification"
+            description = "Fails when the ${variant.name} APK holds native libraries it should not, or lacks x86_64 (debug)."
+            inputs.dir(apks)
+            doLast { NativeLibsCheck.verifyApks(variantName, inputs.files.asFileTree.filter { it.extension == "apk" }.files.toList()) }
+        }
+        tasks.matching { it.name == "assemble$name" }.configureEach { dependsOn(config, apk) }
+        // CI builds the debug APK only: the release's filter is checked there too.
+        if (variantName == "debug") tasks.matching { it.name == "assembleDebug" }.configureEach { dependsOn("verifyReleaseNativeLibsConfig") }
+    }
+}
+
+/** An object rather than a function of this script, which the configuration cache could not keep. */
+object NativeLibsCheck {
+    const val RELEASE_ABI = "arm64-v8a"
+    private const val EMULATOR_ABI = "x86_64"
+
+    /** Fails unless [filters] (the build type's `abiFilters`; empty: every type) is what [variant] needs. */
+    fun verifyFilters(variant: String, filters: List<String>) {
+        if (variant == "release") {
+            check(filters == listOf(RELEASE_ABI)) { "The release must pack native code for $RELEASE_ABI only (issue 502), but its abiFilters are $filters" }
+        } else {
+            check(filters.isEmpty() || EMULATOR_ABI in filters) { "The $variant build must pack $EMULATOR_ABI to run on the emulator, but its abiFilters are $filters" }
+        }
+    }
+
+    /** Fails when a release APK holds a folder under `lib/` other than [RELEASE_ABI], or another variant's lacks [EMULATOR_ABI]. */
+    fun verifyApks(variant: String, apks: List<File>) {
+        apks.forEach { apk ->
+            val abis = ZipFile(apk).use { zip ->
+                zip.entries().asSequence().map { it.name }.filter { it.startsWith("lib/") }.map { it.removePrefix("lib/").substringBefore('/') }.toSortedSet()
+            }
+            if (variant == "release") {
+                check(abis.all { it == RELEASE_ABI }) { "${apk.name} holds native code for ${abis - RELEASE_ABI}; the release carries $RELEASE_ABI only (issue 502)" }
+            } else {
+                check(EMULATOR_ABI in abis) { "${apk.name} holds native code for $abis but not $EMULATOR_ABI, so it would not run on the emulator" }
+            }
+        }
     }
 }
 
