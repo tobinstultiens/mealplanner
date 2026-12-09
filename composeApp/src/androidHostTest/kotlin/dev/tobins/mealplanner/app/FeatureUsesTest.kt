@@ -22,7 +22,7 @@ class FeatureUsesTest {
         "prices" to setOf("ingredients", "shopping", "ui"),
         "recipes" to setOf("ingredients", "plan", "prices", "ui"),
         "shopping" to setOf("accounts", "ingredients", "prices", "ui"),
-        "tracking" to setOf("ingredients", "plan", "ui"),
+        "tracking" to setOf("ingredients", "plan", "recipes", "ui"),
         "ui" to emptySet(),
     )
 

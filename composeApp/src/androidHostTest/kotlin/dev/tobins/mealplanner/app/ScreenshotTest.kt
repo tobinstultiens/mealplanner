@@ -32,8 +32,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.tobins.mealplanner.api.Offer
-import dev.tobins.mealplanner.api.LogEntry
-import dev.tobins.mealplanner.api.LoggedFood
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -42,6 +40,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -157,7 +157,6 @@ import dev.tobins.mealplanner.app.shopping.shoppingList
 import dev.tobins.mealplanner.app.shopping.shoppingServer
 import dev.tobins.mealplanner.app.tracking.KeptWeightNote
 import dev.tobins.mealplanner.app.tracking.DiaryScreen
-import dev.tobins.mealplanner.app.tracking.LogFoodPlace
 import dev.tobins.mealplanner.app.tracking.LogFoodScreen
 import dev.tobins.mealplanner.app.tracking.ProgressScreen
 import dev.tobins.mealplanner.app.tracking.TrackingMsg
@@ -436,12 +435,6 @@ private fun cookingSiteChoices(choice: SiteChoice, url: String) {
     }
 }
 
-/** The protein bar of the fake backend's log ([Shot.loggedFoods]): one bar, counted when its label said less than now. */
-private val loggedProteinBar = LogEntry(
-    0, FakeBackend.TODAY, "1 bar Protein bar chocolate", 160.0, 13.0, fibreG = 2.5,
-    food = LoggedFood(40, "Protein bar chocolate", 1.0, "bar"),
-)
-
 /** The snackbar of a recipe added with ingredients to link, shown the way [announceAdded] shows it. */
 @Composable
 private fun addedSnackbar() {
@@ -543,14 +536,16 @@ enum class Shot(
     val slotFoods: Boolean = false,
     /** The fake backend without a weigh-in and without anything logged this week, as an account that has just begun. */
     val emptyProgress: Boolean = false,
-    /** The fake backend's log with foods (issue 362): after the typed apple, a bar of the protein bar and a muesli bar since gone. */
-    val loggedFoods: Boolean = false,
     /** The fake backend's diary of three groups (issue 466). */
     val diary: Boolean = false,
+    /** The fake backend's lists for the log-food screen (issue 468): six recent foods, three combos and three recipes. */
+    val logFood: Boolean = false,
     /** Texts to type before the [taps], each into the text field labelled with the first of the pair. */
     val types: List<Pair<String, String>> = emptyList(),
     /** Texts to tap in turn once each is shown, each with a text to wait for after it, such as a dialog's or a snackbar's. */
     val taps: List<Pair<String, String>> = emptyList(),
+    /** Descriptions of buttons that carry no text (a plus), pressed in turn once each is shown, each with a text to wait for after it. */
+    val presses: List<Pair<String, String>> = emptyList(),
     /** A text the picture must show, waited for before it is taken: one that comes from the last answer the screen needs. */
     val shows: String? = null,
     /** What the fake backend is given before the screen loads, such as the recipes picked for the week. */
@@ -606,35 +601,31 @@ enum class Shot(
         types = listOf("Add an ingredient" to "protein"), taps = listOf("Protein bar chocolate" to "Amount"),
         content = { api, _ -> SlotFoodScreen(api, FakeBackend.WEEK_START, FoodPlace(1, MealSlot.SNACK), {}, {}) },
     ),
-    // A food picked for the log: "Also eaten" and the day above the protein bar found among the account's own, starting in
-    // 100 g, its weight and kcal under its name. In both languages and at the largest font.
-    LOG_FOOD_PICKED(
-        writing = true, loggedFoods = true, heightDp = 640,
-        types = listOf("Add an ingredient" to "protein"), taps = listOf("Protein bar chocolate" to "Amount"),
-        content = { api, _ -> LogFoodScreen(api, LogFoodPlace(FakeBackend.TODAY), {}, {}) },
+    // The log-food screen (issue 468): the three lists with something picked from each, in English, in Dutch and at the largest font.
+    LOG_FOOD_RECENT(
+        writing = true, logFood = true, heightDp = 900,
+        presses = listOf("Add Apple" to "78 kcal picked", "Add Skyr, plain" to "267 kcal picked"),
+        content = { api, _ -> LogFoodScreen(api, FakeBackend.TODAY, {}, {}) },
     ),
-    LOG_FOOD_PICKED_NL(
-        writing = true, loggedFoods = true, dutch = true, heightDp = 640,
-        types = listOf("Ingrediënt toevoegen" to "protein"), taps = listOf("Protein bar chocolate" to "Hoeveelheid"),
-        content = { api, _ -> LogFoodScreen(api, LogFoodPlace(FakeBackend.TODAY), {}, {}) },
+    LOG_FOOD_RECENT_NL(
+        writing = true, logFood = true, dutch = true, heightDp = 900,
+        presses = listOf("Voeg Apple toe" to "78 kcal gekozen", "Voeg Skyr, plain toe" to "267 kcal gekozen"),
+        content = { api, _ -> LogFoodScreen(api, FakeBackend.TODAY, {}, {}) },
     ),
-    LOG_FOOD_PICKED_X2(
-        writing = true, loggedFoods = true, fontScale = 2.0f, heightDp = 900,
-        types = listOf("Add an ingredient" to "protein"), taps = listOf("Protein bar chocolate" to "Amount"),
-        content = { api, _ -> LogFoodScreen(api, LogFoodPlace(FakeBackend.TODAY), {}, {}) },
+    LOG_FOOD_RECENT_X2(
+        writing = true, logFood = true, fontScale = 2.0f, heightDp = 1500,
+        presses = listOf("Add Apple" to "78 kcal picked"),
+        content = { api, _ -> LogFoodScreen(api, FakeBackend.TODAY, {}, {}) },
     ),
-    // The protein bar of the log opened to change: what it counted when logged, kept, and that its values have changed since.
-    LOG_FOOD_CHANGED(
-        writing = true, loggedFoods = true, heightDp = 640, shows = "Protein bar chocolate · 45",
-        content = { api, _ -> LogFoodScreen(api, LogFoodPlace(FakeBackend.TODAY, loggedProteinBar), {}, {}) },
+    LOG_FOOD_COMBOS(
+        writing = true, logFood = true, heightDp = 900,
+        taps = listOf("Combos" to "A combo is a set of foods"), presses = listOf("Add Afternoon snack" to "kcal picked"),
+        content = { api, _ -> LogFoodScreen(api, FakeBackend.TODAY, {}, {}) },
     ),
-    LOG_FOOD_CHANGED_NL(
-        writing = true, loggedFoods = true, dutch = true, heightDp = 640, shows = "Protein bar chocolate · 45",
-        content = { api, _ -> LogFoodScreen(api, LogFoodPlace(FakeBackend.TODAY, loggedProteinBar), {}, {}) },
-    ),
-    LOG_FOOD_CHANGED_X2(
-        writing = true, loggedFoods = true, fontScale = 2.0f, heightDp = 1000, shows = "Protein bar chocolate · 45",
-        content = { api, _ -> LogFoodScreen(api, LogFoodPlace(FakeBackend.TODAY, loggedProteinBar), {}, {}) },
+    LOG_FOOD_RECIPES(
+        writing = true, logFood = true, heightDp = 900,
+        taps = listOf("Recipes" to "One serving of a recipe"), presses = listOf("Add Lentil soup with spinach" to "420 kcal picked"),
+        content = { api, _ -> LogFoodScreen(api, FakeBackend.TODAY, {}, {}) },
     ),
     // What the search finds for the snack, as the recipe editor's: the account's product first, "New product" last.
     SLOT_FOOD_SEARCH(
@@ -1126,8 +1117,8 @@ class ScreenshotTest(private val shot: Shot, private val look: Look) {
         laterVerdicts = shot.laterVerdicts,
         writing = shot.writing,
         slotFoods = shot.slotFoods,
-        loggedFoods = shot.loggedFoods,
         diary = shot.diary,
+        logFood = shot.logFood,
     )
         .also { it.profile = shot.profile }
         .also {
@@ -1184,6 +1175,12 @@ class ScreenshotTest(private val shot: Shot, private val look: Look) {
             shot.taps.forEach { (target, shown) ->
                 waitForText(target)
                 compose.onNodeWithText(target).performClick()
+                waitForText(shown)
+                compose.waitForIdle()
+            }
+            shot.presses.forEach { (description, shown) ->
+                compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithContentDescription(description).performClick()
                 waitForText(shown)
                 compose.waitForIdle()
             }

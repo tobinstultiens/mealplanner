@@ -283,7 +283,7 @@ screen uses to draw. A feature's screens, the classes they read (`ShoppingSessio
 | `recipes` | The recipe bank, lists, picker, editor and draft, pictures, cook mode, generation, toppings |
 | `ingredients` | The ingredient mapping, the pantry, products and their lookups and pictures, the barcode scanner, foods |
 | `prices` | Offers, prices, deal verdicts, the queue of excluded offers, "not this ingredient" |
-| `tracking` | The progress screen and the logged foods |
+| `tracking` | The diary, the log-food screen and the progress screen |
 | `accounts` | Login, registration, account requests and shops, the profile, the server settings |
 
 ### What stays in the root package
@@ -319,6 +319,8 @@ work, not as a rule:
 - These pairs use each other: `plan` and `ingredients`, `plan` and `recipes`, `plan` and `tracking`,
   `recipes` and `ingredients`, `shopping` and `prices`, `shopping` and `ingredients`, `shopping` and
   `accounts`.
+- `tracking` (`LogFoodState`) uses `recipes` for the ingredient search it shares with the recipe editor (`FoodSearchState`, `found`),
+  a food's starting amount and a NEVO food's name, as the server's `tracking` uses `recipes`.
 - `accounts` (`ServerSettingsScreen`) uses `prices` and `shopping`, and `prices` uses `ShoppingSession`,
   `ShoppingServer` and `ShoppingCache` of `shopping`.
 
@@ -487,12 +489,16 @@ after another, links a text and places a section (`place`, with `Placement`); it
 composable; its state looks a product up by name or barcode (the server asks AH and Open Food Facts), hands the answer to
 the form, keeps what the lookup said over a re-created activity (`ProductState.saver`) and saves once (`saving`).
 
-The progress screen and the log's food screen (`tracking/ProgressState.kt`, `LogFoodState.kt`) follow it with a server interface
-each (`ProgressServer`, `LogFoodServer`), made from the `api` the screen is given, so `ProgressScreen` and `LogFoodScreen` keep
-their signatures for the diary and the tabs. The progress screen keeps its weight log in the `ScreenMemory`, sends a weigh-in or its
+The progress screen (`tracking/ProgressState.kt`) follows it with a server interface (`ProgressServer`), made from the `api` the
+screen is given, so `ProgressScreen` keeps its signature for the tabs. It keeps its weight log in the `ScreenMemory`, sends a weigh-in or its
 removal at once and shows the log the server answers; a failure is said with `say`, and the offer to put a removed weigh-in back
-goes through `offerUndo`, as the Adjust screen's. What is typed and the suggestion put aside stay in the composable. The food
-screen's state is thin, as the slot's: the `FoodScreen` it sits in says a failure.
+goes through `offerUndo`, as the Adjust screen's. What is typed and the suggestion put aside stay in the composable.
+
+The log-food screen (`tracking/LogFoodState.kt`, `LogFoodServer`, issue 468) keeps in its `Place` what a re-created activity must not
+lose: the time, the list, the search, what is picked and the product form that is open. It loads the lists (the ingredients, the recent
+foods, the combos and my recipes) side by side, so one that fails leaves the others usable; its rows, the sum of kcal picked, the
+logging of the picks one request after another (what went through is no longer picked) and the saving of the picked foods as a combo
+are the state class's, so a test reads them without drawing.
 
 The prices' screens, the account screens and the shell (`prices/OffersScreenState.kt`, `PricesScreenState.kt`, `accounts/ProfileScreenState.kt`,
 `AccountRequestsState.kt`, `ConnectionCheck.kt`, `AppState.kt`) follow it with a server interface each (`OffersServer`, `PricesServer`,

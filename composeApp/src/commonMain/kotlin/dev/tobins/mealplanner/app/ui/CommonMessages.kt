@@ -29,7 +29,6 @@ enum class CommonMsg(override val english: String, override val dutch: String) :
     UNREADABLE_ANSWER("the server's answer could not be read", "het antwoord van de server was niet te lezen"),
 
     // --- Today
-    ALSO_EATEN("Also eaten", "Ook gegeten"),
     KCAL_PROTEIN("{0} kcal · {1} g protein", "{0} kcal · {1} g eiwit"),
     KCAL_PROTEIN_FIBRE("{0} kcal · {1} g protein · {2} g fibre", "{0} kcal · {1} g eiwit · {2} g vezels"),
 

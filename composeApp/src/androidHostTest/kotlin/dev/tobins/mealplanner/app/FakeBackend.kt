@@ -4,6 +4,7 @@ import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import dev.tobins.mealplanner.api.AccountRequest
 import dev.tobins.mealplanner.api.LoginRefusal
+import dev.tobins.mealplanner.api.Combo
 import dev.tobins.mealplanner.api.CookingSyncStatus
 import dev.tobins.mealplanner.api.DailyTargets
 import dev.tobins.mealplanner.api.DiaryEntry
@@ -76,6 +77,9 @@ import dev.tobins.mealplanner.app.recipes.summary
 import dev.tobins.mealplanner.app.shopping.shopping
 import dev.tobins.mealplanner.app.tracking.changeWeights
 import dev.tobins.mealplanner.app.tracking.diaryDay
+import dev.tobins.mealplanner.app.tracking.logFoodCatalogue
+import dev.tobins.mealplanner.app.tracking.logFoodRoute
+import dev.tobins.mealplanner.app.tracking.startingCombos
 import dev.tobins.mealplanner.app.tracking.diaryEntryRoute
 import dev.tobins.mealplanner.app.tracking.logRoute
 import dev.tobins.mealplanner.app.ui.mondayOf
@@ -170,6 +174,8 @@ class FakeBackend(
      * at 15:30, with carbs and fat targets; without it every day of the diary is empty. Changes to an entry are kept.
      */
     internal val diary: Boolean = false,
+    /** The log-food screen's lists (issue 468): the foods of the design in the catalogue, six recent foods, three combos and three recipes. */
+    internal val logFood: Boolean = false,
 ) : AutoCloseable {
     /** Every call that changed something, as `PUT /api/recipes/7/rotation {"inRotation":false}`, for a test to read. */
     val changes: MutableList<String> = CopyOnWriteArrayList()
@@ -370,6 +376,7 @@ class FakeBackend(
     internal fun route(method: String, path: String, sent: String, query: Map<String, String> = emptyMap()): String? {
         val parts = path.trim('/').split('/')
         picksRoute(method, parts, query, sent)?.let { return it }
+        logFoodRoute(method, path, sent)?.let { return it }
         if (parts.getOrNull(1) == "plans" && (parts.getOrNull(3) == "planning" || parts.lastOrNull() == "move")) return planningRoute(method, path, sent, query)
         if (parts.getOrNull(1) == "recipes" && method != "GET") return changeRecipes(method, parts, sent)
         if (parts.getOrNull(1) == "registration" || parts.getOrNull(1) == "registrations") return registrationRoute(method, parts, sent)
@@ -491,7 +498,11 @@ class FakeBackend(
 
     init {
         if (slotFoods || loggedFoods) catalogue += proteinBar
+        if (logFood) catalogue += logFoodCatalogue()
     }
+
+    /** The account's combos (issue 468); one made on the log-food screen stays. */
+    internal val combos: MutableList<Combo> = CopyOnWriteArrayList(startingCombos())
 
     /**
      * Every day's log (issue 362), by date, once a day is asked for: the typed apple, with [loggedFoods] a bar of the protein bar
@@ -501,6 +512,9 @@ class FakeBackend(
 
     /** Every day of the diary, by date, once it is asked for; see [diaryEntriesOf]. */
     internal val diaryEntries: MutableMap<String, List<DiaryEntry>> = java.util.concurrent.ConcurrentHashMap()
+
+    /** The name of the group at a time of a day, as `2026-11-18 15:30`, for what was logged from a combo or a recipe (issue 468). */
+    internal val groupNames: MutableMap<String, String> = java.util.concurrent.ConcurrentHashMap()
 
     /** The id the next entry logged gets: above every fixture's. */
     internal val nextLogId = java.util.concurrent.atomic.AtomicLong(1_000_000)

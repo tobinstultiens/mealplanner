@@ -40,7 +40,7 @@ import kotlin.time.Instant
 /**
  * The diary (issue 466) on the fake server, which keeps the entries it is sent changes to: the day's groups on their
  * timeline with the ring and the bars, a tap on an entry that changes its time or amount or removes it, another day of the
- * week shown, and "Log food" opening the food screen.
+ * week shown, and "Log food" opening the log-food screen.
  *
  * What is tapped is scrolled to first. The dialog has text fields, which is fine on Robolectric's own window but not on a
  * much taller one (see [RecipeEditorScreenTest]).
@@ -107,6 +107,16 @@ class DiaryScreenTest {
         waitFor("73 / 130 g")
         waitFor("117 / 230 g")
         compose.onNode(hasText("Log food") and hasClickAction()).assertExists()
+    }
+
+    @Test
+    fun aGroupLoggedFromAComboIsHeadedWithItsNameAndTheOthersWithHowManyFoodsTheyHold() {
+        backend.groupNames["${FakeBackend.TODAY} 15:30"] = "Afternoon snack"
+        showDiary()
+
+        waitFor("Afternoon snack")
+        waitFor("3 foods")
+        assertEquals(0, compose.onAllNodesWithText("2 foods", useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 
     @Test
@@ -181,16 +191,15 @@ class DiaryScreenTest {
     }
 
     @Test
-    fun logFoodOpensTheFoodScreenAndGoingBackAsksForTheDayAgain() {
+    fun logFoodOpensTheLogFoodScreenAndGoingBackAsksForTheDayAgain() {
         showDiary()
         val asked = backend.requests.count { it == "GET /api/diary/${FakeBackend.TODAY}" }
 
         compose.onNodeWithText("Log food").performClick()
-        val search = hasText("Add an ingredient") and hasSetTextAction()
-        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(search).fetchSemanticsNodes().isNotEmpty() }
+        waitFor("Search foods, products and recipes")
 
         // A food saved there without an answer in time may be logged all the same (issue 437): the diary shows what the server has.
-        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithContentDescription("Close").performClick()
 
         compose.waitUntil(timeoutMillis = 10_000) { backend.requests.count { it == "GET /api/diary/${FakeBackend.TODAY}" } > asked }
         waitFor("Skyr, plain")
