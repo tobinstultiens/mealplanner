@@ -9,6 +9,9 @@ import dev.tobins.mealplanner.api.PackSize
 import dev.tobins.mealplanner.api.ProductLookup
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.AppError
+import dev.tobins.mealplanner.nutrition.LabelNutrient
+import dev.tobins.mealplanner.nutrition.LabelReading
+import dev.tobins.mealplanner.nutrition.ReadAmount
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
@@ -309,7 +312,7 @@ class NewFoodStateTest {
         assertNull(screen.state.foundAt)
         assertEquals("", screen.state.draft.name)
 
-        screen.state.toLabel()
+        screen.state.toLabel(photo = false)
 
         assertEquals(FoodSource.TYPED, screen.state.source)
     }
@@ -450,7 +453,7 @@ class NewFoodStateTest {
         server.answer = ProductLookup(product = null)
         screen.state.lookUp("8712345000009")
         advanceUntilIdle()
-        screen.state.toLabel()
+        screen.state.toLabel(photo = false)
 
         val draft = screen.state.draft
         assertEquals("", draft.name)
@@ -515,5 +518,232 @@ class NewFoodStateTest {
         screen.state.forgetBarcode()
 
         assertEquals("10", screen.state.draft.value(LabelValue.CARBS))
+    }
+
+    // --- A photo of the label (issue 470)
+
+    private fun reading(perMl: Boolean? = false, vararg values: Pair<LabelNutrient, ReadAmount>) = PhotoResult.Read(LabelReading(mapOf(*values), perMl, kilojoules = 1507.0))
+
+    private val dutchTable = arrayOf(
+        LabelNutrient.ENERGY to ReadAmount(360.0),
+        LabelNutrient.FAT to ReadAmount(12.0),
+        LabelNutrient.SATURATED_FAT to ReadAmount(3.5),
+        LabelNutrient.CARBS to ReadAmount(31.0),
+        LabelNutrient.FIBRE to ReadAmount(5.5, doubt = true),
+        LabelNutrient.PROTEIN to ReadAmount(36.0),
+        LabelNutrient.SALT to ReadAmount(0.75),
+    )
+
+    @Test
+    fun aPhotoFillsWhatItReadAndMarksWhatItReadWithDoubt() = runTest {
+        val state = screen(source = FoodSource.PHOTO).state
+
+        state.photoResult(PhotoResult.Reading)
+        assertEquals(LabelPhoto.Reading, state.labelPhoto)
+        state.photoResult(reading(false, *dutchTable))
+
+        assertEquals("360", state.draft.value(LabelValue.ENERGY))
+        assertEquals("12", state.draft.value(LabelValue.FAT))
+        assertEquals("31", state.draft.value(LabelValue.CARBS))
+        assertEquals("5.5", state.draft.value(LabelValue.FIBRE))
+        assertEquals("36", state.draft.value(LabelValue.PROTEIN))
+        assertEquals(setOf(LabelValue.FIBRE), state.toCheck)
+        assertFalse(state.draft.basisNeeded)
+        assertEquals("g", state.unit)
+        assertTrue(state.edited)
+    }
+
+    @Test
+    fun aValueThePhotoDidNotReadStaysEmptyAndNeverBecomesZero() = runTest {
+        val state = screen(source = FoodSource.PHOTO).state
+
+        state.photoResult(reading(false, LabelNutrient.ENERGY to ReadAmount(360.0), LabelNutrient.FAT to ReadAmount(12.0)))
+
+        assertEquals("", state.draft.value(LabelValue.SUGARS))
+        assertEquals("", state.draft.value(LabelValue.PROTEIN))
+        val per100 = state.draft.label()!!.per100
+        assertNull(per100.sugarG)
+        assertNull(per100.proteinG)
+        assertNull(per100.fibreG)
+        assertNull(per100.carbsG)
+        assertEquals(360.0, per100.kcal)
+    }
+
+    @Test
+    fun saturatedFatAndSaltOfAPhotoAreSavedThoughTheFormDoesNotShowThem() = runTest {
+        val screen = screen(source = FoodSource.PHOTO)
+        screen.state.photoResult(reading(false, *dutchTable))
+        screen.state.setName("Muesli")
+        screen.state.save(logPortion = false)
+        advanceUntilIdle()
+
+        val saved = (screen.state.draft.label()!!).per100
+        assertEquals(3.5, saved.saturatedFatG)
+        // salt is kept as sodium: 0,75 g of salt is 300 mg
+        assertEquals(300.0, saved.sodiumMg)
+    }
+
+    @Test
+    fun saturatedFatAndSaltReadWithDoubtAreLeftUnknownAsThePersonCannotCheckThem() = runTest {
+        val state = screen(source = FoodSource.PHOTO).state
+
+        state.photoResult(reading(false, LabelNutrient.ENERGY to ReadAmount(360.0), LabelNutrient.SATURATED_FAT to ReadAmount(35.0, doubt = true), LabelNutrient.SALT to ReadAmount(7.5, doubt = true)))
+
+        val per100 = state.draft.label()!!.per100
+        assertNull(per100.saturatedFatG)
+        assertNull(per100.sodiumMg)
+        assertEquals(emptySet(), state.toCheck)
+    }
+
+    @Test
+    fun aPhotoPer100MlSwitchesTheBasisAndOneThatDoesNotSayAsksForIt() = runTest {
+        val drink = screen(source = FoodSource.PHOTO).state
+        drink.photoResult(reading(true, LabelNutrient.ENERGY to ReadAmount(40.0)))
+        assertEquals("ml", drink.unit)
+        assertFalse(drink.draft.basisNeeded)
+
+        val unsure = screen(source = FoodSource.PHOTO).state
+        unsure.photoResult(reading(null, LabelNutrient.ENERGY to ReadAmount(40.0)))
+        assertTrue(unsure.draft.basisNeeded)
+        assertFalse(unsure.canSaveWithName("Oat drink"))
+        unsure.chooseBasis(ml = true)
+        assertTrue(unsure.canSaveWithName("Oat drink"))
+    }
+
+    private fun NewFoodState.canSaveWithName(name: String): Boolean {
+        setName(name)
+        return canSave
+    }
+
+    @Test
+    fun aPhotoWithNothingReadLeavesTheFormAsItWasAndSaysSo() = runTest {
+        val state = screen(source = FoodSource.PHOTO).state
+        state.setValue(LabelValue.PROTEIN, "9")
+
+        state.photoResult(PhotoResult.Reading)
+        state.photoResult(PhotoResult.Read(LabelReading()))
+
+        assertEquals(LabelPhoto.Read(LabelReading()), state.labelPhoto)
+        assertTrue((state.labelPhoto as LabelPhoto.Read).nothing)
+        assertEquals("9", state.draft.value(LabelValue.PROTEIN))
+        assertEquals("", state.draft.value(LabelValue.ENERGY))
+        assertEquals(emptySet(), state.toCheck)
+        assertFalse(state.draft.basisNeeded)
+    }
+
+    @Test
+    fun aValueTypedOverAMarkedOneIsNoLongerMarked() = runTest {
+        val state = screen(source = FoodSource.PHOTO).state
+        state.photoResult(reading(false, *dutchTable))
+
+        state.setValue(LabelValue.FIBRE, "5,2")
+
+        assertEquals(emptySet(), state.toCheck)
+    }
+
+    @Test
+    fun anotherPhotoTakesAwayWhatTheLastOneFilledInAndKeepsWhatWasTyped() = runTest {
+        val state = screen(source = FoodSource.PHOTO).state
+        state.setValue(LabelValue.SUGARS, "4")
+        state.setName("My muesli")
+        state.photoResult(PhotoResult.Reading)
+        state.photoResult(reading(false, *dutchTable))
+        // typed over the photo's number: it stays; the photo's own fat goes with the photo
+        state.setValue(LabelValue.CARBS, "33")
+
+        state.photoResult(PhotoResult.Reading)
+
+        assertEquals("", state.draft.value(LabelValue.ENERGY))
+        assertEquals("", state.draft.value(LabelValue.FAT))
+        assertEquals("", state.draft.value(LabelValue.PROTEIN))
+        assertEquals("33", state.draft.value(LabelValue.CARBS))
+        assertEquals("4", state.draft.value(LabelValue.SUGARS))
+        assertEquals("My muesli", state.draft.name)
+        assertNull(state.draft.label()!!.per100.saturatedFatG)
+        assertNull(state.draft.label()!!.per100.sodiumMg)
+        assertEquals(emptySet(), state.toCheck)
+
+        state.photoResult(reading(true, LabelNutrient.ENERGY to ReadAmount(44.0), LabelNutrient.PROTEIN to ReadAmount(0.7)))
+
+        assertEquals("44", state.draft.value(LabelValue.ENERGY))
+        assertEquals("0.7", state.draft.value(LabelValue.PROTEIN))
+        assertEquals("", state.draft.value(LabelValue.FAT))
+        assertEquals("ml", state.unit)
+    }
+
+    @Test
+    fun aPhotoAfterAFoundBarcodeForgetsTheBarcodeAndItsValues() = runTest {
+        val screen = screen(source = FoodSource.BARCODE)
+        screen.state.lookUp("8712345678906")
+        advanceUntilIdle()
+        assertEquals("Protein bar", screen.state.draft.name)
+
+        screen.state.choose(FoodSource.PHOTO)
+        screen.state.photoResult(PhotoResult.Reading)
+        screen.state.photoResult(reading(false, LabelNutrient.ENERGY to ReadAmount(100.0)))
+
+        assertEquals(BarcodeLookup.Idle, screen.state.lookup)
+        assertEquals("", screen.state.barcode)
+        assertEquals("100", screen.state.draft.value(LabelValue.ENERGY))
+        assertEquals("", screen.state.draft.value(LabelValue.PROTEIN))
+        assertEquals("", screen.state.draft.name)
+    }
+
+    @Test
+    fun aBarcodeNobodyKnowsLeadsOnToAPhotoWhereOneCanBeTaken() = runTest {
+        val screen = screen(FakeServer(ProductLookup(product = null)), FoodSource.BARCODE)
+        screen.state.lookUp("8712345678906")
+        advanceUntilIdle()
+
+        screen.state.toLabel(photo = true)
+
+        assertEquals(FoodSource.PHOTO, screen.state.source)
+    }
+
+    @Test
+    fun anUnknownBarcodeLeadsToThePhotoPromptNotToAnEarlierPhotosResult() = runTest {
+        val screen = screen(FakeServer(ProductLookup(product = null)), FoodSource.PHOTO)
+        screen.state.photoResult(PhotoResult.Reading)
+        screen.state.photoResult(PhotoResult.Read(LabelReading()))
+        screen.state.choose(FoodSource.BARCODE)
+        screen.state.lookUp("8712345000009")
+        advanceUntilIdle()
+
+        screen.state.toLabel(photo = true)
+
+        assertEquals(FoodSource.PHOTO, screen.state.source)
+        assertEquals(LabelPhoto.Idle, screen.state.labelPhoto)
+    }
+
+    @Test
+    fun aCameraThatIsRefusedOrFailsEndsTheReadingAndAFailedReadingIsKept() = runTest {
+        val state = screen(source = FoodSource.PHOTO).state
+
+        state.photoResult(PhotoResult.Reading)
+        state.photoResult(PhotoResult.Refused)
+        assertEquals(LabelPhoto.Idle, state.labelPhoto)
+
+        state.photoResult(PhotoResult.Reading)
+        state.photoResult(PhotoResult.Failed)
+        assertEquals(LabelPhoto.Failed, state.labelPhoto)
+        assertFalse(state.edited)
+    }
+
+    @Test
+    fun thePlaceKeepsThePhotoAndWhatItFilledForARecreatedActivity() = runTest {
+        val screen = screen(source = FoodSource.PHOTO)
+        screen.state.photoResult(reading(false, *dutchTable))
+
+        val json = Json
+        val place = json.decodeFromString(NewFoodState.Place.serializer(), json.encodeToString(NewFoodState.Place.serializer(), screen.state.place))
+        val again = NewFoodState(FakeServer(ProductLookup(bar)), this, { Strings.English }, emptyList(), { _, _ -> }, {}, place)
+
+        assertEquals(screen.state.labelPhoto, again.labelPhoto)
+        assertEquals(FoodSource.PHOTO, again.source)
+        assertEquals("360", again.draft.value(LabelValue.ENERGY))
+        assertEquals(setOf(LabelValue.FIBRE), again.toCheck)
+        // the photo's values are still taken away by the next photo
+        again.photoResult(PhotoResult.Reading)
+        assertEquals("", again.draft.value(LabelValue.ENERGY))
     }
 }

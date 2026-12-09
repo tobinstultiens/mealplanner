@@ -633,7 +633,7 @@ carried over, so an id once removed is not given again. `DiaryRealDataTest` chec
 - "Save what is picked below as a new combo" on the Combos list asks for a name and saves the picked foods as a combo, which is
   picked in their place.
 - "Scan" and "Type" open the new-food form (see "The new-food form" below); a food saved there comes back picked, as one portion
-  of it when it has one. "Photo" is not offered until a photo of the label is read (issue 470).
+  of it when it has one. "Photo" is offered where the phone has a camera (see "The new-food form").
 
 ### The new-food form
 
@@ -644,7 +644,14 @@ whole number, fat and fibre to a tenth; a dash for what is unknown). It makes th
 saturated fat and salt a barcode gives are kept, though the form does not show them), so it is a unit in recipes and the log by its
 portion.
 
-- The source is chosen above the form: "Barcode" or "Typed" ("Photo" follows with issue 470, filling the same fields).
+- The source is chosen above the form: "Barcode", "Photo" or "Typed". The browser has no photo, so it offers two.
+- Photo (issue 470, Android on a phone with a camera): "Take a photo" opens the camera on the nutrition table; the table is read
+  on the phone (Tesseract with Dutch and English language data, see `docs/data-sources.md`): nothing is sent, and the photo is not
+  kept. The values read (energy, fat, saturated fat, carbs, sugar, fibre, protein, salt; per 100 g or per 100 ml) fill the form
+  and show as a table with "N of 8 values"; one read with doubt has the outline of "check this"; one not read stays empty, never
+  zero. A table with no stated basis asks for the choice. A reading that finds nothing says so and leaves the form as it was.
+  "Another photo" takes away what the last photo filled in and keeps what was typed. Saturated fat and salt are saved though not
+  shown (when read with doubt they are left unknown). Tesseract, Tesseract4Android and the tessdata files are Apache 2.0.
 - Barcode: the digits are typed and "Look up" asks the server, which asks AH and then Open Food Facts (see "Looking a product up");
   in the Android app on a phone with a camera "Scan barcode" reads them with the camera (see "Scanning a barcode"). What is found
   fills the form, with the pack as the portion unless one was typed; a barcode neither source knows says so and offers "Type the
@@ -1008,7 +1015,7 @@ wallpaper's (not yet decided, issue 464); the other roles, the type and the corn
 ## Screenshot tests
 
 Layout is checked without an emulator: `ScreenshotTest` (`composeApp/src/androidHostTest`) renders the
-the diary (a day of three groups, also in Dutch, and an empty day), the log-food screen on each of its three lists with something picked (Recent also in Dutch and at font scale 2), Shopping (the short list with suggestions and a card per store, also in Dutch and at font scale 2, and with nothing picked), Recipes (on each choice, selecting several, and in Dutch), the recipe bank, a recipe from it and the cooking-site dialog's choices, recipe detail (also in Dutch; out of the rotation, no longer on the site), cook mode (also in Dutch, and with rows ticked), the recipe editor (a recipe taken from the cooking site, also in Dutch and at font scale 2; its search with "New product" last, also in Dutch), the new-food form (a barcode found at AH with the fibre to check, one nobody knows, the label typed also in Dutch, and what keeps saving off), the product form (also in Dutch and at font scale 2, and new with what keeps Save off; and its lookup at AH, what it found and the form filled with the one picked, each also in Dutch and at font scale 2), Progress, the profile (in English and Dutch),
+the diary (a day of three groups, also in Dutch, and an empty day), the log-food screen on each of its three lists with something picked (Recent also in Dutch and at font scale 2), Shopping (the short list with suggestions and a card per store, also in Dutch and at font scale 2, and with nothing picked), Recipes (on each choice, selecting several, and in Dutch), the recipe bank, a recipe from it and the cooking-site dialog's choices, recipe detail (also in Dutch; out of the rotation, no longer on the site), cook mode (also in Dutch, and with rows ticked), the recipe editor (a recipe taken from the cooking site, also in Dutch and at font scale 2; its search with "New product" last, also in Dutch), the new-food form (a barcode found at AH with the fibre to check, one nobody knows, the label typed also in Dutch, a photo of the label before, read (also in Dutch) and with nothing read, and what keeps saving off), the product form (also in Dutch and at font scale 2, and new with what keeps Save off; and its lookup at AH, what it found and the form filled with the one picked, each also in Dutch and at font scale 2), Progress, the profile (in English and Dutch),
 the Recipes tab (also in Dutch, without a store chosen, and with no recipes) and a recipe's page (also picked, and in Dutch),
 Settings and login screens (the login with a known server and with the address asked for, and saying a request waits for approval, also in Dutch), the "Not this ingredient" list of Settings (also in Dutch and at font scale 2), the Notifications card (in English and Dutch, with notifications refused by Android, at font scale 2 in both languages), the empty state of Recipes, and the whole app shell (with the bottom bar, logged in
 with a fake session) on the JVM with Robolectric and Roborazzi, and compares each with its picture in

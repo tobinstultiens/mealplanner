@@ -64,6 +64,7 @@ import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ingredients.FoodSource
 import dev.tobins.mealplanner.app.ingredients.NewFoodScreen
+import dev.tobins.mealplanner.app.ingredients.rememberLabelPhotoReader
 import dev.tobins.mealplanner.app.ui.AppIcons
 import dev.tobins.mealplanner.app.ui.AppSnackbarHost
 import dev.tobins.mealplanner.app.ui.AppTextField
@@ -108,6 +109,8 @@ fun LogFoodScreen(api: ApiClient, date: String, onBack: () -> Unit, onDone: () -
     // time, the search and what is picked for a re-created activity.
     fun newState(place: LogFoodState.Place) = LogFoodState(server, scope, { latest.value }, { snackbar.showSnackbar(it) }, place)
     val state = rememberSaveable(server, date, saver = LogFoodState.saver(::newState)) { newState(LogFoodState.start(date, timeNow())) }
+    // Photographing a label is offered where the phone has a camera to do it with; the browser has none.
+    val photos = rememberLabelPhotoReader() != null
     var amountOf by remember { mutableStateOf<LogRow.OfFood?>(null) }
     var namingCombo by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state, state.reloads) { state.loadAll() }
@@ -140,7 +143,7 @@ fun LogFoodScreen(api: ApiClient, date: String, onBack: () -> Unit, onDone: () -
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Search(state)
-                NewFood(onPick = state::addNew)
+                NewFood(photos = photos, onPick = state::addNew)
                 if (!state.searching) Tabs(state.tab, onShow = state::show)
                 ListNote(state)
                 ListCard(
@@ -216,16 +219,20 @@ private fun Search(state: LogFoodState) {
     }
 }
 
-/** What to do for a food the app does not know, and the two ways to do it. */
+/** What to do for a food the app does not know, and the ways to do it: Scan, Photo where the phone can take one (issue 470), and Type. */
 @Composable
-private fun NewFood(onPick: (FoodSource) -> Unit) {
+private fun NewFood(photos: Boolean, onPick: (FoodSource) -> Unit) {
     val t = LocalStrings.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(t(TrackingMsg.LOG_NEW_FOOD), style = text(13, FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(t(if (photos) TrackingMsg.LOG_NEW_FOOD_PHOTO else TrackingMsg.LOG_NEW_FOOD), style = text(13, FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurfaceVariant)
         val shape = RoundedCornerShape(18.dp)
         Row(Modifier.fillMaxWidth().hairlineShadow(shape).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer).height(IntrinsicSize.Min)) {
             SourceButton(AppIcons.Barcode, t(TrackingMsg.LOG_SCAN), Modifier.weight(1f)) { onPick(FoodSource.BARCODE) }
             SourceDivider()
+            if (photos) {
+                SourceButton(AppIcons.Camera, t(TrackingMsg.LOG_PHOTO), Modifier.weight(1f)) { onPick(FoodSource.PHOTO) }
+                SourceDivider()
+            }
             SourceButton(AppIcons.Edit, t(TrackingMsg.LOG_TYPE), Modifier.weight(1f)) { onPick(FoodSource.TYPED) }
         }
     }

@@ -247,7 +247,7 @@ private fun ScanScreen(onResult: (ScanResult) -> Unit, onClose: () -> Unit) {
  * amber with a black ring, which holds on a white picture as on a black one; off has a thin pale ring instead.
  */
 @Composable
-private fun ScanControl(description: String, icon: ImageVector, lit: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ScanControl(description: String, icon: ImageVector, lit: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     IconButton(
         onClick = onClick,
         modifier = modifier.size(48.dp)

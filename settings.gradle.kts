@@ -20,6 +20,10 @@ dependencyResolutionManagement {
         maven("https://maven-central.storage-download.googleapis.com/maven2/") {
             content { includeGroup("org.robolectric") }
         }
+        // Tesseract4Android, the text recogniser that reads a photo of a nutrition table (issue 470), is published on JitPack only.
+        maven("https://jitpack.io") {
+            content { includeGroup("cz.adaptech.tesseract4android") }
+        }
     }
 }
 
