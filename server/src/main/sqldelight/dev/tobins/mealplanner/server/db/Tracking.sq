@@ -26,7 +26,8 @@ CREATE TABLE foodLog (
     amount REAL,
     unit TEXT,
     counted INTEGER NOT NULL DEFAULT 1, -- 0: the food counted as nothing (no values, or an amount it could not weigh)
-    pickedAt TEXT                      -- when the food was picked or its amount changed: its unit is the one picked last then
+    pickedAt TEXT,                     -- when the food was picked or its amount changed: its unit is the one picked last then
+    pickId INTEGER REFERENCES weekPick(id) ON DELETE SET NULL -- a serving of this pick of the week (issue 471); NULL: none, or the pick is gone
 );
 
 CREATE INDEX foodLog_date ON foodLog(userId, date);
@@ -34,6 +35,8 @@ CREATE INDEX foodLog_date ON foodLog(userId, date);
 CREATE INDEX foodLog_ingredient ON foodLog(ingredientId);
 
 CREATE INDEX foodLog_group ON foodLog(groupId);
+
+CREATE INDEX foodLog_pick ON foodLog(pickId);
 
 -- A combo (issue 467): the account's own named set of foods eaten together, logged in one go. Logging one copies its foods
 -- into the log, so nothing in the log points here: a combo changed or deleted leaves what was logged as it was.
@@ -77,6 +80,10 @@ SELECT * FROM foodLog WHERE userId = ? AND id = ?;
 
 insertLog:
 INSERT INTO foodLog (userId, date, time, groupId, description, kcal, proteinG, carbsG, fatG, fibreG) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- A serving of a recipe (issue 471), as a typed entry is written, of the account's pick when it was picked.
+insertServing:
+INSERT INTO foodLog (userId, date, time, groupId, description, kcal, proteinG, carbsG, fatG, fibreG, pickId) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 insertLoggedFood:
 INSERT INTO foodLog (userId, date, time, groupId, description, kcal, proteinG, carbsG, fatG, fibreG, ingredientId, foodName, amount, unit, counted, pickedAt)

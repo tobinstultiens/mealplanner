@@ -2,6 +2,7 @@ package dev.tobins.mealplanner.server
 
 import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.Store
+import dev.tobins.mealplanner.api.WeekPicks
 import dev.tobins.mealplanner.released.Health
 import dev.tobins.mealplanner.released.api.ActivityLevel
 import dev.tobins.mealplanner.released.api.AuthConfig
@@ -266,6 +267,7 @@ class ReleasedAppTest {
         http.readsAWeekWithFoods(chicken, ingredients.first { it.food?.nevoCode == 5 })
         http.readsADayWithALoggedFood(chicken)
         http.readsADayLoggedInTheDiary(chicken)
+        http.readsADayWithAServingOfAPick(mine.summary.id)
 
         // The day, a log entry and weights.
         val date = "2026-11-17"
@@ -460,6 +462,25 @@ class ReleasedAppTest {
         val profile = """{"weightKg":90.0,"heightCm":180.0,"ageYears":30,"sex":"MALE","activity":"LIGHT","kcalOverride":2000,"likes":["chicken"],"carbsOverrideG":220,"fatOverrideG":65}"""
         assertEquals(2000, put("/api/profile") { setBody(profile) }.read<ProfileState>().targets?.kcal)
         assertEquals(2000, read<ProfileState>("/api/profile").targets?.kcal)
+    }
+
+    /**
+     * Recipe [recipeId] picked for the week in a newer app and a serving of it logged as eaten on Friday (issue 471): the
+     * installed app reads the day with the serving as an entry of the recipe's kcal and protein, which the day counts, and
+     * the week's plan, which has no picks, as before.
+     */
+    private suspend fun HttpClient.readsADayWithAServingOfAPick(recipeId: Long) {
+        val date = "2026-11-20"
+        val before = read<DayView>("/api/days/$date")
+        val pick = put("/api/picks/$week/$recipeId") { setBody("""{"servings":2}""") }.read<WeekPicks>().picks.single()
+        val eaten = post("/api/diary/picks") { setBody("""{"date":"$date","time":"19:00","pickId":${pick.id}}""") }
+        assertTrue(eaten.status.isSuccess(), eaten.bodyAsText())
+
+        val day = read<DayView>("/api/days/$date")
+        val serving = day.extras.single { it.description == "1 serving ${pick.recipe.title}" }
+        assertEquals(listOf(Math.round(pick.recipe.kcal!!), Math.round(pick.recipe.proteinG!!)), listOf(Math.round(serving.kcal), Math.round(serving.proteinG)))
+        assertEquals(Math.round(before.eatenKcal + serving.kcal), Math.round(day.eatenKcal))
+        read<WeekPlan>("/api/plans/$week")
     }
 
     /**

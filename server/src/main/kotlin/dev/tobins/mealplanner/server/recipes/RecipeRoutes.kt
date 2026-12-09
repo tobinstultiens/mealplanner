@@ -9,9 +9,11 @@ import dev.tobins.mealplanner.api.RatingInput
 import dev.tobins.mealplanner.api.RecipeInput
 import dev.tobins.mealplanner.api.RecipeLineInput
 import dev.tobins.mealplanner.api.RecipeKeeps
+import dev.tobins.mealplanner.api.RecipeOrder
 import dev.tobins.mealplanner.api.RecipeSettings
 import dev.tobins.mealplanner.api.RotationInput
 import dev.tobins.mealplanner.api.StandardInput
+import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.Routines
 import dev.tobins.mealplanner.api.ToppingsInput
 import dev.tobins.mealplanner.server.respondGenerationOff
@@ -50,6 +52,13 @@ fun Route.recipeRoutes(cooking: CookingSync) {
     put("/api/recipes/added") { call.respond(call.user.recipes.mine.setAdded(call.receive<ManyAddedInput>())) }
 
     put("/api/recipes/rotation") { call.respond(call.user.recipes.mine.setRotation(call.receive<ManyRotationInput>())) }
+
+    // My meals ranked for a week by this week's offers (issue 471): ?week=2026-11-16 (this week when left out),
+    // &order=SAVING, PROTEIN or FIBRE (saving when left out), &stores=AH,LIDL (all of the account's when left out).
+    get("/api/recipes/ranked") {
+        val query = call.request.queryParameters
+        call.respond(call.user.recipes.servings.ranked(query["week"], orderOf(query["order"]), query["stores"]?.let(::storesOf)))
+    }
 
     get("/api/recipes/{id}") {
         val id = call.parameters["id"]?.toLongOrNull()
@@ -128,4 +137,17 @@ fun Route.recipeRoutes(cooking: CookingSync) {
             call.respond(result)
         }
     }
+}
+
+/** The order a ranking is asked for in, in any case; saving when none is asked for, and a 400 for one there is not. */
+private fun orderOf(order: String?): RecipeOrder {
+    if (order == null) return RecipeOrder.SAVING
+    return RecipeOrder.entries.firstOrNull { it.name.equals(order, ignoreCase = true) }
+        ?: throw IllegalArgumentException("order must be one of ${RecipeOrder.entries.joinToString()}")
+}
+
+/** The stores a ranking is asked for, comma-separated, in any case; a 400 for one there is not. */
+private fun storesOf(stores: String): Set<Store> = stores.split(',').map { it.trim() }.filter { it.isNotEmpty() }.mapTo(HashSet()) { name ->
+    Store.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+        ?: throw IllegalArgumentException("stores must be some of ${Store.entries.joinToString()}")
 }

@@ -8,6 +8,8 @@ import dev.tobins.mealplanner.api.LogComboInput
 import dev.tobins.mealplanner.api.LogEntry
 import dev.tobins.mealplanner.api.LogFoodInput
 import dev.tobins.mealplanner.api.LogFoodsInput
+import dev.tobins.mealplanner.api.LogPickInput
+import dev.tobins.mealplanner.api.LogRecipeInput
 import dev.tobins.mealplanner.api.LogTextInput
 import dev.tobins.mealplanner.api.LogTypedInput
 import dev.tobins.mealplanner.api.MealFoodInput
@@ -23,7 +25,7 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 
-/** What was eaten and weighed: a day with its totals, the log of extras, the diary and its combos, and the weights. */
+/** What was eaten and weighed: a day with its totals, the log of extras, the diary with its combos and servings of recipes, and the weights. */
 fun Route.trackingRoutes() {
     // One day: planned meals with their status, extras, and totals against the targets.
     get("/api/days/{date}") { call.respond(call.user.tracking.foodLog.day(call.parameters["date"]!!)) }
@@ -63,6 +65,11 @@ fun Route.trackingRoutes() {
     post("/api/diary/combos") { call.respond(HttpStatusCode.Created, call.user.tracking.foodLog.logCombo(call.receive<LogComboInput>())) }
 
     get("/api/diary/recent-foods") { call.respond(call.user.tracking.diary.recentFoods()) }
+
+    // A serving of a recipe eaten, of a pick of the week or not (issue 471), answering the day.
+    post("/api/diary/picks") { call.respond(HttpStatusCode.Created, call.user.tracking.eaten.logPick(call.receive<LogPickInput>())) }
+
+    post("/api/diary/recipes") { call.respond(HttpStatusCode.Created, call.user.tracking.eaten.logRecipe(call.receive<LogRecipeInput>())) }
 
     // The account's combos (issue 467): made by hand or from a group of the diary, changed, renamed and deleted.
     get("/api/combos") { call.respond(call.user.tracking.combos.list()) }

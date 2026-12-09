@@ -6,10 +6,10 @@ import dev.tobins.mealplanner.api.PackRestUse
 import dev.tobins.mealplanner.api.SuggestionGround
 import dev.tobins.mealplanner.api.SuggestionOffer
 import dev.tobins.mealplanner.planner.DinnerPool
-import dev.tobins.mealplanner.pricing.Pricing
 import dev.tobins.mealplanner.server.ingredients.StockKeeping
 import dev.tobins.mealplanner.server.recipes.RecipeCandidates
 import dev.tobins.mealplanner.server.recipes.RecipeLines
+import dev.tobins.mealplanner.server.recipes.WeekOffers
 import java.time.LocalDate
 
 /**
@@ -50,8 +50,7 @@ class SuggestedDinners(
      */
     private inner class Details(start: LocalDate) {
         private val costOf = costs.costsIn(start)
-        private val prices = costs.prices(start)
-        private val offers = costs.bestOffers(start)
+        private val offers = WeekOffers(costs.prices(start), costs.bestOffers(start))
         private val onHand = stock.onHandFor(start)
         private val names = recipes.ingredients.list().associate { it.id to it.name }
 
@@ -72,7 +71,7 @@ class SuggestedDinners(
                     fibreG = candidate.fibreG * suggestion.meal.portions,
                     costPerServing = cost?.perServingWithOffers,
                     savingPerServing = cost?.let { it.perServing - it.perServingWithOffers },
-                    offers = if (SuggestionGround.ON_OFFER !in suggestion.grounds || recipe == null) emptyList() else offersOf(recipe, ingredients),
+                    offers = if (SuggestionGround.ON_OFFER !in suggestion.grounds || recipe == null) emptyList() else offersOf(recipe),
                     onHand = ingredients.filter { it in onHand }.mapNotNull { names[it] },
                     packRests = suggestion.packRests.mapNotNull { (id, pick) -> names[id]?.let { PackRestUse(it, pick.title) } },
                     rating = candidate.rating,
@@ -81,23 +80,14 @@ class SuggestedDinners(
             }
         }
 
-        /**
-         * The offers [recipe] uses, each with what it alone takes off a serving, the largest saving first. One that saves
-         * less than a cent, such as one whose deal can't be read, is left out: it is no reason to cook the recipe.
-         */
-        private fun offersOf(recipe: RecipeLines, ingredients: List<Long>): List<SuggestionOffer> =
-            ingredients.mapNotNull { id ->
-                val offer = offers[id] ?: return@mapNotNull null
-                val alone = Pricing(prices.perKg, prices.discounts.filterKeys { it == id }).cost(recipe.lines, recipe.servings)
-                SuggestionOffer(names[id].orEmpty(), offer.store, offer.title, offer.deal, alone?.let { it.perServing - it.perServingWithOffers })
-            }.filter { (it.savingPerServing ?: LEAST_SAVING) >= LEAST_SAVING }.sortedByDescending { it.savingPerServing ?: 0.0 }
+        /** The offers [recipe] uses at the account's stores ([WeekOffers.usedBy]), as a card names them. */
+        private fun offersOf(recipe: RecipeLines): List<SuggestionOffer> = offers.usedBy(recipe).map {
+            SuggestionOffer(names[it.ingredientId].orEmpty(), it.offer.store, it.offer.title, it.offer.deal, it.savingPerServing)
+        }
     }
 
     companion object {
         /** The most suggestions one page holds. */
         const val MAX_SUGGESTIONS = 50
-
-        /** Euros a serving an offer must save to be named on a suggestion. */
-        private const val LEAST_SAVING = 0.01
     }
 }

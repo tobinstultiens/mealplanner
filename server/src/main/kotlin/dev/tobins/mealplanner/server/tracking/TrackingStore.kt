@@ -55,6 +55,10 @@ class TrackingStore(private val db: Database, private val userId: Long) {
     fun insertTyped(date: String, time: String, groupId: Long, description: String, numbers: Numbers) =
         q.insertLog(userId, date, time, groupId, description, numbers.kcal, numbers.proteinG, numbers.carbsG, numbers.fatG, numbers.fibreG)
 
+    /** Writes a serving of a recipe as a typed entry is written, as a serving of the account's pick [pickId] when it was picked. */
+    fun insertServing(date: String, time: String, groupId: Long, description: String, numbers: Numbers, pickId: Long?) =
+        q.insertServing(userId, date, time, groupId, description, numbers.kcal, numbers.proteinG, numbers.carbsG, numbers.fatG, numbers.fibreG, pickId)
+
     /** Writes an entry of the account's food [ingredientId], as picked, with what it counted [pickedAt]. */
     fun insertFood(date: String, time: String, groupId: Long, food: PickedEntry, pickedAt: String) = q.insertLoggedFood(
         userId, date, time, groupId, food.description, food.numbers.kcal, food.numbers.proteinG, food.numbers.carbsG, food.numbers.fatG,

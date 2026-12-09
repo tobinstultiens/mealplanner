@@ -1,0 +1,18 @@
+-- Version 31 -> 32: the week's picks (issue 471). A recipe picked for a week, with a number of servings and no day, is a row
+-- of a new table, and an entry of the log may be a serving of one: a column added at the end of foodLog, NULL for every
+-- entry there is (none was logged from a pick). Nothing is rebuilt and no row changes; the plan with days keeps its tables.
+
+CREATE TABLE weekPick (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    userId INTEGER NOT NULL REFERENCES appUser(id) ON DELETE CASCADE,
+    weekStart TEXT NOT NULL,
+    recipeId INTEGER NOT NULL REFERENCES recipe(id) ON DELETE CASCADE,
+    servings INTEGER NOT NULL,
+    UNIQUE (userId, weekStart, recipeId)
+);
+
+CREATE INDEX weekPick_recipe ON weekPick(recipeId);
+
+ALTER TABLE foodLog ADD COLUMN pickId INTEGER REFERENCES weekPick(id) ON DELETE SET NULL;
+
+CREATE INDEX foodLog_pick ON foodLog(pickId);

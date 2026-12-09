@@ -124,7 +124,10 @@ data class DiaryGroup(
     val id: Long,
     val time: String,
     val entries: List<DiaryEntry>,
-    /** The name of the [Combo] it was logged from (issue 467), kept when the combo changes; null when logged food by food. */
+    /**
+     * The name of the [Combo] it was logged from (issue 467), or the title of the recipe whose serving it is (issue 471),
+     * kept when either changes; null when logged food by food.
+     */
     val name: String? = null,
 )
 

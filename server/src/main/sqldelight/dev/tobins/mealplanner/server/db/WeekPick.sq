@@ -1,0 +1,42 @@
+-- One of the account's recipes picked for a week (issue 471): a number of servings to eat that week, on no day. A recipe is
+-- picked once a week; picking it again changes its servings. It goes with its recipe and its account. A serving eaten is an
+-- entry of the log that points here (foodLog.pickId), so removing the entry gives the serving back; the pick removed, the
+-- entry stays in the diary as it was logged.
+CREATE TABLE weekPick (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    userId INTEGER NOT NULL REFERENCES appUser(id) ON DELETE CASCADE,
+    weekStart TEXT NOT NULL,           -- ISO date of the week's Monday
+    recipeId INTEGER NOT NULL REFERENCES recipe(id) ON DELETE CASCADE,
+    servings INTEGER NOT NULL,
+    UNIQUE (userId, weekStart, recipeId)
+);
+
+CREATE INDEX weekPick_recipe ON weekPick(recipeId);
+
+-- The account's picks of a week in the order they were made, each with how many of its servings the log has eaten.
+selectWeekPicks:
+SELECT p.id, p.recipeId, p.servings, count(f.id) AS eaten
+FROM weekPick p LEFT JOIN foodLog f ON f.pickId = p.id AND f.userId = p.userId
+WHERE p.userId = ? AND p.weekStart = ?
+GROUP BY p.id
+ORDER BY p.id;
+
+-- The account's pick by its id, with the servings eaten.
+selectWeekPick:
+SELECT p.id, p.recipeId, p.servings, count(f.id) AS eaten
+FROM weekPick p LEFT JOIN foodLog f ON f.pickId = p.id AND f.userId = p.userId
+WHERE p.userId = ? AND p.id = ?
+GROUP BY p.id;
+
+-- The account's pick of a recipe in a week.
+selectWeekPickOf:
+SELECT id FROM weekPick WHERE userId = ? AND weekStart = ? AND recipeId = ?;
+
+insertWeekPick:
+INSERT INTO weekPick (userId, weekStart, recipeId, servings) VALUES (?, ?, ?, ?);
+
+updateWeekPickServings:
+UPDATE weekPick SET servings = :servings WHERE userId = :userId AND id = :id;
+
+deleteWeekPick:
+DELETE FROM weekPick WHERE userId = ? AND id = ?;

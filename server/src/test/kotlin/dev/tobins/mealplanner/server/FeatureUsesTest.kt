@@ -23,7 +23,7 @@ class FeatureUsesTest {
         "prices" to setOf("ingredients"),
         "recipes" to setOf("accounts", "ingredients", "plan", "prices"),
         "shopping" to setOf("accounts", "ingredients", "plan", "prices", "recipes"),
-        "tracking" to setOf("accounts", "ingredients", "plan"),
+        "tracking" to setOf("accounts", "ingredients", "plan", "recipes"),
     )
 
     private val base = "dev.tobins.mealplanner.server"

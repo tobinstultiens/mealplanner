@@ -110,7 +110,7 @@ class RecipeView(
         mealSlots = slotsOf(this).sortedBy { it.ordinal },
         rating = rating?.toInt(),
         cost = cost,
-        imageUrl = imageVersion?.let { "/api/recipes/$id/image?v=$it" },
+        imageUrl = imageUrlOf(this),
         added = addedAt != null,
         inRotation = inRotation != 0L,
         removedFromSite = removedAt != null,
@@ -120,6 +120,9 @@ class RecipeView(
         edited = editedAt != null,
     )
 }
+
+/** Where the apps fetch recipe [row]'s picture ([RecipeSummary.imageUrl]); null when it has none. */
+internal fun imageUrlOf(row: Recipe): String? = row.imageVersion?.let { "/api/recipes/${row.id}/image?v=$it" }
 
 /** The slots recipe [row] suits: those the account chose, else those of its section of the cooking site. */
 internal fun slotsOf(row: Recipe): Set<MealSlot> =
