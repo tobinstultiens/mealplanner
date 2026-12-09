@@ -31,8 +31,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -94,6 +92,8 @@ import dev.tobins.mealplanner.recipes.PlainLines
 import dev.tobins.mealplanner.recipes.oneLine
 import kotlinx.coroutines.launch
 import kotlin.math.roundToLong
+import dev.tobins.mealplanner.app.ui.AppTextField
+import dev.tobins.mealplanner.app.ui.SecondaryButton
 
 /**
  * Writes a recipe as rows of picked ingredients (issue 342), or edits one of mine ([recipeId] set), also one taken from
@@ -206,14 +206,14 @@ fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit,
             Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.ScreenEdge),
             verticalArrangement = Arrangement.spacedBy(Spacing.BetweenCards),
         ) {
-            OutlinedTextField(
+            AppTextField(
                 state.draft.title, { state.draft = state.draft.copy(title = it) },
                 label = { Text(t(CommonMsg.NAME)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            AppTextField(
                 state.draft.servings, { state.draft = state.draft.copy(servings = it) },
                 label = { Text(t(RecipesMsg.SERVINGS)) },
                 isError = state.draft.servingCount == null,
@@ -282,7 +282,7 @@ fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit,
             }
 
             // The recipe's Markdown as it is; untouched, it is saved as it was, whatever more than steps it holds.
-            OutlinedTextField(
+            AppTextField(
                 state.draft.instructions, { state.draft = state.draft.copy(instructions = it) },
                 label = { Text(t(RecipesMsg.STEPS_OPTIONAL)) },
                 minLines = 3,
@@ -440,7 +440,7 @@ private fun AmountField(row: DraftRow, focus: FocusRequester, enabled: Boolean, 
     var focused by remember { mutableStateOf(false) }
     // Changed elsewhere (another unit converts it): the new amount, with the cursor at its end.
     val shown = if (field.text == row.amount) field else TextFieldValue(row.amount, TextRange(row.amount.length))
-    OutlinedTextField(
+    AppTextField(
         value = shown,
         onValueChange = {
             field = it
@@ -480,7 +480,7 @@ private fun UnitChoice(unit: String?, choices: List<String>, enabled: Boolean, o
     val t = LocalStrings.current
     Box {
         var open by remember { mutableStateOf(false) }
-        OutlinedButton(onClick = { open = true }, enabled = enabled) { Text(unit?.let { unitLabel(it, t) } ?: t(RecipesMsg.EDITOR_UNIT)) }
+        SecondaryButton(onClick = { open = true }, enabled = enabled) { Text(unit?.let { unitLabel(it, t) } ?: t(RecipesMsg.EDITOR_UNIT)) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             choices.forEach { choice ->
                 DropdownMenuItem(text = { Text(unitLabel(choice, t)) }, onClick = { open = false; if (choice != unit) onChoose(choice) })
@@ -562,8 +562,8 @@ private fun RowDialog(
                     chosenFood = picked as? Found.NewFood
                     query = ""
                 }
-                OutlinedTextField(text, { text = it }, label = { Text(t(RecipesMsg.EDITOR_ROW_TEXT)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(
+                AppTextField(text, { text = it }, label = { Text(t(RecipesMsg.EDITOR_ROW_TEXT)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                AppTextField(
                     group, { group = it },
                     label = { Text(t(RecipesMsg.EDITOR_GROUP)) },
                     supportingText = { Text(t(RecipesMsg.EDITOR_GROUP_HINT)) },
@@ -606,7 +606,7 @@ private fun PasteDialog(onDismiss: () -> Unit, onAdd: (String) -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text(t(RecipesMsg.EDITOR_PASTE_TITLE)) },
         text = {
-            OutlinedTextField(
+            AppTextField(
                 text, { text = it },
                 label = { Text(t(RecipesMsg.EDITOR_PASTE_LINES)) },
                 supportingText = { Text(t(RecipesMsg.EDITOR_PASTE_HINT)) },
@@ -628,7 +628,7 @@ private fun GroupDialog(title: String, initial: String, onDismiss: () -> Unit, o
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            OutlinedTextField(
+            AppTextField(
                 name, { name = it },
                 label = { Text(t(RecipesMsg.EDITOR_GROUP)) },
                 supportingText = { Text(t(RecipesMsg.EDITOR_GROUP_HINT)) },
@@ -668,7 +668,7 @@ private fun TagsEditor(tags: List<String>, enabled: Boolean, onChange: (List<Str
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
+            AppTextField(
                 text, { text = it },
                 label = { Text(t(RecipesMsg.EDITOR_ADD_TAG)) },
                 enabled = enabled,

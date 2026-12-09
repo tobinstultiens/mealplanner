@@ -22,7 +22,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -67,6 +66,7 @@ import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.Spot
 import dev.tobins.mealplanner.app.ui.WarningBadge
 import dev.tobins.mealplanner.app.ui.rowText
+import dev.tobins.mealplanner.app.ui.AppTextField
 
 /**
  * The Recipes tab: my recipes, the ones added from the bank and the ones made in the app. A choice above
@@ -174,7 +174,7 @@ fun RecipeListScreen(
         // The header scrolls with the rows, so that a short screen (landscape, a large font) is not taken up by it.
         val header: @Composable () -> Unit = {
             Column {
-                OutlinedTextField(
+                AppTextField(
                     value = query,
                     onValueChange = { query = it },
                     label = { Text(t(RecipesMsg.SEARCH_RECIPES)) },

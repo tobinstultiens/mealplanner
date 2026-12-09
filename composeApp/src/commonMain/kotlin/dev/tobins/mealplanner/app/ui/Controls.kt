@@ -1,0 +1,223 @@
+package dev.tobins.mealplanner.app.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardColors
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldColors
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+
+/*
+ * The controls of the redesign (docs/design/redesign/README.md): a card and a field have rounded corners and a
+ * hairline shadow instead of a drawn border, a primary button is filled green, a secondary button has a quiet
+ * fill. Screens use these instead of Material's Card, Button, OutlinedButton and OutlinedTextField, so the look
+ * is decided here once.
+ */
+
+/**
+ * The hairline shadow of a card or a field: a 1 px ring in a faint colour around [shape] and a soft drop just
+ * below it, both from the theme's [AppColors]. Drawn behind the element, as a shadow is, never as a border.
+ */
+@Composable
+fun Modifier.hairlineShadow(shape: Shape): Modifier {
+    val colors = MaterialTheme.appColors
+    return drawBehind {
+        val px = 1.dp.toPx()
+        grown(shape, px, 0f, colors.ring)
+        grown(shape, px, px, colors.drop.copy(alpha = colors.drop.alpha * 0.5f))
+        grown(shape, 2 * px, 1.5f * px, colors.drop.copy(alpha = colors.drop.alpha * 0.25f))
+    }
+}
+
+/** Fills [shape] enlarged by [grow] on every side and moved down by [down]. */
+private fun DrawScope.grown(shape: Shape, grow: Float, down: Float, color: Color) {
+    translate(left = -grow, top = -grow + down) {
+        drawOutline(shape.createOutline(Size(size.width + 2 * grow, size.height + 2 * grow), layoutDirection, this), color)
+    }
+}
+
+/** A card: the theme's medium corners (22), the surface colour and the hairline shadow, no border. */
+@Composable
+fun AppCard(
+    modifier: Modifier = Modifier,
+    colors: CardColors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val shape = MaterialTheme.shapes.medium
+    Card(modifier.hairlineShadow(shape), shape = shape, colors = colors, content = content)
+}
+
+/** A primary button: filled green with light text, 14 corners, at least 44 high. */
+@Composable
+fun PrimaryButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Button(onClick, modifier.heightIn(min = 44.dp), enabled, shape = MaterialTheme.shapes.small, content = content)
+}
+
+/** A secondary button: the quiet fill with ordinary text, 14 corners, at least 44 high. */
+@Composable
+fun SecondaryButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Button(
+        onClick,
+        modifier.heightIn(min = 44.dp),
+        enabled,
+        shape = MaterialTheme.shapes.small,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+        content = content,
+    )
+}
+
+/**
+ * A text field without an outline: the surface colour, 14 corners and the hairline shadow around the field
+ * (not around its [supportingText], which sits below it). Focus shows as a line in the primary colour under
+ * the text and an error as one in the error colour, so neither depends on the shadow alone.
+ */
+@Composable
+fun AppTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    label: @Composable (() -> Unit)? = null,
+    placeholder: @Composable (() -> Unit)? = null,
+    suffix: @Composable (() -> Unit)? = null,
+    supportingText: @Composable (() -> Unit)? = null,
+    isError: Boolean = false,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    singleLine: Boolean = false,
+    minLines: Int = 1,
+) = FieldWithSupport(modifier, supportingText, isError) { fieldModifier, shape, colors ->
+    TextField(
+        value, onValueChange, fieldModifier, enabled = enabled, label = label, placeholder = placeholder, suffix = suffix,
+        isError = isError, visualTransformation = visualTransformation, keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions, singleLine = singleLine, minLines = minLines, shape = shape, colors = colors,
+    )
+}
+
+/** [AppTextField] over a [TextFieldValue], for a field that keeps its own cursor. */
+@Composable
+fun AppTextField(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    label: @Composable (() -> Unit)? = null,
+    supportingText: @Composable (() -> Unit)? = null,
+    isError: Boolean = false,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    singleLine: Boolean = false,
+) = FieldWithSupport(modifier, supportingText, isError) { fieldModifier, shape, colors ->
+    TextField(
+        value, onValueChange, fieldModifier, enabled = enabled, label = label, isError = isError,
+        keyboardOptions = keyboardOptions, keyboardActions = keyboardActions, singleLine = singleLine,
+        shape = shape, colors = colors,
+    )
+}
+
+/** The field made by [field] with its shadow, and the [supportingText] below it in the muted or the error colour. */
+@Composable
+private fun FieldWithSupport(
+    modifier: Modifier,
+    supportingText: @Composable (() -> Unit)?,
+    isError: Boolean,
+    field: @Composable (Modifier, Shape, TextFieldColors) -> Unit,
+) {
+    val shape = MaterialTheme.shapes.small
+    val surface = MaterialTheme.colorScheme.surfaceContainer
+    val colors = TextFieldDefaults.colors(
+        focusedContainerColor = surface,
+        unfocusedContainerColor = surface,
+        disabledContainerColor = surface,
+        errorContainerColor = surface,
+        unfocusedIndicatorColor = Color.Transparent,
+        disabledIndicatorColor = Color.Transparent,
+    )
+    Column(modifier) {
+        field(Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp).hairlineShadow(shape), shape, colors)
+        supportingText?.let { text ->
+            val color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+            CompositionLocalProvider(LocalContentColor provides color) {
+                ProvideTextStyle(MaterialTheme.typography.bodySmall) {
+                    Column(Modifier.padding(start = Spacing.InsideCard, top = Spacing.Tight)) { text() }
+                }
+            }
+        }
+    }
+}
+
+/** The bottom bar: the surface colour with a hairline above it. */
+@Composable
+fun AppNavigationBar(content: @Composable RowScope.() -> Unit) {
+    val line = MaterialTheme.appColors.barLine
+    NavigationBar(
+        Modifier.drawBehind { drawLine(line, Offset.Zero, Offset(size.width, 0f), strokeWidth = 1.dp.toPx()) },
+        content = content,
+    )
+}
+
+/** One tab of the bottom bar: the open one in the primary colour on soft green, the others muted. */
+@Composable
+fun RowScope.AppNavigationBarItem(
+    selected: Boolean,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit,
+    label: @Composable () -> Unit,
+) {
+    NavigationBarItem(
+        selected = selected,
+        onClick = onClick,
+        icon = icon,
+        label = label,
+        colors = NavigationBarItemDefaults.colors(
+            selectedIconColor = MaterialTheme.colorScheme.primary,
+            selectedTextColor = MaterialTheme.colorScheme.primary,
+            indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+        ),
+    )
+}

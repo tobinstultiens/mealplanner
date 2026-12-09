@@ -14,13 +14,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -89,6 +85,10 @@ import dev.tobins.mealplanner.app.ui.rememberChangeQueue
 import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.nullable
 import kotlin.math.roundToInt
+import dev.tobins.mealplanner.app.ui.AppCard
+import dev.tobins.mealplanner.app.ui.AppTextField
+import dev.tobins.mealplanner.app.ui.PrimaryButton
+import dev.tobins.mealplanner.app.ui.SecondaryButton
 
 /** One day: what is planned, what has been eaten, and how that compares with the targets. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -183,7 +183,7 @@ fun TodayScreen(
                     TotalsCard(day)
                     if (day.meals.isEmpty()) {
                         Text(t(PlanMsg.NOTHING_PLANNED_DAY), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        OutlinedButton(onClick = onOpenPlan) { Text(t(PlanMsg.OPEN_PLAN)) }
+                        SecondaryButton(onClick = onOpenPlan) { Text(t(PlanMsg.OPEN_PLAN)) }
                     }
                     for (meal in day.meals) {
                         MealCard(
@@ -212,8 +212,8 @@ fun TodayScreen(
                     }
                     // A food of the catalogue is the main way, typing the numbers the lesser one, as Eaten and Skipped are.
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Related), verticalArrangement = Arrangement.spacedBy(Spacing.Related)) {
-                        Button(onClick = { foodAt = LogFoodPlace(day.date) }) { Text(t(PlanMsg.LOG_ADD_FOOD)) }
-                        OutlinedButton(onClick = { adding = true }) { Text(t(PlanMsg.ADD_EXTRA)) }
+                        PrimaryButton(onClick = { foodAt = LogFoodPlace(day.date) }) { Text(t(PlanMsg.LOG_ADD_FOOD)) }
+                        SecondaryButton(onClick = { adding = true }) { Text(t(PlanMsg.ADD_EXTRA)) }
                     }
                 }
             }
@@ -261,7 +261,7 @@ private fun LogRow(entry: LogEntry, onOpen: () -> Unit, onRemove: () -> Unit) {
 @Composable
 private fun TotalsCard(day: DayView) {
     val t = LocalStrings.current
-    Card(Modifier.fillMaxWidth()) {
+    AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Spacing.InsideCard), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val targets = day.targets
             if (targets == null) {
@@ -330,7 +330,7 @@ private fun MealCard(
     onPickStandard: (StandardMeal) -> Unit = {},
 ) {
     val t = LocalStrings.current
-    Card(Modifier.fillMaxWidth()) {
+    AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Spacing.InsideCard), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             // A meal with a photo shows it at the end of the meal's lines; one without keeps them full width.
             // Foods alone (issue 358) have no recipe to open: each is listed by its name instead of their one-line title.
@@ -361,8 +361,8 @@ private fun MealCard(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Related), itemVerticalAlignment = Alignment.CenterVertically) {
                 when (meal.status) {
                     MealStatus.PLANNED -> {
-                        Button(onClick = { onStatus(MealStatus.EATEN) }) { Text(t(PlanMsg.STATUS_EATEN)) }
-                        OutlinedButton(onClick = { onStatus(MealStatus.SKIPPED) }) { Text(t(PlanMsg.STATUS_SKIPPED)) }
+                        PrimaryButton(onClick = { onStatus(MealStatus.EATEN) }) { Text(t(PlanMsg.STATUS_EATEN)) }
+                        SecondaryButton(onClick = { onStatus(MealStatus.SKIPPED) }) { Text(t(PlanMsg.STATUS_SKIPPED)) }
                         // Toppings are often decided while cooking: a meal still to eat can be adjusted too; foods alone are changed on the Plan.
                         if (!meal.foodsOnly) TextButton(onClick = onAdjust) { Text(t(PlanMsg.ADJUST)) }
                     }
@@ -404,15 +404,15 @@ private fun ExtraDialog(onDismiss: () -> Unit, onConfirm: (String, Double, Doubl
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.Related)) {
                 entry?.food?.let { gone -> Text(t(PlanMsg.LOG_FOOD_GONE, gone.name), style = MaterialTheme.typography.bodyMedium) }
-                OutlinedTextField(description, { description = it }, label = { Text(t(PlanMsg.EXTRA_WHAT)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(
+                AppTextField(description, { description = it }, label = { Text(t(PlanMsg.EXTRA_WHAT)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                AppTextField(
                     kcal, { kcal = it },
                     label = { Text(t(PlanMsg.EXTRA_CALORIES)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                AppTextField(
                     protein, { protein = it },
                     label = { Text(t(PlanMsg.EXTRA_PROTEIN)) },
                     singleLine = true,

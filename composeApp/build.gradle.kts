@@ -14,6 +14,8 @@ kotlin {
         compileSdk { version = release(libs.versions.android.compileSdk.get().toInt()) { minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt() } }
         minSdk = libs.versions.android.minSdk.get().toInt()
         withHostTest { isIncludeAndroidResources = true }
+        // The bundled typeface is a Compose resource, which the Android build packs as an asset.
+        androidResources { enable = true }
     }
     // The web client: the same UI compiled to WebAssembly, served by the server.
     @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
@@ -34,6 +36,8 @@ kotlin {
             implementation(libs.compose.foundation)
             implementation(libs.compose.ui)
             implementation(libs.compose.material3)
+            // The bundled typeface (Inter), read as a resource on Android and in the browser.
+            implementation(libs.compose.components.resources)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)
@@ -102,4 +106,10 @@ screenshotTasks.forEach { task ->
         }
         dependsOn("testAndroidHostTest")
     }
+}
+
+// The typeface lies in src/commonMain/composeResources/font; the generated `Res` lies in the app's root package, which every feature may use.
+compose.resources {
+    packageOfResClass = "dev.tobins.mealplanner.app"
+    generateResClass = always
 }

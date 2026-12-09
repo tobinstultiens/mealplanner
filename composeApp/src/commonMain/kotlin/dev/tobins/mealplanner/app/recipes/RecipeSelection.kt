@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -26,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.ui.Spacing
+import dev.tobins.mealplanner.app.ui.SecondaryButton
 
 /**
  * The recipes ticked while selecting several, on the Recipes tab and in the bank. [ids] is null while
@@ -93,5 +93,5 @@ internal fun SelectionBar(count: Int, onSelectAll: () -> Unit, aboveSystemBar: B
 /** One button of a [SelectionBar]; off while nothing is selected or a change is under way. */
 @Composable
 internal fun SelectionAction(label: String, enabled: Boolean, onClick: () -> Unit) {
-    FilledTonalButton(onClick = onClick, enabled = enabled) { Text(label) }
+    SecondaryButton(onClick = onClick, enabled = enabled) { Text(label) }
 }

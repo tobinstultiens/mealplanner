@@ -17,7 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -31,7 +30,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarDuration
@@ -332,8 +330,8 @@ private fun EmptyStateLayout(
     ) {
         art()
         Text(message, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
-        if (actionLabel != null) Button(onClick = onAction) { Text(actionLabel) }
-        if (otherActionLabel != null) OutlinedButton(onClick = onOtherAction) { Text(otherActionLabel) }
+        if (actionLabel != null) PrimaryButton(onClick = onAction) { Text(actionLabel) }
+        if (otherActionLabel != null) SecondaryButton(onClick = onOtherAction) { Text(otherActionLabel) }
     }
 }
 

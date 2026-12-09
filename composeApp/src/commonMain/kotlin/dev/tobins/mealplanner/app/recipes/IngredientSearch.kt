@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,6 +36,7 @@ import dev.tobins.mealplanner.app.ui.numeric
 import dev.tobins.mealplanner.nutrition.Values
 import dev.tobins.mealplanner.nutrition.values
 import kotlin.math.roundToLong
+import dev.tobins.mealplanner.app.ui.AppTextField
 
 /**
  * What a search for [query] finds ([found]), with the NEVO foods asked of the server after a pause in typing; and the
@@ -67,7 +67,7 @@ internal fun IngredientSearch(
     var typing by remember { mutableStateOf(false) }
     // What it found shows below the field, where the keyboard would cover it on a phone: brought into view as it comes.
     Column(Modifier.keptInView(typing && found.isNotEmpty(), found)) {
-        OutlinedTextField(
+        AppTextField(
             query, onQuery,
             label = { Text(t(RecipesMsg.EDITOR_ADD_INGREDIENT)) },
             supportingText = { Text(t(RecipesMsg.EDITOR_SEARCH_HINT)) },

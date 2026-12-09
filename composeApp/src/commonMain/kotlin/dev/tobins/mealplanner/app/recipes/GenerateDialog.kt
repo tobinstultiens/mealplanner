@@ -10,7 +10,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,6 +33,7 @@ import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.failureSentence
 import dev.tobins.mealplanner.app.ui.load
 import kotlinx.coroutines.launch
+import dev.tobins.mealplanner.app.ui.AppTextField
 
 /**
  * Asks for a new recipe: what kind, for which meal (unless [fixedSlot] decides it), and an
@@ -74,7 +74,7 @@ fun GenerateDialog(
                         FilterChip(selected = slot == s, onClick = { slot = s }, label = { Text(t.slot(s, capitalised = true)) })
                     }
                 }
-                OutlinedTextField(
+                AppTextField(
                     wish, { wish = it },
                     label = { Text(if (mode == GenerationMode.PREFERENCE) t(RecipesMsg.WISH_EXAMPLE) else t(RecipesMsg.WISH_OPTIONAL)) },
                     modifier = Modifier.fillMaxWidth(),

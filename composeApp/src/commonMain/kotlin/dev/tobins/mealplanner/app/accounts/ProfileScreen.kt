@@ -11,12 +11,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,6 +48,9 @@ import dev.tobins.mealplanner.app.ui.macrosText
 import dev.tobins.mealplanner.app.ui.numeric
 import dev.tobins.mealplanner.planner.PortionRange
 import dev.tobins.mealplanner.targets.TargetCalculator
+import dev.tobins.mealplanner.app.ui.AppCard
+import dev.tobins.mealplanner.app.ui.AppTextField
+import dev.tobins.mealplanner.app.ui.PrimaryButton
 
 private fun ActivityLevel.msg() = when (this) {
     ActivityLevel.SEDENTARY -> AccountsMsg.ACTIVITY_SEDENTARY
@@ -212,7 +212,7 @@ fun ProfileScreen(api: ApiClient, onBack: () -> Unit) {
                 }
                 NumberField(t(AccountsMsg.GOAL_PER_WEEK), form.goal, decimal = true) { form = form.copy(goal = it) }
 
-                Card(Modifier.fillMaxWidth()) {
+                AppCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(Spacing.InsideCard), verticalArrangement = Arrangement.spacedBy(Spacing.Tight)) {
                         Text(t(AccountsMsg.DAILY_TARGETS), style = MaterialTheme.typography.labelLarge)
                         when {
@@ -258,20 +258,20 @@ fun ProfileScreen(api: ApiClient, onBack: () -> Unit) {
                 )
 
                 Text(t(AccountsMsg.TASTE), style = MaterialTheme.typography.labelLarge)
-                OutlinedTextField(
+                AppTextField(
                     form.likes, { form = form.copy(likes = it) },
                     label = { Text(t(AccountsMsg.LIKES)) },
                     supportingText = { Text(t(AccountsMsg.LIKES_HINT)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                AppTextField(
                     form.dislikes, { form = form.copy(dislikes = it) },
                     label = { Text(t(AccountsMsg.DISLIKES)) },
                     supportingText = { Text(t(AccountsMsg.DISLIKES_HINT)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                Button(
+                PrimaryButton(
                     enabled = draft != null && problems.isNullOrEmpty() && portions != null && portionProblems.isEmpty(),
                     onClick = {
                         val saving = form
@@ -286,7 +286,7 @@ fun ProfileScreen(api: ApiClient, onBack: () -> Unit) {
 
 @Composable
 private fun NumberField(label: String, value: String, decimal: Boolean, modifier: Modifier = Modifier.fillMaxWidth(), onChange: (String) -> Unit) {
-    OutlinedTextField(
+    AppTextField(
         value = value,
         onValueChange = onChange,
         label = { Text(label) },

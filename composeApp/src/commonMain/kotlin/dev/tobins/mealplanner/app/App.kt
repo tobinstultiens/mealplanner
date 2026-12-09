@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -86,6 +84,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.tobins.mealplanner.app.ui.AppNavigationBar
+import dev.tobins.mealplanner.app.ui.AppNavigationBarItem
 
 /**
  * Root of the app: five tabs (Today, Plan, Shopping, Recipes, Progress) and the
@@ -537,9 +537,9 @@ fun App(
                     }
                     else -> Scaffold(
                         bottomBar = {
-                            NavigationBar {
+                            AppNavigationBar {
                                 Tab.entries.forEach { entry ->
-                                    NavigationBarItem(
+                                    AppNavigationBarItem(
                                         selected = tab == entry,
                                         onClick = { tab = entry },
                                         icon = { Icon(if (tab == entry) entry.selectedIcon else entry.icon, contentDescription = null) },

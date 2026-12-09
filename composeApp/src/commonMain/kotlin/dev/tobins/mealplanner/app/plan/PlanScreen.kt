@@ -19,10 +19,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -108,6 +106,8 @@ import kotlinx.serialization.builtins.nullable
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.serializer
 import kotlin.math.roundToInt
+import dev.tobins.mealplanner.app.ui.AppCard
+import dev.tobins.mealplanner.app.ui.PrimaryButton
 
 /** The week plan: one card per day with its meals and totals against the targets. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -385,7 +385,7 @@ fun PlanScreen(
                             }
                             restLine(plan.rest, t)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                             // The planning screen (issue 255) in place of planning in one go; with dinners chosen and not on days yet, it goes on.
-                            Button(onClick = { planningWeek = weekStart }) {
+                            PrimaryButton(onClick = { planningWeek = weekStart }) {
                                 Text(if (plan.dinnersChosen > 0) t.plural(PlanPlural.CONTINUE_PLANNING, plan.dinnersChosen) else t(PlanMsg.PLAN_THE_WEEK))
                             }
                             // A prep is made today or later: a week that is over has no day for it.
@@ -518,7 +518,7 @@ private fun DayCard(
     onRemoveFoods: (PlannedMeal) -> Unit,
 ) {
     val t = LocalStrings.current
-    Card(Modifier.fillMaxWidth()) {
+    AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Spacing.InsideCard), verticalArrangement = Arrangement.spacedBy(Spacing.Related)) {
             Text(dayLabel(day.date, t.locale), style = MaterialTheme.typography.titleMedium)
             Text(dayTotals(day, targets, t), style = MaterialTheme.typography.bodyMedium.numeric())

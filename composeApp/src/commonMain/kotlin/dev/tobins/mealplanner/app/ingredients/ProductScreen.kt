@@ -22,7 +22,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -70,6 +69,7 @@ import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.UnsavedChangesGuard
 import dev.tobins.mealplanner.app.ui.failureSentence
 import dev.tobins.mealplanner.app.ui.inlineMarkdown
+import dev.tobins.mealplanner.app.ui.AppTextField
 
 /**
  * A product of the account's own (issue 351), new when [ingredient] is null: its name, the values of its label per 100 g
@@ -192,7 +192,7 @@ fun ProductScreen(
                 scanProblem = scanProblem,
                 onPick = state::pick,
             )
-            OutlinedTextField(
+            AppTextField(
                 draft.name, { draft = draft.copy(name = it) },
                 label = { Text(t(CommonMsg.NAME)) },
                 isError = draft.name.isBlank() || nameTaken,
@@ -290,7 +290,7 @@ private fun LookupPanel(
     val error = MaterialTheme.colorScheme.error
     Text(t(IngredientsMsg.LOOKUP_TITLE), style = MaterialTheme.typography.titleMedium)
     Text(t(IngredientsMsg.LOOKUP_HINT), style = MaterialTheme.typography.bodySmall, color = quiet)
-    OutlinedTextField(
+    AppTextField(
         query, onQuery,
         label = { Text(t(IngredientsMsg.LOOKUP_FIELD)) },
         enabled = enabled && !busy,
@@ -387,7 +387,7 @@ private fun ValueField(draft: ProductDraft, value: LabelValue, enabled: Boolean,
     val t = LocalStrings.current
     val problem = draft.valueProblem(value)
     val partOf = value == LabelValue.SATURATED_FAT || value == LabelValue.SUGARS
-    OutlinedTextField(
+    AppTextField(
         draft.value(value), onChange,
         label = { Text(t(value.msg)) },
         suffix = { Text(value.unit) },
@@ -429,7 +429,7 @@ private fun PortionField(
     val unit = if (row.ml) "ml" else "g"
     val next = nextFocus?.let { Next.To(it) } ?: Next.Done
     Row(verticalAlignment = Alignment.Top) {
-        OutlinedTextField(
+        AppTextField(
             row.name, { onChange(row.copy(name = it)) },
             label = { Text(t(IngredientsMsg.PORTION_NAME)) },
             isError = problem != null,
@@ -457,7 +457,7 @@ private fun PortionField(
     }
     Row(Modifier.padding(start = 24.dp, bottom = Spacing.Related), verticalAlignment = Alignment.Top) {
         val sizeProblem = row.sizeProblem
-        OutlinedTextField(
+        AppTextField(
             row.size, { onChange(row.copy(size = it)) },
             label = { Text(t(IngredientsMsg.PORTION_SIZE)) },
             isError = sizeProblem != null,

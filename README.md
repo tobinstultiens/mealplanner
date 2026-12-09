@@ -1209,6 +1209,19 @@ After an app release: `scripts/freeze-api.sh vX.Y.Z`, commit the result. The scr
 the list in the script. The history of single fields is in
 the test and in `git log`, not here.
 
+## The app's look
+
+The look is the redesign approved on 9 December 2026 (`docs/design/redesign/`, issue 480): deep forest green buttons, cards and
+fields without a drawn border (a hairline shadow), a slightly green ground, and a dark mode of its own. `ui/Theme.kt` holds the
+colour roles of that README for light and dark (Material's slots, and `MaterialTheme.appColors` for the roles Material has none
+for: soft green, offer, the four nutrient colours), the type scale and the corners; `ui/Controls.kt` holds the card, the buttons,
+the text field and the bottom bar, which screens use instead of Material's `Card`, `Button`, `OutlinedButton` and
+`OutlinedTextField`. A screen writes no colour or border of its own (`ScreensWriteNoColourTest`), and every text and background pair
+keeps a contrast of 4.5:1 in both modes (`ThemeTest`). Text is set in Inter, bundled with the app (`composeApp/src/commonMain/composeResources/font`,
+a Latin subset of Inter 4.1 under the SIL Open Font License, whose text lies next to the files): nothing is downloaded when
+the app runs, on Android or in the browser. Where the device offers them, Android may still replace the colour palette by the
+wallpaper's (not yet decided, issue 464); the other roles, the type and the corners stay the app's.
+
 ## Screenshot tests
 
 Layout is checked without an emulator: `ScreenshotTest` (`composeApp/src/androidHostTest`) renders the

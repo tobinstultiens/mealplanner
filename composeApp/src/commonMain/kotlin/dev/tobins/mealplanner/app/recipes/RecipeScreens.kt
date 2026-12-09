@@ -16,11 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -101,6 +98,9 @@ import io.ktor.serialization.ContentConvertException
 import kotlinx.coroutines.CancellationException
 import kotlinx.io.IOException
 import kotlinx.serialization.SerializationException
+import dev.tobins.mealplanner.app.ui.AppCard
+import dev.tobins.mealplanner.app.ui.PrimaryButton
+import dev.tobins.mealplanner.app.ui.SecondaryButton
 
 /**
  * What the planned meal a recipe was opened from says about cooking it: [portions] of it are eaten,
@@ -285,7 +285,7 @@ fun RecipeDetailScreen(
                     verticalArrangement = Arrangement.spacedBy(Spacing.BetweenCards),
                 ) {
                     if (recipe.ingredients.isNotEmpty() || recipe.instructions.isNotBlank()) {
-                        Button(onClick = { cookMode = true }, Modifier.fillMaxWidth()) { Text(t(RecipesMsg.COOK)) }
+                        PrimaryButton(onClick = { cookMode = true }, Modifier.fillMaxWidth()) { Text(t(RecipesMsg.COOK)) }
                     }
                     recipePicture(recipe.summary.imageUrl)?.let { RecipePhoto(it, Modifier.fillMaxWidth().aspectRatio(16f / 9f)) }
                     if (recipe.summary.tags.isNotEmpty()) {
@@ -436,7 +436,7 @@ private fun AsWrittenRow(servings: Int, asWritten: Boolean, onChange: (Boolean) 
 private fun AddFromBank(pick: Boolean, onPick: (Boolean) -> Unit, onAdd: () -> Unit) {
     val t = LocalStrings.current
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.Related)) {
-        Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text(t(RecipesMsg.ADD_TO_MY_RECIPES)) }
+        PrimaryButton(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text(t(RecipesMsg.ADD_TO_MY_RECIPES)) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(t(RecipesMsg.LET_PLANNER_PICK), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
             Switch(checked = pick, onCheckedChange = onPick)
@@ -556,7 +556,7 @@ private fun KeepsChoice(label: Msg, days: Int?, enabled: Boolean, onChoose: (Int
     fun text(days: Int?) = days?.let { t.plural(CommonPlural.DAYS, it) } ?: t(CommonMsg.KEEPS_NOT)
     Box {
         var open by remember { mutableStateOf(false) }
-        OutlinedButton(onClick = { open = true }, enabled = enabled) { Text(t(label, text(days))) }
+        SecondaryButton(onClick = { open = true }, enabled = enabled) { Text(t(label, text(days))) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             (listOf(null) + (1..RecipeKeeps.MAX_DAYS)).forEach { choice ->
                 DropdownMenuItem(text = { Text(text(choice)) }, onClick = { open = false; if (choice != days) onChoose(choice) })
@@ -568,7 +568,7 @@ private fun KeepsChoice(label: Msg, days: Int?, enabled: Boolean, onChoose: (Int
 @Composable
 private fun NutritionCard(nutrition: RecipeNutrition, source: String?) {
     val t = LocalStrings.current
-    Card(Modifier.fillMaxWidth()) {
+    AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Spacing.InsideCard), verticalArrangement = Arrangement.spacedBy(Spacing.Tight)) {
             Text(t(RecipesMsg.PER_SERVING), style = MaterialTheme.typography.labelLarge)
             Text(nutrition.headline(t), style = MaterialTheme.typography.titleLarge)
@@ -609,7 +609,7 @@ private fun NutritionCard(nutrition: RecipeNutrition, source: String?) {
 @Composable
 private fun CostCard(cost: RecipeCost) {
     val t = LocalStrings.current
-    Card(Modifier.fillMaxWidth()) {
+    AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Spacing.InsideCard), verticalArrangement = Arrangement.spacedBy(Spacing.Tight)) {
             Text(t(RecipesMsg.COST_PER_SERVING), style = MaterialTheme.typography.labelLarge)
             Text("≈ ${formatEuro(cost.perServingWithOffers, t.locale)}", style = MaterialTheme.typography.titleLarge.numeric())

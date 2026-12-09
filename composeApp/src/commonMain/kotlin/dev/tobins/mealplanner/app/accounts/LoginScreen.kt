@@ -13,10 +13,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,6 +34,9 @@ import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.ErrorBanner
 import dev.tobins.mealplanner.app.ui.Illustrations
 import dev.tobins.mealplanner.app.ui.Spacing
+import dev.tobins.mealplanner.app.ui.AppTextField
+import dev.tobins.mealplanner.app.ui.PrimaryButton
+import dev.tobins.mealplanner.app.ui.SecondaryButton
 
 /**
  * What the app shows while nobody is logged in: its name, one Log in button and the server it logs in
@@ -84,7 +84,7 @@ fun LoginScreen(
                 textAlign = TextAlign.Center,
             )
             if (!serverKnown) {
-                OutlinedTextField(
+                AppTextField(
                     url, { url = it },
                     label = { Text(t(AccountsMsg.SERVER_ADDRESS)) },
                     supportingText = { Text(t(AccountsMsg.SERVER_ADDRESS_HINT)) },
@@ -94,10 +94,10 @@ fun LoginScreen(
                     modifier = narrow,
                 )
             }
-            Button(enabled = urlValid && !busy, onClick = { onLogin(draft) }, modifier = narrow) {
+            PrimaryButton(enabled = urlValid && !busy, onClick = { onLogin(draft) }, modifier = narrow) {
                 Text(if (busy) t(AccountsMsg.LOGGING_IN) else t(AccountsMsg.LOG_IN))
             }
-            onRegister?.let { OutlinedButton(onClick = it, modifier = narrow) { Text(t(AccountsMsg.REGISTER)) } }
+            onRegister?.let { SecondaryButton(onClick = it, modifier = narrow) { Text(t(AccountsMsg.REGISTER)) } }
             error?.let { ErrorBanner(t(AccountsMsg.COULD_NOT_LOG_IN), it, narrow) }
             if (serverKnown) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
