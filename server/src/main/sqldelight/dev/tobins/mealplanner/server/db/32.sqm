@@ -1,0 +1,25 @@
+-- Version 32 -> 33: the tables of the features the app no longer has go (issue 479): the plan with days and its meals
+-- (planMeal), what a meal ate apart from its recipe (mealLine), the dinners chosen on the planning screen (planPick), the
+-- prepped batches (prep, prepPortion), the stock (onHand, stock, stockUse), a recipe's toppings (recipeTopping) and the
+-- requests for an account (accountRequest). Their indexes go with them. The owner takes the backup docs/deploy.md
+-- describes before the server that runs this is deployed.
+--
+-- No table that stays refers to one of these, so nothing that stays loses a row: the recipes and their lines, the
+-- ingredients, the log and its groups, the combos, the weights, the week's picks, the shopping list's ticks and own items,
+-- the offers and the prices. The columns kept tables have for these features (a recipe's keeps, standard meal and
+-- slot foods; an ingredient's keeps) stay: slotFoods still keeps the old foods of a slot out of the recipes, and
+-- dropping the others is later work.
+--
+-- With foreign keys on, dropping a table first deletes its rows, which would cascade to the tables that refer to it.
+-- So the tables that refer to planMeal and prep go first, and those two last; then no drop cascades anywhere.
+
+DROP TABLE stockUse;
+DROP TABLE mealLine;
+DROP TABLE prepPortion;
+DROP TABLE prep;
+DROP TABLE planPick;
+DROP TABLE planMeal;
+DROP TABLE stock;
+DROP TABLE onHand;
+DROP TABLE recipeTopping;
+DROP TABLE accountRequest;

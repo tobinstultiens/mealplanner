@@ -1,21 +1,18 @@
 package dev.tobins.mealplanner.server.shopping
 
-import dev.tobins.mealplanner.api.ActivityLevel
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
-import dev.tobins.mealplanner.api.MealStatus
 import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.OfferExclusionRequest
-import dev.tobins.mealplanner.api.Profile
+import dev.tobins.mealplanner.api.PickInput
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeInput
-import dev.tobins.mealplanner.api.Sex
 import dev.tobins.mealplanner.api.ShoppingCheck
-import dev.tobins.mealplanner.api.ShoppingItem
-import dev.tobins.mealplanner.api.ShoppingList
+import dev.tobins.mealplanner.api.ShoppingRow
 import dev.tobins.mealplanner.api.ShoppingRowKey
 import dev.tobins.mealplanner.api.ShopsSetting
 import dev.tobins.mealplanner.api.Store
+import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.server.ServerConfig
 import dev.tobins.mealplanner.server.TestTokens
 import dev.tobins.mealplanner.server.UserScope
@@ -28,10 +25,6 @@ import dev.tobins.mealplanner.server.prices.PriceHistory
 import dev.tobins.mealplanner.server.prices.PriceScope
 import dev.tobins.mealplanner.server.prices.PriceStore
 import dev.tobins.mealplanner.server.prices.offers.OfferSource
-import dev.tobins.mealplanner.server.releasedJson
-import dev.tobins.mealplanner.shopping.PREFER_FITTING_OFFER
-import dev.tobins.mealplanner.shopping.savingToday
-import dev.tobins.mealplanner.released.api.ShoppingList as ReleasedShoppingList
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -53,12 +46,12 @@ import java.time.LocalDate
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 /**
- * A ticked row keeps what its offer saved when it was ticked (issue 116), so a store's saving on the list
- * says what the shop saved: a meal eaten or an offer ended since takes nothing back.
+ * A ticked row of the list of the week's picks keeps what its offer saved when it was ticked (issue 116), so a store's
+ * saving on the list says what the shop saved: a pick changed or an offer ended since takes nothing back. And a tick sent
+ * late keeps what the phone showed, within the row's bounds.
  */
 class TickSavingTest {
     private class Offers(override val store: Store, var offers: List<Offer>) : OfferSource {
@@ -77,82 +70,102 @@ class TickSavingTest {
 
     private lateinit var db: Database
 
+    /** The recipe of the chicken, picked by [ready]: 500 g a serving. */
+    private var dinner = 0L
+
     private fun ApplicationTestBuilder.start(): HttpClient {
         val config = ServerConfig(port = 0, databaseUrl = "jdbc:sqlite::memory:", cookingRepo = null)
         db = openDatabase(config.databaseUrl).second
-        application { module(config, db, listOf(jumbo), priceSource = null, generator = null, verifier = TestTokens) }
-        return createClient {
-            install(ContentNegotiation) { json() }
-            defaultRequest {
-                bearerAuth("t")
-                contentType(ContentType.Application.Json)
-            }
+        application { module(config, db, listOf(jumbo), priceSource = null, verifier = TestTokens, today = { LocalDate.parse(monday) }) }
+        return client("t")
+    }
+
+    private fun ApplicationTestBuilder.client(token: String) = createClient {
+        install(ContentNegotiation) { json() }
+        defaultRequest {
+            bearerAuth(token)
+            contentType(ContentType.Application.Json)
         }
     }
 
     /**
-     * The offer stored, chicken at €10 a kg, and a dinner of 500 g of it on Monday and on Thursday: the
-     * week needs a kilo, €10 at the regular price, so the offer saves €2.50 on it.
+     * The offer stored, chicken at €10 a kg, and a dinner of 500 g of it picked for two servings: the week needs a kilo,
+     * €10 at the regular price, so the offer saves €2.50 on it.
      */
     private suspend fun HttpClient.ready(): Ingredient = run {
-        // Marking a meal eaten answers with the plan, which needs a profile.
-        put("/api/profile") { setBody(Profile(90.0, 180.0, 30, Sex.MALE, ActivityLevel.LIGHT, kcalOverride = 2000)) }
         post("/api/offers/refresh")
         val chicken = post("/api/ingredients") { setBody(IngredientInput("Kipfilet", pricePerKg = 10.0)) }.body<Ingredient>()
         // What a late tick's store is checked by: the offer as recorded on Monday, when it ran (a refresh records at the real day).
         PriceHistory(PriceStore(db)).recordOffers(Store.JUMBO, listOf(chickenOffer), { "Kipfilet" }, Instant.parse("2026-11-16T10:00:00Z"))
-        for (day in listOf(0, 3)) dine(day, 500.0)
+        dinner = pickNew("Chicken", "500 | g | kipfilet", servings = 2)
         chicken
     }
 
-    /** Plans a dinner of [grams] of chicken on [day], as the planner would. */
-    private suspend fun HttpClient.dine(day: Int, grams: Double) {
-        val recipe = post("/api/recipes") { setBody(RecipeInput("Chicken $day", 1, "${grams.toInt()} | g | kipfilet")) }.body<RecipeDetail>().summary
-        db.planQueries.upsertMeal(userId(), week, day.toLong(), "DINNER", recipe.id, recipe.title, 1.0, 500.0, 30.0, 0, 0, MealStatus.PLANNED.name)
+    /**
+     * The chicken's offer ran on Monday and Tuesday and is gone from Jumbo's page by Wednesday: the week's list goes by the
+     * offers the stores have for the week, so from then on its row has none and a tick saves nothing of the server's own.
+     * The price history still has Monday's offer, which a late tick's store is checked by.
+     */
+    private suspend fun HttpClient.offerEnds() {
+        jumbo.offers = listOf(Offer(Store.JUMBO, "Jumbo Sla", "50% korting", validFrom = week, validUntil = "2026-11-22"))
+        post("/api/offers/refresh")
     }
 
-    private suspend fun HttpClient.eat(day: Int) =
-        assertEquals(HttpStatusCode.OK, put("/api/plans/$week/meals/$day/DINNER/status") { setBody(MealStatus.EATEN) }.status)
+    /** Makes a recipe of one serving of [lines] and picks it for the week with [servings]; gives its id. */
+    private suspend fun HttpClient.pickNew(title: String, lines: String, servings: Int): Long {
+        val recipe = post("/api/recipes") { setBody(RecipeInput(title, 1, lines)) }.body<RecipeDetail>().summary
+        servings(recipe.id, servings)
+        return recipe.id
+    }
 
-    private suspend fun HttpClient.chicken(): ShoppingItem = get("/api/plans/$week/shopping").body<ShoppingList>().items.single { it.name == "Kipfilet" }
+    /** Picks recipe [id] for the week with [servings]. */
+    private suspend fun HttpClient.servings(id: Long, servings: Int) =
+        assertEquals(HttpStatusCode.OK, put("/api/picks/$week/$id") { setBody(PickInput(servings)) }.status)
 
-    private fun userId() = db.userQueries.selectBySubject("sub-t").executeAsOne().id
+    private fun WeekShopping.row(key: String): ShoppingRow = groups.flatMap { it.rows }.single { it.key == key }
+
+    private suspend fun HttpClient.chicken(): ShoppingRow = get("/api/shopping/$week").body<WeekShopping>().groups.flatMap { it.rows }.single { it.name == "Kipfilet" }
+
+    private fun userId(account: String = "t") = db.userQueries.selectBySubject("sub-$account").executeAsOne().id
 
     /** Ticking the account's shopping list as the server is on [day]: the day a tick's saving is worked out for. */
-    private fun shopping(day: String, user: Long = userId()): Ticking {
+    private fun shopping(day: String, user: Long = userId()): WeekShoppingChanges {
         val foods = NevoFoods(FoodStore(db))
         val priceScope = PriceScope(db, emptyList(), null, foods)
         val offers = priceScope.offers
         val prices = priceScope.prices
-        return UserScope(user, db, foods, offers, prices, null, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(day) }).shopping.ticking
+        return UserScope(user, db, foods, offers, prices, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(day) }).shopping.weekChanges
     }
 
-    private fun tick(day: String, key: String, checked: Boolean = true, shown: ShoppingCheck.Shown? = null): ShoppingItem =
-        shopping(day).setChecked(week, ShoppingCheck(key, checked, shown = shown)).items.single { it.key == key }
+    private fun tick(day: String, key: String, checked: Boolean = true, shown: ShoppingCheck.Shown? = null): ShoppingRow =
+        shopping(day).setChecked(week, ShoppingCheck(key, checked, shown = shown)).row(key)
 
     /** What a phone that ticked the chicken row on Monday, while the offer ran, says when it sends the tick later. */
     private val mondaysTick = ShoppingCheck.Shown(grams = 1000.0, saving = 2.5, savingStore = Store.JUMBO, tickedOn = monday)
 
-    private fun ShoppingItem.saved(): Pair<Double?, Store?> = boughtSaving to boughtOfferStore
+    /** What the tick of [key] keeps, as stored: the euros it saved and the store of that offer; nulls when not ticked. */
+    private fun saved(key: String, user: Long = userId()): Pair<Double?, Store?> =
+        db.shoppingQueries.selectChecks(user, week).executeAsList().singleOrNull { it.itemKey == key }
+            ?.let { row -> row.saving to row.savingStore?.let(Store::valueOf) } ?: (null to null)
 
     @Test
-    fun aTickedRowKeepsWhatItSavedWhileItsMealsAreEaten() = testApplication {
+    fun aTickedRowKeepsWhatItSavedWhileItsPicksChange() = testApplication {
         val http = start()
         val key = "i${http.ready().id}"
         val row = http.chicken()
-        assertEquals(10.0, assertNotNull(row.regularPrice), 1e-9)
-        assertEquals(null to null, row.saved(), "not ticked")
+        assertEquals(2.5, rounded(row.saving))
+        assertEquals(null to null, saved(key), "not ticked")
 
-        assertEquals(2.5 to Store.JUMBO, tick(monday, key).saved())
-        assertEquals(2.5 to Store.JUMBO, http.chicken().saved())
+        assertEquals(2.5, rounded(tick(monday, key).boughtSaving))
+        assertEquals(2.5 to Store.JUMBO, saved(key))
+        assertEquals(2.5, rounded(http.chicken().boughtSaving))
 
-        // Monday's dinner eaten: the meals to come need half of it, and what was bought saved as much as it did.
-        http.eat(0)
-        val eaten = http.chicken()
-        assertEquals(500.0, eaten.toComeGrams)
-        assertEquals(2.5 to Store.JUMBO, eaten.saved())
-        http.eat(3)
-        assertEquals(2.5 to Store.JUMBO, http.chicken().saved())
+        // One serving fewer: the picks need half of it, and what was bought saved as much as it did.
+        http.servings(dinner, 1)
+        val fewer = http.chicken()
+        assertEquals(500.0 to 1000.0, fewer.grams to fewer.boughtGrams)
+        assertEquals(2.5, rounded(fewer.boughtSaving))
+        assertEquals(2.5 to Store.JUMBO, saved(key))
     }
 
     @Test
@@ -160,66 +173,44 @@ class TickSavingTest {
         val http = start()
         val key = "i${http.ready().id}"
         tick(monday, key)
-        http.eat(0)
+        http.servings(dinner, 1)
 
-        assertEquals(null to null, tick(monday, key, checked = false).saved())
-        // Ticked again with Monday's dinner eaten: the half still to buy saves half as much.
-        assertEquals(1.25 to Store.JUMBO, tick(monday, key).saved())
+        tick(monday, key, checked = false)
+        assertEquals(null to null, saved(key))
+        // Ticked again with one serving left: the half still to buy saves half as much.
+        tick(monday, key)
+        assertEquals(1.25 to Store.JUMBO, saved(key))
         // Ticking a ticked row again (an app sending it twice) keeps what its tick saved.
-        assertEquals(1.25 to Store.JUMBO, tick(wednesday, key).saved())
+        tick(wednesday, key)
+        assertEquals(1.25 to Store.JUMBO, saved(key))
 
-        // The plan comes to need more, and the rest is bought: ticked again, it saves what the row saves now,
-        // on the 1 kg the meals to come need of the 1.5 kg (€15) of the week.
-        http.dine(5, 500.0)
-        val again = shopping(monday).tickAgain(week, ShoppingRowKey(key)).items.single { it.key == key }
-        assertEquals(1500.0, again.boughtGrams)
-        assertEquals(2.5, assertNotNull(again.boughtSaving), 1e-9)
-        assertEquals(Store.JUMBO, again.boughtOfferStore)
-    }
-
-    /**
-     * Issue 105, switched on by the owner ([PREFER_FITTING_OFFER]): 450 g of chicken is one pack of 500 g, so "1+1 gratis"
-     * saves nothing on it, and the 300 g packs at a quarter off save €1.13. A tick keeps that, also one the installed app
-     * (v0.1.9) sends, whose own header still goes by the rule from before, which kept no saving for such a row.
-     */
-    @Test
-    fun aTickKeepsWhatTheSmallerFittingOfferSaves() = testApplication {
-        val http = start()
-        jumbo.offers = listOf(
-            Offer(Store.JUMBO, "Jumbo Kipfilet 500 g", "1+1 gratis", packSize = "500 g", validFrom = week, validUntil = "2026-11-22"),
-            Offer(Store.JUMBO, "Jumbo Kipfilet 300 g", "25% korting", packSize = "300 g", validFrom = week, validUntil = "2026-11-22"),
-        )
-        http.put("/api/profile") { setBody(Profile(90.0, 180.0, 30, Sex.MALE, ActivityLevel.LIGHT, kcalOverride = 2000)) }
-        http.post("/api/offers/refresh")
-        val key = "i${http.post("/api/ingredients") { setBody(IngredientInput("Kipfilet", pricePerKg = 10.0)) }.body<Ingredient>().id}"
-        http.dine(0, 450.0)
-        val row = http.chicken()
-        assertNull(row.savingToday(Store.entries.toSet(), monday, preferFitting = false), "the rule from before saved nothing")
-
-        val ticked = tick(monday, key)
-        assertEquals(1.125, assertNotNull(ticked.boughtSaving), 1e-9)
-        assertEquals(Store.JUMBO, ticked.boughtOfferStore)
+        // The picks come to need more: ticked again, it saves what the row saves now, on the 2 kg (€20) of the week.
+        http.servings(dinner, 4)
+        val again = shopping(monday).tickAgain(week, ShoppingRowKey(key)).row(key)
+        assertEquals(2000.0, again.boughtGrams)
+        assertEquals(5.0 to Store.JUMBO, saved(key))
     }
 
     @Test
     fun anOfferThatEndsAfterTheTickTakesNothingBack() = testApplication {
         val http = start()
         val key = "i${http.ready().id}"
-        // Ticked once the offer had ended, the row saved nothing, and says so rather than nothing known.
-        assertEquals(0.0 to null, tick(wednesday, key).saved())
-        tick(wednesday, key, checked = false)
-
-        assertEquals(2.5 to Store.JUMBO, tick(monday, key).saved())
-        // Gone from the store's page altogether: the row has no offer left, and what it saved stays.
-        jumbo.offers = listOf(Offer(Store.JUMBO, "Jumbo Sla", "50% korting", validFrom = week, validUntil = "2026-11-22"))
-        http.post("/api/offers/refresh")
+        tick(monday, key)
+        assertEquals(2.5 to Store.JUMBO, saved(key))
+        // Gone from the store's page: the row has no offer left, and what it saved stays.
+        http.offerEnds()
         val row = http.chicken()
-        assertEquals(emptyList(), row.offers)
-        assertEquals(2.5 to Store.JUMBO, row.saved())
+        assertNull(row.offer)
+        assertEquals(2.5, rounded(row.boughtSaving))
+
+        // Ticked once the offer had ended, the row saved nothing, and says so rather than nothing known.
+        tick(wednesday, key, checked = false)
+        tick(wednesday, key)
+        assertEquals(0.0 to null, saved(key))
     }
 
     /**
-     * "Not this ingredient" (issue 316): the row's deal chip and saving go at once, and a tick stored with the deal's saving
+     * "Not this ingredient" (issue 316): the row's deal and saving go at once, and a tick stored with the deal's saving
      * keeps it, as a tick whose offer ended does: it says what the shopping saved then. A tick made after it saves nothing.
      */
     @Test
@@ -227,18 +218,20 @@ class TickSavingTest {
         val http = start()
         val chicken = http.ready()
         val key = "i${chicken.id}"
-        assertEquals(listOf("Jumbo Kipfilet 1 kg"), http.chicken().offers.map { it.title })
-        assertEquals(2.5 to Store.JUMBO, tick(monday, key).saved())
+        assertEquals("Jumbo Kipfilet 1 kg", http.chicken().offer?.title)
+        tick(monday, key)
+        assertEquals(2.5 to Store.JUMBO, saved(key))
 
         val excluded = OfferExclusionRequest(Store.JUMBO, "Jumbo Kipfilet 1 kg", chicken.id)
         assertEquals(HttpStatusCode.OK, http.put("/api/offers/exclusions") { setBody(excluded) }.status)
 
         val row = http.chicken()
-        assertEquals(emptyList(), row.offers, "no deal chip")
-        assertNull(row.savingToday(Store.entries.toSet(), monday), "and no saving to count")
-        assertEquals(2.5 to Store.JUMBO, row.saved(), "the stored tick keeps what it saved")
+        assertNull(row.offer, "no deal")
+        assertNull(row.saving, "and no saving to count")
+        assertEquals(2.5, rounded(row.boughtSaving), "the stored tick keeps what it saved")
         tick(monday, key, checked = false)
-        assertEquals(0.0 to null, tick(monday, key).saved(), "ticked now, the deal is no longer offered")
+        tick(monday, key)
+        assertEquals(0.0 to null, saved(key), "ticked now, the deal is no longer offered")
     }
 
     @Test
@@ -246,40 +239,33 @@ class TickSavingTest {
         val http = start()
         val key = "i${http.ready().id}"
         http.put("/api/shops") { setBody(ShopsSetting(listOf(Store.AH))) }
-        assertEquals(0.0 to null, tick(monday, key).saved())
-    }
-
-    @Test
-    fun ticksOfAdviceAndRowsNotOnTheListKeepNoSaving() = testApplication {
-        val http = start()
-        val id = http.ready().id
-        for (key in listOf("stock:i$id", "ahead:i$id", "t:leek")) shopping(monday).setChecked(week, ShoppingCheck(key, true))
-        http.put("/api/plans/$week/shopping/dismissed/buy-ahead")
-        val stored = db.shoppingQueries.selectChecks(userId(), week).executeAsList()
-        assertEquals(4, stored.size)
-        assertEquals(listOf(null to null), stored.map { it.saving to it.savingStore }.distinct())
-    }
-
-    @Test
-    fun theReleasedAppReadsATickedRowWithItsSavingAsBefore() = testApplication {
-        val http = start()
-        val key = "i${http.ready().id}"
         tick(monday, key)
-        val old = releasedJson.decodeFromString<ReleasedShoppingList>(http.get("/api/plans/$week/shopping").bodyAsText())
-        val row = old.items.single { it.key == key }
-        assertEquals(true to 10.0, row.checked to row.regularPrice)
+        assertEquals(0.0 to null, saved(key))
+    }
+
+    @Test
+    fun aTickOfARowNotOnTheListKeepsNoSaving() = testApplication {
+        val http = start()
+        http.ready()
+        // A row an app's list had before a pick changed: ticked all the same, it remembers nothing.
+        shopping(monday).setChecked(week, ShoppingCheck("t:leek", true))
+        val stored = db.shoppingQueries.selectChecks(userId(), week).executeAsList().single()
+        assertEquals(listOf("t:leek", null, null, null), listOf(stored.itemKey, stored.saving, stored.savingStore, stored.grams))
     }
 
     @Test
     fun aTickSentAfterItsOfferEndedKeepsTheSavingThePhoneShowed() = testApplication {
         val http = start()
         val key = "i${http.ready().id}"
+        http.offerEnds()
         // Without it the tick saves what the row saves when it arrives, on the day after the offer: nothing.
-        assertEquals(0.0 to null, tick(wednesday, key).saved())
+        tick(wednesday, key)
+        assertEquals(0.0 to null, saved(key))
         tick(wednesday, key, checked = false)
 
-        assertEquals(2.5 to Store.JUMBO, tick(wednesday, key, shown = mondaysTick).saved())
-        assertEquals(2.5 to Store.JUMBO, http.chicken().saved())
+        assertEquals(2.5, rounded(tick(wednesday, key, shown = mondaysTick).boughtSaving))
+        assertEquals(2.5 to Store.JUMBO, saved(key))
+        assertEquals(2.5, rounded(http.chicken().boughtSaving))
     }
 
     @Test
@@ -287,15 +273,16 @@ class TickSavingTest {
         val http = start()
         val key = "i${http.ready().id}"
         // Sent on the day it was made: the offer is on the server's list still, so the phone's figure counts for nothing.
-        assertEquals(2.5 to Store.JUMBO, tick(monday, key, shown = mondaysTick.copy(saving = 9.0)).saved())
-        tick(monday, key, checked = false)
-        assertEquals(0.0 to null, tick(wednesday, key, shown = mondaysTick.copy(tickedOn = wednesday)).saved())
+        assertEquals(2.5 to Store.JUMBO, lateTick(key, mondaysTick.copy(saving = 9.0), day = monday))
+        http.offerEnds()
+        assertEquals(0.0 to null, lateTick(key, mondaysTick.copy(tickedOn = wednesday)))
     }
 
     @Test
     fun aSavingOutOfBoundsIsLeftOutAndTheTickStoredWithTheServersOwn() = testApplication {
         val http = start()
         val key = "i${http.ready().id}"
+        http.offerEnds()
         val outOfBounds = listOf(
             mondaysTick.copy(saving = 10.01),
             mondaysTick.copy(saving = -1.0),
@@ -306,17 +293,16 @@ class TickSavingTest {
             mondaysTick.copy(tickedOn = null),
             mondaysTick.copy(tickedOn = "last Monday"),
         )
-        for (shown in outOfBounds) {
-            assertEquals(0.0 to null, tick(wednesday, key, shown = shown).saved(), shown.toString())
-            tick(wednesday, key, checked = false)
-        }
+        for (shown in outOfBounds) assertEquals(0.0 to null, lateTick(key, shown), shown.toString())
         // The edge of what is allowed: the row's whole price, and the oldest day (when no offer ran, so no store).
-        assertEquals(10.0 to null, tick(wednesday, key, shown = mondaysTick.copy(saving = 10.0, tickedOn = "2026-09-23")).saved())
+        assertEquals(10.0 to null, lateTick(key, mondaysTick.copy(saving = 10.0, tickedOn = "2026-09-23")))
     }
 
-    /** The late tick of [shown] on Wednesday; the row is left un-ticked after. */
-    private fun lateTick(key: String, shown: ShoppingCheck.Shown): Pair<Double?, Store?> =
-        tick(wednesday, key, shown = shown).saved().also { tick(wednesday, key, checked = false) }
+    /** What the tick of [shown] on [day] (Wednesday unless said) keeps; the row is left un-ticked after. */
+    private fun lateTick(key: String, shown: ShoppingCheck.Shown, day: String = wednesday): Pair<Double?, Store?> {
+        tick(day, key, shown = shown)
+        return saved(key).also { tick(day, key, checked = false) }
+    }
 
     @Test
     fun theStoreOfALateSavingCountsOnlyForAStoreWithAnOfferForTheRowAroundTheTick() = testApplication {
@@ -341,14 +327,7 @@ class TickSavingTest {
         val key = "i${http.ready().id}"
         http.put("/api/shops") { setBody(ShopsSetting(listOf(Store.AH))) }
         // Bob shops at Jumbo, which has the offer; that does not make Jumbo one of this account's stores.
-        val bob = createClient {
-            install(ContentNegotiation) { json() }
-            defaultRequest {
-                bearerAuth("bob")
-                contentType(ContentType.Application.Json)
-            }
-        }
-        bob.put("/api/shops") { setBody(ShopsSetting(listOf(Store.JUMBO))) }
+        client("bob").put("/api/shops") { setBody(ShopsSetting(listOf(Store.JUMBO))) }
         assertEquals(2.5 to null, lateTick(key, mondaysTick))
         http.put("/api/shops") { setBody(ShopsSetting(listOf(Store.JUMBO))) }
         assertEquals(2.5 to Store.JUMBO, lateTick(key, mondaysTick))
@@ -358,9 +337,10 @@ class TickSavingTest {
     fun aLateSavingIsCappedAtThePriceOfTheAmountThePhoneShowedNotOfWhatTheRowNeedsNow() = testApplication {
         val http = start()
         val key = "i${http.ready().id}"
-        // The phone showed the kilo (€10) with a better offer than the server has, €6 off; one dinner was dropped since.
-        db.planQueries.deleteMeal(userId(), week, 3, "DINNER")
-        assertEquals(5.0, assertNotNull(http.chicken().regularPrice), 1e-9)
+        http.offerEnds()
+        // The phone showed the kilo (€10) with a better offer than the server has, €6 off; one serving was dropped since.
+        http.servings(dinner, 1)
+        assertEquals(500.0, http.chicken().grams)
         val shown = mondaysTick.copy(saving = 6.0)
         assertEquals(6.0 to Store.JUMBO, lateTick(key, shown))
         // More than the kilo cost, or than the amount the phone showed is worth: the server's figure.
@@ -376,8 +356,8 @@ class TickSavingTest {
         val http = start()
         val key = "i${http.ready().id}"
         // Dated the day after the server's: the server's day, whose offer is on its list, so the server works it out.
-        assertEquals(2.5 to Store.JUMBO, tick(monday, key, shown = mondaysTick.copy(tickedOn = "2026-11-17", saving = 9.0)).saved())
-        tick(monday, key, checked = false)
+        assertEquals(2.5 to Store.JUMBO, lateTick(key, mondaysTick.copy(tickedOn = "2026-11-17", saving = 9.0), day = monday))
+        http.offerEnds()
         assertEquals(0.0 to null, lateTick(key, mondaysTick.copy(tickedOn = "2026-11-19")))
         // Two days ahead is no clock but a made-up day: not believed.
         assertEquals(0.0 to null, lateTick(key, mondaysTick.copy(tickedOn = "2026-11-20")))
@@ -391,17 +371,17 @@ class TickSavingTest {
     fun theRouteTakesWhatThePhoneShowedAsJson() = testApplication {
         val http = start()
         val key = "i${http.ready().id}"
-        val answer = http.put("/api/plans/$week/shopping") { setBody("""{"key":"$key","checked":true,"shown":{"grams":800.0,"saving":0.5,"tickedOn":"2020-01-01"}}""") }
-        assertEquals(HttpStatusCode.OK, answer.status)
+        val answer = http.put("/api/shopping/$week") { setBody("""{"key":"$key","checked":true,"shown":{"grams":800.0,"saving":0.5,"tickedOn":"2020-01-01"}}""") }
+        assertEquals(HttpStatusCode.OK, answer.status, answer.bodyAsText())
         // The tick is too old to be believed for its saving, but its amount counts.
-        assertEquals(800.0, answer.body<ShoppingList>().items.single { it.key == key }.boughtGrams)
+        assertEquals(800.0, answer.body<WeekShopping>().row(key).boughtGrams)
     }
 
     @Test
-    fun aSavingOfNothingKeepsNoStore()= testApplication {
+    fun aSavingOfNothingKeepsNoStore() = testApplication {
         val http = start()
         val key = "i${http.ready().id}"
-        assertEquals(0.0 to null, tick(wednesday, key, shown = mondaysTick.copy(saving = 0.0)).saved())
+        assertEquals(0.0 to null, lateTick(key, mondaysTick.copy(saving = 0.0)))
     }
 
     @Test
@@ -409,18 +389,16 @@ class TickSavingTest {
         val http = start()
         http.ready()
         val id = http.post("/api/ingredients") { setBody(IngredientInput("Spelt")) }.body<Ingredient>().id
-        val dinner = http.post("/api/recipes") { setBody(RecipeInput("Spelt", 1, "300 | g | spelt")) }.body<RecipeDetail>().summary
-        db.planQueries.upsertMeal(userId(), week, 1, "DINNER", dinner.id, dinner.title, 1.0, 500.0, 30.0, 0, 0, MealStatus.PLANNED.name)
-        val row = tick(wednesday, "i$id", shown = mondaysTick)
-        assertEquals(null, row.regularPrice)
-        assertEquals(0.0 to null, row.saved())
+        http.pickNew("Spelt", "300 | g | spelt", servings = 1)
+        tick(wednesday, "i$id", shown = mondaysTick)
+        assertEquals(0.0 to null, saved("i$id"))
     }
 
     @Test
     fun aTickSentLateKeepsTheAmountThePhoneShowed() = testApplication {
         val http = start()
         val key = "i${http.ready().id}"
-        // The row says a kilo; the phone showed 800 g, before a meal was added on another phone.
+        // The row says a kilo; the phone showed 800 g, before a serving was added on another phone.
         assertEquals(800.0, tick(monday, key, shown = ShoppingCheck.Shown(grams = 800.0)).boughtGrams)
         tick(monday, key, checked = false)
         // Without it, the amount of the moment, as before.
@@ -447,10 +425,9 @@ class TickSavingTest {
         val http = start()
         http.ready()
         val egg = http.post("/api/ingredients") { setBody(IngredientInput("Ei", pricePerKg = 4.0)) }.body<Ingredient>().id
-        val dinner = http.post("/api/recipes") { setBody(RecipeInput("Eggs", 1, "4 | ei | large")) }.body<RecipeDetail>().summary
-        db.planQueries.upsertMeal(userId(), week, 2, "DINNER", dinner.id, dinner.title, 1.0, 500.0, 30.0, 0, 0, MealStatus.PLANNED.name)
+        http.pickNew("Eggs", "4 | ei | large", servings = 1)
         val key = "i$egg"
-        assertEquals(4.0, http.get("/api/plans/$week/shopping").body<ShoppingList>().items.single { it.key == key }.pieces)
+        assertEquals(4.0, http.get("/api/shopping/$week").body<WeekShopping>().row(key).pieces)
         assertEquals(3.0, tick(monday, key, shown = ShoppingCheck.Shown(pieces = 3.0)).boughtPieces)
         tick(monday, key, checked = false)
         assertEquals(4.0, tick(monday, key, shown = ShoppingCheck.Shown(pieces = 9.0)).boughtPieces)
@@ -461,30 +438,28 @@ class TickSavingTest {
         val http = start()
         val key = "i${http.ready().id}"
         // The other phone ticked at once, on Monday; this one made its tick offline on Tuesday, and it arrives after.
-        assertEquals(1000.0 to 2.5, tick(monday, key).let { it.boughtGrams to it.boughtSaving })
+        assertEquals(1000.0, tick(monday, key).boughtGrams)
         val late = tick(wednesday, key, shown = mondaysTick.copy(grams = 800.0, saving = 1.0, tickedOn = "2026-11-17"))
-        assertEquals(1000.0 to 2.5, late.boughtGrams to late.boughtSaving)
+        assertEquals(1000.0, late.boughtGrams)
+        assertEquals(2.5 to Store.JUMBO, saved(key))
     }
 
     @Test
     fun aLateTickOfOneAccountStoresNothingForAnother() = testApplication {
         val http = start()
         val key = "i${http.ready().id}"
-        val other = createClient {
-            install(ContentNegotiation) { json() }
-            defaultRequest {
-                bearerAuth("other")
-                contentType(ContentType.Application.Json)
-            }
-        }
-        other.get("/api/plans/$week/shopping")
-        val otherId = db.userQueries.selectBySubject("sub-other").executeAsOne().id
-        // The other account has no such ingredient or meals: its tick remembers nothing, and nothing of this account's changes.
+        client("other").get("/api/shopping/$week")
+        val otherId = userId("other")
+        // The other account has no such ingredient or picks: its tick remembers nothing, and nothing of this account's changes.
         shopping(wednesday, otherId).setChecked(week, ShoppingCheck(key, true, shown = mondaysTick))
         assertEquals(listOf(null to null), db.shoppingQueries.selectChecks(otherId, week).executeAsList().map { it.saving to it.grams })
         assertEquals(emptyList(), db.shoppingQueries.selectChecks(userId(), week).executeAsList())
 
-        assertEquals(2.5 to Store.JUMBO, tick(wednesday, key, shown = mondaysTick).saved())
+        tick(wednesday, key, shown = mondaysTick)
+        assertEquals(2.5 to Store.JUMBO, saved(key))
         assertEquals(1, db.shoppingQueries.selectChecks(otherId, week).executeAsList().size)
     }
 }
+
+/** [value] to the cent, to compare euros worked out with doubles. */
+private fun rounded(value: Double?): Double? = value?.let { Math.round(it * 100) / 100.0 }

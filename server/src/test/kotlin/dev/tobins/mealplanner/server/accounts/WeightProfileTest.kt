@@ -48,7 +48,7 @@ class WeightProfileTest {
     private fun ApplicationTestBuilder.start(): HttpClient {
         val config = ServerConfig(port = 0, databaseUrl = "jdbc:sqlite::memory:", cookingRepo = null)
         db = openDatabase(config.databaseUrl).second
-        application { module(config, db, offerSources = emptyList(), priceSource = null, generator = null, verifier = TestTokens) }
+        application { module(config, db, offerSources = emptyList(), priceSource = null, verifier = TestTokens) }
         return clientFor("alice")
     }
 

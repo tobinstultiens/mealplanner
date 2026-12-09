@@ -92,7 +92,7 @@ without changes.
 
 ### How a deal text is read
 
-One reader serves the shopping list, the plan's cost and the price history: `Discounts.kind` in
+One reader serves the shopping list, the recipes' costs and the price history: `Discounts.kind` in
 `shared/.../pricing/`. `Discounts.factor` (the list) and `DealTerms` (the history) both start from its result, so
 the same text gives the same share in both. Only text after a "·" ("· Alleen online") is left out; the rest must
 be one of these forms as a whole, or the kind is `UNKNOWN`, kept with its text and no share ("2 stapelen tot
@@ -158,9 +158,8 @@ November under other packs ("Los per kilo" then "Bak 1 kilo"; bags of 150 or 200
 
 Wherever the account's offers are matched, the pair is left out, and the offer is matched as if the ingredient
 were not in the catalogue (it may still be another ingredient whose term it has): `/api/offers`, the shopping list's
-offers (the deal chips and the savings counted from them), buying ahead and stocking up, the plan's cost with
-offers, the planning suggestions' "on offer" reason, the week's picks and my recipes ranked by the week's offers
-(their cost, saving and offers), the offers named to recipe generation, and the verdicts
+offers (the deal chips and the savings counted from them), the week's picks and my recipes ranked by the week's offers
+(their cost, saving and offers), and the verdicts
 ("Is it a good deal?", whose history rows are matched with the same exclusions). A row ticked before keeps the
 saving it stored, as one whose offer ended does: it says what the shopping saved then; a tick made after it saves
 nothing from that offer. The shared offers, regular prices and price history are not touched: the history's
@@ -181,7 +180,7 @@ when the server answers again; a refused one (an ingredient gone since) is dropp
 snackbar. The account's list as the server last answered it and the changes still waiting are laid over every
 shopping list and the offers the app shows, so the deal leaves the row, its saving, the advice and the Offers
 screen's "My ingredients" at once, also offline, and a list fetched before the server had it does not bring it
-back. The plan's cost and the planning suggestions come from the server, so they follow once it has the change
+back. The recipes' costs and savings come from the server, so they follow once it has the change
 (those screens fetch when they show). Logging out forgets both, as it does the ticks.
 
 ## Regular prices (AH)
@@ -215,59 +214,12 @@ cheap, the server keeps a regular price per kg for each ingredient (`PriceLookup
 - A price set by hand on the ingredient (`pricePerKg`) wins. Ingredients without a price are
   costed at the median price per kg and named in the recipe's cost.
 
-### Packs: the rest of an opened pack (issue 222)
+### Packs
 
-The pack size and pack price of the product a regular price comes from (`IngredientPrice.packSize`,
-`packPrice`) also tell the planner which recipes go well together: a fresh ingredient (one that does not keep
-until next week, by its shop section or by hand) is bought in a pack, and what a meal leaves of it is
-thrown away if no meal uses it in the days after. `IngredientPrices.freshPacks` gives each such ingredient its
-pack, read by `PackSize.grams` (an ingredient whose size is no weight, or with a price by hand, has none); a
-recipe's `PlanCandidate.freshUses` lists the grams a serving takes of each, leaving out ingredients on hand.
-`WeekPlanner` replays the week's meals so far (`OpenPacks`): the rest of a pack counts for a meal on the day of the
-meal that opened it and up to three days after, the same for every ingredient; a pack of the regular AH
-price is used, an offer's different pack is ignored. The term has two sides, in euros of pack price
-(`PackWeights`, a request can set others): a reward of 0.75 for what the candidate's portion takes from open
-packs (so a dinner that uses up half a tub of crème fraîche the Monday dinner opened is preferred on Wednesday),
-and a penalty of 0.2 for the rest it leaves by opening a new pack for what the open ones cannot give (a dinner that
-opens a 500 g pack for 10 g is wary: 9.8 euros of rest, 1.96 off its score). The planner stays greedy: Monday is
-not chosen because Thursday could use its tub, only the penalty guesses that the rest may not be finished.
-Leftover lunches open nothing and the priorities do not change the term.
-
-The Plan tells what the week leaves over (issue 244, `WeekPlan.rest`, `OpenPacks.smallRestsOf`): the same replay over
-the meals as the shopping list buys them (a prepped batch is one purchase of all its portions, sides included, on the
-day it is made; a skipped meal buys nothing), and the rest of every pack closed at the end. A rest is told only when it
-is under half of the pack it is left of, as bought: each pack opened is judged by itself, so an ingredient whose week
-opens two packs adds up the rests of those under half (a pack opened on Monday and another on Saturday, each left
-with a quarter, tell half a pack's worth; one left with 70 percent is not counted). Pieces and litres are grams of the
-pack by then (`PackSize.grams` with the weight per piece or per ml), so the half is of weight. A rest worth under
-5 cents is left out. The app shows the euros of all rests and names the three largest ("and 2 more").
-
-A pack written in pieces ("3 stuks", "per stuk") is counted through the ingredient's weight per piece
-(`gramsPerPiece`), which the issue had left out of scope; 10 of the 43 covered ingredients depend on it (bell pepper,
-cucumber, egg, lime, mango, onion, red onion, romaine lettuce, baguette, bread roll). Three more (yoghurt, milk,
-whipping cream) are packs in litres, counted at the ingredient's density or 1 g/ml.
-
-Measured on the cooking repo's recipes with AH's prices of 2026-11-19 (`PackRestMeasurementTest`: 50 seeds, 40
-recipes in the rotation, 53 fresh ingredients with a pack; protein and fibre are the mean share of the daily target):
-
-| reuse | waste | rest EUR/week | calorie error % | protein % | fibre % |
-|---|---|---|---|---|---|
-| 0 | 0 (without the term) | 25.19 | 5.14 | 89.82 | 40.02 |
-| 0.75 | 0 (reward only) | 22.77 | 5.54 | 90.04 | 39.87 |
-| 0.75 | 0.1 | 23.42 | 4.89 | 88.52 | 39.15 |
-| **0.75** | **0.2 (shipped)** | **20.75** | **4.89** | **87.97** | **38.14** |
-| 0.75 | 0.25 | 16.59 | 5.77 | 87.08 | 36.47 |
-| 0.75 | 0.5 | 13.59 | 7.19 | 87.01 | 35.72 |
-| 1.5 | 0.2 | 19.52 | 5.49 | 87.79 | 37.74 |
-
-The reward alone cuts the rest by 2.42 euros a week; with the penalty at 0.2 by 4.44 (18 %), with the calorie
-error 0.25 points lower than without the term. The price is in the nutrition: the penalty steers away from recipes
-with fresh vegetables, so protein falls 1.9 points and fibre 1.9 points of the daily target. A stronger penalty
-lowers the rest more and the calories and fibre much more (at 0.5 the error is 7.19 %), and the rest has a floor of
-13.59 euros that the breakfast and snack routines and the few recipes that must open a pack account for.
-Before the term was built, the fresh ingredients the 80 recipes of
-the cooking repo use were counted: 43 of 49 have a pack in grams, the other six (chili pepper, egg yolk, lettuce,
-spring onion, sweetcorn, Swiss chard) have no price, or no pack size.
+The pack size and pack price of the product a regular price comes from (`IngredientPrice.packSize`, `packPrice`) are
+what an offer's stated price is compared with (below). The planner also used them to steer away from the rest of an
+opened pack, and the Plan told what the week left over (issues 222 and 244); both went with the planner (issues 478 and
+479).
 
 With each price the lookup keeps the product's `mainCategory` and `subCategory`; they also give the
 ingredient's shop section (below).
@@ -278,16 +230,14 @@ text is read" (above): "25% korting" pays 0.75, "1+1 gratis" 0.5, "2e halve prij
 without a share of its own (a price per weight, an unknown form) is shown without a saving unless the offer's own
 price can be compared. Online-only deals are ignored; the store's price against its price before wins when both
 are given; a result outside 0.2 to 0.97 is dropped. The
-best offer per ingredient in the plan's week applies: the one with the lowest share (it saves most on
+best offer per ingredient in the week applies: the one with the lowest share (it saves most on
 the amount needed, whatever the pack size); offers without a share come after those, one that states a
 price before one with only a deal text, then the server's order (`shopping/BestOffer.kt`, one rule
-for the server and the app). The planner then prefers meals whose
-calories cost less than the median (`WeekPlanner.savings`, twice as strongly under the profile's Price priority), so offers pull those meals in.
+for the server and the app).
 
 Only offers at the stores the account shops at count ("Stores I shop at", an account setting:
-`GET`/`PUT /api/shops`; an account that never chose shops at every store). The plan's and the
-recipes' costs, the planner's preference and the offers named to Claude when writing a recipe all
-leave the other stores out. The shopping list still carries every store's offers, and the app
+`GET`/`PUT /api/shops`; an account that never chose shops at every store). The recipes' costs, the
+picks' savings and the list of the picks all leave the other stores out. The shopping list still carries every store's offers, and the app
 leaves out those of stores not in use, with their pictures, in every view of the list. The stores can be
 chosen on the per-store list and under Settings, Shopping (one shared setting); logging out forgets the
 stores shown until the next account's answer arrives.
@@ -296,7 +246,7 @@ The shopping list gives each item's regular price for the amount needed (`Shoppi
 and each offer's share (`Offer.paidShare`, as above), so the app can show what a store's offers save:
 the sum of regular price times the share taken off, for the items whose best offer is there. An item whose offers have no share (the deal can't be valued)
 keeps its badge but is listed under "Any store".
-The server sends every offer that overlaps the plan week, so the app judges each against today
+The server sends every offer that overlaps the week, so the app judges each against today
 (the stores' weeks differ): an offer that has ended is ignored everywhere on the list; one that
 starts later keeps its badge with the day (`Lidl €1.79 / from Thu`) and stays under its store,
 but is left out of the saving, and an offer valid today always wins over one that starts later. Its
@@ -696,480 +646,74 @@ most ingredients, and gives the other twelve weeks of made-up history to show ea
 With `PRICE_HISTORY_NEXT_DB=/path/to/later-copy.db` as well, a later database's stored offers are replayed on a further
 copy as one more night, at the time they were fetched, so that two real nights can be read.
 
-## Buying ahead and stocking up
+## Ticks on the shopping list
 
-Next to what the week's meals need (`ShoppingList.items`), the shopping list gives two kinds of
-advice, in separate lists so that apps from before them (v0.1.2) never take them for this week's
-needs. Both go by this week's offers at the stores the account shops at, and by what they save
-against the regular price. Each can be switched off in the account's settings
-(`GET`/`PUT /api/shopping-advice`, both on by default) or dismissed for one week
-(`PUT`/`DELETE /api/plans/{weekStart}/shopping/dismissed/{buy-ahead|stock-up}`); neither changes the
-plan or the rest of the list.
+The list of the week's picks (README, "The shopping list of the picks") is ticked off row by row. The list of the plan's
+days had advice next to it (buying ahead for next week, stocking up), a pantry and the stock that ticks and eaten meals
+put there and took from; issue 479 removed those with their routes and tables (database version 33). Ticks of their rows
+(keys `ahead:i<id>`, `stock:i<id>`, `dismissed:…`) may still be stored; they are no row of the list and nothing reads them.
 
-**What keeps.** Each shop section has a shelf life (`ShopSection.shelfLife`): short (fruit and
-vegetables, bread, deli, chilled vegetarian, dairy, ready meals, Other), until next week in the
-freezer (fresh meat and fish), or months (sauces and oil, pasta and rice, tins, breakfast, baking,
-snacks, drinks, frozen). An ingredient keeps until next week unless its section's shelf life is
-short; the account can correct that per ingredient (`PUT /api/ingredients/{id}/keeps`, `null` goes
-back to the section's answer), for instance for long-life milk.
+**What a tick remembers.** Ticking a row of what the week's picks need (`PUT /api/shopping/{weekStart}` with
+`{"key": "i12", "checked": true}`, keys `i<id>` and `t:<text>`) keeps what the row said then with the tick
+(`shoppingCheck.name`, `grams`, `pieces`; the known weight when not all of it could be weighed), so the list can tell when
+the picks changed since. The row stays ticked (`checked`) and says what was bought (`ShoppingRow.boughtGrams`,
+`boughtPieces`), so when a pick comes to need more than that, the app can say more is needed. Ticking a ticked row again
+keeps what it said first; un-ticking forgets it. A ticked row no pick needs any more stays on the list with
+`noLongerNeeded`, saying what was bought; un-ticking it takes it off. Own items are ticked on the item itself (below). A
+tick of a key that is no row of the week's list at that moment is kept, and remembers nothing. When the text of a ticked
+text row is linked to an ingredient later (a link, an alias, a new or renamed ingredient of its name, or the links made
+on a sync), the row's key becomes the ingredient's (`i<id>`) and its tick moves with it, in every week, with what it
+remembers, so the row stays ticked. Where that ingredient's row is ticked already in the week, both ticks stay as they
+were. Taking a text's link away again (`DELETE /api/mappings`) moves the tick back to the text's row, in every week, with
+what it remembers, when it can only have been that text's: no line of my recipes makes the ingredient's row any more, no
+line anywhere is saved with the ingredient itself, and the text's lines make one row. Otherwise it stays with the
+ingredient (issue 424). Ticks from before version 12 of the database remember nothing either: they stay plain ticks and
+never show as needing more. What is remembered is the list as the server has it when the tick arrives.
 
-**Buy ahead for next week** (`ShoppingList.buyAhead`, keys `ahead:i<id>`), only for a week with a
-plan. Next week's meals are those already planned there, or else a provisional choice
-(`BuyAhead.provisional`): the dinners the planner could pick, a meal by calories at a portion within the
-profile's range (README, "Portion per meal"), not disliked and
-not planned this week (the planner avoids last week's recipes), one batch each. An ingredient of
-them qualifies when it keeps, is on offer this week but not (as far as known) next week, is not a
-staple and not on hand, and its saving is known. The meals saving at least €0.50 that way, at most
-three, most saved first (`BuyAhead.choose`), give the list: what one batch of each needs, with the
-meals named. A next week that holds only the meals of a batch made this week counts as not planned, and
-its provisional choice is no more dinners than those meals leave free: none when they fill every dinner. No random choice is involved, so the list stays the same while it is ticked off.
-Nothing of the provisional choice is stored, so `ShoppingList.buyAheadProvisional` is true while next
-week has no plan: the app then says the meals are dinners next week could have (rows read "for e.g."
-before them) and not what it will cook. It is false once next week is planned, and when buy ahead is
-switched off or dismissed.
+**Ticking again.** A ticked row whose need grew since it was bought is ticked again with `PUT
+/api/shopping/{weekStart}/again` and `{"key": "i12"}`, so the server remembers the new amount. That is one step in one
+transaction, so a failed request never leaves the row un-ticked with what was bought forgotten; only a ticked row of what
+the picks need can be ticked again (another key is a 400, one without a tick of the account in that week a 404, one no
+pick needs any more a 409).
 
-**Stock up** (`ShoppingList.stockUp`, keys `stock:i<id>`): ingredients that keep and are a staple, or
-that a recipe uses and keep for months (so not fresh meat), on offer now, not on hand and not on the
-list already. The best offer each, with its saving; the six saving most (at least €0.25), in
-walking order. A deal that wants several packs together ("2 voor", "1+1 gratis", "3+1 gratis"; see
-`Discounts.packsNeeded`) is advised in those packs, so the row reads "2 × 1 kg", its amount and
-regular price are those of all the packs, its saving is counted and its tick stocks all of them
-(`PackSize.stockUpPacks`). A deal for more than 6 packs, more than 10 kg in all, or several packs of
-a size that cannot be weighed is not advised. Advice only: it never changes the plan.
+**What a tick saves.** Once ticked, a row keeps the saving it had at the tick (`ShoppingRow.boughtSaving`, kept with the
+tick since version 16 of the database), with the store of that offer, so a store's group says what the shop saved and
+does not shrink as the offer ends: the server works it out on the week's offers at the account's stores when it stores
+the tick. A tick that saved nothing (no offer at a store in use) keeps 0. Un-ticking gives the saving up; ticking it
+again, or ticking a row that needs more again, keeps what it saves at that moment. An offer the account says is not the
+ingredient (above) leaves a stored tick's saving as it was.
 
-Stock-up goes by the price verdict on the offer ("Is it a good deal?"), since staples keep and waiting is
-a real option (issue 118, step d). An offer whose verdict is "no real discount" (`NOT_A_DEAL`,
-`ALWAYS_ON_OFFER`), "usually cheaper" (`WORSE_THAN_USUAL`) or "can be cheaper" (`CHEAPER_ANOTHER_WAY`)
-is not advised: the ingredient is advised by its next best offer without such a verdict, or not at all.
-Of the rest, a real deal (`REAL_DEAL`) comes before the others when more than six qualify; the six are then
-chosen by saving as before. A usual deal, too little history ("not enough history yet": most offers, for the
-first eight weeks) and nothing to compare by leave the advice as it was. The row's offer carries its
-verdict (`Offer.verdict`), so the app says "Real deal" on it as on any deal.
+**A tick sent late keeps what the phone showed** (issue 116). A row ticked while the phone had no connection (or without
+an answer) is sent later with `ShoppingCheck.shown`: the weight and pieces the row said, the saving of its offer as the
+phone counted it at the account's stores, the store of that offer, and the day it was ticked (`tickedOn`). A tick that
+goes out at once sends none of it, and the server works the tick out as always. The server keeps these for the row's tick
+instead of what the row says on arrival, for a row its list still has (the row's name is always the server's), and only
+within bounds; a figure out of bounds is left out, not refused, so the tick is stored all the same with the server's own
+figure for that part:
 
-**Ticked items go to the pantry.** Ticking a buy-ahead item puts its ingredient on hand from next
-week (`stock.fromWeek`), so this week's meals, list and recipe ideas still get their own amount and
-next week's plan prefers the meals that use it (the planner's on-hand bonus); ticking a stock-up item
-puts it on hand from this week. Next week's plan is not fixed in advance; only what was ticked
-carries over.
-
-**The stock is kept per tick.** Each tick that puts something at home is an entry of its own
-(`stock`, by ingredient, week and `source`: `STOCK_UP`, `BUY_AHEAD`, or `USE_UP` for a bought item
-used up, below), and so is each item used up. Un-ticking takes back that tick's entry: what is left
-of what it put there, and no more, whatever else came in since. Another tick of the same ingredient,
-an item used up, or what an un-eaten meal gave back to another entry stays (issue 116; before, one
-entry per ingredient held it all, so un-ticking could take the grams of another, or find nothing of
-its week to take). Ticking a ticked item again changes nothing. What the list and the pantry say is
-on hand is all entries of the ingredient added up; unknown when one of them has no amount.
-
-**Eating from it.** A ticked item is on hand in the amount the list advised buying (`stock.grams`:
-three batches of chicken for three meals, one pack of rice). Each meal of that week or later that
-uses it is eaten from it when it is marked eaten, from the oldest entry first (by its week, then by
-when it came) and from the next once that one is used up: a dinner takes what it was cooked with, its
-leftover lunch included (which then takes nothing more), and marking a meal eaten twice takes it
-once. A leftover lunch eaten while its dinner is not (skipped, say) was cooked for itself and takes
-its own share. The item stays on hand until less than a gram is left, or until it is removed in the
-pantry, which works at once as always. A line whose weight can't be told ("olive oil to taste", "1
-bunch" without a weight per piece) takes nothing: there is no amount to go by, and taking the whole
-stock would empty a litre of oil on its first use; a volume without a density counts as water, as
-for nutrition. An item without an amount (one the list no longer advised, or one ticked before
-amounts were kept) is used up by the first meal that uses a weighed amount of it, as before.
-
-**A tick sent late.** The amount is the one the list advises when the tick reaches the server. A tick
-made offline may arrive after the store's offers were replaced and the list no longer advises the
-item; the app therefore sends the grams its stored list advised with the tick (`ShoppingCheck.grams`,
-never sent when unknown), and the server takes those when it has no advice row of its own. Sent
-grams must be above 0 and at most 10 kg (`ShoppingCheck.MAX_GRAMS`), else the tick is refused (400)
-and nothing is stored. A tick without them (apps before it, or a row the stored list does not have)
-is on hand without an amount, as before.
-
-**A tick sent late keeps what the phone showed** (issue 116). A row of what the meals need, ticked while
-the phone had no connection (or without an answer), is sent later with `ShoppingCheck.shown`: the weight
-and pieces the row said, the saving of its offer as the phone counted it at the account's stores, the
-store of that offer, and the day it was ticked (`tickedOn`). A tick that goes out at once sends none of
-it, and the server works the tick out as always. The server keeps these for the row's tick instead of
-what the row says on arrival, for a row its list still has (the row's name is always the server's), and
-only within bounds; a figure out of bounds is left out, not refused, so the tick is stored all the same
-with the server's own figure for that part:
-
-- the weight is above 0, at most 10 kg and at most twice what the row says now (a plan changes, a row
-  does not double between two phones), pieces above 0 and at most twice the row's now, for a row that
+- the weight is above 0, at most 10 kg (`ShoppingCheck.MAX_GRAMS`) and at most twice what the row says now (a pick
+  changes, a row does not double between two phones), pieces above 0 and at most twice the row's now, for a row that
   counts pieces;
-- the saving is believed only when the tick is dated on an earlier day than the server's (a tick of
-  today still has its offer on the server's list, so the server works it out) and no more than 56 days
-  back. A phone's clock may run ahead: a date one day after the server's counts as the server's day (so
-  the server works that tick out); a date further ahead is not believed, and neither is its store. The
-  saving is from 0 to the row's regular price (what its whole need costs) in proportion to the amount
-  the phone showed against what the row says now (so a need that shrank since does not cut a real
-  saving down, nor a need that grew let one grow), and a row without a regular price saves nothing
-  known;
-- the store of that saving counts only for one of the account's stores that was recorded in the price
-  history with an offer for the row's ingredient valid from a day before to a day after the tick's day;
-  otherwise the saving is kept without a store (its amount is bounded by the row all the same; only the
-  store header it is listed under is unknown). It counts only with a saving above 0, and another
-  account's stores never count;
-- a tick that is there already stays as it is, so of two phones ticking the same row the first one
-  to arrive decides, and each account's ticks are its own.
+- the saving is believed only when the tick is dated on an earlier day than the server's (a tick of today is worked out
+  by the server) and no more than 56 days back. A phone's clock may run ahead: a date one day after the server's counts
+  as the server's day (so the server works that tick out); a date further ahead is not believed, and neither is its
+  store. The saving is from 0 to the row's regular price (what its whole need costs) in proportion to the amount the
+  phone showed against what the row says now, and a row without a regular price saves nothing known;
+- the store of that saving counts only for one of the account's stores that was recorded in the price history with an
+  offer for the row's ingredient valid from a day before to a day after the tick's day; otherwise the saving is kept
+  without a store. It counts only with a saving above 0, and another account's stores never count;
+- a tick that is there already stays as it is, so of two phones ticking the same row the first one to arrive decides,
+  and each account's ticks are its own.
 
-An app from before it sends none of these and a server from before it refuses the field (400): the
-app sends the tick again without it, which stores what the server says, as it did.
-
-**How much is left** shows where it is known. A row of the list whose ingredient is on hand for the
-week carries the grams left (`ShoppingItem.onHandGrams`), and the app says `300 g on hand, buy 200 g`
-under its name, `600 g on hand: enough` when that covers the need (with no packs to take), or `300 g
-on hand` when the need can't be weighed in full; the packs to take are for what is still to buy.
-
-**What is still to buy** goes by what the meals to come need, which the server sends
-(`ShoppingItem.toComeGrams`): the weight the meals still to cook need. What is still to buy is that
-less the grams on hand. The row's source meals (`ShoppingItem.toComeRecipes`, next to `recipes`, the
-whole week's) are only those still to cook, so a row does not name a meal already eaten; an app from
-before it shows `recipes`. The pieces the meals to come need (`toComePieces`) keep the piece count in the
-amount column once that shows the weight of the meals to come (`6 × · 680 g`). The stock goes down for a meal as it is eaten, so the meals eaten are left out
-of the need too, else mid-week a row would ask to buy again what the eaten meals took. The meals still
-to cook go by the rules of eating from the stock: an eaten meal is cooked, and so is a leftover lunch
-whose dinner was eaten; a skipped meal is not, unless it is a leftover lunch whose dinner is still to
-cook (the dinner is cooked with its leftovers). A leftover lunch eaten before its dinner was cooked
-for itself and took its own share, so the dinner still to cook counts only its own. So, for a row not
-ticked:
-- a meal eaten from what was bought ahead or stocked up: the stock went down by what it took and its
-  need is gone, so what is still to buy stays as it was;
-- a meal eaten without the row ticked or a stock: it was made with what was at home, so only the
-  meals to come are still to buy;
-- a skipped meal needs nothing; un-eating or un-skipping a meal brings back its need and (above) what
-  it took, so the number is as before.
-
-A planned meal also says how much to cook when it is made (`PlannedMeal.cookPortions`, in the plan and
-in `GET /api/days/{date}`, not stored): its own portions plus those of the leftover lunch cooked with
-it, 0 for a skipped meal and for that lunch (cooked the evening before), unless its dinner was skipped
-and it is cooked for itself. The recipe opened from the meal shows its amounts for that many servings,
-so what is cooked is what the list buys. An app from before it, or a server without the field,
-shows the recipe as written.
-
-It is exactly 0 when no meal still to cook uses the row, whatever its unit: a row counted in pieces or
-written without an amount ("a bit of pesto") is done with once its meals are. Null when it can't be
-told: a meal to come uses it but the need can't be weighed in full, or uses it only without an amount;
-never on own items or advice. `ShoppingItem.grams` stays the whole week's need, as apps before it read
-it, and what a tick remembers is that, so a meal eaten never makes a ticked row "need more" or leave
-the list for "no longer needed".
-
-Once some of a row's meals are done, the app's amount column shows what the meals to come need, and
-the line under the name adds up with it: `680 g` next to `176 g on hand, buy 504 g for the meals to
-come`, `169 g on hand: enough for the meals to come`, or `For the meals to come` without a stock. When
-none of them is still to come, the column is empty and the line says `Nothing to buy: the meals that
-need it are done`; only then. A ticked row keeps the week's need in its column, which its "more" line
-counts from. A row with nothing left to buy that is not ticked (no meal to come needs it, or the stock
-covers them to within a gram) is no item to buy: the progress line leaves it out (`Nothing left to buy`
-when that leaves none); the per-store view puts it in a group of its own at the end, `Covered ·
-2 items` (not the progress line's words, which sit just above it), so the store and "any store" headers count what the progress line counts; the savings
-leave it out; and shopping mode puts it in the Done group (a finished section says `✓ 3 done`, as not
-all of them need a tick). It stays on the list, and can be ticked as before. The gram of leeway is only
-for what a stock leaves over: a need under a gram with nothing at home (a pinch of oregano) is still
-to buy.
-
-A row's saving goes by what is still to buy of it; the deal check ("1+1 gratis" wanting two packs) goes
-by the packs for that amount. Once ticked, a row keeps the saving it had at the tick
-(`ShoppingItem.boughtSaving`, kept with the tick since version 16 of the database), so a store's header
-says what the shop saved and does not shrink as meals are eaten or the offer ends: the server works it
-out by the app's rules (`shopping/RowSaving.kt` in `shared`), at the account's stores, on the day it
-stores the tick (for a tick an offline phone sends later, what the phone showed when it was ticked,
-within bounds: "A tick sent late keeps what the phone showed", above). The row stays under the store whose offer it was bought with
-(`ShoppingItem.boughtOfferStore`) while that store is in use, also when the offer has ended or another
-store's is better now; a tick that saved nothing (the offer had ended, starts later, or is at a store
-not in use) keeps 0. Un-ticking gives the saving up; ticking it again, or ticking a row that needs more
-again, keeps what it saves at that moment. Ticks from before version 16, the advice and own items, and
-apps before it go by what is still to buy, as before. A header's one number is what its store's deals
-save on the week's list, bought and still to buy together. A ticked row has no packs
-line: what was bought is not known in packs, and the whole need would count what was at home.
-A ticked row says nothing of the stock: what it said when ticked already counted the stock there
-was, so on a row that needs more the one number still to buy is its "more" line, never that less
-the stock again (the pantry still shows the amount); that "more" is never more than what is still to
-buy, so once the meals that need it are eaten, it needs nothing more. The
-pantry gives the grams left of each ingredient, all its entries added up (`Pantry.onHandGrams`, next
-week's stock included, as it is at home) and the app shows `300 g left` under its name, with the week
-the stock was bought for (`Pantry.onHandFrom`, the week its tick counts from, for stock a tick put
-there): `300 g left · for the week of 23 Nov`. An ingredient with stock of several weeks (bought ahead
-and stocked up again, say) lists each of them (`Pantry.onHandWeeks`: `for the weeks of 16 Nov, 23 Nov`);
-`onHandFrom` keeps the earliest, the week meals start eating it from, for apps that predate the list;
-one set by hand only gives none. An entry set by hand, or ticked without an amount, has no
-amount: the row says `(on hand?)` as before and the pantry no number, never zero.
-Ticking the row stays the user's choice: the app does not tick a row off for them, as a tick says
-what was bought.
-
-**Un-eating.** What each meal took is kept (`stockUse`, under the meal whose portions it was for, per
-entry it took from), so marking an eaten meal skipped or planned again puts exactly that back, each
-share into the entry it came from, also when it had used the entry up; eaten again, it takes it again. A dinner un-eaten while its leftover lunch stays eaten gives
-back only its own share, and a leftover lunch un-eaten while its dinner stays eaten gives back
-nothing (the leftovers were cooked): whatever order the two are marked in, the stock ends the same.
-Nothing comes back once the owner has said otherwise: after the tick of that entry was taken back
-(not bought), or the ingredient was put on hand or removed by hand in the pantry. Meals eaten before
-version 11 of the database have nothing kept to give back. Foods in a slot (README of v0.1.15, "Foods in a slot") are taken and
-given back with the meal they are in, as its recipe's lines are; a food changed or taken out of an eaten meal moves the
-stock by the difference.
-
-**A prepped batch** (issue 234, README of v0.1.15, "Prepped meals") is made once, whichever of its meals is eaten first:
-then every meal's share (its portions as adjusted; a skipped meal's too, as it is in the box) is taken, each
-kept under its own meal, from the stock that counts from the week the batch is made, also for a meal of the
-next week: what was bought ahead for that week is not used for it. Eating more of its meals takes nothing; the
-last eaten one un-eaten gives every share back. A skipped meal's share eaten in a later meal moves what it took
-along. The shopping list counts the batch as one meal of all its portions on its made-on day, still to cook
-until it is made; the list of a later week buys nothing for the batch's meals there and names the week whose list
-did (`ShoppingList.preppedBoughtIn`, the earliest when there are several). A side taken from a batch (step 2) takes its share as its recipe has it (a side can't be
-adjusted), kept under the meal it is next to but apart from that meal's own (`stockUse.role` `SIDE`), so eating
-or un-eating the meal's main moves only the main's share, and the side's goes with its batch; a new main for the
-meal keeps the side's share where it is. A skipped meal's share whose slot a standard meal took (issue 265, README of v0.1.15,
-"Standard meals") is in the box: what the batch took for it moves under that slot as `stockUse.role` `BOX`, apart from
-what the standard meal takes when it is eaten, stays there while the slot's meal changes, is given back when the batch
-is un-made, and moves with the share as the meal's own when it is eaten elsewhere, or when the standard meal is removed
-and the skipped meal comes back. Made after the skip, the batch takes that share as its recipe has it, as the slot's
-lines are the standard meal's. A batch made with a side is one meal of the list next to that meal, also one
-eaten partly as meals (issue 269), whose shortfall walk then counts what its meals had as adjusted. What was at home for a week's shortfalls (`atHome`, below) counts what each meal of the week
-took, but a batch by the week it was made in, whose stock it was cooked from (issue 263): the shares of its meals
-and sides in the next week count there, and not in the next week.
-
-**An adjusted meal** (issue 226, README of v0.1.15, "What was in a meal") takes what was in it: its recipe's grams for
-its portions with its own changes (an amount changed, a line left out at 0 g, an ingredient added), by the
-rules above; an added ingredient that is in stock is eaten from it like any other. A leftover lunch's share,
-taken when its dinner is eaten, is the lunch as adjusted, added toppings included. Adjusting a meal whose
-share was taken already (eaten, the leftover lunch of an eaten dinner, or one that keeps a share) moves the
-stock by the difference: for each ingredient whose amount changed, what the meal took of it goes back into
-the entries it came from and the new amount is taken as eating it would take it (`StockKeeping.retake`);
-what it took of the others stays. What the meal holds is then kept under it as before, so un-eating it
-gives back exactly that and the pantry is as it was before the meal was eaten. Adjusting a meal still to
-eat changes nothing in the stock until it is eaten. The new amount of an eaten meal is taken from the stock
-as it is when the adjustment is made, not as it was when the meal was eaten: nothing records what was at
-home then. So an egg added to Monday's dinner on Wednesday, after eggs were bought on Tuesday, is taken
-from Tuesday's eggs although they were not there on Monday; and a meal eaten before version 11, which kept
-no uses, has its changed ingredients taken in full. Un-eating gives back exactly what was taken either way.
-The shopping list does not change for an adjustment by itself: what was added came from the fridge or the
-pantry; the one exception is below.
-
-**A later meal left short** (issue 226). An adjusted meal that has more of an ingredient than its recipe may
-eat what was at home for a meal still to cook later that week. Then the Adjust screen names that meal and the
-amount it is short (`MealLines.shortfalls`), and the shopping list asks for that amount again. What was at
-home for the week's meals is what the server knows of (`StockKeeping.atHome`): the larger of what the stock
-gave the week (the stock that counts from the week, `onHandGramsFor`, with what the week's eaten meals took of
-it already, as it was there for them) and the grams the tick of its row on the week's list remembers. Not their
-sum: a tick remembers what the row said then, the week's whole need, and the row asked to buy only what the
-stock did not cover, so the stock is in the tick already (100 g in stock, "buy 100 g" of a 200 g need, ticked:
-200 g at home, not 300 g). The larger of the two is also what the list counts on for a ticked row: its "more"
-is the need beyond the tick, but no more than the meals to come need beyond the stock. So the card and the row
-come from the same number. That number is what was really at home when the owner bought what the row said and
-no stock for the week came after the tick. Stock put at home for the week after its row was ticked (an item used
-up on the list, a second stock-up) is not counted, by the card nor by the row: both then say more is short than
-is, by up to that stock. An ingredient on
-hand by hand, or with stock, a use or a tick of an unknown amount, claims nothing, as nobody knows how much
-there is: an ingredient set "On hand" in the pantry gives no warning and no row, by design, until it is taken
-off again. So does one the week's list has no row with a known weight for (`withoutWeighedRow`): a staple
-(always at home, never on the list), one that counts for nothing (to taste), and one some line of the week
-can't weigh ("1 bunch" without a weight per piece), as there is no row to ask for it on. The walk (`shortfalls`
-in `Shortfalls.kt`) goes through the meals cooked or still to cook in the
-order they are cooked (by day and slot, a leftover lunch with the dinner it was cooked with), twice at once:
-as adjusted, each meal taking what it eats while something is left, and as planned, each taking its recipe's.
-A meal still to cook needs its recipe's amount, or less when it was itself adjusted to less (more than its
-recipe is from the fridge too). What it is short as adjusted beyond what it would be short as planned, at
-least a gram, is what adjustments left it short. So:
-
-- 200 g of spinach ticked as bought for Thursday's curry, and 100 g of it added to Monday's bowl: the curry
-  is 100 g short, and the list asks for 100 g more.
-- 100 g in stock and the row ticked after buying the other 100 g, then 100 g added to the bowl: 200 g was at
-  home, so the curry is 100 g short, and the list asks for 100 g more. Also when the bowl was eaten first.
-- 300 g at home (overstocked, ticked or not): 60 g added is within the 100 g to spare, nothing is short and
-  nothing changes; 150 g added leaves the curry 50 g short.
-- Nothing known at home: the bowl's spinach came from the fridge, and the curry was short of all of it
-  anyway, which the list buys already: nothing more.
-- The curry itself adjusted to 100 g: nothing is short.
-- The spinach added to Friday's bowl, after the curry is cooked: the curry had its share first, nothing is
-  short.
-
-The same holds when the bowl was eaten before the spinach was added: its share comes off the stock then
-(above), and the walk counts it back as at home for the week's meals. The Adjust screen shows a later meal
-cooked after the one being adjusted, of an ingredient that one took more of than its recipe from what was at
-home, with one amount per ingredient: the meals' shortfalls added up and rounded once. When what was at home
-covered the week before the adjustment, that sum is exactly what the row then asks for, with stock, a tick or
-both (tested for each, and after eating), and the app rounds it the same way, so the card's `93 g` and the row's
-`93 g more` agree (two meals rounded each, 37 g and 57 g, would have said 94 g). When the row asked for some
-already, it asks for that and the card's amount. A ticked row says "… more" only from the usual step (5 % and at
-least 25 g); a smaller amount is on the card alone.
-
-On the list (`WeekNeeds.countTaken`), only for an ingredient that leaves a later meal short, the
-grams each adjusted meal took of what was at home beyond its recipe count as part of that meal's need: in the
-row's `grams` (the week's need), and while that meal is still to cook in `toComeGrams`, with the meal among the
-row's `recipes`. The row is then read as any row whose need grew: a ticked row needs more than it remembers
-was bought and the app shows it open with `100 g more (200 g bought)` (from the usual step, 5 % and at least 25
-g; "What the app shows of it" below), and a row not ticked says the stock no longer covers it (`150 g on hand,
-buy 50 g`). Ticking it again remembers the new amount, after which the walk finds enough at home. Every other
-row stays as the recipes have it, as does a row whose weight is not known in full. An installed app reads it as
-before, as only the numbers of fields it knows change.
-
-What a meal took is kept under its day and slot and goes with the meal, so a meal the stock went down
-for keeps its recipe and its place: it was eaten, it is the leftover lunch of an eaten dinner, or what
-was taken for it is kept under its slot all the same (a leftover lunch whose eaten dinner was removed,
-which servers before issue 165 allowed). No way of replacing or removing a meal touches it until it,
-or its dinner, is un-eaten:
-
-| Action | Meal and its partner | What happens |
-|---|---|---|
-| "Another recipe" (`reroll`) | eaten; a leftover lunch (planned or skipped) of an eaten dinner; a lunch that keeps a removed dinner's share | 409, nothing changes |
-| "Another recipe" | a dinner whose leftover lunch is eaten, skipped, locked or keeps a share | the dinner changes, the lunch stays as it is |
-| "Another recipe" | a dinner whose leftover lunch is planned; any other meal | replaced (with its lunch); they hold no stock |
-| Choosing one (`PUT meals/{day}/{slot}`), writing one (`POST .../generate`) | as the first row | 409 (writing: 422, asked before Claude writes anything) |
-| Choosing, writing | a dinner whose leftover lunch is eaten, skipped, locked or keeps a share | the dinner changes, the lunch stays as it is |
-| Writing | eaten while the recipe is written | 422 "This meal was eaten already; the new recipe … is kept in your recipes", the meal stays |
-| Choosing, writing | anything else, or an empty slot | replaced or filled; it holds no stock |
-| Planning or replanning the week (`POST generate`) | locked, eaten, skipped; the planned leftover lunch of an eaten dinner; a lunch that keeps a share | kept as it is; the rest is planned around it |
-| Planning or replanning the week | any other meal | planned anew; it holds no stock |
-| Planning the week with dinners chosen (`POST planning/done`) | as for planning the week | kept as it is; the chosen dinners go on the other days |
-| Moving a dinner to another day (`POST meals/{day}/DINNER/move`) | either dinner as the first row, or of a prepped batch, with a side or a share in the box under it; its leftover lunch eaten, skipped, locked or with a side | 409, nothing changes |
-| Moving a dinner | any other dinner | it and the dinner on that day swap days, with what was in them; their leftover lunches follow; they hold no stock |
-| Removing (`DELETE meals/{day}/{slot}`) | as the first row | 409, nothing changes |
-| Removing | any other meal | removed; it holds no stock, and an eaten leftover lunch of a removed dinner keeps its own share |
-| Deleting a recipe | planned this week or later | 409, naming the days |
-| Deleting a recipe | planned only in weeks that are over | the plan keeps the meals, and what they took |
-| Putting a recipe back in the bank (`PUT /api/recipes/{id}/added`, `{"added": false}`) | as for deleting; also while it is a routine | as for deleting: 409 naming the days, or the plan keeps the meals |
-| Taking a recipe out of the rotation | any | the meals planned with it stay as they are |
-| Locking, marking eaten, skipped or planned | any | only that flag changes; marking takes and gives back as above |
-| Adjusting what was in it (`PUT meals/{day}/{slot}/lines`) | skipped | 409, nothing changes |
-| Adjusting what was in it | its share taken (as the first row) | the meal keeps its recipe; the stock moves by the difference |
-| Adjusting what was in it | any other meal | only its lines change; the stock waits until it is eaten |
-| Adjusting what was in it | it takes what was at home for a later meal | as above; that meal is named on the Adjust screen and the list asks for the amount short ("A later meal left short") |
-
-Removing the leftover lunch of an eaten dinner is refused rather than giving its share back: the
-dinner was cooked with it, so that share is used whether the lunch is eaten or not. Skipping it says
-it is not eaten, as for any meal. A replan counts a kept leftover lunch in its day's calories and
-protein, as it is still to eat, but not in what the shopping list still has to buy for (its share was
-taken when its dinner was eaten); the planner puts no other lunch in its slot. So it is for a leftover
-lunch whose eaten dinner a server before issue 165 removed (issue 169): what is kept under its slot says
-its share was taken, so it counts as cooked (it cooks nothing itself, and the list does not buy for it),
-also when its recipe is chosen for that dinner again, which then cooks only its own portions.
-
-A dinner whose leftover lunch was swapped for another recipe before it was eaten was cooked for itself
-only, and eating it took only its own share. Neither a replan nor "Another recipe" for that lunch plans
-leftovers of it there afterwards (issue 169): nothing was cooked or taken for them, and the shopping list
-would not buy for them either. The lunch is planned like any other meal, cooked for itself and bought for.
-
-Each change of the plan reads it and writes it in one transaction that takes the database's write lock
-first, so a meal eaten meanwhile on another device is not replaced after all. So does every other change
-that reads before it writes (issue 169): the stock (ticks of the shopping list, using up, on hand by hand,
-eating and un-eating), the catalogue's links, editing a recipe and the cooking-site sync, and a login under
-new names; and since issue 248 every other write of the server, a single statement too: the offer refresh,
-the price lookup and the price history, the NEVO import, making a recipe, own items of the shopping list and
-their ticks, settings, the food log and the recipe pictures. They share one helper (`Database.writing` in
-`Database.kt`), whose first statement changes nothing on `appUser` (a table of no account, so a login
-without an account yet takes it the same way): a write of another process in between (a second server, the
-sqlite3 shell) makes it wait instead of failing with "database is locked". A login of a known account under
-the same names writes nothing and does not wait for the lock. None of them holds the lock across a network
-call: the cooking-site fetch, the store and price lookups and Claude's recipe writing all happen before or
-outside them, and the server's long jobs write in short turns of their own (one account's import, one store's
-offers, one price found, one recipe picture).
-
-Within the server they also take turns before their transaction begins (issue 246): one at a time per
-database, first come first served; one called inside another on the same thread (eating a meal changes the
-stock, a replan saves each meal) joins it, and the two commit or are taken back together. On the database
-file each thread has a connection of its own, and SQLite kept them apart already; the in-memory database of
-the tests has one connection that every thread shares, where two at once began a second transaction on it
-("cannot start a transaction within a transaction"), ran one inside the other's, or read the other's new row
-as its own. A writer waits at most 30 seconds for its turn (issue 248), so that one that hangs does not hold
-up every other for good, while a save behind a nightly job's turns still goes through: then it gives up, and
-a request is answered 503 with "The server is busy saving something else; try again in a moment". The log
-says which thread held the turn, for how long, and where it is (its stack). A writer that holds the turn for
-more than 10 seconds, a third of that, is logged with the function that wrote when it lets go: three such in
-a row would make the next writer give up.
-
-Marking an item on hand in the pantry makes it one set by hand, even if ticks put it there (its stock
-goes, and it keeps its place in the pantry's list): those stay until removed by hand, whatever is
-ticked or eaten, and ticks add no stock to them.
-
-Version 14 of the database split the one entry per ingredient it had into these entries. Each kept
-its grams and was given the tick that could have put it there: a buy-ahead tick of the week before
-it, else a stock-up tick of its week, else none (kept as an item used up, which no un-tick takes
-away). What was added to an entry before stays in it, and one whose week was moved earlier matches no
-tick: such an entry stays at home when its tick is taken back, until it is eaten or removed in the
-pantry.
-
-**The plan's cost** stays at the week's own prices, bought-ahead food included. The saving shows
-where the money is spent, on the buy-ahead item of the week it is bought in; pricing next week's
-meals at this week's offer as well would count it twice, would make the week's cost change as the
-stock is eaten, and when more meals use the food than it was bought for, there is no telling which
-of them were made from it.
-
-In the app up to issue 476 the list then had three parts: "For this week", "Buy ahead for next week (on offer now)"
-and "Stock up: on offer now", each by shop section in walking order, in shopping mode (ticked items
-in a Done line) and in the per-store view; at one chosen store only the advice on offer there is
-shown. Each advice group says what its offers save and has a Hide button for the week, with a line
-to show it again. The two switches were under Settings, Shopping until issue 478; whether an ingredient keeps was
-corrected in the same dialog as its shop section (Recipes → Link ingredients → Shop sections, gone in issue 478).
-
-**What a tick remembers.** Ticking a row of what the week's meals need (`PUT
-/api/plans/{weekStart}/shopping`, keys `i<id>` and `t:<text>`) keeps what the row said then with the
-tick (`shoppingCheck.name`, `grams`, `pieces`; the known weight when not all of it could be weighed),
-so the list can tell when the plan changed since. The row stays ticked (`checked`) and says what was
-bought (`ShoppingItem.boughtGrams`, `boughtPieces`), so when a reroll makes the meals need more than
-that, the app can say more is needed. Ticking a ticked row again keeps what it said first; un-ticking
-forgets it. A ticked row no meal needs any more (its meal was rerolled or removed) leaves `items` and
-is listed in `ShoppingList.noLongerNeeded`: its key and name, what was bought and whether it is on hand
-already; un-ticking it the usual way takes it off. Advice rows remember their amount in the pantry
-instead (above), and own items are ticked on the item itself. A tick of a key that is no row of the
-week's list at that moment is kept as always, and remembers nothing. When the text of a ticked text
-row is linked to an ingredient later (a link, an alias, a new or renamed ingredient of its name, or
-the links made on a sync), the row's key becomes the ingredient's (`i<id>`) and its tick moves with
-it, in every week, with what it remembers, so the row stays ticked. Where that ingredient's row is
-ticked already in the week, both ticks stay as they were: the text's is listed as no longer needed,
-and the ingredient's row may need more. Taking a text's link away again (`DELETE /api/mappings`) moves the tick back
-to the text's row, in every week, with what it remembers, when it can only have been that text's: no line of my
-recipes makes the ingredient's row any more, no line anywhere is saved with the ingredient itself, and the text's lines
-make one row. Otherwise it stays with the ingredient (issue 424). Ticks from before version 12 of
-the database remember nothing either, as nobody knows what was bought: they stay plain ticks, never
-show as needing more, and are not listed when their row goes. What is remembered is the list as the
-server has it when the tick arrives, so a tick an app sends late (offline first) remembers the plan of
-that moment.
-
-**What the app shows of it.** A ticked row whose need grew since it was bought (the weight by more
-than 5 % and at least 25 g, or at least one more piece; also when an adjusted meal ate what was bought for
-a later one, "A later meal left short" above) is shown open, with `600 g more (800 g
-bought)`, and counts as not ticked in the progress line, the sections and shopping mode's Done
-groups; tapping it ticks it again (`PUT /api/plans/{weekStart}/shopping/again` with `{"key":
-"i12"}`), so the server remembers the new amount. That is one step in one transaction, so a failed
-request never leaves the row un-ticked with what was bought forgotten; only a ticked row of what
-the meals need can be ticked again (another key is a 400, one without a tick of the account in that
-week a 404, one no meal needs any more a 409). A row without bought amounts is a plain tick.
-Ticking again needs the server: it is not kept for later like a plain tick, so without a connection
-(the offline line is shown, or nothing answers) the app says `Not saved: ticking this again for the new
-amount needs a connection` instead of "Could not save the tick", which the offline line's "ticks are
-saved and sent later" would contradict. A failure with no answer is told in a plain sentence, as
-`the server could not be reached`, with the exception's own text behind "Details".
-`noLongerNeeded` is the group "Bought, no longer needed" below the list, with "Use it up"
-(catalogue ingredients only, not on hand already) and "Remove" (un-ticks it). "Use it up" (`POST
-/api/plans/{weekStart}/shopping/use-up` with the key) puts what the tick remembers was bought on
-hand as stock counted from the list's week, which meals eat from, and the pantry and the list say
-how much is left; an entry of its own beside any stock there already, so un-ticking a buy-ahead or
-stock-up item of that ingredient leaves it. Used up on next week's list, it counts from next week,
-as what is bought ahead does: it was bought for that week, this week's list and meals have rows of
-their own and never count on next week's list, and the server goes by the list's week rather than
-guess from its clock when it was bought (a tick also arrives late). The pantry shows it at once, as
-it is at home. Without a remembered weight (counted in pieces with no weight
-per piece) it is put on hand by hand, as the pantry does, with no number. Either way the tick goes,
-so the item leaves the group, all in one transaction. An item the group does not have is refused:
-one the meals of the week need again (409), and one not bought in that week or another account's
-(404). After a failure of either the app fetches the list, so the row shows what the server has.
-Against a server from before these two routes, which answers 404 without an error, the app does
-what it did before: it un-ticks and ticks, and puts the ingredient on hand by hand (`PUT
-/api/pantry/on-hand/{id}`). A staple is never in the group: an ingredient made a staple after it
-was bought is always at home, and when it is on offer it shows as stock-up advice, the moment to
-buy more.
-
-**Ticks in the app.** A tick shows at once and is stored on the device before it is sent
-(`ShoppingCache`); it is taken off when the server has it. The app keeps the list's state for as
-long as it is logged in (`ShoppingSession`), so leaving the Shopping screen for a recipe, another
-tab, the pantry or the offers cancels nothing, and coming back shows the same week, scroll position
-and opened groups. Requests go out one at a time, each with 10 seconds to answer. Without an answer
-or with a server error (5xx) the tick stays stored and the list says it is offline. Stored ticks of
-every week go out, oldest week first, before any list is fetched, also after the app was closed: a
-buy-ahead tick made offline last week still reaches the server. A stored tick the server fails on (a
-5xx) stays stored for the next time while the rest and the list still go out, so one tick the server
-keeps failing on never stops the lists from loading; only a stored tick without any answer holds the
-list back. A tick the server refuses (another 4xx than 401, 408 or 429) goes back, and the snackbar
-says why. Logging out (or a login the identity
-provider no longer renews) forgets the stored lists and their unsent ticks, and an answer that
-arrives after that stores nothing, so they never reach another account's list.
+**Ticks in the app.** A tick shows at once and is stored on the device before it is sent (`ShoppingCache`); it is taken
+off when the server has it. The app keeps the list's state for as long as it is logged in (`ShoppingSession`), so leaving
+the Shopping screen cancels nothing. Requests go out one at a time, each with 10 seconds to answer. Without an answer or
+with a server error (5xx) the tick stays stored and the list says it is offline. Stored ticks of every week go out, oldest
+week first, before any list is fetched, also after the app was closed. A stored tick the server fails on (a 5xx) stays
+stored for the next time while the rest and the list still go out; only a stored tick without any answer holds the list
+back. A tick the server refuses (another 4xx than 401, 408 or 429) goes back, and the snackbar says why. Logging out (or a
+login the identity provider no longer renews) forgets the stored lists and their unsent ticks, and an answer that arrives
+after that stores nothing, so they never reach another account's list.
 
 **The list keeps itself current**, since a second phone or the web client on the same login may
 tick too. Each list from the server is laid under the ticks not yet sent, as a tick's answer is, so
@@ -1190,25 +734,24 @@ wait for the server.
 ## Own items on the shopping list
 
 Things no recipe needs, such as coffee or toilet paper, can be put on the list by hand, so the
-household needs no second list: `POST /api/plans/{weekStart}/shopping/extras` with
+household needs no second list: `POST /api/shopping/{weekStart}/extras` with
 `{"name": "Coffee"}` (trimmed, 1 to 80 characters), and `DELETE
-/api/plans/{weekStart}/shopping/extras/{id}` to take one off for good. Both answer with the week's
+/api/shopping/{weekStart}/extras/{id}` to take one off for good. Both answer with the week's
 shopping list. They are per account (table `shoppingExtra`); another account's id is a 404.
 
 **Which weeks.** An own item is on the list of every week from the one it was added in, until it
-is ticked off. Ticked off in a week (the usual `PUT /api/plans/{weekStart}/shopping` with its key),
+is ticked off. Ticked off in a week (the usual `PUT /api/shopping/{weekStart}` with its key),
 it belongs to that week: ticked there, and on no list before or after it. Un-ticking it there puts
 it back on every list from the week it was added in. Ticking it on a list it is not on (a week
 before it was added, or after it was bought) is refused (409); un-ticking it there changes nothing.
-Own items show also when the week has no meals.
+Own items show also when the week has no picks.
 
-**On the list** an own item is a row of `ShoppingList.items` with key `x:<id>`, no amounts and no
-recipes, so apps from before own items (v0.1.2) show and tick it. When its name is an ingredient of
-the account's catalogue, found the way a recipe line's text is (a link or alias, the name, a plural
-s), it takes that ingredient's shop section, offers, picture and on-hand mark; it stays a row of
-its own right after the meals' row for the same ingredient (it sorts by the ingredient's name, also
-when it was given an alias such as "Olijfolie"), so the meals' amounts stay readable, and
-stock-up advice leaves that ingredient out, as it is on the list already. Any other name is in
+**On the list** an own item is a row with key `x:<id>`, no amounts and no recipes. When its name is an
+ingredient of the account's catalogue, found the way a recipe line's text is (a link or alias, the name,
+a plural s), it takes that ingredient's shop section, offer and picture; it stays a row of its own right
+after the picks' row for the same ingredient (it sorts by the ingredient's name, also when it was given
+an alias such as "Olijfolie"), so the picks' amounts stay readable, and the suggestions to stock up
+leave that ingredient out, as it is on the list already. Any other name is in
 section Other, at the end of the walk.
 
 **Limits.** An account has at most 100 own items that are not ticked off; the 101st is refused (409)
@@ -1286,7 +829,7 @@ Where the URLs come from:
 | Jumbo | `image` of a promotion in the offers page payload | one, 300 × 300 PNG (about 130 KB) | that one |
 | Lidl | `image` of a tile's `data-grid-data` | `imageList_V2[].variants[]` per ratio (4:3, 3:4), each `smallUrl` 380 × 285 (about 160 KB PNG) and `mediumUrl` 772 × 579 (about 630 KB); `image` is the 4:3 `smallUrl` | `image` |
 
-A shopping-list item shows the picture of its best offer in the plan's week (the one that saves
+A shopping-list item shows the picture of its best offer in the week (the one that saves
 most, the rule the app uses for the row's badge), or else the picture
 of the AH product its regular price comes from (stored with the price, shared like it), or none.
 An account that set the ingredient's price by hand gets no product picture: that price is not the

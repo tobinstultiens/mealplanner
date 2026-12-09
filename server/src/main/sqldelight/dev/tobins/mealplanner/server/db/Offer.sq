@@ -1,0 +1,51 @@
+-- The latest offers per store, replaced as a whole by each successful fetch.
+CREATE TABLE offer (
+    store TEXT NOT NULL,
+    title TEXT NOT NULL,
+    deal TEXT,
+    price REAL,
+    originalPrice REAL,
+    packSize TEXT,
+    category TEXT,
+    validFrom TEXT NOT NULL,
+    validUntil TEXT NOT NULL,
+    url TEXT,
+    imageUrl TEXT                      -- the store's product picture, on one of its image hosts
+);
+
+CREATE INDEX offer_store ON offer(store);
+
+CREATE TABLE offerSource (
+    store TEXT PRIMARY KEY,
+    fetchedAt TEXT,
+    error TEXT
+);
+
+selectOffersValidOn:
+SELECT * FROM offer WHERE validFrom <= :date AND validUntil >= :date ORDER BY store, title;
+
+-- Offers valid on at least one day between :from and :until.
+selectOffersOverlapping:
+SELECT * FROM offer WHERE validFrom <= :until AND validUntil >= :from ORDER BY store, title;
+
+countOffers:
+SELECT store, count(*) AS n FROM offer GROUP BY store;
+
+deleteOffers:
+DELETE FROM offer WHERE store = ?;
+
+insertOffer:
+INSERT INTO offer (store, title, deal, price, originalPrice, packSize, category, validFrom, validUntil, url, imageUrl)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectSources:
+SELECT * FROM offerSource;
+
+ensureSource:
+INSERT OR IGNORE INTO offerSource (store) VALUES (?);
+
+recordSuccess:
+UPDATE offerSource SET fetchedAt = ?, error = NULL WHERE store = ?;
+
+recordFailure:
+UPDATE offerSource SET error = ? WHERE store = ?;

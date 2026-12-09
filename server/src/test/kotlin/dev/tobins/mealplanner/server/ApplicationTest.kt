@@ -116,9 +116,9 @@ class ApplicationTest {
 
     /** An offer source row as left by a fetch [hoursAgo] hours ago, optionally with a failed fetch since. */
     private fun Database.fetchedHoursAgo(store: Store, hoursAgo: Long, error: String? = null) {
-        planQueries.ensureSource(store.name)
-        planQueries.recordSuccess(Instant.now().minus(Duration.ofHours(hoursAgo)).toString(), store.name)
-        error?.let { planQueries.recordFailure(it, store.name) }
+        offerQueries.ensureSource(store.name)
+        offerQueries.recordSuccess(Instant.now().minus(Duration.ofHours(hoursAgo)).toString(), store.name)
+        error?.let { offerQueries.recordFailure(it, store.name) }
     }
 
     @Test
@@ -151,8 +151,8 @@ class ApplicationTest {
     @Test
     fun dataIsStaleWhenAStoreNeverSucceededAndKeepsFailing() = testApplication {
         val http = startFetching(fetchOffers = true) {
-            it.planQueries.ensureSource(Store.LIDL.name)
-            it.planQueries.recordFailure("boom", Store.LIDL.name)
+            it.offerQueries.ensureSource(Store.LIDL.name)
+            it.offerQueries.recordFailure("boom", Store.LIDL.name)
         }
         assertEquals(HttpStatusCode.ServiceUnavailable, http.get("/health/data").status)
     }
@@ -171,7 +171,7 @@ class ApplicationTest {
     fun dataIsStaleWhenTheLidlGuardWarns() = testApplication {
         val http = startFetching(fetchOffers = true) {
             it.fetchedHoursAgo(Store.LIDL, hoursAgo = 3)
-            it.planQueries.insertOffer(Store.LIDL.name, "Old", null, 1.0, null, null, null, "2020-01-01", "2020-01-07", null, null)
+            it.offerQueries.insertOffer(Store.LIDL.name, "Old", null, 1.0, null, null, null, "2020-01-01", "2020-01-07", null, null)
         }
         val response = http.get("/health/data")
         assertEquals(HttpStatusCode.ServiceUnavailable, response.status)

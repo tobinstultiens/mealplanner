@@ -12,23 +12,19 @@ import dev.tobins.mealplanner.api.LogTextInput
 import dev.tobins.mealplanner.api.LogTypedInput
 import dev.tobins.mealplanner.api.LoggedFood
 import dev.tobins.mealplanner.api.MealFoodInput
-import dev.tobins.mealplanner.api.MealStatus
 import dev.tobins.mealplanner.api.TypedEntry
 import dev.tobins.mealplanner.nutrition.PIECE_UNIT
 import dev.tobins.mealplanner.nutrition.portionKey
 import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.server.ConflictException
-import dev.tobins.mealplanner.server.FoodCount
 import dev.tobins.mealplanner.server.NotFoundException
 import dev.tobins.mealplanner.server.accounts.Profiles
-import dev.tobins.mealplanner.server.countOf
 import dev.tobins.mealplanner.server.db.FoodLog
-import dev.tobins.mealplanner.server.foodLine
 import dev.tobins.mealplanner.server.ingredients.Catalogue
-import dev.tobins.mealplanner.server.plan.WeekMeals
 import dev.tobins.mealplanner.server.serverTime
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -36,9 +32,9 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 
 /**
- * What was actually eaten, next to what was planned: a day with its meals, the log and the totals against the targets.
- * Food eaten outside the plan is the log (README, "Food eaten outside the plan"): typed, or a food of the catalogue in an
- * amount, counted once and kept so. It is not on the shopping list and takes nothing from the stock: it was not planned.
+ * What was actually eaten: the log, and a day of it with the totals against the targets. An entry is typed, or a food of
+ * the catalogue in an amount, counted once and kept so (README, "Food eaten outside the plan"). It is not on the shopping
+ * list.
  *
  * Every entry is logged at a time of day, the one asked or else the one it is logged at ([now]), in a group with what was
  * logged in the same request (issue 465); a combo logged is one group carrying its name ([combos], issue 467). The routes
@@ -46,35 +42,36 @@ import java.time.format.DateTimeParseException
  */
 class FoodLogging(
     private val store: TrackingStore,
-    private val weekMeals: WeekMeals,
     private val profiles: Profiles,
     private val ingredients: Catalogue,
     private val diary: Diary,
     private val combos: Combos,
     private val now: () -> LocalTime = { serverTime() },
 ) {
+    /**
+     * The day of [date] as apps before the diary read it ([DayView]): its log, counted against the targets. The plan with
+     * days is gone (issue 479), so it has no planned meals, and what was eaten and what is expected are both the log.
+     */
     fun day(date: String): DayView {
         val day = parseDate(date)
-        val (weekStart, index, meals) = weekMeals.mealsOn(day)
         val extras = store.entriesOn(day.toString()).map { it.toEntry() }
-        val eaten = meals.filter { it.status == MealStatus.EATEN }
-        val expected = meals.filter { it.status != MealStatus.SKIPPED }
+        val kcal = extras.sumOf { it.kcal }
+        val proteinG = extras.sumOf { it.proteinG }
+        // One typed in the installed app has no fibre, as it types kcal and protein only.
+        val fibreG = extras.sumOf { it.fibreG ?: 0.0 }
         return DayView(
             date = day.toString(),
-            weekStart = weekStart.toString(),
-            dayIndex = index,
+            weekStart = day.with(DayOfWeek.MONDAY).toString(),
+            dayIndex = day.dayOfWeek.value - 1,
             targets = profiles.state().targets,
-            meals = meals,
+            meals = emptyList(),
             extras = extras,
-            // A meal counts with its side (issue 234), which is eaten or skipped with it.
-            eatenKcal = eaten.sumOf { it.totalKcal } + extras.sumOf { it.kcal },
-            eatenProteinG = eaten.sumOf { it.totalProteinG } + extras.sumOf { it.proteinG },
-            expectedKcal = expected.sumOf { it.totalKcal } + extras.sumOf { it.kcal },
-            expectedProteinG = expected.sumOf { it.totalProteinG } + extras.sumOf { it.proteinG },
-            // An entry counts its fibre as a planned meal does: a logged food's, or what was typed in the diary (issue 465).
-            // One typed in the installed app has none, as it types kcal and protein only.
-            eatenFibreG = eaten.sumOf { (it.fibreG ?: 0.0) + (it.side?.fibreG ?: 0.0) } + extras.sumOf { it.fibreG ?: 0.0 },
-            expectedFibreG = expected.sumOf { (it.fibreG ?: 0.0) + (it.side?.fibreG ?: 0.0) } + extras.sumOf { it.fibreG ?: 0.0 },
+            eatenKcal = kcal,
+            eatenProteinG = proteinG,
+            expectedKcal = kcal,
+            expectedProteinG = proteinG,
+            eatenFibreG = fibreG,
+            expectedFibreG = fibreG,
         )
     }
 

@@ -5,7 +5,6 @@ import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.db.IngredientAlias
 import dev.tobins.mealplanner.server.db.SelectExcludedMatches
-import dev.tobins.mealplanner.server.db.SelectKeepsByHand
 import dev.tobins.mealplanner.server.db.SelectLinkedUnits
 import dev.tobins.mealplanner.server.db.SelectMyLines
 import dev.tobins.mealplanner.server.db.SelectSectionsByHand
@@ -21,8 +20,8 @@ import dev.tobins.mealplanner.server.db.IngredientPortion as PortionRow
  * for; the offers the account said are not an ingredient (`OfferExclusion.sq`, which the offers match by); and the
  * ticks of the shopping list's text rows, which move with a text that gets linked (`Shopping.sq`). Rows in, values out,
  * and no rule. It is built for the account [userId], so a caller never names one, and every query it runs is of that
- * account only. The rules ([Catalogue], [IngredientEdits], [TextMappings]) call it and no query. The stock is
- * [StockStore]'s and the NEVO foods, shared by every account, are [FoodStore]'s.
+ * account only. The rules ([Catalogue], [IngredientEdits], [TextMappings]) call it and no query. The NEVO foods,
+ * shared by every account, are [FoodStore]'s.
  */
 class IngredientStore(private val db: Database, private val userId: Long) {
     private val q = db.ingredientQueries
@@ -100,17 +99,10 @@ class IngredientStore(private val db: Database, private val userId: Long) {
     fun keepPortion(id: Long, key: String, name: String, grams: Double?, ml: Double?, position: Long) =
         q.keepPortion(name, grams, ml, position, userId, id, key)
 
-    fun setStaple(id: Long, staple: Boolean) = db.pantryQueries.setStaple(if (staple) 1 else 0, userId, id)
-
     /** The ingredients whose shop section the account set by hand, with it as stored. */
     fun sectionsByHand(): List<SelectSectionsByHand> = q.selectSectionsByHand(userId).executeAsList()
 
     fun setSection(id: Long, section: ShopSection?) = q.setSection(section?.name, userId, id)
-
-    /** The ingredients for which the account set by hand whether they keep until next week, with it as stored. */
-    fun keepsByHand(): List<SelectKeepsByHand> = q.selectKeepsByHand(userId).executeAsList()
-
-    fun setKeeps(id: Long, keeps: Boolean?) = q.setKeeps(keeps?.let { if (it) 1L else 0L }, userId, id)
 
     /** The account's links from a line text (normalised) to an ingredient. */
     fun aliases(): List<IngredientAlias> = q.selectAliases(userId).executeAsList()

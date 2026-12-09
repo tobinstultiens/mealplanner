@@ -22,14 +22,11 @@ Without users anyone can, in the --default-groups (`mealplanner` unless set; `--
 for none). As with Authelia's `groups` scope and a claims policy that puts the claim in the access
 token, the token has a `groups` claim only when the client asked for the `groups` scope.
 
-It can also play the registration helper (scripts/registration-helper.py) on its own directory, so the server's
-registration (issue 314) runs without LLDAP: with `--helper-secret S` it answers the helper's POST /register, /approve
-and /reject (`Authorization: Bearer S`). A registered user may log in at once, in no group; approving puts them in
---registration-group (`mealplanner`), rejecting removes them. The password is not kept (the login page asks none).
-
-    python3 scripts/dev-oidc-provider.py --user anna=mealplanner --helper-secret dev-registration-secret-0123456789
-    MEALPLANNER_REGISTRATION=on MEALPLANNER_OIDC_GROUP=mealplanner MEALPLANNER_REGISTRATION_HELPER_URL=http://localhost:8090 \
-      MEALPLANNER_REGISTRATION_HELPER_SECRET=dev-registration-secret-0123456789 java -jar server/build/libs/server-all.jar
+It can also play the registration helper (scripts/registration-helper.py) on its own directory: with
+`--helper-secret S` it answers the helper's POST /register, /approve and /reject (`Authorization: Bearer S`). A
+registered user may log in at once, in no group; approving puts them in --registration-group (`mealplanner`), rejecting
+removes them. The password is not kept (the login page asks none). The server no longer calls the helper (its
+registration went in issue 479); the role stays as long as the helper does.
 """
 import argparse
 import base64

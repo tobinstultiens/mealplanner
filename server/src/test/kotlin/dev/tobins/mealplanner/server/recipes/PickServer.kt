@@ -59,9 +59,9 @@ internal fun ApplicationTestBuilder.pickServer(): SqlDriver {
     for ((name, perKg) in listOf("Beef" to 10.0, "Chicken" to 10.0, "Lentils" to 4.0, "Lettuce" to 5.0)) {
         db.priceQueries.upsertPrice(name, "AH", "AH $name", "1 kg", perKg, perKg, "2026-11-15T00:00:00Z", null, null, null)
     }
-    db.planQueries.insertOffer("AH", "AH Chicken 1 kg", "30% korting", 7.0, 10.0, "1 kg", null, PICK_WEEK, "2026-11-22", null, null)
-    db.planQueries.insertOffer("JUMBO", "Jumbo Beef 1 kg", "50% korting", 5.0, 10.0, "1 kg", null, PICK_WEEK, "2026-11-22", null, null)
-    application { module(config, db, offerSources = emptyList(), priceSource = null, generator = null, verifier = TestTokens, today = { LocalDate.parse(PICK_WEEK) }) }
+    db.offerQueries.insertOffer("AH", "AH Chicken 1 kg", "30% korting", 7.0, 10.0, "1 kg", null, PICK_WEEK, "2026-11-22", null, null)
+    db.offerQueries.insertOffer("JUMBO", "Jumbo Beef 1 kg", "50% korting", 5.0, 10.0, "1 kg", null, PICK_WEEK, "2026-11-22", null, null)
+    application { module(config, db, offerSources = emptyList(), priceSource = null, verifier = TestTokens, today = { LocalDate.parse(PICK_WEEK) }) }
     return driver
 }
 

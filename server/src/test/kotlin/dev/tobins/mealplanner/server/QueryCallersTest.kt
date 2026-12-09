@@ -9,13 +9,13 @@ import kotlin.test.assertTrue
  * Where the server reads and writes its database (docs/architecture.md, "Rules and SQL go in different classes"), by a
  * rule every file is held to by its name and its text, so that a new file cannot be left out by forgetting a list:
  *
- * - a file calls a query (`db.planQueries`, `userQueries`, ...) only when it is a feature's store, named `*Store.kt`, or
+ * - a file calls a query (`db.recipeQueries`, `userQueries`, ...) only when it is a feature's store, named `*Store.kt`, or
  *   `Database.kt`, which takes the write lock;
  * - a file that is no store holds no database (it does not import the generated `Database`), unless it builds things
  *   from it: `Database.kt`, `Application.kt` and the `*Scope.kt` classes;
  * - a store holds no rule: it names no class with rules, which is a class built on a store, or on another such class.
  *
- * It reads the source files outside comments, nothing more: the name of a generated queries class (`planQueries`), the
+ * It reads the source files outside comments, nothing more: the name of a generated queries class (`recipeQueries`), the
  * import of the generated `Database`, and the classes' names.
  */
 class QueryCallersTest {

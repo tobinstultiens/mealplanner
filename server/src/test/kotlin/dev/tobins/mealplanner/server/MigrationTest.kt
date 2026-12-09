@@ -1,6 +1,5 @@
 package dev.tobins.mealplanner.server
 
-import dev.tobins.mealplanner.api.ActivityLevel
 import dev.tobins.mealplanner.api.AddedInput
 import dev.tobins.mealplanner.api.Combo
 import dev.tobins.mealplanner.api.ComboFood
@@ -15,21 +14,10 @@ import dev.tobins.mealplanner.api.LogFoodInput
 import dev.tobins.mealplanner.api.LogTypedInput
 import dev.tobins.mealplanner.api.LoggedFood
 import dev.tobins.mealplanner.api.TypedEntry
-import dev.tobins.mealplanner.api.MealLineChange
-import dev.tobins.mealplanner.api.MealSlot
-import dev.tobins.mealplanner.api.MealStatus
 import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.OfferExclusionRequest
-import dev.tobins.mealplanner.api.PrepInput
-import dev.tobins.mealplanner.api.PrepSlot
-import dev.tobins.mealplanner.api.Profile
-import dev.tobins.mealplanner.api.RecipeKeeps
 import dev.tobins.mealplanner.api.RecipeInput
-import dev.tobins.mealplanner.api.Sex
-import dev.tobins.mealplanner.api.StandardChoice
 import dev.tobins.mealplanner.api.Store
-import dev.tobins.mealplanner.api.ToppingInput
-import dev.tobins.mealplanner.api.ToppingsInput
 import app.cash.sqldelight.db.AfterVersion
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
@@ -38,10 +26,7 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import dev.tobins.mealplanner.recipes.HugoRecipeParser
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.ingredients.FoodStore
-import dev.tobins.mealplanner.server.ingredients.IngredientScope
-import dev.tobins.mealplanner.server.ingredients.MealRef
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
-import dev.tobins.mealplanner.server.ingredients.StockSource
 import dev.tobins.mealplanner.server.prices.PriceScope
 import dev.tobins.mealplanner.server.prices.offers.OfferSource
 import dev.tobins.mealplanner.server.prices.sharedOffers
@@ -58,6 +43,7 @@ import kotlin.math.abs
 import kotlin.math.roundToLong
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
@@ -308,10 +294,135 @@ class MigrationTest {
 
     /** Version 32 added the week's picks (31.sqm, issue 471): a table, and the log's column of the pick a serving was eaten of. */
     private fun dropWeekPicks(statement: Statement) {
+        bringBackRemovedFeatures(statement)
         statement.execute("DROP INDEX foodLog_pick")
         statement.execute("ALTER TABLE foodLog DROP COLUMN pickId")
         statement.execute("DROP TABLE weekPick")
     }
+
+    /**
+     * Version 33 dropped the tables of the features the app no longer has (32.sqm, issue 479): taken back, they are as
+     * version 32 had them, empty, with their indexes.
+     */
+    private fun bringBackRemovedFeatures(statement: Statement) {
+        for (sql in removedTables) statement.execute(sql)
+    }
+
+    /** The names of the tables 32.sqm drops. */
+    private val removedTableNames = setOf(
+        "planMeal", "planPick", "mealLine", "prep", "prepPortion", "onHand", "stock", "stockUse", "recipeTopping", "accountRequest",
+    )
+
+    /**
+     * The tables of the file at [url] but those 32.sqm drops: an older database loses their rows on its way to today's
+     * schema, and keeps every row of these.
+     */
+    private fun keptTables(url: String): List<String> =
+        single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(",")
+            .filterNot { it in removedTableNames }
+
+    /** The tables 32.sqm drops, as version 32 had them, in an order that creates each after those it refers to. */
+    private val removedTables = listOf(
+        """CREATE TABLE planMeal (
+            userId INTEGER NOT NULL REFERENCES appUser(id) ON DELETE CASCADE,
+            weekStart TEXT NOT NULL,
+            day INTEGER NOT NULL,
+            slot TEXT NOT NULL,
+            recipeId INTEGER NOT NULL,
+            title TEXT NOT NULL,
+            portions REAL NOT NULL,
+            kcal REAL NOT NULL,
+            proteinG REAL NOT NULL,
+            leftover INTEGER NOT NULL,
+            locked INTEGER NOT NULL,
+            status TEXT NOT NULL DEFAULT 'PLANNED',
+            foodsId INTEGER,
+            PRIMARY KEY (userId, weekStart, day, slot)
+        )""",
+        """CREATE TABLE planPick (
+            userId INTEGER NOT NULL REFERENCES appUser(id) ON DELETE CASCADE,
+            weekStart TEXT NOT NULL,
+            recipeId INTEGER NOT NULL REFERENCES recipe(id) ON DELETE CASCADE,
+            refused INTEGER NOT NULL,
+            position INTEGER NOT NULL,
+            PRIMARY KEY (userId, weekStart, recipeId)
+        )""",
+        "CREATE INDEX planPick_recipe ON planPick(recipeId)",
+        """CREATE TABLE mealLine (
+            userId INTEGER NOT NULL,
+            weekStart TEXT NOT NULL,
+            day INTEGER NOT NULL,
+            slot TEXT NOT NULL,
+            ingredientId INTEGER NOT NULL REFERENCES ingredient(id) ON DELETE CASCADE,
+            grams REAL NOT NULL,
+            PRIMARY KEY (userId, weekStart, day, slot, ingredientId),
+            FOREIGN KEY (userId, weekStart, day, slot) REFERENCES planMeal(userId, weekStart, day, slot) ON DELETE CASCADE
+        )""",
+        "CREATE INDEX mealLine_ingredient ON mealLine(ingredientId)",
+        """CREATE TABLE prep (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            userId INTEGER NOT NULL REFERENCES appUser(id) ON DELETE CASCADE,
+            recipeId INTEGER NOT NULL,
+            madeOn TEXT NOT NULL,
+            lastDay TEXT NOT NULL,
+            vacuum INTEGER NOT NULL
+        )""",
+        "CREATE INDEX prep_user ON prep(userId, lastDay)",
+        """CREATE TABLE prepPortion (
+            userId INTEGER NOT NULL,
+            weekStart TEXT NOT NULL,
+            day INTEGER NOT NULL,
+            slot TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT 'MEAL',
+            prepId INTEGER NOT NULL REFERENCES prep(id) ON DELETE CASCADE,
+            portions REAL,
+            PRIMARY KEY (userId, weekStart, day, slot, role),
+            FOREIGN KEY (userId, weekStart, day, slot) REFERENCES planMeal(userId, weekStart, day, slot) ON DELETE CASCADE
+        )""",
+        "CREATE INDEX prepPortion_prep ON prepPortion(prepId)",
+        """CREATE TABLE onHand (
+            ingredientId INTEGER PRIMARY KEY REFERENCES ingredient(id) ON DELETE CASCADE,
+            addedAt TEXT NOT NULL
+        )""",
+        """CREATE TABLE stock (
+            ingredientId INTEGER NOT NULL REFERENCES ingredient(id) ON DELETE CASCADE,
+            fromWeek TEXT NOT NULL,
+            source TEXT NOT NULL,
+            addedAt TEXT NOT NULL,
+            grams REAL,
+            PRIMARY KEY (ingredientId, fromWeek, source)
+        )""",
+        """CREATE TABLE stockUse (
+            userId INTEGER NOT NULL,
+            weekStart TEXT NOT NULL,
+            day INTEGER NOT NULL,
+            slot TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT 'MEAL',
+            ingredientId INTEGER NOT NULL REFERENCES ingredient(id) ON DELETE CASCADE,
+            fromWeek TEXT NOT NULL,
+            source TEXT NOT NULL,
+            addedAt TEXT NOT NULL,
+            grams REAL,
+            PRIMARY KEY (userId, weekStart, day, slot, role, ingredientId, fromWeek, source),
+            FOREIGN KEY (userId, weekStart, day, slot) REFERENCES planMeal(userId, weekStart, day, slot) ON DELETE CASCADE
+        )""",
+        "CREATE INDEX stockUse_ingredient ON stockUse(ingredientId)",
+        """CREATE TABLE recipeTopping (
+            userId INTEGER NOT NULL REFERENCES appUser(id) ON DELETE CASCADE,
+            recipeId INTEGER NOT NULL REFERENCES recipe(id) ON DELETE CASCADE,
+            ingredientId INTEGER NOT NULL REFERENCES ingredient(id) ON DELETE CASCADE,
+            position INTEGER NOT NULL,
+            grams REAL NOT NULL,
+            PRIMARY KEY (userId, recipeId, ingredientId)
+        )""",
+        "CREATE INDEX recipeTopping_ingredient ON recipeTopping(ingredientId)",
+        """CREATE TABLE accountRequest (
+            username TEXT NOT NULL PRIMARY KEY,
+            displayName TEXT NOT NULL,
+            email TEXT NOT NULL,
+            requestedAt TEXT NOT NULL
+        )""",
+    )
 
     /** The columns of the log 29.sqm adds. */
     private val diaryColumns = listOf("time", "groupId", "carbsG", "fatG")
@@ -350,9 +461,8 @@ class MigrationTest {
         val fresh = "jdbc:sqlite:${createTempFile("fresh", ".db").toFile().apply { delete() }.path}"
         openDatabase(fresh).first.close()
         val tables = listOf(
-            "appUser", "userMeta", "recipe", "recipeIngredient", "ingredient", "ingredientAlias", "onHand",
-            "ingredientPrice", "planMeal", "shoppingCheck", "shoppingExtra", "stockUse", "offer", "foodLog", "weight",
-            "offerHistory", "regularPriceHistory", "stock", "offerRecording", "mealLine",
+            "appUser", "userMeta", "recipe", "recipeIngredient", "ingredient", "ingredientAlias", "ingredientPrice",
+            "shoppingCheck", "shoppingExtra", "offer", "foodLog", "weight", "offerHistory", "regularPriceHistory", "offerRecording",
         )
         for (table in tables) {
             assertEquals(columns(fresh, table), columns(url, table), "table $table after migration")
@@ -398,7 +508,6 @@ class MigrationTest {
         val gouda = db.ingredientQueries.selectIngredientByName(1, "Gouda").executeAsOne()
         assertEquals(null, gouda.section, "automatic until set by hand")
         assertEquals(1L, gouda.isStaple)
-        assertEquals(1, db.pantryQueries.selectOnHand(1).executeAsList().size)
         val price = db.priceQueries.selectPrices().executeAsOne()
         assertEquals(12.0, price.eurosPerKg, "the price stays until the lookup replaces it")
         assertEquals(null, price.category)
@@ -440,10 +549,10 @@ class MigrationTest {
         for (table in listOf("offer", "ingredientPrice")) {
             assertEquals(columns(fresh, table), columns(url, table), "table $table after migration")
         }
-        val offer = db.planQueries.selectOffersValidOn("2026-11-18").executeAsOne()
+        val offer = db.offerQueries.selectOffersValidOn("2026-11-18").executeAsOne()
         assertEquals("Rundergehakt" to 4.29, offer.title to offer.price)
         assertEquals(null, offer.imageUrl, "until the store is fetched again")
-        assertEquals("2026-11-15T00:00:00Z", db.planQueries.selectSources().executeAsOne().fetchedAt, "the next fetch comes at its usual time")
+        assertEquals("2026-11-15T00:00:00Z", db.offerQueries.selectSources().executeAsOne().fetchedAt, "the next fetch comes at its usual time")
         val price = db.priceQueries.selectPrices().executeAsOne()
         assertEquals(Triple(12.0, "Kaas", "Goudse kaas"), Triple(price.eurosPerKg, price.category, price.subCategory))
         assertEquals(null, price.imageUrl, "until the next weekly lookup")
@@ -484,7 +593,7 @@ class MigrationTest {
     }
 
     @Test
-    fun aVersionSevenDatabaseKeepsItsPantryAndDecidesWhatKeepsBySection() {
+    fun aVersionSevenDatabaseKeepsItsIngredientsWithTheirSections() {
         val file = createTempFile("v7", ".db").toFile().apply { delete() }
         val url = "jdbc:sqlite:${file.path}"
         openDatabase(url).first.close()
@@ -504,20 +613,13 @@ class MigrationTest {
         assertEquals(Database.Schema.version.toInt(), version(url))
         val fresh = "jdbc:sqlite:${createTempFile("fresh", ".db").toFile().apply { delete() }.path}"
         openDatabase(fresh).first.close()
-        for (table in listOf("ingredient", "onHand")) {
-            assertEquals(columns(fresh, table), columns(url, table), "table $table after migration")
-        }
-        val ingredients = IngredientScope(db, NevoFoods(FoodStore(db)), 1).catalogue
-        assertEquals(emptyMap(), ingredients.keepsByHand(), "by the section until set by hand")
+        assertEquals(columns(fresh, "ingredient"), columns(url, "ingredient"), "table ingredient after migration")
         assertEquals("MEAT", db.ingredientQueries.selectIngredientByName(1, "Chicken fillet").executeAsOne().section)
-        // What was on hand was put there by hand: it counts at once, in any week.
-        assertEquals(setOf(2L), IngredientScope(db, NevoFoods(FoodStore(db)), 1).stock.onHandFor(LocalDate.parse("2026-11-16")))
-        assertEquals(listOf(2L), db.pantryQueries.selectOnHandByHand(1).executeAsList())
         driver.close()
     }
 
     @Test
-    fun aVersionEightDatabaseKeepsItsTicksWhichTheFirstMealStillUsesUp() {
+    fun aVersionEightDatabaseKeepsItsIngredientsWhenItsTicksGoWithThePantry() {
         val file = createTempFile("v8", ".db").toFile().apply { delete() }
         val url = "jdbc:sqlite:${file.path}"
         openDatabase(url).first.close()
@@ -540,20 +642,10 @@ class MigrationTest {
         assertEquals(Database.Schema.version.toInt(), version(url))
         val fresh = "jdbc:sqlite:${createTempFile("fresh", ".db").toFile().apply { delete() }.path}"
         openDatabase(fresh).first.close()
-        assertEquals(columns(fresh, "onHand"), columns(url, "onHand"), "table onHand after migration")
-        val ingredients = IngredientScope(db, NevoFoods(FoodStore(db)), 1).stock
-        val week = LocalDate.parse("2026-11-23")
-        assertEquals(setOf(1L, 2L), ingredients.onHandFor(week))
-        assertEquals(setOf(2L), ingredients.onHandFor(week.minusDays(7)), "the tick still counts from its week")
-        // Nobody knows how much of the chicken there was: a meal of it uses it up, as before.
-        db.planQueries.upsertMeal(1, week.toString(), 0, "DINNER", 1, "Chicken", 2.0, 800.0, 40.0, 0, 0, "EATEN")
-        val dinner = MealRef(week, 0, MealSlot.DINNER)
-        ingredients.useUp(dinner, mapOf(1L to 300.0, 2L to 100.0))
-        assertEquals(setOf(2L), ingredients.onHandFor(week), "spinach was put on hand by hand and stays")
-        // Un-eaten, the dinner puts it back as it was: of an unknown amount.
-        ingredients.giveBack(dinner)
-        assertEquals(setOf(1L, 2L), ingredients.onHandFor(week))
-        assertEquals(null, db.pantryQueries.selectStock(1, week.toString(), listOf(1L)).executeAsOne().grams)
+        assertEquals(shapes(fresh), shapes(url), "every table as a fresh database has it")
+        assertEquals("ok" to "", single(url, "PRAGMA integrity_check") to single(url, "PRAGMA foreign_key_check"))
+        // The ticks went with the pantry (32.sqm); the ingredients stay.
+        assertEquals("Chicken fillet:MEAT,Spinach:", single(url, "SELECT name || ':' || coalesce(section, '') FROM ingredient ORDER BY id"))
         driver.close()
     }
 
@@ -586,7 +678,7 @@ class MigrationTest {
     }
 
     @Test
-    fun aVersionTenDatabaseKeepsItsStockAndMealsEatenBeforeGiveNothingBack() {
+    fun aVersionTenDatabaseKeepsItsIngredientsWhenItsStockAndMealsGo() {
         val file = createTempFile("v10", ".db").toFile().apply { delete() }
         val url = "jdbc:sqlite:${file.path}"
         openDatabase(url).first.close()
@@ -614,26 +706,10 @@ class MigrationTest {
         assertEquals(Database.Schema.version.toInt(), version(url))
         val fresh = "jdbc:sqlite:${createTempFile("fresh", ".db").toFile().apply { delete() }.path}"
         openDatabase(fresh).first.close()
-        assertEquals(columns(fresh, "stockUse"), columns(url, "stockUse"), "table stockUse after migration")
-        val ingredients = IngredientScope(db, NevoFoods(FoodStore(db)), 1).stock
-        val week = LocalDate.parse("2026-11-23")
-        fun left(id: Long) = db.pantryQueries.selectStock(1, week.toString(), listOf(id)).executeAsOneOrNull()?.grams
-        // Monday's dinner was eaten before what it took was kept: un-eating it gives nothing back.
-        ingredients.giveBack(MealRef(week, 0, MealSlot.DINNER))
-        assertEquals(600.0 to 1000.0, left(1) to left(2))
-
-        // What a meal takes goes with it: replaced or removed, the meal leaves what it took taken.
-        val tuesday = MealRef(week, 1, MealSlot.DINNER)
-        fun uses() = db.pantryQueries.selectStockUses(1, week.toString(), 1, "DINNER", MealRef.MEAL).executeAsList()
-        ingredients.useUp(tuesday, mapOf(1L to 200.0, 2L to 100.0))
-        assertEquals(400.0 to 900.0, left(1) to left(2))
-        assertEquals(2, uses().size)
-        db.planQueries.upsertMeal(1, week.toString(), 1, "DINNER", 2, "Other", 2.0, 800.0, 40.0, 0, 0, "PLANNED")
-        assertEquals(emptyList(), uses(), "replaced")
-        ingredients.useUp(tuesday, mapOf(1L to 200.0))
-        db.planQueries.deleteMeal(1, week.toString(), 1, "DINNER")
-        assertEquals(emptyList(), uses(), "removed")
-        assertEquals(200.0 to 900.0, left(1) to left(2))
+        assertEquals(shapes(fresh), shapes(url), "every table as a fresh database has it")
+        assertEquals("ok" to "", single(url, "PRAGMA integrity_check") to single(url, "PRAGMA foreign_key_check"))
+        // The stock and the meals went with the pantry and the plan (32.sqm); the ingredients stay.
+        assertEquals("Chicken fillet,Rice", single(url, "SELECT name FROM ingredient ORDER BY id"))
         driver.close()
     }
 
@@ -670,16 +746,14 @@ class MigrationTest {
         val foods = NevoFoods(FoodStore(db))
         val priceScope = PriceScope(db, emptyList(), null, foods)
         val offers = priceScope.offers
-        val scope = UserScope(1, db, foods, offers, priceScope.prices, null, createTempDirectory("pictures").toFile())
+        val scope = UserScope(1, db, foods, offers, priceScope.prices, createTempDirectory("pictures").toFile())
         val stew = scope.recipes.edits.create(RecipeInput("Stew", 2, "400 | g | beef")).summary
-        db.planQueries.upsertMeal(1, week, 0, "DINNER", stew.id, stew.title, 2.0, 800.0, 40.0, 0, 0, "PLANNED")
-        val list = scope.shopping.view.get(week)
+        scope.recipes.picks.pick(week, stew.id, PickInput(2))
         // Still ticked as before, without an amount bought: never "more needed", never "no longer needed".
-        val beef = list.items.single()
+        val beef = scope.shopping.week.get(week).groups.flatMap { it.rows }.single()
         assertEquals("t:beef" to true, beef.key to beef.checked)
         assertEquals(null to null, beef.boughtGrams to beef.boughtPieces)
-        assertEquals(emptyList(), list.noLongerNeeded)
-        assertTrue(list.stockUpDismissed)
+        assertFalse(beef.noLongerNeeded)
         driver.close()
     }
 
@@ -713,7 +787,7 @@ class MigrationTest {
         for (table in listOf("offerHistory", "regularPriceHistory")) {
             assertEquals(columns(fresh, table), columns(url, table), "table $table after migration")
         }
-        assertEquals("Rundergehakt", db.planQueries.selectOffersValidOn("2026-11-18").executeAsOne().title)
+        assertEquals("Rundergehakt", db.offerQueries.selectOffersValidOn("2026-11-18").executeAsOne().title)
         assertEquals(12.0, db.priceQueries.selectPrices().executeAsOne().eurosPerKg)
         assertEquals(emptyList(), db.priceHistoryQueries.selectOfferHistory().executeAsList(), "history starts on the first refresh")
         assertEquals(emptyList(), db.priceHistoryQueries.selectRegularPriceHistory().executeAsList())
@@ -734,7 +808,7 @@ class MigrationTest {
     }
 
     @Test
-    fun aVersionThirteenDatabaseKeepsItsStockEachEntryWithTheTickThatPutItThere() {
+    fun aVersionThirteenDatabaseKeepsItsTicksAndIngredientsWhenItsStockGoes() {
         val file = createTempFile("v13", ".db").toFile().apply { delete() }
         val url = "jdbc:sqlite:${file.path}"
         openDatabase(url).first.close()
@@ -781,37 +855,21 @@ class MigrationTest {
         assertEquals(Database.Schema.version.toInt(), version(url))
         val fresh = "jdbc:sqlite:${createTempFile("fresh", ".db").toFile().apply { delete() }.path}"
         openDatabase(fresh).first.close()
-        for (table in listOf("onHand", "stock", "stockUse")) assertEquals(shape(fresh, table), shape(url, table), "table $table after migration")
+        assertEquals(shapes(fresh), shapes(url), "every table as a fresh database has it")
         assertEquals("ok" to "", single(url, "PRAGMA integrity_check") to single(url, "PRAGMA foreign_key_check"))
         assertEquals("", single(url, "SELECT name FROM sqlite_master WHERE name LIKE '%_old'"), "the old tables are gone")
-
-        // Every entry is kept, by hand or in stock, with the tick that put it there.
-        assertEquals(listOf(4L), db.pantryQueries.selectOnHandByHand(1).executeAsList())
-        val stock = single(url, "SELECT ingredientId || ':' || fromWeek || ':' || source || ':' || grams FROM stock ORDER BY ingredientId")
-        assertEquals(
-            "1:$next:BUY_AHEAD:3600.0,2:$week:STOCK_UP:900.0,3:$week:USE_UP:100.0,5:$week:BUY_AHEAD:800.0,6:$next:USE_UP:500.0",
-            stock,
-            "the earlier list's tick for one both could have put there; none for what was used up, or for another account's tick",
-        )
-        val uses = single(url, "SELECT ingredientId || ':' || source || ':' || grams FROM stockUse ORDER BY ingredientId")
-        assertEquals("2:STOCK_UP:100.0,3:USE_UP:50.0", uses)
-        val ingredients = IngredientScope(db, NevoFoods(FoodStore(db)), 1).stock
-        assertEquals(listOf(4L, 5L, 1L, 2L, 3L), ingredients.pantry().onHand.map { it.id }, "in the order they came, as before")
-
-        // Un-ticking now takes back that tick's entry alone, and what meals took from it stays taken.
-        ingredients.takeBackOnHand(2, LocalDate.parse(week), StockSource.STOCK_UP)
-        ingredients.giveBack(MealRef(LocalDate.parse(week), 0, MealSlot.DINNER))
-        assertEquals(mapOf(1L to 3600.0, 3L to 150.0, 5L to 800.0), ingredients.pantry().onHandGrams)
-        assertEquals(mapOf(6L to 500.0), IngredientScope(db, NevoFoods(FoodStore(db)), 2).stock.pantry().onHandGrams, "Bob's stock is his")
+        // The stock, the meals and what they took went with the pantry and the plan (32.sqm); the ticks and ingredients stay.
+        assertEquals("5:6", single(url, "SELECT (SELECT count(*) FROM shoppingCheck) || ':' || (SELECT count(*) FROM ingredient)"))
         driver.close()
     }
 
     /**
      * Rows as the old server wrote them through its API (the check on a copy of dev.db for PR 126): stock that
-     * meals used up, so only what they took is left of it, and a used-up item merged into what was bought ahead.
+     * meals used up, so only what they took is left of it, and a used-up item merged into what was bought ahead. 13.sqm
+     * rebuilds the stock from them, and 32.sqm drops it.
      */
     @Test
-    fun aVersionThirteenDatabaseGivesBackWhatMealsUsedUpAndKeepsAMergedUseUpAtHome() {
+    fun aVersionThirteenDatabaseWrittenByTheOldServerKeepsItsTicks() {
         val file = createTempFile("v13", ".db").toFile().apply { delete() }
         val url = "jdbc:sqlite:${file.path}"
         openDatabase(url).first.close()
@@ -855,28 +913,8 @@ class MigrationTest {
         val (driver, db) = openDatabase(url)
 
         assertEquals("ok" to "", single(url, "PRAGMA integrity_check") to single(url, "PRAGMA foreign_key_check"))
-        assertEquals("3:$week:USE_UP:75.0", single(url, "SELECT ingredientId || ':' || fromWeek || ':' || source || ':' || grams FROM stock"))
-        assertEquals(
-            "1:STOCK_UP,2:BUY_AHEAD,2:BUY_AHEAD,3:USE_UP,3:USE_UP",
-            single(url, "SELECT ingredientId || ':' || source FROM stockUse ORDER BY ingredientId, day"),
-            "a use of an entry that is gone gets the tick that put it there",
-        )
-        val ingredients = IngredientScope(db, NevoFoods(FoodStore(db)), 1).stock
-        val ref = { weekStart: String, day: Int, slot: MealSlot -> MealRef(LocalDate.parse(weekStart), day, slot) }
-
-        // Un-eaten, each meal gives back what it took, the used-up stock coming back as it was.
-        ingredients.giveBack(ref(week, 0, MealSlot.DINNER))
-        for ((day, slot) in listOf(2 to MealSlot.DINNER, 3 to MealSlot.LUNCH, 4 to MealSlot.DINNER, 5 to MealSlot.LUNCH)) ingredients.giveBack(ref(next, day, slot))
-        assertEquals(mapOf(1L to 200.0, 2L to 500.0, 3L to 337.5), ingredients.pantry().onHandGrams.mapValues { Math.round(it.value * 1000) / 1000.0 })
-
-        // Un-ticking takes back what each tick put there: the chicken's second tick put nothing there, its first all
-        // of it. The merged minced beef matches no tick: un-ticking the buy-ahead leaves it at home, as 13.sqm says.
-        ingredients.takeBackOnHand(1, LocalDate.parse(week), StockSource.STOCK_UP)
-        ingredients.takeBackOnHand(2, LocalDate.parse(next), StockSource.STOCK_UP)
-        assertEquals(setOf(2L, 3L), ingredients.pantry().onHandGrams.keys)
-        ingredients.takeBackOnHand(2, LocalDate.parse(next), StockSource.BUY_AHEAD)
-        ingredients.takeBackOnHand(3, LocalDate.parse(next), StockSource.BUY_AHEAD)
-        assertEquals(mapOf(3L to 337.5), ingredients.pantry().onHandGrams)
+        // The stock and the meals went with the pantry and the plan (32.sqm); the ticks stay.
+        assertEquals("$week:ahead:i2,$week:ahead:i3,$week:stock:i1,$next:stock:i2", single(url, "SELECT weekStart || ':' || itemKey FROM shoppingCheck ORDER BY weekStart, itemKey"))
         driver.close()
     }
 
@@ -993,11 +1031,11 @@ class MigrationTest {
         val foods = NevoFoods(FoodStore(db))
         val priceScope = PriceScope(db, emptyList(), null, foods)
         val offers = priceScope.offers
-        val scope = UserScope(1, db, foods, offers, priceScope.prices, null, createTempDirectory("pictures").toFile())
+        val scope = UserScope(1, db, foods, offers, priceScope.prices, createTempDirectory("pictures").toFile())
         val chicken = scope.recipes.edits.create(RecipeInput("Chicken", 1, "1000 | g | kipfilet")).summary
-        db.planQueries.upsertMeal(1, week, 0, "DINNER", chicken.id, chicken.title, 1.0, 800.0, 40.0, 0, 0, "PLANNED")
-        val row = scope.shopping.view.get(week).items.single()
-        assertEquals(listOf("i1", true, 1000.0, null, null), listOf(row.key, row.checked, row.boughtGrams, row.boughtSaving, row.boughtOfferStore))
+        scope.recipes.picks.pick(week, chicken.id, PickInput(1))
+        val row = scope.shopping.week.get(week).groups.flatMap { it.rows }.single()
+        assertEquals(listOf("i1", true, 1000.0, null), listOf(row.key, row.checked, row.boughtGrams, row.boughtSaving))
         driver.close()
     }
 
@@ -1041,7 +1079,7 @@ class MigrationTest {
         }
         val oldColumns = columns(url, "recipe")
         fun recipes() = single(url, "SELECT ${oldColumns.joinToString(" || '|' || ") { "coalesce($it, 'NULL')" }} FROM recipe ORDER BY id")
-        val tables = single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(",")
+        val tables = keptTables(url)
         fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
         val before = recipes() to counts()
 
@@ -1063,7 +1101,7 @@ class MigrationTest {
         val foods = NevoFoods(FoodStore(db))
         val priceScope = PriceScope(db, emptyList(), null, foods)
         val offers = priceScope.offers
-        fun scope(id: Long) = UserScope(id, db, foods, offers, priceScope.prices, null, createTempDirectory("pictures").toFile())
+        fun scope(id: Long) = UserScope(id, db, foods, offers, priceScope.prices, createTempDirectory("pictures").toFile())
         val alice = scope(1).recipes
         assertEquals(listOf("Curry", "Porridge", "Salsa", "Stew"), alice.view.list().map { it.title })
         assertTrue(alice.view.list().all { it.added && it.inRotation && !it.removedFromSite })
@@ -1084,11 +1122,11 @@ class MigrationTest {
     }
 
     /**
-     * Version 17 is the schema of 16.sqm, which servers before adjusted meals (issue 226) run. Only a table is
-     * added: every row stays, every meal counts its recipe as before, and the meals can be adjusted from then on.
+     * Version 17 is the schema of 16.sqm, which servers before adjusted meals (issue 226) run. Its meals and stock go
+     * with the plan and the pantry (32.sqm); every other row stays.
      */
     @Test
-    fun aVersionSeventeenDatabaseKeepsEveryRowAndItsMealsCountTheirRecipes() {
+    fun aVersionSeventeenDatabaseKeepsEveryRowButThoseOfThePlanAndThePantry() {
         val file = createTempFile("v17", ".db").toFile().apply { delete() }
         val url = "jdbc:sqlite:${file.path}"
         openDatabase(url).first.close()
@@ -1118,10 +1156,9 @@ class MigrationTest {
                 statement.execute("PRAGMA user_version = 17")
             }
         }
-        val tables = single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(",")
+        val tables = keptTables(url)
         fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
-        fun meals() = single(url, "SELECT userId || ':' || day || ':' || slot || ':' || kcal || ':' || status FROM planMeal ORDER BY userId, day")
-        val before = counts() to meals()
+        val before = counts()
 
         val (driver, db) = openDatabase(url)
 
@@ -1130,32 +1167,16 @@ class MigrationTest {
         openDatabase(fresh).first.close()
         assertEquals(shapes(fresh), shapes(url), "every table as a fresh database has it")
         assertEquals("ok" to "", single(url, "PRAGMA integrity_check") to single(url, "PRAGMA foreign_key_check"))
-        assertEquals(before, counts() to meals(), "every row as it was, in every table")
-        assertEquals("0", single(url, "SELECT count(*) FROM mealLine"))
-
-        // Alice's meals count their recipes as stored; her lunch can be adjusted, and its share moves by the egg it gets.
-        val foods = NevoFoods(FoodStore(db))
-        val priceScope = PriceScope(db, emptyList(), null, foods)
-        val offers = priceScope.offers
-        val alice = UserScope(1, db, foods, offers, priceScope.prices, null, createTempDirectory("pictures").toFile())
-        alice.profiles.save(Profile(80.0, 180.0, 30, Sex.MALE, ActivityLevel.LIGHT))
-        val plan = alice.plan.view.get(week)
-        assertEquals(listOf(600.0, 600.0), plan.days.flatMap { it.meals }.map { it.kcal })
-        assertTrue(plan.days.flatMap { it.meals }.none { it.adjusted })
-        val lunch = alice.plan.eating.adjust(week, 1, MealSlot.LUNCH, listOf(MealLineChange(1, 150.0)))
-        assertTrue(lunch.adjusted)
-        assertEquals("650.0", single(url, "SELECT grams FROM stock"), "the lunch's share of the beef went from 200 g to 150 g")
-        alice.plan.eating.setStatus(week, 0, MealSlot.DINNER, MealStatus.PLANNED)
-        assertEquals("1000.0", single(url, "SELECT grams FROM stock"), "un-eaten, the dinner gives back both shares")
+        assertEquals(before, counts(), "every row as it was, in every table it keeps")
         driver.close()
     }
 
     /**
-     * Version 18 is the schema of 17.sqm, which servers before a recipe's toppings (issue 226) run. Only a table
-     * is added: every row stays, no recipe has a topping, and the meals' add-ons are what they had added.
+     * Version 18 is the schema of 17.sqm, which servers before a recipe's toppings (issue 226) run. Its meals and what
+     * was added to them go with the plan (32.sqm); every other row stays.
      */
     @Test
-    fun aVersionEighteenDatabaseKeepsEveryRowAndItsRecipesStartWithoutToppings() {
+    fun aVersionEighteenDatabaseKeepsEveryRowButThoseOfThePlan() {
         val file = createTempFile("v18", ".db").toFile().apply { delete() }
         val url = "jdbc:sqlite:${file.path}"
         openDatabase(url).first.close()
@@ -1180,10 +1201,9 @@ class MigrationTest {
                 statement.execute("PRAGMA user_version = 18")
             }
         }
-        val tables = single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(",")
+        val tables = keptTables(url)
         fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
-        fun lines() = single(url, "SELECT userId || ':' || day || ':' || slot || ':' || ingredientId || ':' || grams FROM mealLine ORDER BY userId")
-        val before = counts() to lines()
+        val before = counts()
 
         val (driver, db) = openDatabase(url)
 
@@ -1192,29 +1212,17 @@ class MigrationTest {
         openDatabase(fresh).first.close()
         assertEquals(shapes(fresh), shapes(url), "every table as a fresh database has it")
         assertEquals("ok" to "", single(url, "PRAGMA integrity_check") to single(url, "PRAGMA foreign_key_check"))
-        assertEquals(before, counts() to lines(), "every row as it was, in every table")
-        assertEquals("0", single(url, "SELECT count(*) FROM recipeTopping"))
-
-        // Alice's bowl has no toppings yet; its add-ons are the egg its meal had, and a topping can be set.
-        val foods = NevoFoods(FoodStore(db))
-        val priceScope = PriceScope(db, emptyList(), null, foods)
-        val offers = priceScope.offers
-        fun scope(id: Long) = UserScope(id, db, foods, offers, priceScope.prices, null, createTempDirectory("pictures").toFile())
-        val alice = scope(1)
-        assertEquals(emptyList(), alice.recipes.view.find(1)!!.toppings)
-        assertEquals(listOf("Egg" to 60.0), alice.recipes.toppings.addOns(1).map { it.name to it.grams })
-        assertEquals(listOf("Egg"), alice.recipes.toppings.set(1, ToppingsInput(listOf(ToppingInput(2, 60.0)))).toppings.map { it.name })
-        assertEquals(emptyList(), scope(2).recipes.toppings.addOns(2))
+        assertEquals(before, counts(), "every row as it was, in every table it keeps")
         driver.close()
     }
 
     /**
-     * Version 19 is the schema of 18.sqm, which servers before prepped meals (issue 234) run. Two columns and two tables
-     * are added: every row stays, no recipe keeps until the account says so, no meal is of a batch, and a dinner with its
-     * leftover lunch is cooked and eaten as before. A prep can be made from then on.
+     * Version 19 is the schema of 18.sqm, which servers before prepped meals (issue 234) run. Two columns of the recipes
+     * are added, which no recipe has set; its meals, toppings and stock go with the plan and the pantry (32.sqm), and
+     * every other row stays.
      */
     @Test
-    fun aVersionNineteenDatabaseKeepsEveryRowAndItsMealsAreOfNoBatch() {
+    fun aVersionNineteenDatabaseKeepsEveryRowButThoseOfThePlanAndNoRecipeKeeps() {
         val file = createTempFile("v19", ".db").toFile().apply { delete() }
         val url = "jdbc:sqlite:${file.path}"
         openDatabase(url).first.close()
@@ -1246,10 +1254,9 @@ class MigrationTest {
                 statement.execute("PRAGMA user_version = 19")
             }
         }
-        val tables = single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(",")
+        val tables = keptTables(url)
         fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
-        fun meals() = single(url, "SELECT userId || ':' || day || ':' || slot || ':' || leftover || ':' || locked || ':' || status FROM planMeal ORDER BY userId, day")
-        val before = counts() to meals()
+        val before = counts()
 
         val (driver, db) = openDatabase(url)
 
@@ -1258,32 +1265,17 @@ class MigrationTest {
         openDatabase(fresh).first.close()
         assertEquals(shapes(fresh), shapes(url), "every table as a fresh database has it")
         assertEquals("ok" to "", single(url, "PRAGMA integrity_check") to single(url, "PRAGMA foreign_key_check"))
-        assertEquals(before, counts() to meals(), "every row as it was, in every table")
-        assertEquals("0,0,0", listOf("prep", "prepPortion", "recipe WHERE keepsDays IS NOT NULL OR keepsVacuumDays IS NOT NULL").joinToString(",") { single(url, "SELECT count(*) FROM $it") })
-
-        // Alice's meals are of no batch; the dinner still cooks its leftover lunch, and a prep of the stew can be made.
-        val foods = NevoFoods(FoodStore(db))
-        val priceScope = PriceScope(db, emptyList(), null, foods)
-        val offers = priceScope.offers
-        val alice = UserScope(1, db, foods, offers, priceScope.prices, null, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(week) })
-        alice.profiles.save(Profile(80.0, 180.0, 30, Sex.MALE, ActivityLevel.LIGHT))
-        val meals = alice.plan.view.get(week).days.flatMap { it.meals }
-        assertTrue(meals.none { it.prep != null })
-        assertEquals(listOf(2.0, 0.0, 1.0), meals.map { it.cookPortions })
-        alice.recipes.edits.setKeeps(1, RecipeKeeps(days = 2))
-        val prepped = alice.plan.prepping.create(week, PrepInput(1, "2026-11-20", meals = listOf(PrepSlot("2026-11-20", MealSlot.DINNER), PrepSlot("2026-11-21", MealSlot.LUNCH))))
-        assertEquals(listOf(null, null, null, 1L, 1L), prepped.days.flatMap { it.meals }.map { it.prep?.id })
-        assertEquals("1", single(url, "SELECT count(*) FROM planMeal WHERE userId = 2"), "Bob's plan as it was")
+        assertEquals(before, counts(), "every row as it was, in every table it keeps")
+        assertEquals("0", single(url, "SELECT count(*) FROM recipe WHERE keepsDays IS NOT NULL OR keepsVacuumDays IS NOT NULL"), "no recipe keeps")
         driver.close()
     }
 
     /**
-     * Version 20 is the schema of 19.sqm, which servers before sides (issue 234, step 2) run. stockUse is rebuilt with the
-     * role of each share: every row stays, each as its meal's own, so un-eating gives back what it did; a side taken from
-     * a batch then keeps its share apart from that of its meal's main.
+     * Version 20 is the schema of 19.sqm, which servers before sides (issue 234, step 2) run. 19.sqm rebuilds stockUse,
+     * which goes with the pantry later (32.sqm), as do the meals and batches; every other row stays.
      */
     @Test
-    fun aVersionTwentyDatabaseKeepsWhatEveryMealTookFromTheStockAsItsOwn() {
+    fun aVersionTwentyDatabaseKeepsEveryRowButThoseOfThePlanAndThePantry() {
         val file = createTempFile("v20", ".db").toFile().apply { delete() }
         val url = "jdbc:sqlite:${file.path}"
         openDatabase(url).first.close()
@@ -1322,11 +1314,9 @@ class MigrationTest {
                 statement.execute("PRAGMA user_version = 20")
             }
         }
-        val tables = single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(",")
+        val tables = keptTables(url)
         fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
-        val uses = "userId || ':' || day || ':' || slot || ':' || ingredientId || ':' || fromWeek || ':' || source || ':' || addedAt || ':' || grams"
-        fun stockUses() = single(url, "SELECT $uses FROM stockUse ORDER BY userId, day, slot")
-        val before = counts() to stockUses()
+        val before = counts()
 
         val (driver, db) = openDatabase(url)
 
@@ -1335,27 +1325,7 @@ class MigrationTest {
         openDatabase(fresh).first.close()
         assertEquals(shapes(fresh), shapes(url), "every table as a fresh database has it")
         assertEquals("ok" to "", single(url, "PRAGMA integrity_check") to single(url, "PRAGMA foreign_key_check"))
-        assertEquals(before, counts() to stockUses(), "every row as it was, in every table")
-        assertEquals("MEAL", single(url, "SELECT group_concat(DISTINCT role) FROM stockUse"), "each the share of its meal itself")
-
-        // Alice's eaten dinner un-eaten gives back its beef; the batch un-made gives back both its meals'.
-        val foods = NevoFoods(FoodStore(db))
-        val priceScope = PriceScope(db, emptyList(), null, foods)
-        val offers = priceScope.offers
-        val alice = UserScope(1, db, foods, offers, priceScope.prices, null, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(week) })
-        alice.profiles.save(Profile(80.0, 180.0, 30, Sex.MALE, ActivityLevel.LIGHT))
-        alice.plan.eating.setStatus(week, 0, MealSlot.DINNER, MealStatus.PLANNED)
-        assertEquals("600.0", single(url, "SELECT grams FROM stock WHERE ingredientId = 1"))
-        alice.plan.eating.setStatus(week, 1, MealSlot.DINNER, MealStatus.PLANNED)
-        assertEquals("1000.0", single(url, "SELECT grams FROM stock WHERE ingredientId = 1"))
-
-        // A side of the salad next to Thursday's dinner and Friday's: eaten with Thursday's, its lettuce is kept apart from the stew's beef.
-        alice.plan.changes.place(week, 4, MealSlot.DINNER, alice.recipes.candidates.candidate(1)!!)
-        alice.plan.prepping.create(week, PrepInput(2, "2026-11-19", meals = listOf(PrepSlot("2026-11-19", MealSlot.DINNER), PrepSlot("2026-11-20", MealSlot.DINNER)), side = 0.5))
-        alice.stock.putOnHandFrom(2, LocalDate.parse(week), 1000.0, StockSource.STOCK_UP)
-        alice.plan.eating.setStatus(week, 3, MealSlot.DINNER, MealStatus.EATEN)
-        assertEquals("MEAL:1:200.0,SIDE:2:50.0", single(url, "SELECT role || ':' || ingredientId || ':' || grams FROM stockUse WHERE userId = 1 AND day = 3 ORDER BY role"))
-        assertEquals("1", single(url, "SELECT count(*) FROM stockUse WHERE userId = 2"), "Bob's as it was")
+        assertEquals(before, counts(), "every row as it was, in every table it keeps")
         driver.close()
     }
 
@@ -1396,7 +1366,7 @@ class MigrationTest {
                 statement.execute("PRAGMA user_version = 21")
             }
         }
-        val tables = single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(",")
+        val tables = keptTables(url)
         fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
         val columns = listOf("id", "userId", "title", "kind", "mealSlotsJson", "addedAt", "inRotation", "keepsDays")
         fun recipes() = single(url, "SELECT ${columns.joinToString(" || '|' || ") { "coalesce($it, 'NULL')" }} FROM recipe ORDER BY id")
@@ -1415,25 +1385,11 @@ class MigrationTest {
         assertEquals(before, Triple(counts(), recipes(), everythingBut(url, "recipe", "recipeIngredient", "planPick", "offerExclusion", "accountRequest", "ingredientPortion", "foodLogGroup", "combo", "comboFood", "weekPick")), "every row as it was, in every table")
         assertEquals(lines, rowsOf(url, "recipeIngredient", lineColumns))
         assertEquals("0", single(url, "SELECT group_concat(DISTINCT standardMeal) FROM recipe"), "no recipe is a standard meal")
-
-        // Alice marks her toast and eats it in place of the skipped lunch: the share stays in the box with its beef, Bob's as it was.
-        val foods = NevoFoods(FoodStore(db))
-        val priceScope = PriceScope(db, emptyList(), null, foods)
-        val offers = priceScope.offers
-        val alice = UserScope(1, db, foods, offers, priceScope.prices, null, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(week) })
-        alice.profiles.save(Profile(80.0, 180.0, 30, Sex.MALE, ActivityLevel.LIGHT))
-        assertEquals(listOf("Beef"), alice.recipes.edits.setStandard(2, true).addedStaples)
-        alice.standardMeals.choose(week, 2, MealSlot.LUNCH, StandardChoice(2, eaten = true))
-        // The toast's own 0.75 servings of beef apart from the share's, which stays taken.
-        assertEquals("BOX:1:200.0,MEAL:1:75.0", single(url, "SELECT role || ':' || ingredientId || ':' || grams FROM stockUse WHERE userId = 1 AND day = 2 ORDER BY role"))
-        assertEquals("1", single(url, "SELECT count(*) FROM stockUse WHERE userId = 1 AND day = 1"), "Tuesday's as it was")
-        assertEquals(1.0, alice.plan.spares.spare("2026-11-18").single().portions)
-        assertEquals("0", single(url, "SELECT isStaple FROM ingredient WHERE id = 3"), "Bob's beef is no staple")
         driver.close()
     }
 
     @Test
-    fun aVersionTwentyTwoDatabaseKeepsEveryRowAndStartsWithNoDinnerChosen() {
+    fun aVersionTwentyTwoDatabaseKeepsEveryRowButThoseOfThePlan() {
         val file = createTempFile("v22", ".db").toFile().apply { delete() }
         val url = "jdbc:sqlite:${file.path}"
         openDatabase(url).first.close()
@@ -1460,7 +1416,7 @@ class MigrationTest {
                 statement.execute("PRAGMA user_version = 22")
             }
         }
-        val tables = single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(",")
+        val tables = keptTables(url)
         fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
         // The recipes and their lines gain a column in a later version: compared by those they had.
         val recipeColumns = columns(url, "recipe") to columns(url, "recipeIngredient")
@@ -1479,20 +1435,6 @@ class MigrationTest {
             Triple(counts(), recipes(), everythingBut(url, "planPick", "recipe", "recipeIngredient", "offerExclusion", "accountRequest", "ingredientPortion", "foodLogGroup", "combo", "comboFood", "weekPick")),
             "every row as it was, in every table",
         )
-        assertEquals("0", single(url, "SELECT count(*) FROM planPick"), "no dinner chosen, no recipe hidden")
-
-        // Alice chooses her soup and hides her stew; deleting the soup takes its pick along, and Bob has none.
-        val foods = NevoFoods(FoodStore(db))
-        val priceScope = PriceScope(db, emptyList(), null, foods)
-        val offers = priceScope.offers
-        val alice = UserScope(1, db, foods, offers, priceScope.prices, null, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(week) })
-        alice.profiles.save(Profile(80.0, 180.0, 30, Sex.MALE, ActivityLevel.LIGHT))
-        alice.plan.planning.pick(week, 2)
-        assertEquals(listOf(1L), alice.plan.planning.hide(week, 1).notThisWeek.map { it.recipeId })
-        assertEquals(listOf(2L), alice.plan.planning.get(week).picks.map { it.recipeId })
-        alice.recipes.mine.delete(2)
-        assertEquals("1:1", single(url, "SELECT recipeId || ':' || refused FROM planPick"), "the soup's pick went with it")
-        assertEquals("0", single(url, "SELECT count(*) FROM planPick WHERE userId = 2"))
         driver.close()
     }
 
@@ -1514,7 +1456,7 @@ class MigrationTest {
                 statement.execute("PRAGMA user_version = 23")
             }
         }
-        val tables = single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(",")
+        val tables = keptTables(url)
         fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
         val before = counts() to everythingBut(url, "offerExclusion")
 
@@ -1532,7 +1474,7 @@ class MigrationTest {
         val foods = NevoFoods(FoodStore(db))
         val priceScope = PriceScope(db, emptyList(), null, foods)
         val offers = priceScope.offers
-        fun scope(id: Long) = UserScope(id, db, foods, offers, priceScope.prices, null, createTempDirectory("pictures").toFile())
+        fun scope(id: Long) = UserScope(id, db, foods, offers, priceScope.prices, createTempDirectory("pictures").toFile())
         scope(1).offerExclusions.exclude(OfferExclusionRequest(Store.JUMBO, "Hela curry", 1))
         fun matched(id: Long) = scope(id).ingredients.matchTerms().let { offers.state(LocalDate.parse("2026-11-18"), it).offers.single().ingredientId }
         assertEquals(null to 2L, matched(1) to matched(2))
@@ -1541,7 +1483,7 @@ class MigrationTest {
     }
 
     @Test
-    fun aVersionTwentyFourDatabaseKeepsEveryRowAndStartsWithNoAccountRequest() {
+    fun aVersionTwentyFourDatabaseKeepsEveryRow() {
         val file = createTempFile("v24", ".db").toFile().apply { delete() }
         val url = "jdbc:sqlite:${file.path}"
         openDatabase(url).first.close()
@@ -1554,7 +1496,7 @@ class MigrationTest {
                 statement.execute("PRAGMA user_version = 24")
             }
         }
-        val tables = single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(",")
+        val tables = keptTables(url)
         fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
         val before = counts() to everythingBut(url, "accountRequest")
 
@@ -1566,9 +1508,6 @@ class MigrationTest {
         assertEquals(shapes(fresh), shapes(url), "every table as a fresh database has it")
         assertEquals("ok" to "", single(url, "PRAGMA integrity_check") to single(url, "PRAGMA foreign_key_check"))
         assertEquals(before, counts() to everythingBut(url, "accountRequest", "ingredientPortion", "foodLogGroup", "combo", "comboFood", "weekPick"), "every row as it was, in every table")
-        assertEquals("0", single(url, "SELECT count(*) FROM accountRequest"), "nobody asked yet")
-        // The user names of the accounts there are, in any case, are not to be had.
-        assertEquals(listOf(1L, 1L, 0L), listOf("ALICE", "bob", "carl").map { db.registrationQueries.countAccountsNamed(it).executeAsOne() })
         driver.close()
     }
 
@@ -1576,7 +1515,7 @@ class MigrationTest {
      * Version 25 is the schema of 24.sqm, which servers before lines of their own ingredient (issue 340) run. Every row
      * stays, every line is looked up by its text as before, and the recipes taken from the cooking site long ago are the
      * account's own copies: a later sync changes none of them, also not one whose file had left the site already, which
-     * loses that mark, and none keeps or loses its picture, its plan, its prep, its toppings or its being a standard meal.
+     * loses that mark, and none keeps or loses its picture. Its plan, prep and toppings go with 32.sqm.
      */
     @Test
     fun aVersionTwentyFiveDatabaseKeepsEveryRowAndItsTakenRecipesNoLongerFollowTheSite() {
@@ -1622,7 +1561,7 @@ class MigrationTest {
                 statement.execute("PRAGMA user_version = 25")
             }
         }
-        val tables = single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(",")
+        val tables = keptTables(url)
         fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
         val recipeColumns = columns(url, "recipe") - "removedAt"
         val lineColumns = columns(url, "recipeIngredient")
@@ -1648,7 +1587,7 @@ class MigrationTest {
         val foods = NevoFoods(FoodStore(db))
         val priceScope = PriceScope(db, emptyList(), null, foods)
         val offers = priceScope.offers
-        fun scope(id: Long) = UserScope(id, db, foods, offers, priceScope.prices, null, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(week) })
+        fun scope(id: Long) = UserScope(id, db, foods, offers, priceScope.prices, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(week) })
         val alice = scope(1)
         val stew = alice.recipes.view.find(1)!!
         val parser = HugoRecipeParser()
@@ -1664,9 +1603,6 @@ class MigrationTest {
         assertEquals(listOf("Gone soup", "Porridge", "Stew"), alice.recipes.view.list().map { it.title })
         assertTrue(alice.recipes.view.list().none { it.removedFromSite })
         assertEquals(listOf("New curry", "New old"), alice.recipes.view.bank().map { it.title }, "the bank follows the site; the taken stew is not in it")
-        assertEquals(listOf(1L), alice.recipes.candidates.standardMeals().map { it.recipeId })
-        assertEquals(listOf("Egg"), alice.recipes.view.toppings(1).map { it.name })
-        assertEquals("1:MEAL,2:MEAL", single(url, "SELECT day || ':' || role FROM prepPortion WHERE userId = 1 ORDER BY day"))
 
         // The stew is hers to edit and stays edited, its file changed or gone; the soup, never edited, goes back to the
         // bank, hidden while its file is away.
@@ -1727,7 +1663,7 @@ class MigrationTest {
                 statement.execute("PRAGMA user_version = 26")
             }
         }
-        val tables = single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(",")
+        val tables = keptTables(url)
         fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
         val ingredientColumns = columns(url, "ingredient")
         val before = listOf(counts(), rowsOf(url, "ingredient", ingredientColumns), everythingBut(url, "ingredient", "ingredientPortion"))
@@ -1746,7 +1682,7 @@ class MigrationTest {
         val foods = NevoFoods(FoodStore(db))
         val priceScope = PriceScope(db, emptyList(), null, foods)
         val offers = priceScope.offers
-        fun scope(id: Long) = UserScope(id, db, foods, offers, priceScope.prices, null, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(week) })
+        fun scope(id: Long) = UserScope(id, db, foods, offers, priceScope.prices, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(week) })
         assertTrue(listOf(1L, 2L).flatMap { scope(it).ingredients.list() }.all { it.label == null && it.portions.isEmpty() && it.removedPortions.isEmpty() })
         fun counted(account: Long, recipe: Long) = scope(account).recipes.view.find(recipe)!!.let { detail ->
             val nutrition = detail.summary.nutrition!!
@@ -1761,12 +1697,11 @@ class MigrationTest {
     }
 
     /**
-     * Version 27 to 28 (27.sqm, issue 358): every row stays as it was, every recipe is one of the account's as before (none
-     * is the foods of a slot) and every planned meal its recipe alone, read as before: the same meals, none with foods, the
-     * same recipes mine and in the bank.
+     * Version 27 to 28 (27.sqm, issue 358): every recipe is one of the account's as before (none is the foods of a slot),
+     * the same recipes mine and in the bank. The planned meals go with the plan (32.sqm); every other row stays as it was.
      */
     @Test
-    fun aVersionTwentySevenDatabaseKeepsEveryRowAndEveryPlanAsItWas() {
+    fun aVersionTwentySevenDatabaseKeepsEveryRecipeAsItWas() {
         val file = createTempFile("v27", ".db").toFile().apply { delete() }
         val url = "jdbc:sqlite:${file.path}"
         openDatabase(url).first.close()
@@ -1800,12 +1735,10 @@ class MigrationTest {
                 statement.execute("PRAGMA user_version = 27")
             }
         }
-        val tables = single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(",")
+        val tables = keptTables(url)
         fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
         val recipeColumns = columns(url, "recipe")
-        val mealColumns = columns(url, "planMeal")
-        fun meals() = single(url, "SELECT ${mealColumns.joinToString(" || '|' || ") { "coalesce($it, 'NULL')" }} FROM planMeal ORDER BY userId, weekStart, day, slot")
-        fun rows() = listOf(counts(), rowsOf(url, "recipe", recipeColumns), meals(), everythingBut(url, "recipe", "planMeal", "foodLogGroup", "combo", "comboFood", "weekPick"))
+        fun rows() = listOf(counts(), rowsOf(url, "recipe", recipeColumns), everythingBut(url, "recipe", "foodLogGroup", "combo", "comboFood", "weekPick"))
         val before = rows()
 
         val (driver, db) = openDatabase(url)
@@ -1817,18 +1750,12 @@ class MigrationTest {
         assertEquals("ok" to "", single(url, "PRAGMA integrity_check") to single(url, "PRAGMA foreign_key_check"))
         assertEquals(before, rows(), "every row as it was")
         assertEquals("3:0", single(url, "SELECT count(*) || ':' || sum(slotFoods) FROM recipe"), "no recipe is the foods of a slot")
-        assertEquals("4:0", single(url, "SELECT count(*) || ':' || count(foodsId) FROM planMeal"), "no meal has foods")
 
         val foods = NevoFoods(FoodStore(db))
         val priceScope = PriceScope(db, emptyList(), null, foods)
         val offers = priceScope.offers
-        fun scope(id: Long) = UserScope(id, db, foods, offers, priceScope.prices, null, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(week) })
-        val alice = scope(1)
-        val meals = alice.plan.weekMeals.of(LocalDate.parse(week))
-        assertEquals(listOf("0 DINNER Stew 1.0 300.0 EATEN", "1 LUNCH Stew 1.0 300.0 PLANNED", "2 DINNER Stew 1.5 450.0 SKIPPED"), meals.map { "${it.day} ${it.slot} ${it.title} ${it.portions} ${it.kcal} ${it.status}" })
-        assertTrue(meals.all { it.foodsId == null && !it.foodsOnly && it.foods.isEmpty() && it.recipeId == 1L }, "every meal is its recipe alone")
+        val alice = UserScope(1, db, foods, offers, priceScope.prices, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(week) })
         assertEquals(listOf(1L) to listOf(2L), alice.recipes.view.list().map { it.id } to alice.recipes.view.bank().map { it.id }, "the same recipes mine and in the bank")
-        assertEquals(listOf(3L), scope(2).plan.weekMeals.of(LocalDate.parse(week)).map { it.recipeId })
         driver.close()
     }
 
@@ -1860,7 +1787,7 @@ class MigrationTest {
                 statement.execute("PRAGMA user_version = 28")
             }
         }
-        val tables = single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(",")
+        val tables = keptTables(url)
         fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
         val logColumns = columns(url, "foodLog")
         fun rows() = listOf(counts(), rowsOf(url, "foodLog", logColumns), everythingBut(url, "foodLog", "foodLogGroup", "combo", "comboFood", "weekPick"))
@@ -1883,7 +1810,7 @@ class MigrationTest {
         val foods = NevoFoods(FoodStore(db))
         val priceScope = PriceScope(db, emptyList(), null, foods)
         val offers = priceScope.offers
-        fun scope(id: Long) = UserScope(id, db, foods, offers, priceScope.prices, null, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(date) })
+        fun scope(id: Long) = UserScope(id, db, foods, offers, priceScope.prices, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(date) })
         val alice = scope(1).tracking.foodLog.day(date)
         assertEquals(listOf(LogEntry(1, date, "Apple", 80.0, 0.5), LogEntry(2, date, "A handful of almonds", 170.0, 6.0)), alice.extras)
         assertEquals(listOf(250.0, 6.5, 0.0), listOf(alice.eatenKcal, alice.eatenProteinG, alice.eatenFibreG))
@@ -1929,7 +1856,7 @@ class MigrationTest {
                 statement.execute("PRAGMA user_version = 29")
             }
         }
-        val tables = single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(",")
+        val tables = keptTables(url)
         fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
         val logColumns = columns(url, "foodLog")
         fun rows() = listOf(counts(), rowsOf(url, "foodLog", logColumns), everythingBut(url, "foodLog", "foodLogGroup", "combo", "comboFood", "weekPick"))
@@ -1954,7 +1881,7 @@ class MigrationTest {
         val foods = NevoFoods(FoodStore(db))
         val priceScope = PriceScope(db, emptyList(), null, foods)
         val offers = priceScope.offers
-        fun scope(id: Long) = UserScope(id, db, foods, offers, priceScope.prices, null, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(date) })
+        fun scope(id: Long) = UserScope(id, db, foods, offers, priceScope.prices, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(date) })
         val diary = scope(1).tracking.diary.day(date)
         assertEquals(
             listOf(
@@ -2010,7 +1937,7 @@ class MigrationTest {
                 statement.execute("PRAGMA user_version = 30")
             }
         }
-        val tables = single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(",")
+        val tables = keptTables(url)
         fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
         fun rows() = listOf(counts(), rowsOf(url, "foodLogGroup", listOf("id", "userId")), everythingBut(url, "foodLogGroup", "combo", "comboFood", "weekPick"))
         val before = rows()
@@ -2027,7 +1954,7 @@ class MigrationTest {
 
         val foods = NevoFoods(FoodStore(db))
         val priceScope = PriceScope(db, emptyList(), null, foods)
-        fun scope(id: Long) = UserScope(id, db, foods, priceScope.offers, priceScope.prices, null, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(date) })
+        fun scope(id: Long) = UserScope(id, db, foods, priceScope.offers, priceScope.prices, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(date) })
         val diary = scope(1).tracking.diary.day(date)
         assertEquals(listOf<String?>(null, null), diary.groups.map { it.name })
         assertEquals(listOf(1L, 2L), diary.groups.map { it.id })
@@ -2073,7 +2000,7 @@ class MigrationTest {
                 statement.execute("PRAGMA user_version = 31")
             }
         }
-        val tables = single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(",")
+        val tables = keptTables(url)
         fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
         fun rows() = listOf(counts(), everythingBut(url, "weekPick"))
         val before = rows()
@@ -2090,7 +2017,7 @@ class MigrationTest {
 
         val foods = NevoFoods(FoodStore(db))
         val priceScope = PriceScope(db, emptyList(), null, foods)
-        fun scope(id: Long) = UserScope(id, db, foods, priceScope.offers, priceScope.prices, null, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(date) })
+        fun scope(id: Long) = UserScope(id, db, foods, priceScope.offers, priceScope.prices, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(date) })
         assertEquals(listOf("100 g Beef", "Bread"), scope(1).tracking.diary.day(date).let { day -> (day.groups.flatMap { it.entries } + day.untimed).map { it.description } })
 
         // The stew is picked for the week and a serving of it eaten: an entry of its own, the pick one serving down.
@@ -2102,6 +2029,124 @@ class MigrationTest {
         driver.close()
     }
 
+    /**
+     * 32.sqm (issue 479) drops the tables of the features the app no longer has, rows and all, children before parents so
+     * that no drop cascades into another table. Every other table keeps every row as it was, the columns those features
+     * left in kept tables (a recipe's keeps, standard meal and slot foods, an ingredient's keeps) among them, and each
+     * account reads its recipes, its diary, its picks and their shopping list as before.
+     */
+    @Test
+    fun aVersionThirtyTwoDatabaseLosesTheRemovedFeaturesAndKeepsEveryOtherRow() {
+        val file = createTempFile("v32", ".db").toFile().apply { delete() }
+        val url = "jdbc:sqlite:${file.path}"
+        openDatabase(url).first.close()
+        val week = "2026-11-16"
+        val date = "2026-11-17"
+        DriverManager.getConnection(url).use { connection ->
+            connection.createStatement().use { statement ->
+                bringBackRemovedFeatures(statement)
+                statement.execute("INSERT INTO appUser (id, subject, createdAt) VALUES (1, 'alice', '2026-01-01T00:00:00Z'), (2, 'bob', '2026-01-01T00:00:00Z')")
+                statement.execute("INSERT INTO userMeta (userId, key, value) VALUES (1, 'routines', '{\"breakfast\":3}'), (1, 'shoppingAdvice', '{\"buyAhead\":false}'), (2, 'shops', '[\"AH\"]')")
+                statement.execute(
+                    "INSERT INTO food (nevoCode, nameNl, nameEn, synonym, groupNl, groupEn, basis, kcal, protein, fat, saturatedFat, carbs, sugar, fibre, sodiumMg) VALUES " +
+                        "(10, 'Rundvlees', 'Beef raw', NULL, 'Vlees', 'Meat', 'PER_100_G', 150, 20, 4, 2, 0, 0, 1, 50)",
+                )
+                statement.execute(
+                    "INSERT INTO ingredient (id, userId, name, nevoCode, gramsPerPiece, gramsPerMl, isStaple, keeps) VALUES " +
+                        "(1, 1, 'Beef', 10, NULL, NULL, 0, 1), (2, 1, 'Rice', NULL, NULL, NULL, 0, NULL), (3, 2, 'Beef', 10, NULL, NULL, 0, 0)",
+                )
+                // Alice's stew, which keeps and is a standard meal, the foods of one of her slots, and Bob's stew.
+                statement.execute(
+                    "INSERT INTO recipe (id, userId, source, section, title, tagsJson, servings, instructions, hasIngredientsBlock, problemsJson, kind, addedAt, keepsDays, keepsVacuumDays, standardMeal, slotFoods) VALUES " +
+                        "(1, 1, 'MANUAL', 'own', 'Stew', '[]', 2, '', 1, '[]', 'MEAL', '2026-01-01T00:00:00Z', 3, 5, 1, 0), " +
+                        "(2, 1, 'MANUAL', 'own', 'Foods', '[]', 1, '', 1, '[]', 'MEAL', NULL, NULL, NULL, 0, 1), " +
+                        "(3, 2, 'GENERATED', 'own', 'Stew', '[]', 2, '', 1, '[]', 'MEAL', '2026-01-01T00:00:00Z', NULL, NULL, 0, 0)",
+                )
+                statement.execute(
+                    "INSERT INTO recipeIngredient (recipeId, position, amount, unit, dimension, baseAmount, item, ingredientId) VALUES " +
+                        "(1, 0, 400, 'g', 'WEIGHT', 400, 'beef', 1), (1, 1, 150, 'g', 'WEIGHT', 150, 'rice', 2), (2, 0, 100, 'g', 'WEIGHT', 100, 'beef', 1), " +
+                        "(3, 0, 400, 'g', 'WEIGHT', 400, 'beef', 3)",
+                )
+                statement.execute("INSERT INTO weekPick (id, userId, weekStart, recipeId, servings) VALUES (1, 1, '$week', 1, 2), (2, 2, '$week', 3, 4)")
+                statement.execute("INSERT INTO foodLogGroup (id, userId, name) VALUES (1, 1, NULL), (2, 2, 'Snack')")
+                statement.execute(
+                    "INSERT INTO foodLog (id, userId, date, time, groupId, description, kcal, proteinG, carbsG, fatG, fibreG, ingredientId, foodName, amount, unit, counted, pickedAt, pickId) VALUES " +
+                        "(1, 1, '$date', '12:00', 1, '100 g Beef', 150.0, 20.0, 0.0, 4.0, 1.0, 1, 'Beef', 100.0, 'g', 1, '2026-11-17T12:00:00Z', NULL), " +
+                        "(2, 1, '$date', '19:00', 1, '1 serving Stew', 300.0, 40.0, 0.0, 8.0, 2.0, NULL, NULL, NULL, NULL, 1, NULL, 1), " +
+                        "(3, 2, '$date', '10:00', 2, 'Crisps', 300.0, 3.0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1, NULL, NULL)",
+                )
+                statement.execute("INSERT INTO combo (id, userId, name) VALUES (1, 1, 'Lunch')")
+                statement.execute("INSERT INTO comboFood (id, comboId, position, ingredientId, foodName, amount, unit) VALUES (1, 1, 0, 1, 'Beef', 100.0, 'g')")
+                statement.execute("INSERT INTO weight (userId, date, kg) VALUES (1, '2026-11-10', 70.0), (2, '2026-11-11', 80.0)")
+                statement.execute(
+                    "INSERT INTO shoppingCheck (userId, weekStart, itemKey, name, grams, pieces, saving, savingStore) VALUES " +
+                        "(1, '$week', 'i1', 'Beef', 800.0, NULL, 2.0, 'JUMBO'), (1, '$week', 'ahead:i2', 'Rice', 500.0, NULL, NULL, NULL), (2, '$week', 'dismissed:buy-ahead', NULL, NULL, NULL, NULL, NULL)",
+                )
+                statement.execute("INSERT INTO shoppingExtra (id, userId, name, fromWeek, boughtWeek) VALUES (1, 1, 'Coffee', '$week', NULL), (2, 2, 'Tea', '$week', '$week')")
+                statement.execute(
+                    "INSERT INTO offer (store, title, deal, price, originalPrice, packSize, category, validFrom, validUntil, url, imageUrl) VALUES " +
+                        "('JUMBO', 'Jumbo Rundvlees 500 g', '50% korting', 5.0, 10.0, '500 g', NULL, '$week', '2026-11-22', NULL, NULL)",
+                )
+                // What the removed features held, every row linked to the next as the server wrote them.
+                statement.execute(
+                    "INSERT INTO planMeal (userId, weekStart, day, slot, recipeId, title, portions, kcal, proteinG, leftover, locked, status, foodsId) VALUES " +
+                        "(1, '$week', 0, 'DINNER', 1, 'Stew', 2.0, 800.0, 40.0, 0, 0, 'EATEN', NULL), (1, '$week', 1, 'LUNCH', 2, 'Foods', 1.0, 150.0, 20.0, 0, 0, 'PLANNED', 2), " +
+                        "(2, '$week', 0, 'DINNER', 3, 'Stew', 2.0, 800.0, 40.0, 0, 0, 'PLANNED', NULL)",
+                )
+                statement.execute("INSERT INTO planPick (userId, weekStart, recipeId, refused, position) VALUES (1, '$week', 1, 0, 0), (2, '$week', 3, 1, 0)")
+                statement.execute("INSERT INTO mealLine (userId, weekStart, day, slot, ingredientId, grams) VALUES (1, '$week', 0, 'DINNER', 1, 350.0)")
+                statement.execute("INSERT INTO prep (id, userId, recipeId, madeOn, lastDay, vacuum) VALUES (1, 1, 1, '$week', '2026-11-19', 0)")
+                statement.execute("INSERT INTO prepPortion (userId, weekStart, day, slot, role, prepId, portions) VALUES (1, '$week', 0, 'DINNER', 'MEAL', 1, NULL)")
+                statement.execute("INSERT INTO onHand (ingredientId, addedAt) VALUES (2, '2026-11-01T00:00:00Z')")
+                statement.execute("INSERT INTO stock (ingredientId, fromWeek, source, addedAt, grams) VALUES (1, '$week', 'BUY_AHEAD', '2026-11-15T00:00:00Z', 800.0)")
+                statement.execute(
+                    "INSERT INTO stockUse (userId, weekStart, day, slot, role, ingredientId, fromWeek, source, addedAt, grams) VALUES " +
+                        "(1, '$week', 0, 'DINNER', 'MEAL', 1, '$week', 'BUY_AHEAD', '2026-11-15T00:00:00Z', 350.0)",
+                )
+                statement.execute("INSERT INTO recipeTopping (userId, recipeId, ingredientId, position, grams) VALUES (1, 1, 2, 0, 50.0)")
+                statement.execute("INSERT INTO accountRequest (username, displayName, email, requestedAt) VALUES ('zoe', 'Zoe', 'zoe@example.org', '2026-11-01T00:00:00Z')")
+                statement.execute("PRAGMA user_version = 32")
+            }
+        }
+        val removed = removedTableNames.sorted()
+        val tables = single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(",")
+        assertTrue(tables.containsAll(removed))
+        val kept = tables - removed.toSet()
+        fun counts() = kept.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
+        fun rows() = kept.associateWith { table ->
+            single(url, "SELECT ${columns(url, table).joinToString(" || '|' || ") { "coalesce(\"$it\", 'NULL')" }} FROM \"$table\" ORDER BY rowid")
+        }
+        val before = counts() to rows()
+        assertTrue(before.first.filterKeys { it in fixtureTables }.values.none { it == "0" }, "the fixture has rows in every kept table it is about: ${before.first}")
+
+        val (driver, db) = openDatabase(url)
+
+        assertEquals(Database.Schema.version.toInt(), version(url))
+        assertEquals(kept, single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(","), "the removed tables are gone")
+        val fresh = "jdbc:sqlite:${createTempFile("fresh", ".db").toFile().apply { delete() }.path}"
+        openDatabase(fresh).first.close()
+        assertEquals(shapes(fresh), shapes(url), "every table as a fresh database has it")
+        assertEquals("ok" to "", single(url, "PRAGMA integrity_check") to single(url, "PRAGMA foreign_key_check"))
+        assertEquals(before, counts() to rows(), "every row of every other table as it was")
+
+        val foods = NevoFoods(FoodStore(db))
+        val priceScope = PriceScope(db, emptyList(), null, foods)
+        fun scope(id: Long) = UserScope(id, db, foods, priceScope.offers, priceScope.prices, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(date) })
+        assertEquals(listOf("Stew"), scope(1).recipes.view.list().map { it.title }, "the slot's foods are no recipe of hers")
+        assertEquals(listOf("100 g Beef", "1 serving Stew"), scope(1).tracking.diary.day(date).groups.flatMap { it.entries }.map { it.description })
+        assertEquals(listOf(1L to 2), scope(1).recipes.picks.week(week).picks.map { it.recipe.recipeId to it.servings })
+        val list = scope(1).shopping.week.get(week).groups.flatMap { it.rows }
+        assertEquals(listOf("i1" to true, "i2" to false, "x:1" to false), list.map { it.key to it.checked }.sortedBy { it.first })
+        assertEquals(listOf(3L), scope(2).recipes.view.list().map { it.id })
+        driver.close()
+    }
+
+    /** The kept tables [aVersionThirtyTwoDatabaseLosesTheRemovedFeaturesAndKeepsEveryOtherRow] puts rows in. */
+    private val fixtureTables = setOf(
+        "appUser", "userMeta", "food", "ingredient", "recipe", "recipeIngredient", "weekPick", "foodLogGroup", "foodLog", "combo",
+        "comboFood", "weight", "shoppingCheck", "shoppingExtra", "offer",
+    )
+
     /** The rows of [table] in [columns] only, by id: a table compared by the columns it had before a migration added one. */
     private fun rowsOf(url: String, table: String, columns: List<String>): String =
         single(url, "SELECT ${columns.joinToString(" || '|' || ") { "coalesce($it, 'NULL')" }} FROM \"$table\" ORDER BY id")
@@ -2110,7 +2155,8 @@ class MigrationTest {
      * Every row of every table of the file but [tables], to compare before and after a migration that adds a column to one
      * of them; a table a later migration adds is one of them too. The ingredients' label columns, which 26.sqm adds, the
      * columns of slots' foods, which 27.sqm adds, and those of logged foods, of the diary and of the picks, which 28.sqm,
-     * 29.sqm and 31.sqm add, are left out, so that a migration before them is compared by what it changed.
+     * 29.sqm and 31.sqm add, are left out, so that a migration before them is compared by what it changed. The tables
+     * 32.sqm drops are left out too ([keptTables]).
      */
     private fun everythingBut(url: String, vararg tables: String): List<String> = DriverManager.getConnection(url).use { connection ->
         fun query(sql: String): List<String> = connection.createStatement().executeQuery(sql).use { rows ->
@@ -2118,7 +2164,7 @@ class MigrationTest {
             generateSequence { if (rows.next()) (1..count).joinToString("|") { rows.getString(it).orEmpty() } else null }.toList()
         }
         query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
-            .filter { it !in tables }
+            .filter { it !in tables && it !in removedTableNames }
             .flatMap { name ->
                 val columns = columns(url, name).filterNot {
                     name == "ingredient" && it in labelColumns || slotFoodsColumns[name] == it ||

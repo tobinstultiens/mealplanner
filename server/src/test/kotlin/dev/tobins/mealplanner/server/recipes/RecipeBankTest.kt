@@ -4,7 +4,6 @@ import dev.tobins.mealplanner.api.ActivityLevel
 import dev.tobins.mealplanner.api.AddedInput
 import dev.tobins.mealplanner.api.ManyAddedInput
 import dev.tobins.mealplanner.api.ManyRotationInput
-import dev.tobins.mealplanner.api.MealChoice
 import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.RatingInput
@@ -15,13 +14,11 @@ import dev.tobins.mealplanner.api.RecipeSettings
 import dev.tobins.mealplanner.api.RecipeSource
 import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.api.RotationInput
-import dev.tobins.mealplanner.api.Routines
 import dev.tobins.mealplanner.api.Sex
 import dev.tobins.mealplanner.server.ServerConfig
 import dev.tobins.mealplanner.server.TestTokens
 import dev.tobins.mealplanner.server.module
 import dev.tobins.mealplanner.server.openDatabase
-import dev.tobins.mealplanner.server.serverToday
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -40,10 +37,6 @@ import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import java.io.File
-import java.time.DayOfWeek
-import java.time.format.DateTimeFormatter
-import java.time.temporal.TemporalAdjusters
-import java.util.Locale
 import kotlin.io.path.createTempDirectory
 import kotlin.io.path.createTempFile
 import kotlin.test.Test
@@ -57,9 +50,6 @@ class RecipeBankTest {
         "\"NEVO-versie/NEVO-version\"|\"Voedingsmiddelgroep\"|\"Food group\"|\"NEVO-code\"|\"Voedingsmiddelnaam/Dutch food name\"|\"Engelse naam/Food name\"|\"Synoniem\"|\"Hoeveelheid/Quantity\"|\"ENERCC (kcal)\"|\"PROT (g)\"|\"FAT (g)\"|\"FASAT (g)\"|\"CHO (g)\"|\"SUGAR (g)\"|\"FIBT (g)\"|\"NA (mg)\"",
         "NEVO-Online 2025 9.0|Vlees|Meat and poultry|10|Rundvlees rauw|Beef raw||per 100g|150|20|4|2|0|0|0|50",
     ).joinToString("\r\n")
-
-    /** The Monday of this week: a meal planned in it keeps its recipe in my recipes. */
-    private val thisWeek = serverToday().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
     /** A server whose cooking site has three beef dinners and a sauce, and a client of its owner with a profile. */
     private suspend fun ApplicationTestBuilder.start(): HttpClient {
@@ -142,36 +132,6 @@ class RecipeBankTest {
     }
 
     @Test
-    fun aRecipeIsNotPutBackWhilePlannedOrARoutine() = testApplication {
-        val http = start()
-        http.add("Stew")
-        val stew = http.id("Stew")
-        http.put("/api/plans/$thisWeek/meals/2/dinner") { setBody(MealChoice(stew)) }
-
-        val planned = http.putBack("Stew")
-        assertEquals(HttpStatusCode.Conflict, planned.status)
-        val day = thisWeek.plusDays(2).format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH))
-        assertTrue(day in planned.error(), planned.error())
-        assertEquals(listOf("Stew"), http.mine().map { it.title }, "still mine")
-
-        // Its meal gone, it can go back.
-        http.delete("/api/plans/$thisWeek/meals/2/dinner")
-        assertEquals(HttpStatusCode.OK, http.putBack("Stew").status)
-
-        // A routine stays mine and in the rotation until another is chosen.
-        http.add("Stew")
-        http.put("/api/routines") { setBody(Routines(breakfast = stew)) }
-        val routine = http.putBack("Stew")
-        assertEquals(HttpStatusCode.Conflict, routine.status)
-        assertTrue("breakfast routine" in routine.error(), routine.error())
-        assertEquals(HttpStatusCode.Conflict, http.put("/api/recipes/$stew/rotation") { setBody(RotationInput(false)) }.status)
-        assertEquals(HttpStatusCode.Conflict, http.add("Stew", inRotation = false).status)
-        assertEquals(listOf(true, true), http.mine().single().let { listOf(it.added, it.inRotation) })
-        http.put("/api/routines") { setBody(Routines()) }
-        assertEquals(false, http.put("/api/recipes/$stew/rotation") { setBody(RotationInput(false)) }.body<RecipeDetail>().summary.inRotation)
-    }
-
-    @Test
     fun manyAreChangedAtOnceOrNoneAre() = testApplication {
         val http = start()
         val (stew, curry, chili) = listOf("Stew", "Curry", "Chili").map { http.id(it) }
@@ -191,10 +151,6 @@ class RecipeBankTest {
         assertTrue(http.mine().none { it.inRotation })
         assertEquals(HttpStatusCode.Conflict, http.put("/api/recipes/$chili/rotation") { setBody(RotationInput(true)) }.status)
 
-        // The curry is planned: neither it nor the stew goes back to the bank.
-        http.put("/api/plans/$thisWeek/meals/0/dinner") { setBody(MealChoice(curry)) }
-        assertEquals(HttpStatusCode.Conflict, http.put("/api/recipes/added") { setBody(ManyAddedInput(listOf(stew, curry), added = false)) }.status)
-        assertEquals(listOf("Curry", "Stew"), http.mine().map { it.title })
         val left = http.put("/api/recipes/added") { setBody(ManyAddedInput(listOf(stew), added = false)) }.body<List<RecipeSummary>>()
         assertEquals(listOf("Curry"), left.map { it.title })
     }
@@ -223,41 +179,5 @@ class RecipeBankTest {
         val chili = http.id("Chili")
         val inBank = http.put("/api/recipes/$chili/settings") { setBody(RecipeSettings(RecipeKind.MEAL, listOf(MealSlot.DINNER))) }.body<RecipeDetail>()
         assertEquals(listOf(false, false), listOf(inBank.summary.added, inBank.summary.inRotation))
-    }
-
-    @Test
-    fun pinningARoutinePutsItInTheRotationAndABankRecipeCannotBePinned() = testApplication {
-        val http = start()
-        val stew = http.add("Stew", inRotation = false).body<RecipeDetail>().summary
-        http.put("/api/routines") { setBody(Routines(snack = stew.id)) }
-        assertTrue(http.mine().single().inRotation)
-
-        val chili = http.id("Chili")
-        assertEquals(HttpStatusCode.Conflict, http.put("/api/routines") { setBody(Routines(snack = stew.id, breakfast = chili)) }.status)
-        assertEquals(Routines(snack = stew.id), http.get("/api/routines").body<Routines>())
-        assertEquals(HttpStatusCode.NotFound, http.put("/api/routines") { setBody(Routines(breakfast = 99999)) }.status)
-    }
-
-    @Test
-    fun aDeletedRoutineIsNoLongerPinnedAndTheRoutinesStillSave() = testApplication {
-        val http = start()
-        val stew = http.add("Stew").body<RecipeDetail>().summary
-        val porridge = http.post("/api/recipes") { setBody(RecipeInput("Porridge", 1, "80 | g | beef")) }.body<RecipeDetail>().summary
-        val bar = http.post("/api/recipes") { setBody(RecipeInput("Beef bar", 1, "40 | g | beef")) }.body<RecipeDetail>().summary
-
-        // Deleted as breakfast, then as snack: the routines read afterwards save again, as the app saves them when one
-        // routine is changed, and name neither; the other routine stays.
-        for ((pinned, deleted, left) in listOf(
-            Triple(Routines(breakfast = porridge.id, snack = stew.id), porridge.id, Routines(snack = stew.id)),
-            Triple(Routines(breakfast = stew.id, snack = bar.id), bar.id, Routines(breakfast = stew.id)),
-        )) {
-            http.put("/api/routines") { setBody(pinned) }
-            assertEquals(HttpStatusCode.NoContent, http.delete("/api/recipes/$deleted").status)
-            val read = http.get("/api/routines").body<Routines>()
-            val saved = http.put("/api/routines") { setBody(read) }
-            assertEquals(HttpStatusCode.OK, saved.status, "saving $read after deleting $deleted")
-            assertEquals(left, saved.body<Routines>())
-            assertEquals(left, http.get("/api/routines").body<Routines>())
-        }
     }
 }

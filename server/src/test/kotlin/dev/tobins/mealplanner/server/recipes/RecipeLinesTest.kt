@@ -6,20 +6,17 @@ import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.MappedLine
 import dev.tobins.mealplanner.api.MappingRequest
-import dev.tobins.mealplanner.api.MealChoice
-import dev.tobins.mealplanner.api.MealLines
+import dev.tobins.mealplanner.api.PickInput
 import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeInput
-import dev.tobins.mealplanner.api.RecipeKeeps
 import dev.tobins.mealplanner.api.RecipeLineInput
 import dev.tobins.mealplanner.api.RecipeSource
 import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.api.Sex
-import dev.tobins.mealplanner.api.ShoppingList
-import dev.tobins.mealplanner.api.StandardSwitch
 import dev.tobins.mealplanner.api.SyncResult
 import dev.tobins.mealplanner.api.UnmappedText
+import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.nutrition.NutritionCalculator
 import dev.tobins.mealplanner.recipes.PlainLines
 import dev.tobins.mealplanner.server.ServerConfig
@@ -87,7 +84,7 @@ class RecipeLinesTest {
             nevoFile = createTempFile("nevo", ".csv").toFile().apply { writeText(nevo) },
         )
         db = openDatabase(config.databaseUrl).second
-        application { module(config, db, offerSources = emptyList(), priceSource = null, generator = null, verifier = TestTokens, today = { LocalDate.parse(week) }) }
+        application { module(config, db, offerSources = emptyList(), priceSource = null, verifier = TestTokens, today = { LocalDate.parse(week) }) }
         val http = createClient {
             install(ContentNegotiation) { json() }
             defaultRequest {
@@ -183,7 +180,7 @@ class RecipeLinesTest {
         assertEquals("g", lastUnits()["Rice"])
     }
 
-    /** Nutrition, cost, the shopping list, what a meal had in it and a standard meal's staples all read the lines' ingredients. */
+    /** Nutrition, cost and the shopping list of the week's picks all read the lines' ingredients. */
     @Test
     fun everythingThatReadsTheLinesUsesTheirIngredients() = testApplication {
         val http = start()
@@ -198,13 +195,9 @@ class RecipeLinesTest {
         val cost = bowl.cost!!
         assertTrue(abs(cost.perServing - 2.2) < 0.01 && cost.estimated.isEmpty(), "2 euros of beef and 20 cents of rice: $cost")
 
-        assertEquals(HttpStatusCode.OK, http.put("/api/plans/$week/meals/2/DINNER") { setBody(MealChoice(bowl.id)) }.status)
-        val list = http.get("/api/plans/$week/shopping").body<ShoppingList>()
-        assertEquals(setOf("i${beef.id}", "i${rice.id}"), list.items.map { it.key }.toSet(), "rows of the ingredients, none of the texts")
-        assertEquals(listOf(beef.id, rice.id), http.get("/api/plans/$week/meals/2/DINNER/lines").body<MealLines>().lines.map { it.ingredientId })
-
-        val standard = http.put("/api/recipes/${bowl.id}/standard") { setBody("""{"standard":true}""") }.body<StandardSwitch>()
-        assertEquals(listOf("Beef", "Rice") to emptyList(), standard.addedStaples to standard.unlinked)
+        assertEquals(HttpStatusCode.OK, http.put("/api/picks/$week/${bowl.id}") { setBody(PickInput(2)) }.status)
+        val list = http.get("/api/shopping/$week").body<WeekShopping>()
+        assertEquals(setOf("i${beef.id}", "i${rice.id}"), list.groups.flatMap { it.rows }.map { it.key }.toSet(), "rows of the ingredients, none of the texts")
     }
 
     @Test
@@ -335,7 +328,6 @@ class RecipeLinesTest {
         assertEquals(HttpStatusCode.OK, http.put("/api/recipes/${stew.id}/added") { setBody(AddedInput(added = false)) }.status)
 
         http.put("/api/recipes/${stew.id}/added") { setBody(AddedInput(added = true)) }
-        http.put("/api/recipes/${stew.id}/keeps") { setBody(RecipeKeeps(3, 6)) }
         val before = http.recipe(stew.id)
         val input = asInput(before)
         val more = input.copy(lines = input.lines!!.mapIndexed { i, line -> if (i == 0) line.copy(amount = 1500.0) else line })
@@ -344,7 +336,6 @@ class RecipeLinesTest {
         assertEquals(listOf(1500.0, 1.0, 400.0, null), edited.ingredients.map { it.line.amount })
         fun kept(recipe: RecipeDetail) = listOf(
             recipe.summary.tags, recipe.ingredients.map { it.line.group }, recipe.instructions, recipe.summary.mealSlots,
-            recipe.summary.keepsDays to recipe.summary.keepsVacuumDays,
         )
         assertEquals(kept(before), kept(edited))
         assertTrue(http.put("/api/recipes/${stew.id}") { setBody(asInput(edited)) }.body<RecipeDetail>().summary.edited)

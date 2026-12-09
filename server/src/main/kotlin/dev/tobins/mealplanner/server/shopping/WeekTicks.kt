@@ -15,14 +15,12 @@ internal class Tick(val name: String?, val grams: Double?, val pieces: Double?, 
 /** The euros a row's offer saved as it was ticked, and the store of that offer when it saved anything. */
 internal class Saving(val euros: Double, val store: Store?)
 
-/**
- * The account's ticks of a week as both lists read them: the list of the plan's days ([ShoppingListView]) and that of
- * the picks ([WeekShoppingView]) keep theirs in the same rows of `shoppingCheck`, under the same [ShoppingKey]s.
- */
+/** The account's ticks of a week, as the list of the picks ([WeekShoppingView]) reads them from `shoppingCheck`. */
 class WeekTicks(private val store: ShoppingStore) {
     /**
-     * The ticks of the week starting [start] by key, dismissed groups among them. A stored key that is no key
-     * ([ShoppingKey.parseOrNull]) matched no row before either, so it is left out.
+     * The ticks of the week starting [start] by key, dismissed suggestions to stock up among them. A stored key that is no
+     * key ([ShoppingKey.parseOrNull]) matches no row, so it is left out: one of the advice of the list of the plan's days
+     * among them, which issue 479 removed.
      */
     internal fun of(start: LocalDate): Map<ShoppingKey, Tick> =
         store.checks(start).mapNotNull { row ->

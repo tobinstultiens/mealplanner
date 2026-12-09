@@ -3,7 +3,6 @@ package dev.tobins.mealplanner.server.tracking
 import dev.tobins.mealplanner.server.accounts.Profiles
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.ingredients.Catalogue
-import dev.tobins.mealplanner.server.plan.WeekMeals
 import dev.tobins.mealplanner.server.recipes.Picks
 import dev.tobins.mealplanner.server.recipes.RecipeServings
 
@@ -15,7 +14,6 @@ import dev.tobins.mealplanner.server.recipes.RecipeServings
 class TrackingScope(
     db: Database,
     userId: Long,
-    weekMeals: WeekMeals,
     profiles: Profiles,
     ingredients: Catalogue,
     /** A serving of a recipe, and of a pick of the week, as the diary logs it eaten (issue 471). */
@@ -26,7 +24,7 @@ class TrackingScope(
     val diary = Diary(store, profiles)
     val diaryWeeks = DiaryWeeks(diary, profiles)
     val combos = Combos(store, ingredients)
-    val foodLog = FoodLogging(store, weekMeals, profiles, ingredients, diary, combos)
+    val foodLog = FoodLogging(store, profiles, ingredients, diary, combos)
     val weights = Weights(store, profiles)
     val eaten = EatenServings(store, diary, servings, picks)
 }

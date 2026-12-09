@@ -3,7 +3,6 @@ package dev.tobins.mealplanner.server.recipes
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.api.RecipeInput
-import dev.tobins.mealplanner.api.RecipeKeeps
 import dev.tobins.mealplanner.api.RecipeKind
 import dev.tobins.mealplanner.api.RecipeSettings
 import dev.tobins.mealplanner.server.DatabaseBusyException
@@ -41,7 +40,7 @@ class RecipeEditsTest {
     private val priceScope = PriceScope(db, emptyList(), null, foods)
     private val offers = priceScope.offers
     private val alice = UserScope(
-        Logins(AccountStore(db)).resolve(Identity("alice", "alice")).id, db, foods, offers, priceScope.prices, null,
+        Logins(AccountStore(db)).resolve(Identity("alice", "alice")).id, db, foods, offers, priceScope.prices,
         createTempDirectory("pictures").toFile(),
     )
 
@@ -69,12 +68,10 @@ class RecipeEditsTest {
     }
 
     @Test
-    fun aRecipeDeletedWhileItsRatingKeepsSettingsOrStandardMarkIsSavedIsNotFound() {
+    fun aRecipeDeletedWhileItsRatingOrSettingsAreSavedIsNotFound() {
         val changes = mapOf<String, (Long) -> Unit>(
             "rating" to { alice.recipes.edits.setRating(it, 4) },
-            "keeping time" to { alice.recipes.edits.setKeeps(it, RecipeKeeps(days = 3)) },
             "settings" to { alice.recipes.edits.updateSettings(it, RecipeSettings(RecipeKind.MEAL, listOf(MealSlot.LUNCH))) },
-            "standard-meal mark" to { alice.recipes.edits.setStandard(it, false) },
         )
         val answers = changes.mapValues { (what, change) ->
             val id = alice.recipes.edits.create(RecipeInput("Beef bowl", 2, "300 | g | beef", "Cook.")).summary.id

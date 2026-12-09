@@ -21,11 +21,10 @@ import java.time.LocalDate
 
 /**
  * The shopping list of the week's picks (issue 474) as the app shows it ([WeekShopping]), which every change of it
- * answers ([WeekShoppingChanges]): what the picks need for all their servings, added up by the rules of the list of the
- * plan's days ([shoppingNeeds]), and the account's own items, with their ticks ([WeekTicks]) and the week's offers at the
- * account's stores as the picks count them ([WeekOffers]), and what the account eats often that is on offer, to stock up on
- * ([EatenOften], issue 475). Nothing is taken off for what is at home and nothing else is advised: the list of the plan's
- * days does both.
+ * answers ([WeekShoppingChanges]): what the picks need for all their servings, added up per ingredient ([shoppingNeeds]),
+ * and the account's own items, with their ticks ([WeekTicks]) and the week's offers at the account's stores as the picks
+ * count them ([WeekOffers]), and what the account eats often that is on offer, to stock up on ([EatenOften], issue 475).
+ * Nothing is taken off for what is at home.
  */
 class WeekShoppingView(
     private val store: ShoppingStore,
@@ -45,8 +44,8 @@ class WeekShoppingView(
     private val eatenOften: EatenOften,
 ) {
     /**
-     * A row of the list: [item] says it as the list of the plan's days would (amounts, recipes, ticks, regular price),
-     * which a tick remembers and a late tick is bounded by ([Ticking.insertTick]); with the [offer] it shows, what that
+     * A row of the list: [item] says it with its amounts, recipes, tick and regular price, which a tick remembers and a
+     * late tick is bounded by ([Ticking.insertTick]); with the [offer] it shows, what that
      * saves on it ([saving]), the [store] whose group it is in, and whether no pick needs it any more ([noLongerNeeded]).
      */
     internal class ListedRow(val item: ShoppingItem, val offer: Offer?, val saving: Double?, val store: Store?, val noLongerNeeded: Boolean) {
@@ -110,7 +109,7 @@ class WeekShoppingView(
         val needed = listedNeeds.map { need ->
             val id = need.ingredient?.id
             val offer = id?.let { offers[it] }
-            val item = need.toItem(need.key, need.key in ticked, onHand = false, listOfNotNull(offer), id?.let { images[it] }, id?.let { week.prices.perKg[it] })
+            val item = need.toItem(need.key, need.key in ticked, listOfNotNull(offer), id?.let { images[it] }, id?.let { week.prices.perKg[it] })
                 .withBought(ticks[need.key])
             val saving = if (need.key is ShoppingKey.Extra || offer == null) null else saved[id]
             ListedRow(item, offer, saving, offer?.store, noLongerNeeded = false)
@@ -144,8 +143,7 @@ class WeekShoppingView(
     /**
      * The ticked rows of what the picks needed that no pick needs any more ([listed] holds the keys of the rows): bought,
      * they stay on the list with what their tick remembers, in the group of the store their tick saved at. Only ticks that
-     * remember their row count, as on the list of the plan's days: one from before ticks did, the advice's and the
-     * dismissed groups' are no row that was bought. In walking order.
+     * remember their row count: one from before ticks did is no row that was bought. In walking order.
      */
     private fun bought(ticks: Map<ShoppingKey, Tick>, listed: Set<String>, sectionOf: Map<Long, ShopSection>): List<ListedRow> =
         ticks.mapNotNull { (key, tick) ->
@@ -154,7 +152,7 @@ class WeekShoppingView(
             ShoppingNeed(key, null, name, (key as? ShoppingKey.Ingredient)?.let { sectionOf[it.id] } ?: ShopSection.OTHER)
         }.sortedWith(walkingOrder).map { need ->
             val tick = ticks[need.key]
-            val item = need.toItem(need.key, checked = true, onHand = false, offers = emptyList(), productImage = null, perKg = null).withBought(tick)
+            val item = need.toItem(need.key, checked = true, offers = emptyList(), productImage = null, perKg = null).withBought(tick)
             ListedRow(item, offer = null, saving = null, store = tick?.saving?.store, noLongerNeeded = true)
         }
 

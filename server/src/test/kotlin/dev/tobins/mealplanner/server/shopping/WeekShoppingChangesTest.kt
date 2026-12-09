@@ -2,7 +2,6 @@ package dev.tobins.mealplanner.server.shopping
 
 import dev.tobins.mealplanner.api.ShoppingCheck
 import dev.tobins.mealplanner.api.ShoppingExtraInput
-import dev.tobins.mealplanner.api.ShoppingList
 import dev.tobins.mealplanner.api.ShoppingRowKey
 import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.server.recipes.PICK_WEEK
@@ -15,7 +14,6 @@ import dev.tobins.mealplanner.server.recipes.pickServer
 import dev.tobins.mealplanner.server.recipes.rounded
 import io.ktor.client.call.body
 import io.ktor.client.request.delete
-import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
@@ -23,14 +21,15 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.testing.testApplication
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
- * Ticks and own items on the list of the week's picks (issue 474): stored as on the list of the plan's days, which reads
- * the same ones, with what a row says and saves as it is ticked, a tick sent late within bounds and a row ticked again.
+ * Ticks and own items on the list of the week's picks (issue 474), with what a row says and saves as it is ticked, a tick
+ * sent late within bounds and a row ticked again.
  */
 class WeekShoppingChangesTest {
     @Test
-    fun aTickRemembersTheRowAndWhatItsOfferSavesAndTheListOfThePlansDaysHasItToo() = testApplication {
+    fun aTickRemembersTheRowAndWhatItsOfferSaves() = testApplication {
         pickServer()
         val http = pickClient("alice")
         val kitchen = http.pickKitchen()
@@ -43,14 +42,9 @@ class WeekShoppingChangesTest {
         val coffee = answer(http.post("/api/shopping/$PICK_WEEK/extras") { setBody(ShoppingExtraInput("Coffee")) }, HttpStatusCode.Created)
             .body<WeekShopping>().groups.flatMap { it.rows }.single { it.name == "Coffee" }
 
-        // The week has no plan: the list of its days has the tick as bought and no longer needed, and the own item.
-        val days = http.get("/api/plans/$PICK_WEEK/shopping").body<ShoppingList>()
-        assertEquals(listOf(beef), days.noLongerNeeded.map { it.key })
-        assertEquals(listOf(coffee.key), days.items.map { it.key })
-
-        // Deleted on the list of the picks, the own item is gone from both.
-        answer(http.delete("/api/shopping/$PICK_WEEK/extras/${coffee.id()}"), HttpStatusCode.OK)
-        assertEquals(emptyList(), http.get("/api/plans/$PICK_WEEK/shopping").body<ShoppingList>().items)
+        // Deleted, the own item is gone; deleting it again finds nothing.
+        val deleted = answer(http.delete("/api/shopping/$PICK_WEEK/extras/${coffee.id()}"), HttpStatusCode.OK).body<WeekShopping>()
+        assertTrue(deleted.groups.flatMap { it.rows }.none { it.key == coffee.key })
         answer(http.delete("/api/shopping/$PICK_WEEK/extras/${coffee.id()}"), HttpStatusCode.NotFound)
     }
 

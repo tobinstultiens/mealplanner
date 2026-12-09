@@ -1,14 +1,12 @@
 package dev.tobins.mealplanner.server.ingredients
 
 import dev.tobins.mealplanner.api.IngredientInput
-import dev.tobins.mealplanner.api.KeepsChoice
 import dev.tobins.mealplanner.api.MappingRequest
 import dev.tobins.mealplanner.api.SectionChoice
 import dev.tobins.mealplanner.server.ServerConfig
 import dev.tobins.mealplanner.server.accounts.AccountStore
 import dev.tobins.mealplanner.server.UserScope
 import dev.tobins.mealplanner.server.user
-import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
@@ -17,11 +15,10 @@ import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
-import io.ktor.server.routing.route
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** The ingredient catalogue: its shop sections, the pantry, the mappings of recipe lines, and the NEVO foods behind it. */
+/** The ingredient catalogue: its shop sections, the mappings of recipe lines, and the NEVO foods behind it. */
 fun Route.ingredientRoutes(config: ServerConfig, foods: NevoFoods, users: AccountStore, scope: (Long) -> UserScope) {
     get("/api/ingredients") { call.respond(call.user.ingredients.list()) }
 
@@ -43,29 +40,6 @@ fun Route.ingredientRoutes(config: ServerConfig, foods: NevoFoods, users: Accoun
         val id = call.parameters["id"]?.toLongOrNull()
             ?: throw IllegalArgumentException("Ingredient id must be a number")
         call.respond(call.user.sections.set(id, call.receive<SectionChoice>()))
-    }
-
-    // Sets by hand whether an ingredient keeps until next week; null goes back to its section's answer.
-    put("/api/ingredients/{id}/keeps") {
-        val id = call.parameters["id"]?.toLongOrNull()
-            ?: throw IllegalArgumentException("Ingredient id must be a number")
-        call.respond(call.user.sections.setKeeps(id, call.receive<KeepsChoice>()))
-    }
-
-    get("/api/pantry") { call.respond(call.user.stock.pantry()) }
-
-    // PUT adds an ingredient to the staples or on-hand list, DELETE removes it.
-    for (list in listOf("staples", "on-hand")) {
-        for (present in listOf(true, false)) {
-            route("/api/pantry/$list/{id}", if (present) HttpMethod.Put else HttpMethod.Delete) {
-                handle {
-                    val id = call.parameters["id"]?.toLongOrNull()
-                        ?: throw IllegalArgumentException("Ingredient id must be a number")
-                    if (list == "staples") call.user.ingredients.setStaple(id, present) else call.user.stock.setOnHand(id, present)
-                    call.respond(call.user.stock.pantry())
-                }
-            }
-        }
     }
 
     // Recipe line texts that still need an ingredient, with suggestions.

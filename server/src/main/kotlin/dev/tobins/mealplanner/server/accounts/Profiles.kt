@@ -10,9 +10,6 @@ import kotlin.reflect.KProperty1
 class Profiles(private val store: ProfileStore) {
     fun profile(): Profile? = store.profile()
 
-    /** The portion range the planner sizes this account's meals in: the profile's, or the defaults without one. */
-    fun portions(): PortionRange = PortionRange.of(profile())
-
     fun state(): ProfileState = profile().let { profile ->
         ProfileState(
             profile = profile,

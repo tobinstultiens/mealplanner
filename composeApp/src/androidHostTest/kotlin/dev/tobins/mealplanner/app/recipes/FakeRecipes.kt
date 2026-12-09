@@ -89,7 +89,7 @@ internal fun FakeBackend.bank() = rows.filter { !it.added }
 /** The recipes that are planned in the sample week: the server refuses to put them back. */
 internal val FakeBackend.planned get() = setOf(2L, 4L, 5L)
 
-/** The recipe pinned as the breakfast routine (see `/api/routines`): it cannot leave my recipes. */
+/** A recipe the fake refuses to put back (409), as the server did for a routine until issue 479. */
 internal val FakeBackend.routine get() = 1L
 
 internal fun FakeBackend.row(id: Long) = rows.first { it.id == id }
