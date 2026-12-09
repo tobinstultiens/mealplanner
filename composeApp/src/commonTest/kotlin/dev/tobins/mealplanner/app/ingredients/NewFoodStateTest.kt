@@ -701,6 +701,21 @@ class NewFoodStateTest {
     }
 
     @Test
+    fun anUnknownBarcodeLeadsToThePhotoPromptNotToAnEarlierPhotosResult() = runTest {
+        val screen = screen(FakeServer(ProductLookup(product = null)), FoodSource.PHOTO)
+        screen.state.photoResult(PhotoResult.Reading)
+        screen.state.photoResult(PhotoResult.Read(LabelReading()))
+        screen.state.choose(FoodSource.BARCODE)
+        screen.state.lookUp("8712345000009")
+        advanceUntilIdle()
+
+        screen.state.toLabel(photo = true)
+
+        assertEquals(FoodSource.PHOTO, screen.state.source)
+        assertEquals(LabelPhoto.Idle, screen.state.labelPhoto)
+    }
+
+    @Test
     fun aCameraThatIsRefusedOrFailsEndsTheReadingAndAFailedReadingIsKept() = runTest {
         val state = screen(source = FoodSource.PHOTO).state
 

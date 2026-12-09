@@ -160,10 +160,13 @@ fun NewFoodScreen(
         snackbarHost = { AppSnackbarHost(snackbar) },
         bottomBar = { Footer(state) },
     ) { padding ->
+        // After a reading the form shows its top, the source control and the panel with the result: the camera's return left it scrolled.
+        val scroll = rememberScrollState()
+        LaunchedEffect(state.labelPhoto) { if (state.labelPhoto != LabelPhoto.Idle) scroll.scrollTo(0) }
         Column(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize()) {
             Header(onBack = leave)
             Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                Modifier.weight(1f).verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Sources(state, photos = photos != null)

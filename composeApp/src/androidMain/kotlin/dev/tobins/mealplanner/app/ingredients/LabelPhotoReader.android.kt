@@ -189,7 +189,8 @@ private fun PhotoScreen(onTaken: (Bitmap) -> Unit, onUnavailable: () -> Unit, on
     }
 
     fun shoot() {
-        if (shooting) return
+        // Before the camera is bound there is nothing to take; the button is shown meanwhile, so the screen is never bare.
+        if (shooting || camera == null) return
         shooting = true
         capture.targetRotation = preview.display?.rotation ?: capture.targetRotation
         capture.takePicture(
@@ -224,14 +225,22 @@ private fun PhotoScreen(onTaken: (Bitmap) -> Unit, onUnavailable: () -> Unit, on
             Column(Modifier.fillMaxSize().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
                 // A frame to hold the table in, over the preview; the whole picture is read, so a table that reaches past it is read too.
                 Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp)) {
-                    Box(Modifier.fillMaxSize().border(3.dp, Color.White, RoundedCornerShape(12.dp)))
+                    // A dark ring around a white one, as the barcode scanner's: the frame shows on a white pack as well as on a black one.
+                    Box(
+                        Modifier.fillMaxSize()
+                            .border(7.dp, Color.Black.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                            .padding(2.dp).border(3.dp, Color.White, RoundedCornerShape(12.dp)),
+                    )
                 }
                 Text(
                     t(IngredientsMsg.PHOTO_HELP),
                     Modifier.padding(horizontal = 32.dp, vertical = 8.dp).background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(8.dp)).padding(12.dp),
                     color = Color.White,
                 )
-                PrimaryButton(::shoot, Modifier.padding(bottom = 16.dp), enabled = camera != null && !shooting) { Text(t(IngredientsMsg.PHOTO_SHOOT)) }
+                // On a dark disc and enabled from the first frame on, so that it is seen on any picture and before the camera has one.
+                Box(Modifier.padding(bottom = 16.dp).background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(16.dp)).padding(8.dp)) {
+                    PrimaryButton(::shoot, enabled = !shooting) { Text(t(IngredientsMsg.PHOTO_SHOOT)) }
+                }
             }
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 ScanControl(t(IngredientsMsg.PHOTO_CLOSE), AppIcons.Close, lit = false, onClick = onClose)

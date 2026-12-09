@@ -171,7 +171,14 @@ internal class NewFoodState(
         get() = (lookup as? BarcodeLookup.Answered)?.let { it.answer.product?.hasValues != true } == true
 
     /** Goes on to the label from a barcode nobody knows: a photo of it where one can be taken ([photo]), else typing it. */
-    fun toLabel(photo: Boolean) = choose(if (photo) FoodSource.PHOTO else FoodSource.TYPED)
+    fun toLabel(photo: Boolean) {
+        if (photo) {
+            // An earlier photo, and what it filled in, belonged to another product: the photo's panel starts from its prompt.
+            forgetLookup()
+            labelPhoto = LabelPhoto.Idle
+        }
+        choose(if (photo) FoodSource.PHOTO else FoodSource.TYPED)
+    }
 
     /** The source's name, "AH" or "Open Food Facts", of the product the lookup found; null when it found none. */
     val foundAt: String?
