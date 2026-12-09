@@ -1220,6 +1220,16 @@ folders, so merges that only change tests are left out. The app shows them under
 where it offers the update; a release without notes is offered without that heading. Only an app that
 already has this feature shows them, so the first release that displays notes is the one after it.
 
+The release APK carries native code (the label reader's Tesseract, the camera's image libraries) for 64-bit ARM
+(`arm64-v8a`) only, which keeps it at about 29 MB instead of 51 MB. It runs on every phone with a 64-bit ARM
+processor, which is every current Android phone; a phone with a 32-bit processor (`armeabi-v7a`) or an x86 one
+cannot install it. A debug build keeps all four types, so it installs on the emulator (x86_64) and reads a label there.
+`verifyReleaseNativeLibsConfig` and `verifyDebugNativeLibsConfig` check the `abiFilters` of the build type, and
+`verifyReleaseNativeLibs` and `verifyDebugNativeLibs` the built APK (a release with a folder under `lib/` other than
+`arm64-v8a`, a debug build without `x86_64`); every `assemble` of the variant runs them, so CI, which builds the debug
+APK only, runs the configuration check of both variants and the APK check of the debug build (a release APK is
+checked when one is built, as the Release workflow does).
+
 One-time setup: `scripts/create-release-key.sh` creates the signing key in
 `~/.android/mealplanner-release.jks`, adds the `mealplanner.*` signing properties to
 `~/.gradle/gradle.properties` and stores the key in the repo's GitHub secrets
