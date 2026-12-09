@@ -98,6 +98,16 @@ class RecipeBankScreensTest {
         waitFor("cooking site", substring = true)
     }
 
+    /**
+     * Waits for "My recipes" to be drawn for good: the row, and "Browse the bank", which comes with the bank's answer
+     * and pushes the rows down. A press before that has its down and its up on different layouts and is lost, the same
+     * fault as in [waitForBank] (issue 496, a long-press on a slow machine). Not for a server without a bank.
+     */
+    private fun waitForList(row: String) {
+        waitFor(row)
+        waitFor("Browse the bank")
+    }
+
     private fun waitForDescription(description: String) =
         await("description \"$description\"") { compose.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty() }
 
@@ -115,7 +125,7 @@ class RecipeBankScreensTest {
     fun mealsOnlyHidesWhatIsNoMealUntilItIsTurnedOff() {
         val fake = backend()
         showList(client(fake))
-        waitFor("Tuna pasta salad")
+        waitForList("Tuna pasta salad")
         compose.onAllNodesWithText("Rotation", substring = true).assertCountEquals(0)
 
         // The sauce is no meal: it shows, and is marked as not ranked under Cook this week, once "Meals only" is off.
@@ -129,7 +139,7 @@ class RecipeBankScreensTest {
     fun removingFromMyRecipesLeavesOutWhatWasMadeInTheAppAndSaysHowManyStayed() {
         val fake = backend()
         showList(client(fake))
-        waitFor("Tuna pasta salad")
+        waitForList("Tuna pasta salad")
         compose.onNodeWithText("Meals only").performClick()
         waitFor("Peanut sauce")
         compose.onNodeWithText("Tuna pasta salad").performTouchInput { longClick() }
@@ -149,7 +159,7 @@ class RecipeBankScreensTest {
     fun removingOnlyRecipesMadeInTheAppSendsNothingAndSaysWhy() {
         val fake = backend()
         showList(client(fake))
-        waitFor("Tuna pasta salad")
+        waitForList("Tuna pasta salad")
         compose.onNodeWithText("Meals only").performClick()
         waitFor("Peanut sauce")
         compose.onNodeWithText("Peanut sauce").performTouchInput { longClick() }
@@ -163,7 +173,7 @@ class RecipeBankScreensTest {
     fun aRecipeThatIsPlannedCannotBeRemovedAndTheServersSentenceIsShown() {
         val fake = backend()
         showList(client(fake))
-        waitFor("Chickpea salad with feta and roasted peppers")
+        waitForList("Chickpea salad with feta and roasted peppers")
         compose.onNodeWithText("Chickpea salad with feta and roasted peppers").performTouchInput { longClick() }
         waitFor("1 selected")
         compose.onNodeWithText("Remove from my recipes").performClick()
@@ -354,7 +364,7 @@ class RecipeBankScreensTest {
     fun takingOffTheLastTickLeavesSelectingOnTheRecipesTab() {
         val fake = backend()
         showList(client(fake))
-        waitFor("Tuna pasta salad")
+        waitForList("Tuna pasta salad")
         compose.onNodeWithText("Lentil soup").performTouchInput { longClick() }
         waitFor("1 selected")
         compose.onNodeWithText("Lentil soup").performClick()

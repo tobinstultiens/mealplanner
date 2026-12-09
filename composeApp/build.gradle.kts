@@ -86,6 +86,37 @@ kotlin {
 val screenshotTasks = setOf("recordScreenshots", "verifyScreenshots")
 val requestedScreenshots = gradle.startParameter.taskNames.map { it.substringAfterLast(':') }.filter { it in screenshotTasks }
 
+/**
+ * Shows the standard output of a test class that has a failed test, in the Gradle output (so also in CI's log), and
+ * nothing of a class that passed: the screen tests print what the screen showed and what the server was asked when a
+ * wait times out (issue 496). Gradle only reports a class's output with the class, so it is shown once the class is done.
+ */
+class FailedTestOutput : TestListener, TestOutputListener {
+    private val output = mutableMapOf<String, StringBuilder>()
+    private val failed = mutableSetOf<String>()
+
+    override fun onOutput(test: TestDescriptor, event: TestOutputEvent) {
+        output.getOrPut(test.className ?: test.name) { StringBuilder() }.append(event.message)
+    }
+
+    override fun afterTest(test: TestDescriptor, result: TestResult) {
+        if (result.resultType == TestResult.ResultType.FAILURE) failed += test.className.orEmpty()
+    }
+
+    override fun afterSuite(suite: TestDescriptor, result: TestResult) {
+        val name = suite.className ?: suite.name
+        val text = output.remove(name)
+        if (name in failed && !text.isNullOrBlank()) {
+            println("Output of $name:")
+            println(text.toString().trimEnd().prependIndent("    "))
+        }
+    }
+
+    override fun beforeSuite(suite: TestDescriptor) {}
+
+    override fun beforeTest(test: TestDescriptor) {}
+}
+
 tasks.withType<Test>().configureEach {
     if (name != "testAndroidHostTest") return@configureEach
     filter { if (requestedScreenshots.isEmpty()) excludeTestsMatching("*ScreenshotTest") else includeTestsMatching("*ScreenshotTest") }
@@ -93,6 +124,10 @@ tasks.withType<Test>().configureEach {
     if (requestedScreenshots.isNotEmpty()) {
         outputs.upToDateWhen { false }
         outputs.cacheIf { false }
+    }
+    FailedTestOutput().also {
+        addTestListener(it)
+        addTestOutputListener(it)
     }
     systemProperty("roborazzi.test.record", "recordScreenshots" in requestedScreenshots)
     systemProperty("roborazzi.test.verify", "verifyScreenshots" in requestedScreenshots)
