@@ -58,6 +58,8 @@ import dev.tobins.mealplanner.app.recipes.RecipeDetailScreen
 import dev.tobins.mealplanner.app.recipes.RecipeEditorScreen
 import dev.tobins.mealplanner.app.recipes.RecipeImages
 import dev.tobins.mealplanner.app.recipes.RecipeListScreen
+import dev.tobins.mealplanner.app.recipes.RecipePageScreen
+import dev.tobins.mealplanner.app.recipes.RecipesTab
 import dev.tobins.mealplanner.app.recipes.RecipesMsg
 import dev.tobins.mealplanner.app.shopping.ShoppingCache
 import dev.tobins.mealplanner.app.shopping.ShoppingScreen
@@ -210,6 +212,11 @@ fun App(
     // The planned meal whose ingredients are being adjusted (issue 226), opened from Today or the Plan.
     var adjusting by rememberSaveable(stateSaver = MealPlace.Saver) { mutableStateOf(start.adjusting) }
     var bankOpen by rememberSaveable { mutableStateOf(start.bank) }
+    // The list of every recipe, opened from the Recipes tab; a recipe or the bank opened from it is in front of it.
+    var allRecipesOpen by rememberSaveable { mutableStateOf(false) }
+    // Whether the open recipe shows as its page (issue 472) or as the recipe screen of before, which has its other settings and
+    // is what a recipe of the bank, a planned meal's recipe and "Recipe settings" open.
+    var recipePage by rememberSaveable { mutableStateOf(true) }
     var profileOpen by rememberSaveable { mutableStateOf(start.profile) }
     var pantryOpen by rememberSaveable { mutableStateOf(start.pantry) }
     var offersOpen by rememberSaveable { mutableStateOf(start.offers) }
@@ -489,6 +496,7 @@ fun App(
                             onDone = { savedId ->
                                 editing = null
                                 openRecipeId = savedId
+                                recipePage = true
                             },
                             onCancel = { editing = null },
                         )
@@ -518,21 +526,43 @@ fun App(
                     }
                     recipeId != null -> screenStates.SaveableStateProvider("recipe:$recipeId") {
                         BackHandler(enabled = true) { openRecipeId = null }
-                        RecipeDetailScreen(
-                            api, recipeId, nutritionSource,
-                            onBack = { openRecipeId = null },
-                            onEdit = { editing = recipeId },
-                            meal = openMeal,
-                            onOpenMapping = { mapping = true },
-                        )
+                        if (recipePage && openMeal == null) {
+                            RecipePageScreen(
+                                api, recipeId,
+                                onBack = { openRecipeId = null },
+                                onEdit = { editing = recipeId },
+                                onOpenMapping = { mapping = true },
+                                onOpenSettings = { recipePage = false },
+                                onNotMine = { recipePage = false },
+                            )
+                        } else {
+                            RecipeDetailScreen(
+                                api, recipeId, nutritionSource,
+                                onBack = { openRecipeId = null },
+                                onEdit = { editing = recipeId },
+                                meal = openMeal,
+                                onOpenMapping = { mapping = true },
+                            )
+                        }
                     }
                     bankOpen -> screenStates.SaveableStateProvider("bank") {
                         BackHandler(enabled = true) { bankOpen = false }
                         RecipeBankScreen(
                             api,
                             onBack = { bankOpen = false },
-                            onOpen = { openRecipeId = it; openMeal = null },
+                            onOpen = { openRecipeId = it; openMeal = null; recipePage = false },
                             onOpenMapping = { mapping = true },
+                        )
+                    }
+                    allRecipesOpen -> screenStates.SaveableStateProvider("all-recipes") {
+                        BackHandler(enabled = true) { allRecipesOpen = false }
+                        RecipeListScreen(
+                            api,
+                            onOpen = { openRecipeId = it; openMeal = null; recipePage = true },
+                            onOpenMapping = { mapping = true },
+                            onOpenBank = { bankOpen = true },
+                            onNewRecipe = { editing = -1 },
+                            onBack = { allRecipesOpen = false },
                         )
                     }
                     else -> Scaffold(
@@ -561,7 +591,7 @@ fun App(
                                 Tab.PLAN -> key(planAsked) {
                                     PlanScreen(
                                         api,
-                                        onOpenRecipe = { recipeId, meal -> openRecipeId = recipeId; openMeal = meal },
+                                        onOpenRecipe = { recipeId, meal -> openRecipeId = recipeId; openMeal = meal; recipePage = true },
                                         onOpenProfile = { profileOpen = true },
                                         onOpenRecipes = { tab = Tab.RECIPES },
                                         onOpenBank = { tab = Tab.RECIPES; bankOpen = true },
@@ -571,12 +601,12 @@ fun App(
                                     )
                                 }
                                 Tab.SHOPPING -> ShoppingScreen(shopping, storage, accountShops, onOpenPantry = { pantryOpen = true }, onOpenOffers = { offersOpen = true })
-                                Tab.RECIPES -> RecipeListScreen(
+                                Tab.RECIPES -> RecipesTab(
                                     api,
-                                    onOpen = { openRecipeId = it; openMeal = null },
-                                    onOpenMapping = { mapping = true },
-                                    onOpenBank = { bankOpen = true },
-                                    onNewRecipe = { editing = -1 },
+                                    shops = accountShops.stores,
+                                    onOpen = { openRecipeId = it; openMeal = null; recipePage = true },
+                                    onOpenAll = { allRecipesOpen = true },
+                                    onOpenShopping = { tab = Tab.SHOPPING },
                                 )
                                 Tab.PROGRESS -> ProgressScreen(
                                     api,

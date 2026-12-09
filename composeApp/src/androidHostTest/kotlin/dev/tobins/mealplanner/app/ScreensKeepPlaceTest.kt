@@ -7,6 +7,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -177,6 +179,13 @@ class ScreensKeepPlaceTest {
         compose.onNode(isSelected() and hasAnyDescendant(hasText("Progress")), useUnmergedTree = true).assertDoesNotExist()
     }
 
+    /** From the Recipes tab to the list of every recipe, which has the search, the choice and the bank. */
+    private fun openAllRecipes() {
+        waitFor("Cook this week")
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("All my recipes"))
+        compose.onNodeWithText("All my recipes").performClick()
+    }
+
     @Test
     fun theSearchOfTheRecipeListSurvivesOpeningARecipe() {
         // Tall enough for every row of the list, so that "Shakshuka" being gone is the search's doing.
@@ -184,6 +193,7 @@ class ScreensKeepPlaceTest {
         startApp()
         waitFor("Today")
         openTab("Recipes")
+        openAllRecipes()
         waitFor("Shakshuka")
         compose.onNodeWithText("Search title or tag").performTextInput("lentil")
         waitFor("Lentil soup")
@@ -202,6 +212,7 @@ class ScreensKeepPlaceTest {
         startApp()
         waitFor("Today")
         openTab("Recipes")
+        openAllRecipes()
         waitFor("Not in rotation (2)")
         compose.onNodeWithText("Rotation (4)").performClick()
         waitFor("Lentil soup")
@@ -224,6 +235,7 @@ class ScreensKeepPlaceTest {
         startApp()
         waitFor("Today")
         openTab("Recipes")
+        openAllRecipes()
         waitFor("Browse the bank")
         compose.onNodeWithText("Browse the bank").performClick()
         waitFor("Greek yoghurt pancakes")
@@ -251,6 +263,7 @@ class ScreensKeepPlaceTest {
         startApp()
         waitFor("Today")
         openTab("Recipes")
+        openAllRecipes()
         waitFor("Browse the bank")
         compose.onNodeWithText("Browse the bank").performClick()
         waitFor("Miso aubergine with sesame rice")

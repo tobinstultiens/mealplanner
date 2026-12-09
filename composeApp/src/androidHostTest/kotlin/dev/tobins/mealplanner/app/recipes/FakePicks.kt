@@ -1,0 +1,152 @@
+package dev.tobins.mealplanner.app.recipes
+
+import dev.tobins.mealplanner.api.DiaryDay
+import dev.tobins.mealplanner.api.DiaryTotals
+import dev.tobins.mealplanner.api.LogPickInput
+import dev.tobins.mealplanner.api.LogRecipeInput
+import dev.tobins.mealplanner.api.MappedLine
+import dev.tobins.mealplanner.api.PickInput
+import dev.tobins.mealplanner.api.RankedRecipes
+import dev.tobins.mealplanner.api.RecipeKind
+import dev.tobins.mealplanner.api.RecipeOffer
+import dev.tobins.mealplanner.api.RecipeOrder
+import dev.tobins.mealplanner.api.RecipePick
+import dev.tobins.mealplanner.api.RecipeServing
+import dev.tobins.mealplanner.api.RecipeSummary
+import dev.tobins.mealplanner.api.Store
+import dev.tobins.mealplanner.api.WeekPicks
+import dev.tobins.mealplanner.app.FakeBackend
+import dev.tobins.mealplanner.recipes.IngredientLine
+import dev.tobins.mealplanner.units.Dimension
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+
+/*
+ * The Recipes tab's part of [FakeBackend] (issue 472): my meals ranked by the week's offers, the week's picks, and the
+ * servings logged in the diary. The offers are fixed sample data on the recipes of the sample account; the picks and the
+ * servings logged are kept as the server keeps them, so that a screen shows what it did.
+ */
+
+/** The offers of each recipe of the sample account (the ingredient is the one of the recipe's lines), as the ranking has them. */
+private fun FakeBackend.offersOf(id: Long): List<RecipeOffer> = when (id) {
+    4L -> listOf(
+        RecipeOffer("chicken thigh fillet", Store.AH, "AH Kipdijfilet 1 kg", "35% off", 1.40),
+        RecipeOffer("spinach", Store.JUMBO, "Jumbo Spinazie 450 g", "30% off", 0.40),
+    )
+    2L -> listOf(RecipeOffer("feta", Store.JUMBO, "Jumbo Feta 200 g", "2 for €4.00", 0.85))
+    1L -> listOf(RecipeOffer("blueberries", Store.LIDL, "Lidl Blauwe bessen 150 g", "25% off", 0.60))
+    5L -> listOf(RecipeOffer("lentils", Store.AH, "AH Rode linzen 500 g", "1 + 1 free", 0.55))
+    else -> emptyList()
+}
+
+/** A serving of [recipe] with the offers of [stores] only: its numbers are the recipe's own, its saving what those offers take off its cost. */
+private fun FakeBackend.servingOf(recipe: RecipeSummary, stores: Set<Store>): RecipeServing {
+    val each = recipe.nutrition?.perServing
+    val offers = offersOf(recipe.id).filter { it.store in stores }
+    val saving = offers.sumOf { it.savingPerServing ?: 0.0 }
+    // What a serving costs without offers: the recipe's own cost is the sample's small one, which a saving would nearly wipe out.
+    val cost = (recipe.cost?.perServing ?: 2.50) + 2.0
+    return RecipeServing(
+        recipeId = recipe.id,
+        title = recipe.title,
+        imageUrl = recipe.imageUrl,
+        kcal = each?.kcal,
+        proteinG = each?.proteinG,
+        carbsG = each?.carbsG,
+        fatG = each?.fatG,
+        fibreG = each?.fibreG,
+        nutritionComplete = recipe.nutrition?.complete == true,
+        costPerServing = cost - saving,
+        savingPerServing = saving,
+        offers = offers,
+    )
+}
+
+/** My recipes that are meals with servings, ordered as the server orders them: the most first, then by title. */
+private fun FakeBackend.ranked(order: RecipeOrder, stores: Set<Store>): List<RecipeServing> {
+    val measure: (RecipeServing) -> Double = when (order) {
+        RecipeOrder.SAVING -> { s -> s.savingPerServing ?: 0.0 }
+        RecipeOrder.PROTEIN -> { s -> s.proteinG ?: 0.0 }
+        RecipeOrder.FIBRE -> { s -> s.fibreG ?: 0.0 }
+    }
+    return (if (emptyRecipes) emptyList() else mine()).filter { it.kind == RecipeKind.MEAL && it.servings != null }.map { servingOf(it, stores) }
+        .sortedWith(compareByDescending(measure).thenBy { it.title })
+}
+
+private fun FakeBackend.week(start: String): WeekPicks {
+    val serving = { id: Long -> servingOf(row(id), Store.entries.toSet()) }
+    return WeekPicks(
+        start,
+        pickedRecipes.map { (id, servings) ->
+            val eaten = eatenOfPick.getOrDefault(id, 0)
+            RecipePick(100 + id, servings, eaten, maxOf(0, servings - eaten), serving(id))
+        },
+    )
+}
+
+/** The day [date] as the diary shows it: what was eaten before the sample's servings, and the servings logged since. */
+private fun FakeBackend.diaryDay(date: String): DiaryDay {
+    val logged = servingsLogged.toList()
+    return DiaryDay(
+        date, targets, emptyList(), emptyList(),
+        DiaryTotals(
+            kcal = 1250.0 + logged.sumOf { it.kcal ?: 0.0 },
+            proteinG = 80.0 + logged.sumOf { it.proteinG ?: 0.0 },
+            carbsG = 120.0 + logged.sumOf { it.carbsG ?: 0.0 },
+            fatG = 40.0 + logged.sumOf { it.fatG ?: 0.0 },
+            fibreG = 18.0 + logged.sumOf { it.fibreG ?: 0.0 },
+        ),
+    )
+}
+
+/**
+ * The calls of the Recipes tab and the recipe's page, or null for a path that is not theirs: the ranking
+ * (`GET /api/recipes/ranked`), the picks, a day of the diary (`GET /api/diary/2026-11-18`) and a serving logged.
+ */
+internal fun FakeBackend.picksRoute(method: String, parts: List<String>, query: Map<String, String>, sent: String): String? {
+    val third = parts.getOrNull(2)
+    return when {
+        method == "GET" && parts.size == 3 && parts[1] == "recipes" && third == "ranked" -> {
+            val stores = query["stores"]?.split(',')?.map { Store.valueOf(it) }?.toSet() ?: Store.entries.toSet()
+            val order = RecipeOrder.valueOf(query["order"] ?: "SAVING")
+            rankingsAsked += "$order ${stores.sortedBy { it.ordinal }.joinToString(",")}"
+            json.encodeToString(RankedRecipes(query.getValue("week"), order, ranked(order, stores)))
+        }
+        parts[1] == "picks" && parts.size == 3 && method == "GET" -> json.encodeToString(week(third!!))
+        parts[1] == "picks" && parts.size == 4 && method == "PUT" -> {
+            val id = parts[3].toLong()
+            pickedRecipes.removeAll { it.first == id }
+            pickedRecipes += id to json.decodeFromString<PickInput>(sent).servings
+            changes += "PUT /api/picks/$third/$id $sent"
+            json.encodeToString(week(third!!))
+        }
+        parts[1] == "picks" && parts.size == 4 && method == "DELETE" -> {
+            pickedRecipes.removeAll { it.first == parts[3].toLong() }
+            changes += "DELETE /api/picks/$third/${parts[3]}"
+            json.encodeToString(week(third!!))
+        }
+        parts[1] == "diary" && parts.size == 3 && method == "GET" && third!![0].isDigit() -> json.encodeToString(diaryDay(third))
+        parts[1] == "diary" && method == "POST" && third == "recipes" -> {
+            val input = json.decodeFromString<LogRecipeInput>(sent)
+            changes += "POST /api/diary/recipes $sent"
+            servingsLogged += servingOf(row(input.recipeId), Store.entries.toSet())
+            json.encodeToString(diaryDay(input.date))
+        }
+        parts[1] == "diary" && method == "POST" && third == "picks" -> {
+            val input = json.decodeFromString<LogPickInput>(sent)
+            val id = input.pickId - 100
+            changes += "POST /api/diary/picks $sent"
+            eatenOfPick[id] = eatenOfPick.getOrDefault(id, 0) + 1
+            servingsLogged += servingOf(row(id), Store.entries.toSet())
+            json.encodeToString(diaryDay(input.date))
+        }
+        else -> null
+    }
+}
+
+/** Recipe [id] with a line more that no ingredient is linked to (sumac), which its page says it could not count. */
+internal fun FakeBackend.withUnlinkedLine(id: Long) {
+    val detail = recipeDetail(id)
+    val sumac = MappedLine(IngredientLine(2.0, "tbsp", Dimension.VOLUME, 30.0, "sumac", null), ingredientId = null, ingredientName = null, grams = null)
+    saved[id] = detail.copy(ingredients = detail.ingredients + sumac)
+}

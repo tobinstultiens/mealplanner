@@ -138,6 +138,9 @@ import dev.tobins.mealplanner.app.recipes.RecipeDetailScreen
 import dev.tobins.mealplanner.app.recipes.RecipeEditorScreen
 import dev.tobins.mealplanner.app.recipes.RecipeImages
 import dev.tobins.mealplanner.app.recipes.RecipeListScreen
+import dev.tobins.mealplanner.app.recipes.RecipePageScreen
+import dev.tobins.mealplanner.app.recipes.RecipesTab
+import dev.tobins.mealplanner.app.recipes.withUnlinkedLine
 import dev.tobins.mealplanner.app.recipes.RecipePickerBody
 import dev.tobins.mealplanner.app.recipes.RecipesMsg
 import dev.tobins.mealplanner.app.recipes.RotationChoice
@@ -550,6 +553,8 @@ enum class Shot(
     val taps: List<Pair<String, String>> = emptyList(),
     /** A text the picture must show, waited for before it is taken: one that comes from the last answer the screen needs. */
     val shows: String? = null,
+    /** What the fake backend is given before the screen loads, such as the recipes picked for the week. */
+    val setup: (FakeBackend) -> Unit = {},
     val content: @Composable (ApiClient, ServerSettings) -> Unit,
 ) {
     // The diary (issue 466): a day of three groups with the ring and the bars, in both languages;
@@ -765,6 +770,18 @@ enum class Shot(
     RECIPE_REMOVED_FROM_SITE(heightDp = 1700, content = { api, _ -> RecipeDetailScreen(api, 6, "NEVO online version 2025/9.0, RIVM, Bilthoven", {}, {}) }),
     // The list was loaded, then the server could not be reached on a refresh: the list stays, with the line and its Retry below.
     RECIPES_REFRESH_FAILED(heightDp = 1100, content = { api, _ -> recipesRefreshFailed(api) }),
+    // The Recipes tab (issue 472): my recipes ranked by the week's offers with one picked, in Dutch, with every store switched off,
+    // and with no recipe to rank; and the recipe's page, with a line the app could not count, picked, in Dutch.
+    RECIPES_TAB(heightDp = 2200, setup = { it.pickedRecipes += 4L to 2 }, shows = "Biggest saving", content = { api, _ -> RecipesTab(api, allStores, {}, {}, {}) }),
+    RECIPES_TAB_NL(dutch = true, heightDp = 2300, setup = { it.pickedRecipes += 4L to 2 }, shows = "Grootste besparing", content = { api, _ -> RecipesTab(api, allStores, {}, {}, {}) }),
+    RECIPES_TAB_NO_STORE(
+        heightDp = 700, shows = "Biggest saving", taps = listOf("AH" to "Jumbo", "Jumbo" to "Lidl", "Lidl" to "Pick at least one store"),
+        content = { api, _ -> RecipesTab(api, allStores, {}, {}, {}) },
+    ),
+    RECIPES_TAB_EMPTY(emptyRecipes = true, heightDp = 800, shows = "None of your recipes", content = { api, _ -> RecipesTab(api, allStores, {}, {}, {}) }),
+    RECIPE_PAGE(heightDp = 1500, setup = { it.withUnlinkedLine(4) }, shows = "If you eat it today", content = { api, _ -> RecipePageScreen(api, 4, {}, {}, {}, {}, {}) }),
+    RECIPE_PAGE_PICKED(heightDp = 1500, setup = { it.withUnlinkedLine(4); it.pickedRecipes += 4L to 2 }, shows = "Picked for this week", content = { api, _ -> RecipePageScreen(api, 4, {}, {}, {}, {}, {}) }),
+    RECIPE_PAGE_NL(dutch = true, heightDp = 1600, setup = { it.withUnlinkedLine(4) }, shows = "Als je het vandaag eet", content = { api, _ -> RecipePageScreen(api, 4, {}, {}, {}, {}, {}) }),
     RECIPES_EMPTY(emptyRecipes = true, content = { api, _ -> RecipeListScreen(api, {}, {}, {}, {}) }),
     // With its optional toppings, one counted in pieces (#226).
     RECIPE_DETAIL(heightDp = 1900, content = { api, _ -> RecipeDetailScreen(api, 4, "NEVO online version 2025/9.0, RIVM, Bilthoven", {}, {}) }),
@@ -1119,6 +1136,7 @@ class ScreenshotTest(private val shot: Shot, private val look: Look) {
                 it.diaryWeekLogged = emptyList()
             }
         }
+        .also(shot.setup)
     private val api = ApiClient(backend.settings)
 
     @Before
@@ -1216,6 +1234,9 @@ class ScreenshotTest(private val shot: Shot, private val look: Look) {
         }
     }
 }
+
+/** The stores of the Recipes tab's pictures: every one the app knows. */
+private val allStores = Store.entries.toSet()
 
 /** Cook mode of the fake backend's recipe 4 with [ingredients] and [steps] ticked, as it is while cooking; [eatable] for a meal still planned. */
 @Composable
