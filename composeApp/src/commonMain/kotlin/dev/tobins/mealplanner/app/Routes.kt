@@ -1,5 +1,9 @@
 package dev.tobins.mealplanner.app
 
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
+
 /**
  * Which screen is open, as the address of the page (`#/recipes/12`), so that a reload or a
  * shared link lands on the same screen. Only the browser keeps it (see [RouteStore]); Android
@@ -129,3 +133,22 @@ object NoRoutes : RouteStore {
  * [target]. The settings close, as on any route.
  */
 fun OpenScreens.opening(target: OpenScreens): OpenScreens = target.copy(editing = editing ?: target.editing, profile = profile || target.profile)
+
+/**
+ * Screens asked for from outside the app while it starts or runs: a tapped notification on Android. The platform keeps one
+ * as long as its process and hands it each; [App] takes the one waiting when it starts, so that the first screen drawn is
+ * the one asked for, and the later ones as they come. Only the last one asked for counts.
+ */
+class Openings {
+    private val asked = Channel<Route>(Channel.CONFLATED)
+
+    fun open(route: Route) {
+        asked.trySend(route)
+    }
+
+    /** The one waiting, taken; null when none is. */
+    fun take(): Route? = asked.tryReceive().getOrNull()
+
+    /** Each one from now on, taken as it comes. */
+    val requests: Flow<Route> = asked.receiveAsFlow()
+}

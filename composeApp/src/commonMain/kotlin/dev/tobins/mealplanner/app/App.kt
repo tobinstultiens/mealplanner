@@ -95,6 +95,8 @@ fun App(
      * built with one), which the login may use without asking; false where it is only a suggestion.
      */
     defaultsBuiltIn: Boolean = true,
+    /** Screens asked for from outside the app, by a tapped notification (Android); none on the web. */
+    openings: Openings? = null,
     /** Whether the system lets the app post notifications, for the Notifications card; null where the app posts none (the web). */
     notificationAccess: NotificationAccess? = null,
 ) {
@@ -169,8 +171,10 @@ fun App(
     LaunchedEffect(accountShops) { if (session != null) load { accountShops.sync() } }
     DisposableEffect(appServer) { onDispose { appServer.close() } }
 
-    // What was open when the page was loaded (a reload or a shared link); the diary where nothing says.
-    val start = remember { parseRoute(routes.read()).openScreens() }
+    // What a tapped notification asked for when it started the app; else what was open when the page was loaded (a reload
+    // or a shared link); the diary where nothing says.
+    val opened = remember { openings?.take() }
+    val start = remember { (opened ?: parseRoute(routes.read())).openScreens() }
     // Saved by its address, so that a tab an installed app saved and this one no longer has (the Plan) comes back as the diary.
     var tab by rememberSaveable(stateSaver = Tab.Saver) { mutableStateOf(start.tab) }
     var openRecipeId by rememberSaveable { mutableStateOf(start.recipeId) }
@@ -235,6 +239,12 @@ fun App(
         serverOpen = now.settings
         bankOpen = now.bank
         return now
+    }
+    LaunchedEffect(openings) {
+        // The one taken at the start is applied once more: where Android restored the screens' saved state (its process was
+        // killed with the task in Recents), that state, not [start], says what is open.
+        opened?.let(::openFromOutside)
+        openings?.requests?.collect(::openFromOutside)
     }
     LaunchedEffect(open, session != null) { addressFor(open, loggedIn = session != null)?.let(routes::write) }
     // A new address typed or pasted into the open page: open it (what holds typing stays in front), then show the address

@@ -63,5 +63,5 @@ val messageTables: List<List<Msg>> = listOf(
 
 /** Every enum of count-dependent texts, as [messageTables] lists the plain ones. */
 val pluralTables: List<List<Plural>> = listOf(
-    CommonPlural.entries, ShoppingPlural.entries, RecipesPlural.entries,
+    AppPlural.entries, CommonPlural.entries, ShoppingPlural.entries, RecipesPlural.entries,
 )

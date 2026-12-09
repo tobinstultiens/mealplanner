@@ -17,6 +17,7 @@ import androidx.browser.customtabs.CustomTabsIntent
 import dev.tobins.mealplanner.app.App
 import dev.tobins.mealplanner.app.ServerSettings
 import dev.tobins.mealplanner.app.AndroidNotificationAccess
+import dev.tobins.mealplanner.app.NotificationInbox
 
 /**
  * Opens Authelia's login page in a Custom Tab over the app: it shares the browser's cookies (an existing
@@ -54,37 +55,55 @@ class MainActivity : ComponentActivity() {
     /** Registered as the screen is made, which Android requires of a permission request. */
     private val notificationAccess = AndroidNotificationAccess(this)
 
+    /** The taps on notifications this screen has handed on; made from the saved state in [onCreate]. */
+    private lateinit var inbox: NotificationInbox
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        inbox = NotificationInbox(savedInstanceState)
         enableEdgeToEdge()
         val storage = settingsStorage(this)
         val logins = AppProcess.logins(this)
         // Debug builds are signed with another key, so a release could not install over them.
         val updater = if (BuildConfig.DEBUG) null else AndroidUpdateInstaller(this)
-        // The background check looks for a newer release only, which a debug build cannot install.
-        if (updater != null) {
-            NotificationWorker.schedule(this)
-            askForNotifications()
+        // Debug builds check too, for the weigh-in; only the update check is left out there.
+        NotificationWorker.schedule(this)
+        if (updater != null) askForNotifications()
+        intent?.let { started ->
+            if (started.isNew(savedInstanceState)) deliverLogin(started)
+            // Decided by the tap's own id, not by whether there is saved state: see NotificationInbox.
+            takeOpening(started)
         }
-        intent?.let { started -> if (started.isNew(savedInstanceState)) deliverLogin(started) }
         setContent {
             App(
                 ServerSettings(BuildConfig.SERVER_URL), storage, CustomTabLogin(this), logins, updater,
                 defaultsBuiltIn = BuildConfig.SERVER_URL_BUILT_IN,
+                openings = AppProcess.openings,
                 notificationAccess = notificationAccess,
             )
         }
     }
 
-    /** The intents that reach the screen while it runs: the login coming back. */
+    /** The intents that reach the screen while it runs: the login coming back, or a tapped notification. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         deliverLogin(intent)
+        takeOpening(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        inbox.save(outState)
     }
 
     /** The login coming back: an App Link to `<server>/app/login?code=…`, or its bounce `dev.tobins.mealplanner://login?code=…`. */
     private fun deliverLogin(intent: Intent) {
         intent.data?.let { AppProcess.logins(this).deliver(it.toString()) }
+    }
+
+    /** The screen a tapped notification asks for, handed to the app once per tap. */
+    private fun takeOpening(intent: Intent) {
+        inbox.take(intent)?.let(AppProcess.openings::open)
     }
 
     /**

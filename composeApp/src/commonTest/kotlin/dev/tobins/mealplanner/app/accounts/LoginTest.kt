@@ -3,10 +3,16 @@ package dev.tobins.mealplanner.app.accounts
 import dev.tobins.mealplanner.api.LoginRefusal
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.MemorySettingsStorage
+import dev.tobins.mealplanner.app.NotificationKind
+import dev.tobins.mealplanner.app.NotificationPlanner
 import dev.tobins.mealplanner.app.ServerSettings
 import dev.tobins.mealplanner.app.SettingsStorage
 import dev.tobins.mealplanner.app.Strings
+import dev.tobins.mealplanner.app.askWhatIsDue
+import dev.tobins.mealplanner.app.askWhatIsDueIfWanted
 import dev.tobins.mealplanner.app.logOut
+import dev.tobins.mealplanner.app.notifications
+import dev.tobins.mealplanner.app.saveNotificationOn
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.load
@@ -760,6 +766,140 @@ class LoginTest {
         assertEquals("access-1", first.await()?.accessToken)
         assertEquals("access-1", second.await()?.accessToken)
         assertEquals(1, forms.size, "a rotated refresh token is sent once")
+    }
+
+    // --- The background check of the weigh-in reminder (Android, issues 225 and 504): the same renewals, quietly.
+
+    /** The server's answer to what is due: a weigh-in due, for the access token [accepted] says, else 401; [answering] runs as it answers. */
+    private fun dueApi(accepted: () -> String?, answering: () -> Unit = {}) = MockEngine { request ->
+        if (request.headers[HttpHeaders.Authorization] != "Bearer ${accepted()}") {
+            respond("", HttpStatusCode.Unauthorized, headersOf(HttpHeaders.WWWAuthenticate, "Bearer"))
+        } else {
+            answering()
+            respond(
+                """{"date":"2026-11-21","weighIn":{"lastDate":"2026-11-12","daysAgo":9}}""",
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+    }
+
+    @Test
+    fun aLoggedOutAppAsksNothingInTheBackground() = runTest {
+        val storage = MemorySettingsStorage()
+        var asked = false
+        val logins = exchange(storage, fakeProvider(mutableListOf()))
+        assertEquals(null, askWhatIsDue(storage, logins, server, dueApi({ asked = true; null })))
+        assertFalse(asked)
+    }
+
+    /** A planner whose device clock shows 09:00, inside the weigh-in's window. */
+    private fun morning(storage: SettingsStorage) = NotificationPlanner(
+        storage,
+        object : Clock {
+            override fun now() = Instant.parse("2026-11-21T09:00:00Z")
+        },
+        kotlinx.datetime.TimeZone.UTC,
+    )
+
+    @Test
+    fun theServerIsAskedInTheBackgroundOnlyWhileTheWeighInSwitchIsOn() = runTest {
+        val storage = MemorySettingsStorage().apply { saveSession(Session("old", "good", Long.MAX_VALUE)) }
+        var asked = 0
+        val logins = exchange(storage, fakeProvider(mutableListOf()))
+        assertEquals(null, askWhatIsDueIfWanted(morning(storage), storage, logins, server, dueApi({ asked++; "old" })))
+        assertEquals(0, asked, "off by default")
+
+        storage.saveNotificationOn(NotificationKind.WEIGH_IN, true)
+        assertNotNull(askWhatIsDueIfWanted(morning(storage), storage, logins, server, dueApi({ asked++; "old" })))
+        assertEquals(1, asked)
+    }
+
+    @Test
+    fun theBackgroundRenewsAnExpiredTokenAndKeepsTheNewOne() = runTest {
+        val storage = MemorySettingsStorage().apply { saveSession(Session("old", "good", 0)) }
+        val forms = mutableListOf<Map<String, String>>()
+        val logins = exchange(storage, fakeProvider(forms))
+        assertEquals(9, askWhatIsDue(storage, logins, server, dueApi({ "access-1" }))?.weighIn?.daysAgo)
+        assertEquals("access-1", storage.session()?.accessToken)
+        assertEquals(1, forms.size)
+    }
+
+    @Test
+    fun aRefusalInTheBackgroundEndsNoSession() = runTest {
+        for (session in listOf(Session("old", "revoked", 0), Session("old", refreshToken = null))) {
+            val storage = MemorySettingsStorage().apply { saveSession(session) }
+            val logins = exchange(storage, fakeProvider(mutableListOf(), refuseRefresh = true))
+            assertEquals(null, askWhatIsDue(storage, logins, server, dueApi({ "access-1" })))
+            assertEquals(session, storage.session(), "the screens find out, and say why")
+            assertEquals(null, storage.loggedOut())
+        }
+        val storage = MemorySettingsStorage().apply { saveSession(Session("old", "good", 0)) }
+        val offline = exchange(storage, fakeProvider(mutableListOf(), offline = true))
+        assertEquals(null, askWhatIsDue(storage, offline, server, dueApi({ "access-1" })), "no answer: nothing to tell, and no error")
+        assertNotNull(storage.session())
+    }
+
+    @Test
+    fun failedRenewalsInTheBackgroundDoNotCountTowardsEndingTheSession() = runTest {
+        val storage = MemorySettingsStorage().apply { saveSession(Session("old", "good", 0)) }
+        for (at in listOf(0.minutes, 1.minutes, 2.minutes, 30.minutes)) {
+            val clock = object : Clock {
+                override fun now() = firstFailure + at
+            }
+            val logins = exchange(storage, fakeProvider(mutableListOf(), refreshStatus = HttpStatusCode.NotFound), clock)
+            assertEquals(null, askWhatIsDue(storage, logins, server, dueApi({ "access-1" })))
+        }
+        // Had they counted, the screens' first failure after them would end the session; it takes three in a row of their own.
+        renewAt(storage, 31.minutes, HttpStatusCode.NotFound)
+        renewAt(storage, 32.minutes, HttpStatusCode.NotFound)
+        assertNotNull(storage.session())
+        assertEquals(null, storage.loggedOut())
+    }
+
+    @Test
+    fun aRenewalInTheBackgroundEndsARunOfFailuresAsAnyRenewalThatWorks() = runTest {
+        val storage = MemorySettingsStorage().apply { saveSession(Session("old", "good", 0)) }
+        for (at in listOf(0.minutes, 1.minutes)) renewAt(storage, at, HttpStatusCode.NotFound)
+        assertNotNull(askWhatIsDue(storage, exchange(storage, fakeProvider(mutableListOf())), server, dueApi({ "access-1" })))
+        renewAt(storage, 20.minutes, HttpStatusCode.NotFound)
+        assertNotNull(storage.session(), "a new run of failures")
+    }
+
+    @Test
+    fun aTokenRefusedToTheScreensAndTheBackgroundAtOnceIsRenewedOnce() = runTest {
+        val storage = MemorySettingsStorage().apply { saveSession(Session("old", "good", 0)) }
+        val forms = mutableListOf<Map<String, String>>()
+        val gate = CompletableDeferred<Unit>()
+        val logins = exchange(storage, fakeProvider(forms, gate = gate))
+        val screens = async { logins.renew(server.url, refused = "old") }
+        val background = async { logins.renew(server.url, refused = "old", quietly = true) }
+        advanceUntilIdle()
+        gate.complete(Unit)
+        assertEquals("access-1", screens.await()?.accessToken)
+        assertEquals("access-1", background.await()?.accessToken)
+        assertEquals(1, forms.size, "a rotated refresh token is sent once")
+    }
+
+    @Test
+    fun theScreensTakeTheTokenTheBackgroundRenewed() = runTest {
+        val storage = MemorySettingsStorage().apply { saveSession(Session("old", "good", 0)) }
+        val forms = mutableListOf<Map<String, String>>()
+        val logins = exchange(storage, fakeProvider(forms))
+        // The screens' client was made with the session as it was when the app opened.
+        val screens = ApiClient(server, storage.session(), dueApi({ storage.session()?.accessToken })) { logins.renew(server.url, it) }
+        assertNotNull(askWhatIsDue(storage, logins, server, dueApi({ "access-1" })))
+        assertEquals(9, screens.notifications().weighIn?.daysAgo)
+        assertEquals(1, forms.size, "renewed once, in the background")
+        screens.close()
+    }
+
+    @Test
+    fun anAnswerForASessionThatChangedMeanwhileIsDropped() = runTest {
+        val storage = MemorySettingsStorage().apply { saveSession(Session("alice", "good", 0)) }
+        val logins = exchange(storage, fakeProvider(mutableListOf()))
+        // Logged out and in again, perhaps as someone else, while the server answered for the old session.
+        val answer = askWhatIsDue(storage, logins, server, dueApi({ "alice" }, answering = { storage.saveSession(Session("bob", "his", 0)) }))
+        assertEquals(null, answer)
     }
 
     // --- Two holders of a token, such as the clients before and after Android made the screen again: a token taken from

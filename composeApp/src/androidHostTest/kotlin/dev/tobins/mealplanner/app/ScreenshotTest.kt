@@ -564,7 +564,7 @@ enum class Shot(
             error = "Could not start the login: Connection refused", busy = false, onLogin = {}, onOpenSettings = {},
         )
     }),
-    SETTINGS(heightDp = 1350, content = { _, _ ->
+    SETTINGS(heightDp = 1700, content = { _, _ ->
         ServerSettingsScreen(
             current = ServerSettings("https://mealplanner.example.nl"),
             account = "Anna",
@@ -583,6 +583,7 @@ enum class Shot(
             accountShops = AccountShops(MemorySettingsStorage().also { it.saveShops(setOf(Store.AH, Store.LIDL)) }, { ShopsSetting() }, { it }),
             onSave = {},
             onBack = {},
+            notifications = NotificationSettings(MemorySettingsStorage(), notificationAccess(allowed = true)),
         )
     }),
     // The "Not this ingredient" list of the Shopping card (issue 316): two offers set apart, each with "Take back"; in Dutch
@@ -603,14 +604,16 @@ enum class Shot(
 @Composable
 private fun notificationsCard(allowed: Boolean) {
     val storage = remember { MemorySettingsStorage() }
-    val access = object : NotificationAccess {
-        override val allowed = MutableStateFlow(allowed)
+    Column(Modifier.padding(16.dp)) { NotificationsCard(NotificationSettings(storage, notificationAccess(allowed))) }
+}
 
-        override fun ask() = Unit
+/** A platform that reports [allowed] and asks for and opens nothing. */
+private fun notificationAccess(allowed: Boolean) = object : NotificationAccess {
+    override val allowed = MutableStateFlow(allowed)
 
-        override fun openSettings() = Unit
-    }
-    Column(Modifier.padding(16.dp)) { NotificationsCard(NotificationSettings(storage, access)) }
+    override fun ask() = Unit
+
+    override fun openSettings() = Unit
 }
 
 /**
