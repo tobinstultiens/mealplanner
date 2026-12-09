@@ -38,6 +38,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.tobins.mealplanner.api.RecipeKind
@@ -168,7 +170,7 @@ fun RecipeListScreen(
                 val hidden = if (mealsOnly) notMealsHidden(mine, query) else 0
                 if (hidden > 0) NotShownLine(hidden) { mealsOnly = false }
                 // With none of my recipes the empty state below has the button.
-                bank?.takeIf { mine.isNotEmpty() }?.let { BankLink(it.size, onOpenBank) }
+                if (mine.isNotEmpty()) BankLink(bank?.size, onOpenBank)
             }
         }
         when (val current = state.recipes) {
@@ -225,17 +227,23 @@ private fun NotShownLine(count: Int, onShow: () -> Unit) {
     }
 }
 
-/** "Browse the bank" with how many recipes wait in it: the way from my recipes to the ones to add. */
+/**
+ * "Browse the bank" with how many recipes wait in it: the way from my recipes to the ones to add. With the bank not
+ * known ([count] null: its answer is on the way, or the server has no bank) the link keeps its place but is not drawn,
+ * so that the rows under it do not move when the answer comes.
+ */
 @Composable
-private fun BankLink(count: Int, onClick: () -> Unit) {
+private fun BankLink(count: Int?, onClick: () -> Unit) {
     val t = LocalStrings.current
     Column(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick).padding(horizontal = Spacing.ScreenEdge, vertical = Spacing.Related),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .then(if (count != null) Modifier.clickable(onClick = onClick) else Modifier.alpha(0f).clearAndSetSemantics {})
+            .padding(horizontal = Spacing.ScreenEdge, vertical = Spacing.Related),
         verticalArrangement = Arrangement.Center,
     ) {
         Text(t(RecipesMsg.BROWSE_BANK), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         Text(
-            t.plural(RecipesPlural.BANK_RECIPES, count),
+            t.plural(RecipesPlural.BANK_RECIPES, count ?: 0),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

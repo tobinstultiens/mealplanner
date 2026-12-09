@@ -132,6 +132,13 @@ class FakeBackend(
     @Volatile
     var recipeAnswer: java.util.concurrent.CountDownLatch? = null
 
+    /**
+     * While set, the recipe bank (`GET /api/recipes/bank`) is read at once but its answer is sent only once it opens, on a
+     * thread of its own: the Recipes tab gets its list first and the bank's answer later (issue 496).
+     */
+    @Volatile
+    var bankAnswer: java.util.concurrent.CountDownLatch? = null
+
     internal val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
         createContext("/") { exchange ->
             val frozen = changesHeld
@@ -141,7 +148,8 @@ class FakeBackend(
                 frozen.await(1, java.util.concurrent.TimeUnit.MINUTES)
             }
             val recipe = recipeAnswer?.takeIf { exchange.requestMethod == "GET" && path.matches(Regex("/api/recipes/\\d+")) }
-            exchange.respond(heldUntil = recipe)
+            val bank = bankAnswer?.takeIf { exchange.requestMethod == "GET" && path == "/api/recipes/bank" }
+            exchange.respond(heldUntil = recipe ?: bank)
         }
         start()
     }
