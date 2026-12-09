@@ -1,7 +1,6 @@
 package dev.tobins.mealplanner.app.shopping
 
-import dev.tobins.mealplanner.api.ShoppingItem
-import dev.tobins.mealplanner.api.ShoppingList
+import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.nowIso
 import dev.tobins.mealplanner.app.ui.todayIso
@@ -28,10 +27,10 @@ internal class ShoppingTicks(
     private val scope: CoroutineScope,
     private val weekStart: String,
     private val cache: ShoppingCache,
-    private val send: suspend (key: String, checked: Boolean) -> Load<ShoppingList>,
+    private val send: suspend (key: String, checked: Boolean) -> Load<WeekShopping>,
     private val isOffline: () -> Boolean,
     /** Called with the list to display whenever it changes. */
-    private val show: (ShoppingList) -> Unit,
+    private val show: (WeekShopping) -> Unit,
     /** Called for a tick that got no answer, or was not sent for lack of a connection; it stays waiting in the cache. */
     private val offline: (key: String, checked: Boolean) -> Unit,
     private val rejected: (message: String) -> Unit,
@@ -39,7 +38,7 @@ internal class ShoppingTicks(
     /** The day it is, for what a row shows when ticked ([ShoppingCache.choose]). */
     private val today: () -> String = ::todayIso,
 ) {
-    private var base: ShoppingList? = null
+    private var base: WeekShopping? = null
 
     /** Choices no request has dealt with yet; a request sends the latest one for its row. */
     private val wanted = mutableMapOf<String, Boolean>()
@@ -50,10 +49,10 @@ internal class ShoppingTicks(
     /** The rows a request of this week is still to be sent for. */
     val unsent: Set<String> get() = wanted.keys
 
-    private fun overlay(list: ShoppingList) = list.withTicks(waiting)
+    private fun overlay(list: WeekShopping) = list.withTicks(waiting)
 
     /** Takes a list from the server (or the stored copy); returns it with the waiting ticks laid over. */
-    fun reset(list: ShoppingList): ShoppingList {
+    fun reset(list: WeekShopping): WeekShopping {
         base = list
         waiting = cache.pending(weekStart).toMutableMap()
         return overlay(list)
@@ -118,16 +117,3 @@ internal val Load.Failed.refused: Boolean
  * the app could not read ([Load.Failed.unreadable]): the server was there for those.
  */
 internal val Load.Failed.noAnswer: Boolean get() = status == null && !unreadable
-
-/**
- * The list with [ticks] (checked or not, by item key) laid over every group that can be ticked:
- * this week's items and the buy-ahead and stock-up advice; an un-ticked row leaves the group of
- * bought items no meal needs any more.
- */
-internal fun ShoppingList.withTicks(ticks: Map<String, Boolean>): ShoppingList {
-    if (ticks.isEmpty()) return this
-    fun List<ShoppingItem>.ticked() = map { item -> ticks[item.key]?.let { item.copy(checked = it) } ?: item }
-    // An un-ticked row of the bought-but-no-longer-needed group goes at once, as the server takes it off.
-    val stillBought = noLongerNeeded.filter { ticks[it.key] != false }
-    return copy(items = items.ticked(), buyAhead = buyAhead.ticked(), stockUp = stockUp.ticked(), noLongerNeeded = stillBought)
-}

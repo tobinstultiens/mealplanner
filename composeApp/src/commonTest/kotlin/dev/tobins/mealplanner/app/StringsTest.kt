@@ -30,7 +30,7 @@ class StringsTest {
     private val sameInBothLanguages = setOf(
         CommonMsg.DETAILS, AppMsg.SLOT_LUNCH, AccountsMsg.CARD_SERVER, AccountsMsg.CARD_ACCOUNT, AccountsMsg.CARD_APP, AppMsg.LATER,
         AppMsg.LANGUAGE_ENGLISH, AppMsg.LANGUAGE_DUTCH, CommonMsg.OFFER_WAS, PricesMsg.PRICE_PER_KG, TrackingMsg.WEIGHING_ROW, TrackingMsg.AVG_KCAL,
-        AccountsMsg.SERVER_ADDRESS_HINT, ShoppingMsg.PACKS_TO_TAKE, AccountsMsg.APP_NAME, PlanMsg.ADJUST_SHORT_MEAL, PlanMsg.PREP_MEAL_NOTES,
+        AccountsMsg.SERVER_ADDRESS_HINT, AccountsMsg.APP_NAME, PlanMsg.ADJUST_SHORT_MEAL, PlanMsg.PREP_MEAL_NOTES,
         PlanMsg.STANDARD_CHIP, PricesMsg.VERDICT_UNIT_KG, RecipesMsg.ROW_COUNTED, RecipesMsg.ROW_NOT_COUNTED, IngredientsMsg.PRODUCT_SUMMARY, PlanMsg.FOOD_AMOUNT,
         TrackingMsg.NUTRIENT_OF, TrackingMsg.NUTRIENT_ONLY, TrackingMsg.ENTRY_KCAL, TrackingMsg.LOG_SCAN, TrackingMsg.LOG_TAB_RECENT,
     )
@@ -97,9 +97,8 @@ class StringsTest {
         )) {
             assertEquals(expected, listOf(0, 1, 2).map { strings.plural(CommonPlural.SERVINGS, it) })
         }
-        assertEquals("Elke winkel · 0 producten", Strings.Dutch.plural(ShoppingPlural.ANY_STORE_ITEMS, 0))
-        // The count is {0}, further arguments follow.
-        assertEquals("AH · 1 item on offer", Strings.English.plural(ShoppingPlural.STORE_ITEMS_ON_OFFER, 1, "AH"))
+        assertEquals("What your 4 dinner picks need, per store, and what is worth stocking up on.", Strings.English.plural(ShoppingPlural.INTRO, 4))
+        assertEquals("What your 1 dinner pick needs, per store, and what is worth stocking up on.", Strings.English.plural(ShoppingPlural.INTRO, 1))
     }
 
     @Test

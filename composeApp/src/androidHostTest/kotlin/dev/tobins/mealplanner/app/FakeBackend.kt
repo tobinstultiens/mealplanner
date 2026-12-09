@@ -30,6 +30,7 @@ import dev.tobins.mealplanner.api.RecipeKind
 import dev.tobins.mealplanner.api.RecipeSource
 import dev.tobins.mealplanner.api.Routines
 import dev.tobins.mealplanner.api.ShoppingAdvice
+import dev.tobins.mealplanner.api.ShoppingRow
 import dev.tobins.mealplanner.api.ShopsSetting
 import dev.tobins.mealplanner.api.StandardChosen
 import dev.tobins.mealplanner.api.RecipeTopping
@@ -61,7 +62,6 @@ import dev.tobins.mealplanner.app.plan.planningRoute
 import dev.tobins.mealplanner.app.plan.spare
 import dev.tobins.mealplanner.app.plan.standardOffer
 import dev.tobins.mealplanner.app.prices.changeExclusions
-import dev.tobins.mealplanner.app.prices.judged
 import dev.tobins.mealplanner.app.prices.offerList
 import dev.tobins.mealplanner.app.prices.offers
 import dev.tobins.mealplanner.app.prices.prices
@@ -74,7 +74,7 @@ import dev.tobins.mealplanner.app.recipes.picksRoute
 import dev.tobins.mealplanner.app.recipes.mine
 import dev.tobins.mealplanner.app.recipes.recipesJson
 import dev.tobins.mealplanner.app.recipes.summary
-import dev.tobins.mealplanner.app.shopping.shopping
+import dev.tobins.mealplanner.app.shopping.shoppingRoute
 import dev.tobins.mealplanner.app.tracking.changeWeights
 import dev.tobins.mealplanner.app.tracking.diaryDay
 import dev.tobins.mealplanner.app.tracking.logFoodCatalogue
@@ -89,6 +89,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
 
@@ -179,6 +180,11 @@ class FakeBackend(
 ) : AutoCloseable {
     /** Every call that changed something, as `PUT /api/recipes/7/rotation {"inRotation":false}`, for a test to read. */
     val changes: MutableList<String> = CopyOnWriteArrayList()
+
+    /** What the shopping list of the picks has since the server started (issue 476): the rows ticked (the chicken's is), the own items and the suggestions put on the list. */
+    internal val shoppingChecked: MutableSet<String> = ConcurrentHashMap.newKeySet<String>().apply { add("i1") }
+    internal val ownItems: MutableList<ShoppingRow> = CopyOnWriteArrayList()
+    internal val stockedUp: MutableSet<Long> = ConcurrentHashMap.newKeySet()
 
     /** Every call the server got, as `GET /api/recipes/bank`, for a test to tell that something was asked (or not). */
     val requests: MutableList<String> = CopyOnWriteArrayList()
@@ -383,6 +389,7 @@ class FakeBackend(
         if (parts.getOrNull(1) == "registration" || parts.getOrNull(1) == "registrations") return registrationRoute(method, parts, sent)
         if (parts.getOrNull(1) == "plans" && parts.getOrNull(6) == "foods") return foodsRoute(method, path, parts, sent)
         if (parts.getOrNull(1) == "log") return logRoute(method, path, parts, sent)
+        if (parts.getOrNull(1) == "shopping") return shoppingRoute(method, parts, sent)
         if (parts.getOrNull(1) == "diary" && parts.getOrNull(2) == "entries") return diaryEntryRoute(method, path, parts, sent)
         if (parts.getOrNull(1) == "diary" && parts.getOrNull(2) == "week") return diaryWeekRoute(parts[3])
         return when {
@@ -443,7 +450,6 @@ class FakeBackend(
                 changes += "POST $path"
                 json.encodeToString(plan(parts[2]))
             }
-            parts.size == 4 && parts[1] == "plans" && parts[3] == "shopping" -> json.encodeToString(judged(shopping(parts[2])))
             path == "/api/offers/exclusions" -> changeExclusions(method, sent, query)
             path == "/api/offers" -> json.encodeToString(if (emptyOffers) OffersState(emptyList(), emptyList()) else offers)
             path == "/api/prices" -> json.encodeToString(if (emptyPrices) PricesState(emptyList(), emptyList(), null) else prices)

@@ -179,12 +179,6 @@ internal fun ThemeMode.msg() = when (this) {
     ThemeMode.DARK -> AppMsg.THEME_DARK
 }
 
-/** The label of a shopping view choice. */
-internal fun ShoppingView.msg() = when (this) {
-    ShoppingView.SECTION -> AppMsg.VIEW_SECTION
-    ShoppingView.STORE -> AppMsg.VIEW_STORE
-}
-
 private fun MealSlot.msg() = when (this) {
     MealSlot.BREAKFAST -> AppMsg.SLOT_BREAKFAST
     MealSlot.LUNCH -> AppMsg.SLOT_LUNCH

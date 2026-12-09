@@ -14,14 +14,12 @@ import dev.tobins.mealplanner.api.PrepSlot
 import dev.tobins.mealplanner.api.RecipeKind
 import dev.tobins.mealplanner.api.RecipeSource
 import dev.tobins.mealplanner.api.RecipeSummary
-import dev.tobins.mealplanner.api.ShoppingList
 import dev.tobins.mealplanner.api.SparePortion
 import dev.tobins.mealplanner.api.WeekPlan
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.recipes.MealToCook
 import dev.tobins.mealplanner.app.recipes.RecipesMsg
 import dev.tobins.mealplanner.app.recipes.sentence
-import dev.tobins.mealplanner.app.shopping.nothingToBuyText
 import dev.tobins.mealplanner.app.ui.plusDays
 import dev.tobins.mealplanner.app.ui.servingsText
 import kotlin.test.Test
@@ -219,14 +217,5 @@ class PrepTest {
         assertEquals(false, later.copy(skipped = true).fromBatch, "a skipped one holds nothing")
         assertNull(MealToCook(1, 0.75, 0.0, skipped = false).amountsFactor(4, asWritten = false), "yesterday's leftovers stay as written, as before")
         assertEquals("In this meal: 1.25 servings", Strings.English(RecipesMsg.IN_THIS_MEAL, servingsText(1.25, Strings.English)))
-    }
-
-    @Test
-    fun aWeekOfOnlyAnEarlierBatchSaysWhyItHasNothingToBuy() {
-        val empty = ShoppingList("2026-11-23", emptyList(), emptyList())
-        assertEquals("Nothing to buy: no meals are planned for this week.", nothingToBuyText(empty, Strings.English))
-        val tail = empty.copy(preppedBoughtIn = "2026-11-16")
-        assertEquals("Nothing to buy: this week's prepped meals were bought with the list of the week of 16 Nov.", nothingToBuyText(tail, Strings.English))
-        assertEquals("Niets te kopen: de geprepte maaltijden van deze week zijn gekocht met de lijst van de week van 16 nov.", nothingToBuyText(tail, Strings.Dutch))
     }
 }

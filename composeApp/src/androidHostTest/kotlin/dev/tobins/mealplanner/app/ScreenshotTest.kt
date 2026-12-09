@@ -75,7 +75,6 @@ import dev.tobins.mealplanner.api.RecipeSource
 import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.api.Sex
 import dev.tobins.mealplanner.api.ShoppingAdvice
-import dev.tobins.mealplanner.api.ShoppingItem
 import dev.tobins.mealplanner.api.ShopsSetting
 import dev.tobins.mealplanner.api.StandardMeal
 import dev.tobins.mealplanner.api.StandardSwitch
@@ -123,7 +122,6 @@ import dev.tobins.mealplanner.app.plan.SpareCard
 import dev.tobins.mealplanner.app.plan.StandardMealRow
 import dev.tobins.mealplanner.app.plan.prepDays
 import dev.tobins.mealplanner.app.plan.slotLabel
-import dev.tobins.mealplanner.app.prices.DealDetail
 import dev.tobins.mealplanner.app.prices.OffersScreen
 import dev.tobins.mealplanner.app.prices.PricesScreen
 import dev.tobins.mealplanner.app.recipes.CookMode
@@ -152,8 +150,6 @@ import dev.tobins.mealplanner.app.recipes.rememberFound
 import dev.tobins.mealplanner.app.shopping.ShoppingCache
 import dev.tobins.mealplanner.app.shopping.ShoppingScreen
 import dev.tobins.mealplanner.app.shopping.ShoppingSession
-import dev.tobins.mealplanner.app.shopping.dealOffers
-import dev.tobins.mealplanner.app.shopping.shoppingList
 import dev.tobins.mealplanner.app.shopping.shoppingServer
 import dev.tobins.mealplanner.app.tracking.KeptWeightNote
 import dev.tobins.mealplanner.app.tracking.DiaryScreen
@@ -197,18 +193,6 @@ data class Look(val dark: Boolean, val widthDp: Int, val fontScale: Float) {
     val name get() = "${if (dark) "dark" else "light"}-${widthDp}dp-x$fontScale"
 }
 
-/** The title and body of the deals of the shopping row [key] ([DealDialog]), as a dialog is a window of its own. */
-@Composable
-private fun dealDetail(api: ApiClient, key: String) {
-    var item by remember { mutableStateOf<ShoppingItem?>(null) }
-    LaunchedEffect(Unit) { item = api.shoppingList(FakeBackend.WEEK_START).items.single { it.key == key } }
-    val row = item ?: return
-    Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(row.name, style = MaterialTheme.typography.headlineSmall)
-        DealDetail(row.dealOffers(Store.entries.toSet(), FakeBackend.TODAY), FakeBackend.TODAY, onExclude = {})
-    }
-}
-
 /** A shopping session over [api] on a device of its own, for the screens that use its "Not this ingredient". */
 @Composable
 private fun rememberSession(api: ApiClient): ShoppingSession {
@@ -228,17 +212,10 @@ private fun excludedOffers(api: ApiClient) {
 }
 
 @Composable
-private fun shopping(api: ApiClient, shoppingMode: Boolean, view: ShoppingView = ShoppingView.SECTION, store: Store? = null, shops: Set<Store>? = null) {
-    val storage = remember {
-        MemorySettingsStorage().also {
-            it.saveShoppingMode(shoppingMode)
-            it.saveShoppingView(view)
-            it.saveShoppingStore(store)
-        }
-    }
+private fun shopping(api: ApiClient) {
     val scope = rememberCoroutineScope()
-    val session = remember { ShoppingSession(scope, api.shoppingServer(), ShoppingCache(storage)) }
-    ShoppingScreen(session, storage, remember { AccountShops(storage, { shops?.let { ShopsSetting(it.toList()) } ?: api.shops() }, { it }) }, {}, {})
+    val session = remember { ShoppingSession(scope, api.shoppingServer(), ShoppingCache(MemorySettingsStorage())) }
+    ShoppingScreen(session)
 }
 
 /** A saved profile with a portion range, a priority and a fibre target other than the defaults, for the profile screen. */
@@ -675,10 +652,8 @@ enum class Shot(
     REMOVE_MIXED_PREP_NL(dutch = true, heightDp = 560, content = { _, _ -> removePrepQuestion(mixed = true) }),
     REMOVE_MIXED_PREP_MADE(heightDp = 640, content = { _, _ -> removePrepQuestion(made = true, mixed = true) }),
     REMOVE_MIXED_PREP_MADE_NL(dutch = true, heightDp = 720, content = { _, _ -> removePrepQuestion(made = true, mixed = true) }),
-    // A week whose only meal is of last week's batch: still to plan, no recipes missing, and nothing to buy because last week's list bought it.
+    // A week whose only meal is of last week's batch: still to plan, no recipes missing.
     PLAN_PREPPED_TAIL(tailOnly = true, heightDp = 2400, content = { api, _ -> PlanScreen(api, { _, _ -> }, {}, {}, {}) }),
-    SHOPPING_PREPPED_TAIL(tailOnly = true, content = { api, _ -> shopping(api, shoppingMode = false) }),
-    SHOPPING_PREPPED_TAIL_NL(tailOnly = true, dutch = true, content = { api, _ -> shopping(api, shoppingMode = false) }),
     // A share in the box on its last day: eat it today or throw it away; with the meals it can still go to.
     SPARE_LAST_DAY(heightDp = 400, content = { _, _ -> spareOnItsLastDay() }),
     SPARE_LAST_DAY_NL(dutch = true, heightDp = 400, content = { _, _ -> spareOnItsLastDay() }),
@@ -703,45 +678,12 @@ enum class Shot(
     RECIPE_PICKER_STANDARD(heightDp = 1400, content = { api, _ -> recipePicker(api, standard = true) }),
     RECIPE_PICKER_STANDARD_NL(dutch = true, heightDp = 1400, content = { api, _ -> recipePicker(api, standard = true) }),
     RECIPE_PICKER_STANDARD_X2(heightDp = 2200, fontScale = 2.0f, content = { api, _ -> recipePicker(api, standard = true) }),
-    SHOPPING(heightDp = 2200, content = { api, _ -> shopping(api, shoppingMode = false) }),
-    SHOPPING_MODE(heightDp = 2200, content = { api, _ -> shopping(api, shoppingMode = true) }),
-    SHOPPING_WITHOUT_JUMBO(heightDp = 2200, content = { api, _ -> shopping(api, shoppingMode = false, shops = setOf(Store.AH, Store.LIDL)) }),
-    SHOPPING_EMPTY(emptyWeek = true, content = { api, _ -> shopping(api, shoppingMode = false) }),
-    SHOPPING_STORES(heightDp = 2200, content = { api, _ -> shopping(api, shoppingMode = false, view = ShoppingView.STORE) }),
-    SHOPPING_AT_JUMBO(heightDp = 1500, content = { api, _ -> shopping(api, shoppingMode = false, view = ShoppingView.STORE, store = Store.JUMBO) }),
-    // The price verdicts under the deals (issue 118), weeks into the history, by section and per store, in both languages and at the largest font.
-    SHOPPING_VERDICTS(laterVerdicts = true, shows = "Real deal", heightDp = 2200, content = { api, _ -> shopping(api, shoppingMode = false) }),
-    SHOPPING_VERDICTS_NL(laterVerdicts = true, shows = "Echte aanbieding", dutch = true, heightDp = 2200, content = { api, _ -> shopping(api, shoppingMode = false) }),
-    SHOPPING_VERDICTS_X2(laterVerdicts = true, shows = "No real discount", fontScale = 2.0f, heightDp = 6400, content = { api, _ -> shopping(api, shoppingMode = false) }),
-    // In Dutch, whose words are longest ("aanbieding", "goedkoper"), down to the buy-ahead and stock-up rows.
-    SHOPPING_VERDICTS_X2_NL(laterVerdicts = true, dutch = true, shows = "Geen echte korting", fontScale = 2.0f, heightDp = 7000, content = { api, _ -> shopping(api, shoppingMode = false) }),
-    // A tap on a deal (issues 118 and 316): the dialog's title and body with the chicken's offer, its verdict, the cheaper pack, its
-    // earlier offers and "Not this ingredient". Early on, the pepper's: too new to judge.
-    DEAL_DETAIL(laterVerdicts = true, shows = "Earlier offers", heightDp = 640, content = { api, _ -> dealDetail(api, "i1") }),
-    DEAL_DETAIL_NL(laterVerdicts = true, dutch = true, shows = "Eerdere aanbiedingen", heightDp = 700, content = { api, _ -> dealDetail(api, "i1") }),
-    DEAL_DETAIL_X2(laterVerdicts = true, fontScale = 2.0f, shows = "Earlier offers", heightDp = 1400, content = { api, _ -> dealDetail(api, "i1") }),
-    DEAL_DETAIL_X2_NL(laterVerdicts = true, dutch = true, fontScale = 2.0f, shows = "Eerdere aanbiedingen", heightDp = 1500, content = { api, _ -> dealDetail(api, "i1") }),
-    DEAL_DETAIL_EARLY(shows = "Too new to judge", heightDp = 360, content = { api, _ -> dealDetail(api, "i9") }),
-    SHOPPING_VERDICTS_STORES(laterVerdicts = true, shows = "Real deal", heightDp = 2200, content = { api, _ -> shopping(api, shoppingMode = false, view = ShoppingView.STORE) }),
-    SHOPPING_VERDICTS_MODE_NL(laterVerdicts = true, shows = "Echte aanbieding", dutch = true, heightDp = 2200, content = { api, _ -> shopping(api, shoppingMode = true) }),
-    // "Not this ingredient" on the pepper's deal (issue 316): the row without its chip, and the snackbar with Undo.
-    SHOPPING_NOT_THIS_INGREDIENT(
-        heightDp = 900,
-        taps = listOf("AH €2.24" to "Not this ingredient", "Not this ingredient" to "no longer counts as"),
-        content = { api, _ -> shopping(api, shoppingMode = false) },
-    ),
-    SHOPPING_NOT_THIS_INGREDIENT_NL(
-        dutch = true,
-        heightDp = 900,
-        taps = listOf("AH €2,24" to "Niet dit ingrediënt", "Niet dit ingrediënt" to "telt niet meer als"),
-        content = { api, _ -> shopping(api, shoppingMode = false) },
-    ),
-    SHOPPING_NOT_THIS_INGREDIENT_X2(
-        fontScale = 2.0f,
-        heightDp = 1500,
-        taps = listOf("AH €2.24" to "Not this ingredient", "Not this ingredient" to "no longer counts as"),
-        content = { api, _ -> shopping(api, shoppingMode = false) },
-    ),
+    // The short list of the redesign (issue 476): three suggestions to stock up on, a card each for Jumbo, Lidl and AH with
+    // the chicken ticked, and "Any store" with an own item; in Dutch, at the largest font, and a week with nothing picked.
+    SHOPPING(heightDp = 1500, content = { api, _ -> shopping(api) }),
+    SHOPPING_NL(dutch = true, heightDp = 1500, content = { api, _ -> shopping(api) }),
+    SHOPPING_X2(fontScale = 2.0f, heightDp = 3000, content = { api, _ -> shopping(api) }),
+    SHOPPING_EMPTY(emptyWeek = true, content = { api, _ -> shopping(api) }),
     RECIPES(heightDp = 1100, content = { api, _ -> RecipeListScreen(api, {}, {}, {}, {}) }),
     RECIPES_ROTATION(heightDp = 1100, content = { api, _ -> RecipeListScreen(api, {}, {}, {}, {}, initialChoice = RotationChoice.IN_ROTATION) }),
     RECIPES_NOT_IN_ROTATION(heightDp = 800, content = { api, _ -> RecipeListScreen(api, {}, {}, {}, {}, initialChoice = RotationChoice.OUT_OF_ROTATION) }),
@@ -929,9 +871,6 @@ enum class Shot(
     SNACKBAR_LINK_NL(dutch = true, heightDp = 200, content = { _, _ -> addedSnackbar() }),
     // In Dutch, where "Boodschappen" and "Voortgang" are the longest labels of the bottom bar (#190).
     SHELL_NL(dutch = true, content = { _, settings -> shell(settings, AppLanguage.DUTCH) }),
-    // The week of the shopping list must stay readable at the largest font setting (#190).
-    SHOPPING_HEADER_X2(heightDp = 700, fontScale = 2.0f, content = { api, _ -> shopping(api, shoppingMode = false) }),
-    SHOPPING_HEADER_X2_NL(dutch = true, heightDp = 700, fontScale = 2.0f, content = { api, _ -> shopping(api, shoppingMode = false) }),
     SHELL(content = { _, settings -> shell(settings) }),
     // The dialog's body: a dialog is a window of its own that the picture of the frame does not include.
     UPDATE_NOTES(content = { _, _ ->

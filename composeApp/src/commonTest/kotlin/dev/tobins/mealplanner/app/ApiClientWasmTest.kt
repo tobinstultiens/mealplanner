@@ -19,7 +19,6 @@ import dev.tobins.mealplanner.api.RecipeSettings
 import dev.tobins.mealplanner.api.Routines
 import dev.tobins.mealplanner.api.Sex
 import dev.tobins.mealplanner.api.ShoppingAdvice
-import dev.tobins.mealplanner.api.ShoppingAdviceGroup
 import dev.tobins.mealplanner.api.ShopsSetting
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.app.accounts.health
@@ -59,15 +58,13 @@ import dev.tobins.mealplanner.app.recipes.setCookingRepo
 import dev.tobins.mealplanner.app.recipes.syncCookingSite
 import dev.tobins.mealplanner.app.recipes.updateRecipe
 import dev.tobins.mealplanner.app.recipes.updateRecipeSettings
-import dev.tobins.mealplanner.app.shopping.addShoppingExtra
-import dev.tobins.mealplanner.app.shopping.removeShoppingExtra
+import dev.tobins.mealplanner.app.shopping.addWeekShoppingExtra
+import dev.tobins.mealplanner.app.shopping.putStockUpOnList
+import dev.tobins.mealplanner.app.shopping.removeWeekShoppingExtra
 import dev.tobins.mealplanner.app.shopping.saveShoppingAdvice
-import dev.tobins.mealplanner.app.shopping.setShoppingChecked
-import dev.tobins.mealplanner.app.shopping.setShoppingDismissed
+import dev.tobins.mealplanner.app.shopping.setWeekShoppingChecked
 import dev.tobins.mealplanner.app.shopping.shoppingAdvice
-import dev.tobins.mealplanner.app.shopping.shoppingList
-import dev.tobins.mealplanner.app.shopping.tickShoppingAgain
-import dev.tobins.mealplanner.app.shopping.useUpShopping
+import dev.tobins.mealplanner.app.shopping.weekShopping
 import dev.tobins.mealplanner.app.tracking.changeLoggedFood
 import dev.tobins.mealplanner.app.tracking.deleteWeight
 import dev.tobins.mealplanner.app.tracking.logPickedFood
@@ -91,7 +88,7 @@ import kotlin.test.assertEquals
  */
 class ApiClientWasmTest {
     private val week = """{"weekStart":"2026-11-16","targets":{"kcal":2000,"proteinG":100},"days":[],"emptySlots":[]}"""
-    private val list = """{"weekStart":"2026-11-16","items":[],"staples":[]}"""
+    private val list = """{"weekStart":"2026-11-16","groups":[]}"""
     private val summary = """{"id":1,"title":"Soup","section":"Dinner","tags":[],"servings":2,"source":"MANUAL","kind":"MEAL","plannable":true}"""
     private val recipe = """{"summary":$summary,"ingredients":[],"instructions":"","problems":[]}"""
     private val ingredient = """{"id":1,"name":"Onion","food":null,"gramsPerPiece":null,"gramsPerMl":null,"category":null,"pricePerKg":null,"isStaple":false}"""
@@ -195,10 +192,8 @@ class ApiClientWasmTest {
             api.setCookingRepo(CookingRepoSetting(null, noSite = true))
             api.logFood(LogEntry(date = "2026-11-16", description = "Apple", kcal = 50.5, proteinG = 0.5))
             api.setWeight("2026-11-16", 80.5)
-            api.setShoppingChecked("2026-11-16", "i1", true)
-            api.tickShoppingAgain("2026-11-16", "i1")
-            api.useUpShopping("2026-11-16", "i1")
-            api.addShoppingExtra("2026-11-16", "Coffee")
+            api.setWeekShoppingChecked("2026-11-16", "i1", true)
+            api.addWeekShoppingExtra("2026-11-16", "Coffee")
             api.saveShoppingAdvice(ShoppingAdvice(buyAhead = true, stockUp = false))
             api.generateRecipe(GenerateRequest())
             api.generateIntoPlan("2026-11-16", 1, MealSlot.LUNCH, GenerateRequest(slot = MealSlot.LUNCH, wish = "soup"))
@@ -220,10 +215,8 @@ class ApiClientWasmTest {
                 """PUT /api/sync/cooking/repo {"url":null,"noSite":true}""",
                 """POST /api/log {"id":0,"date":"2026-11-16","description":"Apple","kcal":50.5,"proteinG":0.5}""",
                 """PUT /api/weights/2026-11-16 80.5""",
-                """PUT /api/plans/2026-11-16/shopping {"key":"i1","checked":true}""",
-                """PUT /api/plans/2026-11-16/shopping/again {"key":"i1"}""",
-                """POST /api/plans/2026-11-16/shopping/use-up {"key":"i1"}""",
-                """POST /api/plans/2026-11-16/shopping/extras {"name":"Coffee"}""",
+                """PUT /api/shopping/2026-11-16 {"key":"i1","checked":true}""",
+                """POST /api/shopping/2026-11-16/extras {"name":"Coffee"}""",
                 """PUT /api/shopping-advice {"buyAhead":true,"stockUp":false}""",
                 """POST /api/recipes/generate {"mode":"PREFERENCE","slot":"DINNER","wish":""}""",
                 """POST /api/plans/2026-11-16/meals/1/LUNCH/generate {"mode":"PREFERENCE","slot":"LUNCH","wish":"soup"}""",
@@ -250,15 +243,14 @@ class ApiClientWasmTest {
             api.day("2026-11-16"); api.weights(); api.deleteWeight("2026-11-16"); api.ingredients()
             api.setStaple(1, true); api.setStaple(1, false); api.setOnHand(1, true); api.pantry()
             api.offers("2026-11-16"); api.refreshOffers(); api.prices(); api.refreshPrices()
-            api.shoppingList("2026-11-16"); api.shoppingAdvice(); api.removeShoppingExtra("2026-11-16", 1)
-            api.setShoppingDismissed("2026-11-16", ShoppingAdviceGroup.entries.first(), true)
-            api.setShoppingDismissed("2026-11-16", ShoppingAdviceGroup.entries.first(), false)
+            api.weekShopping("2026-11-16"); api.shoppingAdvice(); api.removeWeekShoppingExtra("2026-11-16", 1)
+            api.putStockUpOnList("2026-11-16", 7)
             api.routines(); api.unmapped(); api.ingredientSections(); api.searchFoods("ui"); api.foodDataset()
             api.profile(); api.plan("2026-11-16"); api.shops(); api.generatePlan("2026-11-16")
             api.rerollMeal("2026-11-16", 1, MealSlot.DINNER); api.setMealLocked("2026-11-16", 1, MealSlot.DINNER, true)
             api.setMealLocked("2026-11-16", 1, MealSlot.DINNER, false)
             api.deleteLog(1); api.deleteRecipe(1)
         }
-        assertEquals(37, requests.size)
+        assertEquals(36, requests.size)
     }
 }

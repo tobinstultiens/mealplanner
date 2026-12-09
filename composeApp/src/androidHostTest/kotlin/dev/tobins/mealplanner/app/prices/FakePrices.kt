@@ -12,8 +12,6 @@ import dev.tobins.mealplanner.api.PastOffer
 import dev.tobins.mealplanner.api.PriceRaise
 import dev.tobins.mealplanner.api.PriceVerdict
 import dev.tobins.mealplanner.api.PricesState
-import dev.tobins.mealplanner.api.ShoppingItem
-import dev.tobins.mealplanner.api.ShoppingList
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.VerdictKind
 import dev.tobins.mealplanner.api.VerdictMeasure
@@ -97,12 +95,6 @@ internal fun FakeBackend.verdictOf(offer: Offer): PriceVerdict? {
 }
 
 internal fun FakeBackend.judged(offer: Offer): Offer = offer.copy(verdict = verdictOf(offer))
-
-/** [list] as the server sends it: its offers with their verdicts, wherever they are on it. */
-internal fun FakeBackend.judged(list: ShoppingList): ShoppingList {
-    fun List<ShoppingItem>.judged() = map { item -> item.copy(offers = item.offers.map { judged(it) }) }
-    return list.copy(items = list.items.judged(), buyAhead = list.buyAhead.judged(), stockUp = list.stockUp.judged(), noLongerNeeded = list.noLongerNeeded.judged())
-}
 
 internal val FakeBackend.offers get() = OffersState(
     offers = offerList.map { judged(it) },

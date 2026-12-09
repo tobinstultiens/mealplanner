@@ -1,0 +1,44 @@
+package dev.tobins.mealplanner.app.shopping
+
+import dev.tobins.mealplanner.api.ShoppingCheck
+import dev.tobins.mealplanner.api.ShoppingExtraInput
+import dev.tobins.mealplanner.api.WeekShopping
+import dev.tobins.mealplanner.app.ApiClient
+import io.ktor.client.call.body
+import io.ktor.client.request.delete
+import io.ktor.client.request.get
+import io.ktor.client.request.post
+import io.ktor.client.request.put
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
+
+/*
+ * The server calls of the shopping list of the week's picks (issues 474 and 475): the list, its ticks, own items and the
+ * suggestions to stock up on. Each answers the week's list. They are extensions of [ApiClient], which keeps the address,
+ * the login, the errors and the retries for all of them.
+ */
+
+suspend fun ApiClient.weekShopping(weekStart: String): WeekShopping = http.get("api/shopping/$weekStart").body()
+
+/** Ticks a row off or back on; [shown] is what the phone showed of the row, for a tick that is sent late. */
+suspend fun ApiClient.setWeekShoppingChecked(weekStart: String, key: String, checked: Boolean, shown: ShoppingCheck.Shown? = null): WeekShopping =
+    http.put("api/shopping/$weekStart") {
+        contentType(ContentType.Application.Json)
+        setBody(ShoppingCheck(key, checked, shown = shown))
+    }.body()
+
+/** Puts an own item such as "Coffee" on the list from [weekStart] on. */
+suspend fun ApiClient.addWeekShoppingExtra(weekStart: String, name: String): WeekShopping =
+    http.post("api/shopping/$weekStart/extras") {
+        contentType(ContentType.Application.Json)
+        setBody(ShoppingExtraInput(name))
+    }.body()
+
+/** Takes the own item [id] (the number in its key `x:<id>`) off the list for good. */
+suspend fun ApiClient.removeWeekShoppingExtra(weekStart: String, id: Long): WeekShopping =
+    http.delete("api/shopping/$weekStart/extras/$id").body()
+
+/** Puts the suggestion to stock up on [ingredientId] on the list, as an own item. */
+suspend fun ApiClient.putStockUpOnList(weekStart: String, ingredientId: Long): WeekShopping =
+    http.put("api/shopping/$weekStart/stock-up/$ingredientId").body()

@@ -1,9 +1,8 @@
 package dev.tobins.mealplanner.app
 
 import dev.tobins.mealplanner.api.OfferExclusions
-import dev.tobins.mealplanner.api.ShoppingAdviceGroup
 import dev.tobins.mealplanner.api.ShoppingCheck
-import dev.tobins.mealplanner.api.ShoppingList
+import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.app.prices.ExclusionChange
 import dev.tobins.mealplanner.app.shopping.ShoppingCache
 import dev.tobins.mealplanner.app.shopping.ShoppingServer
@@ -63,15 +62,12 @@ class PageVisibilityTest {
     /** Counts what the shopping list asks; every list is the same empty one. */
     private class CountingServer : ShoppingServer {
         var lists = 0
-        private fun noItems(week: String) = Load.Ready(ShoppingList(week, listOf(), staples = listOf()))
-        override suspend fun list(weekStart: String): Load<ShoppingList> = noItems(weekStart).also { lists++ }
-        override suspend fun check(weekStart: String, key: String, checked: Boolean, grams: Double?, shown: ShoppingCheck.Shown?) = noItems(weekStart)
-        override suspend fun dismiss(weekStart: String, group: ShoppingAdviceGroup, dismissed: Boolean) = noItems(weekStart)
+        private fun noItems(week: String) = Load.Ready(WeekShopping(week, listOf()))
+        override suspend fun list(weekStart: String): Load<WeekShopping> = noItems(weekStart).also { lists++ }
+        override suspend fun check(weekStart: String, key: String, checked: Boolean, shown: ShoppingCheck.Shown?) = noItems(weekStart)
         override suspend fun addExtra(weekStart: String, name: String) = noItems(weekStart)
         override suspend fun removeExtra(weekStart: String, id: Long) = noItems(weekStart)
-        override suspend fun tickAgain(weekStart: String, key: String) = noItems(weekStart)
-        override suspend fun useUp(weekStart: String, key: String) = noItems(weekStart)
-        override suspend fun putOnHand(ingredientId: Long): Load<Unit> = Load.Ready(Unit)
+        override suspend fun addStockUp(weekStart: String, ingredientId: Long) = noItems(weekStart)
         override suspend fun setExcluded(change: ExclusionChange): Load<OfferExclusions> = Load.Ready(OfferExclusions(emptyList()))
         override suspend fun exclusions(): Load<OfferExclusions> = Load.Ready(OfferExclusions(emptyList()))
     }
@@ -79,28 +75,28 @@ class PageVisibilityTest {
     @Test
     fun aHiddenPageStopsTheShoppingChecksAndTheClockAndShowingItFetchesOnce() = runTest {
         val server = CountingServer()
-        val session = ShoppingSession(backgroundScope, server, ShoppingCache(MemorySettingsStorage()), { "2026-11-18" }, shoppingMode = { true })
+        val session = ShoppingSession(backgroundScope, server, ShoppingCache(MemorySettingsStorage()), { "2026-11-18" })
         val front = AppFront(inFront = true)
         val stop = watchPageVisibility(front::report)
         var clockReads = 0
         backgroundScope.launch { session.follow(front, loggedIn = true) }
         backgroundScope.launch { front.whileInFront(30.seconds) { clockReads++ } }
         session.resume()
-        advanceTimeBy(61_000)
+        advanceTimeBy(121_000)
         runCurrent()
-        assertEquals(3, server.lists, "on showing and every 30 s in shopping mode")
-        assertEquals(3, clockReads)
+        assertEquals(2, server.lists, "on showing and every 2 minutes")
+        assertEquals(5, clockReads)
 
         switchPage(hidden = true)
         advanceTimeBy(10 * 60_000)
         runCurrent()
-        assertEquals(3, server.lists, "no checks while hidden")
-        assertEquals(3, clockReads, "no clock while hidden")
+        assertEquals(2, server.lists, "no checks while hidden")
+        assertEquals(5, clockReads, "no clock while hidden")
 
         switchPage(hidden = false)
         runCurrent()
-        assertEquals(4, server.lists, "fetched once on return")
-        assertEquals(4, clockReads, "the clock read at once on return")
+        assertEquals(3, server.lists, "fetched once on return")
+        assertEquals(6, clockReads, "the clock read at once on return")
         stop()
     }
 }

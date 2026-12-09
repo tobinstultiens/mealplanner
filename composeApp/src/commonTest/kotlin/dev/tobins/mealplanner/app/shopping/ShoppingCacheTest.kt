@@ -1,7 +1,8 @@
 package dev.tobins.mealplanner.app.shopping
 
-import dev.tobins.mealplanner.api.ShoppingItem
-import dev.tobins.mealplanner.api.ShoppingList
+import dev.tobins.mealplanner.api.WeekShopping
+import dev.tobins.mealplanner.api.Offer
+import dev.tobins.mealplanner.api.ShoppingCheck
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.app.MemorySettingsStorage
 import dev.tobins.mealplanner.app.logOut
@@ -11,10 +12,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class ShoppingCacheTest {
-    private fun item(key: String, checked: Boolean = false) =
-        ShoppingItem(key, key, 100.0, null, "Vegetables", listOf("Soup"), onHand = false, checked = checked)
+    /** As the app stored a list of the plan's days: its list does not read as one of the picks, its waiting tick does. */
+    private val legacyEntry = """{"list":{"weekStart":"2026-11-09","items":[{"key":"a","name":"a","grams":100.0,"pieces":null,"category":"Vegetables","recipes":["Soup"],"onHand":false,"checked":false}],"staples":[]},"savedAt":"earlier","pending":{"a":true}}"""
 
-    private val list = ShoppingList("2026-11-16", listOf(item("a"), item("b", checked = true)), staples = emptyList())
+    private val list = weekList("2026-11-16", row("a"), row("b", checked = true))
 
     @Test
     fun keepsTheLastListAndAppliesOfflineTicks() {
@@ -27,13 +28,13 @@ class ShoppingCacheTest {
 
         val (stored, savedAt) = cache.load("2026-11-16")!!
         assertEquals("Fri 13 Nov 12:00", savedAt)
-        assertEquals(listOf(true, false), stored.items.map { it.checked })
+        assertEquals(listOf(true, false), stored.rows.map { it.checked })
         assertEquals(mapOf("a" to true, "b" to false), cache.pending("2026-11-16"))
 
         cache.forget("2026-11-16", "a", true)
         cache.forget("2026-11-16", "b", false)
         assertEquals(emptyMap(), cache.pending("2026-11-16"))
-        assertEquals(listOf(false, true), cache.load("2026-11-16")!!.first.items.map { it.checked }, "back to the server's ticks")
+        assertEquals(listOf(false, true), cache.load("2026-11-16")!!.first.rows.map { it.checked }, "back to the server's ticks")
         assertNull(cache.load("2026-11-23"), "weeks are kept apart")
     }
 
@@ -42,37 +43,28 @@ class ShoppingCacheTest {
         val cache = ShoppingCache(MemorySettingsStorage())
         cache.save(list, "earlier")
         cache.choose(list.weekStart, "a", true)
-        cache.save(list.copy(items = listOf(item("c"))), "later")
-        assertEquals(listOf("c"), cache.load(list.weekStart)!!.first.items.map { it.key })
+        cache.save(weekList(list.weekStart, row("c")), "later")
+        assertEquals(listOf("c"), cache.load(list.weekStart)!!.first.rows.map { it.key })
         // The fresh list does not confirm a tick: it waits until the server answers that tick itself.
         assertEquals(mapOf("a" to true), cache.pending(list.weekStart))
     }
 
     @Test
-    fun anAdviceTickKeepsTheGramsAdvisedUntilTheServerHasIt() {
+    fun aTickMadeAfterTheRowWasShownKeepsWhatTheRowShowedUntilTheServerHasIt() {
         val cache = ShoppingCache(MemorySettingsStorage())
-        val rice = item("stock:i7").copy(grams = 1000.0)
-        cache.save(list.copy(stockUp = listOf(rice)), "earlier")
-        cache.choose(list.weekStart, "stock:i7", true)
-        cache.choose(list.weekStart, "a", true)
-        assertEquals(1000.0, cache.advised(list.weekStart, "stock:i7"))
-        assertNull(cache.advised(list.weekStart, "a"), "a row of the meals' needs has no advice")
+        val chicken = row("i1").copy(grams = 1400.0, saving = 2.5, offer = Offer(Store.JUMBO, "Kip", "35% korting", 4.0, 6.0, null, null, "2026-11-16", "2026-11-22"))
+        cache.save(weekList(list.weekStart, chicken, row("x:1")), "earlier")
+        cache.choose(list.weekStart, "i1", true, today = "2026-11-18")
+        cache.choose(list.weekStart, "x:1", true, today = "2026-11-18")
+        assertEquals(ShoppingCheck.Shown(grams = 1400.0, saving = 2.5, savingStore = Store.JUMBO, tickedOn = "2026-11-18"), cache.shown(list.weekStart, "i1"))
+        assertNull(cache.shown(list.weekStart, "x:1"), "an own item has no amount and no offer")
 
-        // The answer to the other tick comes from a server whose list no longer advises the rice.
-        cache.confirm(list, "later", "a", true)
-        cache.save(list, "latest")
-        assertEquals(1000.0, cache.advised(list.weekStart, "stock:i7"), "kept with the tick, not with the list")
-        cache.confirm(list, "latest", "stock:i7", true)
-        assertNull(cache.advised(list.weekStart, "stock:i7"), "the server has it")
-
-        // Un-ticked, nothing was bought; refused, it is dropped with the tick.
-        cache.save(list.copy(stockUp = listOf(rice)), "again")
-        cache.choose(list.weekStart, "stock:i7", true)
-        cache.choose(list.weekStart, "stock:i7", false)
-        assertNull(cache.advised(list.weekStart, "stock:i7"))
-        cache.choose(list.weekStart, "stock:i7", true)
-        cache.forget(list.weekStart, "stock:i7", true)
-        assertNull(cache.advised(list.weekStart, "stock:i7"))
+        // The server has the tick: what the row showed is no longer needed. Un-ticking forgets it too.
+        cache.confirm(list, "later", "i1", true)
+        assertNull(cache.shown(list.weekStart, "i1"))
+        cache.choose(list.weekStart, "i1", true, today = "2026-11-18")
+        cache.choose(list.weekStart, "i1", false, today = "2026-11-18")
+        assertNull(cache.shown(list.weekStart, "i1"))
     }
 
     @Test
@@ -114,13 +106,24 @@ class ShoppingCacheTest {
     @Test
     fun clearingAlsoFindsListsStoredBeforeTheListOfWeeksExisted() {
         val storage = MemorySettingsStorage()
-        // As the app stored it until now: the entry only, with a tick that never reached the server.
-        val legacy = """{"list":{"weekStart":"2026-11-09","items":[{"key":"a","name":"a","grams":100.0,"pieces":null,"category":"Vegetables","recipes":["Soup"],"onHand":false,"checked":false}],"staples":[]},"savedAt":"earlier","pending":{"a":true}}"""
-        storage.set("shopping.2026-11-09", legacy)
+        // As the app stored it until then: the entry only, with a tick that never reached the server.
+        storage.set("shopping.2026-11-09", legacyEntry)
         val cache = ShoppingCache(storage)
-        assertEquals(mapOf("a" to true), cache.pending("2026-11-09"), "an entry stored by the installed app still loads")
+        assertEquals(mapOf("a" to true), cache.pending("2026-11-09"), "an entry stored by an earlier app still gives its waiting ticks")
         cache.clear(today = "2026-11-18")
         assertNull(cache.load("2026-11-09"))
+        assertEquals(emptyMap(), cache.pending("2026-11-09"))
+    }
+
+    @Test
+    fun anEntryOfTheListOfThePlansDaysHasNoListToShowButItsWaitingTicksStillGoOut() {
+        val storage = MemorySettingsStorage()
+        storage.set("shopping.2026-11-09", legacyEntry)
+        val cache = ShoppingCache(storage)
+        assertNull(cache.load("2026-11-09"), "its list is not one of the picks")
+        cache.save(list.copy(weekStart = "2026-11-09"), "now")
+        assertEquals(mapOf("a" to true), cache.pending("2026-11-09"), "the fresh list leaves the tick waiting")
+        assertEquals(listOf(true, true), cache.load("2026-11-09")!!.first.rows.map { it.checked }, "and shows it laid over")
     }
 
     @Test
@@ -177,9 +180,7 @@ class ShoppingCacheTest {
     @Test
     fun tidyingTakesListsStoredBeforeTheListOfWeeksAlong() {
         val storage = MemorySettingsStorage()
-        // As the installed app (v0.1.3) stores it: the entry only, with a tick that never reached the server.
-        val legacy = """{"list":{"weekStart":"2026-11-09","items":[{"key":"a","name":"a","grams":100.0,"pieces":null,"category":"Vegetables","recipes":["Soup"],"onHand":false,"checked":false}],"staples":[]},"savedAt":"earlier","pending":{"a":true}}"""
-        storage.set("shopping.2026-11-09", legacy)
+        storage.set("shopping.2026-11-09", legacyEntry)
         val cache = ShoppingCache(storage)
         assertEquals(emptyList(), cache.weeksWithTicks())
         cache.tidy(today = "2026-11-18")

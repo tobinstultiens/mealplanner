@@ -16,7 +16,6 @@ import dev.tobins.mealplanner.app.recipes.MealPlace
 import dev.tobins.mealplanner.app.recipes.MealToCook
 import dev.tobins.mealplanner.app.recipes.sentence
 import dev.tobins.mealplanner.app.recipes.toCook
-import dev.tobins.mealplanner.app.shopping.quantityText
 import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.units.Dimension
 import kotlin.test.Test
@@ -103,39 +102,6 @@ class FormattingTest {
     }
 
     @Test
-    fun shoppingQuantitiesRoundPiecesUpAndSwitchToKilograms() {
-        fun item(grams: Double?, pieces: Double?) =
-            dev.tobins.mealplanner.api.ShoppingItem("k", "x", grams, pieces, "c", emptyList(), onHand = false, checked = false)
-
-        assertEquals("450 g", item(450.2, null).quantityText(en))
-        assertEquals("1.25 kg", item(1250.0, null).quantityText(en))
-        assertEquals("2 × · 165 g", item(165.0, 1.5).quantityText(en))
-        assertEquals("3 ×", item(null, 3.0).quantityText(en))
-        assertEquals("", item(null, null).quantityText(en))
-    }
-
-    @Test
-    fun shoppingQuantitiesKeepWhatCannotBeWeighed() {
-        fun item(knownGrams: Double?, pieces: Double?, vararg other: String) =
-            dev.tobins.mealplanner.api.ShoppingItem(
-                "k", "x", null, pieces, "c", emptyList(), onHand = false, checked = false,
-                knownGrams = knownGrams, otherAmounts = other.toList(),
-            )
-
-        assertEquals("200 g + 1 bag", item(200.0, 1.0, "1 bag").quantityText(en))
-        assertEquals("1.25 kg + 2 can + 3 clove", item(1250.0, 5.0, "2 can", "3 clove").quantityText(en))
-        assertEquals("1,25 kg + 1 bag", item(1250.0, 1.0, "1 bag").quantityText(nl))
-        assertEquals("250 ml", item(null, null, "250 ml").quantityText(en))
-        assertEquals("2 can", item(null, 2.0, "2 can").quantityText(nl))
-        // 2 onions and a bag of them: the count of the ingredient itself is not lost behind the bag.
-        assertEquals("2 × + 1 bag", item(null, 3.0, "1 bag").copy(ownPieces = 2.0).quantityText(en))
-        assertEquals("200 g + 2 × + 1 bag", item(200.0, 2.5, "1 bag").copy(ownPieces = 1.5).quantityText(en), "rounded up")
-        // Weight known, and a piece count that has no unit of its own.
-        assertEquals("2 × · 200 g", item(200.0, 2.0).quantityText(en))
-        assertEquals("", item(null, null).quantityText(en))
-    }
-
-    @Test
     fun offersAreSummarisedPerStore() {
         fun offer(store: dev.tobins.mealplanner.api.Store, deal: String?, price: Double? = null, was: Double? = null) =
             dev.tobins.mealplanner.api.Offer(store, "x", deal, price, was, validFrom = "a", validUntil = "b")
@@ -153,7 +119,6 @@ class FormattingTest {
     fun moneyAndAmountsFollowTheDecimalSeparator() {
         assertEquals("€2,11", formatEuro(2.11, nl))
         assertEquals("1,5", formatAmount(1.5, nl))
-        assertEquals("1,25 kg", item(1250.0).quantityText(nl))
         assertEquals("AH: €3,49 (was €4,59)", offer("VOOR 3.49", 3.49, 4.59).shortText(germanFormats))
         assertEquals("1,75 servings · 461 kcal · 46 g protein", meal(1.75).macrosText(germanFormats).plain())
     }

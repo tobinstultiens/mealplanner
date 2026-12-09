@@ -107,13 +107,16 @@ fun restLine(rest: List<WeekRest>, strings: Strings): String? {
 }
 
 /** `AH: voor 3.49`, `Lidl: €4.29 (was €5.49)`: the deal in a few words. */
-fun Offer.shortText(strings: Strings): String {
+fun Offer.shortText(strings: Strings): String = "${store.shortName()}: ${dealText(strings)}"
+
+/** `Voor 3.49`, `€4.29 (was €5.49)`: [shortText] without the store, for where the store is named already. */
+fun Offer.dealText(strings: Strings): String {
     val locale = strings.locale
     val price = price?.let { p -> formatEuro(p, locale) + (originalPrice?.takeIf { it > p }?.let { " " + strings(CommonMsg.OFFER_WAS, formatEuro(it, locale)) } ?: "") }
     // A deal part that only restates the price ("Voor 1,09") is dropped when the price is shown.
     val dealParts = deal?.split(" · ")?.map { it.trim() }?.filter { it.isNotEmpty() && !(price != null && singlePriceDeal(it)) }.orEmpty()
     val what = (dealParts.map { it.lowercase().replaceFirstChar { c -> c.uppercase() } } + listOfNotNull(price)).joinToString(", ").ifEmpty { null }
-    return "${store.shortName()}: ${what ?: strings(CommonMsg.ON_OFFER)}"
+    return what ?: strings(CommonMsg.ON_OFFER)
 }
 
 /** True for deals that only restate the price, such as "Voor 3.49". */
