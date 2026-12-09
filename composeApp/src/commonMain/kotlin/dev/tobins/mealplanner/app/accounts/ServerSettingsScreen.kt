@@ -37,6 +37,8 @@ import androidx.compose.runtime.LaunchedEffect
 import dev.tobins.mealplanner.app.AppLanguage
 import dev.tobins.mealplanner.app.AppUpdate
 import dev.tobins.mealplanner.app.AppUpdates
+import dev.tobins.mealplanner.app.HealthWeightSettings
+import dev.tobins.mealplanner.app.HealthWeightStatus
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.NotificationKind
 import dev.tobins.mealplanner.app.NotificationSettings
@@ -102,6 +104,8 @@ internal fun ServerSettingsScreen(
     notifications: NotificationSettings? = null,
     /** The account's "Not this ingredient" list, shown in the Shopping card while logged in. */
     exclusions: OfferExclusionQueue? = null,
+    /** The switch for weighings from Health Connect and what the platform says of it; null where there is none (the web). */
+    healthWeights: HealthWeightSettings? = null,
 ) {
     val t = LocalStrings.current
     var url by remember { mutableStateOf(current.url) }
@@ -172,7 +176,7 @@ internal fun ServerSettingsScreen(
                     }
                 }
                 if (systemColorsAvailable()) {
-                    SwitchRow(t(AccountsMsg.SYSTEM_COLORS), t(AccountsMsg.SYSTEM_COLORS_HINT), systemColors, onSystemColors)
+                    SwitchRow(t(AccountsMsg.SYSTEM_COLORS), t(AccountsMsg.SYSTEM_COLORS_HINT), systemColors, onChange = onSystemColors)
                 }
             }
             if (loggedIn) {
@@ -199,6 +203,7 @@ internal fun ServerSettingsScreen(
                     exclusions?.let { ExcludedOffers(it, snackbar) }
                 }
             }
+            healthWeights?.let { HealthWeightCard(it) }
             notifications?.let { NotificationsCard(it) }
             if (updater != null) AppVersionSection(updater)
             if (loggedIn) server()
@@ -270,11 +275,37 @@ internal fun NotificationsCard(settings: NotificationSettings) {
     }
 }
 
+/**
+ * The switch for reading weight from Health Connect (Android only). Turning it on opens Health Connect's own screen for the
+ * permission; when that is refused, or taken back later, the card says so with the way to Health Connect's settings, and
+ * where there is no Health Connect it says that and the switch stays off. Typing a weight works in every case.
+ */
+@Composable
+internal fun HealthWeightCard(settings: HealthWeightSettings) {
+    val t = LocalStrings.current
+    val access by settings.source.access.collectAsState()
+    val status = settings.status(access)
+    SettingsCard(t(AccountsMsg.CARD_HEALTH_CONNECT)) {
+        SwitchRow(
+            t(AccountsMsg.HEALTH_WEIGHT_TITLE), t(AccountsMsg.HEALTH_WEIGHT_HINT), checked = status == HealthWeightStatus.On,
+            enabled = status != HealthWeightStatus.Missing, onChange = settings::switchTo,
+        )
+        when (status) {
+            HealthWeightStatus.Refused -> {
+                Text(t(AccountsMsg.HEALTH_WEIGHT_REFUSED), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.warning)
+                SecondaryButton(onClick = settings.source::openSettings) { Text(t(AccountsMsg.HEALTH_WEIGHT_OPEN_SETTINGS)) }
+            }
+            HealthWeightStatus.Missing -> Text(t(AccountsMsg.HEALTH_WEIGHT_MISSING), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.warning)
+            HealthWeightStatus.Off, HealthWeightStatus.On -> Unit
+        }
+    }
+}
+
 /** A setting with an explanation and a switch; the whole row switches, so the label is as good a target as the switch itself. */
 @Composable
-private fun SwitchRow(title: String, hint: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun SwitchRow(title: String, hint: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange),
+        Modifier.fillMaxWidth().toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.Related),
     ) {
@@ -282,7 +313,7 @@ private fun SwitchRow(title: String, hint: String, checked: Boolean, onChange: (
             Text(title, style = MaterialTheme.typography.bodyMedium)
             Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = checked, onCheckedChange = null)
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 

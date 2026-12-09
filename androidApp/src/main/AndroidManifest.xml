@@ -9,11 +9,15 @@
          on a phone without a camera: the scan button is simply not there. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- Weighings a smart scale put into Health Connect (issue 506): read only, and nothing else of Health Connect's. -->
+    <uses-permission android:name="android.permission.health.READ_WEIGHT" />
 
     <!-- The login opens in a Custom Tab where a browser offers them: Android 11+ only shows the app browsers it asks for here.
          Android refuses to install an app whose query intent names more than one action, scheme, host or
          type (the build checks this: verifyQueries in build.gradle.kts); the app asks for https browsers only. -->
     <queries>
+        <!-- Before Android 14 Health Connect is an app of its own: seeing whether it is installed needs this. -->
+        <package android:name="com.google.android.apps.healthdata" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <category android:name="android.intent.category.BROWSABLE" />
@@ -57,5 +61,22 @@
                 <data android:scheme="dev.tobins.mealplanner" android:host="login" />
             </intent-filter>
         </activity>
+        <!-- Where Health Connect shows why the app reads weight; it refuses to ask for the permission without one. The alias
+             is how Android 14+ finds it from the privacy settings. -->
+        <activity android:name=".HealthPermissionRationaleActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity>
+        <activity-alias
+            android:name="ViewPermissionUsageActivity"
+            android:exported="true"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE"
+            android:targetActivity=".HealthPermissionRationaleActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
     </application>
 </manifest>

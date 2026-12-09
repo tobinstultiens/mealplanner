@@ -121,5 +121,27 @@ enum class AccountsMsg(override val english: String, override val dutch: String)
     ),
     NOTIFICATIONS_BLOCKED("Android does not let the app post notifications.", "Android laat de app geen meldingen tonen."),
     NOTIFICATIONS_OPEN_SETTINGS("Open Android settings", "Android-instellingen openen"),
+
+    // --- Android: weighings read from Health Connect (issue 506), the switch in Settings and the screen Health Connect asks for
+    CARD_HEALTH_CONNECT("Health Connect", "Health Connect"),
+    HEALTH_WEIGHT_TITLE("Read weight from Health Connect", "Gewicht uit Health Connect lezen"),
+    HEALTH_WEIGHT_HINT(
+        "Fills the days without a weighing with what your scale's app put in Health Connect, the first time from the last 30 days. A weight you typed is never changed, and nothing is written to Health Connect.",
+        "Vult de dagen zonder weging met wat de app van je weegschaal in Health Connect zette, de eerste keer van de laatste 30 dagen. Een gewicht dat je zelf intypte verandert nooit, en er wordt niets naar Health Connect geschreven.",
+    ),
+    HEALTH_WEIGHT_REFUSED(
+        "Health Connect does not let the app read weight. Allow it in Health Connect; until then typing a weight works as before.",
+        "Health Connect laat de app geen gewicht lezen. Sta het toe in Health Connect; tot dan werkt een gewicht intypen zoals altijd.",
+    ),
+    HEALTH_WEIGHT_OPEN_SETTINGS("Open Health Connect", "Health Connect openen"),
+    HEALTH_WEIGHT_MISSING(
+        "Health Connect is not available on this phone. Typing a weight works as before.",
+        "Health Connect is niet beschikbaar op deze telefoon. Een gewicht intypen werkt zoals altijd.",
+    ),
+    HEALTH_RATIONALE_TITLE("Weight from Health Connect", "Gewicht uit Health Connect"),
+    HEALTH_RATIONALE_TEXT(
+        "The app reads your weight from Health Connect, only to fill a day that has no weighing yet. It writes nothing to Health Connect, and your weight goes nowhere but to your own server.",
+        "De app leest je gewicht uit Health Connect, alleen om een dag zonder weging aan te vullen. Er wordt niets naar Health Connect geschreven, en je gewicht gaat nergens heen behalve naar je eigen server.",
+    ),
     ;
 }

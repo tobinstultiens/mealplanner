@@ -104,11 +104,12 @@ fun SettingsStorage.clearShops() = set(SHOPS_KEY, "")
 /**
  * Ends the session and forgets what belongs to the account, so the next login starts clean: the
  * stores shown, and the stored shopping lists with their unsent ticks, which must never reach the
- * next account's list.
+ * next account's list, and the days of Health Connect's weighings dealt with, which belong to the account's log.
  */
 fun SettingsStorage.logOut() {
     saveSession(null)
     clearShops()
+    clearHealthWeightDaysDone()
     ShoppingCache(this).clear()
 }
 

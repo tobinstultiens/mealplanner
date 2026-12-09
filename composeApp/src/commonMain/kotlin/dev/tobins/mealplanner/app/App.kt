@@ -20,6 +20,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -52,7 +53,9 @@ import dev.tobins.mealplanner.app.shopping.ShoppingScreen
 import dev.tobins.mealplanner.app.shopping.ShoppingSession
 import dev.tobins.mealplanner.app.shopping.shoppingServer
 import dev.tobins.mealplanner.app.tracking.DiaryScreen
+import dev.tobins.mealplanner.app.tracking.HealthWeightImport
 import dev.tobins.mealplanner.app.tracking.ProgressScreen
+import dev.tobins.mealplanner.app.tracking.progressServer
 import dev.tobins.mealplanner.app.tracking.TrackingMsg
 import dev.tobins.mealplanner.app.ui.AppIcons
 import dev.tobins.mealplanner.app.ui.ChangeQueues
@@ -99,6 +102,8 @@ fun App(
     openings: Openings? = null,
     /** Whether the system lets the app post notifications, for the Notifications card; null where the app posts none (the web). */
     notificationAccess: NotificationAccess? = null,
+    /** Health Connect, for the weighings a smart scale put there (Android); null where there is none (the web). */
+    healthWeightSource: HealthWeightSource? = null,
 ) {
     var settings by remember { mutableStateOf(storage.serverSettings(defaults)) }
     val serverKnown = remember(settings) { (defaultsBuiltIn || storage.hasSavedServer()) && settings.isAddress() }
@@ -154,6 +159,18 @@ fun App(
     DisposableEffect(shopping, front, loggedIn) {
         val following = scope.launch(start = CoroutineStart.UNDISPATCHED) { shopping.follow(front, loggedIn) }
         onDispose { following.cancel() }
+    }
+
+    // The weighings Health Connect holds are brought in when the app is opened and when it comes back to the front, while the
+    // switch is on and Health Connect allows it; Progress asks for its log again when one was added.
+    val healthWeights = remember(healthWeightSource, storage) { healthWeightSource?.let { HealthWeightSettings(storage, it) } }
+    var weighingsImported by remember(api) { mutableIntStateOf(0) }
+    if (healthWeights != null) {
+        val access by healthWeights.source.access.collectAsState()
+        val importing = loggedIn && healthWeights.status(access) == HealthWeightStatus.On
+        LaunchedEffect(api, importing, front.returns) {
+            if (importing && HealthWeightImport(healthWeights, api.progressServer()).run() > 0) weighingsImported++
+        }
     }
 
     /** Logs out; the shopping requests still going stop first, so nothing of the account is written back afterwards. */
@@ -371,6 +388,7 @@ fun App(
                     },
                     onBack = { serverOpen = false },
                     notifications = notificationAccess?.let { NotificationSettings(storage, it) },
+                    healthWeights = healthWeights,
                     exclusions = shopping.exclusions,
                 )
                 return@CompositionLocalProvider
@@ -483,6 +501,7 @@ fun App(
                                 )
                                 Tab.PROGRESS -> ProgressScreen(
                                     api,
+                                    weighingsImported = weighingsImported,
                                     onOpenProfile = { profileOpen = true },
                                     onOpenServer = { serverOpen = true },
                                 )

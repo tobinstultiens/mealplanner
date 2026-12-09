@@ -297,6 +297,7 @@ Only what starts the app, or what several features share:
 | `Platform.kt` | The `expect`s every screen needs (back, system bars, keyboard, locale, the browser or not); the `actual`s are in the root of `androidMain` and `wasmJsMain` |
 | `SettingsStorage.kt`, `ScreenMemory.kt` | What the app keeps on the device, and where each screen was left |
 | `Notifications.kt`, `NotificationsServer.kt` | When to tell of a newer app and of a weigh-in due, which the Android app posts, and the one call the check makes to the server |
+| `HealthWeights.kt` | The Settings switch for weighings from Health Connect and what the Android platform says of it; the import itself is `tracking`'s |
 | `AppUpdates.kt`, `StayCurrent.kt` | Checking for a newer app; they belong to the app, not to a feature |
 
 The root may use every feature, and every feature may use the root. Test helpers that tests of several

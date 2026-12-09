@@ -16,6 +16,7 @@ import androidx.browser.customtabs.CustomTabsClient
 import androidx.browser.customtabs.CustomTabsIntent
 import dev.tobins.mealplanner.app.App
 import dev.tobins.mealplanner.app.ServerSettings
+import dev.tobins.mealplanner.app.AndroidHealthWeightSource
 import dev.tobins.mealplanner.app.AndroidNotificationAccess
 import dev.tobins.mealplanner.app.NotificationInbox
 
@@ -54,6 +55,7 @@ private class CustomTabLogin(private val activity: Activity) : LoginLauncher {
 class MainActivity : ComponentActivity() {
     /** Registered as the screen is made, which Android requires of a permission request. */
     private val notificationAccess = AndroidNotificationAccess(this)
+    private val healthWeights = AndroidHealthWeightSource(this)
 
     /** The taps on notifications this screen has handed on; made from the saved state in [onCreate]. */
     private lateinit var inbox: NotificationInbox
@@ -80,6 +82,7 @@ class MainActivity : ComponentActivity() {
                 defaultsBuiltIn = BuildConfig.SERVER_URL_BUILT_IN,
                 openings = AppProcess.openings,
                 notificationAccess = notificationAccess,
+                healthWeightSource = healthWeights,
             )
         }
     }

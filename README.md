@@ -986,6 +986,27 @@ quietly (see "Accounts and login").
 Turning a switch on asks for the permission where Android needs it; while one is on and Android does not let the app
 post, the card says so with "Open Android settings", read again each time the app resumes.
 
+**Weight from Health Connect** (Android only, issue 506). Progress → Settings → Health Connect has a switch to read the
+weighings a smart scale's app put into Health Connect; it is off until turned on and kept on the device. Turning it on
+opens Health Connect's own screen for the permission to read weight, the only permission the app asks of Health Connect:
+it never writes there, and asks neither for the history nor for reading in the background. Without those Health Connect
+gives what was taken in the 30 days before the permission was first given, and what came after. Health Connect refuses to
+ask for a permission of an app that does not say where it explains why it reads the data, which is
+`HealthPermissionRationaleActivity`: one short text, in the app's language and theme. Where there is no Health Connect
+(Android before 9, a work profile, or before Android 14 its app not installed) the card says so and the switch stays off;
+when the permission is refused, or taken back in Health Connect, the card says so with "Open Health Connect"; typing a weight
+on Progress works in every case, and the web client has none of this.
+
+While the switch is on and the permission given, the app brings the weighings in when it is opened and each time it comes
+back to the front, through `PUT /api/weights/{date}` as a typed weight: for each day of the last 30 days (the device's own
+days) that has no weighing in the app, the first weighing of that day (the earliest), in kg to one decimal; a day that has
+one is never changed ("typed wins"), and Progress asks for its log again when a day was added. Every run reads those 30 days
+again, so a weighing the scale's app hands over late still comes in. A day is on a list kept on the device once its weighing
+was brought in or left alone, and is never looked at again: so a weighing removed in the app does not come back, and neither
+does a typed one removed after Health Connect's was left alone for it. The list goes when the user logs out and its days
+leave it when they are more than 30 days old. The rules are `HealthWeightImport` (common code, tested with a faked reader);
+Android only reads (`AndroidHealthWeightSource`).
+
 Emulator on this machine (`avdmanager` stores devices under `~/.config/.android/avd`, where the
 emulator does not look by default; the emulator window needs X11, so on Wayland it runs through XWayland):
 
