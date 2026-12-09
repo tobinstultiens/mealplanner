@@ -4,6 +4,7 @@ import dev.tobins.mealplanner.api.DayView
 import dev.tobins.mealplanner.api.DiaryDay
 import dev.tobins.mealplanner.api.EntryTimeInput
 import dev.tobins.mealplanner.api.Ingredient
+import dev.tobins.mealplanner.api.LogComboInput
 import dev.tobins.mealplanner.api.LogEntry
 import dev.tobins.mealplanner.api.LogFoodInput
 import dev.tobins.mealplanner.api.LogFoodsInput
@@ -40,8 +41,8 @@ import java.time.format.DateTimeParseException
  * amount, counted once and kept so. It is not on the shopping list and takes nothing from the stock: it was not planned.
  *
  * Every entry is logged at a time of day, the one asked or else the one it is logged at ([now]), in a group with what was
- * logged in the same request (issue 465). The routes of the installed app answer its [DayView]; those of the diary its
- * [DiaryDay] ([diary]).
+ * logged in the same request (issue 465); a combo logged is one group carrying its name ([combos], issue 467). The routes
+ * of the installed app answer its [DayView]; those of the diary its [DiaryDay] ([diary]).
  */
 class FoodLogging(
     private val store: TrackingStore,
@@ -49,6 +50,7 @@ class FoodLogging(
     private val profiles: Profiles,
     private val ingredients: Catalogue,
     private val diary: Diary,
+    private val combos: Combos,
     private val now: () -> LocalTime = { serverTime() },
 ) {
     fun day(date: String): DayView {
@@ -69,7 +71,8 @@ class FoodLogging(
             eatenProteinG = eaten.sumOf { it.totalProteinG } + extras.sumOf { it.proteinG },
             expectedKcal = expected.sumOf { it.totalKcal } + extras.sumOf { it.kcal },
             expectedProteinG = expected.sumOf { it.totalProteinG } + extras.sumOf { it.proteinG },
-            // A logged food counts its fibre as a planned meal does; a typed extra has none (issue 223 leaves it at none).
+            // An entry counts its fibre as a planned meal does: a logged food's, or what was typed in the diary (issue 465).
+            // One typed in the installed app has none, as it types kcal and protein only.
             eatenFibreG = eaten.sumOf { (it.fibreG ?: 0.0) + (it.side?.fibreG ?: 0.0) } + extras.sumOf { it.fibreG ?: 0.0 },
             expectedFibreG = expected.sumOf { (it.fibreG ?: 0.0) + (it.side?.fibreG ?: 0.0) } + extras.sumOf { it.fibreG ?: 0.0 },
         )
@@ -93,6 +96,22 @@ class FoodLogging(
 
     /** [input]'s foods eaten together: one group of the day, each counted as [logFood] counts one. Nothing is logged if one fails. */
     fun logFoods(input: LogFoodsInput): DiaryDay = diary.day(insertFoods(input.date, input.time, input.foods))
+
+    /**
+     * Logs the account's combo [LogComboInput.comboId] (another's is not there, 404): its foods as one group of the day that
+     * carries the combo's name, each counted as [logFoods] counts one, from its values now. The group copies the foods, so
+     * it stays as logged when the combo changes or is deleted. A food gone from the catalogue is left out; with none left
+     * there is nothing to log (409).
+     */
+    fun logCombo(input: LogComboInput): DiaryDay {
+        val date = store.writing {
+            val combo = combos.find(input.comboId)
+            val foods = combo.foods.mapNotNull { food -> food.ingredientId?.let { MealFoodInput(it, food.amount, food.unit) } }
+            if (foods.isEmpty()) throw ConflictException("None of the foods of ${combo.name} is among your foods any more")
+            insertFoods(input.date, input.time, foods, combo.name)
+        }
+        return diary.day(date)
+    }
 
     /**
      * Entry [id] as [input]'s food in its amount, recounted from that food's values now. The same food, amount and unit
@@ -156,14 +175,17 @@ class FoodLogging(
         return day
     }
 
-    /** Writes [foods] on [date] at [time] or now, all in one new group, once every one of them is counted; their date. */
-    private fun insertFoods(date: String, time: String?, foods: List<MealFoodInput>): String {
+    /**
+     * Writes [foods] on [date] at [time] or now, all in one new group, named [groupName] when they are a combo's, once every
+     * one of them is counted; their date.
+     */
+    private fun insertFoods(date: String, time: String?, foods: List<MealFoodInput>, groupName: String? = null): String {
         val day = parseDate(date).toString()
         val at = time?.let(::parseTime) ?: nowText()
         require(foods.size in 1..MAX_FOODS) { "between 1 and $MAX_FOODS foods are logged at once" }
         store.writing {
             val counted = foods.map(::counted)
-            val group = store.newGroup()
+            val group = store.newGroup(groupName)
             val pickedAt = Instant.now().toString()
             counted.forEach { store.insertFood(day, at, group, it.entry(), pickedAt) }
         }

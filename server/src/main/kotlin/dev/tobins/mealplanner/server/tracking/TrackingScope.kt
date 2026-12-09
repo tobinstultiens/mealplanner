@@ -13,6 +13,7 @@ import dev.tobins.mealplanner.server.plan.WeekMeals
 class TrackingScope(db: Database, userId: Long, weekMeals: WeekMeals, profiles: Profiles, ingredients: Catalogue) {
     val store = TrackingStore(db, userId)
     val diary = Diary(store, profiles)
-    val foodLog = FoodLogging(store, weekMeals, profiles, ingredients, diary)
+    val combos = Combos(store, ingredients)
+    val foodLog = FoodLogging(store, weekMeals, profiles, ingredients, diary, combos)
     val weights = Weights(store, profiles)
 }

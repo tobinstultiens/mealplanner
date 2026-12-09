@@ -1,0 +1,27 @@
+-- Version 30 -> 31: combos (issue 467). A group of the log gets a name, the combo's it was logged from, and the account's
+-- combos and their foods are two new tables. Nothing is rebuilt: a column is added at the end of foodLogGroup, NULL for
+-- every group there is (none was logged from a combo), and every other table keeps its rows as they are.
+
+ALTER TABLE foodLogGroup ADD COLUMN name TEXT;
+
+CREATE TABLE combo (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    userId INTEGER NOT NULL REFERENCES appUser(id) ON DELETE CASCADE,
+    name TEXT NOT NULL
+);
+
+CREATE TABLE comboFood (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    comboId INTEGER NOT NULL REFERENCES combo(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    ingredientId INTEGER REFERENCES ingredient(id) ON DELETE SET NULL,
+    foodName TEXT NOT NULL,
+    amount REAL NOT NULL,
+    unit TEXT NOT NULL
+);
+
+CREATE INDEX combo_user ON combo(userId);
+
+CREATE INDEX comboFood_combo ON comboFood(comboId, position);
+
+CREATE INDEX comboFood_ingredient ON comboFood(ingredientId);

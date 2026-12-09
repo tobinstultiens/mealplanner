@@ -214,9 +214,10 @@ The tracking (`tracking`), as its classes came out of `TrackingRepository`:
 
 | Class | What it does |
 |---|---|
-| `TrackingStore` | The store: reads and writes the food eaten outside the plan (`foodLog`), the groups it was logged in (`foodLogGroup`) and the weighings (`weight`, all `Tracking.sq`) for one account, and opens their transactions |
-| `FoodLogging` | What was eaten: a day with its planned meals, the log and the totals against the targets; logs a typed entry or foods in an amount at a time, in a group, recounts or types one over, moves one to another time, removes one |
-| `Diary` | The diary's day: the log by time of day in the groups it was logged in, with the five numbers eaten and the targets |
+| `TrackingStore` | The store: reads and writes the food eaten outside the plan (`foodLog`), the groups it was logged in (`foodLogGroup`), the combos with their foods (`combo`, `comboFood`) and the weighings (`weight`, all `Tracking.sq`) for one account, and opens their transactions |
+| `FoodLogging` | What was eaten: a day with its planned meals, the log and the totals against the targets; logs a typed entry, foods in an amount or a combo at a time, in a group, recounts or types one over, moves one to another time, removes one |
+| `Diary` | The diary's day: the log by time of day in the groups it was logged in, with their names and the five numbers eaten and the targets; the foods logged most recently |
+| `Combos` | The account's combos: makes one by hand or from a group of the day, renames, changes and deletes one, and reads them for listing and logging |
 | `Weights` | What was weighed: the weighings with their trend and the targets they suggest, and the profile's weight, which follows the newest weighing in the transaction that records or removes it |
 | `TrackingScope` | Builds the store and these classes for one account; `UserScope` builds it |
 

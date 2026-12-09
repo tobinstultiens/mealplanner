@@ -1,8 +1,8 @@
--- What was logged in one request, at one time of day (issue 465): foods eaten together. Its entries point at it; it has no
--- more than its id and account yet, so that a later issue can give it a name.
+-- What was logged in one request, at one time of day (issue 465): foods eaten together. Its entries point at it.
 CREATE TABLE foodLogGroup (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    userId INTEGER NOT NULL REFERENCES appUser(id) ON DELETE CASCADE
+    userId INTEGER NOT NULL REFERENCES appUser(id) ON DELETE CASCADE,
+    name TEXT                          -- the combo's name it was logged from (issue 467), kept when the combo changes; NULL: none
 );
 
 -- What was eaten: typed, with rough numbers, or a food of the catalogue picked in an amount (issue 362), with the numbers
@@ -34,6 +34,32 @@ CREATE INDEX foodLog_date ON foodLog(userId, date);
 CREATE INDEX foodLog_ingredient ON foodLog(ingredientId);
 
 CREATE INDEX foodLog_group ON foodLog(groupId);
+
+-- A combo (issue 467): the account's own named set of foods eaten together, logged in one go. Logging one copies its foods
+-- into the log, so nothing in the log points here: a combo changed or deleted leaves what was logged as it was.
+CREATE TABLE combo (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    userId INTEGER NOT NULL REFERENCES appUser(id) ON DELETE CASCADE,
+    name TEXT NOT NULL
+);
+
+-- A food of a combo in an amount of one of its units, in the combo's order. The food deleted, the row stays with the name
+-- it had, so that the combo can say which food is gone; logging the combo leaves it out.
+CREATE TABLE comboFood (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    comboId INTEGER NOT NULL REFERENCES combo(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    ingredientId INTEGER REFERENCES ingredient(id) ON DELETE SET NULL,
+    foodName TEXT NOT NULL,            -- the food's name when it was put in the combo
+    amount REAL NOT NULL,
+    unit TEXT NOT NULL                 -- `g`, `ml`, `piece` or a portion's name, as the food spells it
+);
+
+CREATE INDEX combo_user ON combo(userId);
+
+CREATE INDEX comboFood_combo ON comboFood(comboId, position);
+
+CREATE INDEX comboFood_ingredient ON comboFood(ingredientId);
 
 -- One weighing per day.
 CREATE TABLE weight (
@@ -76,7 +102,7 @@ deleteLog:
 DELETE FROM foodLog WHERE userId = ? AND id = ?;
 
 insertLogGroup:
-INSERT INTO foodLogGroup (userId) VALUES (?);
+INSERT INTO foodLogGroup (userId, name) VALUES (?, ?);
 
 -- The id of the group or entry just inserted on this connection.
 lastInsertedId:
@@ -87,6 +113,66 @@ SELECT count(*) FROM foodLog WHERE userId = ? AND groupId = ?;
 
 deleteLogGroup:
 DELETE FROM foodLogGroup WHERE userId = ? AND id = ?;
+
+-- The entries of a group, in the order they were logged.
+selectGroupEntries:
+SELECT * FROM foodLog WHERE userId = ? AND groupId = ? ORDER BY id;
+
+-- The names of the groups of a day that have one.
+selectGroupNamesOn:
+SELECT id, name FROM foodLogGroup
+WHERE userId = :userId AND name IS NOT NULL AND id IN (SELECT groupId FROM foodLog WHERE userId = :userId AND date = :date);
+
+-- The account's foods logged most recently, each once, with the amount and unit of the entry that picked it last, newest
+-- first. When a food was picked is compared as a moment (julianday), not as text: `Instant` writes no fraction for a
+-- whole second, which as text would sort after a later moment of that second.
+selectRecentFoods:
+SELECT f.ingredientId, i.name, f.amount, f.unit
+FROM foodLog f JOIN ingredient i ON i.id = f.ingredientId AND i.userId = :userId
+WHERE f.userId = :userId AND f.amount IS NOT NULL AND f.unit IS NOT NULL AND f.id = (
+    SELECT last.id FROM foodLog last
+    WHERE last.userId = :userId AND last.ingredientId = f.ingredientId
+    ORDER BY julianday(last.pickedAt) DESC, last.id DESC
+    LIMIT 1
+)
+ORDER BY julianday(f.pickedAt) DESC, f.id DESC
+LIMIT :limit;
+
+selectCombos:
+SELECT * FROM combo WHERE userId = ? ORDER BY name COLLATE NOCASE, id;
+
+selectCombo:
+SELECT * FROM combo WHERE userId = ? AND id = ?;
+
+-- The foods of the account's combos, in each combo's order, with the food's name now; NULL once the food is gone.
+selectComboFoods:
+SELECT cf.*, i.name AS currentName
+FROM comboFood cf JOIN combo c ON c.id = cf.comboId LEFT JOIN ingredient i ON i.id = cf.ingredientId AND i.userId = c.userId
+WHERE c.userId = ?
+ORDER BY cf.comboId, cf.position;
+
+selectFoodsOfCombo:
+SELECT cf.*, i.name AS currentName
+FROM comboFood cf JOIN combo c ON c.id = cf.comboId LEFT JOIN ingredient i ON i.id = cf.ingredientId AND i.userId = c.userId
+WHERE c.userId = ? AND c.id = ?
+ORDER BY cf.position;
+
+insertCombo:
+INSERT INTO combo (userId, name) VALUES (?, ?);
+
+renameCombo:
+UPDATE combo SET name = :name WHERE userId = :userId AND id = :id;
+
+deleteCombo:
+DELETE FROM combo WHERE userId = ? AND id = ?;
+
+-- A food of the account's combo; nothing when the combo is not the account's.
+insertComboFood:
+INSERT INTO comboFood (comboId, position, ingredientId, foodName, amount, unit)
+SELECT id, :position, :ingredientId, :foodName, :amount, :unit FROM combo WHERE userId = :userId AND id = :comboId;
+
+deleteComboFoods:
+DELETE FROM comboFood WHERE comboId IN (SELECT id FROM combo WHERE userId = ? AND id = ?);
 
 selectWeights:
 SELECT * FROM weight WHERE userId = ? ORDER BY date;

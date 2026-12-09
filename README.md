@@ -804,8 +804,9 @@ per 1000 kcal of what keeps the weight (`TargetCalculator`), not of the lower ta
 Gezondheidsraad advises 3.0 to 3.5 g per MJ of the energy requirement (Voedingsnormen 2026, as the
 Voedingscentrum gives it), and 14 g per 1000 kcal is 3.35 g per MJ. The profile can set its own target
 (`Profile.fibreOverrideG`, 10 to 100 g). A recipe's fibre is its ingredients' per serving (their own values or their NEVO food's); one without a
-fibre value counts as none, and the recipe is planned all the same. Extras typed by hand have no fibre; a food logged
-from the catalogue has its own, stored with its entry (issue 362).
+fibre value counts as none, and the recipe is planned all the same. Extras typed in the installed app have no fibre, and
+those typed in the diary the fibre typed, if any (issue 465); a food logged from the catalogue has its own, stored with its
+entry (issue 362).
 
 The planner rewards fibre as it does protein: how far a meal goes towards its slot's share of the target,
 up to 1.5 (`WeekPlanner.score`). `Profile.priority` raises one part of the score and lowers none:
@@ -976,7 +977,8 @@ How a logged food counts:
 - The server counts it from the food's values when it is logged, as a food in a slot is counted (its label's values, or
   else its NEVO food's), and keeps the kcal, protein, carbs, fat and fibre it found with the entry. A value the food does
   not have is kept as unknown, not as 0 (issue 465). The day counts those in what was eaten and in the forecast, and its
-  fibre with the plan's fibre (a typed entry has none); an unknown value counts as nothing. A food that counts as nothing
+  fibre with the plan's fibre (a typed entry has the fibre typed in the diary, and none from the installed app); an
+  unknown value counts as nothing. A food that counts as nothing
   (no values, or an amount it cannot weigh) has no numbers, reads as 0 in the installed app and says "not counted".
 - The numbers stay what they were: a product's values changed later do not reach a day logged before, so a day that is
   over keeps its totals. Changing the amount (or unit, or food) counts it again from the values of that moment. Saved in
@@ -1015,9 +1017,10 @@ what is logged in one request is one group, and a day counts kcal, protein, carb
   as `serverTime()` gives it; the routes of the installed app above log at that time too. Entries from before the diary
   have no time and no group.
 - A group is what one request logged: the foods of `POST /api/diary/foods`, or one typed entry, or one entry of the
-  installed app's routes. It is a row of its own (`foodLogGroup`), with only an id so far, which a later issue names (combos,
-  issue 467). An entry whose time is changed leaves its group for one of its own, so a group is always at one time; alone
-  in its group, the group moves with it. A group goes with its last entry.
+  installed app's routes, or a combo (below). It is a row of its own (`foodLogGroup`), which has the combo's name when it
+  was logged from one (`DiaryGroup.name`, null otherwise). An entry whose time is changed leaves its group for one of its
+  own, without a name, so a group is always at one time; alone in its group, the group moves with it. A group goes with
+  its last entry.
 - A number not known stays null in the entry (a food without that value, a typed entry without it) and adds nothing to the
   day's totals. The diary's day counts the log alone, not the meals of the plan; a serving of a recipe will be logged as an
   entry (issue 471).
@@ -1044,6 +1047,42 @@ The log was rebuilt for this (version 30 of the database, `29.sqm`): `time`, `gr
 and `kcal` and `proteinG` may be NULL. Every entry kept its id and everything it had; the log's AUTOINCREMENT counter is
 carried over, so an id once removed is not given again. `DiaryRealDataTest` checks this on a copy of a real database:
 `DIARY_DB=/path/to/mealplanner.db ./gradlew :server:test --tests '*DiaryRealDataTest*' -i` (the file is copied, not opened).
+
+### Combos and recent foods
+
+A combo (issue 467) is the account's own named set of foods, each in an amount of one of its units, such as a snack of
+two or three foods saved once and logged in one go.
+
+- A combo is made by hand, or from a group of the day: its foods in their amounts and units, in the order logged. A typed
+  entry, or a food gone from the catalogue, is no food a combo can hold and is left out; a group with nothing else is a
+  409. Each food is checked as a food logged is (the account's, a positive amount of one of its units), and a combo has 1
+  to 50 foods.
+- Logged at a time, its foods are one group of the day that carries the combo's name, each counted from the food's values
+  at that moment, as `POST /api/diary/foods` counts them. The entries are copies: the group keeps its name and numbers when
+  the combo is changed, renamed or deleted later.
+- A food deleted from the catalogue stays in the combo with the name it had when it was put in, and no `ingredientId`,
+  which is how the combo says it is gone. Logging the combo logs the rest; with none left it is a 409. Renaming keeps the
+  gone food; changing the combo's foods replaces them with those sent, so a gone food, which cannot be sent, leaves it.
+  While the food is there, the combo shows its name now.
+- Recent foods are the 20 foods logged most recently (logged, or their amount changed in the log), newest first, each
+  once, in the amount and unit used last, by the food's name now; a food gone from the catalogue is not among them.
+
+Routes:
+
+- `GET /api/combos`: the account's `Combo`s by name, each with its `foods` (`ComboFood`: `ingredientId`, null once gone,
+  `name`, `amount` and `unit`).
+- `POST /api/combos` with `{"name": "Snack", "foods": [{"ingredientId": 7, "amount": 1, "unit": "bar"}]}` (201) and `PUT
+  /api/combos/{id}` with the same body to change its name and foods; `PUT /api/combos/{id}/name` with `{"name": "Evening
+  snack"}`; `POST /api/combos/from-group` with `{"groupId": 12, "name": "Breakfast"}` (201); each answers the `Combo`.
+  `DELETE /api/combos/{id}` (204).
+- `POST /api/diary/combos` with `{"date": "2026-11-18", "time": "15:30", "comboId": 3}` (201) logs it and answers the
+  `DiaryDay`; without a time it is logged at the time it is logged, as above.
+- `GET /api/diary/recent-foods`: a list of `RecentFood` (`ingredientId`, `name`, `amount`, `unit`).
+
+404 for a combo, group or ingredient not in the account, 400 for a name that is blank or a food that cannot be logged.
+
+The combos are `combo` and `comboFood`, and a group's name `foodLogGroup.name` (version 31 of the database, `30.sqm`). The
+migration adds the column and the two tables and changes no row: every group there was has no name.
 
 ## Web client
 
