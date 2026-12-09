@@ -270,7 +270,11 @@ private fun BankLink(count: Int, onClick: () -> Unit) {
     }
 }
 
-/** The switch at the end of a row: whether the planner may pick the recipe, with its short name under it. */
+/**
+ * The switch at the end of a row: whether the recipe is in my rotation, which files it under the choice "Rotation" or "Not in
+ * rotation" of this list, with the name of that choice under it (the longer "In my rotation" of the recipe screen would
+ * narrow the row's text).
+ */
 @Composable
 private fun RotationSwitch(recipe: RecipeSummary, checked: Boolean, onChange: (Boolean) -> Unit) {
     val t = LocalStrings.current
@@ -323,8 +327,8 @@ internal fun RecipeRow(
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             text.warning?.let { WarningBadge(it) }
-            // In the rotation but never picked: the planner plans meals only.
-            if (recipe.added && recipe.inRotation && recipe.kind == RecipeKind.COMPONENT) WarningBadge(t(RecipesMsg.NOT_A_MEAL_SKIPPED))
+            // Cook this week ranks meals only (issue 471), so a building block of mine is never there.
+            if (recipe.added && recipe.kind == RecipeKind.COMPONENT) WarningBadge(t(RecipesMsg.NOT_A_MEAL_SKIPPED))
             if (recipe.removedFromSite) {
                 Text(t(RecipesMsg.REMOVED_FROM_SITE), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

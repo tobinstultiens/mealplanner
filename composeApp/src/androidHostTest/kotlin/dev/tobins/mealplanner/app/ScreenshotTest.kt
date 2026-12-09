@@ -163,7 +163,7 @@ private fun shopping(api: ApiClient) {
     ShoppingScreen(session)
 }
 
-/** A saved profile with a portion range, a priority and a fibre target other than the defaults, for the profile screen. */
+/** A saved profile with its own targets, for the profile screen, and the planner's fields it no longer shows (issue 478). */
 private val sampleProfile = Profile(
     82.5, 180.0, 40, Sex.MALE, ActivityLevel.LIGHT, likes = listOf("Korean", "spicy"), dislikes = listOf("mushroom"),
     minPortions = 1.0, maxPortions = 1.75, priority = PlanPriority.FIBRE, fibreOverrideG = 35, carbsOverrideG = 220, fatOverrideG = 65,

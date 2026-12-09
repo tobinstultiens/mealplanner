@@ -13,8 +13,8 @@ enum class AccountsMsg(override val english: String, override val dutch: String)
         "Aanbiedingen waarvan je zei dat ze niet het ingrediënt zijn waar ze bij stonden. Ze blijven apart, ook in latere weken en andere verpakkingen.",
     ),
     EXCLUSIONS_NONE(
-        "None yet. An offer on the Offers screen, and a deal on the shopping list, has “Not this ingredient”.",
-        "Nog geen. Een aanbieding in Aanbiedingen, en op de boodschappenlijst, heeft “Niet dit ingrediënt”.",
+        "None yet. An offer on a recipe's page has “Not this ingredient”.",
+        "Nog geen. Een aanbieding op de pagina van een recept heeft “Niet dit ingrediënt”.",
     ),
     EXCLUDED_FROM("{0} · not counted as {1}", "{0} · telt niet als {1}"),
     EXCLUSION_WAITING("not sent yet", "nog niet verstuurd"),
@@ -62,8 +62,8 @@ enum class AccountsMsg(override val english: String, override val dutch: String)
     LOG_OUT("Log out", "Uitloggen"),
     LOG_IN("Log in", "Inloggen"),
     LOGIN_EXPLAIN(
-        "Log in with your account on the server's login page (Authelia). Each account has its own recipes, plans and progress.",
-        "Log in met je account op de inlogpagina van de server (Authelia). Elk account heeft zijn eigen recepten, plannen en voortgang.",
+        "Log in with your account on the server's login page (Authelia). Each account has its own recipes, diary and progress.",
+        "Log in met je account op de inlogpagina van de server (Authelia). Elk account heeft zijn eigen recepten, dagboek en voortgang.",
     ),
     COULD_NOT_LOG_IN("Could not log in", "Inloggen is niet gelukt"),
     CARD_APPEARANCE("Appearance", "Weergave"),
@@ -111,30 +111,6 @@ enum class AccountsMsg(override val english: String, override val dutch: String)
     FIBRE_PER_DAY("Fibre per day (g)", "Vezels per dag (g)"),
     CARBS_PER_DAY("Carbs per day (g)", "Koolhydraten per dag (g)"),
     FAT_PER_DAY("Fat per day (g)", "Vet per dag (g)"),
-    PRIORITY("What the planner weighs most", "Waar de planner het zwaarst op let"),
-    PRIORITY_BALANCED("Balanced", "In balans"),
-    PRIORITY_PROTEIN("Protein", "Eiwit"),
-    PRIORITY_FIBRE("Fibre", "Vezels"),
-    PRIORITY_PRICE("Price", "Prijs"),
-    PRIORITY_HINT(
-        "Calories come first whatever you choose. A choice gives protein, fibre or price more weight, and never less to protein or fibre.",
-        "Calorieën gaan altijd voor. Je keuze geeft eiwit, vezels of prijs meer gewicht, en eiwit en vezels nooit minder.",
-    ),
-    PORTION_PER_MEAL("Portion per meal", "Portie per maaltijd"),
-    PORTION_FROM("From (servings)", "Van (porties)"),
-    PORTION_TO("To (servings)", "Tot (porties)"),
-    PORTION_HINT(
-        "The planner sizes meals in quarter servings within this. Breakfast and snack may still go up to 2.",
-        "De planner kiest porties in kwarten binnen deze grenzen. Ontbijt en tussendoortje mogen tot 2.",
-    ),
-    TASTE("Taste", "Smaak"),
-    LIKES("Likes, comma separated", "Vind ik lekker"),
-    LIKES_HINT("Cuisines or flavours for new recipes, e.g. Korean, spicy", "Gescheiden door komma's. Keukens of smaken voor nieuwe recepten, bijv. Koreaans, pittig"),
-    DISLIKES("Never use, comma separated", "Nooit gebruiken"),
-    DISLIKES_HINT(
-        "Ingredients the planner and new recipes leave out, e.g. mushroom",
-        "Gescheiden door komma's. Ingrediënten die de planner en nieuwe recepten weglaten, bijv. champignon",
-    ),
     PROFILE_SAVED("Profile saved", "Profiel opgeslagen"),
 
     // --- Android: the notifications, their switches in Settings and the texts they post (issue 225)

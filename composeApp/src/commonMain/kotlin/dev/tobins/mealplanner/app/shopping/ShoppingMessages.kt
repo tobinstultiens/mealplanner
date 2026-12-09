@@ -55,8 +55,8 @@ enum class ShoppingMsg(override val english: String, override val dutch: String)
     // --- The stores the account shops at (Settings)
     STORES_I_SHOP_AT("Stores I shop at", "Winkels waar ik kom"),
     SHOPS_NOTE(
-        "Your plans count only these stores' offers. Savings are measured against Albert Heijn's regular prices.",
-        "Je weekplan telt alleen de aanbiedingen van deze winkels. Besparingen zijn vergeleken met de reguliere prijzen van Albert Heijn.",
+        "Only these stores' offers count, in the order of Cook this week and on the shopping list. Savings are measured against Albert Heijn's regular prices.",
+        "Alleen de aanbiedingen van deze winkels tellen mee, in de volgorde van Kook deze week en op de boodschappenlijst. Besparingen zijn vergeleken met de reguliere prijzen van Albert Heijn.",
     ),
     SHOPS_SAVE_FAILED("Could not save the stores: {0}", "Winkels opslaan is niet gelukt: {0}"),
     ;

@@ -138,12 +138,12 @@ class RecipeBankScreensTest {
         waitFor("Overnight oats with blueberries")
         compose.onAllNodesWithText("Tuna pasta salad").assertCountEquals(0)
 
-        // The sauce is no meal: it shows, and is marked as skipped by the planner, once "Meals only" is off.
+        // The sauce is no meal: it shows, and is marked as not ranked under Cook this week, once "Meals only" is off.
         compose.onAllNodesWithText("Peanut sauce").assertCountEquals(0)
         compose.onNodeWithText("Meals only").performClick()
         waitFor("Peanut sauce")
         waitFor("Rotation (5)")
-        waitFor("Not a meal: the planner skips it")
+        waitFor("Not a meal: not under Cook this week")
     }
 
     @Test
@@ -393,9 +393,9 @@ class RecipeBankScreensTest {
         val fake = backend()
         show { RecipeDetailScreen(client(fake), 3, null, onBack = {}, onEdit = {}) }
         waitFor("In my rotation")
-        waitFor("Only planned when you choose it")
+        waitFor("Listed under Not in rotation in my recipes")
         compose.onAllNodes(isSwitch).onFirst().assertIsOff().performClick()
-        waitFor("The planner may pick this")
+        waitFor("Listed under Rotation in my recipes")
         compose.onAllNodes(isSwitch).onFirst().assertIsOn()
         assertEquals(listOf("""PUT /api/recipes/3/rotation {"inRotation":true}"""), fake.changes)
     }

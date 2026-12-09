@@ -261,7 +261,10 @@ private class SnackbarVoice(
     }
 }
 
-/** The switch that puts one of my recipes in the rotation the planner picks from, with a line on what that means. */
+/**
+ * The switch that puts one of my recipes in my rotation, with a line on what that means: the choice of the list of my recipes
+ * it is filed under. Nothing else in the app reads it since the planner went (issue 478); the server's planner still does.
+ */
 @Composable
 private fun RotationRow(inRotation: Boolean, onChange: (Boolean) -> Unit) {
     val t = LocalStrings.current

@@ -44,10 +44,6 @@ class Strings private constructor(val language: Language, val locale: FormatLoca
      * in this language. A problem in another form is shown as it came.
      */
     fun profileProblem(problem: String): String {
-        if (problem == "minPortions must not be more than maxPortions") return this(AppMsg.PROBLEM_PORTIONS_ORDER)
-        Regex("""^(\w+) must be in quarter servings$""").matchEntire(problem)?.let { quarters ->
-            return profileField(quarters.groupValues[1])?.let { this(AppMsg.PROBLEM_QUARTERS, this(it)) } ?: problem
-        }
         val match = Regex("""^(\w+) must be between ([\d.]+) and ([\d.]+)$""").matchEntire(problem) ?: return problem
         val (field, low, high) = match.destructured
         val name = profileField(field) ?: return problem
@@ -65,8 +61,6 @@ class Strings private constructor(val language: Language, val locale: FormatLoca
         "fibreOverrideG" -> AccountsMsg.FIBRE_PER_DAY
         "carbsOverrideG" -> AccountsMsg.CARBS_PER_DAY
         "fatOverrideG" -> AccountsMsg.FAT_PER_DAY
-        "minPortions" -> AppMsg.SMALLEST_PORTION
-        "maxPortions" -> AppMsg.LARGEST_PORTION
         else -> null
     }
 

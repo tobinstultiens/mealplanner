@@ -235,7 +235,9 @@ The cooking site is a bank of recipes to choose from, not the list of what an ac
   before this (database version 26, `25.sqm`) became such copies; those whose file had left the site lost that
   mark.
 - **The rotation** is the part of my recipes the planner picks from on its own: planning or replanning a
-  week, "Another recipe" and the buy-ahead advice for an unplanned week. Any of my recipes can still be
+  week, "Another recipe" and the buy-ahead advice for an unplanned week. The app has no planner since issue 478: there
+  the rotation only files a recipe under "Rotation" or "Not in rotation" in the list of my recipes, and the ranking of
+  "Cook this week" does not read it. Any of my recipes can still be
   put in a meal by hand. Adding a recipe puts it in the rotation unless the request says
   `"inRotation": false`; recipes made in the app start in it. Taking one out
   (`PUT /api/recipes/{id}/rotation` with `{"inRotation": false}`) leaves the meals planned with it as they
@@ -432,8 +434,8 @@ product's label".
 
 The planner sizes every meal to its slot's share of the daily calories (breakfast 22 %, lunch 30 %,
 dinner 38 %, snack 10 %) in quarter servings, within the profile's range: `Profile.minPortions` to
-`maxPortions`, 0.75 to 1.5 servings unless set otherwise on the profile screen ("Portion per meal",
-issue 227). A range runs from 0.25 to 3 servings in quarter steps, the smallest no larger than the
+`maxPortions`, 0.75 to 1.5 servings unless set otherwise (the profile screen had "Portion per meal" from
+issue 227 until issue 478). A range runs from 0.25 to 3 servings in quarter steps, the smallest no larger than the
 largest; anything else is a 400. All the rules are in `PortionRange`:
 
 - A recipe that cannot reach half its slot's calories at the largest portion is not a meal there: the
@@ -448,8 +450,10 @@ largest; anything else is a 400. All the rules are in `PortionRange`:
   choice.
 
 An app from before the range saves a profile without its two fields; the server keeps the stored range
-then, rather than going back to the defaults. The app plans no more (see "What the app no longer has"): the profile
-screen still sets the range and the priority below, which only the server's planner reads until issue 479.
+then, rather than going back to the defaults. The app plans no more (see "What the app no longer has"), and its
+profile screen no longer shows the range, the priority below, likes or "Never use": only the server's planner and its
+recipe writer read them. Saving the profile from the screen sends them back as the server last answered them, so they
+stay as they were stored (`ProfileScreenState.save`).
 
 ## What the app no longer has
 
@@ -890,7 +894,7 @@ in Dutch); with System they follow the device. The texts are in the `*Messages.k
 English and Dutch side by side, the notifications' texts among them, so these follow the same choice.
 Texts that come from the server (error messages, store deals, recipes) are shown as they are.
 
-**The Recipes tab and the bank** (issues 205 and 206; the words are those of "Recipes: the bank, my recipes and the rotation"). The Recipes tab lists my recipes (`GET /api/recipes`). A choice above the list, All, Rotation or Not in rotation, each with the number of recipes it shows, narrows it (kept like the search text; "Meals only" and the search work within it). A row's switch puts the recipe in the rotation or takes it out without opening it, and fails with the server's sentence in the usual line at the bottom, the row going back. A long press on a row, or "Select recipes" in the menu (for whoever has no long press, as on the web), selects several: the bar at the bottom has "Select all" (what the choice shows), "Add to rotation", "Take out of rotation" and "Remove from my recipes". The last leaves out the recipes made in the app or taken from the site and changed in the app since, which have no bank to go back to (the server answers 409 for one), and the message says how many stayed; they are deleted from their own screen (menu → Delete). A refusal (a recipe planned this week or later, or the breakfast or snack routine) shows the server's sentence. A rotation recipe the planner will still skip says so on its row (no amounts or ingredients still to link: the existing marks; a sauce: "Not a meal"), and a recipe whose file left the cooking site is marked "No longer on the cooking site". With no recipes the tab offers "Browse the bank" and "New recipe". Sync stays in the Recipes tab's bar; when it found new recipes the snackbar says "3 new recipes in the bank" and its "Show" opens the bank.
+**The Recipes tab and the bank** (issues 205 and 206; the words are those of "Recipes: the bank, my recipes and the rotation"). The Recipes tab lists my recipes (`GET /api/recipes`). A choice above the list, All, Rotation or Not in rotation, each with the number of recipes it shows, narrows it (kept like the search text; "Meals only" and the search work within it). A row's switch puts the recipe in the rotation or takes it out without opening it, and fails with the server's sentence in the usual line at the bottom, the row going back. A long press on a row, or "Select recipes" in the menu (for whoever has no long press, as on the web), selects several: the bar at the bottom has "Select all" (what the choice shows), "Add to rotation", "Take out of rotation" and "Remove from my recipes". The last leaves out the recipes made in the app or taken from the site and changed in the app since, which have no bank to go back to (the server answers 409 for one), and the message says how many stayed; they are deleted from their own screen (menu → Delete). A refusal (a recipe planned this week or later, or the breakfast or snack routine) shows the server's sentence. A recipe says on its row what keeps it from counting (no amounts or ingredients still to link: the existing marks; a sauce or other building block: "Not a meal: not under Cook this week", as the ranking takes meals only), and a recipe whose file left the cooking site is marked "No longer on the cooking site". With no recipes the tab offers "Browse the bank" and "New recipe". Sync stays in the Recipes tab's bar; when it found new recipes the snackbar says "3 new recipes in the bank" and its "Show" opens the bank.
 
 The bank (`Route.Bank`, `#/recipes/bank`; `GET /api/recipes/bank`) is opened by "Browse the bank" on the Recipes tab, which says how many recipes wait there. It has the search (title and tags), a chip per section of the cooking site, rows as on the Recipes tab with an Add button, and selecting several for "Add to my recipes" (taking off the last tick leaves selecting, and Back leaves selecting before it leaves the screen, on Android and in the browser, where only the innermost back handler answers a back); the cooking-site line with the sync time ("This server's cooking site, synced …" when the bank is the server's) and the Sync button are here, as they are about the bank. Tapping the line opens the cooking-site dialog, which offers where the bank comes from: this server's cooking site (named by its address; only when the server offers it), a repository of my own (with the field for its address), or none; saving imports from the chosen site at once (issue 208). Against a server from before that, the dialog offers a repository of my own or none, which clears it. A row opens the recipe read-only: picture, nutrition, ingredients and steps, and "Add to my recipes", which adds it in the rotation; no rating or rotation until it is added. After adding, a snackbar names it with "Undo" (which puts it back as it was) and, when ingredients of it are not linked to a food yet, says how many: they are linked in the recipe editor. On one of my recipes the screen has the rating and the switch "In my rotation" with a line under it; from the site a recipe not changed in the app is taken out with "Remove from my recipes" in the menu (a 409 says why not), one made or changed in the app with "Delete"; any of them is edited with the pencil (see "Writing a recipe in the app"). Against a server from before the bank (no `GET /api/recipes/bank`: it answers 400 or 404, and the recipes carry no flags) every recipe is mine and in the rotation, "Browse the bank" is not offered, and a switch that cannot be changed fails like any other change.
 

@@ -1,6 +1,7 @@
 package dev.tobins.mealplanner.app.accounts
 
 import dev.tobins.mealplanner.api.ActivityLevel
+import dev.tobins.mealplanner.api.PlanPriority
 import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.ProfileState
 import dev.tobins.mealplanner.api.Sex
@@ -136,6 +137,25 @@ class ProfileScreenStateTest {
         assertEquals(ProfileState(changed, null, null, 2000), screen.shown)
         assertEquals(1, saved)
         assertEquals(listOf("Profile saved"), screen.said)
+    }
+
+    @Test
+    fun savingLeavesTheStoredValuesOfWhatTheScreenNoLongerShowsAsTheyWere() = runTest {
+        // What only the planner and the recipe generator read is off the screen (issue 478); the form sends their defaults.
+        val stored = person.copy(likes = listOf("Korean"), dislikes = listOf("mushroom"), minPortions = 0.5, maxPortions = 2.0, priority = PlanPriority.PRICE)
+        val server = FakeServer(stored)
+        val screen = screen(server)
+        screen.state.fetch { }
+
+        screen.state.save(changed) { }
+        advanceUntilIdle()
+
+        val sent = server.saved.single()
+        assertEquals(changed.weightKg to changed.goalKgPerWeek, sent.weightKg to sent.goalKgPerWeek, "what the form shows is saved")
+        assertEquals(
+            listOf(listOf("Korean"), listOf("mushroom")) to Triple(0.5, 2.0, PlanPriority.PRICE),
+            listOf(sent.likes, sent.dislikes) to Triple(sent.minPortions, sent.maxPortions, sent.priority),
+        )
     }
 
     @Test

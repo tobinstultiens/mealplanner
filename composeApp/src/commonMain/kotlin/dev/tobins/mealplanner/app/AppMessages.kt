@@ -66,10 +66,6 @@ enum class AppMsg(override val english: String, override val dutch: String) : Ms
     HEIGHT("Height", "Lengte"),
     GOAL("Weight loss per week", "Gewichtsverlies per week"),
     PROBLEM_RANGE("{0} must be between {1} and {2}", "{0} moet tussen {1} en {2} liggen"),
-    SMALLEST_PORTION("Smallest portion", "Kleinste portie"),
-    LARGEST_PORTION("Largest portion", "Grootste portie"),
-    PROBLEM_QUARTERS("{0} must be in quarter servings, such as 1.25", "{0} moet in kwarten, zoals 1,25"),
-    PROBLEM_PORTIONS_ORDER("The smallest portion must not be larger than the largest", "De kleinste portie mag niet groter zijn dan de grootste"),
 
     // --- Android: the download of an update (toasts)
     DOWNLOADING_VERSION("Downloading version {0}…", "Versie {0} wordt gedownload…"),

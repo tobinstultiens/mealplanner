@@ -148,7 +148,7 @@ class UnsavedChangesTest {
         assertEquals(1, left)
         assertFalse(questionAsked())
 
-        compose.onNodeWithText("Likes, comma separated").performTextInput("spicy")
+        compose.onNodeWithText("Fibre per day (g)").performScrollTo().performTextInput("45")
         compose.onNodeWithText("Save").performScrollTo().performClick()
         waitFor("Profile saved")
         assertEquals(1, profileSaves.size)
