@@ -141,6 +141,9 @@ container, network and folder (`mealplanner-registration`), the vault's `mealpla
 `lldap_registration_password`, and the LLDAP user `mealplanner-registration`. `scripts/registration-helper.py` stays in
 this repository for now, with its test in CI.
 
+Recipe generation went in issue 479 too: remove `ANTHROPIC_API_KEY` and `MEALPLANNER_MODEL` from the container's `env`
+as well, and the API key from the vault if it is kept there; the server reads neither any more.
+
 ## The cooking site
 
 `COOKING_REPO_URL` (set in the container's `env`, with `COOKING_REPO_PATH` for where its clone goes) is the
