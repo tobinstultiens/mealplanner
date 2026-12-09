@@ -4,7 +4,6 @@ import dev.tobins.mealplanner.api.NotificationFacts
 import dev.tobins.mealplanner.app.accounts.LoginExchange
 import dev.tobins.mealplanner.app.accounts.Session
 import dev.tobins.mealplanner.app.accounts.session
-import dev.tobins.mealplanner.app.ui.daysBetween
 import io.ktor.client.engine.HttpClientEngine
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.datetime.DateTimeUnit
@@ -91,14 +90,14 @@ private fun SettingsStorage.told(kind: NotificationKind): String? = get("notifie
 /**
  * A notification to post: its [kind], its [title] and [text] in the app's language, what tapping it opens ([opening]; null:
  * the app as it is, which offers the update), and what is remembered of it once it is posted, so it is told once: the
- * version, or the server's day for the weigh-in.
+ * version, or the phone's day for the weigh-in.
  */
 data class DueNotification(val kind: NotificationKind, val title: String, val text: String, val opening: Route?, val toldAs: String)
 
 /**
  * Decides which notifications a run of the background check posts: those whose switch is on, whose window
- * the device's [clock] is in, and that were not told already (once per version, or the weigh-in once per
- * [WEIGH_IN_EVERY_DAYS] days). Nothing between [NotificationKind.QUIET_FROM] and 08:00.
+ * the device's [clock] is in, and that were not told already (once per version, or the weigh-in once a day).
+ * Nothing between [NotificationKind.QUIET_FROM] and 08:00.
  */
 @OptIn(ExperimentalTime::class)
 class NotificationPlanner(
@@ -111,6 +110,9 @@ class NotificationPlanner(
         val hour = clock.now().toLocalDateTime(zone).hour
         return storage.notificationOn(kind) && hour >= kind.fromHour && hour < NotificationKind.QUIET_FROM
     }
+
+    /** Today on the device's clock (ISO): the day the weigh-in reminder is about, which the server's day may differ from. */
+    fun today(): String = clock.now().toLocalDateTime(zone).date.toString()
 
     /** Whether a run now could post anything from the server's facts, so that it is worth asking. */
     fun wantsFacts(): Boolean = NotificationKind.fromServer.any(::wanted)
@@ -132,16 +134,7 @@ class NotificationPlanner(
         if (storage.told(kind) == null) storage.set("notified.${kind.key}", toldAs)
     }
 
-    private fun alreadyTold(due: DueNotification): Boolean {
-        val last = storage.told(due.kind) ?: return false
-        if (due.kind != NotificationKind.WEIGH_IN) return last == due.toldAs
-        return runCatching { daysBetween(last, due.toldAs) }.getOrNull()?.let { it < WEIGH_IN_EVERY_DAYS } ?: false
-    }
-
-    companion object {
-        /** The weigh-in is told again this many days after it was told, while it is still due. */
-        const val WEIGH_IN_EVERY_DAYS = 7
-    }
+    private fun alreadyTold(due: DueNotification) = storage.told(due.kind) == due.toldAs
 }
 
 private fun updateNotification(update: AppUpdate, t: Strings) =
@@ -149,8 +142,8 @@ private fun updateNotification(update: AppUpdate, t: Strings) =
 
 /** The server's [facts] as notifications, one for each kind that is due; whether to post them is [NotificationPlanner.due]'s. */
 private fun dueNotifications(facts: NotificationFacts, t: Strings): List<DueNotification> = listOfNotNull(
-    facts.weighIn?.let { due ->
-        DueNotification(NotificationKind.WEIGH_IN, t(AppMsg.WEIGH_IN_NOTIFICATION_TITLE), t.plural(AppPlural.LAST_WEIGH_IN, due.daysAgo), Route.TabRoute(Tab.PROGRESS), facts.date)
+    facts.weighInDay?.let { day ->
+        DueNotification(NotificationKind.WEIGH_IN, t(AppMsg.WEIGH_IN_NOTIFICATION_TITLE), t(AppMsg.WEIGH_IN_NOTIFICATION_TEXT), Route.TabRoute(Tab.PROGRESS), day)
     },
 )
 
@@ -161,17 +154,23 @@ suspend fun askWhatIsDueIfWanted(
     logins: LoginExchange,
     settings: ServerSettings,
     engine: HttpClientEngine? = null,
-): NotificationFacts? = if (planner.wantsFacts()) askWhatIsDue(storage, logins, settings, engine) else null
+): NotificationFacts? = if (planner.wantsFacts()) askWhatIsDue(storage, logins, settings, engine, planner.today()) else null
 
 /**
  * What the server says is due today, asked in the background with the stored login; null when logged out,
  * when there is no answer, and when the session changed while asking (logged out, or logged in again,
  * perhaps as someone else). It never shows anything and never ends a session: a failure tells nothing and
  * the next run asks again. Renewals go through [logins], one at a time with the screens' own, and quietly
- * ([LoginExchange.renew]), so call this on the thread [logins] runs on (the main one).
+ * ([LoginExchange.renew]), so call this on the thread [logins] runs on (the main one). [today] is the device's own day (ISO), which
+ * the weigh-in reminder is about; without it the server answers as it did before that day was asked for.
  */
-suspend fun askWhatIsDue(storage: SettingsStorage, logins: LoginExchange, settings: ServerSettings, engine: HttpClientEngine? = null): NotificationFacts? =
-    askWhatIsDue(storage, logins, settings.url) { session, renew -> dueServer(settings, session, engine, renew) }
+suspend fun askWhatIsDue(
+    storage: SettingsStorage,
+    logins: LoginExchange,
+    settings: ServerSettings,
+    engine: HttpClientEngine? = null,
+    today: String? = null,
+): NotificationFacts? = askWhatIsDue(storage, logins, settings.url) { session, renew -> dueServer(settings, session, engine, today, renew) }
 
 /** [askWhatIsDue] asking the server [open] makes for the stored session, which it renews through [renew]; the server is closed afterwards. */
 internal suspend fun askWhatIsDue(

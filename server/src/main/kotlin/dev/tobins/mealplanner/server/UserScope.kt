@@ -102,6 +102,6 @@ class UserScope(
     }
     /** The tracking's store and the classes with its rules ([TrackingScope]). */
     val tracking by lazy { TrackingScope(db, accountId, plan.weekMeals, profiles, ingredients, recipes.servings, recipes.picks) }
-    val notifications by lazy { DueNotifications(shopping.view, plan.weekMeals, plan.spares, tracking.weights::lastWeighed, profiles, shops::inUse, today) }
+    val notifications by lazy { DueNotifications(shopping.view, plan.weekMeals, plan.spares, tracking.weights::lastWeighed, tracking.weights::weighedOn, profiles, shops::inUse, today) }
     val generation by lazy { generator?.let { GenerationService(it, recipes.edits, recipes.view, recipes.mine, ingredients, stock, profiles, plan.weekMeals, offers, shops::inUse) } }
 }

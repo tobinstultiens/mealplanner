@@ -964,9 +964,12 @@ Cook mode: the **Cook** button on a recipe (one of mine or from the bank) opens 
 
 **Notifications** (Android only, issue 225). The app has two notifications. A newer release of the app (release
 builds only), once per version, from 08:00 and not after 22:00 by the device's clock; a tap opens the app, which offers
-the update. And the reminder to weigh in (issue 504), from 08:00 and not after 22:00, when the server says the newest
-weigh-in is 7 or more days old and the account has a profile (`weighIn` of `GET /api/notifications`); it is told once
-the day it is due and again seven days later while it still is, and a tap opens Progress. Progress → Settings →
+the update. And the reminder to weigh in (issues 504 and 513), from 08:00 and not after 22:00, on every day of the phone that has no
+weighing yet, when the account has a profile: the app asks `GET /api/notifications?today=<its own day>` and the server
+answers `weighInDay` (its older `weighIn`, the newest weighing being a week old, is what an app before issue 513 reads).
+It is told once a day, and a tap opens Progress. A weighing brought in from Health Connect counts once the app has
+imported it (when it is opened): the background check does not read Health Connect, which needs Health Connect's own
+permission to read in the background. Progress → Settings →
 Notifications has a switch for each, kept on the device: the update's is on until turned off, the weigh-in's is off
 until turned on, and neither is told while off. Each has its Android notification channel (`updates`, the one the daily
 update check had, so what the user set for it stays, and `weighIn`).

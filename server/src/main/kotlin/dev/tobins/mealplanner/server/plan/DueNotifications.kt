@@ -28,12 +28,18 @@ class DueNotifications(
     private val spares: SpareShares,
     /** The day of the newest weighing, when there is one. */
     private val lastWeighed: () -> LocalDate?,
+    /** Whether there is a weighing on a day. */
+    private val weighedOn: (LocalDate) -> Boolean,
     private val profiles: Profiles,
     /** The stores the account shops at: an offer elsewhere is no reason to hurry. */
     private val shops: () -> Set<Store>,
     private val today: () -> LocalDate = ::serverToday,
 ) {
-    fun facts(): NotificationFacts {
+    /**
+     * The facts of the server's today. [phoneDay] is the day on the app's own clock, which can differ from the server's: the
+     * weigh-in reminder is about that day ([NotificationFacts.weighInDay]).
+     */
+    fun facts(phoneDay: LocalDate? = null): NotificationFacts {
         val day = today()
         val (weekStart, index, meals) = weekMeals.mealsOn(day)
         return NotificationFacts(
@@ -41,6 +47,7 @@ class DueNotifications(
             offersEnding = offersEnding(day, weekStart),
             planNextWeek = planNextWeek(day, weekStart)?.toString(),
             weighIn = weighIn(day),
+            weighInDay = phoneDay?.takeIf { profiles.profile() != null && !weighedOn(it) }?.toString(),
             dinner = meals.firstOrNull { it.slot == MealSlot.DINNER && it.status == MealStatus.PLANNED }?.let { dinner(it, weekStart, index) },
             mealsToMark = meals.count { it.status == MealStatus.PLANNED },
             prepsPastLastDay = spares.pastLastDay(day),
@@ -93,7 +100,7 @@ class DueNotifications(
         return next.takeIf { !weekMeals.isPlanned(next) }
     }
 
-    /** The newest weigh-in, when it is a week old or older and there is a profile its weight goes to. */
+    /** The newest weigh-in, for apps before the daily reminder: when it is a week old or older and there is a profile its weight goes to. */
     private fun weighIn(day: LocalDate): WeighInDue? {
         if (profiles.profile() == null) return null
         val last = lastWeighed() ?: return null

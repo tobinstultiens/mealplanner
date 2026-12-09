@@ -815,6 +815,19 @@ class LoginTest {
     }
 
     @Test
+    fun theBackgroundCheckTellsTheServerTheDevicesOwnDay() = runTest {
+        val storage = MemorySettingsStorage().apply { saveSession(Session("old", "good", Long.MAX_VALUE)); saveNotificationOn(NotificationKind.WEIGH_IN, true) }
+        val logins = exchange(storage, fakeProvider(mutableListOf()))
+        val asked = mutableListOf<String?>()
+        val engine = MockEngine { request ->
+            asked += request.url.parameters["today"]
+            respond("""{"date":"2026-11-21","weighInDay":"2026-11-21"}""", headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        assertEquals("2026-11-21", askWhatIsDueIfWanted(morning(storage), storage, logins, server, engine)?.weighInDay)
+        assertEquals(listOf<String?>("2026-11-21"), asked)
+    }
+
+    @Test
     fun theBackgroundRenewsAnExpiredTokenAndKeepsTheNewOne() = runTest {
         val storage = MemorySettingsStorage().apply { saveSession(Session("old", "good", 0)) }
         val forms = mutableListOf<Map<String, String>>()
@@ -888,7 +901,7 @@ class LoginTest {
         // The screens' client was made with the session as it was when the app opened.
         val screens = ApiClient(server, storage.session(), dueApi({ storage.session()?.accessToken })) { logins.renew(server.url, it) }
         assertNotNull(askWhatIsDue(storage, logins, server, dueApi({ "access-1" })))
-        assertEquals(9, screens.notifications().weighIn?.daysAgo)
+        assertEquals(9, screens.notifications(null).weighIn?.daysAgo)
         assertEquals(1, forms.size, "renewed once, in the background")
         screens.close()
     }
