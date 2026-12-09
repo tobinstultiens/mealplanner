@@ -208,12 +208,14 @@ internal class DiaryState(
      * answer in time may have been made all the same (issue 437): the day is asked for before that is said.
      */
     private fun change(action: suspend () -> DiaryDay) {
+        // The answer is of the day shown now: it goes to that day's load, not to whichever day is shown when it arrives.
+        val ofThisDay = loaded
         changes.alongside {
             val result = load(action)
             val failed = (result as? Load.Failed)?.let { changeFailure(it) { showSaved() } }
             if (scope.isActive) {
                 scope.launch {
-                    (result as? Load.Ready)?.let { loaded.value = it }
+                    (result as? Load.Ready)?.let { ofThisDay.value = it }
                     failed?.let { say(it) }
                     if (failed != null) reload()
                 }

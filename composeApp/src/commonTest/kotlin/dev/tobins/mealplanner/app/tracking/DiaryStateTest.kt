@@ -58,6 +58,9 @@ class DiaryStateTest {
     private class FakeServer(var entries: List<DiaryEntry>, val build: (String, List<DiaryEntry>) -> DiaryDay) : DiaryServer {
         val asked = mutableListOf<String>()
 
+        /** How long a call takes to answer, in ms. */
+        var latency = 100L
+
         /** The calls, by name, that fail with this; the others go on answering. */
         val failing = mutableMapOf<String, Exception>()
 
@@ -66,7 +69,7 @@ class DiaryStateTest {
 
         private suspend fun call(name: String) {
             asked += name
-            delay(100)
+            delay(latency)
             failing[name]?.let { throw it }
         }
 
@@ -311,6 +314,25 @@ class DiaryStateTest {
         assertEquals(listOf(oats.copy(time = "13:00")), groups.last().entries)
         assertEquals(listOf(skyr), groups.first().entries)
         assertEquals(505, screen.state.numbers!!.eaten, "moving an entry leaves the totals as they were")
+    }
+
+    @Test
+    fun theAnswerOfAChangeIsNotShownOnAnotherDayTappedMeanwhile() = runTest {
+        val server = server(skyr, bread).apply { otherDays[thursday] = listOf(food(10, "08:00", "Big", 100.0, 950.0)) }
+        val screen = screen(server)
+        screen.state.refresh()
+
+        // The removal is slow: Thursday is tapped and loaded before its answer, which is Wednesday's, arrives.
+        server.latency = 1000
+        screen.state.remove(bread)
+        server.latency = 100
+        screen.state.show(thursday)
+        screen.state.refresh()
+        advanceUntilIdle()
+
+        assertEquals(thursday, screen.state.date)
+        assertEquals(950, screen.state.numbers!!.eaten, "Thursday shows Thursday")
+        assertEquals(listOf("08:00"), screen.state.shown().groups.map { it.time })
     }
 
     @Test
