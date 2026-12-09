@@ -1,5 +1,6 @@
 package dev.tobins.mealplanner.app
 
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.assertIsDisplayed
@@ -16,6 +17,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
@@ -93,12 +96,27 @@ class ScreensKeepPlaceTest {
         restoration.setContent { App(backend.settings, storage, launcher, logins) }
     }
 
+    /**
+     * Waits for [condition] up to 10 s. On a time-out it prints what the screen showed and what the server was asked, so a
+     * failure on a slow machine says whether a tap was lost or the screen only came late (issues 488 and 496).
+     */
+    private fun await(what: String, condition: () -> Boolean) {
+        val started = System.nanoTime()
+        try {
+            compose.waitUntil(timeoutMillis = 10_000, condition)
+        } catch (e: ComposeTimeoutException) {
+            println("Timed out after ${(System.nanoTime() - started) / 1_000_000} ms waiting for $what. The server was asked: ${backend.requests}")
+            println(compose.onRoot().printToString(maxDepth = 20))
+            throw e
+        }
+    }
+
     private fun waitFor(text: String) =
-        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        await("text \"$text\"") { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
 
     /** Back from the recipe that was opened: the button is there once the recipe screen is. */
     private fun goBack() {
-        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithContentDescription("Back").fetchSemanticsNodes().isNotEmpty() }
+        await("the Back button") { compose.onAllNodesWithContentDescription("Back").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Back").performClick()
     }
 
@@ -125,7 +143,7 @@ class ScreensKeepPlaceTest {
         startApp()
         waitFor("Today")
         openTab("Progress")
-        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithContentDescription("Settings").fetchSemanticsNodes().isNotEmpty() }
+        await("the Settings button") { compose.onAllNodesWithContentDescription("Settings").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Settings").performClick()
         waitFor("Log out")
         compose.onNodeWithText("Log out").performScrollTo().performClick()
@@ -133,14 +151,19 @@ class ScreensKeepPlaceTest {
         storage.saveSession(Session("bert-token", expiresAt = Long.MAX_VALUE))
         compose.runOnIdle { storage.onChange() }
 
-        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Recipes").fetchSemanticsNodes().isNotEmpty() }
+        await("the Recipes tab") { compose.onAllNodesWithText("Recipes").fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(isSelected() and hasAnyDescendant(hasText("Diary")), useUnmergedTree = true).assertExists()
         compose.onNode(isSelected() and hasAnyDescendant(hasText("Progress")), useUnmergedTree = true).assertDoesNotExist()
     }
 
-    /** From the Recipes tab to the list of every recipe, which has the search, the choice and the bank. */
+    /**
+     * From the Recipes tab to the list of every recipe, which has the search, the choice and the bank. The title is there
+     * at once, but the ranking comes with a later answer and replaces the spinner with the cards, which moves "All my
+     * recipes" far down; a scroll and a tap before that land on a layout that is gone (issue 496). So it waits for a card.
+     */
     private fun openAllRecipes() {
         waitFor("Cook this week")
+        waitFor("Pick for this week")
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("All my recipes"))
         compose.onNodeWithText("All my recipes").performClick()
     }
@@ -249,7 +272,7 @@ class ScreensKeepPlaceTest {
         waitFor("Thu 19 Nov")
 
         openTab("Progress")
-        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithContentDescription("Settings").fetchSemanticsNodes().isNotEmpty() }
+        await("the Settings button") { compose.onAllNodesWithContentDescription("Settings").fetchSemanticsNodes().isNotEmpty() }
         openTab("Diary")
 
         waitFor("Thu 19 Nov")
