@@ -974,9 +974,10 @@ it over in the dialog, under "Change what you ate".
 How a logged food counts:
 
 - The server counts it from the food's values when it is logged, as a food in a slot is counted (its label's values, or
-  else its NEVO food's), and keeps the kcal, protein and fibre it found with the entry. The day counts those in what was
-  eaten and in the forecast, and its fibre with the plan's fibre (a typed entry has none). A food that counts as nothing
-  (no values, or an amount it cannot weigh) is logged at 0 and says "not counted".
+  else its NEVO food's), and keeps the kcal, protein, carbs, fat and fibre it found with the entry. A value the food does
+  not have is kept as unknown, not as 0 (issue 465). The day counts those in what was eaten and in the forecast, and its
+  fibre with the plan's fibre (a typed entry has none); an unknown value counts as nothing. A food that counts as nothing
+  (no values, or an amount it cannot weigh) has no numbers, reads as 0 in the installed app and says "not counted".
 - The numbers stay what they were: a product's values changed later do not reach a day logged before, so a day that is
   over keeps its totals. Changing the amount (or unit, or food) counts it again from the values of that moment. Saved in
   the amount and unit it has, it is not counted again: the app sends nothing, and the server leaves an unchanged amount
@@ -1001,9 +1002,48 @@ itself from `LogEntry.food`.
   /api/log/{id}` with `{"description": "Apple", "kcal": 80, "proteinG": 0.5}` types any entry over, and `POST /api/log`
   (a `LogEntry` without `food` or `fibreG`) and `DELETE /api/log/{id}` add and remove a typed entry as before; each but the
   removal answers the day. `LogEntry.food` (`LoggedFood`: its ingredient, null once gone, name, amount, unit and whether
-  it counted) and `LogEntry.fibreG` are null for a typed entry. 404 for an entry or an ingredient not in the account; 400
-  for an amount of 0 or less, one above 5000 g or a unit the food does not have; 409 for counting again an entry whose
-  food is gone, or a typed one.
+  it counted) is null for a typed entry, and `LogEntry.fibreG` for one typed by these routes or a food without fibre. 404
+  for an entry or an ingredient not in the account; 400 for an amount of 0 or less, one above 5000 g or a unit the food
+  does not have; 409 for counting again an entry whose food is gone, or a typed one.
+
+## The diary
+
+The log is read and written as a diary too (issue 465), the home of the redesigned app: every entry has a time of day,
+what is logged in one request is one group, and a day counts kcal, protein, carbs, fat and fibre against the targets.
+
+- An entry is logged at the time asked (`HH:mm`, the household's time), or else at the time it is logged, in Amsterdam
+  as `serverTime()` gives it; the routes of the installed app above log at that time too. Entries from before the diary
+  have no time and no group.
+- A group is what one request logged: the foods of `POST /api/diary/foods`, or one typed entry, or one entry of the
+  installed app's routes. It is a row of its own (`foodLogGroup`), with only an id so far, which a later issue names (combos,
+  issue 467). An entry whose time is changed leaves its group for one of its own, so a group is always at one time; alone
+  in its group, the group moves with it. A group goes with its last entry.
+- A number not known stays null in the entry (a food without that value, a typed entry without it) and adds nothing to the
+  day's totals. The diary's day counts the log alone, not the meals of the plan; a serving of a recipe will be logged as an
+  entry (issue 471).
+- The profile's `carbsOverrideG` and `fatOverrideG` (20 to 800 g and 10 to 300 g) are the targets' `carbsG` and `fatG`.
+  Nothing suggests them yet, so they are empty until set by hand; an app that does not send them keeps them, as the fibre
+  target, and a `null` sent takes one away. `Profile` leaves them out when null, so an app whose profile screen does not
+  show them yet saves the body it saved before and keeps them.
+
+Routes, each answering the `DiaryDay` (the date, the targets, `untimed` entries, the `groups` by time with their entries,
+and the totals `eaten`):
+
+- `GET /api/diary/{date}`.
+- `POST /api/diary/foods` with `{"date": "2026-11-18", "time": "12:30", "foods": [{"ingredientId": 7, "amount": 2,
+  "unit": "bar"}]}` (201): every food counted as `POST /api/log/foods` counts one, or none of them logged; 1 to 50 foods.
+- `POST /api/diary/typed` with `{"date": "2026-11-18", "time": "10:00", "entry": {"description": "Yoghurt", "kcal": 150,
+  "proteinG": 10, "carbsG": 12}}` (201): kcal is needed; protein, carbs, fat and fibre are left out when not known.
+- `PUT /api/diary/entries/{id}/time` with `{"time": "07:30"}`; `PUT /api/diary/entries/{id}/food` with a food in an
+  amount, as `PUT /api/log/{id}/food`; `PUT /api/diary/entries/{id}/typed` with an `entry` as above, which types any entry
+  over; `DELETE /api/diary/entries/{id}`.
+
+404 for an entry or ingredient not in the account, 400 for a date, time or number that cannot be, 409 as for the log.
+
+The log was rebuilt for this (version 30 of the database, `29.sqm`): `time`, `groupId`, `carbsG` and `fatG` were added,
+and `kcal` and `proteinG` may be NULL. Every entry kept its id and everything it had; the log's AUTOINCREMENT counter is
+carried over, so an id once removed is not given again. `DiaryRealDataTest` checks this on a copy of a real database:
+`DIARY_DB=/path/to/mealplanner.db ./gradlew :server:test --tests '*DiaryRealDataTest*' -i` (the file is copied, not opened).
 
 ## Web client
 

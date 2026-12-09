@@ -265,6 +265,7 @@ class ReleasedAppTest {
         http.readsAWeekWithABatchOfMealsAndSidesOf(mine.summary.id)
         http.readsAWeekWithFoods(chicken, ingredients.first { it.food?.nevoCode == 5 })
         http.readsADayWithALoggedFood(chicken)
+        http.readsADayLoggedInTheDiary(chicken)
 
         // The day, a log entry and weights.
         val date = "2026-11-17"
@@ -439,6 +440,26 @@ class ReleasedAppTest {
         assertEquals(Math.round(before.eatenKcal + 80.0), Math.round(both.eatenKcal))
         assertTrue(delete("/api/log/${food.id}").status.isSuccess())
         assertEquals(listOf("Apple"), read<DayView>("/api/days/$date").extras.map { it.description })
+    }
+
+    /**
+     * The diary of a newer app (issue 465): 100 g of [chicken] logged at a time, and a juice typed with carbs but without
+     * protein, on Thursday; and carbs and fat targets in the profile. The installed app reads the day with both entries, the
+     * protein not known as none, and the profile and its targets.
+     */
+    private suspend fun HttpClient.readsADayLoggedInTheDiary(chicken: Ingredient) {
+        val date = "2026-11-19"
+        val food = post("/api/diary/foods") { setBody("""{"date":"$date","time":"12:30","foods":[{"ingredientId":${chicken.id},"amount":100.0,"unit":"g"}]}""") }
+        assertTrue(food.status.isSuccess(), food.bodyAsText())
+        val typed = post("/api/diary/typed") { setBody("""{"date":"$date","entry":{"description":"Juice","kcal":90.0,"carbsG":20.0}}""") }
+        assertTrue(typed.status.isSuccess(), typed.bodyAsText())
+        val day = read<DayView>("/api/days/$date")
+        assertEquals(listOf("100 g ${chicken.name}" to 200L, "Juice" to 90L), day.extras.map { it.description to Math.round(it.kcal) })
+        assertEquals(0.0, day.extras.last().proteinG)
+
+        val profile = """{"weightKg":90.0,"heightCm":180.0,"ageYears":30,"sex":"MALE","activity":"LIGHT","kcalOverride":2000,"likes":["chicken"],"carbsOverrideG":220,"fatOverrideG":65}"""
+        assertEquals(2000, put("/api/profile") { setBody(profile) }.read<ProfileState>().targets?.kcal)
+        assertEquals(2000, read<ProfileState>("/api/profile").targets?.kcal)
     }
 
     /**

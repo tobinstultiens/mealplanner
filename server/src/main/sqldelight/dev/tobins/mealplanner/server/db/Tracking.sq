@@ -1,13 +1,25 @@
--- Food eaten outside the plan: typed, with rough numbers, or a food of the catalogue picked in an amount (issue 362), with
--- the numbers counted when it was logged or its amount last changed, which the entry keeps whatever the food's values do.
+-- What was logged in one request, at one time of day (issue 465): foods eaten together. Its entries point at it; it has no
+-- more than its id and account yet, so that a later issue can give it a name.
+CREATE TABLE foodLogGroup (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    userId INTEGER NOT NULL REFERENCES appUser(id) ON DELETE CASCADE
+);
+
+-- What was eaten: typed, with rough numbers, or a food of the catalogue picked in an amount (issue 362), with the numbers
+-- counted when it was logged or its amount last changed, which the entry keeps whatever the food's values do. A number
+-- NULL is one the food or the typing did not give (issue 465): unknown, not zero.
 CREATE TABLE foodLog (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     userId INTEGER NOT NULL REFERENCES appUser(id) ON DELETE CASCADE,
     date TEXT NOT NULL,
+    time TEXT,                         -- HH:mm, the household's time; NULL: logged before entries had a time
+    groupId INTEGER REFERENCES foodLogGroup(id) ON DELETE SET NULL, -- what it was logged with; NULL with the time
     description TEXT NOT NULL,         -- as typed; for a food the server's line ("2 bar Protein bar"), for apps that do not know foods
-    kcal REAL NOT NULL,
-    proteinG REAL NOT NULL,
-    fibreG REAL,                       -- a food's; NULL: typed, so none
+    kcal REAL,
+    proteinG REAL,
+    carbsG REAL,
+    fatG REAL,
+    fibreG REAL,
     -- The food: NULL for a typed entry, and once the food is gone, when the entry keeps its numbers as a typed one would.
     ingredientId INTEGER REFERENCES ingredient(id) ON DELETE SET NULL,
     foodName TEXT,                     -- the food's name, amount and unit as picked; NULL: typed
@@ -20,6 +32,8 @@ CREATE TABLE foodLog (
 CREATE INDEX foodLog_date ON foodLog(userId, date);
 
 CREATE INDEX foodLog_ingredient ON foodLog(ingredientId);
+
+CREATE INDEX foodLog_group ON foodLog(groupId);
 
 -- One weighing per day.
 CREATE TABLE weight (
@@ -36,29 +50,43 @@ selectLog:
 SELECT * FROM foodLog WHERE userId = ? AND id = ?;
 
 insertLog:
-INSERT INTO foodLog (userId, date, description, kcal, proteinG) VALUES (?, ?, ?, ?, ?);
+INSERT INTO foodLog (userId, date, time, groupId, description, kcal, proteinG, carbsG, fatG, fibreG) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 insertLoggedFood:
-INSERT INTO foodLog (userId, date, description, kcal, proteinG, fibreG, ingredientId, foodName, amount, unit, counted, pickedAt)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO foodLog (userId, date, time, groupId, description, kcal, proteinG, carbsG, fatG, fibreG, ingredientId, foodName, amount, unit, counted, pickedAt)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- A logged food recounted in another amount, unit or food.
 updateLoggedFood:
-UPDATE foodLog SET description = :description, kcal = :kcal, proteinG = :proteinG, fibreG = :fibreG, ingredientId = :ingredientId,
-    foodName = :foodName, amount = :amount, unit = :unit, counted = :counted, pickedAt = :pickedAt
+UPDATE foodLog SET description = :description, kcal = :kcal, proteinG = :proteinG, carbsG = :carbsG, fatG = :fatG, fibreG = :fibreG,
+    ingredientId = :ingredientId, foodName = :foodName, amount = :amount, unit = :unit, counted = :counted, pickedAt = :pickedAt
 WHERE userId = :userId AND id = :id;
 
 -- An entry typed over: a typed entry from then on, without a food.
 updateLogText:
-UPDATE foodLog SET description = :description, kcal = :kcal, proteinG = :proteinG, fibreG = NULL, ingredientId = NULL,
-    foodName = NULL, amount = NULL, unit = NULL, counted = 1, pickedAt = NULL
+UPDATE foodLog SET description = :description, kcal = :kcal, proteinG = :proteinG, carbsG = :carbsG, fatG = :fatG, fibreG = :fibreG,
+    ingredientId = NULL, foodName = NULL, amount = NULL, unit = NULL, counted = 1, pickedAt = NULL
 WHERE userId = :userId AND id = :id;
 
-lastLogId:
-SELECT last_insert_rowid();
+-- An entry at another time of day, in the group it is then in.
+updateLogTime:
+UPDATE foodLog SET time = :time, groupId = :groupId WHERE userId = :userId AND id = :id;
 
 deleteLog:
 DELETE FROM foodLog WHERE userId = ? AND id = ?;
+
+insertLogGroup:
+INSERT INTO foodLogGroup (userId) VALUES (?);
+
+-- The id of the group or entry just inserted on this connection.
+lastInsertedId:
+SELECT last_insert_rowid();
+
+countGroupEntries:
+SELECT count(*) FROM foodLog WHERE userId = ? AND groupId = ?;
+
+deleteLogGroup:
+DELETE FROM foodLogGroup WHERE userId = ? AND id = ?;
 
 selectWeights:
 SELECT * FROM weight WHERE userId = ? ORDER BY date;

@@ -2,10 +2,12 @@ package dev.tobins.mealplanner.server
 
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.MealFoodInput
+import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.api.RecipeLineInput
 import dev.tobins.mealplanner.nutrition.NutritionCalculator
 import dev.tobins.mealplanner.nutrition.portionKey
 import dev.tobins.mealplanner.nutrition.units
+import dev.tobins.mealplanner.nutrition.values
 import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.recipes.toIngredientLine
 import dev.tobins.mealplanner.server.plan.MealAdjustments
@@ -35,17 +37,35 @@ fun foodLine(ingredient: Ingredient, input: MealFoodInput): IngredientLine {
     return line
 }
 
-/** What a food's [line] of [ingredient] weighs and counts. [counted] is false when it counts as nothing: no values, or no weight. */
-data class FoodCount(val grams: Double?, val kcal: Double, val proteinG: Double, val fibreG: Double, val counted: Boolean)
+/**
+ * What a food's [line] of [ingredient] weighs and counts. [counted] is false when it counts as nothing: no values, or no
+ * weight; then every number is null. A number is null too when the food's values do not have it (issue 465): unknown, which
+ * the log keeps as such and a slot counts as zero.
+ */
+data class FoodCount(
+    val grams: Double?,
+    val kcal: Double?,
+    val proteinG: Double?,
+    val carbsG: Double?,
+    val fatG: Double?,
+    val fibreG: Double?,
+    val counted: Boolean,
+)
 
 /** [line] of [ingredient] counted as one serving of it, from the values [ingredient] has now. */
 fun countOf(line: IngredientLine, ingredient: Ingredient): FoodCount {
     val counted = NutritionCalculator.perServing(listOf(line to ingredient), servings = 1)
+    val isCounted = counted.complete && counted.perServing.kcal != null
+    // The sum counts a value the food lacks as zero; the food's own values tell which ones it has.
+    val known = ingredient.values?.per100
+    fun value(of: (Nutrition) -> Double?): Double? = if (isCounted && known?.let(of) != null) of(counted.perServing) else null
     return FoodCount(
         grams = NutritionCalculator.quantityOf(line, ingredient)?.grams,
-        kcal = counted.perServing.kcal ?: 0.0,
-        proteinG = counted.perServing.proteinG ?: 0.0,
-        fibreG = counted.perServing.fibreG ?: 0.0,
-        counted = counted.complete && counted.perServing.kcal != null,
+        kcal = value { it.kcal },
+        proteinG = value { it.proteinG },
+        carbsG = value { it.carbsG },
+        fatG = value { it.fatG },
+        fibreG = value { it.fibreG },
+        counted = isCounted,
     )
 }

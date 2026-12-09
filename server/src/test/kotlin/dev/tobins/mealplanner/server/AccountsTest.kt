@@ -31,7 +31,11 @@ import dev.tobins.mealplanner.api.AuthConfig
 import dev.tobins.mealplanner.api.CookingRepoSetting
 import dev.tobins.mealplanner.api.CookingSyncStatus
 import dev.tobins.mealplanner.api.DayView
+import dev.tobins.mealplanner.api.DiaryDay
 import dev.tobins.mealplanner.api.DinnerMove
+import dev.tobins.mealplanner.api.EntryTimeInput
+import dev.tobins.mealplanner.api.LogFoodsInput
+import dev.tobins.mealplanner.api.TypedEntry
 import dev.tobins.mealplanner.api.DinnerSuggestions
 import dev.tobins.mealplanner.api.FoodBasis
 import dev.tobins.mealplanner.api.Ingredient
@@ -374,6 +378,46 @@ class AccountsTest {
         assertEquals(listOf(aliceEntry), alice.get("/api/days/$date").body<DayView>().extras)
         assertEquals(listOf(bobEntry), bob.get("/api/days/$date").body<DayView>().extras)
         assertEquals(bobBanana.id, bobEntry.food?.ingredientId)
+    }
+
+    /**
+     * Issue 465: the diary is the account's own. Another account neither reads its entries, groups or carbs and fat targets,
+     * nor logs into them, nor changes an entry's time, food or numbers, nor removes one.
+     */
+    @Test
+    fun anotherAccountsDiaryCanNeitherBeReadNorChanged() = testApplication {
+        start()
+        val date = "2026-11-16"
+        val profile = Profile(80.0, 180.0, 30, Sex.MALE, ActivityLevel.LIGHT, carbsOverrideG = 220, fatOverrideG = 65)
+        val accounts = listOf("alice", "bob").associateWith { name ->
+            val client = clientFor(name)
+            client.put("/api/profile") { setBody(if (name == "alice") profile else profile.copy(carbsOverrideG = null, fatOverrideG = null)) }
+            client to client.post("/api/ingredients") { setBody(IngredientInput("Banana", gramsPerPiece = 120.0)) }.body<Ingredient>()
+        }
+        val (alice, aliceBanana) = accounts.getValue("alice")
+        val (bob, bobBanana) = accounts.getValue("bob")
+        val aliceDay = alice.post("/api/diary/foods") { setBody(LogFoodsInput(date, "12:00", listOf(MealFoodInput(aliceBanana.id, 1.0, "piece")))) }.body<DiaryDay>()
+        val aliceEntry = aliceDay.groups.single().entries.single()
+
+        // Bob sees none of it, and cannot log Alice's banana.
+        val bobsEmpty = bob.get("/api/diary/$date").body<DiaryDay>()
+        assertEquals(emptyList(), bobsEmpty.groups)
+        assertEquals(null to null, bobsEmpty.targets?.let { it.carbsG to it.fatG })
+        assertEquals(HttpStatusCode.NotFound, bob.post("/api/diary/foods") { setBody(LogFoodsInput(date, "12:00", listOf(MealFoodInput(aliceBanana.id, 1.0, "piece")))) }.status)
+        val bobEntry = bob.post("/api/diary/foods") { setBody(LogFoodsInput(date, "12:00", listOf(MealFoodInput(bobBanana.id, 1.0, "piece")))) }
+            .body<DiaryDay>().groups.single().entries.single()
+
+        // Nor change Alice's entry's time, food or numbers, nor remove it.
+        assertEquals(HttpStatusCode.NotFound, bob.put("/api/diary/entries/${aliceEntry.id}/time") { setBody(EntryTimeInput("07:00")) }.status)
+        assertEquals(HttpStatusCode.NotFound, bob.put("/api/diary/entries/${aliceEntry.id}/food") { setBody(MealFoodInput(bobBanana.id, 3.0, "piece")) }.status)
+        assertEquals(HttpStatusCode.NotFound, bob.put("/api/diary/entries/${aliceEntry.id}/typed") { setBody(TypedEntry("Mine now", 1.0)) }.status)
+        assertEquals(HttpStatusCode.NotFound, bob.delete("/api/diary/entries/${aliceEntry.id}").status)
+        assertEquals(HttpStatusCode.NotFound, bob.put("/api/diary/entries/${bobEntry.id}/food") { setBody(MealFoodInput(aliceBanana.id, 1.0, "piece")) }.status)
+
+        // Alice's day is as she logged it, and Bob's his own.
+        assertEquals(aliceDay, alice.get("/api/diary/$date").body<DiaryDay>())
+        assertEquals(220 to 65, aliceDay.targets?.let { it.carbsG to it.fatG })
+        assertEquals(listOf(bobEntry.id), bob.get("/api/diary/$date").body<DiaryDay>().groups.flatMap { g -> g.entries.map { it.id } })
     }
 
     /** Issue 226: a recipe's toppings and its quick add-ons are the account's own. */

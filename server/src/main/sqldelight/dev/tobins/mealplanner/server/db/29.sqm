@@ -1,0 +1,52 @@
+-- Version 29 -> 30: the log as a diary (issue 465). An entry gets a time of day, carbs and fat, and the group it was logged
+-- with, a table of its own; and kcal and protein may be NULL, so that a value a food does not know is stored as unknown
+-- rather than as zero. Every entry there was keeps its id, account, date, description and numbers, its food and whether it
+-- counted; it has no time, no group and no carbs or fat (all NULL).
+--
+-- The log is rebuilt, as SQLite can't drop NOT NULL in place: the old one is renamed out of the way first, and no table
+-- refers to foodLog, so dropping it at the end cascades nowhere. The rename carries the log's AUTOINCREMENT counter along
+-- in sqlite_sequence; it is handed to the new log before the old one goes, so that the id of an entry once removed is not
+-- given again.
+
+CREATE TABLE foodLogGroup (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    userId INTEGER NOT NULL REFERENCES appUser(id) ON DELETE CASCADE
+);
+
+ALTER TABLE foodLog RENAME TO foodLog_old;
+
+CREATE TABLE foodLog (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    userId INTEGER NOT NULL REFERENCES appUser(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    time TEXT,
+    groupId INTEGER REFERENCES foodLogGroup(id) ON DELETE SET NULL,
+    description TEXT NOT NULL,
+    kcal REAL,
+    proteinG REAL,
+    carbsG REAL,
+    fatG REAL,
+    fibreG REAL,
+    ingredientId INTEGER REFERENCES ingredient(id) ON DELETE SET NULL,
+    foodName TEXT,
+    amount REAL,
+    unit TEXT,
+    counted INTEGER NOT NULL DEFAULT 1,
+    pickedAt TEXT
+);
+
+INSERT INTO foodLog (id, userId, date, time, groupId, description, kcal, proteinG, carbsG, fatG, fibreG, ingredientId, foodName, amount, unit, counted, pickedAt)
+SELECT id, userId, date, NULL, NULL, description, kcal, proteinG, NULL, NULL, fibreG, ingredientId, foodName, amount, unit, counted, pickedAt
+FROM foodLog_old;
+
+DELETE FROM sqlite_sequence WHERE name = 'foodLog';
+
+UPDATE sqlite_sequence SET name = 'foodLog' WHERE name = 'foodLog_old';
+
+DROP TABLE foodLog_old;
+
+CREATE INDEX foodLog_date ON foodLog(userId, date);
+
+CREATE INDEX foodLog_ingredient ON foodLog(ingredientId);
+
+CREATE INDEX foodLog_group ON foodLog(groupId);

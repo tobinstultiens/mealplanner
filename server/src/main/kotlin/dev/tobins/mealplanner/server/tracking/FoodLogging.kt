@@ -1,13 +1,18 @@
 package dev.tobins.mealplanner.server.tracking
 
 import dev.tobins.mealplanner.api.DayView
+import dev.tobins.mealplanner.api.DiaryDay
+import dev.tobins.mealplanner.api.EntryTimeInput
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.LogEntry
 import dev.tobins.mealplanner.api.LogFoodInput
+import dev.tobins.mealplanner.api.LogFoodsInput
 import dev.tobins.mealplanner.api.LogTextInput
+import dev.tobins.mealplanner.api.LogTypedInput
 import dev.tobins.mealplanner.api.LoggedFood
 import dev.tobins.mealplanner.api.MealFoodInput
 import dev.tobins.mealplanner.api.MealStatus
+import dev.tobins.mealplanner.api.TypedEntry
 import dev.tobins.mealplanner.nutrition.PIECE_UNIT
 import dev.tobins.mealplanner.nutrition.portionKey
 import dev.tobins.mealplanner.recipes.IngredientLine
@@ -20,22 +25,31 @@ import dev.tobins.mealplanner.server.db.FoodLog
 import dev.tobins.mealplanner.server.foodLine
 import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.plan.WeekMeals
+import dev.tobins.mealplanner.server.serverTime
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 
 /**
  * What was actually eaten, next to what was planned: a day with its meals, the log and the totals against the targets.
  * Food eaten outside the plan is the log (README, "Food eaten outside the plan"): typed, or a food of the catalogue in an
  * amount, counted once and kept so. It is not on the shopping list and takes nothing from the stock: it was not planned.
+ *
+ * Every entry is logged at a time of day, the one asked or else the one it is logged at ([now]), in a group with what was
+ * logged in the same request (issue 465). The routes of the installed app answer its [DayView]; those of the diary its
+ * [DiaryDay] ([diary]).
  */
 class FoodLogging(
     private val store: TrackingStore,
     private val weekMeals: WeekMeals,
     private val profiles: Profiles,
     private val ingredients: Catalogue,
+    private val diary: Diary,
+    private val now: () -> LocalTime = { serverTime() },
 ) {
     fun day(date: String): DayView {
         val day = parseDate(date)
@@ -63,28 +77,22 @@ class FoodLogging(
 
     /** A typed entry, as the installed app sends it: a description and rough numbers. The food's fields are the server's. */
     fun log(entry: LogEntry): DayView {
-        val day = parseDate(entry.date)
         require(entry.food == null && entry.fibreG == null) { "a food is logged with POST /api/log/foods, not typed" }
-        val text = typed(LogTextInput(entry.description, entry.kcal, entry.proteinG))
-        store.writing { store.insertTyped(day.toString(), text.description, text.kcal, text.proteinG) }
-        return day(day.toString())
+        return day(insertTyped(entry.date, null, TypedEntry(entry.description, entry.kcal, entry.proteinG)))
     }
+
+    /** [input]'s entry typed on its date, at its time or now: a group of its own. */
+    fun logTyped(input: LogTypedInput): DiaryDay = diary.day(insertTyped(input.date, input.time, input.entry))
 
     /**
      * Logs the account's food [LogFoodInput.ingredientId] (another's is not there, 404) in an amount of one of its units
-     * ([foodLine]), with what it counts from its values now (issue 362).
+     * ([foodLine]), with what it counts from its values now (issue 362), as the installed app sends it.
      */
-    fun logFood(input: LogFoodInput): DayView {
-        val day = parseDate(input.date)
-        store.writing {
-            val food = counted(MealFoodInput(input.ingredientId, input.amount, input.unit))
-            store.insertFood(
-                day.toString(), food.description, food.count.kcal, food.count.proteinG, food.count.fibreG,
-                food.ingredient.id, food.ingredient.name, food.line.amount, food.line.unit, food.count.counted, Instant.now().toString(),
-            )
-        }
-        return day(day.toString())
-    }
+    fun logFood(input: LogFoodInput): DayView =
+        day(insertFoods(input.date, null, listOf(MealFoodInput(input.ingredientId, input.amount, input.unit))))
+
+    /** [input]'s foods eaten together: one group of the day, each counted as [logFood] counts one. Nothing is logged if one fails. */
+    fun logFoods(input: LogFoodsInput): DiaryDay = diary.day(insertFoods(input.date, input.time, input.foods))
 
     /**
      * Entry [id] as [input]'s food in its amount, recounted from that food's values now. The same food, amount and unit
@@ -92,47 +100,121 @@ class FoodLogging(
      * was, by any client, the entry is not recounted. An entry not of the account is not there (404); a typed one, or one
      * whose food is gone, has nothing to recount from (409): it is typed over instead.
      */
-    fun changeFood(id: Long, input: MealFoodInput): DayView {
+    fun changeFood(id: Long, input: MealFoodInput): DayView = day(recount(id, input))
+
+    /** [changeFood], answering the diary's day. */
+    fun changeEntryFood(id: Long, input: MealFoodInput): DiaryDay = diary.day(recount(id, input))
+
+    /** Entry [id] typed over with [input]: a typed entry from then on, on its own date, without carbs, fat or fibre. Not the account's: 404. */
+    fun retype(id: Long, input: LogTextInput): DayView = day(typeOver(id, TypedEntry(input.description, input.kcal, input.proteinG)))
+
+    /** Entry [id] typed over with [input]'s numbers, those left out unknown: a typed entry from then on. */
+    fun retypeEntry(id: Long, input: TypedEntry): DiaryDay = diary.day(typeOver(id, input))
+
+    /**
+     * Entry [id] at [input]'s time of its date. It leaves the group it was logged with for one of its own, so that a group
+     * stays at one time; alone in its group, it moves with it. Not the account's: 404.
+     */
+    fun changeTime(id: Long, input: EntryTimeInput): DiaryDay {
+        val time = parseTime(input.time)
         val date = store.writing {
             val entry = store.entry(id) ?: throw NotFoundException("No log entry with id $id")
-            if (entry.ingredientId == null) {
-                val gone = entry.foodName?.let { "$it is no longer among your foods: type its numbers over or remove it" }
-                throw ConflictException(gone ?: "A typed entry has no food to recount: type its numbers over")
+            if (entry.time != time) {
+                val group = entry.groupId?.takeIf { store.entriesInGroup(it) == 1L } ?: store.newGroup()
+                store.updateTime(id, time, group)
             }
-            if (entry.isAsPicked(input)) return@writing entry.date
-            val food = counted(input)
-            store.updateFood(
-                id, food.description, food.count.kcal, food.count.proteinG, food.count.fibreG, food.ingredient.id, food.ingredient.name,
-                food.line.amount, food.line.unit, food.count.counted, Instant.now().toString(),
-            )
             entry.date
         }
-        return day(date)
+        return diary.day(date)
     }
 
-    /** Entry [id] typed over with [input]: a typed entry from then on, on its own date. Not the account's: 404. */
-    fun retype(id: Long, input: LogTextInput): DayView {
-        val text = typed(input)
+    /** Removes entry [id], as the installed app does: nothing happens for an entry the account does not have. */
+    fun deleteLog(id: Long) = store.writing { store.entry(id)?.let(::remove) }
+
+    /** Removes entry [id] and answers its day; not the account's: 404. */
+    fun deleteEntry(id: Long): DiaryDay {
         val date = store.writing {
             val entry = store.entry(id) ?: throw NotFoundException("No log entry with id $id")
-            store.updateText(id, text.description, text.kcal, text.proteinG)
+            remove(entry)
             entry.date
         }
-        return day(date)
+        return diary.day(date)
     }
 
-    fun deleteLog(id: Long) = store.writing { store.deleteEntry(id) }
-
-    /** [input] with its description trimmed, once it is a description and plausible numbers; else a 400. */
-    private fun typed(input: LogTextInput): LogTextInput {
-        require(input.description.isNotBlank()) { "description must not be blank" }
-        require(input.kcal in 0.0..10000.0 && input.proteinG in 0.0..1000.0) { "kcal and proteinG must be plausible, non-negative numbers" }
-        return input.copy(description = input.description.trim())
+    /** [entry] removed, and its group with it once the group has no entry left: a group is what was logged together. */
+    private fun remove(entry: FoodLog) {
+        store.deleteEntry(entry.id)
+        entry.groupId?.let { if (store.entriesInGroup(it) == 0L) store.deleteGroup(it) }
     }
+
+    /** Writes [typed] on [date] at [time] or now, in a group of its own; its date. */
+    private fun insertTyped(date: String, time: String?, typed: TypedEntry): String {
+        val day = parseDate(date).toString()
+        val at = time?.let(::parseTime) ?: nowText()
+        val entry = checked(typed)
+        store.writing { store.insertTyped(day, at, store.newGroup(), entry.description, entry.numbers()) }
+        return day
+    }
+
+    /** Writes [foods] on [date] at [time] or now, all in one new group, once every one of them is counted; their date. */
+    private fun insertFoods(date: String, time: String?, foods: List<MealFoodInput>): String {
+        val day = parseDate(date).toString()
+        val at = time?.let(::parseTime) ?: nowText()
+        require(foods.size in 1..MAX_FOODS) { "between 1 and $MAX_FOODS foods are logged at once" }
+        store.writing {
+            val counted = foods.map(::counted)
+            val group = store.newGroup()
+            val pickedAt = Instant.now().toString()
+            counted.forEach { store.insertFood(day, at, group, it.entry(), pickedAt) }
+        }
+        return day
+    }
+
+    /** [changeFood]'s recount; the entry's date. */
+    private fun recount(id: Long, input: MealFoodInput): String = store.writing {
+        val entry = store.entry(id) ?: throw NotFoundException("No log entry with id $id")
+        if (entry.ingredientId == null) {
+            val gone = entry.foodName?.let { "$it is no longer among your foods: type its numbers over or remove it" }
+            throw ConflictException(gone ?: "A typed entry has no food to recount: type its numbers over")
+        }
+        if (!entry.isAsPicked(input)) store.updateFood(id, counted(input).entry(), Instant.now().toString())
+        entry.date
+    }
+
+    /** Entry [id] typed over with [typed]; its date. */
+    private fun typeOver(id: Long, typed: TypedEntry): String {
+        val entry = checked(typed)
+        return store.writing {
+            val stored = store.entry(id) ?: throw NotFoundException("No log entry with id $id")
+            store.updateText(id, entry.description, entry.numbers())
+            stored.date
+        }
+    }
+
+    private fun nowText(): String = now().format(TIME)
+
+    /** [typed] with its description trimmed, once it is a description and plausible numbers; else a 400. */
+    private fun checked(typed: TypedEntry): TypedEntry {
+        require(typed.description.isNotBlank()) { "description must not be blank" }
+        require(typed.kcal in 0.0..MAX_KCAL) { "kcal must be a plausible, non-negative number" }
+        val grams = listOf("proteinG" to typed.proteinG, "carbsG" to typed.carbsG, "fatG" to typed.fatG, "fibreG" to typed.fibreG)
+        for ((name, value) in grams) require(value == null || value in 0.0..MAX_GRAMS) { "$name must be a plausible, non-negative number" }
+        return typed.copy(description = typed.description.trim())
+    }
+
+    private fun TypedEntry.numbers() = Numbers(kcal, proteinG, carbsG, fatG, fibreG)
 
     /** A food as the log keeps it: the ingredient, its line as picked, what it counts now, and its line in English. */
     private class CountedFood(val ingredient: Ingredient, val line: IngredientLine, val count: FoodCount) {
-        val description = describe(ingredient.name, line.amount ?: 0.0, line.unit.orEmpty())
+        fun entry() = PickedEntry(
+            description = describe(ingredient.name, line.amount ?: 0.0, line.unit.orEmpty()),
+            numbers = Numbers(count.kcal, count.proteinG, count.carbsG, count.fatG, count.fibreG),
+            ingredientId = ingredient.id,
+            foodName = ingredient.name,
+            amount = line.amount,
+            unit = line.unit,
+            counted = count.counted,
+        )
     }
 
     /** [input] counted from the values of the account's ingredient it names (404 for another's); a 400 for an amount it cannot be in. */
@@ -148,17 +230,28 @@ class FoodLogging(
         return ingredientId == input.ingredientId && amount == input.amount && portionKey(unit) == portionKey(input.unit)
     }
 
+    /**
+     * The entry as the installed app reads it, which knows no time, carbs or fat, and no unknown kcal or protein: those
+     * count as nothing, as they add nothing to the day.
+     */
     private fun FoodLog.toEntry() = LogEntry(
         id = id,
         date = date,
         description = description,
-        kcal = kcal,
-        proteinG = proteinG,
+        kcal = kcal ?: 0.0,
+        proteinG = proteinG ?: 0.0,
         fibreG = fibreG,
-        food = foodName?.let { name -> LoggedFood(ingredientId, name, amount ?: 0.0, unit.orEmpty(), counted != 0L) },
+        food = loggedFood(),
     )
 
     companion object {
+        /** More foods than one sits down to: a mistake of the client rather than a meal. */
+        const val MAX_FOODS = 50
+
+        /** The most a typed entry may say it has, as for the installed app's typed entries. */
+        private const val MAX_KCAL = 10000.0
+        private const val MAX_GRAMS = 1000.0
+
         /**
          * A logged food's line in English, its [LogEntry.description] for an app that does not know foods and shows that
          * alone: the amount in its unit, then the food ("2 bar Protein bar", "1 piece Banana", "150 g Rice"). The app that
@@ -172,9 +265,23 @@ class FoodLogging(
     }
 }
 
+/** The food of an entry, as picked; null for a typed one. */
+internal fun FoodLog.loggedFood(): LoggedFood? =
+    foodName?.let { name -> LoggedFood(ingredientId, name, amount ?: 0.0, unit.orEmpty(), counted != 0L) }
+
 /** A day of the log or of the weights, as a route names it; anything but an ISO date is a 400. */
 internal fun parseDate(date: String): LocalDate = try {
     LocalDate.parse(date)
 } catch (e: DateTimeParseException) {
     throw IllegalArgumentException("date must be an ISO date such as 2026-11-16")
+}
+
+/** How a time of day is stored and given: hours and minutes, `15:30`. */
+private val TIME = DateTimeFormatter.ofPattern("HH:mm")
+
+/** A time of day as a request gives it (`15:30`, seconds are dropped), as stored; anything else is a 400. */
+internal fun parseTime(time: String): String = try {
+    LocalTime.parse(time).format(TIME)
+} catch (e: DateTimeParseException) {
+    throw IllegalArgumentException("time must be a time of day such as 15:30")
 }

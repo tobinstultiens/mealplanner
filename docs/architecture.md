@@ -214,8 +214,9 @@ The tracking (`tracking`), as its classes came out of `TrackingRepository`:
 
 | Class | What it does |
 |---|---|
-| `TrackingStore` | The store: reads and writes the food eaten outside the plan (`foodLog`) and the weighings (`weight`, both `Tracking.sq`) for one account, and opens their transactions |
-| `FoodLogging` | What was eaten: a day with its planned meals, the log and the totals against the targets; logs a typed entry or a food in an amount, recounts or types one over, removes one |
+| `TrackingStore` | The store: reads and writes the food eaten outside the plan (`foodLog`), the groups it was logged in (`foodLogGroup`) and the weighings (`weight`, all `Tracking.sq`) for one account, and opens their transactions |
+| `FoodLogging` | What was eaten: a day with its planned meals, the log and the totals against the targets; logs a typed entry or foods in an amount at a time, in a group, recounts or types one over, moves one to another time, removes one |
+| `Diary` | The diary's day: the log by time of day in the groups it was logged in, with the five numbers eaten and the targets |
 | `Weights` | What was weighed: the weighings with their trend and the targets they suggest, and the profile's weight, which follows the newest weighing in the transaction that records or removes it |
 | `TrackingScope` | Builds the store and these classes for one account; `UserScope` builds it |
 
