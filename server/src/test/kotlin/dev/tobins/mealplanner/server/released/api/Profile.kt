@@ -1,7 +1,9 @@
-// Frozen from v0.1.15 (1d1358d0e303d775d1205a2a178d65527506f2d9) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
+// Frozen from v0.1.16 (5384c93e14e02fb6fd2c160348500946dc53643d) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
 package dev.tobins.mealplanner.released.api
 
 import dev.tobins.mealplanner.released.planner.PortionRange
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 enum class Sex { MALE, FEMALE }
@@ -22,6 +24,7 @@ enum class ActivityLevel(val factor: Double) {
 enum class PlanPriority { BALANCED, PROTEIN, FIBRE, PRICE }
 
 /** What the daily targets are derived from. */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class Profile(
     val weightKg: Double,
@@ -54,6 +57,16 @@ data class Profile(
     val priority: PlanPriority = PlanPriority.BALANCED,
     /** Set to use a fixed fibre target instead of the suggested one; kept like [priority] by an older app. */
     val fibreOverrideG: Int? = null,
+    /**
+     * Grams of carbohydrates and of fat a day, set by hand (issue 465). They have no suggestion: until one is decided the
+     * targets have none without these. Kept like [priority] by an app that does not send them; and not sent when null, so
+     * that an app whose profile screen does not show them yet saves the body it saved before and keeps them. Taking one
+     * away is a `null` sent on purpose, which this type does not write: the screen that shows them decides how.
+     */
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val carbsOverrideG: Int? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val fatOverrideG: Int? = null,
 ) {
     companion object {
         /** The weight loss a new profile starts from, which the profile form shows before anything is saved. */
@@ -67,6 +80,9 @@ data class DailyTargets(
     val proteinG: Int,
     /** Grams of fibre a day; null from a server before fibre counted, and then the planner leaves fibre out. */
     val fibreG: Int? = null,
+    /** Grams of carbohydrates and of fat a day; null until the profile sets them ([Profile.carbsOverrideG]). */
+    val carbsG: Int? = null,
+    val fatG: Int? = null,
 )
 
 /** Response of `GET /api/profile`. All fields are null until a profile is saved. */

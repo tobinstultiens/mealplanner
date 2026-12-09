@@ -1,4 +1,4 @@
-// Frozen from v0.1.15 (1d1358d0e303d775d1205a2a178d65527506f2d9) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
+// Frozen from v0.1.16 (5384c93e14e02fb6fd2c160348500946dc53643d) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
 package dev.tobins.mealplanner.released.api
 
 import kotlinx.serialization.EncodeDefault
@@ -29,7 +29,10 @@ data class LogEntry(
     val description: String,
     val kcal: Double,
     val proteinG: Double,
-    /** A logged food's fibre, which the day's fibre counts as it counts a planned meal's; null for a typed entry. */
+    /**
+     * The entry's fibre, which the day's fibre counts as it counts a planned meal's: a logged food's, or what was typed in
+     * the diary; null when not known, as for an entry typed by `POST /api/log`.
+     */
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val fibreG: Double? = null,
     /** The food it is, in the amount and unit it was picked in; null for a typed entry. */
@@ -88,12 +91,107 @@ data class DayView(
     val expectedKcal: Double,
     val expectedProteinG: Double,
     /**
-     * Fibre eaten and expected, as the kcal; null from a server before fibre counted. A logged food's fibre counts here
-     * ([LogEntry.fibreG]); a typed extra has kcal and protein only, so it adds nothing.
+     * Fibre eaten and expected, as the kcal; null from a server before fibre counted. An extra's fibre counts here
+     * ([LogEntry.fibreG]); one typed by `POST /api/log` has kcal and protein only, so it adds nothing.
      */
     val eatenFibreG: Double? = null,
     val expectedFibreG: Double? = null,
 )
+
+/**
+ * One day of the diary (`GET /api/diary/{date}`, issue 465): what was logged, by time of day, and what it adds up to. It
+ * holds the log alone, not the meals of the plan; the routes of the log ([DayView]) stay as they were for the installed app.
+ */
+@Serializable
+data class DiaryDay(
+    /** ISO date. */
+    val date: String,
+    /** Null until a profile exists; its carbs and fat are null until set by hand. */
+    val targets: DailyTargets?,
+    /** Entries logged before entries had a time, in the order they were logged. */
+    val untimed: List<DiaryEntry>,
+    /** What was logged at a time, as it was logged together: by time, then in the order logged. */
+    val groups: List<DiaryGroup>,
+    /** Everything above added up; a value an entry does not know adds nothing. */
+    val eaten: DiaryTotals,
+)
+
+/**
+ * What was logged in one request, at one time of day ([time], `HH:mm`): foods eaten together. An entry whose time is
+ * changed leaves its group for one of its own, so that a group is always at one time.
+ */
+@Serializable
+data class DiaryGroup(
+    val id: Long,
+    val time: String,
+    val entries: List<DiaryEntry>,
+    /**
+     * The name of the [Combo] it was logged from (issue 467), or the title of the recipe whose serving it is (issue 471),
+     * kept when either changes; null when logged food by food.
+     */
+    val name: String? = null,
+)
+
+/**
+ * An entry of the diary: a food of the catalogue in an amount ([food]) or a typed one. A number is null when it is not
+ * known (the food has no such value, or the entry was typed without it): it is not zero, and adds nothing to the day.
+ */
+@Serializable
+data class DiaryEntry(
+    val id: Long,
+    /** ISO date. */
+    val date: String,
+    /** `HH:mm`, the household's time; null for an entry logged before entries had a time. */
+    val time: String? = null,
+    /** For a food, the server's line in English ("2 bar Protein bar"); as typed otherwise. */
+    val description: String,
+    val kcal: Double? = null,
+    val proteinG: Double? = null,
+    val carbsG: Double? = null,
+    val fatG: Double? = null,
+    val fibreG: Double? = null,
+    /** The food it is, in the amount and unit it was picked in; null for a typed entry. */
+    val food: LoggedFood? = null,
+)
+
+/** The five numbers of a day added up, each of the entries that know it. */
+@Serializable
+data class DiaryTotals(
+    val kcal: Double = 0.0,
+    val proteinG: Double = 0.0,
+    val carbsG: Double = 0.0,
+    val fatG: Double = 0.0,
+    val fibreG: Double = 0.0,
+)
+
+/**
+ * Body of `POST /api/diary/foods`: the account's [foods] eaten together on [date] at [time] (`HH:mm`), one group of the
+ * day, each counted from its food's values now. Without a time they get the server's time of day when they are logged.
+ */
+@Serializable
+data class LogFoodsInput(val date: String, val time: String? = null, val foods: List<MealFoodInput>)
+
+/** Body of `POST /api/diary/typed`: [entry] typed on [date] at [time], as [LogFoodsInput] for its time. */
+@Serializable
+data class LogTypedInput(val date: String, val time: String? = null, val entry: TypedEntry)
+
+/**
+ * A typed entry's description and numbers, as far as they are known: kcal is needed, the rest is left out when not known.
+ * Also the body of `PUT /api/diary/entries/{id}/typed`, which types any entry over.
+ */
+@Serializable
+data class TypedEntry(
+    val description: String,
+    val kcal: Double,
+    val proteinG: Double? = null,
+    val carbsG: Double? = null,
+    val fatG: Double? = null,
+    val fibreG: Double? = null,
+)
+
+/** Body of `PUT /api/diary/entries/{id}/time`: the entry's new time of day, `HH:mm`, on its own date. */
+@Serializable
+data class EntryTimeInput(val time: String)
 
 @Serializable
 data class WeightEntry(
