@@ -17,9 +17,8 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dev.tobins.mealplanner.app.AppUpdates
 import dev.tobins.mealplanner.app.BackgroundHealthWeightSource
-import dev.tobins.mealplanner.app.HealthWeightSettings
-import dev.tobins.mealplanner.app.healthWeightOn
 import dev.tobins.mealplanner.app.DueNotification
+import dev.tobins.mealplanner.app.HealthWeightSettings
 import dev.tobins.mealplanner.app.NotificationKind
 import dev.tobins.mealplanner.app.NotificationPlanner
 import dev.tobins.mealplanner.app.NotificationWindows
@@ -28,6 +27,7 @@ import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.appLanguage
 import dev.tobins.mealplanner.app.askWhatIsDueIfWanted
 import dev.tobins.mealplanner.app.deviceLocaleTag
+import dev.tobins.mealplanner.app.healthWeightOn
 import dev.tobins.mealplanner.app.notificationsAllowed
 import dev.tobins.mealplanner.app.putOpening
 import dev.tobins.mealplanner.app.serverSettings

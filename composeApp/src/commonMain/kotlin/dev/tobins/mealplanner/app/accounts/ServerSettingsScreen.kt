@@ -278,10 +278,14 @@ internal fun NotificationsCard(settings: NotificationSettings) {
 
 /**
  * The switch for reading weight from Health Connect (Android only). Turning it on opens Health Connect's own screen for the
- * permission to read weight and, where the phone offers it, to read in the background (issue 513); without the second the card says
- * that weighings are read only while the app is open, with the way to Health Connect's settings where it can be given. When the
- * permission to read weight when that is refused, or taken back later, the card says so with the way to Health Connect's settings, and
- * where there is no Health Connect it says that and the switch stays off. Typing a weight works in every case.
+ * permission to read weight and, where the phone offers it, to read in the background (issue 513). The card then shows:
+ * - nothing more, when both are given or the switch is off;
+ * - that weighings are read only while the app is open, when weight is allowed but reading in the background is not given or
+ *   not offered, with the way to Health Connect's settings where it can still be given;
+ * - that Health Connect does not let the app read weight, when that is refused or taken back later, with the way to Health
+ *   Connect's settings;
+ * - that there is no Health Connect, where there is none; the switch then stays off.
+ * Typing a weight works in every case.
  */
 @Composable
 internal fun HealthWeightCard(settings: HealthWeightSettings) {
