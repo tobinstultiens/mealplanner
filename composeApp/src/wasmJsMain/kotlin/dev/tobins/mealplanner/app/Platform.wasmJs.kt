@@ -137,7 +137,7 @@ internal fun watchPageVisibility(onChange: (Boolean) -> Unit): () -> Unit {
 }
 
 /** The browser keeps its own cache and sets the User-Agent itself, so there is nothing to configure. */
-actual fun productImageLoader(context: coil3.PlatformContext): coil3.ImageLoader =
+actual fun pictureLoader(context: coil3.PlatformContext): coil3.ImageLoader =
     coil3.ImageLoader.Builder(context)
         .components { add(coil3.network.ktor3.KtorNetworkFetcherFactory(io.ktor.client.HttpClient())) }
         .build()

@@ -23,32 +23,22 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import coil3.compose.LocalPlatformContext
 import dev.tobins.mealplanner.api.Me
-import dev.tobins.mealplanner.app.accounts.AccountDecisions
 import dev.tobins.mealplanner.app.accounts.LoginExchange
 import dev.tobins.mealplanner.app.accounts.LoginLauncher
 import dev.tobins.mealplanner.app.accounts.LoginProgress
 import dev.tobins.mealplanner.app.accounts.LoginScreen
 import dev.tobins.mealplanner.app.accounts.ProfileScreen
-import dev.tobins.mealplanner.app.accounts.RegistrationScreen
 import dev.tobins.mealplanner.app.accounts.ServerSettingsScreen
 import dev.tobins.mealplanner.app.accounts.loggedOut
 import dev.tobins.mealplanner.app.accounts.session
-import dev.tobins.mealplanner.app.ingredients.LocalProductImageLoader
-import dev.tobins.mealplanner.app.ingredients.MappingScreen
-import dev.tobins.mealplanner.app.ingredients.PantryScreen
-import dev.tobins.mealplanner.app.plan.AdjustMealScreen
-import dev.tobins.mealplanner.app.plan.PlanState
-import dev.tobins.mealplanner.app.prices.OffersScreen
-import dev.tobins.mealplanner.app.prices.PricesScreen
 import dev.tobins.mealplanner.app.recipes.LocalRecipeImages
-import dev.tobins.mealplanner.app.recipes.MealPlace
-import dev.tobins.mealplanner.app.recipes.MealToCook
 import dev.tobins.mealplanner.app.recipes.RecipeBankScreen
 import dev.tobins.mealplanner.app.recipes.RecipeDetailScreen
 import dev.tobins.mealplanner.app.recipes.RecipeEditorScreen
@@ -105,8 +95,6 @@ fun App(
      * built with one), which the login may use without asking; false where it is only a suggestion.
      */
     defaultsBuiltIn: Boolean = true,
-    /** Screens asked for from outside the app, by a tapped notification (Android); none on the web. */
-    openings: Openings? = null,
     /** Whether the system lets the app post notifications, for the Notifications card; null where the app posts none (the web). */
     notificationAccess: NotificationAccess? = null,
 ) {
@@ -122,11 +110,10 @@ fun App(
     val strings = remember(language) { Strings.of(language, deviceLocaleTag()) }
     SideEffect { Strings.current = strings }
     var systemColors by remember { mutableStateOf(storage.systemColors()) }
-    var productPictures by remember { mutableStateOf(storage.productPictures()) }
     val platformContext = LocalPlatformContext.current
     // One loader for the whole app so its caches are shared. With product pictures off the rows get none and
     // show their letter; recipe photos come from our own server and are loaded either way.
-    val imageLoader = remember { productImageLoader(platformContext) }
+    val imageLoader = remember { pictureLoader(platformContext) }
     DisposableEffect(imageLoader) { onDispose { imageLoader.shutdown() } }
     val recipeImages = remember(settings, imageLoader, storage) { RecipeImages(imageLoader, settings.url, { storage.session()?.accessToken }) }
     // A newer release found on start; "Later" hides it until the next start.
@@ -173,129 +160,88 @@ fun App(
         logins.logOut()
         session = null
     }
-    // The calls made without a login: whether the server takes requests for an account, and the request (issue 314).
-    val publicApi = remember(settings) { ApiClient(settings) }
-    val publicServer = remember(publicApi) { publicApi.appServer() }
-    DisposableEffect(publicServer) { onDispose { publicServer.close() } }
-    // What the app itself asks of the server, apart from the screens': who is logged in, registration, the stores.
+    // What the app itself asks of the server, apart from the screens': who is logged in, the stores.
     val appServer = remember(api) { api.appServer() }
-    val app = remember(appServer, publicServer, storage) { AppState(appServer, publicServer, storage) }
+    val app = remember(appServer, storage) { AppState(appServer, storage) }
     val accountShops = remember(app) { app.accountShops() }
     // On start, so a device's choice of stores from before they were an account setting reaches
-    // the planner even before the shopping list is opened.
+    // the server even before the shopping list is opened.
     LaunchedEffect(accountShops) { if (session != null) load { accountShops.sync() } }
     DisposableEffect(appServer) { onDispose { appServer.close() } }
 
-    // What a tapped notification asked for when it started the app; else what was open when the page was
-    // loaded (a reload or a shared link); Today where nothing says.
-    val opened = remember { openings?.take() }
-    val start = remember { opened?.route?.openScreens() ?: parseRoute(routes.read()).openScreens() }
-    var tab by rememberSaveable { mutableStateOf(start.tab) }
-    // An installed app may have saved the Plan, which is no tab any more: it comes back on the diary.
-    if (tab == Tab.PLAN) tab = Tab.PLAN.landing
+    // What was open when the page was loaded (a reload or a shared link); the diary where nothing says.
+    val start = remember { parseRoute(routes.read()).openScreens() }
+    // Saved by its address, so that a tab an installed app saved and this one no longer has (the Plan) comes back as the diary.
+    var tab by rememberSaveable(stateSaver = Tab.Saver) { mutableStateOf(start.tab) }
     var openRecipeId by rememberSaveable { mutableStateOf(start.recipeId) }
-    // The planned meal the open recipe was opened from, for how much to cook; none from the recipe list.
-    var openMeal by rememberSaveable(stateSaver = MealToCook.Saver) { mutableStateOf(opened?.meal) }
     // Null: no editor open. -1: a new recipe. Otherwise the id of the recipe being edited.
     var editing by rememberSaveable { mutableStateOf(start.editing) }
-    var mapping by rememberSaveable { mutableStateOf(start.mapping) }
-    // The planned meal whose ingredients are being adjusted (issue 226), opened from Today or the Plan.
-    var adjusting by rememberSaveable(stateSaver = MealPlace.Saver) { mutableStateOf(start.adjusting) }
     var bankOpen by rememberSaveable { mutableStateOf(start.bank) }
     // The list of every recipe, opened from the Recipes tab; a recipe or the bank opened from it is in front of it.
     var allRecipesOpen by rememberSaveable { mutableStateOf(false) }
     // Whether the open recipe shows as its page (issue 472) or as the recipe screen of before, which has its other settings and
-    // is what a recipe of the bank, a planned meal's recipe and "Recipe settings" open.
+    // is what a recipe of the bank and "Recipe settings" open.
     var recipePage by rememberSaveable { mutableStateOf(true) }
     var profileOpen by rememberSaveable { mutableStateOf(start.profile) }
-    var pantryOpen by rememberSaveable { mutableStateOf(start.pantry) }
-    var offersOpen by rememberSaveable { mutableStateOf(start.offers) }
-    var pricesOpen by rememberSaveable { mutableStateOf(start.prices) }
     // Without a login the login screen is in front instead; a link on it opens the settings.
     var serverOpen by rememberSaveable { mutableStateOf(start.settings && session != null) }
-    // The form that asks for an account, opened from the login screen (issue 314).
-    var registering by rememberSaveable { mutableStateOf(false) }
     // What each screen keeps in its remembered state (scroll, search, the week or day looked at) outlives the
     // screen being drawn: a screen covered by another (a tab by a recipe, a recipe by its editor) is saved
     // under its key and restored when it is drawn again, also after Android re-created the activity.
     val screenStates = rememberSaveableStateHolder()
     // What the screens loaded last: made with the client, so it never outlives a login.
     val screenMemory = remember(api) { ScreenMemory() }
-    // The changes the Plan and the recipe page send, one after another: made with the client, they outlive the screen they
-    // were made on, so leaving it right after a tap drops nothing (issue 433), and end with the client.
+    // The changes the diary and the recipe screen send: made with the client, they outlive the screen they were made on, so
+    // leaving it right after a tap drops nothing (issue 433), and end with the client.
     val changeQueues = remember(api) { ChangeQueues(scope) }
-    // As Android makes the activity again, the change on its way ends (the screen made again waits for it) and what waits its
-    // turn is handed to the screen made again; otherwise the client is going, and so does all of it.
+    // As Android makes the activity again, the change on its way ends and the screen made again waits for it; otherwise the
+    // client is going, and so does all of it.
     val recreating = rememberRecreation()
     DisposableEffect(changeQueues) { onDispose { if (recreating()) changeQueues.release() else changeQueues.close() } }
-    // What the Plan still had waiting when Android made the activity again is for the Plan made again, under the same
-    // login. With no one logged in (the login ran out meanwhile, or someone logged out) it is dropped, so it never
-    // reaches the next login.
-    LaunchedEffect(loggedIn) { if (!loggedIn) PlanState.dropHandedOver() }
     // A screen that was closed (as opposed to covered) forgets its state: opening it again starts afresh.
     val openKeys = buildSet {
         editing?.let { add("editor:$it") }
         openRecipeId?.let { add("recipe:$it") }
-        if (mapping) add("mapping")
-        adjusting?.let { add("adjust:$it") }
         if (bankOpen) add("bank")
         if (profileOpen) add("profile")
-        if (pantryOpen) add("pantry")
-        if (offersOpen) add("offers")
-        if (pricesOpen) add("prices")
     }
     var previousKeys by remember { mutableStateOf(openKeys) }
     LaunchedEffect(openKeys) {
         (previousKeys - openKeys).forEach(screenStates::removeState)
         previousKeys = openKeys
     }
-    // Whoever logs in next may be someone else: once logged out, no screen keeps the place it had for the account before,
-    // nor does the Plan the week a notification asked for (issue 263). The login screen keeps what was typed in it. Only
-    // on logging out, not on a start without a login, which may be a notification's opening that the login comes before.
+    // Whoever logs in next may be someone else: once logged out, no screen keeps the place it had for the account before.
+    // The login screen keeps what was typed in it. Only on logging out, not on a start without a login, which may be an
+    // address the login comes before.
     var wasLoggedIn by remember { mutableStateOf(loggedIn) }
     LaunchedEffect(loggedIn) {
-        // A login made meanwhile (in another tab of the browser) closes the form that asks for an account.
-        if (loggedIn) registering = false
         if (wasLoggedIn && !loggedIn) {
             (Tab.entries.map { "tab:${it.slug}" } + openKeys).forEach(screenStates::removeState)
-            // The next account starts on the first tab, not on the one the last left (it may be a newly approved person).
+            // The next account starts on the first tab, not on the one the last left.
             tab = Tab.entries.first()
         }
         wasLoggedIn = loggedIn
     }
     // The address follows the open screen, so that a reload comes back to it.
-    val open = OpenScreens(tab, openRecipeId, editing, mapping, profileOpen, pantryOpen, offersOpen, pricesOpen, serverOpen, bankOpen, adjusting)
+    val open = OpenScreens(tab, openRecipeId, editing, profileOpen, serverOpen, bankOpen)
 
-    /** Opens what a notification tapped while the app runs asks for, keeping what holds unsaved typing (see [OpenScreens.opening]). */
-    fun openFromOutside(opening: Opening): OpenScreens {
-        val now = OpenScreens(tab, openRecipeId, editing, mapping, profileOpen, pantryOpen, offersOpen, pricesOpen, serverOpen, bankOpen, adjusting)
-            .opening(opening.route.openScreens())
+    /** Opens what an address typed into the open page asks for, keeping what holds unsaved typing (see [OpenScreens.opening]). */
+    fun openFromOutside(route: Route): OpenScreens {
+        val now = open.opening(route.openScreens())
         tab = now.tab
         openRecipeId = now.recipeId
-        openMeal = opening.meal
         editing = now.editing
-        mapping = now.mapping
         profileOpen = now.profile
-        pantryOpen = now.pantry
-        offersOpen = now.offers
-        pricesOpen = now.prices
         serverOpen = now.settings
         bankOpen = now.bank
-        adjusting = now.adjusting
         return now
     }
-    LaunchedEffect(openings) {
-        // The one taken at the start is applied once more: where Android restored the screens' saved state (its
-        // process was killed with the task in Recents), that state, not [start], says what is open.
-        opened?.let(::openFromOutside)
-        openings?.requests?.collect(::openFromOutside)
-    }
     LaunchedEffect(open, session != null) { addressFor(open, loggedIn = session != null)?.let(routes::write) }
-    // A new address typed or pasted into the open page: open it as a tapped notification would (what holds typing
-    // stays in front), then show the address of what is open, which differs where that stayed. Without a login the
-    // address is left alone, and what it asks for is shown again once the login is done.
+    // A new address typed or pasted into the open page: open it (what holds typing stays in front), then show the address
+    // of what is open, which differs where that stayed. Without a login the address is left alone, and what it asks for is
+    // shown again once the login is done.
     val followAddress = rememberUpdatedState { hash: String ->
-        if (session != null) addressFor(openFromOutside(Opening(parseRoute(hash))), loggedIn = true)?.let(routes::write)
+        if (session != null) addressFor(openFromOutside(parseRoute(hash)), loggedIn = true)?.let(routes::write)
     }
     DisposableEffect(routes) { onDispose(routes.watch { followAddress.value(it) }) }
     // A login made in another tab of the browser is the login of this one too.
@@ -336,17 +282,8 @@ fun App(
     }
     val shownLoginError = loginError ?: (progress as? LoginProgress.Failed)?.message
     LaunchedEffect(api) {
-        // The background check cannot ask the server who this is: whether it may stop asking for requests is kept here.
         account = app.account(loggedIn = session != null)
     }
-    // Whether the login screen offers "Register a new account": asked of a known server while nobody is logged in. A server
-    // from before registration, or one that cannot be reached, offers nothing (registrationOpen).
-    var takesRequests by remember(settings) { mutableStateOf(false) }
-    LaunchedEffect(publicApi, serverKnown, session == null) {
-        if (session == null && serverKnown) takesRequests = app.takesRequests()
-    }
-    // Only the owner's account decides on requests for an account; every other gets no card for them.
-    val accountRequests = remember(api, account) { if (account?.approvesRequests == true) AccountDecisions(api, storage) else null }
 
     // NEVO must be credited wherever its values are shown.
     var nutritionSource by remember { mutableStateOf<String?>(null) }
@@ -362,7 +299,6 @@ fun App(
     SystemBars(dark)
     CompositionLocalProvider(
         LocalStrings provides strings,
-        LocalProductImageLoader provides imageLoader.takeIf { productPictures },
         LocalRecipeImages provides recipeImages,
         LocalScreenMemory provides screenMemory,
         LocalChangeQueues provides changeQueues,
@@ -414,14 +350,7 @@ fun App(
                         storage.saveSystemColors(it)
                         systemColors = it
                     },
-                    productPictures = productPictures,
-                    onProductPictures = {
-                        storage.saveProductPictures(it)
-                        productPictures = it
-                    },
                     accountShops = accountShops,
-                    loadShoppingAdvice = app::loadAdvice,
-                    saveShoppingAdvice = app::saveAdvice,
                     onSave = {
                         // Another server has its own accounts: the session doesn't carry over, nor does a
                         // login under way, which belongs to the old one.
@@ -433,14 +362,7 @@ fun App(
                     onBack = { serverOpen = false },
                     notifications = notificationAccess?.let { NotificationSettings(storage, it) },
                     exclusions = shopping.exclusions,
-                    accountRequests = accountRequests,
                 )
-                return@CompositionLocalProvider
-            }
-            if (session == null && registering) {
-                // Not kept under a key of its own: closed, it forgets what was typed, and the passwords were never saved.
-                BackHandler(enabled = true) { registering = false }
-                RegistrationScreen(send = app::requestAccount, onBack = { registering = false })
                 return@CompositionLocalProvider
             }
             if (session == null) {
@@ -455,7 +377,6 @@ fun App(
                         // A known server is not saved: that would pin a built-in address a later release may change.
                         onLogin = { if (serverKnown) startLogin(it) else logInAt(it) },
                         onOpenSettings = { serverOpen = true },
-                        onRegister = if (serverKnown && takesRequests) ({ registering = true }) else null,
                     )
                 }
                 return@CompositionLocalProvider
@@ -464,7 +385,6 @@ fun App(
             key(settings) {
                 val recipeId = openRecipeId
                 val editingId = editing
-                val adjustingPlace = adjusting
                 when {
                     editingId != null -> screenStates.SaveableStateProvider("editor:$editingId") {
                         RecipeEditorScreen(
@@ -478,37 +398,16 @@ fun App(
                             onCancel = { editing = null },
                         )
                     }
-                    pricesOpen -> screenStates.SaveableStateProvider("prices") {
-                        BackHandler(enabled = true) { pricesOpen = false }
-                        PricesScreen(api, onBack = { pricesOpen = false })
-                    }
-                    offersOpen -> screenStates.SaveableStateProvider("offers") {
-                        BackHandler(enabled = true) { offersOpen = false }
-                        OffersScreen(api, shopping.exclusions, onBack = { offersOpen = false }, onOpenPrices = { pricesOpen = true })
-                    }
-                    pantryOpen -> screenStates.SaveableStateProvider("pantry") {
-                        BackHandler(enabled = true) { pantryOpen = false }
-                        PantryScreen(api, onBack = { pantryOpen = false })
-                    }
                     profileOpen -> screenStates.SaveableStateProvider("profile") {
                         ProfileScreen(api, onBack = { profileOpen = false })
                     }
-                    mapping -> screenStates.SaveableStateProvider("mapping") {
-                        BackHandler(enabled = true) { mapping = false }
-                        MappingScreen(api, onBack = { mapping = false })
-                    }
-                    adjustingPlace != null -> screenStates.SaveableStateProvider("adjust:$adjustingPlace") {
-                        BackHandler(enabled = true) { adjusting = null }
-                        AdjustMealScreen(api, adjustingPlace, onBack = { adjusting = null })
-                    }
                     recipeId != null -> screenStates.SaveableStateProvider("recipe:$recipeId") {
                         BackHandler(enabled = true) { openRecipeId = null }
-                        if (recipePage && openMeal == null) {
+                        if (recipePage) {
                             RecipePageScreen(
                                 api, recipeId,
                                 onBack = { openRecipeId = null },
                                 onEdit = { editing = recipeId },
-                                onOpenMapping = { mapping = true },
                                 onOpenSettings = { recipePage = false },
                                 onNotMine = { recipePage = false },
                             )
@@ -517,8 +416,6 @@ fun App(
                                 api, recipeId, nutritionSource,
                                 onBack = { openRecipeId = null },
                                 onEdit = { editing = recipeId },
-                                meal = openMeal,
-                                onOpenMapping = { mapping = true },
                             )
                         }
                     }
@@ -527,16 +424,14 @@ fun App(
                         RecipeBankScreen(
                             api,
                             onBack = { bankOpen = false },
-                            onOpen = { openRecipeId = it; openMeal = null; recipePage = false },
-                            onOpenMapping = { mapping = true },
+                            onOpen = { openRecipeId = it; recipePage = false },
                         )
                     }
                     allRecipesOpen -> screenStates.SaveableStateProvider("all-recipes") {
                         BackHandler(enabled = true) { allRecipesOpen = false }
                         RecipeListScreen(
                             api,
-                            onOpen = { openRecipeId = it; openMeal = null; recipePage = true },
-                            onOpenMapping = { mapping = true },
+                            onOpen = { openRecipeId = it; recipePage = true },
                             onOpenBank = { bankOpen = true },
                             onNewRecipe = { editing = -1 },
                             onBack = { allRecipesOpen = false },
@@ -563,17 +458,16 @@ fun App(
                             // Each tab keeps its own place while another tab or a screen opened from it is in front.
                             screenStates.SaveableStateProvider("tab:${tab.slug}") {
                               when (tab) {
-                                // The Plan has no tab; it never is the open one (see [Tab.landing]).
-                                Tab.TODAY, Tab.PLAN -> DiaryScreen(
+                                Tab.TODAY -> DiaryScreen(
                                     api,
-                                    onOpenRecipe = { openRecipeId = it; openMeal = null; recipePage = true },
+                                    onOpenRecipe = { openRecipeId = it; recipePage = true },
                                     onOpenRecipes = { tab = Tab.RECIPES },
                                 )
                                 Tab.SHOPPING -> ShoppingScreen(shopping)
                                 Tab.RECIPES -> RecipesTab(
                                     api,
                                     shops = accountShops.stores,
-                                    onOpen = { openRecipeId = it; openMeal = null; recipePage = true },
+                                    onOpen = { openRecipeId = it; recipePage = true },
                                     onOpenAll = { allRecipesOpen = true },
                                     onOpenShopping = { tab = Tab.SHOPPING },
                                 )
@@ -595,27 +489,23 @@ fun App(
     }
 }
 
-/** The tabs, the Plan last and not in the bar; the icon is filled in for the one that is open (the diary's has no filled form). */
+/** The tabs of the bottom bar, in the order it shows them; the icon is filled in for the one that is open (the diary's has no filled form). */
 enum class Tab(val slug: String, val label: Msg, val icon: ImageVector, val selectedIcon: ImageVector) {
     /** The diary, the app's home; its address stays `today`, as links to it were made. */
     TODAY("today", TrackingMsg.TAB_DIARY, AppIcons.Diary, AppIcons.Diary),
     RECIPES("recipes", RecipesMsg.TAB_RECIPES, AppIcons.Recipes, AppIcons.RecipesFilled),
     SHOPPING("shopping", AppMsg.TAB_SHOPPING, AppIcons.Shopping, AppIcons.ShoppingFilled),
-    PROGRESS("progress", TrackingMsg.TAB_PROGRESS, AppIcons.Progress, AppIcons.ProgressFilled),
-
-    /**
-     * The plan, which is no tab of the bar any more (issue 473) and whose screens go with issue 478. It stays a value only so
-     * that what an installed app saved, an address, or a notification it posted before can still name it: [landing] sends
-     * each of them to the diary.
-     */
-    PLAN("plan", AppMsg.TAB_PLAN, AppIcons.Plan, AppIcons.PlanFilled);
-
-    /** The tab that shows where this one was asked for: itself, or the diary for the plan that has no tab. */
-    val landing: Tab get() = if (this == PLAN) TODAY else this
+    PROGRESS("progress", TrackingMsg.TAB_PROGRESS, AppIcons.Progress, AppIcons.ProgressFilled);
 
     companion object {
         /** The tabs of the bottom bar, in the order it shows them. */
-        val bar: List<Tab> = listOf(TODAY, RECIPES, SHOPPING, PROGRESS)
+        val bar: List<Tab> = entries
+
+        /** The tab of [slug]; the diary for one this app does not have, such as the Plan's `plan` that an older app saved (issue 478). */
+        fun of(slug: String): Tab = entries.firstOrNull { it.slug == slug } ?: TODAY
+
+        /** Keeps the open tab in the saved instance state by its slug, so that a tab saved before and gone since comes back as the diary. */
+        val Saver: Saver<Tab, String> = Saver(save = { it.slug }, restore = { of(it) })
     }
 }
 

@@ -4,7 +4,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import dev.tobins.mealplanner.api.GenerateRequest
 import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.app.LoadState
 import dev.tobins.mealplanner.app.Msg
@@ -12,10 +11,7 @@ import dev.tobins.mealplanner.app.ScreenMemory
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.changeFailure
-import dev.tobins.mealplanner.app.ui.failedFrom
-import dev.tobins.mealplanner.app.ui.failureSentence
 import dev.tobins.mealplanner.app.ui.load
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -34,7 +30,7 @@ internal interface RecipeListVoice {
  * what it loaded stays in the [memory]. What is typed, the choice above the list, the selection and the open dialog stay
  * with the composable; [onChanged] tells it that a change of the selected recipes went through, which ends selecting.
  *
- * My recipes are [loaded] (kept under `recipes`) and asked for again after a sync or a generated recipe; a failed refresh
+ * My recipes are [loaded] (kept under `recipes`) and asked for again after a sync; a failed refresh
  * keeps what was shown. A row's switch changes at once ([pending]) and goes back when the change fails; changes of the
  * selected recipes take one at a time ([acting]): a second tap meanwhile does nothing. A change that got no answer in time
  * may have been made all the same, so my recipes are asked for again before that is said (issue 437).
@@ -65,7 +61,7 @@ internal class RecipeListState(
     var syncing: Boolean by mutableStateOf(false)
         private set
 
-    /** How often the lists are to be asked for again: after a sync, a generated recipe, or a retry; a key of the screen's loads. */
+    /** How often the lists are to be asked for again: after a sync or a retry; a key of the screen's loads. */
     var reloads: Int by mutableIntStateOf(0)
         private set
 
@@ -148,27 +144,5 @@ internal class RecipeListState(
             reload()
             if (voice.offer(outcome.message, if (outcome.newInBank > 0) t(RecipesMsg.SHOW) else null)) onShow()
         }
-    }
-
-    /**
-     * Has the server write a recipe, asks for the lists again and answers the new recipe's id; throws when that fails, which
-     * the dialog says. When no answer came in its four minutes the server may still be writing it (issue 437): my recipes
-     * are asked for again and what they show is said, and null is answered, so that the dialog closes, as a Plan's dialog
-     * does then, and the person sees the list as the server has it before writing another.
-     */
-    suspend fun generate(request: GenerateRequest): Long? {
-        val written = try {
-            server.generateRecipe(request)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            val failed = failedFrom(e)
-            if (!failed.timedOut) throw e
-            val sentence = changeFailure(failed) { refresh() }
-            scope.launch { voice.say(sentence) }
-            return null
-        }
-        reload()
-        return written.summary.id
     }
 }

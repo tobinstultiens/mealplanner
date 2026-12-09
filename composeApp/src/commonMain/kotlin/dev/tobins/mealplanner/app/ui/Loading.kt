@@ -136,9 +136,6 @@ internal fun failureSentence(failed: Load.Failed, msg: Msg? = null): String {
     return sentence(if (msg == null) reason else Strings.current(msg, reason))
 }
 
-/** Runs [action]; null when it worked, else the sentence for a snackbar. */
-internal suspend fun failureOf(action: suspend () -> Unit): String? = (load(action) as? Load.Failed)?.let { failureSentence(it) }
-
 /**
  * Why [e], caught where the app did something other than [load], failed, as a fragment for inside a sentence:
  * an [AppError]'s own sentence, else the plain reason from [failedFrom], so an exception's text

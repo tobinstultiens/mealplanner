@@ -1,6 +1,5 @@
 package dev.tobins.mealplanner.app.recipes
 
-import dev.tobins.mealplanner.api.AddOn
 import dev.tobins.mealplanner.api.AddedInput
 import dev.tobins.mealplanner.api.ManyAddedInput
 import dev.tobins.mealplanner.api.ManyRotationInput
@@ -11,22 +10,15 @@ import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.api.RecipeCost
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeInput
-import dev.tobins.mealplanner.api.RecipeKeeps
 import dev.tobins.mealplanner.api.RecipeKind
 import dev.tobins.mealplanner.api.RecipeLineInput
 import dev.tobins.mealplanner.api.RecipeNutrition
-import dev.tobins.mealplanner.api.RecipeSettings
 import dev.tobins.mealplanner.api.RecipeSource
 import dev.tobins.mealplanner.api.RecipeSummary
-import dev.tobins.mealplanner.api.RecipeTopping
 import dev.tobins.mealplanner.api.RotationInput
-import dev.tobins.mealplanner.api.StandardInput
-import dev.tobins.mealplanner.api.StandardSwitch
-import dev.tobins.mealplanner.api.ToppingsInput
 import dev.tobins.mealplanner.app.FakeBackend
 import dev.tobins.mealplanner.app.FakeBackend.Refusal
 import dev.tobins.mealplanner.app.ingredients.mapped
-import dev.tobins.mealplanner.app.ingredients.names
 import dev.tobins.mealplanner.app.ingredients.resolve
 import dev.tobins.mealplanner.nutrition.NutritionCalculator
 import dev.tobins.mealplanner.recipes.HugoRecipeParser
@@ -42,13 +34,8 @@ import kotlinx.serialization.json.encodeToJsonElement
 
 /* The recipes' part of [FakeBackend]: the recipes of the account and the bank, their detail, saving and changes. */
 
-/** Sets how long recipe [id] keeps as another device would, without the app asking. */
-internal fun FakeBackend.keepElsewhere(id: Long, keeps: RecipeKeeps) {
-    rows.replaceAll { if (it.id == id) it.copy(keepsDays = keeps.days, keepsVacuumDays = keeps.vacuumDays) else it }
-}
-
 /**
- * With [writing], the chicken thighs as taken from the cooking site: two groups, tags, steps, slots and keeps, its lines
+ * With [writing], the chicken thighs as taken from the cooking site: two groups, tags, steps and slots, its lines
  * with no ingredient of their own but what their texts mean, one (the coriander) meaning nothing.
  */
 internal fun FakeBackend.takenStew(): RecipeDetail {
@@ -58,11 +45,6 @@ internal fun FakeBackend.takenStew(): RecipeDetail {
     val nutrition = NutritionCalculator.perServing(lines.map { it to resolve(it) }, 2)
     return recipeDetail(4).copy(summary = row(4).copy(nutrition = nutrition), ingredients = lines.map(::mapped))
 }
-
-/** A recipe's quick add-ons: its toppings, then Greek yoghurt, added to three of its meals before. */
-internal fun FakeBackend.addOns(recipeId: Long): List<AddOn> =
-    toppings[recipeId].orEmpty().map { AddOn(it.ingredientId, it.name, it.grams, it.gramsPerPiece, topping = true) } +
-        AddOn(3, "Greek yoghurt", 50.0, times = 3)
 
 internal fun FakeBackend.summary(
     id: Long,
@@ -80,8 +62,6 @@ internal fun FakeBackend.summary(
     uncounted: List<String> = emptyList(),
     source: RecipeSource = RecipeSource.COOKING_SITE,
     kind: RecipeKind = RecipeKind.MEAL,
-    /** Days it keeps once made, in a box and vacuum sealed (issue 234). */
-    keeps: Pair<Int?, Int?> = null to null,
 ) = RecipeSummary(
     id = id,
     title = title,
@@ -102,8 +82,6 @@ internal fun FakeBackend.summary(
     added = added,
     inRotation = inRotation,
     removedFromSite = removedFromSite,
-    keepsDays = keeps.first,
-    keepsVacuumDays = keeps.second,
 )
 
 internal fun FakeBackend.mine() = rows.filter { it.added }
@@ -216,39 +194,11 @@ internal fun FakeBackend.changeRecipes(method: String, parts: List<String>, sent
             setAdded(listOf(id), input.added, input.inRotation)
             detailJson(id)
         }
-        "toppings" -> {
-            val id = parts[2].toLong()
-            toppings = toppings + (id to json.decodeFromString<ToppingsInput>(sent).toppings.map { input ->
-                val ingredient = names.getValue(input.ingredientId)
-                RecipeTopping(ingredient.id, ingredient.name, input.grams, ingredient.gramsPerPiece)
-            })
-            detailJson(id)
-        }
         "rating" -> {
             val id = parts[2].toLong()
             val rating = json.decodeFromString<RatingInput>(sent).rating
             rows.replaceAll { if (it.id == id) it.copy(rating = rating) else it }
             detailJson(id)
-        }
-        "settings" -> {
-            val id = parts[2].toLong()
-            val settings = json.decodeFromString<RecipeSettings>(sent)
-            rows.replaceAll { if (it.id == id) it.copy(kind = settings.kind, mealSlots = settings.mealSlots) else it }
-            detailJson(id)
-        }
-        "keeps" -> {
-            keepsAnswer?.await(10, java.util.concurrent.TimeUnit.SECONDS)
-            val id = parts[2].toLong()
-            keepElsewhere(id, json.decodeFromString<RecipeKeeps>(sent))
-            detailJson(id)
-        }
-        // Marking a standard meal makes its ingredients staples; one line is linked to nothing.
-        "standard" -> {
-            val id = parts[2].toLong()
-            val standard = json.decodeFromString<StandardInput>(sent).standard
-            rows.replaceAll { if (it.id == id) it.copy(standardMeal = standard) else it }
-            val switch = if (standard) StandardSwitch(recipeDetail(id), listOf("Chicken thigh fillet", "Spinach"), listOf("juiced")) else StandardSwitch(recipeDetail(id))
-            json.encodeToString(switch)
         }
         "rotation" -> if (many) {
             val input = json.decodeFromString<ManyRotationInput>(sent)
@@ -297,7 +247,6 @@ internal fun FakeBackend.recipeDetail(id: Long) = RecipeDetail(
         line(1.0, "lemon", Dimension.COUNT, "juiced"),
         line(null, null, null, "salt and pepper to taste"),
     ),
-    toppings = toppings[id].orEmpty(),
     instructions = "Season the chicken and brown it in a heavy pan.\n\n" +
         "1. Add the coconut milk and the lemon juice.\n2. Cover and cook gently for 40 minutes.\n3. Stir in the spinach until it wilts.\n\n" +
         "Serve with rice or flatbread.",

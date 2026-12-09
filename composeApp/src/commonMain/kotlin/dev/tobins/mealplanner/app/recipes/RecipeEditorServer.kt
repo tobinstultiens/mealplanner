@@ -5,7 +5,6 @@ import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.MappedLine
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeInput
-import dev.tobins.mealplanner.api.RecipeKeeps
 import dev.tobins.mealplanner.api.RecipeLineInput
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.createIngredient
@@ -32,9 +31,6 @@ internal interface RecipeEditorServer {
     suspend fun createRecipe(input: RecipeInput): RecipeDetail
 
     suspend fun updateRecipe(id: Long, input: RecipeInput): RecipeDetail
-
-    /** How long the recipe keeps, which has a route of its own. */
-    suspend fun setRecipeKeeps(id: Long, keeps: RecipeKeeps): RecipeDetail
 }
 
 /** The editor's server: these calls on this client. */
@@ -47,6 +43,5 @@ internal fun ApiClient.recipeEditorServer(): RecipeEditorServer {
         override suspend fun readLines(lines: List<RecipeLineInput>) = api.readLines(lines)
         override suspend fun createRecipe(input: RecipeInput) = api.createRecipe(input)
         override suspend fun updateRecipe(id: Long, input: RecipeInput) = api.updateRecipe(id, input)
-        override suspend fun setRecipeKeeps(id: Long, keeps: RecipeKeeps) = api.setRecipeKeeps(id, keeps)
     }
 }

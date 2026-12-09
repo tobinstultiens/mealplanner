@@ -1,7 +1,6 @@
 package dev.tobins.mealplanner.app.ui
 
 import dev.tobins.mealplanner.app.Strings
-import dev.tobins.mealplanner.app.recipes.RecipesMsg
 import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException
@@ -44,12 +43,12 @@ class LoadingTest {
     @Test
     fun aChangeWithoutAnAnswerSaysSoOnceThePageAskedAgainNotThatItCouldNotBeSaved() = runTest {
         var asked = 0
-        val shown = changeFailure(failedFrom(timedOut), RecipesMsg.KEEPS_FAILED) { asked++; true }
+        val shown = changeFailure(failedFrom(timedOut), CommonMsg.SAVE_FAILED) { asked++; true }
         assertEquals("No answer from the server. This page shows what is saved now.", shown)
         assertEquals(2, asked, "asked again once the first asking is answered, as the server may still have been making the change")
 
         asked = 0
-        val notShown = changeFailure(failedFrom(timedOut), RecipesMsg.KEEPS_FAILED) { asked++; false }
+        val notShown = changeFailure(failedFrom(timedOut), CommonMsg.SAVE_FAILED) { asked++; false }
         assertEquals("No answer from the server. The change may have been saved; this page could not be refreshed.", notShown)
         assertEquals(1, asked, "not asked again once the page could not be refreshed")
 
@@ -60,8 +59,8 @@ class LoadingTest {
     @Test
     fun anyOtherFailedChangeIsSaidAsBeforeWithoutAskingAgain() = runTest {
         val unreachable = failedFrom(IOException("Failed to connect"))
-        val said = changeFailure(unreachable, RecipesMsg.KEEPS_FAILED) { error("not asked again: it never reached the server") }
-        assertEquals(failureSentence(unreachable, RecipesMsg.KEEPS_FAILED), said)
+        val said = changeFailure(unreachable, CommonMsg.SAVE_FAILED) { error("not asked again: it never reached the server") }
+        assertEquals(failureSentence(unreachable, CommonMsg.SAVE_FAILED), said)
     }
 
     @Test

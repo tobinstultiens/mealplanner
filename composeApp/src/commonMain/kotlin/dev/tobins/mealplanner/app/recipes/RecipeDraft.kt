@@ -6,7 +6,6 @@ import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeInput
-import dev.tobins.mealplanner.api.RecipeKeeps
 import dev.tobins.mealplanner.api.RecipeKind
 import dev.tobins.mealplanner.api.RecipeLineInput
 import dev.tobins.mealplanner.api.RecipeNutrition
@@ -107,7 +106,6 @@ data class RecipeDraft(
     val instructions: String = "",
     val tags: List<String> = emptyList(),
     val slots: Set<MealSlot> = setOf(MealSlot.BREAKFAST),
-    val keeps: RecipeKeeps = RecipeKeeps(),
     val meal: Boolean = true,
     val addingTo: String? = null,
     val unread: List<String> = emptyList(),
@@ -180,7 +178,6 @@ fun RecipeDetail.toDraft(): RecipeDraft {
         instructions = instructions,
         tags = summary.tags,
         slots = summary.mealSlots.toSet(),
-        keeps = RecipeKeeps(summary.keepsDays, summary.keepsVacuumDays),
         meal = summary.kind == RecipeKind.MEAL,
         addingTo = rows.lastOrNull()?.group,
         unread = problems.filter { it.startsWith(UNREADABLE_LINE) }.map { it.removePrefix(UNREADABLE_LINE) },

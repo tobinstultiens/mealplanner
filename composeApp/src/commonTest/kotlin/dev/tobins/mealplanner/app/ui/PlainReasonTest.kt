@@ -1,7 +1,6 @@
 package dev.tobins.mealplanner.app.ui
 
 import dev.tobins.mealplanner.app.Strings
-import dev.tobins.mealplanner.app.prices.PricesMsg
 import dev.tobins.mealplanner.app.ui.plainReason
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -16,6 +15,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
@@ -46,23 +46,26 @@ class FailureSentenceTest {
     }
 
     @Test
-    fun aFailedOffersRefreshGivesThePlainReasonNotTheExceptionText() {
-        assertEquals("Could not refresh: the server could not be reached.", failureSentence(unreachable, PricesMsg.REFRESH_FAILED))
+    fun aFailedSaveGivesThePlainReasonNotTheExceptionText() {
+        assertEquals("Could not save: the server could not be reached.", failureSentence(unreachable, CommonMsg.SAVE_FAILED))
         Strings.current = Strings.Dutch
-        assertEquals("Vernieuwen is niet gelukt: de server is niet bereikbaar.", failureSentence(unreachable, PricesMsg.REFRESH_FAILED))
+        assertEquals("Opslaan is niet gelukt: de server is niet bereikbaar.", failureSentence(unreachable, CommonMsg.SAVE_FAILED))
     }
 
     @Test
-    fun aFailedEatenTapOnTodayShowsTheSentenceNotTheExceptionText() = runTest {
+    fun aFailedChangeShowsTheSentenceNotTheExceptionText() = runTest {
         val shown = failureOf { throw IOException("unexpected end of stream on http://localhost:18081/api/today") }
         assertEquals("The server could not be reached.", shown)
         assertNull(failureOf { })
+        // The server's own sentence is said as it is; leaving the screen is no failure to tell.
+        assertEquals("This meal was eaten already.", failureOf { throw AppError("This meal was eaten already.") })
+        assertFailsWith<CancellationException> { failureOf { throw CancellationException("left") } }
     }
 
     @Test
     fun theServersOwnExplanationStaysAndGetsNoSecondFullStop() {
         assertEquals("Not allowed.", failureSentence(Load.Failed("Not allowed.", status = 403)))
-        assertEquals("Could not refresh: no offers today.", failureSentence(Load.Failed("no offers today", status = 502), PricesMsg.REFRESH_FAILED))
+        assertEquals("Could not save: no recipe 12.", failureSentence(Load.Failed("no recipe 12", status = 404), CommonMsg.SAVE_FAILED))
     }
 
     @Test
@@ -95,3 +98,6 @@ class FailureSentenceTest {
         assertEquals("De server is niet bereikbaar.", sentence(reasonOf(raw)))
     }
 }
+
+/** Runs [action]; null when it worked, else the sentence a snackbar says about it: how the screens tell a failed change. */
+internal suspend fun failureOf(action: suspend () -> Unit): String? = (load(action) as? Load.Failed)?.let { failureSentence(it) }

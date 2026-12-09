@@ -28,6 +28,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.input.ImeAction
 import dev.tobins.mealplanner.api.FoodBasis
+import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.LabelNutrition
 import dev.tobins.mealplanner.api.Nutrition
@@ -57,8 +58,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * A product with the values of its label and a named portion (issue 351), made and changed from "Link ingredients" on the
- * fake server, then picked in the recipe editor in its portion.
+ * A product with the values of its label and a named portion (issue 351), made and changed in its form on the fake server,
+ * then picked in the recipe editor in its portion.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -72,18 +73,23 @@ class ProductScreenTest {
     private var editing by mutableStateOf(false)
     private var saved: Long? = null
 
+    /** The product the form answered with on Save. */
+    private var done: Ingredient? = null
+
     @After
     fun tearDown() {
         api.close()
         backend.close()
     }
 
-    /** "Link ingredients", or the recipe editor once [editing]. */
-    private fun show() = compose.setContent {
+    /** The form of [product] (null: a new one), or the recipe editor once [editing]. */
+    private fun show(product: Ingredient? = null) = compose.setContent {
         CompositionLocalProvider(LocalStrings provides Strings.English) {
-            if (editing) RecipeEditorScreen(api, null, onDone = { saved = it }, onCancel = {}) else MappingScreen(api, onBack = {})
+            if (editing) RecipeEditorScreen(api, null, onDone = { saved = it }, onCancel = {}) else ProductScreen(api, product, onDone = { done = it }, onCancel = {})
         }
     }
+
+    private fun waitUntilSaved() = compose.waitUntil(timeoutMillis = 10_000) { done != null }
 
     private fun waitFor(text: String) =
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
@@ -101,8 +107,6 @@ class ProductScreenTest {
     @Test
     fun aProductIsMadeWithItsLabelAndAPortionAndPickedInThatPortionInTheEditor() {
         show()
-        waitFor("New product")
-        compose.onNodeWithText("New product").performScrollTo().performClick()
         waitFor("Values per")
         type("Name", "Protein bar")
         type("Energy", "400")
@@ -114,14 +118,13 @@ class ProductScreenTest {
         type("Name", "bar", index = 1)
         type("Size", "45")
         compose.onNodeWithText("Save").performClick()
-        waitFor("Saved Protein bar")
+        waitUntilSaved()
 
         val made = sent("POST", "/api/ingredients")
         assertEquals(FoodBasis.PER_100_G, made.label!!.basis)
         assertEquals(listOf(400.0, 30.0, 15.0, Salt.sodiumMg(0.5)), with(made.label!!.per100) { listOf(kcal, proteinG, fatG, sodiumMg) })
         assertNull(made.label!!.per100.fibreG, "a value left empty is unknown")
         assertEquals(listOf(Portion("bar", grams = 45.0)), made.portions)
-        waitFor("400 kcal per 100 g · portions: bar")
 
         editing = true
         waitFor("Name")
@@ -146,11 +149,9 @@ class ProductScreenTest {
         assertEquals(listOf(RecipeLineInput(2.0, "bar", "Protein bar", bar.id)), recipe.lines)
     }
 
-    /** "Link ingredients" with the form open on a new product. */
+    /** The form on a new product. */
     private fun newProduct() {
         show()
-        waitFor("New product")
-        compose.onNodeWithText("New product").performScrollTo().performClick()
         waitFor("Values per")
     }
 
@@ -216,9 +217,7 @@ class ProductScreenTest {
         val bar = runBlocking {
             api.createIngredient(IngredientInput("Protein bar", label = barLabel, portions = listOf(Portion("bar", grams = 45.0), Portion("half", grams = 22.5))))
         }
-        show()
-        waitFor("Protein bar")
-        compose.onNodeWithText("Protein bar").performScrollTo().performClick()
+        show(bar)
         waitFor("Edit product")
         compose.onNodeWithContentDescription("Remove the portion bar").performScrollTo().performClick()
         saveButton().performClick()
@@ -233,7 +232,7 @@ class ProductScreenTest {
         saveButton().performClick()
         waitFor("Remove and save")
         compose.onNodeWithText("Remove and save").performClick()
-        waitFor("Saved Protein bar")
+        waitUntilSaved()
         assertEquals(listOf(Portion("half", grams = 22.5)), sent("PUT", "/api/ingredients/${bar.id}").portions)
     }
 
@@ -260,16 +259,14 @@ class ProductScreenTest {
         val bar = runBlocking {
             api.createIngredient(IngredientInput("Protein bar", gramsPerPiece = 45.0, isStaple = true, label = null, portions = listOf(Portion("bar", grams = 45.0))))
         }
-        show()
-        waitFor("Protein bar")
-        compose.onNodeWithText("Protein bar").performScrollTo().performClick()
+        show(bar)
         waitFor("Edit product")
         type("Size", "50")
         compose.onNodeWithContentDescription("In g; tap for the other").performScrollTo().performClick()
         compose.onNodeWithText("100 ml").performScrollTo().performClick()
         type("Energy", "60,5")
         compose.onNodeWithText("Save").performClick()
-        waitFor("Saved Protein bar")
+        waitUntilSaved()
 
         val changed = sent("PUT", "/api/ingredients/${bar.id}")
         assertEquals(listOf(Portion("bar", ml = 50.0)), changed.portions)

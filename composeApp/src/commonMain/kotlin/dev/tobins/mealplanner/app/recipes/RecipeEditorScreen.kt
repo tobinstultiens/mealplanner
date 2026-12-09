@@ -70,7 +70,7 @@ import dev.tobins.mealplanner.app.KeyboardMakesRoom
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ingredients.ProductScreen
-import dev.tobins.mealplanner.app.plan.jsonSaver
+import dev.tobins.mealplanner.app.ui.jsonSaver
 import dev.tobins.mealplanner.app.runsInBrowser
 import dev.tobins.mealplanner.app.ui.AppIcons
 import dev.tobins.mealplanner.app.ui.BarAction
@@ -289,15 +289,6 @@ fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit,
                 modifier = Modifier.fillMaxWidth(),
             )
             TagsEditor(state.draft.tags, enabled) { state.draft = state.draft.copy(tags = it) }
-            // Only a meal is prepped, so only a meal keeps.
-            if (state.draft.meal) {
-                KeepsSettings(
-                    state.draft.keeps,
-                    enabled,
-                    onDays = { state.draft = state.draft.copy(keeps = state.draft.keeps.copy(days = it)) },
-                    onVacuumDays = { state.draft = state.draft.copy(keeps = state.draft.keeps.copy(vacuumDays = it)) },
-                )
-            }
         }
     }
 

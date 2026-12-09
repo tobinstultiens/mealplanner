@@ -1,7 +1,8 @@
 # Meal planner
 
-Plans a week of cheap, healthy, high-protein meals around calorie, protein and fibre targets,
-using weekly offers from AH, Jumbo and Lidl and recipes from the cooking site.
+Ranks the recipes by what the weekly offers of AH, Jumbo and Lidl save on them, keeps a diary of what was eaten
+against calorie, protein and fibre targets, and makes the shopping list of the week's picks; the recipes come from the
+cooking site or are written in the app.
 
 | Module | Contents |
 |---|---|
@@ -107,17 +108,15 @@ offers, regular prices, their history and the NEVO data are shared.
   could not be renewed for a while. A renewal without an answer (a network error) or without the server's
   login settings ends nothing, and neither counts nor starts the count afresh; until the session ends, the
   next request tries again. Ending a session forgets the shopping lists stored for it, with their unsent ticks.
-- Renewals go one at a time through `LoginExchange.renew`, whoever asks: the screens and the Android app's
-  background check of the notifications (issue 225). A provider that rotates refresh tokens takes each one
+- Renewals go one at a time through `LoginExchange.renew`, whoever asks: every client of the login, such as the
+  screens and the client of a screen Android made again. A provider that rotates refresh tokens takes each one
   once, so two renewals at the same moment would end the session; a caller whose refused token was replaced
   meanwhile gets the stored session without asking the provider again, but only while that session's token
   runs out more than 5 minutes from now by the device's clock (the client retries a request once, so a token
   that has run out too would fail it; the margin covers the retry and a server clock ahead of the device's).
-  Otherwise, and whenever the refused token is the stored one, the stored session is renewed. The background check renews
-  quietly: a refusal or an error there ends nothing and is not counted towards the rule above, since nobody
-  is there to log in again and a provider down overnight must not log the user out behind their back; the
-  screens find out at their next request and decide as above. A renewal there that works is kept, and ends a
-  run of failures as any renewal that works does.
+  Otherwise, and whenever the refused token is the stored one, the stored session is renewed. The app's background
+  check (see "Android app", "Notifications") asks only GitHub for a newer release and never the server, so it renews
+  nothing.
 - The server accepts JWT access tokens (RS256) from that issuer issued to that client, checked against
   the provider's keys. The token's subject is the account; new accounts start with the default
   ingredient catalogue. `GET /api/me` names the caller.
@@ -135,8 +134,7 @@ offers, regular prices, their history and the NEVO data are shared.
 - On that 403 the app ends the session at once, as when the provider refuses a renewal, and the login screen says
   "This account may not use the meal planner yet. Ask the person who runs this server." (`not_in_group`), or asks
   to log in again (`no_groups`); it opens no login page by itself after it. Only when the refused token is still
-  the stored one, so an answer for an old session ends none that replaced it, and not in the Android app's background
-  check, which leaves it to the next request in front. Installed apps up to v0.1.9 do not end the session: they show
+  the stored one, so an answer for an old session ends none that replaced it. Installed apps up to v0.1.9 do not end the session: they show
   the server's sentence where a screen fails to load, until the user logs out and in again.
 - Data from before accounts existed belongs to account 1, which `MEALPLANNER_OWNER` (a username)
   claims on first login, or else the first account to log in.
@@ -166,29 +164,11 @@ offers, regular prices, their history and the NEVO data are shared.
   decided in LLDAP by hand meanwhile 409 (and gone from the list), the helper down 503 (the request stays). A request
   waiting 14 days is rejected by the server's hourly round. Requests, decisions and the expiry run one at a time, so none
   acts on an account another is still making or removing.
-- In the app (from the release after v0.1.11) and the web client, the login screen of a known server asks
-  `GET /api/registration` while nobody is logged in and offers **Register a new account** only on `{"open": true}`; a
-  server from before the route, one that is off, or one out of reach offers nothing. The form (`RegistrationScreen.kt`)
-  asks for a name, a user name, an e-mail address and the password twice, and checks them with the shared
-  `RegistrationRules` as they are typed: a field says what it must hold once something typed in it is left, and every
-  field after Send, which sends nothing while one is wrong. Each refusal is said by its `reason` in the app's language,
-  not in the server's English sentence (`too_many` with the minutes of `Retry-After`, `invalid` marking the field it
-  names); a taken request says that the account `<user name>` waits for the owner's approval. The passwords live only in
-  the form's state while it is open (`remember`, never `rememberSaveable`), so they are in no stored setting and not in
-  Android's saved instance state, which can outlive the process on disk: when Android re-creates the screen (a
-  rotation) the two password fields are empty again while the rest stays. `RegistrationDraft` and `RegistrationRequest`
-  print without them, so no log line or error shows one. A login the server refuses with `waiting_for_approval` ends
-  as one outside the group does, and the login screen says "Your request is waiting for approval." (installed apps up
-  to v0.1.11 say the not-a-member sentence). With Authelia's policy of `docs/deploy.md` in place Authelia itself
-  refuses that login before the app has a token, so the sentence shows only where it lets the login through (issue
-  314, item 3 of its definition of done is open).
-- The owner's account (`approvesRequests`) has a card **Requests for an account** at the top of Settings: how many wait,
-  and per request the name, user name, address, when it was made and the day it is rejected by itself, with Approve and
-  Reject; Reject asks first, as it deletes the person's account. A request gone meanwhile (404) or decided in LLDAP
-  (409) is said so and the list asked for again; the helper down (503) leaves it waiting. No other account has the card,
-  nor asks for the requests. The card asks again whenever the app comes back to the front with Settings open, and each list it
-  gets makes the notification forget the user names no longer waiting. The notification "Account requests" (see
-  "Notifications") tells the owner of a new one.
+- The app and the web client no longer offer the form that asks for an account, nor the owner's card of requests and
+  its notification (issue 478; the server's side of registration goes in issue 479): the owner turns
+  `MEALPLANNER_REGISTRATION` off, and a request still waiting is decided with the routes above. A login the server
+  refuses with `waiting_for_approval` ends as one outside the group does, and the login screen says "Your request is
+  waiting for approval." (installed apps up to v0.1.11 say the not-a-member sentence).
 - The server's cooking site (`COOKING_REPO_URL`, or the checkout at `COOKING_REPO_PATH`) is the bank of every
   account that has not chosen otherwise (issue 208); with `COOKING_REPO_SHARED=0` it is the owner's alone, as
   before. On the recipe bank screen an account chooses where its bank comes from (`PUT /api/sync/cooking/repo`):
@@ -227,7 +207,7 @@ The cooking site is a bank of recipes to choose from, not the list of what an ac
   A sync puts a new file's recipe there. Bank recipes can be read, rated and have their pictures, but
   nothing else uses them: they are not in the recipe list, the planner never picks them, they cannot be
   put in a meal by hand (409 "Add … to your recipes first") or pinned as a routine, and their ingredient
-  texts are not linked automatically nor listed under "Link ingredients". Their nutrition comes from what
+  texts are not linked automatically nor listed as texts to link (`/api/mappings/unmapped`). Their nutrition comes from what
   the account has linked already, so it is often incomplete (and says so).
 - **My recipes** are the bank recipes the account added, plus those it made in the app or had Claude write
   (`GET /api/recipes`). Adding one (`PUT /api/recipes/{id}/added` with `{"added": true}`) links its
@@ -277,7 +257,7 @@ A recipe's ingredient line is an amount, a unit, a text and the `# Group` headin
 the catalogue ingredient it is (issue 340). A line with one is that ingredient whatever its text says and whatever
 the account's links of texts (`/api/mappings`) say; a line without one is looked up by its text as before: the
 account's link for the text, then an ingredient of that name. Nutrition, cost, the shopping list, the stock, what a
-meal had in it, standard meals, toppings, the planner's dislikes and "Link ingredients" all read a line's ingredient
+meal had in it, standard meals, toppings, the planner's dislikes and the texts to link all read a line's ingredient
 through that one lookup (`Catalogue.resolver`), so a linked line counts everywhere and is never listed to
 link. A line's ingredient is one of the account's own: another account's is refused (404). Lines read from the
 cooking site carry none.
@@ -347,8 +327,7 @@ any row) searches with its text to pick its ingredient, and changes its text and
 field being typed in, so the keyboard goes; in the browser the paste field has the focus at once). Left as it is, it is saved as
 text, without an ingredient. Lines of a site recipe that the site could not read are offered as rows. The steps are the
 recipe's Markdown as one text, saved as it was when not edited. Tags are added and taken off, groups named ("New
-group") and renamed (the pencil on a heading), the meals it is planned as and how long it keeps once made are chosen
-there; how long it keeps is saved with `PUT /api/recipes/{id}/keeps` after the recipe. A row, tag, title or step left
+group") and renamed (the pencil on a heading), and the meals it is planned as are chosen there. A row, tag, title or step left
 alone is saved exactly as it was read, so opening a recipe and saving it changes nothing. On the recipe's screen, one
 taken from the cooking site and not changed in the app offers "Remove from my recipes"; once changed, and any made in
 the app, "Delete" (for a taken one the dialog says the site's recipe comes back to the bank). "Remove from my recipes"
@@ -375,7 +354,7 @@ and so on, which a line would be read in instead), and two portions of one ingre
 refused with a 400 that says why. A word such as `blik` or `plak`, which the table does not know, may be a portion; a
 line in it is then weighed by the portion rather than by the weight per piece. A portion that is removed is kept as
 removed (`Ingredient.removedPortions`): a line in it is said not to be counted, never counted as grams or pieces, and
-"Link ingredients" does not ask a weight per piece for it; given again (in any case) it counts again. `gramsPerPiece`
+the texts to link do not ask a weight per piece for it; given again (in any case) it counts again. `gramsPerPiece`
 and the unit "piece" are as before.
 
 `POST /api/ingredients` and `PUT /api/ingredients/{id}` take `label` (null: none, counted by the NEVO food) and
@@ -387,8 +366,8 @@ text keeps the line's ingredient as any unchanged text does, so the line counts 
 (`ReleasedAppTest`). Its own totals while editing do not know portions and show such a row as not counted; the saved
 recipe counts it.
 
-**In the app.** "Link ingredients" (the Recipes tab's menu) lists the account's products, those with values or portions
-of their own, under "Products", with "New product". The product's form (`ProductScreen.kt`, the same on the web) has a
+**In the app.** A product is made from the recipe editor's search ("New product", below). The product's form
+(`ProductScreen.kt`, the same on the web) has a
 name, the values per 100 g or per 100 ml (energy in kcal, fat, saturated fat, carbohydrates, sugars, fibre, protein,
 salt; a decimal comma or point), and its portions as rows of a name and a size, in g or ml (a tap on the unit changes
 it; a new row starts in the unit of the values). Whatever keeps Save off is said in red at the field that causes it: a
@@ -398,7 +377,8 @@ the values in the label's order and from the salt on into the portions (a portio
 the last field's key is Done. Saving without a portion the product had (removed or renamed) asks first, saying that
 recipes with a line in it will no longer count that line; "Keep it" puts it back. The form does not know how many
 recipes use it: that would need a route of its own. What the form does not show of an ingredient (its NEVO food,
-weights, price, being a staple) is saved as it was. A product is found by the recipe editor's search by its name, with
+weights, price, being a staple) is saved as it was. A product made is not opened again in the app since "Link
+ingredients" went (issue 478): its values and portions are changed with `PUT /api/ingredients/{id}`. A product is found by the recipe editor's search by its name, with
 its own values, and its portions are units of its row after grams, millilitres and pieces; a portion removed is not
 offered, and a row in one keeps it on its button and says it is gone. A picked product whose last saved unit is one of
 its portions starts at one of it. Under what the editor's search finds, "New product “…”" opens the product's form with
@@ -468,334 +448,29 @@ largest; anything else is a 400. All the rules are in `PortionRange`:
   choice.
 
 An app from before the range saves a profile without its two fields; the server keeps the stored range
-then, rather than going back to the defaults.
+then, rather than going back to the defaults. The app plans no more (see "What the app no longer has"): the profile
+screen still sets the range and the priority below, which only the server's planner reads until issue 479.
 
-## Planning the week
+## What the app no longer has
 
-The week's dinners can be chosen by hand from suggestions, after which the planner puts them on days and fills the
-rest (issue 255). In the app, "Plan the week" on the Plan opens the planning screen (`PlanningScreen.kt`); there is
-no one-tap Generate any more, and "Fill the rest" with nothing chosen is what Generate did. The screen, titled "Plan the
-week" (short enough for the largest font), names the week and how many dinners are still to choose, shows the strip
-(the week's cost and saving "for 9 meals", as each chosen dinner counts with its leftover lunch, which is why one
-dinner of ≈ €3.07 is ≈ €6.14 for 2 meals there and on the Plan; and its calories, protein and fibre against what
-those meals should give: only shown, never a warning; its explanation is the last line of the list), the dinners
-chosen (one line of titles with their count, "Show" opens each with a button to take it out, so that the suggestions
-keep the screen on a phone; one whose recipe lost its amounts says so and is open from the start, as Done refuses until
-it is out), about six suggestion cards with a line per
-reason ("On offer: chicken thigh fillet at AH (25% korting)", "Uses what is there: feta", "Favourite: rated 5 of 5 ·
-not eaten for 4 weeks", "Not tried yet"), the price of a serving with the saving, and what the planner's portion gives.
-Tapping a card adds it; "Not this week" hides it, and the hidden recipes are listed with "Show again". After either the
-suggestions are asked for again, and the answer is shown with them while the buttons wait, so the rows under the
-suggestions do not move once their buttons can be tapped (issue 433); "Show others" asks
-for the next ones with those shown so far, and with nothing to suggest at all the screen says why (no dinner of the
-rotation fits that is not chosen or hidden) with "Open recipes"; "Something else" searches every meal of mine, a chosen
-one marked "✓ Chosen for this week". The button at the bottom says
-"Done" once every open day has a dinner chosen, "Fill the rest" before. While dinners are chosen and not on days, the
-Plan's button says "Continue planning: 2 dinners chosen" (`WeekPlan.dinnersChosen`). On the Plan, "Another recipe" on a
-dinner opens the same suggestions for that one meal, with "Let the planner choose" for one that is not locked; a
-dinner's menu has "Move to another day…" where the server lets it move (`canMove` and `whyStays` in `MealKept.kt`),
-listing the other days with the dinner it would swap with; a day that has passed, or whose dinner stays, is greyed and
-says why ("Lentil soup stays on its day: it was eaten"). The "Plan next week" notification opens the
-planning screen of next week. A server from before the screen answers 404, and the screen then plans the week in one
-go, as before; "Another recipe" says the same sentence there (the planner's own choice stays). A week wholly in the
-past says that it is over and offers nothing to plan: the app decides it from the week's dates. Everything is under
-`/api/plans/{weekStart}/planning` and per account:
+The owner refocused the app on the diary, recipes on offer, the shopping list of the picks and progress (issue 480).
+Since issue 478 the Android app and the web client no longer have:
 
-- `GET planning` (`WeekPlanning`): the days whose dinner is still to choose (`openDays`: today and the days after it
-  without a dinner the week keeps when it is planned, which is one locked, prepped, eaten, skipped, with a prepped side or foods
-  or with a skipped share in the box under it; a day that has passed is no day to choose a dinner for, and of a week
-  wholly ahead every day counts), the dinners chosen so far in the order they were, each at the portion the planner gives
-  a dinner of it, the recipes hidden for the week, and `totals`, the strip: what the week's kept meals and the chosen
-  dinners (on the days they would get, with their leftover lunches) cost with and without offers, and their calories,
-  protein and fibre against the share of the daily targets those meals stand for. They are summed by the Plan's own
-  code, and after "Done" the Plan has those same meals with those same numbers.
-- `GET planning/suggestions` (`DinnerSuggestions`, 6 unless `?count=`, at most 50): recipes of the rotation the
-  planner would take as a dinner (a portion within the profile's range reaches at least half a dinner's share of the
-  calories; lighter recipes are never suggested, though the search finds them), each on at least one ground: **on offer** (an ingredient is on offer at one of the
-  account's stores during the week and that takes at least 5 cents off a serving; each offer named with the store,
-  its deal and what it alone saves), **uses what is there** (an ingredient on hand, or at least 5 cents' worth of the
-  rest of a fresh pack a chosen dinner opens, named with that dinner), **favourite** (rated 4 or 5, or last eaten
-  three weeks or more before the week) and **not tried yet** (never planned, or only ever skipped, before the week or
-  in it). A recipe without a ground is not suggested; search finds it. They are rated by the planner's own score for
-  a dinner (calories, protein, fibre, price with offers, rating, repeats, last week, the packs the chosen dinners
-  open), without a day or chance, and mixed from the grounds in turn, in that order, so that a screen holds every
-  ground that has recipes and none crowds out the others, however many it has. Each ground's best comes first in
-  its turn; among those not tried yet, the rating comes first (unrated counting as 3) and the score after. A recipe of a batch prepped this
-  week is not suggested while any other recipe is, as the planner plans it again only when nothing else fits. Chosen and hidden recipes are left out, and so are those in `?seen=12,15`:
-  "Show others" sends the ids it showed. A cursor would skip or repeat recipes, as the order changes after every
-  pick; the ids do not, and the server keeps no state per screen. With `?q=` it is a search ("Something else"):
-  every meal of mine whose title has each word, in the rotation or not, best first, whatever its grounds.
-- `PUT` and `DELETE planning/picks/{recipeId}` choose a dinner and take it out; `PUT` and `DELETE
-  planning/not-this-week/{recipeId}` hide a recipe for the week and show it again. Each answers `WeekPlanning`.
-  They are stored as they are made (`planPick`), so leaving the screen or the app loses nothing, and
-  `WeekPlan.dinnersChosen` says how many dinners are chosen and not yet on a day ("Continue planning"). Any of my
-  recipes that is a meal with amounts can be chosen, whatever its calories: nothing is refused or warned about for
-  those. More dinners than open days is a 409. A chosen dinner whose recipe has since lost its amounts stays in
-  `picks`, with `plannable` false and no numbers, so that it can be taken out: Done refuses (409) until it is. Hiding
-  changes nothing in the rotation; a hidden recipe chosen is no longer chosen. Both are forgotten once their week is over.
-- `POST planning/done` ("Done", or "Fill the rest") answers the `WeekPlan`. Each chosen dinner goes on an open day of
-  its own, locked as a recipe chosen by hand, with its leftover lunch the next day where that lunch is free. Of all
-  the ways to put them on days, the one taken leaves the least rest of fresh packs, by the planner's own bookkeeping
-  (`OpenPacks`), so dinners that share a pack land within the days it keeps; then the fewest leftovers without a
-  lunch to go to (with a dinner for every day, one that leaves no leftovers goes on Sunday); then the fewest dinners with the same first tag as the
-  day before. A chosen dinner never goes on a day that has passed. Then the planner fills everything else as
-  `generate` does, keeping what it keeps, past days of the week too (an empty or replaceable meal of a day that has
-  passed is planned, as Generate has always done), and never plans a
-  hidden recipe: it is no candidate, though the planner still knows it (`PlanRequest.known`), so a kept dinner of it
-  keeps its leftover lunch. With nothing chosen nor hidden it is `generate` itself, by the same code. The chosen dinners are
-  then no longer "chosen"; the hidden recipes stay hidden for the week.
+| Gone | What took its place |
+|---|---|
+| The week plan, its planning screen, "Another recipe" and the automatic planner | The week's dinner picks on the Recipes tab ("Picks and recipes on offer") and under the diary's timeline |
+| Meal prep: batches, leftovers, sides, toppings, standard meals, adjusting a cooked meal | Logging what was eaten in the diary, by the serving of a recipe or food by food |
+| Foods in a slot of the plan, and the old log of food eaten outside the plan | The diary and its log-food screen ("The diary") |
+| The pantry | Nothing yet: the shopping list of the picks has no stock |
+| "Link ingredients" | A line is linked in the recipe editor; a product is made from its search |
+| The Offers and Prices screens | The offers on the Recipes tab, a recipe's page and the shopping list; "Not this ingredient" on a recipe's page and its list in Settings |
+| The dialog that generates a recipe | Writing one in the editor |
+| Asking for an account, and the owner's requests in Settings | The owner adds people to the server's group (`docs/deploy.md`) |
+| The notifications of what is due today (offers ending, plan next week, dinner, prepped food, weigh-in, account requests) | The update notice only ("Android app", "Notifications") |
 
-`POST /api/plans/{weekStart}/meals/{day}/DINNER/move` with `{"toDay": 3}` moves a dinner to another day of the week,
-swapping it with the dinner there, each as it is (recipe, portions, lock, status, what was in it). The lunches after
-the two days follow: each dinner's leftover lunch goes with it, with what was in it, or the dinner gets the leftovers
-the planner would give it there; a day left without leftovers keeps a lunch of its own, or takes the one the
-leftovers pushed out, and else its lunch goes (it was the leftovers of the dinner that left). A lunch that is locked,
-eaten, skipped or has a side stays as it is. Refused (409, nothing changes) for a dinner that keeps its recipe (eaten,
-or of a batch made or that it makes, with the server's own sentences), a later meal of a prepped batch, one with a
-prepped side or a share in the box under it, and one whose leftover lunch can't follow, and to or from a day that has
-passed ("Tuesday 17 November has passed: a dinner moves only between today and the days after it"); another slot than
-dinner, or the same day, is a 400.
-
-"Another recipe" (`reroll`) leaves out the recipes hidden for the week, as Fill the rest does: they are no candidates,
-and known, so a kept dinner of one keeps its leftovers.
-
-The planner knows the recipes of locked meals that are not in the rotation (`PlanRequest.known`): such a dinner,
-chosen by hand, leaves its leftovers for the next lunch when the week is planned again, as a dinner of the rotation
-does. It never picks them by itself.
-
-**Changes on the Plan, one after another** (issue 399). The app sends the Plan's changes one at a time, in the order they
-were made: a tap while one is on its way is sent after it, not dropped, so the buttons stay usable and a line under the
-bar ("Saving your change…" to a screen reader) shows that one is being saved. Only a share in the box being eaten waits,
-so a second tap cannot eat it twice. A change is sent for the week shown when it was made, and its answer goes to that
-week even when another is shown by then. A failed change says why in a snackbar, and the next one does not wait for the
-snackbar to go. After every change (a dialog's too, once it has closed) the app asks again for the shares in the box and
-the week's standard meals. A meal marked skipped whose week cannot be fetched afterwards shows skipped, with the line
-that the week shown may be out of date. The skip sheet, the question before removing a standard meal, the recipe
-picker, a meal's menu and the slots "Add a meal…" and "Add a food…" offer stay open when the phone turns.
-
-A change outlives the screen it was made on (issue 433): one still waiting its turn when the person leaves the Plan (a
-recipe opened from a meal, another tab) is sent all the same, and the Plan opened again asks for its week after it. When
-the phone turns, Android makes the app's screen and its connection again, and the taps still waiting go to the Plan made
-again, which sends them; the one on its way then is not sent again, as it may have reached the server, but is let end,
-and the Plan made again sends them and loads its week after it, so that it shows what the server has. A failure of a
-change sent after the Plan was left is not said. A week planned on the planning screen, with "Another recipe" or with a
-slot's foods takes its turn behind the changes made before it, so the answer to one of those does not replace it. Each
-tap sends what its button said when tapped: Lock tapped twice before the first answer sends "lock" twice and the meal
-stays locked.
-
-## Prepped meals
-
-A recipe can be made once and eaten over several days (issue 234), as the meals themselves, as a side next to
-them, or one batch partly each way (issue 269). Only by hand: the planner never starts a prep nor adds a side, it plans around them.
-
-- **How long it keeps.** A recipe's settings hold two numbers of days, per account: in a normal box and vacuum
-  sealed, each 1 to 7 (a cooked meal keeps a week at most, so a batch reaches into the next plan week, never
-  further). Empty means not for prepping that way. `PUT /api/recipes/{id}/keeps` with `{"days": 3, "vacuumDays":
-  6}` (null for a way it is not prepped) answers the recipe; `RecipeSummary.keepsDays` and `keepsVacuumDays` show
-  them. Its own route, so a released app saving `PUT .../settings` leaves them alone. 400 outside 1 to 7, 404 for
-  another account's recipe.
-- **Making a prep.** `POST /api/plans/{weekStart}/preps` with `{"recipeId": 12, "madeOn": "2026-11-17", "vacuum":
-  false, "meals": [{"date": "2026-11-17", "slot": "DINNER"}, {"date": "2026-11-18", "slot": "LUNCH"}]}` answers the
-  week `{weekStart}`. The made-on day is also the first meal; the meals are lunches and dinners, mixed, up to the
-  made-on day plus the days it keeps (the last day, `MealPrep.lastDay`). Each meal gets the portion the planner
-  would give that slot within the profile's range ("Portion per meal"); the batch is their sum. A slot may be empty
-  or hold a meal that may be replaced; a dinner's leftover lunch goes with it. 400 for fewer than two meals, a
-  breakfast or snack, a first meal on another day; 409 when the made-on day has passed (the server's today), the
-  recipe does not keep that way, a meal is past the last day, a slot's meal was eaten or is of another prep; 404 for
-  another account's recipe.
-- **In the plan.** Every meal of a prep has `PlannedMeal.prep` (`MealPrep`: the made-on day, the last day, normal
-  or vacuum, and every meal of the batch with its share and status, also those of the next week) and is locked.
-  The made-on day's meal cooks the whole batch (`cookPortions`, so the recipe and cook mode show the batch's
-  amounts), also when that meal itself was skipped; the later ones are `leftover` with nothing to cook. Each day
-  counts its own portion, on the Plan and on Today. Generating or replanning keeps them and plans around them: a
-  prepped dinner leaves no leftover lunch, and the recipe of a batch in the week (as meals or sides, also one made the
-  week before) is planned again only when no other recipe fits the slot, even when that means repeating the others
-  in a small rotation (for a lunch, neither a lunch recipe nor a dinner recipe cooked for lunch); then every meal or
-  side of the batch counts as a use of it.
-  The made-on day's meal can be neither replaced nor removed on its own (409, naming the later meals: `DELETE
-  /api/plans/{weekStart}/preps/{id}` removes the prep with all its meals, in every week, after the app named
-  them); a later meal can, which makes the batch smaller, until the batch is made. Unlocking a prepped meal is a 409.
-- **Bought and taken once.** The shopping list of the made-on day's week buys the whole batch, also for meals the
-  week after, which buys nothing for them; the planner's pack rest counts it as one purchase. The batch is made
-  when the first of its meals is eaten, whichever: each meal's share is then taken from the stock of the made-on
-  week, and un-eating the last eaten meal gives all of it back (`docs/data-sources.md`, "Un-eating"). Once made,
-  the batch and its meals stay (409 for removing, in words of sides for a batch eaten as sides): a meal not eaten
-  is skipped.
-- **A skipped meal's share** stays in the batch. `GET /api/preps/spare/{date}` lists the shares still in the box on
-  that date (`SparePortion`), each with the later lunches and dinners up to its last day that have room (empty, or
-  a meal still to eat that is not locked and of no prep; for a side a meal still to eat without a side, of another
-  recipe, with no share of the batch in the box under it), and the next free one, in whichever week (`proposed`: the earliest that is empty; for a side the earliest
-  such meal; null when none is). On its last day it is to eat that day or throw away; from
-  the day after, it is not listed, and it is never planned on its own. `POST
-  /api/plans/{weekStart}/preps/{id}/spare` with `{"from": {"date": ..., "slot": ...}, "to": {...}}` eats it there,
-  today or later (409 for a day that has passed, as for making a prep or adding a side: "Wednesday 18 November has
-  passed: a share in the box is eaten today or later"): the meal there goes, the skipped meal keeps a share of 0 (and can no longer be marked eaten), and what the stock
-  gave for it goes along, so the batch, the list and the stock stay as they were. A standard meal may take the skipped
-  meal's slot meanwhile; its share stays in the box all the same ("Standard meals"). The morning after the last day,
-  the "Prepped food to throw away" notification (issue 264) names what may still be in a box: the shares of skipped
-  meals or sides not eaten elsewhere, and the meals of the batch never marked, portions and sides counted apart
-  (`PrepPastLastDay.left` and `unmarked` count both, `leftSides` and `unmarkedSides` the sides among them;
-  `firstUnmarked` and `firstLeft` are the days of the first of each, for the tap to open; `side`, true when every
-  share is a side, is what apps before issue 269 word it by). A batch never made (no meal of it
-  eaten) has nothing in a box and is not named.
-- **Into the next week.** A prep may run over the week's end. Its meals are in the next week before that week is
-  planned, and generating it keeps them; a week with only those counts as not planned yet (the "Plan next week"
-  notification, buying ahead, whose suggested dinners are then no more than the dinners those meals leave free).
-  Its shopping list buys nothing for them and says which week's list did (`ShoppingList.preppedBoughtIn`).
-  Today's "Dinner today" notification is only for a dinner with something to cook: not for a prepped later dinner,
-  unless a side's batch is made next to it that evening, when it is about the side (`DinnerToday.side`: its tap opens
-  the side's recipe with the dinner's place, and as a side follows its meal, cook mode's "Mark as eaten" marks the
-  dinner, side and all); the dinner
-  that makes a batch says so (`DinnerToday.prep`), so its recipe speaks of the prep's later meals.
-  A shortfall warning ("What was in a meal") counts what the batch took for its meals of the next week in the week
-  it was made, whose stock it was cooked from. The warning on a meal of such a batch is that of the meal that made it, whichever of
-  its two weeks is open: what was at home on the day it was made, and the meals after it that falls short for.
-- **Sides.** A meal of `PrepInput.meals` with `"side": 0.25` or `0.5` (else 400) eats the batch there as a side of
-  that many servings next to the slot's meal, which must hold a meal still to eat without a side, whose main is
-  another recipe, as no plate holds one recipe twice (409 naming the slot otherwise); the meals without one eat it as
-  the meal itself, so one batch may be both, with sides of both sizes
-  (issue 269). It is the sum of all its shares, and made with its first, a meal or a side, on the made-on day.
-  `PrepInput.side`, as apps before issue 269 send it, makes every meal such a side; both at once is a 400. A batch
-  still to make grows by a side: `POST /api/plans/{weekStart}/preps/{id}/sides` with `{"date": "2026-11-19", "slot":
-  "DINNER", "side": 0.5}` puts one next to a lunch or dinner after its first share, up to its last day, today or later,
-  that has a meal still to eat without a side, of another recipe, and is not a meal of the batch (409 otherwise, and
-  once the batch was made; 404 for another account's batch); it is bought and cooked with the batch. The batches a
-  week's sides can be taken from are in `WeekPlan.batchesToMake` (`BatchToMake`: the recipe, its title and the batch):
-  the account's own batches still to make whose days, from the made-on day to the last, reach into that week, also
-  those with no meal or side in it (issue 263).
-  The meal keeps its main and its portion: the main is not resized, and the day may go over its calories, which
-  the app says. A meal has at most one side, `PlannedMeal.side` (`MealSide`: the recipe, its portions, its kcal,
-  protein, fibre and cost from the recipe as it is now, `cookPortions` and the batch, whose `PrepMeal.side` marks
-  the sides). The meal's own numbers stay the main's; the day's totals (`PlanDay`, `DayView`) and the week's cost
-  count the side too. The side is eaten, skipped or planned with its meal, so a batch eaten as sides is made when
-  the first meal with one of its sides is eaten; it is bought with the meal it is made with, like any batch, and
-  can't be adjusted (what was in the meal is its main's). Replanning keeps a meal with a side; rerolling or
-  choosing another main keeps the side next to the new one, and a reroll never picks the side's own recipe (409 when
-  no other recipe fits); removing the meal takes the side out of its batch,
-  as `DELETE /api/plans/{weekStart}/meals/{day}/{slot}/side` does on its own, except for the side the batch is
-  made with or one of a batch that was made (409). Removing a prep eaten as sides takes the sides, the meals stay;
-  of one eaten both ways, its meals go and its sides leave the meals they go with.
-  A skipped meal's side is a share in the box (`SparePortion.side`) whose room is the later meals still to eat
-  without a side; eaten there, it is the side of that meal. The side the batch is made with stays where it was at
-  0, as a skipped meal of a batch does: the batch is still made that day, with that meal, which shows the batch to
-  cook and can't be removed on its own.
-- Kept in `prep` and `prepPortion` (version 20 of the database). A `prepPortion` row is a meal's share of a batch,
-  with a role: `MEAL` for the slot's meal, `SIDE` for a side next to it, with its own portions, and `BOX` for a skipped
-  meal's share whose slot a standard meal took ("Standard meals"). What a side takes from the stock is kept under its
-  meal apart from the main's (`stockUse.role`, version 21), and so is what a share in the box took.
-
-**Eaten meals on the Plan (issue 191).** A meal marked eaten shows "✓ Eaten" on the Plan as it does on Today (a skipped one is
-struck through). The menu behind its swap button offers only what the server does: for a meal that keeps its recipe (eaten;
-the leftover lunch of an eaten dinner; any meal of a prep that was made; the meal that makes a prep) it has no "Another
-recipe", "Choose a recipe…", "Write a new recipe…" or "Prep this recipe…" (each answers 409), and says why in a greyed first
-line; "Remove the prep…" stays, as its dialog explains what goes or that a made batch stays. A side of a made batch, or one that
-makes it, has no "Remove the side" but "Remove the side's prep…"; a prepped meal whose share is eaten elsewhere has no "Eat it
-after all". A Monday lunch whose dinner is in last week's plan is still offered what the server may refuse, and its 409 says why.
-
-**In the app.** A recipe's settings have "Keeps once made": in a box and vacuum sealed, each "not prepped" or 1 to 7
-days. On the Plan, "Prep a recipe…" under the replan button, or "Prep this recipe…" in the menu of a lunch or dinner
-whose recipe keeps (that day and meal already chosen, from today on), opens the Prep dialog: the recipe, the day it is
-made (a day of the week shown, today or later: a day that has passed is not offered, as the server refuses it, and a
-week that is over has no "Prep a recipe…"), in a box or vacuum sealed, and per day up to the last day it keeps its lunch and dinner; it says why
-it can't be made yet (no meal on the made-on day, fewer than two meals); above it, a line says what a prep needs and
-that each meal picked takes the place of what is planned there. The dialog's recipes are read again whenever it opens
-and when the app comes back to the front, so keeps set meanwhile (also on another device) are there. A prepped meal is
-labelled "Dinner · prep day" where it is made and "Lunch · prepped Mon 16 Nov" after, on the Plan and on Today, with "·
-vacuum sealed" added for a batch kept that way (its sides too); its lock can't be undone, and its
-menu has "Remove the prep…", which names every meal that goes, with those eaten or skipped already, before it removes
-them; once one was eaten the batch was made, and the dialog says beforehand that it stays and its meals are to be
-skipped instead, naming only those still to eat (of a batch eaten as sides, in words of sides), with nothing to confirm. The recipe opened from the prep
-day says "Cook 4 servings: 1 now, 3 for the prep's later meals", as cook mode does too; from a later day "Prepped on
-Mon 16 Nov: nothing to cook", with what is in that meal's box ("In this meal: 1.25 servings") rather than the recipe
-as written. A skipped meal's share still in the box today is a card above the days of the weeks it can still be eaten
-in (not on a week that is over): when it was skipped and until when it keeps (on its last day "eat it today or throw
-it away"), a button that eats it in the next free lunch or dinner within the days it keeps in one tap, as the server
-proposes it (an empty one, in whichever week; for a side a meal still to eat without one), none when no lunch or dinner
-is free, and "Eat it on…" with the others, where taking the place of a planned meal is the user's choice. A week whose only meals are of prepped batches, made in it or in the week before, still reads "Plan this
-week" and names no slot as lacking recipes; a week holding only last week's batch has a Shopping that says the meals
-were bought with last week's list. "Keeps once made" is only on a meal (a building block is
-never prepped), and while a choice is saved both numbers wait for the answer.
-
-The Prep dialog also asks how it is eaten: "The meal", or "A side" of 0.25 or 0.5 servings, which is how each lunch
-or dinner picked next is eaten, so one batch can be the meal on some days and a side of either size on others (issue
-269); each picked one says so ("Lunch · side 0.5"). As a side, only lunches and dinners with a meal still to eat and no
-side yet, whose main is of another recipe than the batch, can be picked (of the week shown and the next); one picked another way can always be taken off. "Add a
-prepped side…" in such a meal's menu offers the account's batches that are still to make, made before the meal
-and keeping until its day at least, of another recipe than the meal's, to take a side of 0.25 or 0.5 servings from,
-which makes that batch larger: also one made the week before with no share in the week shown (`batchesToMake`; from a
-server before that, only those with a share in the week shown). "Prep a new side…" there, or the menu itself when no
-batch can take one, opens the Prep dialog as a side of half a serving with that meal chosen. The side shows under the
-meal's main, "Side · prep day" where it is made and "Side · prepped Wed 18 Nov" after, with its numbers and what
-the meal comes to with it; a tap opens its recipe (the batch to cook on the prep day). The meal's menu then has
-"Remove the side" and "Remove the side's prep…". A day card with sides that is over its calories says by how much
-and what its sides add, as the day may have been over without them; Today's forecast counts them. A side needs a
-second meal to go with, as a prep is made once for several meals, and the dialog says so.
-
-An installed app that knows nothing of preps shows the later meals as locked leftovers with nothing to cook and
-the made-on day's meal as cooking for the leftovers; it marks them eaten or skipped as any meal, and a refusal to
-remove the made-on day's meal comes as a sentence. Of a meal with a side it shows the main alone, with the main's
-numbers, while the day's totals count the side; marking the meal eaten eats the side with it. Of a batch eaten both
-ways it shows the meals as above and each side's meal with its main, and the meal that makes it cooks all of it,
-the sides' share too.
-
-## Standard meals
-
-A standard meal (issue 265) is one of my meals I can always make from what is at home, such as eggs on bread, offered
-in one tap where a meal falls away. Only by hand: the planner never places one for being one, and picks a standard
-meal in the rotation as any other recipe.
-
-- **Marking.** `PUT /api/recipes/{id}/standard` with `{"standard": true}` makes one of my meals a standard meal, per
-  account, and answers `StandardSwitch`: the recipe (`RecipeSummary.standardMeal`), the ingredients it made staples
-  (`addedStaples`: those its lines are linked to that were not yet, each once, without those that count for nothing,
-  such as spices and water, which the list never buys) and its lines linked to no ingredient yet (`unlinked`, without
-  those used to taste), which could not be made one. `{"standard": false}` unmarks it and leaves the staples. 409 for a
-  bank recipe, a building block and a recipe without amounts; 404 for another account's. Its own route, so a released
-  app saving `PUT .../settings` leaves it alone; making the recipe a building block, or putting it back in the bank,
-  ends it.
-- **Offered.** `GET /api/plans/{weekStart}/standard-meals` (`StandardMeals`) lists the standard meals for each of the
-  slots the recipe is set to be planned as (its "Plan as"), each at the portion that slot gets within the profile's
-  range, as a recipe chosen by hand ("Portion per meal"), with its kcal, protein and fibre there, and in `missing` the
-  ingredients of it the pantry has not at home that week: neither a staple nor on hand. `closed` names the slots whose
-  meal no standard meal can take, and why: an eaten meal, the leftover lunch of an eaten dinner, the meal that makes a
-  prepped batch (skipped or not), a later meal of a batch that was made and is not skipped (skipping it opens the
-  slot), and a meal with a prepped side, which is eaten or skipped with whatever is in the slot.
-- **Chosen.** `PUT /api/plans/{weekStart}/meals/{day}/{slot}/standard` with `{"recipeId": 12, "eaten": true}` puts it
-  in the slot in place of what is there, sized as above and locked, as a recipe chosen by hand; with `eaten` it is
-  marked eaten at once (what Today asks for a meal of today or a day before), so the day's calories, protein and fibre
-  count it and it takes what it eats from the stock, given back when it is un-eaten, as for any meal. Its ingredients
-  that were `missing` are made staples again, as a standard meal's ingredients are: the shopping list then names them
-  among the staples, to restock, and has no row of them, as for every staple; the answer (`StandardChosen`) has the
-  week and those names. 409 for a recipe that is not one of my standard meals or not set for the slot, and for a
-  `closed` slot; 404 for another account's recipe.
-- **Prepped meals.** A standard meal takes the place of a skipped later meal of a prepped batch too: the skipped share
-  stays in the batch, in the box (`GET /api/preps/spare/{date}`), and is eaten elsewhere as any skipped share is; the
-  batch is as large as it was and still cooked on its made-on day. Replanning, rerolling or choosing another recipe for
-  that slot keeps the share in the box; removing the standard meal puts the skipped meal back in its slot with its
-  share. A prep or a side of that batch can't take the slot then (409). What was in the skipped meal (issue 226) goes
-  with its slot: a share in the box is eaten as its recipe has it. Kept as a `prepPortion` row of role `BOX` under the
-  slot, with what the stock gave for it under `stockUse.role` `BOX`; the recipe's switch is `recipe.standardMeal`
-  (version 22 of the database).
-
-**In the app.** One of my meals' recipe screen has "Standard meal: I can always make this" under "In my rotation"
-(not on a building block); the whole line toggles it, as it does "In my rotation". Switched on, it says which
-ingredients are now staples and which lines are linked to no ingredient, while the recipe is open. On Today, a skipped
-meal shows "Instead, one of my standard meals:" with a chip per standard meal for its slot, other than the recipe just
-skipped, its calories at the slot's portion and, on a second line, an ingredient that is not at home ("no egg at home",
-by the catalogue's name); one tap puts it there, eaten for today or a day before and still to eat for a day to come.
-On the Plan, "Not eating this" opens the skip sheet with the same chips at once, and one tap puts the meal there still
-to eat; "Leave it empty" keeps the skip. No chips where the server says the slot can't take one, and none when no
-standard meal is set for the slot, so the skip is then as before. "Choose a recipe…" and an empty slot's picker list
-the standard meals for the slot first, under "My standard meals", put in by the same route; on a later meal of a prep
-still to make, still planned, the picker says that another recipe there makes the batch smaller. A standard meal's
-menu on the Plan has "Remove from the plan" (unless it keeps its recipe, such as one eaten), which asks first by naming the meal, as the plan does
-not say whether the planner or the user put it there: the slot is empty again,
-or holds again the skipped prepped meal whose place it took. Choosing one whose ingredient was out says that it is
-back among the staples, to restock; on Today the chips are off while one is being put in, so a double tap sends one request; the shopping list names it among the staples it uses, without marking it as one
-to restock, as the server keeps no record of which staples a standard meal made again. Against a server from before standard meals
-the app shows none of this, and the switch's change fails with the server's answer.
-
-An installed app that knows nothing of standard meals shows one as the meal it is, locked, and the skipped prepped
-meal's share in the box as before.
+An address of a removed screen (`#/plan`, `#/pantry`, `#/offers`, `#/prices`, `#/mapping`, `#/register` and the like)
+and a tab an older app saved open the diary. The server still answers the routes of these features for installed apps
+until issue 479 removes them; the README of release v0.1.15 (`git show v0.1.15:README.md`) describes them.
 
 ## Fibre and what the planner weighs most
 
@@ -826,141 +501,6 @@ same way, with the fibre stored with each food logged off the plan (issue 362) a
 All of them are null from a server before fibre counted, and the app then shows no fibre. An app from
 before the priority and the fibre target saves a profile without them; the server keeps the stored ones,
 as it does the portion range. A newer app sends `"fibreOverrideG": null` to take its own target away.
-
-## What was in a meal
-
-A meal can say exactly what was eaten (issue 226): **Adjust** on a meal of Today, or "Adjust what was in it"
-in its menu on the Plan, opens its recipe's ingredients for its portions (`#/meals/2026-11-16/4/dinner` in the
-browser). A line's amount can be changed, a line left out (with Undo in the snackbar, and "Put back" on the
-line), and any ingredient of the account's catalogue added; "Reset to recipe" takes every change away. An
-ingredient whose weight per piece the catalogue knows is shown and entered in pieces ("1 piece · 60 g",
-halves allowed; prefilled with one piece when added), any other in grams. Every edit is saved at once.
-Any meal that is not skipped can be adjusted, eaten or still to eat; a leftover lunch on its own (its
-dinner keeps its lines). The recipe itself, and the same recipe's meals on other days, never change.
-
-- `GET /api/plans/{weekStart}/meals/{day}/{slot}/lines` answers the meal's lines (`MealLines`): the
-  recipe's ingredients in its order, then those added, each with this meal's grams and the recipe's, and
-  the numbers they come to. Seasoning without an amount is left out; a line linked to no ingredient is
-  listed but cannot be changed.
-- `PUT` on the same path with `{"lines": [{"ingredientId": 7, "grams": 60}]}` replaces the meal's changes
-  (`[]` resets) and answers its `MealLines`. Grams are the amount eaten in this meal: 0 leaves a recipe line
-  out. An amount as the recipe has it (to 0.05 g) is no change, nor is 0 g of an ingredient the recipe does
-  not have. 404 for an empty slot or another account's meal, and for an ingredient not in the account's
-  catalogue; 409 for a skipped meal; 400 for an amount below 0 or above 5000 g, an ingredient twice, or more
-  than 100 lines.
-- An adjusted meal's kcal, protein and fibre are worked out when it is read, from the recipe's lines and the
-  catalogue as they are now with the meal's changes, the way a recipe's nutrition is; they replace the
-  recipe's numbers in the plan's meal (`PlannedMeal.adjusted` is then true), its day and week totals, and the
-  day view on Today. A meal without changes keeps the kcal and protein stored when it was planned, so a reset
-  restores nothing. An added ingredient without values (its own or a NEVO food's) counts as nothing and the Adjust screen names it
-  (`MealLines.uncounted`). A meal's cost stays that of its recipe.
-- The changes are kept per meal (`mealLine`, version 18 of the database) and go with it: choosing another
-  recipe, "Another recipe", replanning or removing the meal drops them.
-- An adjustment does not go on the shopping list by itself: what was added came from the fridge or the
-  pantry. The one exception is an addition that takes what was at home for a meal still to cook that week
-  (below). What eating the meal takes from the stock follows it: see "Un-eating" in `docs/data-sources.md`.
-  An adjustment to a meal eaten earlier takes from the stock as it is now, so from a later purchase when the
-  ingredient was bought since (there is no record of what was at home when it was eaten).
-
-**Quick add-ons.** At the top of the Adjust screen, above the meal's lines (and under the warning below, when
-there is one), are chips, "Feta · 30 g" or "Egg · 1 piece", one tap each, so a known topping is two taps from
-Today however long the recipe is: the recipe's optional toppings first, in their order, then the ingredients
-added to that recipe's meals before (in any week), most often added first, then the most recent, each with the
-amount its latest meal had; at most eight of those. A chip adds its amount on top of what the meal has of that
-ingredient: one the meal has already (a topping the recipe has too, or a second egg) says so, "+ 30 g
-Cucumber". From earlier meals only ingredients the recipe does not have count: a meal keeps what it ate of a
-recipe ingredient in all, not what was extra. Reset to recipe takes a meal's additions away, so they no longer
-count for these chips either. A chip adds as any edit does, with Undo in the snackbar. Amounts are in pieces
-only where that is a sensible count (whole pieces, halves or quarters), here and on the meal's lines; "30 g" of a
-cucumber is said in grams.
-
-- `GET /api/recipes/{id}/add-ons` answers them (`AddOn`: the ingredient, its name, the grams to add, its weight
-  per piece, whether it is a topping and how many meals had it added). 404 for another account's recipe.
-
-**Optional toppings** are set in a recipe's settings in the app (under "Plan as", for one of my recipes): an
-ingredient of the catalogue and the amount one meal usually gets of it, in pieces where the catalogue counts
-it. They are the account's own, as the rating is, also on a cooking-site recipe, and a sync never changes
-them. They are not part of the recipe's nutrition, cost or shopping until one is added to a meal.
-
-- `PUT /api/recipes/{id}/toppings` with `{"toppings": [{"ingredientId": 7, "grams": 60}]}` replaces them in
-  that order (`[]` takes them all away) and answers the recipe; `RecipeDetail.toppings` lists them. Any recipe
-  of the account, in the bank too. 404 for another account's recipe or an ingredient not in its catalogue; 400
-  for an amount of 0 or less or above 5000 g, an ingredient twice, or more than 20 toppings. Kept in
-  `recipeTopping` (version 19 of the database); they go with the recipe or the ingredient when either is
-  deleted.
-
-**A later meal left short.** When an adjusted meal has more of an ingredient than its recipe, and that takes
-what was at home for a meal still to cook that week, the Adjust screen says so ("Not enough left for a later
-meal": `Spinach: 100 g short for Spinach curry, dinner Thu 19 Nov`) and the shopping list asks for the amount
-short again. What is at home is what the server knows of: the larger of the stock the week had and what the
-ingredient's ticked row on the week's list covered (not their sum, as a tick covers the week's whole need, the
-stock included). A staple, an ingredient used to taste, and one whose need can't be weighed have no row to ask
-on, so nothing is said of them. With enough left (overstocked, or the later meal adjusted to use less) there is no warning and the
-list stays as it was; an addition beyond what was at home came from the fridge and asks for nothing. The same
-holds when the adjusted meal was eaten already. An ingredient set "On hand" by hand in the pantry has no amount,
-so nothing is said about it: the owner says it is at home, and the server cannot tell how much is left. The card
-says one amount per ingredient, the later meals' shortfalls added up and rounded once, as the list rounds the
-amount it asks for again, so the two agree. How it is worked out, and how the list's row shows it, is in
-`docs/data-sources.md`, "A later meal left short".
-
-- `MealLines.shortfalls` lists the later meals the meal leaves short (`LaterShortfall`: day, slot, title,
-  ingredient, grams); empty when enough is left.
-
-An installed app that knows nothing of adjustments shows the adjusted numbers all the same, as it reads
-the meal's `kcal` and `proteinG`; it reads a recipe with toppings as before, and a shopping row that asks for
-more again as it reads any row whose need grew.
-
-The planner also prefers a meal that uses up the rest of a fresh ingredient's pack that an earlier meal of the
-week opened (issue 222): the rest of a pack counts for meals on the day it was opened and three days after, the
-pack being that of the ingredient's regular AH price, and is wary of a recipe that opens a new pack for a small amount. The Plan says under the week's cost what small rests (under half a pack) the week leaves ("About €2.40 of fresh ingredients left over: 100 g crème fraîche, ..."; `WeekPlan.rest`, an optional field). See `docs/data-sources.md`, "Packs".
-
-## Foods in a slot
-
-A slot of the plan holds a recipe, foods, or a recipe with foods next to it (issue 358): two snacks, a banana and a
-protein bar, or a dinner put together from foods, without a recipe made by hand. On the Plan, "Add a food…" under a
-day offers every slot of the day that takes foods, empty or not (next to "Add a meal…" for an empty one); a meal's menu
-offers it too, and a slot with foods has "Add another food…" under them. A food is searched and picked
-as in the recipe editor (the account's own ingredients and products first, then NEVO foods, "New product" last), in an
-amount of one of its units: grams, millilitres where its weight per millilitre is known or it counts per 100 ml,
-pieces where a piece's weight is known, or one of its portions ("bar"). It starts in the unit it was last picked or
-saved in, in a slot or a recipe, and keeps the unit it was picked in: the slot shows "2 bar · 342 kcal" and the
-amount is changed in it. Foods alone are listed where a recipe's title is, foods next to a recipe under its numbers; a
-tap opens one to change its amount or unit, or take it out with its cross. Where one line names a slot of foods alone
-(the move dialog, the skip sheet), the app words it from the foods in its language ("Banana + 2 meer"). A shopping row
-names the slot a food is planned in ("snack on Mon 16 Nov"), never another food or the recipe next to it
-(`ShoppingItem.foodSlots`, `toComeFoodSlots`; the food is not in `recipes`).
-
-How it counts:
-
-- A slot of foods alone is one portion of what is listed, each food in its own amount; its kcal, protein and fibre are
-  its foods' as they are now. Foods next to a recipe count on top of the recipe's portions. Both count in the day's and
-  the week's totals, Today, the cost, the week's shopping list (by their weight, as a recipe's lines are) and the stock
-  when the meal is eaten; changing a food of an eaten meal moves the stock by the difference, taking it out gives
-  back what it took.
-- The slot is eaten, skipped, moved (a dinner) and removed as any meal; a single food is taken out rather than
-  marked not eaten. Foods leave a slot only when they are taken out or the slot is removed from the plan: choosing a
-  recipe, "Another recipe" or a standard meal for a slot with foods puts the recipe in next to them, also in a slot of
-  foods alone. A prepped batch does not take such a slot (409: take the foods out first), and a share in the box is
-  not offered one. The last food taken out of a slot of foods alone takes the slot with it.
-- The planner leaves a slot with foods as it leaves a locked meal and never fills one with foods itself. A slot of
-  foods is no recipe to the person: it is not in my recipes, the bank, the planning screen's suggestions or search,
-  the recipes eaten before, the counts of "Link ingredients", or the titles a new recipe must differ from.
-- Foods are not added to a skipped meal, nor to a meal of a prepped batch (409); a slot of foods alone has no recipe
-  to adjust ("Adjust what was in it" is greyed) and no lock to take off.
-
-On the server a slot's foods are the lines of a recipe made for that slot alone (`recipe.slotFoods`, never added, one
-serving), which `planMeal.foodsId` names (version 28 of the database, `27.sqm`); with foods alone it is the slot's
-recipe as well. So the shopping list, the stock and the nutrition read them as any recipe's lines, and an installed app
-that knows nothing of foods reads a slot of foods alone as a meal of one portion of a recipe titled by its foods
-("Banana, Protein bar", "Banana + 2 more"), with their numbers, and opens it as a recipe that lists them; a recipe with
-foods next to it keeps its title, with the foods in its kcal and protein. That recipe goes once no meal holds it.
-
-- `POST /api/plans/{weekStart}/meals/{day}/{slot}/foods` with `{"ingredientId": 7, "amount": 2, "unit": "bar"}` adds a
-  food (an empty slot becomes a slot of foods), `PUT .../foods/{id}` with the same body replaces one, `DELETE
-  .../foods/{id}` takes one out; each answers the week. `PlannedMeal.foods` lists a slot's foods (`MealFood`: its id,
-  ingredient, amount, unit, weight and numbers), `PlannedMeal.foodsOnly` says there is no recipe. 404 for an empty slot
-  or a food not in it, and for an ingredient not in the account's catalogue; 400 for an amount of 0 or less, one above
-  5000 g, a unit the ingredient does not have, or more than 30 foods.
 
 ## Food eaten outside the plan
 
@@ -1044,9 +584,8 @@ Under the timeline the diary lists the week's dinner picks that still have a ser
 left leaves the list. The pick's text opens its recipe and "Pick more" the Recipes tab. A week without picks, or with every pick eaten,
 says so instead of listing; picks that cannot be loaded leave the block out.
 
-The bottom bar has four tabs: Diary, Recipes, Shopping and Progress. The Plan has none: its screens stay in the app until issue 478
-removes them, and what still asks for it (a `#/plan` address, the "plan next week" and "throw away" notifications, a tab saved by an older app) opens
-the diary.
+The bottom bar has four tabs: Diary, Recipes, Shopping and Progress, each with its title at the same height. The Plan is
+gone (see "What the app no longer has"): a `#/plan` address and a tab saved by an older app open the diary.
 
 Routes, each answering the `DiaryDay` (the date, the targets, `untimed` entries, the `groups` by time with their entries,
 and the totals `eaten`):
@@ -1170,7 +709,7 @@ installed app until issue 479, and nothing here changes it.
   (`servingsLeft`) until the entry is removed from the diary. Every serving eaten, logging another is a 409; a pick with
   fewer servings than were eaten has none left. Unpicked, or gone with its recipe, what was logged stays in the diary.
 - A serving's cost is that of the recipe's page, with the offers of the week at the account's stores, and its saving what
-  those offers take off it; the offers it uses are those the planning screen's suggestions name, the best one per
+  those offers take off it; the offers it uses are those the server's planning suggestions name, the best one per
   ingredient, each with what it alone saves (`WeekOffers` in `recipes`). Offers the account said are not its ingredient
   count for nothing.
 - The ranking holds my recipes that are meals with a number of servings, ordered by saving, protein or fibre per serving,
@@ -1216,8 +755,8 @@ days (`/api/plans/{weekStart}/shopping`, `ShoppingList`), which stays as it was 
   item (Enter adds it). A tap on a row ticks it; a tick the server does not get is kept, shown ticked and sent later, as
   before (`docs/data-sources.md`, "When the app asks"). Adding and removing an item and putting a suggestion on the list
   need a connection. A suggestion put on the list becomes an own item of the food's name. The tab always shows the
-  current week, and there is no way to dismiss a suggestion yet. Pantry, Offers and Prices are not reachable from the
-  tab until issue 478.
+  current week, and there is no way to dismiss a suggestion yet. The pantry and the Offers and Prices screens are gone
+  from the app (see "What the app no longer has").
 - Unpicking a recipe takes away the rows no other pick needs. A row ticked before stays, as bought:
   `checked`, `noLongerNeeded`, with what was bought, under the store its tick saved at; un-ticking it takes it off.
 
@@ -1295,8 +834,8 @@ dependencies; commit changes to it. The web tests run in a headless Chrome.
 
 Checked by hand (login, all five tabs, light and dark, 360 px and 1280 px wide, Dutch locale, back
 button, mouse wheel, keyboard focus) in Chromium 157, and in Firefox 160 (login and two tabs only).
-The open screen is part of the address (`/#/recipes/12`, `#/offers`, `#/settings`; see `Routes.kt`), so a
-reload or a shared link comes back to it; an unknown address is the Today tab, and without a login the login
+The open screen is part of the address (`/#/recipes/12`, `#/recipes/bank`, `#/settings`; see `Routes.kt`), so a
+reload or a shared link comes back to it; an unknown address (one of a removed screen too) is the diary, and without a login the login
 shows first and the address is restored when it returns. Showing another screen rewrites the address of the
 history entry the page is on and adds none; the entries come from the back handlers (below), and Android does
 not use routes. Keyboard focus is shown by a ring in the theme's
@@ -1323,12 +862,9 @@ crash page up the focus stays on its Reload button. The texts that say "tap" on 
 (the `_BROWSER` messages, chosen with `Strings.onWeb`).
 On a wide window a wheel turned over the empty margins scrolls the column (`MarginWheel.wasmJs.kt`: the event is
 sent on from the middle of the column). The focus ring shows only while the keyboard was the last thing used (on Android the keys an on-screen keyboard sends, such as its delete, do not count: issue 342)
-and stays inside the window. The recipe picker's search field has the focus when it opens, in the browser only. Tab out of a text field leaves
+and stays inside the window. The recipe editor's paste dialog has the focus in its field when it opens, in the browser only. Tab out of a text field leaves
 the page's focus on `body`, where Enter and Space reach nothing; it is given back to the app (`PageBehaviour.wasmJs.kt`).
 `<html lang>` follows the app's language.
-The few texts that say "phone" or "tap" have browser wording (`runsInBrowser()`): Settings' picture hint
-and the store headers; others ("Tap Refresh") are not yet changed. Product pictures: AH and Lidl load, Jumbo's
-do not (no CORS headers, see "Product pictures" in `docs/data-sources.md`): that is the letter tile, not a fault.
 What no screen catches (an `error` or `unhandledrejection` on the page, which stops Compose's recomposer and
 leaves a page that ignores every click) shows a plain message over the page with Reload and the technical text
 behind "Details", in the app's language (`CrashPage.wasmJs.kt`); nothing is sent anywhere.
@@ -1354,31 +890,24 @@ in Dutch); with System they follow the device. The texts are in the `*Messages.k
 English and Dutch side by side, the notifications' texts among them, so these follow the same choice.
 Texts that come from the server (error messages, store deals, recipes) are shown as they are.
 
-Offers and shopping-list rows show the product's picture from the store (Coil 3; docs/data-sources.md, "Product pictures"), with the first letter of the product as placeholder. Progress → Settings → Appearance → "Show product pictures" turns the loading off. The web app shows no pictures for Jumbo, which sends no CORS headers. The screenshot tests use a fake loader and never touch the network.
-
 **The Recipes tab and the bank** (issues 205 and 206; the words are those of "Recipes: the bank, my recipes and the rotation"). The Recipes tab lists my recipes (`GET /api/recipes`). A choice above the list, All, Rotation or Not in rotation, each with the number of recipes it shows, narrows it (kept like the search text; "Meals only" and the search work within it). A row's switch puts the recipe in the rotation or takes it out without opening it, and fails with the server's sentence in the usual line at the bottom, the row going back. A long press on a row, or "Select recipes" in the menu (for whoever has no long press, as on the web), selects several: the bar at the bottom has "Select all" (what the choice shows), "Add to rotation", "Take out of rotation" and "Remove from my recipes". The last leaves out the recipes made in the app or taken from the site and changed in the app since, which have no bank to go back to (the server answers 409 for one), and the message says how many stayed; they are deleted from their own screen (menu → Delete). A refusal (a recipe planned this week or later, or the breakfast or snack routine) shows the server's sentence. A rotation recipe the planner will still skip says so on its row (no amounts or ingredients still to link: the existing marks; a sauce: "Not a meal"), and a recipe whose file left the cooking site is marked "No longer on the cooking site". With no recipes the tab offers "Browse the bank" and "New recipe". Sync stays in the Recipes tab's bar; when it found new recipes the snackbar says "3 new recipes in the bank" and its "Show" opens the bank.
 
-The bank (`Route.Bank`, `#/recipes/bank`; `GET /api/recipes/bank`) is opened by "Browse the bank" on the Recipes tab, which says how many recipes wait there. It has the search (title and tags), a chip per section of the cooking site, rows as on the Recipes tab with an Add button, and selecting several for "Add to my recipes" (taking off the last tick leaves selecting, and Back leaves selecting before it leaves the screen, on Android and in the browser, where only the innermost back handler answers a back); the cooking-site line with the sync time ("This server's cooking site, synced …" when the bank is the server's) and the Sync button are here, as they are about the bank. Tapping the line opens the cooking-site dialog, which offers where the bank comes from: this server's cooking site (named by its address; only when the server offers it), a repository of my own (with the field for its address), or none; saving imports from the chosen site at once (issue 208). Against a server from before that, the dialog offers a repository of my own or none, which clears it. A row opens the recipe read-only: picture, nutrition, ingredients and steps, "Add to my recipes" and under it "Let the planner pick it" (on; after "Remove from my recipes" it shows what the recipe had, so that adding it again keeps that); no rating, rotation, "Plan as" or routine until it is added. After adding, a snackbar names it with "Undo" and, when ingredients of it are not linked to a food yet, how many, with "Link" to the linking screen. On one of my recipes the screen has the switch "In my rotation" above "Plan as" with a line under it; from the site a recipe not changed in the app is taken out with "Remove from my recipes" in the menu (a 409 says why not), one made or changed in the app with "Delete"; any of them is edited with the pencil (see "Writing a recipe in the app"). The recipe picker for a meal lists my recipes, those in the rotation first and the rest under their own heading (a recipe only in the bank is not offered; by hand any of mine can be planned), with "Browse the bank…" under the list; the Plan says when slots stay empty because the rotation is empty, with a link to the Recipes tab. Against a server from before the bank (no `GET /api/recipes/bank`: it answers 400 or 404, and the recipes carry no flags) every recipe is mine and in the rotation, "Browse the bank" is not offered, and a switch that cannot be changed fails like any other change.
+The bank (`Route.Bank`, `#/recipes/bank`; `GET /api/recipes/bank`) is opened by "Browse the bank" on the Recipes tab, which says how many recipes wait there. It has the search (title and tags), a chip per section of the cooking site, rows as on the Recipes tab with an Add button, and selecting several for "Add to my recipes" (taking off the last tick leaves selecting, and Back leaves selecting before it leaves the screen, on Android and in the browser, where only the innermost back handler answers a back); the cooking-site line with the sync time ("This server's cooking site, synced …" when the bank is the server's) and the Sync button are here, as they are about the bank. Tapping the line opens the cooking-site dialog, which offers where the bank comes from: this server's cooking site (named by its address; only when the server offers it), a repository of my own (with the field for its address), or none; saving imports from the chosen site at once (issue 208). Against a server from before that, the dialog offers a repository of my own or none, which clears it. A row opens the recipe read-only: picture, nutrition, ingredients and steps, and "Add to my recipes", which adds it in the rotation; no rating or rotation until it is added. After adding, a snackbar names it with "Undo" (which puts it back as it was) and, when ingredients of it are not linked to a food yet, says how many: they are linked in the recipe editor. On one of my recipes the screen has the rating and the switch "In my rotation" with a line under it; from the site a recipe not changed in the app is taken out with "Remove from my recipes" in the menu (a 409 says why not), one made or changed in the app with "Delete"; any of them is edited with the pencil (see "Writing a recipe in the app"). Against a server from before the bank (no `GET /api/recipes/bank`: it answers 400 or 404, and the recipes carry no flags) every recipe is mine and in the rotation, "Browse the bank" is not offered, and a switch that cannot be changed fails like any other change.
 
-**Changes on a recipe, one after another** (issue 401). The recipe screen sends its changes as the Plan does (see
-"Changes on the Plan, one after another"): one at a time, in the order they were made, a tap while one is on its way
-sent after it, not dropped, with the controls usable and a line under the bar ("Saving your change…" to a screen reader).
-Each is worked out from the recipe as the server last answered when its turn comes, so two "Plan as" chips, both keeping
-times, two toppings or the breakfast and the snack routine tapped quickly all count, and one tapped after a change that
-failed does not carry that change along. Every change that fails says why in a snackbar, the rating, "Plan as" and the
-routines too. A change whose answer never came (the app gives up after 30 seconds, see "Waiting for the server") may
-still be made by a server that was only slow or stopped for a while, so the app then asks for the recipe and the
-routines again before the next change is worked out. A second "Add to my recipes" before the first is answered sends nothing more; what was tapped while the
-recipe was being deleted is not sent once it is gone; what was tapped while it went back to the bank is sent for it there
-(the server refuses, with its sentence, what a bank recipe cannot have). The snackbar with "Undo" after adding a recipe or
-putting it back stays when the phone turns, for the time it had left (a long snackbar's 10 seconds, or longer when the
-accessibility settings ask for it), and only then: after the editor was opened and closed it is over. A change still
-waiting when the person leaves the recipe (Back right after a tap) is sent all the same, as on the Plan, without its
-snackbar or "Undo", and the recipe opened again asks for itself after it, so a change made there builds on it. When
-the phone turns, the change on its way is still made, and the recipe made again asks for itself after it; one still
-waiting its turn then is lost, as before: the app's connection goes with the turn (issue 457). A marking or an
-entry of the log on Today is sent at once, as before, and is not dropped by leaving Today or turning the phone either;
-Today made again after a turn asks for the day once it has been answered.
+**Changes on a recipe, one after another** (issue 401). The recipe screen sends its changes one at a time, in the
+order they were made, a tap while one is on its way sent after it, not dropped, with the controls usable and a line
+under the bar ("Saving your change…" to a screen reader). A rating or a switch sends the value tapped. Every change
+that fails says why in a snackbar. A change whose answer never came (the app gives up after 30 seconds, see "Waiting
+for the server") may still be made by a server that was only slow or stopped for a while, so the app then asks for
+the recipe again before the next change is sent. A second "Add to my recipes" before the first is answered sends
+nothing more; what was tapped while the recipe was being deleted is not sent once it is gone; what was tapped while it
+went back to the bank is sent for it there (the server refuses, with its sentence, what a bank recipe cannot have). The
+snackbar with "Undo" after adding a recipe or putting it back stays when the phone turns, for the time it had left (a
+long snackbar's 10 seconds, or longer when the accessibility settings ask for it), and only then: after the editor was
+opened and closed it is over. A change still waiting when the person leaves the recipe (Back right after a tap) is sent
+all the same, without its snackbar or "Undo", and the recipe opened again asks for itself after it, so a change made
+there builds on it. When the phone turns, the change on its way is still made, and the recipe made again asks for
+itself after it; one still waiting its turn then is lost, as before: the app's connection goes with the turn (issue 457).
 
 **Waiting for the server** (issue 437). The app, on Android and on the web alike, waits 30 seconds for the answer to a
 change or to a read (`ApiClient.ANSWER_LIMIT`); writing a recipe, fetching the stores' offers and syncing the cooking
@@ -1388,18 +917,11 @@ that shows what the server has asks for everything the change can alter, twice: 
 takes the change and the first asking up at once when it goes on and may read before it writes, so the second asking
 goes once the first is answered. Then it says "No answer from the server. This page shows what is saved now.", with the
 page already showing it. When an asking fails, it says at once, without waiting for the rest, that the change may have
-been saved and the page could not be refreshed, and keeps what it showed. These are the Plan, its planning screen,
-Today, a recipe, Adjust, the pantry, Progress, the Recipes tab and the bank (a sync of the cooking site too), the
-offers (fetching from the stores), the regular prices (starting a lookup), linking ingredients (a link, a section),
-the requests for an account, the stores and the shopping advice in Settings, and
-the shopping list's own changes (an own item, a suggestion put on the list); its ticks and "Not this
-ingredient" are kept and sent again as before. A dialog that changes what the screen under it shows closes then, as
-its change may be made: the Plan's (a recipe for a meal, a prep, a side, a written recipe) and writing a recipe on the
-Recipes tab, which then shows my recipes as the server has them before another is written. A form that shows what was
-typed rather than what the server has (the recipe editor, a product, a food of a slot or of the log, the profile,
-"Another recipe", the cooking-site dialog, asking for an account) keeps it and says "No answer from the server. It may
-have been saved all the same."; back on the Plan from "Another recipe" or a slot's foods, and on Today from logging a
-food, the week or the day is asked for again. A server that could not be reached at all, or that refused, is said as
+been saved and the page could not be refreshed, and keeps what it showed. These are a recipe, Progress, the Recipes
+tab and the bank (a sync of the cooking site too), the stores in Settings, and the shopping list's own changes (an own
+item, a suggestion put on the list); its ticks and "Not this ingredient" are kept and sent again as before. A form that
+shows what was typed rather than what the server has (the recipe editor, a product, the profile, the cooking-site
+dialog) keeps it and says "No answer from the server. It may have been saved all the same.". A server that could not be reached at all, or that refused, is said as
 before: on Android connecting has its own limit of 10 seconds (`ApiClient.CONNECT_LIMIT`), so a server that cannot be
 connected to is said as not reached. The web's fetch has no limit for connecting, so in the browser a connection that
 hangs (the server's machine off, packets dropped) ends at the 30 seconds as a change without an answer, as the app
@@ -1408,50 +930,27 @@ The line "Could not refresh. Showing what was loaded before." goes once a refres
 refresh answered is older than a change's answer shown meanwhile, and of two loads of a screen that shows nothing yet,
 the first one's answer is shown when the second fails or is left.
 
-Recipe photos (from the cooking site) show on the Recipes list, the recipe screen, Today and the Plan, for the recipes that have one; a recipe without one keeps the plain layout, with no placeholder. They come from our own server, so the same loader fetches them with the login token, and the "Show product pictures" setting does not affect them.
+Recipe photos (from the cooking site) show on the list of my recipes, a recipe's page and its recipe screen, for the recipes that have one; a recipe without one keeps the plain layout, with no placeholder. They come from our own server, so the loader fetches them with the login token. The screenshot tests use a fake loader and never touch the network.
 
-Screens keep their place. Opening a recipe (or the pantry, offers and so on) from a tab and going back leaves the tab as it was: the Plan's week and scroll, Today's day, the recipe list's scroll, search and choice, the bank's scroll and search; so does Android re-creating the activity (rotation, dark mode, language, font size), which also leaves an open Prep, "Remove the prep…" or "Add a prepped side…" dialog open with what was chosen in it. This is kept in memory and the saved instance state, not on disk: a cold start begins on Today, this week, at the top. A screen that comes back shows what it showed at once and fetches again behind it; a failed fetch keeps what is shown and says so in a line at the bottom with a Retry (a recipe the server says is gone shows the error instead). A fetch that answers after a change's answer was shown, or after a fetch asked for later, is not shown, as the server may have read it before that change: "Undo" tapped right after the phone turned stays undone (issue 439). A new client (login, logout, another server) makes every open screen fetch again; logging out (or a login that ran out) also makes every screen forget its place, and the Plan a week a notification asked for, so whoever logs in next starts afresh on this week, at the top. When the app returns to the front (Android: started again; browser: the tab visible again) every screen in front fetches once, and Today and the Plan read the date again: they follow the new day or week when they were showing today or this week, and stay where the user stepped to otherwise. While the app is in front the clock is read every 30 seconds to notice midnight.
+Screens keep their place. Opening a recipe (or the bank, the profile and so on) from a tab and going back leaves the tab as it was: the diary's day, the Recipes tab's and the recipe list's scroll, search and choice, the bank's scroll and search; so does Android re-creating the activity (rotation, dark mode, language, font size). This is kept in memory and the saved instance state, not on disk: a cold start begins on the diary, today, at the top. A screen that comes back shows what it showed at once and fetches again behind it; a failed fetch keeps what is shown and says so in a line at the bottom with a Retry (a recipe the server says is gone shows the error instead). A fetch that answers after a change's answer was shown, or after a fetch asked for later, is not shown, as the server may have read it before that change: "Undo" tapped right after the phone turned stays undone (issue 439). A new client (login, logout, another server) makes every open screen fetch again; logging out (or a login that ran out) also makes every screen forget its place, so whoever logs in next starts afresh on today, at the top. When the app returns to the front (Android: started again; browser: the tab visible again) every screen in front fetches once, and the diary reads the date again: it follows the new day when it was showing today, and stays where the user stepped to otherwise. While the app is in front the clock is read every 30 seconds to notice midnight.
 
-Cook mode: the **Cook** button on a recipe (one of mine or from the bank) opens big rows to tick the ingredients, with the amounts of the recipe screen (scaled to the servings to cook when it was opened from a meal, with its "As written" switch), and the steps one per card: the numbered list of the instructions, or, when there is none, every non-empty line (steps typed one per line in the editor). Tapping a row ticks it (dimmed, not moved); tapping a step marks it done and makes the next one the current, highlighted one. The screen stays on while it is open (Android: the window flag; browser: the Screen Wake Lock API where the browser has it, taken again when the tab shows). Ticks live in the saved instance state and go with the recipe screen; nothing is sent to the server. With the last step done, a meal that is still planned offers "Mark as eaten" (`PUT /api/plans/{week}/meals/{day}/{slot}/status`); Back leaves cook mode for the recipe.
+Cook mode: the **Cook** button on a recipe (one of mine or from the bank) opens big rows to tick the ingredients, with the amounts of the recipe screen, and the steps one per card: the numbered list of the instructions, or, when there is none, every non-empty line (steps typed one per line in the editor). Tapping a row ticks it (dimmed, not moved); tapping a step marks it done and makes the next one the current, highlighted one. The screen stays on while it is open (Android: the window flag; browser: the Screen Wake Lock API where the browser has it, taken again when the tab shows). Ticks live in the saved instance state and go with the recipe screen; nothing is sent to the server. With the last step done it says "All steps done"; Back leaves cook mode for the recipe.
 
-**Notifications** (Android only, issue 225). Progress → Settings → Notifications has a switch per kind, kept on
-the device; each kind is an Android notification channel of its own, so the system's settings list the same kinds:
+**Notifications** (Android only, issue 225). The app has one notification: a newer release of the app (release
+builds only), once per version, from 08:00 and not after 22:00 by the device's clock; a tap opens the app, which offers
+the update. Progress → Settings → Notifications has its switch (on unless turned off), kept on the device, and its
+Android notification channel (`updates`) is the one the daily update check had, so what the user set for it stays.
+The notifications of what was due today (offers ending, plan next week, weigh-in, dinner today, mark what you ate,
+prepped food to throw away, account requests) went with the screens they opened (issue 478): the app no longer asks
+`GET /api/notifications`, and its start deletes their channels, and with them what they left in the tray, so the
+system's settings list only the update.
 
-| Kind | Posted when | Tap opens | Default |
-|---|---|---|---|
-| App update | A newer release exists (release builds only), once per version | The app, which offers the update | On |
-| Offers ending | An offer at one of the account's stores ends today or tomorrow, for a row of this week's shopping list still to buy (not ticked, still needed by a meal, not covered by a known amount at home), or a buy-ahead or stock-up row not ticked or dismissed; once per day, one notification naming them all ("3 offers for your list end today") | Shopping | On |
-| Plan next week | On Saturday and Sunday, while next week has no meals, whatever the offers ("Next week has no plan yet"; it works for every store, since only Jumbo lists next week's offers early); once per week | The planning screen of next week | On |
-| Weigh-in | The newest weigh-in is 7 or more days old and there is a profile; once per 7 days, until one is entered | Progress | Off |
-| Dinner today | Today has a planned dinner that is neither eaten nor skipped and something to cook: its main, or else a side's prepped batch made next to it that evening ("Tonight's side: …"); a dinner that makes a prepped batch says its servings are for tonight and the prep's later meals; once per day | The recipe, from that meal (its servings to cook; on a prep day for the prep's later meals) | Off |
-| Mark what you ate | A meal of today is still planned; once per day | Today | Off |
-| Prepped food to throw away | The morning after a prepped batch's last day (its own: in a box or vacuum sealed), when the batch was made (a meal of it eaten) and a share of it was skipped and not eaten elsewhere ("Throw away 1 portion of Chili con carne" / "It kept until Mon 23 Nov."), or a meal or side of it was never marked ("1 portion of Chili con carne was not marked: eaten, or to throw away?"); sides say "side". Several batches go into one notification; once per batch, and only on the day after its last day; a batch told later the same day is a notification of its own next to the first (an Android tag per batch) | Plan, where there is something to do: on the week of the first meal not marked, where it can be marked, else on that of the first skipped share left in the box, which may be the week after the batch was made (from a server before issue 263: the week the batch was made) | On (only an account that made a prep gets it) |
-| Account requests | Someone asked for an account and waits for the owner (issue 314): once per request ("1 request for an account waits" / "New: zoe. Approve or reject in Settings."); a request decided and made again is told again (the check forgets a name once it sees a list without it, and the Requests card does so at once on a decision). Only the owner's account (`approvesRequests`, kept on the device from `/api/me` until a log-out) gets it, asks the server for it and shows the switch | Settings, with the Requests card at the top | On (only the owner's account gets it) |
-
-The server says what is due, the app decides whether to tell: `GET /api/notifications` answers, for the calling
-account and the server's today, the facts behind kinds 2 to 8 as data (`NotificationFacts`: names, dates, counts,
-the recipe; for kind 7, `prepsPastLastDay`: per batch whose last day was yesterday, the recipe, the shares left and
-the meals not marked; for kind 8, `accountRequests`, the user names waiting, empty for all but the owner's account),
-and the app words them in its language (the `*Messages.kt` files). One WorkManager job (`NotificationWorker`)
-replaces the daily update check: every four hours on any network, as Android allows, it checks the release and,
-when logged in, asks the server. Android decides when the periodic run happens, so it may never fall inside the two
-hours of "Mark what you ate"; therefore every run also schedules a one-off run five minutes after the next window
-opens (08:00, 15:00 or 20:00 by the device's clock), and the app's start does too, so each window gets a run
-whatever the phase of the periodic one (`NotificationWindows`). The schedule outlives the app being swiped away and a reboot (WorkManager keeps it
-in JobScheduler and sets it again at boot); a force stop (Settings → Apps → Force stop, or a phone maker's battery
-saver that force-stops on a swipe) cancels it until the app is next opened, which schedules it again. What decides (the kind, its switch, what was told already per kind and day, week
-or version, and the windows) is common code (`NotificationPlanner`): kinds 1 to 4, 7 and 8 from 08:00, dinner from 15:00,
-"mark what you ate" from 20:00, and nothing between 22:00 and 08:00, by the device's clock; Android only schedules,
-asks and posts. A logged-out app posts nothing but the update; the check never shows an error, a failure tells
-nothing until the next run, and its renewals never end the session (see "Accounts and login"). Turning a switch on
-asks for the permission where Android needs it; while a switch is on and Android does not let the app post, the
-card says so with "Open Android settings", read again each time the app resumes. A tapped notification carries its
-screen as a route (`Opening` in `Routes.kt`) with an id of its own, which `MainActivity` hands to the app once
-(`NotificationInbox`): from a closed app, from an open one, and after Android killed the process with the task still
-in Recents, when the tap arrives with the screens' saved state and opens its screen over them; the recipe editor and
-the profile stay in front when they are open, so nothing typed is lost. "Plan next week" opens the planning screen of
-next week (the `Opening` carries the week and `|planning`, `PlanScreen` starts on it), afresh each time it is tapped; one
-posted by an app before that opens the Plan on that week.
+One WorkManager job (`NotificationWorker`) checks the release every four hours on any network, as Android allows; the
+schedule outlives the app being swiped away and a reboot, and a force stop cancels it until the app is next opened.
+What decides (the switch, what was told already and the hours) is common code (`NotificationPlanner`); Android only
+schedules, asks GitHub and posts. The check never shows an error and asks nothing of the server, so it renews no login.
+Turning the switch on asks for the permission where Android needs it; while it is on and Android does not let the app
+post, the card says so with "Open Android settings", read again each time the app resumes.
 
 Emulator on this machine (`avdmanager` stores devices under `~/.config/.android/avd`, where the
 emulator does not look by default; the emulator window needs X11, so on Wayland it runs through XWayland):
@@ -1505,9 +1004,9 @@ wallpaper's (not yet decided, issue 464); the other roles, the type and the corn
 ## Screenshot tests
 
 Layout is checked without an emulator: `ScreenshotTest` (`composeApp/src/androidHostTest`) renders the
-the diary (a day of three groups, also in Dutch, and an empty day), the log-food screen on each of its three lists with something picked (Recent also in Dutch and at font scale 2), Plan (also in Dutch and with an empty rotation; both with an adjusted meal; with a prep and a share in the box, also in Dutch, and with that prep kept vacuum sealed, also in Dutch and at font scale 2), the Prep dialog (also in Dutch and at font scale 2, also eaten as a side), the Plan with sides next to meals (also in Dutch), the Plan with one batch eaten as sides and as a meal (also in Dutch), the Prep dialog with meals picked both ways (also in Dutch and at font scale 2), "Add a prepped side…" with batches still to make (also in Dutch and at font scale 2), the question that removes a prep and a share in the box on its last day (both also in Dutch; the question also of a prep that was made, of meals and of sides, in both languages, and of a prep of meals and sides, made or not, in both languages), a week holding only a meal of last week's batch on the Plan, the recipe of a later prepped meal and cook mode on a prep day (both also in Dutch), the Adjust screen of a meal with its quick add-ons and a later meal left short (also in Dutch), Shopping (the short list with suggestions and a card per store, also in Dutch and at font scale 2, and with nothing picked), Pantry, Recipes (on each choice, selecting several, and in Dutch), the recipe bank, a recipe from it and the cooking-site dialog's choices, recipe detail (with its optional toppings, also in Dutch; in the rotation, out of it, no longer on the site), the recipe editor (a recipe taken from the cooking site, also in Dutch and at font scale 2; its search with "New product" last, also in Dutch), the new-food form (a barcode found at AH with the fibre to check, one nobody knows, the label typed also in Dutch, and what keeps saving off), the product form (also in Dutch and at font scale 2, and new with what keeps Save off; and its lookup at AH, what it found and the form filled with the one picked, each also in Dutch and at font scale 2), the recipe picker (also with standard meals first and the line on a prep still to make, in Dutch and at font scale 2), the Plan's skip sheet and a recipe's standard-meal switch with what it made staples (both also in Dutch and at font scale 2), Offers, the price verdicts on Offers (early with one opened, and later, also in Dutch and at font scale 2 in both languages), "Not this ingredient" on Offers with its snackbar (also in Dutch and at font scale 2), Prices, Progress, the profile (in English and Dutch),
+the diary (a day of three groups, also in Dutch, and an empty day), the log-food screen on each of its three lists with something picked (Recent also in Dutch and at font scale 2), Shopping (the short list with suggestions and a card per store, also in Dutch and at font scale 2, and with nothing picked), Recipes (on each choice, selecting several, and in Dutch), the recipe bank, a recipe from it and the cooking-site dialog's choices, recipe detail (also in Dutch; out of the rotation, no longer on the site), cook mode (also in Dutch, and with rows ticked), the recipe editor (a recipe taken from the cooking site, also in Dutch and at font scale 2; its search with "New product" last, also in Dutch), the new-food form (a barcode found at AH with the fibre to check, one nobody knows, the label typed also in Dutch, and what keeps saving off), the product form (also in Dutch and at font scale 2, and new with what keeps Save off; and its lookup at AH, what it found and the form filled with the one picked, each also in Dutch and at font scale 2), Progress, the profile (in English and Dutch),
 the Recipes tab (also in Dutch, without a store chosen, and with no recipes) and a recipe's page (also picked, and in Dutch),
-Settings and login screens (the login with a known server and with the address asked for, offering "Register a new account", and saying a request waits for approval, also in Dutch), the form that asks for an account (empty, after Send with every field wrong, refused by the server, and sent; each also in Dutch and at font scale 2), the owner's Requests card of Settings (also in Dutch and at font scale 2), the "Not this ingredient" list of Settings (also in Dutch and at font scale 2), the Notifications card (in English and Dutch, with notifications refused by Android, at font scale 2 in both languages, and the owner's with "Account requests"), the empty states of Recipes, Offers and Prices, and the whole app shell (with the bottom bar, logged in
+Settings and login screens (the login with a known server and with the address asked for, and saying a request waits for approval, also in Dutch), the "Not this ingredient" list of Settings (also in Dutch and at font scale 2), the Notifications card (in English and Dutch, with notifications refused by Android, at font scale 2 in both languages), the empty state of Recipes, and the whole app shell (with the bottom bar, logged in
 with a fake session) on the JVM with Robolectric and Roborazzi, and compares each with its picture in
 `composeApp/src/androidHostTest/screenshots`. The screens talk to `FakeBackend`, a local server with fixed
 sample data, with the date, time zone and locale (English, UK) fixed, so a picture only changes when the
@@ -1533,9 +1032,7 @@ as the login and updates. `allTests` leaves these tests out.
 
 The other host tests drive the screens against `FakeBackend` too. A screen fills in from several answers that
 come in any order, so a test waits for the node it asserts on (or for a call the fake has answered), never for
-time and never for a call it merely received. On the Plan that is `PlanActions.kt`: `waitForPlan` (with the
-share-in-the-box card, the last answer that moves the days), `openSwapMenu`, which finds a meal's button in its
-day's card instead of by a list index or by where it is drawn, and `waitUntilPlanIsIdle` after a change (issue 306).
+time and never for a call it merely received (issue 306).
 
 Robolectric runs offline. It would fetch the `android-all-instrumented` jar of the SDK the tests run at
 (`15-robolectric-14663667-2-i7` for SDK 35) from Maven Central when the first test starts, and a failed
@@ -1743,7 +1240,7 @@ installed side by side: they share the application id but not the signing key.
 | `MEALPLANNER_OIDC_ISSUER` | unset | OpenID Connect issuer whose access tokens are accepted, e.g. `https://authelia.example.nl`; without it nobody can log in |
 | `MEALPLANNER_OIDC_CLIENT_ID` | `mealplanner` | The app's client id at the issuer |
 | `MEALPLANNER_OIDC_GROUP` | unset | Only accounts whose access token lists this group (`groups` claim) may use the server; unset: every account of the issuer. Switch it on only as `docs/deploy.md`, "Who may use it", says, or people are locked out |
-| `MEALPLANNER_REGISTRATION` | off | `on` lets people ask for an account (issue 314; `POST /api/registration`, the login screen's form from part 3's app release on), when the two settings below and `MEALPLANNER_OIDC_GROUP` are set too; otherwise it stays off and the server logs what is missing. See `docs/deploy.md`, "Registration" |
+| `MEALPLANNER_REGISTRATION` | off | `on` lets people ask for an account (issue 314; `POST /api/registration`; the app has no form for it since issue 478, so leave it off), when the two settings below and `MEALPLANNER_OIDC_GROUP` are set too; otherwise it stays off and the server logs what is missing. See `docs/deploy.md`, "Registration" |
 | `MEALPLANNER_REGISTRATION_HELPER_URL` | unset | The registration helper next to LLDAP (`scripts/registration-helper.py`), e.g. `http://mealplanner-registration:8091`; with the secret, the owner can decide on requests (also with registration off) |
 | `MEALPLANNER_REGISTRATION_HELPER_SECRET` | unset | The secret the server and the helper share (the helper's `HELPER_SECRET`) |
 | `MEALPLANNER_OWNER` | unset | Username that claims the data from before accounts, and with registration the only account that decides on requests; unset: the first login |
@@ -1756,7 +1253,7 @@ installed side by side: they share the application id but not the signing key.
 | `COOKING_REPO_PATH` | `.runtime/cooking` with a URL | The server's checkout of that site; without `COOKING_REPO_URL` it is used as is (and synced only when asked) |
 | `COOKING_REPO_SHARED` | on | Set to `0` (or `off`, `false`) to keep the server's cooking site to the owner, as before issue 208; other accounts then set a site of their own or have none |
 | `COOKING_REPO_FETCH_INTERVAL_MINUTES` | `5` | The least time between two fetches of the server's cooking site, which any account's Sync asks for while the others' imports wait; a Sync within it imports the clone as it is. `0` fetches on every Sync. A value that is not a whole number of minutes stops the server at start |
-| `ANTHROPIC_API_KEY` | unset | Enables recipe generation (`POST /api/recipes/generate`) with Claude; pay per use. Without it both generate routes answer 503 `{"error": "...", "reason": "generation_off"}`; the optional `reason` lets the app tell this from the 503 of a write that waited too long, and say "This server does not write recipes" (the setting's name stays behind Details) |
+| `ANTHROPIC_API_KEY` | unset | Enables recipe generation (`POST /api/recipes/generate`) with Claude; pay per use. Without it both generate routes answer 503 `{"error": "...", "reason": "generation_off"}`; the optional `reason` let the app tell this from the 503 of a write that waited too long. The app no longer asks for a recipe to be written (issue 478) |
 | `MEALPLANNER_MODEL` | `claude-opus-5-5` | Claude model for generation |
 | `MEALPLANNER_FETCH_OFFERS` | on | Set to `off` to stop fetching store offers and regular prices in the background |
 | `MEALPLANNER_OPENFOODFACTS_CONTACT` | unset | How Open Food Facts can reach whoever runs the server (an e-mail address or a web page), sent in the `User-Agent` its terms ask for (`MealPlanner/<version> (<contact>)`). Unset: a barcode AH cannot answer is not looked up at Open Food Facts, and the product form says so. See "An ingredient's nutrition and its portions" and `docs/data-sources.md` |
@@ -1793,9 +1290,9 @@ and per meal `reroll`, `lock`, `status` and delete, the first three 404 for a sl
 locked, and a skipped meal leaves the day's and the week's totals; a meal that was eaten, or the leftover lunch of an eaten
 dinner, keeps its recipe and its place: `reroll`, `PUT` and delete answer 409, `POST meals/{day}/{slot}/generate` 422, and
 `generate` keeps it; see `docs/data-sources.md`, "Un-eating"; `preps` and `preps/{id}` with `preps/{id}/spare` for prepped
-meals, `DELETE meals/{day}/{slot}/side` for a side, and `GET /api/preps/spare/{date}`, see "Prepped meals"; `GET standard-meals`
-and `PUT meals/{day}/{slot}/standard`, with `PUT /api/recipes/{id}/standard`, see "Standard meals"; `planning` with its
-suggestions, picks, `not-this-week` and `done`, and `POST meals/{day}/DINNER/move`, see "Planning the week"), `/api/days/{date}` and `/api/log` (what was eaten; a food of the catalogue logged with `/api/log/foods`, see "Food eaten outside the plan")
+meals, `DELETE meals/{day}/{slot}/side` for a side, and `GET /api/preps/spare/{date}`, see "Prepped meals" in the README of v0.1.15; `GET standard-meals`
+and `PUT meals/{day}/{slot}/standard`, with `PUT /api/recipes/{id}/standard`, see "Standard meals" in the README of v0.1.15; `planning` with its
+suggestions, picks, `not-this-week` and `done`, and `POST meals/{day}/DINNER/move`, see "Planning the week" in the README of v0.1.15), `/api/days/{date}` and `/api/log` (what was eaten; a food of the catalogue logged with `/api/log/foods`, see "Food eaten outside the plan")
 `/api/weights` (weight log, trend and target suggestion; the newest weighing is the profile's weight, so the targets follow it:
 a weighing for an earlier day leaves the profile alone, and removing the newest one gives the profile the weight of the newest
 one left. Removing the only one keeps the profile's weight, as what it was before is not stored; plans already made keep their
@@ -1810,6 +1307,6 @@ baseline for costing meals; `POST /api/prices/refresh` starts a lookup).
 Ingredient texts are linked without manual work where the match is clear: through the default
 catalogue in `server/src/main/resources/catalogue-seed.csv` (common ingredients, their NEVO food,
 typical weights, and negligible items such as spices), and when a text is exactly the name of one
-NEVO food. Only the rest shows up in the app's "Link ingredients" screen.
+NEVO food. Only the rest is listed to link (`/api/mappings/unmapped`); the app links a line in the recipe editor.
 
 External data sources (store offers, nutrition data) are described in `docs/data-sources.md`.

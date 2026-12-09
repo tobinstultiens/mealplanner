@@ -56,7 +56,6 @@ import dev.tobins.mealplanner.app.ui.AppIcons
 import dev.tobins.mealplanner.app.ui.AppSnackbarHost
 import dev.tobins.mealplanner.app.ui.BackButton
 import dev.tobins.mealplanner.app.ui.BarAction
-import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.EmptyState
 import dev.tobins.mealplanner.app.ui.ErrorMessage
 import dev.tobins.mealplanner.app.ui.Load
@@ -83,7 +82,6 @@ import dev.tobins.mealplanner.app.ui.AppTextField
 fun RecipeListScreen(
     api: ApiClient,
     onOpen: (Long) -> Unit,
-    onOpenMapping: () -> Unit,
     onOpenBank: () -> Unit,
     onNewRecipe: () -> Unit,
     initialChoice: RotationChoice = RotationChoice.ALL,
@@ -91,7 +89,6 @@ fun RecipeListScreen(
     onBack: (() -> Unit)? = null,
 ) {
     val t = LocalStrings.current
-    var generating by remember { mutableStateOf(false) }
     val frontReturns = rememberFrontReturns()
     val listState = rememberLazyListState()
     var query by rememberSaveable { mutableStateOf("") }
@@ -137,8 +134,6 @@ fun RecipeListScreen(
                         )
                         OverflowMenu(
                             MenuAction(AppIcons.Check, t(RecipesMsg.SELECT_RECIPES)) { selection.start() },
-                            MenuAction(AppIcons.Generate, t(RecipesMsg.GENERATE_RECIPE)) { generating = true },
-                            MenuAction(AppIcons.Link, t(CommonMsg.LINK_INGREDIENTS), onOpenMapping),
                         )
                     }
                 },
@@ -169,13 +164,6 @@ fun RecipeListScreen(
         },
         snackbarHost = { AppSnackbarHost(snackbar) },
     ) { padding ->
-        if (generating) {
-            GenerateDialog(onDismiss = { generating = false }) { request ->
-                val id = state.generate(request)
-                generating = false
-                id?.let(onOpen)
-            }
-        }
         // The header scrolls with the rows, so that a short screen (landscape, a large font) is not taken up by it.
         val header: @Composable () -> Unit = {
             Column {

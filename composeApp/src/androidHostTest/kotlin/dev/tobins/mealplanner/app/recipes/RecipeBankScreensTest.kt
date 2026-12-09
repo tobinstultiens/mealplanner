@@ -27,7 +27,6 @@ import dev.tobins.mealplanner.app.BackHandler
 import dev.tobins.mealplanner.app.FakeBackend
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.Strings
-import dev.tobins.mealplanner.app.plan.PlanScreen
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -39,7 +38,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 private val isSwitch = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)
 
@@ -71,8 +69,8 @@ class RecipeBankScreensTest {
         backends.forEach { it.close() }
     }
 
-    private fun backend(olderServer: Boolean = false, emptyWeek: Boolean = false, emptyRecipes: Boolean = false) =
-        FakeBackend(emptyWeek = emptyWeek, emptyRecipes = emptyRecipes, olderServer = olderServer).also { backends += it }
+    private fun backend(olderServer: Boolean = false, emptyRecipes: Boolean = false) =
+        FakeBackend(emptyRecipes = emptyRecipes, olderServer = olderServer).also { backends += it }
 
     private fun client(backend: FakeBackend) = ApiClient(backend.settings).also { apis += it }
 
@@ -115,7 +113,7 @@ class RecipeBankScreensTest {
     private fun waitUntilTrue(what: () -> Boolean) = await("a condition") { what() }
 
     private fun showList(api: ApiClient, onOpenBank: () -> Unit = {}) =
-        show { RecipeListScreen(api, onOpen = {}, onOpenMapping = {}, onOpenBank = onOpenBank, onNewRecipe = {}) }
+        show { RecipeListScreen(api, onOpen = {}, onOpenBank = onOpenBank, onNewRecipe = {}) }
 
     private fun selectFromMenu() {
         compose.onNodeWithContentDescription("More").performClick()
@@ -152,7 +150,7 @@ class RecipeBankScreensTest {
     fun aRowShowsWhetherItIsInTheRotationAndItsSwitchChangesThatWithoutOpeningIt() {
         val fake = backend()
         var opened = false
-        show { RecipeListScreen(client(fake), onOpen = { opened = true }, onOpenMapping = {}, onOpenBank = {}, onNewRecipe = {}) }
+        show { RecipeListScreen(client(fake), onOpen = { opened = true }, onOpenBank = {}, onNewRecipe = {}) }
         waitFor("Tuna pasta salad")
         compose.onNodeWithContentDescription("Not in the rotation: Tuna pasta salad").assertIsOff()
         compose.onNodeWithContentDescription("In the rotation: Overnight oats with blueberries").assertIsOn()
@@ -320,7 +318,7 @@ class RecipeBankScreensTest {
     @Test
     fun theBankListsWhatIsNotMineWithAnAddButtonAndAddingMovesItWithUndo() {
         val fake = backend()
-        show { RecipeBankScreen(client(fake), onBack = {}, onOpen = {}, onOpenMapping = {}) }
+        show { RecipeBankScreen(client(fake), onBack = {}, onOpen = {}) }
         waitForBank("Greek yoghurt pancakes")
         // The recipes of mine are not here, and every section of the site has a chip.
         compose.onAllNodesWithText("Tuna pasta salad").assertCountEquals(0)
@@ -338,22 +336,20 @@ class RecipeBankScreensTest {
     }
 
     @Test
-    fun addingARecipeWithIngredientsNotLinkedSaysHowManyAndOffersTheLinkingScreen() {
+    fun addingARecipeWithIngredientsNotLinkedSaysHowMany() {
         val fake = backend()
-        var linking = 0
-        show { RecipeBankScreen(client(fake), onBack = {}, onOpen = {}, onOpenMapping = { linking++ }) }
+        show { RecipeBankScreen(client(fake), onBack = {}, onOpen = {}) }
         waitForBank("Harissa chickpea stew")
         compose.onNodeWithContentDescription("Add Harissa chickpea stew to my recipes").performClick()
         waitFor("2 ingredients to link", substring = true)
-        waitFor("Link")
-        compose.onNodeWithText("Link").performClick()
-        assertEquals(1, linking)
+        waitFor("Undo")
+        compose.onAllNodesWithText("Link").assertCountEquals(0)
     }
 
     @Test
     fun aSectionAndASearchNarrowTheBankAndSeveralAreAddedWithTheBar() {
         val fake = backend()
-        show { RecipeBankScreen(client(fake), onBack = {}, onOpen = {}, onOpenMapping = {}) }
+        show { RecipeBankScreen(client(fake), onBack = {}, onOpen = {}) }
         waitForBank("Soba noodle salad")
         compose.onNodeWithText("Dinner").performClick()
         compose.onAllNodesWithText("Soba noodle salad").assertCountEquals(0)
@@ -375,25 +371,21 @@ class RecipeBankScreensTest {
     }
 
     @Test
-    fun aRecipeOfTheBankIsReadOnlyUntilAddedAndTheChoiceOfTheRotationIsAskedWithTheAdding() {
+    fun aRecipeOfTheBankIsReadOnlyUntilAdded() {
         val fake = backend()
         show { RecipeDetailScreen(client(fake), 9, null, onBack = {}, onEdit = {}) }
         waitFor("Add to my recipes")
-        waitFor("Let the planner pick it")
         waitFor("Ingredients")
-        // No rating, rotation, "Plan as" or routine until it is mine.
+        // No rating or rotation until it is mine.
         compose.onAllNodesWithText("Rating").assertCountEquals(0)
-        compose.onAllNodesWithText("Plan as").assertCountEquals(0)
         compose.onAllNodesWithText("In my rotation").assertCountEquals(0)
 
-        compose.onAllNodes(isSwitch).onFirst().performClick()
         compose.onNodeWithText("Add to my recipes").performClick()
         waitFor("“Greek yoghurt pancakes” added")
-        assertEquals(listOf("""PUT /api/recipes/9/added {"added":true,"inRotation":false}"""), fake.changes)
-        // Now it is one of mine, out of the rotation as asked.
+        assertEquals(listOf("""PUT /api/recipes/9/added {"added":true,"inRotation":true}"""), fake.changes)
+        // Now it is one of mine, in the rotation.
         waitFor("In my rotation")
-        waitFor("Only planned when you choose it")
-        waitFor("Plan as")
+        waitFor("Rating")
     }
 
     @Test
@@ -451,40 +443,23 @@ class RecipeBankScreensTest {
         assertEquals("""PUT /api/recipes/3/added {"added":true,"inRotation":false}""", fake.changes.last())
     }
 
-    /**
-     * Removes the tuna pasta salad (out of the rotation to begin with, in it when [inRotation]) from its screen, which turns
-     * into the bank's view; then adds it again and says what was sent.
-     */
-    private fun removeThenAdd(inRotation: Boolean) {
-        val id = 3L
+    @Test
+    fun aRecipeRemovedAndAddedAgainFromItsScreenIsInTheRotation() {
         val fake = backend()
-        show { RecipeDetailScreen(client(fake), id, null, onBack = {}, onEdit = {}) }
+        show { RecipeDetailScreen(client(fake), 3, null, onBack = {}, onEdit = {}) }
         waitFor("In my rotation")
-        if (inRotation) {
-            compose.onAllNodes(isSwitch).onFirst().performClick()
-            waitFor("The planner may pick this")
-        }
         compose.onNodeWithContentDescription("More").performClick()
         compose.onNodeWithText("Remove from my recipes").performClick()
         waitFor("Add to my recipes")
-        waitFor("Let the planner pick it")
-        val pick = compose.onAllNodes(isSwitch).onFirst()
-        if (inRotation) pick.assertIsOn() else pick.assertIsOff()
         compose.onNodeWithText("Add to my recipes").performClick()
         waitFor("In my rotation")
-        assertEquals("""PUT /api/recipes/$id/added {"added":true,"inRotation":$inRotation}""", fake.changes.last())
+        assertEquals("""PUT /api/recipes/3/added {"added":true,"inRotation":true}""", fake.changes.last())
     }
-
-    @Test
-    fun afterARemoveTheBankViewsSwitchIsOffForARecipeOutOfTheRotationAndAddingKeepsIt() = removeThenAdd(inRotation = false)
-
-    @Test
-    fun afterARemoveTheBankViewsSwitchIsOnForARecipeInTheRotationAndAddingKeepsIt() = removeThenAdd(inRotation = true)
 
     @Test
     fun takingOffTheLastTickLeavesSelectingInTheBankAndOnTheRecipesTab() {
         val fake = backend()
-        show { RecipeBankScreen(client(fake), onBack = {}, onOpen = {}, onOpenMapping = {}) }
+        show { RecipeBankScreen(client(fake), onBack = {}, onOpen = {}) }
         waitForBank("Soba noodle salad")
         selectFromMenu()
         waitFor("0 selected")
@@ -518,7 +493,7 @@ class RecipeBankScreensTest {
         show {
             dispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
             BackHandler(enabled = true) { left++ }
-            RecipeBankScreen(client(fake), onBack = { left++ }, onOpen = {}, onOpenMapping = {})
+            RecipeBankScreen(client(fake), onBack = { left++ }, onOpen = {})
         }
         waitForBank("Soba noodle salad")
         selectFromMenu()
@@ -549,45 +524,6 @@ class RecipeBankScreensTest {
     }
 
     @Test
-    fun anEmptyPlanBecauseTheRotationIsEmptySaysSoAndLinksToTheRecipesTab() {
-        val fake = backend(emptyWeek = true, emptyRecipes = true)
-        var recipesTab = 0
-        show { PlanScreen(client(fake), onOpenRecipe = { _, _ -> }, onOpenProfile = {}, onOpenRecipes = { recipesTab++ }, onOpenBank = {}) }
-        waitFor("Your rotation is empty", substring = true)
-        compose.onNodeWithText("Open recipes").performClick()
-        assertEquals(1, recipesTab)
-    }
-
-    @Test
-    fun aPlanWithRecipesInTheRotationKeepsItsOldWordsForEmptySlots() {
-        val fake = backend(emptyWeek = true)
-        show { PlanScreen(client(fake), onOpenRecipe = { _, _ -> }, onOpenProfile = {}, onOpenRecipes = {}, onOpenBank = {}) }
-        waitFor("Nothing planned for this week yet.")
-        waitUntilTrue { "GET /api/recipes" in fake.requests }
-        compose.waitForIdle()
-        assertTrue(compose.onAllNodesWithText("Your rotation is empty", substring = true).fetchSemanticsNodes().isEmpty())
-    }
-
-    @Test
-    fun thePickerShowsTheRotationUnderItsHeadingThenTheRestAndABankRow() {
-        val fake = backend()
-        val api = client(fake)
-        var browsed = 0
-        show {
-            val recipes = androidx.compose.runtime.produceState<List<dev.tobins.mealplanner.api.RecipeSummary>?>(null) { value = api.recipes() }.value
-            recipes?.let {
-                RecipePickerBody(it, dev.tobins.mealplanner.api.MealSlot.DINNER, onBrowseBank = { browsed++ }, onPick = {})
-            }
-        }
-        waitFor("In my rotation")
-        waitFor("My other recipes")
-        compose.onNodeWithText("Browse the bank…").performClick()
-        assertEquals(1, browsed)
-        // A recipe only in the bank is not among them.
-        compose.onAllNodesWithText("Greek yoghurt pancakes").assertCountEquals(0)
-    }
-
-    @Test
     fun whatMealsOnlyLeavesOutIsSaidWithAWayToShowIt() {
         val fake = backend()
         showList(client(fake))
@@ -600,10 +536,9 @@ class RecipeBankScreensTest {
     }
 
     @Test
-    fun severalAddedAtOnceSayHowManyIngredientsAreToLinkWithTheWayToTheLinkingScreen() {
+    fun severalAddedAtOnceSayHowManyIngredientsAreToLink() {
         val fake = backend()
-        var linking = 0
-        show { RecipeBankScreen(client(fake), onBack = {}, onOpen = {}, onOpenMapping = { linking++ }) }
+        show { RecipeBankScreen(client(fake), onBack = {}, onOpen = {}) }
         waitForBank("Harissa chickpea stew")
         selectFromMenu()
         compose.onNodeWithText("Harissa chickpea stew").performClick()
@@ -611,8 +546,6 @@ class RecipeBankScreensTest {
         waitFor("2 selected")
         compose.onNodeWithText("Add to my recipes").performClick()
         waitFor("2 recipes added. 2 ingredients to link.")
-        waitFor("Link")
-        compose.onNodeWithText("Link").performClick()
-        assertEquals(1, linking)
+        compose.onAllNodesWithText("Link").assertCountEquals(0)
     }
 }

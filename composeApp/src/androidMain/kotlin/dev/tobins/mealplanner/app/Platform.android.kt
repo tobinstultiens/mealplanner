@@ -91,13 +91,14 @@ internal actual fun platformRecreation(): () -> Boolean {
     return remember(activity) { { activity?.isChangingConfigurations == true } }
 }
 
-actual fun productImageLoader(context: coil3.PlatformContext): coil3.ImageLoader {
+actual fun pictureLoader(context: coil3.PlatformContext): coil3.ImageLoader {
     val client = io.ktor.client.HttpClient(io.ktor.client.engine.okhttp.OkHttp) {
         install(io.ktor.client.plugins.UserAgent) { agent = "MealPlanner (Android)" }
     }
     return coil3.ImageLoader.Builder(context)
         .components { add(coil3.network.ktor3.KtorNetworkFetcherFactory(client)) }
         .diskCache {
+            // Named after the stores' product pictures it held first, so that installs keep the one cache.
             coil3.disk.DiskCache.Builder()
                 .directory(with(okio.Path) { context.cacheDir.resolve("product_pictures").absolutePath.toPath() })
                 .maxSizeBytes(50L * 1024 * 1024)

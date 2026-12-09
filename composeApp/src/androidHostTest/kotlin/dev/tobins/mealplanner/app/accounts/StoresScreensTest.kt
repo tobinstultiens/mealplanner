@@ -2,18 +2,13 @@ package dev.tobins.mealplanner.app.accounts
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.isSelected
-import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import dev.tobins.mealplanner.api.ShoppingAdvice
 import dev.tobins.mealplanner.api.ShopsSetting
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.app.ApiClient
@@ -41,14 +36,13 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 
 /**
- * The stores and the shopping advice, in Settings, when the server keeps a choice but its answer
- * comes after the app's 30 seconds (issue 437): the chips and switches show what the server has and say so, with no line
- * that it could not be saved.
+ * The stores, in Settings, when the server keeps a choice but its answer comes after the app's 30 seconds (issue 437):
+ * the chips show what the server has and say so, with no line that it could not be saved.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
-class StoresAndAdviceScreensTest {
+class StoresScreensTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
 
@@ -56,9 +50,8 @@ class StoresAndAdviceScreensTest {
     private val api = ApiClient(backend.settings)
     private val storage = MemorySettingsStorage()
 
-    /** The account's stores and advice on the server, which keeps every choice and answers it too late. */
+    /** The account's stores on the server, which keeps every choice and answers it too late. */
     private var stores = listOf(Store.AH)
-    private var advice = ShoppingAdvice(stockUp = false)
     private val shops = AccountShops(storage, { ShopsSetting(stores) }, { sent -> stores = sent.stores.orEmpty(); throw tooLate() })
 
     private fun tooLate() = HttpRequestTimeoutException("http://server/api/settings", 30_000)
@@ -100,11 +93,7 @@ class StoresAndAdviceScreensTest {
                 onLanguage = {},
                 systemColors = false,
                 onSystemColors = {},
-                productPictures = true,
-                onProductPictures = {},
                 accountShops = shops,
-                loadShoppingAdvice = { advice },
-                saveShoppingAdvice = { advice = it; throw tooLate() },
                 onSave = {},
                 onBack = {},
             )
@@ -119,18 +108,5 @@ class StoresAndAdviceScreensTest {
         waitFor("No answer from the server. This page shows what is saved now.")
         assertTrue(!shown("Could not save the stores"))
         assertTrue(compose.onAllNodes(hasText("Lidl") and isSelected()).fetchSemanticsNodes().isNotEmpty(), "Lidl, as the server has it")
-    }
-
-    @Test
-    fun anAdviceSwitchFlippedWithoutAnAnswerShowsTheAccountsAdvice() {
-        showSettings()
-        compose.onNodeWithText("Stock-up advice", substring = true).performScrollTo().performClick()
-
-        waitFor("No answer from the server. This page shows what is saved now.")
-        assertTrue(!shown("Could not save the shopping advice"))
-        assertTrue(
-            compose.onAllNodes(hasText("Stock-up advice", substring = true) and isToggleable() and isOn()).fetchSemanticsNodes().isNotEmpty(),
-            "on, as the server has it",
-        )
     }
 }

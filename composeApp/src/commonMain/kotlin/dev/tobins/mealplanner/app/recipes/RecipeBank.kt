@@ -45,7 +45,10 @@ import dev.tobins.mealplanner.app.BackHandler
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.RefreshNotice
 import dev.tobins.mealplanner.app.Strings
-import dev.tobins.mealplanner.app.ingredients.RadioOption
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import dev.tobins.mealplanner.app.rememberFrontReturns
 import dev.tobins.mealplanner.app.rememberScreenMemory
 import dev.tobins.mealplanner.app.ui.AppIcons
@@ -60,7 +63,6 @@ import dev.tobins.mealplanner.app.ui.MenuAction
 import dev.tobins.mealplanner.app.ui.OverflowMenu
 import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.SubScreen
-import dev.tobins.mealplanner.app.ui.TwoActionSnackbar
 import dev.tobins.mealplanner.app.ui.changeFailureSentence
 import dev.tobins.mealplanner.app.ui.failedFrom
 import dev.tobins.mealplanner.app.ui.instantLabel
@@ -103,24 +105,18 @@ internal fun siteSetting(choice: SiteChoice, url: String, serverSite: Boolean): 
 }
 
 /**
- * Tells that recipes were added, with "Undo" and, when ingredients of them are not linked to a food yet,
- * how many and a way to link them ([onLink]), for [duration]. Runs [onUndo] when "Undo" is tapped. Returns
- * when the snackbar is gone.
+ * Tells that recipes were added, with "Undo" and, when ingredients of them are not linked to a food yet, how many (the
+ * editor links them), for [duration]. Runs [onUndo] when "Undo" is tapped. Returns when the snackbar is gone.
  */
 internal suspend fun SnackbarHostState.announceAdded(
     t: Strings,
     message: String,
     unlinked: Int,
-    onLink: () -> Unit,
     duration: SnackbarDuration = SnackbarDuration.Long,
     onUndo: suspend () -> Unit,
 ) {
-    val undo = t(CommonMsg.UNDO)
-    val result = if (unlinked > 0) {
-        showSnackbar(TwoActionSnackbar("$message. " + t.plural(CommonPlural.INGREDIENTS_TO_LINK, unlinked) + ".", undo, t(RecipesMsg.LINK_SHORT), onLink, duration))
-    } else {
-        showSnackbar(message, actionLabel = undo, duration = duration)
-    }
+    val text = if (unlinked > 0) "$message. " + t.plural(CommonPlural.INGREDIENTS_TO_LINK, unlinked) + "." else message
+    val result = showSnackbar(text, actionLabel = t(CommonMsg.UNDO), duration = duration)
     if (result == SnackbarResult.ActionPerformed) onUndo()
 }
 
@@ -222,7 +218,7 @@ internal fun CookingSiteChoices(
  * the recipe read-only. The cooking-site line, with its sync and repository, is here because it is about the bank.
  */
 @Composable
-fun RecipeBankScreen(api: ApiClient, onBack: () -> Unit, onOpen: (Long) -> Unit, onOpenMapping: () -> Unit) {
+fun RecipeBankScreen(api: ApiClient, onBack: () -> Unit, onOpen: (Long) -> Unit) {
     val t = LocalStrings.current
     val frontReturns = rememberFrontReturns()
     val listState = rememberLazyListState()
@@ -236,10 +232,9 @@ fun RecipeBankScreen(api: ApiClient, onBack: () -> Unit, onOpen: (Long) -> Unit,
     val memory = rememberScreenMemory()
     val server = remember(api) { api.recipeBankServer() }
     val latestStrings by rememberUpdatedState(t)
-    val latestOpenMapping by rememberUpdatedState(onOpenMapping)
     // What the screen loads, sends and shows while that runs or fails is the state's; the composable draws it.
     val state = remember(server, memory) {
-        RecipeBankState(server, scope, memory, { latestStrings }, BankSnackbarVoice(snackbar, { latestStrings }) { latestOpenMapping() }, onAdded = selection::stop)
+        RecipeBankState(server, scope, memory, { latestStrings }, BankSnackbarVoice(snackbar) { latestStrings }, onAdded = selection::stop)
     }
     val loaded = state.loaded
 
@@ -350,11 +345,10 @@ fun RecipeBankScreen(api: ApiClient, onBack: () -> Unit, onOpen: (Long) -> Unit,
     }
 }
 
-/** The bank's [BankVoice] as snackbars: "Undo" and the way to link ingredients are on the one that announces an adding. */
+/** The bank's [BankVoice] as snackbars: "Undo" is on the one that announces an adding. */
 private class BankSnackbarVoice(
     private val snackbar: SnackbarHostState,
     private val strings: () -> Strings,
-    private val openMapping: () -> Unit,
 ) : BankVoice {
     override suspend fun say(sentence: String) {
         snackbar.showSnackbar(sentence)
@@ -362,7 +356,22 @@ private class BankSnackbarVoice(
 
     override suspend fun announceAdded(message: String, unlinked: Int): Boolean {
         var tapped = false
-        snackbar.announceAdded(strings(), message, unlinked, openMapping) { tapped = true }
+        snackbar.announceAdded(strings(), message, unlinked) { tapped = true }
         return tapped
+    }
+}
+
+/** One of a set of choices: a radio button with its [label] and, under it, a [detail]. The whole row is the target. */
+@Composable
+private fun RadioOption(label: String, detail: String?, selected: Boolean, onSelect: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().selectable(selected, onClick = onSelect, role = Role.RadioButton).padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Column(Modifier.padding(start = Spacing.Related)) {
+            Text(label)
+            detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
     }
 }

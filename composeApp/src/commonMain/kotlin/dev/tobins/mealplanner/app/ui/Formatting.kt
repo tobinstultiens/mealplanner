@@ -1,11 +1,9 @@
 package dev.tobins.mealplanner.app.ui
 
 import dev.tobins.mealplanner.api.Offer
-import dev.tobins.mealplanner.api.PlannedMeal
 import dev.tobins.mealplanner.api.RecipeNutrition
 import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.api.Store
-import dev.tobins.mealplanner.api.WeekRest
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.recipes.IngredientLine
 import kotlin.math.roundToLong
@@ -91,21 +89,6 @@ fun formatEuro(amount: Double, locale: FormatLocale): String {
     return "€${cents / 100}${locale.decimalSeparator}${(cents % 100).toString().padStart(2, '0')}"
 }
 
-/** How many leftovers the line under the week's cost names before it says "and 2 more". */
-const val REST_NAMED = 3
-
-/**
- * What the week leaves of fresh ingredients, as the Plan says it under the week's cost (issue 244): the euros of all
- * of it and the [REST_NAMED] largest named, `About €2.40 of fresh ingredients left over: 100 g crème fraîche, 60 g
- * coriander and 2 more`. Null when there is none.
- */
-fun restLine(rest: List<WeekRest>, strings: Strings): String? {
-    if (rest.isEmpty()) return null
-    val named = rest.take(REST_NAMED).joinToString(", ") { formatGrams(it.grams, strings.locale) + " " + it.ingredient.replaceFirstChar { c -> c.lowercase() } }
-    val list = if (rest.size > REST_NAMED) strings(CommonMsg.WEEK_REST_MORE, named, rest.size - REST_NAMED) else named
-    return strings(CommonMsg.WEEK_REST, formatEuro(rest.sumOf { it.euros }, strings.locale), list)
-}
-
 /** `AH: voor 3.49`, `Lidl: €4.29 (was €5.49)`: the deal in a few words. */
 fun Offer.shortText(strings: Strings): String = "${store.shortName()}: ${dealText(strings)}"
 
@@ -124,19 +107,6 @@ private fun singlePriceDeal(deal: String): Boolean = Regex("(?i)^voor\\s+\\d+[.,
 
 /** The store as the app names it in short: `AH` rather than `Albert Heijn`. */
 fun Store.shortName(): String = label.substringBefore(' ').let { if (it == "Albert") "AH" else it }
-
-/** `1 serving`, `1.75 servings`. */
-fun servingsText(portions: Double, strings: Strings): String =
-    strings.plural(CommonPlural.SERVINGS_AMOUNT, if (portions == 1.0) 1 else 2, formatAmount(portions, strings.locale))
-
-/**
- * What a planned meal gives, e.g. `1.75 servings · 461 kcal · 46 g protein · 8 g fibre`; its cost is
- * shown apart. From a server before fibre counted, without the fibre. Foods alone (issue 358) are no servings of a recipe:
- * their numbers only, each food saying its amount itself.
- */
-fun PlannedMeal.macrosText(strings: Strings): String =
-    if (foodsOnly) macrosText(kcal, proteinG, fibreG, strings)
-    else "${unbrokenParts(servingsText(portions, strings))} · ${macrosText(kcal, proteinG, fibreG, strings)}"
 
 /**
  * The parts of a recipe list row, kept apart so each has a fixed place: [nutrition] left and

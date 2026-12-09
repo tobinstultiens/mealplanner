@@ -1,8 +1,6 @@
 package dev.tobins.mealplanner.app
 
 import dev.tobins.mealplanner.api.ActivityLevel
-import dev.tobins.mealplanner.api.MealSlot
-import dev.tobins.mealplanner.api.MealStatus
 import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.RecipeInput
@@ -23,7 +21,6 @@ import dev.tobins.mealplanner.app.shopping.ShoppingMsg
 import dev.tobins.mealplanner.app.ui.AppError
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.Load
-import dev.tobins.mealplanner.app.ui.failureOf
 import dev.tobins.mealplanner.app.ui.failureSentence
 import dev.tobins.mealplanner.app.ui.load
 import dev.tobins.mealplanner.app.ui.reasonOf
@@ -32,7 +29,6 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 
 /**
  * Every screen that shows a failed request in a sentence, failing the way a lost connection does: the
@@ -72,10 +68,7 @@ class PlainSentencePerScreenTest {
     }
 
     @Test
-    fun theRecipeDetailSaysItCouldNotMarkTheMealEatenOrDelete() = runTest {
-        assertPlain(RecipesMsg.COOK_MARK_EATEN_FAILED, "Could not mark the meal as eaten: the server could not be reached.", "Het gerecht markeren als gegeten is niet gelukt: de server is niet bereikbaar.") {
-            offline.setMealStatus("2026-11-16", 0, MealSlot.DINNER, MealStatus.EATEN)
-        }
+    fun theRecipeDetailSaysItCouldNotDelete() = runTest {
         assertPlain(RecipesMsg.DELETE_FAILED, "Could not delete: the server could not be reached.", "Verwijderen is niet gelukt: de server is niet bereikbaar.") { offline.deleteRecipe(1) }
     }
 
@@ -124,14 +117,5 @@ class PlainSentencePerScreenTest {
         assertEquals("The login answer has no code", reasonOf(AppError("The login answer has no code")))
         Strings.current = Strings.Dutch
         assertEquals("er ging iets mis", reasonOf(IllegalStateException("HttpClient is closed")))
-    }
-
-    @Test
-    fun thePickerShowsTheSentenceOfARefusalAndThePlainReasonOfAnythingElse() = runTest {
-        assertEquals("This meal was eaten already.", failureOf { throw AppError("This meal was eaten already.") })
-        assertEquals("The server could not be reached.", failureOf { throw kotlinx.io.IOException("lost") })
-        Strings.current = Strings.Dutch
-        assertEquals("De server is niet bereikbaar.", failureOf { throw kotlinx.io.IOException("unexpected end of stream on http://x") })
-        assertFailsWith<kotlinx.coroutines.CancellationException> { failureOf { throw kotlinx.coroutines.CancellationException("left") } }
     }
 }

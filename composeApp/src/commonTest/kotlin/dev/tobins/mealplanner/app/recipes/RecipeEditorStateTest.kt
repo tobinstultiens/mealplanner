@@ -8,7 +8,6 @@ import dev.tobins.mealplanner.api.MappedLine
 import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeInput
-import dev.tobins.mealplanner.api.RecipeKeeps
 import dev.tobins.mealplanner.api.RecipeKind
 import dev.tobins.mealplanner.api.RecipeLineInput
 import dev.tobins.mealplanner.api.RecipeSource
@@ -43,8 +42,8 @@ class RecipeEditorStateTest {
     private val rice = Ingredient(1, "Rice", food(1, "Rice"), null, null, null, null, false)
     private val oats = food(5, "Oats")
 
-    private fun summary(id: Long = 9, keepsDays: Int? = null) =
-        RecipeSummary(id, "Stew", "dinner", emptyList(), 2, RecipeSource.MANUAL, RecipeKind.MEAL, plannable = true, keepsDays = keepsDays)
+    private fun summary(id: Long = 9) =
+        RecipeSummary(id, "Stew", "dinner", emptyList(), 2, RecipeSource.MANUAL, RecipeKind.MEAL, plannable = true)
 
     /** A recipe as the server gives it: one line meaning rice. */
     private val stew = RecipeDetail(
@@ -65,7 +64,6 @@ class RecipeEditorStateTest {
         val sent = mutableListOf<RecipeInput>()
         val made = mutableListOf<IngredientInput>()
         var read = emptyList<Long?>()
-        private var keptDays: Int? = null
 
         private suspend fun <T> call(name: String, answer: () -> T): T {
             asked += name
@@ -75,7 +73,7 @@ class RecipeEditorStateTest {
         }
 
         private fun detail(id: Long, input: RecipeInput) =
-            RecipeDetail(RecipeSummary(id, input.title, "dinner", input.tags, input.servings, RecipeSource.MANUAL, RecipeKind.MEAL, plannable = true, keepsDays = keptDays), emptyList(), input.instructions, emptyList())
+            RecipeDetail(RecipeSummary(id, input.title, "dinner", input.tags, input.servings, RecipeSource.MANUAL, RecipeKind.MEAL, plannable = true), emptyList(), input.instructions, emptyList())
 
         override suspend fun ingredients() = call("ingredients") { catalogue }
         override suspend fun recipe(id: Long) = call("recipe $id") { recipe!! }
@@ -88,7 +86,6 @@ class RecipeEditorStateTest {
         }
         override suspend fun createRecipe(input: RecipeInput) = call("createRecipe") { sent += input; detail(30, input) }
         override suspend fun updateRecipe(id: Long, input: RecipeInput) = call("updateRecipe $id") { sent += input; detail(id, input) }
-        override suspend fun setRecipeKeeps(id: Long, keeps: RecipeKeeps) = call("setRecipeKeeps $id") { keptDays = keeps.days; recipe ?: detail(id, sent.last()) }
     }
 
     private class Screen(val server: FakeServer, val state: RecipeEditorState, val said: MutableList<String>, val saved: MutableList<Long?>)
@@ -357,50 +354,6 @@ class RecipeEditorStateTest {
 
         assertEquals(listOf("ingredients", "recipe 9", "updateRecipe 9"), screen.server.asked)
         assertEquals(listOf<Long?>(9), screen.saved)
-    }
-
-    @Test
-    fun howLongItKeepsHasItsOwnCallThatIsOnlyMadeWhenItChanged() = runTest {
-        val unchanged = ready()
-        unchanged.state.save()
-        advanceUntilIdle()
-        assertEquals(listOf("createRecipe"), unchanged.server.asked)
-
-        val changed = ready()
-        changed.state.draft = changed.state.draft.copy(keeps = RecipeKeeps(days = 4))
-        changed.state.save()
-        advanceUntilIdle()
-        assertEquals(listOf("createRecipe", "setRecipeKeeps 30"), changed.server.asked)
-        assertEquals(listOf<Long?>(30), changed.saved)
-
-        val notAMeal = ready()
-        notAMeal.state.draft = notAMeal.state.draft.copy(keeps = RecipeKeeps(days = 4), meal = false)
-        notAMeal.state.save()
-        advanceUntilIdle()
-        assertEquals(listOf("createRecipe"), notAMeal.server.asked)
-    }
-
-    @Test
-    fun whenOnlyHowLongItKeepsFailsTheRecipeIsSavedTheScreenStaysAndSavingAgainChangesIt() = runTest {
-        val server = FakeServer(null, listOf(rice)).apply { failing["setRecipeKeeps 30"] = IOException("Unable to resolve host") }
-        val screen = ready(server)
-        val typed = screen.state.draft.copy(keeps = RecipeKeeps(days = 4))
-        screen.state.draft = typed
-
-        screen.state.save()
-        advanceUntilIdle()
-
-        assertEquals(listOf(Strings.English(RecipesMsg.KEEPS_FAILED)), screen.said)
-        assertEquals(emptyList(), screen.saved, "the screen is not left")
-        assertFalse(screen.state.saving)
-        assertEquals(typed, screen.state.draft, "what is typed is still shown")
-        assertEquals(typed.copy(keeps = RecipeKeeps()), screen.state.baseline, "the keeping time is what is still unsaved")
-
-        server.failing.clear()
-        screen.state.save()
-        advanceUntilIdle()
-        assertEquals(listOf("createRecipe", "setRecipeKeeps 30", "updateRecipe 30", "setRecipeKeeps 30"), server.asked)
-        assertEquals(listOf<Long?>(30), screen.saved)
     }
 
     @Test

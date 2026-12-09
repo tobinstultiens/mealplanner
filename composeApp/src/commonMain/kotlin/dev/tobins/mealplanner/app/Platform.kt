@@ -65,13 +65,10 @@ internal expect fun fromOnScreenKeyboard(event: androidx.compose.ui.input.key.Ke
 internal expect fun rememberAppFront(): AppFront
 
 /**
- * The loader of product pictures. It sends its own User-Agent (Jumbo resets connections that
- * carry OkHttp's default), keeps pictures on disk where the platform has room for that, and
- * ignores the stores' cache headers: AH's bonus pictures say `max-age=0`, yet the shopping list
- * should show them offline in the shop. Recipe photos from our own server use it too, with the
- * login token added per request (see [RecipeImages]).
+ * The loader of the recipes' photos, from our own server with the login token added per request (see [RecipeImages]).
+ * It sends its own User-Agent and keeps photos on disk where the platform has room for that.
  */
-expect fun productImageLoader(context: PlatformContext): ImageLoader
+expect fun pictureLoader(context: PlatformContext): ImageLoader
 
 /**
  * Whether the focused control is a text field. The browser knows: it keeps an input element for as long as a text

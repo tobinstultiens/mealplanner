@@ -33,7 +33,6 @@ import dev.tobins.mealplanner.app.ui.inlineMarkdown
 import dev.tobins.mealplanner.app.ui.parseMarkdown
 import dev.tobins.mealplanner.app.ui.scaled
 import dev.tobins.mealplanner.app.ui.AppCard
-import dev.tobins.mealplanner.app.ui.PrimaryButton
 
 /**
  * The steps of a recipe's instructions as cook mode shows them, one card each. The numbered list is
@@ -95,9 +94,6 @@ data class CookProgress(val ingredients: Set<Int> = emptySet(), val steps: Set<I
 /**
  * Cook mode of a recipe: big rows to tick the ingredients (the amounts of [factor] times the recipe,
  * as the recipe screen shows them) and the steps one per card, the current one highlighted.
- * [onMarkEaten] is given for a meal still planned and shows its button once the last step is done;
- * [top] is shown above the ingredients (what to cook and the "As written" switch of a recipe opened from a meal);
- * [ingredientsTitle] heads them instead of "Ingredients" (what a later meal of a prepped batch holds).
  */
 @Composable
 fun CookMode(
@@ -105,10 +101,7 @@ fun CookMode(
     factor: Double?,
     progress: CookProgress,
     onProgress: (CookProgress) -> Unit,
-    onMarkEaten: (() -> Unit)?,
     modifier: Modifier = Modifier,
-    ingredientsTitle: String? = null,
-    top: @Composable () -> Unit = {},
 ) {
     val t = LocalStrings.current
     val steps = cookSteps(recipe.instructions)
@@ -117,9 +110,8 @@ fun CookMode(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.ScreenEdge),
         verticalArrangement = Arrangement.spacedBy(Spacing.BetweenCards),
     ) {
-        top()
         if (recipe.ingredients.isNotEmpty()) {
-            Text(ingredientsTitle ?: t(RecipesMsg.INGREDIENTS), style = MaterialTheme.typography.titleLarge)
+            Text(t(RecipesMsg.INGREDIENTS), style = MaterialTheme.typography.titleLarge)
             var group: String? = null
             recipe.ingredients.forEachIndexed { index, mapped ->
                 val line = factor?.let { mapped.line.scaled(it) } ?: mapped.line
@@ -132,8 +124,6 @@ fun CookMode(
         }
         if (steps.isEmpty()) {
             if (recipe.ingredients.isEmpty()) Text(t(RecipesMsg.COOK_NO_INSTRUCTIONS), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            // Nothing to step through: the meal can be marked eaten from the end of the ingredients.
-            else if (onMarkEaten != null) PrimaryButton(onClick = onMarkEaten, Modifier.fillMaxWidth()) { Text(t(RecipesMsg.COOK_MARK_EATEN)) }
         } else {
             Text(t(RecipesMsg.COOK_STEPS), style = MaterialTheme.typography.titleLarge)
             val linkStyle = SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline)
@@ -159,10 +149,7 @@ fun CookMode(
                     }
                 }
             }
-            if (current == null) {
-                Text(t(RecipesMsg.COOK_ALL_DONE), style = MaterialTheme.typography.titleMedium)
-                if (onMarkEaten != null) PrimaryButton(onClick = onMarkEaten, Modifier.fillMaxWidth()) { Text(t(RecipesMsg.COOK_MARK_EATEN)) }
-            }
+            if (current == null) Text(t(RecipesMsg.COOK_ALL_DONE), style = MaterialTheme.typography.titleMedium)
         }
     }
 }

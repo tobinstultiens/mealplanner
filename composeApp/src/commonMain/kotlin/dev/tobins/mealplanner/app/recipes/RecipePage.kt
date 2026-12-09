@@ -84,7 +84,7 @@ import dev.tobins.mealplanner.app.ui.todayIso
  * One of my recipes as its page (issue 472, `docs/design/redesign/Recipe.dc.html`): the photo, what this week's offers save,
  * a serving's kcal and macros, what eating it today leaves of the day, the ingredients for a number of servings with the
  * offer on each, and the buttons "Log it now" and "Pick for this week". An offer can be said not to be its ingredient, and
- * a line the app could not count says so and leads to linking it to a food ([onOpenMapping]). The editor ([onEdit]), cook
+ * a line the app could not count says so. The editor ([onEdit]), cook
  * mode and the recipe's other settings ([onOpenSettings], the page they were on before) are in the menu at the top.
  * [onNotMine] is told when the recipe is not one of mine (a recipe of the bank), which has no page like this.
  */
@@ -94,7 +94,6 @@ fun RecipePageScreen(
     recipeId: Long,
     onBack: () -> Unit,
     onEdit: () -> Unit,
-    onOpenMapping: () -> Unit,
     onOpenSettings: () -> Unit,
     onNotMine: () -> Unit,
 ) {
@@ -121,7 +120,7 @@ fun RecipePageScreen(
     if (cooking && current is Load.Ready) {
         SubScreen(summary?.title.orEmpty(), { cooking = false }, snackbar = snackbar) { padding ->
             val makes = summary?.servings?.takeIf { it > 0 }
-            CookMode(current.value.detail, makes?.let { state.servings.toDouble() / it }, progress, { progress = it }, onMarkEaten = null, modifier = Modifier.padding(padding))
+            CookMode(current.value.detail, makes?.let { state.servings.toDouble() / it }, progress, { progress = it }, modifier = Modifier.padding(padding))
         }
         return
     }
@@ -150,7 +149,7 @@ fun RecipePageScreen(
             when (current) {
                 Load.Loading -> LoadingState()
                 is Load.Failed -> ErrorMessage(t(RecipesMsg.RECIPE_LOAD_FAILED), current) { scope.launch { state.refresh() } }
-                is Load.Ready -> Body(state, current.value, onOpenMapping)
+                is Load.Ready -> Body(state, current.value)
             }
         }
     }
@@ -175,7 +174,7 @@ private fun Header(title: String, onBack: () -> Unit, menu: List<MenuAction>) {
 
 /** What is below the header: the photo, the numbers, what today leaves, and the ingredients. */
 @Composable
-private fun Body(state: RecipePageState, data: RecipePageData, onOpenMapping: () -> Unit) {
+private fun Body(state: RecipePageState, data: RecipePageData) {
     val t = LocalStrings.current
     val serving = state.oneServing
     Column(
@@ -191,7 +190,7 @@ private fun Body(state: RecipePageState, data: RecipePageData, onOpenMapping: ()
             // Nothing to count a serving of until the recipe says how many it makes; the editor is in the menu.
             Text(t(RecipesMsg.EDITOR_NO_SERVINGS), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        IngredientsCard(state, onOpenMapping)
+        IngredientsCard(state)
     }
 }
 
@@ -271,7 +270,7 @@ private fun TodayCard(left: LeftToday) {
 
 /** "Ingredients for N" with its stepper, and a row for each ingredient. */
 @Composable
-private fun IngredientsCard(state: RecipePageState, onOpenMapping: () -> Unit) {
+private fun IngredientsCard(state: RecipePageState) {
     val t = LocalStrings.current
     val colors = MaterialTheme.appColors
     AppCard(Modifier.fillMaxWidth()) {
@@ -288,7 +287,7 @@ private fun IngredientsCard(state: RecipePageState, onOpenMapping: () -> Unit) {
                     heading?.let { SectionHeader(it, Modifier.padding(top = 8.dp)) }
                 }
                 HorizontalDivider(color = colors.rowDivider)
-                IngredientRow(line, onOpenMapping) { offer -> state.notThisIngredient(line, offer) }
+                IngredientRow(line) { offer -> state.notThisIngredient(line, offer) }
             }
         }
     }
@@ -296,10 +295,10 @@ private fun IngredientsCard(state: RecipePageState, onOpenMapping: () -> Unit) {
 
 /**
  * One ingredient: its name and the offer on it on the left, its amount on the right. Under them is the way to say the offer
- * is not this ingredient, or, for a line the app could not count, to link it to a food.
+ * is not this ingredient, or that the app could not count the line.
  */
 @Composable
-private fun IngredientRow(line: PageLine, onOpenMapping: () -> Unit, onNotThis: (RecipeOffer) -> Unit) {
+private fun IngredientRow(line: PageLine, onNotThis: (RecipeOffer) -> Unit) {
     val t = LocalStrings.current
     val colors = MaterialTheme.appColors
     Column(Modifier.fillMaxWidth().heightIn(min = 46.dp).padding(vertical = 4.dp), verticalArrangement = Arrangement.Center) {
@@ -313,10 +312,7 @@ private fun IngredientRow(line: PageLine, onOpenMapping: () -> Unit, onNotThis: 
         line.offer?.let { offer ->
             TextButton(onClick = { onNotThis(offer) }, Modifier.heightIn(min = 44.dp)) { Text(t(CommonMsg.NOT_THIS_INGREDIENT), style = MaterialTheme.typography.bodySmall) }
         }
-        if (line.uncounted) {
-            Text(t(RecipesMsg.LINE_NOT_COUNTED), style = MaterialTheme.typography.bodySmall, color = colors.checkThis)
-            TextButton(onClick = onOpenMapping, Modifier.heightIn(min = 44.dp)) { Text(t(RecipesMsg.LINK_TO_FOOD), style = MaterialTheme.typography.bodySmall) }
-        }
+        if (line.uncounted) Text(t(RecipesMsg.LINE_NOT_COUNTED), style = MaterialTheme.typography.bodySmall, color = colors.checkThis)
     }
 }
 

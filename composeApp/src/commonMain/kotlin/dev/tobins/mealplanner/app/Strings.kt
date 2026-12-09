@@ -1,14 +1,9 @@
 package dev.tobins.mealplanner.app
 
 import androidx.compose.runtime.staticCompositionLocalOf
-import dev.tobins.mealplanner.api.MealPrep
-import dev.tobins.mealplanner.api.MealSide
 import dev.tobins.mealplanner.api.MealSlot
-import dev.tobins.mealplanner.api.PlannedMeal
 import dev.tobins.mealplanner.app.accounts.AccountsMsg
-import dev.tobins.mealplanner.app.plan.isPrepDay
 import dev.tobins.mealplanner.app.ui.FormatLocale
-import dev.tobins.mealplanner.app.ui.dayLabel
 import dev.tobins.mealplanner.app.ui.formatAmount
 import dev.tobins.mealplanner.shopping.ShopSection
 
@@ -43,38 +38,6 @@ class Strings private constructor(val language: Language, val locale: FormatLoca
     /** The name of a meal slot: `breakfast` (`ontbijt`), or capitalised for a title. */
     fun slot(slot: MealSlot, capitalised: Boolean = false): String =
         this(slot.msg()).let { if (capitalised) it.replaceFirstChar { c -> c.uppercase() } else it }
-
-    /**
-     * A planned meal's slot as a small heading: `Dinner`, `Dinner · leftovers`, `Lunch · leftovers · adjusted`; of a
-     * prepped batch (issue 234) `Dinner · prep day` where it is made and `Lunch · prepped Tue 17 Nov` after, with
-     * `· vacuum sealed` for a batch kept so ([sealed]).
-     */
-    fun mealLabel(meal: PlannedMeal): String =
-        slot(meal.slot, capitalised = true)
-            .let { name ->
-                val prep = meal.prep
-                when {
-                    prep != null && meal.leftover -> this(AppMsg.MEAL_PREPPED, name, dayLabel(prep.madeOn, locale))
-                    prep != null -> this(AppMsg.MEAL_PREP_DAY, name)
-                    meal.leftover -> this(AppMsg.MEAL_LEFTOVERS, name)
-                    else -> name
-                }
-            }
-            .let { sealed(it, meal.prep) }
-            .let { if (meal.adjusted) this(AppMsg.MEAL_ADJUSTED, it) else it }
-
-    /**
-     * How the side next to the meal at [date]'s [slot] is labelled: "Side · prep day" where its batch is made, "Side · prepped
-     * Mon 16 Nov" after, with `· vacuum sealed` for a batch kept so ([sealed]).
-     */
-    fun sideLabel(side: MealSide, date: String, slot: MealSlot): String =
-        sealed(if (side.isPrepDay(date, slot)) this(AppMsg.SIDE_PREP_DAY) else this(AppMsg.SIDE_PREPPED, dayLabel(side.prep.madeOn, locale)), side.prep)
-
-    /**
-     * [label] with `· vacuum sealed` when [prep] is kept so (issue 263): on the day it is made, how to keep it; after, which
-     * of the boxes it is, as a sealed batch keeps longer than one in a box.
-     */
-    private fun sealed(label: String, prep: MealPrep?): String = if (prep?.vacuum == true) this(AppMsg.PREP_LABEL_VACUUM, label) else label
 
     /**
      * What is wrong with a profile, as the shared calculator words it (`weightKg must be between 30 and 300`),
@@ -113,9 +76,6 @@ class Strings private constructor(val language: Language, val locale: FormatLoca
      */
     fun sectionTitle(serverTitle: String): String =
         ShopSection.entries.firstOrNull { it.title == serverTitle }?.let { this(it.msg()) } ?: serverTitle
-
-    /** A shopping section's title by its key (`ShopSection.name`); a key from a newer server is shown as it is. */
-    fun sectionTitleOfKey(key: String): String = ShopSection.fromKey(key)?.let { this(it.msg()) } ?: key
 
     companion object {
         /** English, with English number and date formats. */

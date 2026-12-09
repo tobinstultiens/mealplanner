@@ -2,7 +2,6 @@ package dev.tobins.mealplanner.app.shopping
 
 import dev.tobins.mealplanner.api.OfferExclusionRequest
 import dev.tobins.mealplanner.api.OfferExclusions
-import dev.tobins.mealplanner.api.ShoppingAdvice
 import dev.tobins.mealplanner.app.ApiClient
 import io.ktor.client.call.body
 import io.ktor.client.request.delete
@@ -35,11 +34,3 @@ suspend fun ApiClient.setOfferExcluded(request: OfferExclusionRequest, excluded:
             parameter("ingredientId", request.ingredientId)
         }.body()
     }
-
-/** Whether the account's shopping list advises buying ahead and stocking up. */
-suspend fun ApiClient.shoppingAdvice(): ShoppingAdvice = http.get("api/shopping-advice").body()
-
-suspend fun ApiClient.saveShoppingAdvice(advice: ShoppingAdvice): ShoppingAdvice = http.put("api/shopping-advice") {
-    contentType(ContentType.Application.Json)
-    setBody(advice)
-}.body()

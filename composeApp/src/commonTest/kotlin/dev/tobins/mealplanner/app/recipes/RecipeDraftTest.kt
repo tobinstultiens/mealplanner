@@ -9,7 +9,6 @@ import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.api.Portion
 import dev.tobins.mealplanner.api.RecipeDetail
-import dev.tobins.mealplanner.api.RecipeKeeps
 import dev.tobins.mealplanner.api.RecipeKind
 import dev.tobins.mealplanner.api.RecipeLineInput
 import dev.tobins.mealplanner.api.RecipeSource
@@ -52,7 +51,6 @@ class RecipeDraftTest {
         assertEquals(stew.ingredients.map { RecipeLineInput(it.line.amount, it.line.unit, it.line.item, null, it.line.group) }, input.lines)
         assertEquals(listOf("Stew", "winter", "slow", "Brown the chicken.\n\n1. Stew it.", 4), listOf(input.title) + input.tags + listOf(input.instructions, input.servings))
         assertEquals(listOf(MealSlot.LUNCH, MealSlot.DINNER), input.mealSlots)
-        assertEquals(RecipeKeeps(3, null), draft.keeps)
         assertEquals(listOf("1-2 | el | olie"), draft.unread)
         // A third of a litre shows as 0.33 and still goes back as a third.
         assertEquals("0.33", draft.rows[1].amount)

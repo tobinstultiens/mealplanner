@@ -6,8 +6,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import dev.tobins.mealplanner.api.Ingredient
-import dev.tobins.mealplanner.api.Pantry
+import dev.tobins.mealplanner.api.RecipeSummary
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,7 +19,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
-import dev.tobins.mealplanner.app.ingredients.PantryScreen
+import dev.tobins.mealplanner.app.recipes.BANK_KEY
+import dev.tobins.mealplanner.app.recipes.RecipeBankScreen
 import dev.tobins.mealplanner.app.recipes.RecipeListScreen
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -72,7 +72,7 @@ class StayCurrentScreensTest {
             // As App does: a new client comes with a new memory, and the open screen stays where it is.
             val memory = remember(current) { ScreenMemory() }
             CompositionLocalProvider(LocalStrings provides Strings.English, LocalScreenMemory provides memory) {
-                RecipeListScreen(current, onOpen = {}, onOpenMapping = {}, onOpenBank = {}, onNewRecipe = {})
+                RecipeListScreen(current, onOpen = {}, onOpenBank = {}, onNewRecipe = {})
             }
         }
         waitFor("Overnight oats")
@@ -86,7 +86,7 @@ class StayCurrentScreensTest {
     fun aFailedRefreshBehindKeptContentIsShownWithARetry() {
         compose.setContent {
             CompositionLocalProvider(LocalStrings provides Strings.English) {
-                RecipeListScreen(api, onOpen = {}, onOpenMapping = {}, onOpenBank = {}, onNewRecipe = {})
+                RecipeListScreen(api, onOpen = {}, onOpenBank = {}, onNewRecipe = {})
             }
         }
         waitFor("Overnight oats")
@@ -103,7 +103,7 @@ class StayCurrentScreensTest {
     fun theLineHasRoomOfItsOwnBelowTheEndOfTheList() {
         compose.setContent {
             CompositionLocalProvider(LocalStrings provides Strings.English) {
-                RecipeListScreen(api, onOpen = {}, onOpenMapping = {}, onOpenBank = {}, onNewRecipe = {})
+                RecipeListScreen(api, onOpen = {}, onOpenBank = {}, onNewRecipe = {})
             }
         }
         waitFor("Overnight oats")
@@ -137,7 +137,7 @@ class StayCurrentScreensTest {
         val server = Flaky()
         compose.setContent {
             CompositionLocalProvider(LocalStrings provides Strings.English) {
-                RecipeListScreen(server.api, onOpen = {}, onOpenMapping = {}, onOpenBank = {}, onNewRecipe = {})
+                RecipeListScreen(server.api, onOpen = {}, onOpenBank = {}, onNewRecipe = {})
             }
         }
         waitFor("No recipes yet")
@@ -158,12 +158,12 @@ class StayCurrentScreensTest {
     @Test
     fun theLineOnAScreenWithoutNavigationBarClearsTheSystemBar() {
         val server = Flaky().apply { up = false }
-        val memory = ScreenMemory().apply { keep("pantry", emptyList<Ingredient>() to Pantry(emptyList(), emptyList())) }
+        val memory = ScreenMemory().apply { keep(BANK_KEY, emptyList<RecipeSummary>()) }
         lateinit var window: View
         compose.setContent {
             window = LocalView.current
             CompositionLocalProvider(LocalStrings provides Strings.English, LocalScreenMemory provides memory) {
-                PantryScreen(server.api, onBack = {})
+                RecipeBankScreen(server.api, onBack = {}, onOpen = {})
             }
         }
         waitFor("Could not refresh")

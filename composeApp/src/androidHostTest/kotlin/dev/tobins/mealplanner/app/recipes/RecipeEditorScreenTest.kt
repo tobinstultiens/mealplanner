@@ -30,7 +30,6 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeInput
-import dev.tobins.mealplanner.api.RecipeKeeps
 import dev.tobins.mealplanner.api.RecipeLineInput
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.FakeBackend
@@ -285,9 +284,6 @@ class RecipeEditorScreenTest {
 
         val expected = asRead(before).let { it.copy(lines = listOf(it.lines!![0].copy(amount = 800.0, ingredientId = 1)) + it.lines!!.drop(1)) }
         assertEquals(expected, sent("PUT", "/api/recipes/4").copy(ingredients = ""))
-        assertFalse(backend.changes.any { it.startsWith("PUT /api/recipes/4/keeps") }, "how long it keeps stays as it was")
-        val after = runBlocking { api.recipe(4) }
-        assertEquals(RecipeKeeps(3, 6), RecipeKeeps(after.summary.keepsDays, after.summary.keepsVacuumDays))
 
         // Changed in the app, it has no bank to go back to.
         waitFor("In my rotation")
@@ -364,7 +360,7 @@ class RecipeEditorScreenTest {
     }
 
     @Test
-    fun tagsGroupsAndHowLongItKeepsAreSetInTheEditor() {
+    fun tagsAndGroupsAreSetInTheEditor() {
         showEditor(null)
         waitFor("Name")
         compose.onNodeWithText("Name").performTextInput("Eggs on spinach")
@@ -374,14 +370,12 @@ class RecipeEditorScreenTest {
         typeInDialog("Eggs")
         compose.onNode(hasText("Save") and hasAnyAncestor(isDialog())).performClick()
         pick("egg", "Egg")
-        compose.onNodeWithText("In a box: not prepped", substring = true).performScrollTo().performClick()
-        compose.onNode(hasText("2 days") and hasAnyAncestor(isPopup())).performClick()
         save()
 
         val input = sent("POST", "/api/recipes")
         assertEquals(listOf("quick"), input.tags)
         assertEquals(RecipeLineInput(1.0, PIECE, "Egg", 12, "Eggs"), input.lines!!.single())
-        assertEquals("""PUT /api/recipes/$saved/keeps {"days":2,"vacuumDays":null}""", backend.changes.last())
+        assertEquals("POST /api/recipes", backend.changes.last().substringBefore(" {"), "the recipe only")
     }
 
     @Test

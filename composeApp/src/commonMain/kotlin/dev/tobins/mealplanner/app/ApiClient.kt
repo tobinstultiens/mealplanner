@@ -16,7 +16,6 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.HttpRequestBuilder
-import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
@@ -24,7 +23,6 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
 
 /** A 403 the server answered to the login itself, not to what was asked: the access token it was sent with, and why. */
 private class LoginRefused(val token: String?, val reason: String, val detail: String?)
@@ -116,22 +114,6 @@ class ApiClient(
 
     /** What every call of a feature's package (`PlanCalls.kt`, ...) is made with; they are extensions of this class. */
     internal val http = if (engine == null) HttpClient(setUp) else HttpClient(engine, setUp)
-
-    /**
-     * What [request] answers, or null when the server has no such route: a server from before it
-     * answers 404 without an error, as Ktor does for any path it does not know, where the route's own
-     * 404 says what was not found. The caller then does what it did before the route.
-     */
-    internal suspend fun <T : Any> unlessUnknown(request: suspend () -> T): T? = try {
-        request()
-    } catch (e: ClientRequestException) {
-        if (e.response.status != HttpStatusCode.NotFound || saysWhy(e.response.bodyAsText())) throw e
-        null
-    }
-
-    /** Whether [body] is the server's own explanation of an error, `{"error": "..."}`. */
-    private fun saysWhy(body: String): Boolean =
-        runCatching { (Json.parseToJsonElement(body) as? JsonObject)?.containsKey("error") == true }.getOrDefault(false)
 
     fun close() = http.close()
 

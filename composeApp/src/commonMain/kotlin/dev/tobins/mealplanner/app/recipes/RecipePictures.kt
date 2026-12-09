@@ -19,7 +19,6 @@ import coil3.compose.LocalPlatformContext
 import coil3.network.NetworkHeaders
 import coil3.network.httpHeaders
 import coil3.request.ImageRequest
-import dev.tobins.mealplanner.api.RecipeSummary
 
 /**
  * How to fetch recipe photos: they come from our own server, behind the login, so a request carries
@@ -43,10 +42,6 @@ fun recipePictureAddress(serverUrl: String, imageUrl: String?): String? {
     if (imageUrl == null || !imageUrl.startsWith("/") || imageUrl.startsWith("//")) return null
     return serverUrl.trimEnd('/') + imageUrl
 }
-
-/** The photo of each recipe that has one, by recipe id: the plan and the day only know the id. */
-fun pictureUrls(recipes: List<RecipeSummary>): Map<Long, String> =
-    recipes.mapNotNull { recipe -> recipe.imageUrl?.let { recipe.id to it } }.toMap()
 
 /** What [RecipePhoto] draws; only exists for a recipe that has a photo and when photos can be loaded. */
 class RecipePicture internal constructor(internal val address: String, internal val images: RecipeImages)

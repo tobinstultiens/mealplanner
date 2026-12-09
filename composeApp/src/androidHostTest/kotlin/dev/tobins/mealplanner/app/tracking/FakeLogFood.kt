@@ -17,12 +17,14 @@ import dev.tobins.mealplanner.api.Portion
 import dev.tobins.mealplanner.api.RankedRecipes
 import dev.tobins.mealplanner.api.RecentFood
 import dev.tobins.mealplanner.api.RecipeOrder
+import dev.tobins.mealplanner.api.RecipeLineInput
 import dev.tobins.mealplanner.api.RecipeServing
 import dev.tobins.mealplanner.app.FakeBackend
 import dev.tobins.mealplanner.app.FakeBackend.Refusal
-import dev.tobins.mealplanner.app.plan.foodOf
 import dev.tobins.mealplanner.app.ui.formatAmount
 import dev.tobins.mealplanner.app.ui.FormatLocale
+import dev.tobins.mealplanner.nutrition.NutritionCalculator
+import dev.tobins.mealplanner.recipes.toIngredientLine
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 
@@ -113,13 +115,18 @@ internal fun FakeBackend.logFoodRoute(method: String, path: String, sent: String
 
 /** [foods] logged on [date] at [time] (now, 12:00 here, when it is null) and the day as it is then. */
 private fun FakeBackend.logged(date: String, time: String?, foods: List<MealFoodInput>): String {
-    val entries = foods.map { input ->
-        val food = foodOf(nextLogId.getAndIncrement(), input)
-        DiaryEntry(
-            food.id, date, time ?: "12:00", "${formatAmount(food.amount, FormatLocale.English)} ${food.unit} ${food.name}", food.kcal, food.proteinG,
-            fibreG = food.fibreG, food = LoggedFood(food.ingredientId, food.name, food.amount, food.unit),
-        )
-    }
+    val entries = foods.map { input -> entryOf(nextLogId.getAndIncrement(), date, time ?: "12:00", input) }
     diaryEntries[date] = diaryEntriesOf(date) + entries
     return json.encodeToString(diaryDay(date))
+}
+
+/** [input] as the server logs it: counted from its food's values now, with a line in English as the server's. */
+private fun FakeBackend.entryOf(id: Long, date: String, time: String, input: MealFoodInput): DiaryEntry {
+    val ingredient = catalogue.single { it.id == input.ingredientId }
+    val line = RecipeLineInput(input.amount, input.unit, ingredient.name, ingredient.id).toIngredientLine()!!
+    val counted = NutritionCalculator.perServing(listOf(line to ingredient), servings = 1).perServing
+    return DiaryEntry(
+        id, date, time, "${formatAmount(input.amount, FormatLocale.English)} ${input.unit} ${ingredient.name}", counted.kcal ?: 0.0, counted.proteinG ?: 0.0,
+        fibreG = counted.fibreG ?: 0.0, food = LoggedFood(ingredient.id, ingredient.name, input.amount, input.unit),
+    )
 }

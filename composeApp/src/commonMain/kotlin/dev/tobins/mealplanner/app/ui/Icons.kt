@@ -38,15 +38,6 @@ object AppIcons {
         )
     }
 
-    /** Material Symbol `chevron_right`. */
-    val ChevronRight: ImageVector by lazy {
-        symbol(
-            "ChevronRight",
-            "M504-480 320-664l56-56 240 240-240 240-56-56 184-184Z",
-            autoMirror = true,
-        )
-    }
-
     /** Material Symbol `more_vert`. */
     val More: ImageVector by lazy {
         symbol(
@@ -109,14 +100,6 @@ object AppIcons {
         )
     }
 
-    /** Material Symbol `refresh`. */
-    val Refresh: ImageVector by lazy {
-        symbol(
-            "Refresh",
-            "M480-160q-134 0-227-93t-93-227q0-134 93-227t227-93q69 0 132 28.5T720-690v-110h80v280H520v-80h168q-32-56-87.5-88T480-720q-100 0-170 70t-70 170q0 100 70 170t170 70q77 0 139-44t87-116h84q-28 106-114 173t-196 67Z",
-        )
-    }
-
     /** Material Symbol `edit`. */
     val Edit: ImageVector by lazy {
         symbol(
@@ -141,68 +124,11 @@ object AppIcons {
         )
     }
 
-    /** Material Symbol `auto_awesome`. */
-    val Generate: ImageVector by lazy {
-        symbol(
-            "Generate",
-            "m19 9-1.25-2.75L15 5l2.75-1.25L19 1l1.25 2.75L23 5l-2.75 1.25Zm0 14-1.25-2.75L15 19l2.75-1.25L19 15l1.25 2.75L23 19l-2.75 1.25ZM9 20l-2.5-5.5L1 12l5.5-2.5L9 4l2.5 5.5L17 12l-5.5 2.5Zm0-4.85L10 13l2.15-1L10 11 9 8.85 8 11l-2.15 1L8 13ZM9 12Z",
-            viewport = 24f,
-        )
-    }
-
-    /** Material Symbol `link`. */
-    val Link: ImageVector by lazy {
-        symbol(
-            "Link",
-            "M440-280H280q-83 0-141.5-58.5T80-480q0-83 58.5-141.5T280-680h160v80H280q-50 0-85 35t-35 85q0 50 35 85t85 35h160v80ZM320-440v-80h320v80H320Zm200 160v-80h160q50 0 85-35t35-85q0-50-35-85t-85-35H520v-80h160q83 0 141.5 58.5T880-480q0 83-58.5 141.5T680-280H520Z",
-        )
-    }
-
-    /** Material Symbol `sell`. */
-    val Offer: ImageVector by lazy {
-        symbol(
-            "Offer",
-            "M856-390 570-104q-12 12-27 18t-30 6q-15 0-30-6t-27-18L103-457q-11-11-17-25.5T80-513v-287q0-33 23.5-56.5T160-880h287q16 0 31 6.5t26 17.5l352 353q12 12 17.5 27t5.5 30q0 15-5.5 29.5T856-390ZM513-160l286-286-353-354H160v286l353 354ZM260-640q25 0 42.5-17.5T320-700q0-25-17.5-42.5T260-760q-25 0-42.5 17.5T200-700q0 25 17.5 42.5T260-640Zm220 160Z",
-        )
-    }
-
-    /** Material Symbol `kitchen`. */
-    val Pantry: ImageVector by lazy {
-        symbol(
-            "Pantry",
-            "M320-640v-120h80v120h-80Zm0 360v-200h80v200h-80ZM240-80q-33 0-56.5-23.5T160-160v-640q0-33 23.5-56.5T240-880h480q33 0 56.5 23.5T800-800v640q0 33-23.5 56.5T720-80H240Zm0-80h480v-360H240v360Zm0-440h480v-200H240v200Z",
-        )
-    }
-
-    /** Material Symbol `euro_symbol`. */
-    val Price: ImageVector by lazy {
-        symbol(
-            "Price",
-            "M600-120q-118 0-210-67T260-360H120v-80h122q-2-11-2-20v-40q0-9 2-20H120v-80h140q38-106 130-173t210-67q69 0 130.5 24T840-748l-70 70q-35-29-78.5-45.5T600-740q-75 0-136.5 38.5T370-600h230v80H344q-2 11-3 20t-1 20q0 11 1 20t3 20h256v80H370q32 63 93.5 101.5T600-220q48 0 92.5-16.5T770-282l70 70q-48 44-109.5 68T600-120Z",
-        )
-    }
-
     /** Material Symbol `format_list_bulleted`: the diary's list of entries. */
     val Diary: ImageVector by lazy {
         symbol(
             "Diary",
             "M360-200v-80h480v80H360Zm0-240v-80h480v80H360Zm0-240v-80h480v80H360ZM200-160q-33 0-56.5-23.5T120-240q0-33 23.5-56.5T200-320q33 0 56.5 23.5T280-240q0 33-23.5 56.5T200-160Zm0-240q-33 0-56.5-23.5T120-480q0-33 23.5-56.5T200-560q33 0 56.5 23.5T280-480q0 33-23.5 56.5T200-400Zm0-240q-33 0-56.5-23.5T120-720q0-33 23.5-56.5T200-800q33 0 56.5 23.5T280-720q0 33-23.5 56.5T200-640Z",
-        )
-    }
-
-    /** Material Symbol `calendar_month`. */
-    val Plan: ImageVector by lazy {
-        symbol(
-            "Plan",
-            "M200-80q-33 0-56.5-23.5T120-160v-560q0-33 23.5-56.5T200-800h40v-80h80v80h320v-80h80v80h40q33 0 56.5 23.5T840-720v560q0 33-23.5 56.5T760-80H200Zm0-80h560v-400H200v400Zm0-480h560v-80H200v80Zm0 0v-80 80Zm280 240q-17 0-28.5-11.5T440-440q0-17 11.5-28.5T480-480q17 0 28.5 11.5T520-440q0 17-11.5 28.5T480-400Zm-160 0q-17 0-28.5-11.5T280-440q0-17 11.5-28.5T320-480q17 0 28.5 11.5T360-440q0 17-11.5 28.5T320-400Zm320 0q-17 0-28.5-11.5T600-440q0-17 11.5-28.5T640-480q17 0 28.5 11.5T680-440q0 17-11.5 28.5T640-400ZM480-240q-17 0-28.5-11.5T440-280q0-17 11.5-28.5T480-320q17 0 28.5 11.5T520-280q0 17-11.5 28.5T480-240Zm-160 0q-17 0-28.5-11.5T280-280q0-17 11.5-28.5T320-320q17 0 28.5 11.5T360-280q0 17-11.5 28.5T320-240Zm320 0q-17 0-28.5-11.5T600-280q0-17 11.5-28.5T640-320q17 0 28.5 11.5T680-280q0 17-11.5 28.5T640-240Z",
-        )
-    }
-
-    /** Material Symbol `calendar_month (filled)`. */
-    val PlanFilled: ImageVector by lazy {
-        symbol(
-            "PlanFilled",
-            "M480-400q-17 0-28.5-11.5T440-440q0-17 11.5-28.5T480-480q17 0 28.5 11.5T520-440q0 17-11.5 28.5T480-400Zm-160 0q-17 0-28.5-11.5T280-440q0-17 11.5-28.5T320-480q17 0 28.5 11.5T360-440q0 17-11.5 28.5T320-400Zm320 0q-17 0-28.5-11.5T600-440q0-17 11.5-28.5T640-480q17 0 28.5 11.5T680-440q0 17-11.5 28.5T640-400ZM480-240q-17 0-28.5-11.5T440-280q0-17 11.5-28.5T480-320q17 0 28.5 11.5T520-280q0 17-11.5 28.5T480-240Zm-160 0q-17 0-28.5-11.5T280-280q0-17 11.5-28.5T320-320q17 0 28.5 11.5T360-280q0 17-11.5 28.5T320-240Zm320 0q-17 0-28.5-11.5T600-280q0-17 11.5-28.5T640-320q17 0 28.5 11.5T680-280q0 17-11.5 28.5T640-240ZM200-80q-33 0-56.5-23.5T120-160v-560q0-33 23.5-56.5T200-800h40v-80h80v80h320v-80h80v80h40q33 0 56.5 23.5T840-720v560q0 33-23.5 56.5T760-80H200Zm0-80h560v-400H200v400Z",
         )
     }
 
@@ -256,30 +182,6 @@ object AppIcons {
         )
     }
 
-    /** Material Symbol `lock`. */
-    val Lock: ImageVector by lazy {
-        symbol(
-            "Lock",
-            "M240-80q-33 0-56.5-23.5T160-160v-400q0-33 23.5-56.5T240-640h40v-80q0-83 58.5-141.5T480-920q83 0 141.5 58.5T680-720v80h40q33 0 56.5 23.5T800-560v400q0 33-23.5 56.5T720-80H240Zm0-80h480v-400H240v400Zm240-120q33 0 56.5-23.5T560-360q0-33-23.5-56.5T480-440q-33 0-56.5 23.5T400-360q0 33 23.5 56.5T480-280ZM360-640h240v-80q0-50-35-85t-85-35q-50 0-85 35t-35 85v80ZM240-160v-400 400Z",
-        )
-    }
-
-    /** Material Symbol `lock_open`. */
-    val LockOpen: ImageVector by lazy {
-        symbol(
-            "LockOpen",
-            "M240-640h360v-80q0-50-35-85t-85-35q-50 0-85 35t-35 85h-80q0-83 58.5-141.5T480-920q83 0 141.5 58.5T680-720v80h40q33 0 56.5 23.5T800-560v400q0 33-23.5 56.5T720-80H240q-33 0-56.5-23.5T160-160v-400q0-33 23.5-56.5T240-640Zm0 480h480v-400H240v400Zm240-120q33 0 56.5-23.5T560-360q0-33-23.5-56.5T480-440q-33 0-56.5 23.5T400-360q0 33 23.5 56.5T480-280ZM240-160v-400 400Z",
-        )
-    }
-
-    /** Material Symbol `swap_horiz`. */
-    val Swap: ImageVector by lazy {
-        symbol(
-            "Swap",
-            "M280-160 80-360l200-200 56 57-103 103h287v80H233l103 103-56 57Zm400-240-56-57 103-103H440v-80h287L624-743l56-57 200 200-200 200Z",
-        )
-    }
-
     /** Material Symbol `star`. */
     val Star: ImageVector by lazy {
         symbol(
@@ -315,10 +217,8 @@ object AppIcons {
     /** Every icon, for checking that all of them can be built. */
     internal val all: List<ImageVector> by lazy {
         listOf(
-            Back, ChevronLeft, ChevronRight, More, Close, Torch, TorchOff, Add, Sync, Refresh, Edit, Person, Settings,
-            Generate, Link, Offer, Pantry, Price,
-            Diary, Plan, PlanFilled, Shopping, ShoppingFilled, Recipes, RecipesFilled,
-            Progress, ProgressFilled, Lock, LockOpen, Swap, Star, StarFilled, Warning, Error,
+            Back, ChevronLeft, More, Close, Torch, TorchOff, Add, Sync, Edit, Person, Settings, Diary, Shopping,
+            ShoppingFilled, Recipes, RecipesFilled, Progress, ProgressFilled, Star, StarFilled, Warning, Error,
         )
     }
 }

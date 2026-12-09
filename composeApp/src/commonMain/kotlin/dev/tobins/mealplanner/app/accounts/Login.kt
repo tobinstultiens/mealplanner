@@ -255,16 +255,11 @@ class Login(
      *   known about the session, which stays, and the run of failures neither grows nor starts afresh.
      * An answer for [session] when it is no longer the stored one (logged out, or another login meanwhile)
      * is dropped: it must neither bring back a session the user ended nor end the one that replaced it.
-     *
-     * [quietly] is for the background, where nobody is there to log in again (the notifications' check): a
-     * failure there ends nothing and is not counted, so neither a refusal nor a provider down while the app
-     * is closed logs the user out behind their back; the next request in front tries again and decides. A
-     * renewal that works is saved either way, and ends a run of failures as any renewal that works does.
      */
-    suspend fun refresh(serverUrl: String, session: Session, quietly: Boolean = false): Session? {
+    suspend fun refresh(serverUrl: String, session: Session): Session? {
         val refreshToken = session.refreshToken
         if (refreshToken == null) {
-            if (!quietly) end(LoggedOut.EXPIRED)
+            end(LoggedOut.EXPIRED)
             return null
         }
         val config = runCatching { authConfig(serverUrl) }.getOrNull() ?: return null
@@ -279,7 +274,7 @@ class Login(
         val body = response.bodyAsText()
         if (storage.session() != session) return null
         if (!response.status.isSuccess()) {
-            if (!quietly) renewalFailed(response.status.value)
+            renewalFailed(response.status.value)
             return null
         }
         return toSession(json.decodeFromString(body), refreshToken).also { storage.saveSession(it) }
@@ -451,19 +446,18 @@ class LoginExchange(
      * (gone from storage, with the reason for the login screen to say) and when it stays for the next
      * request to try again; a log-out meanwhile keeps its own reason.
      *
-     * One renewal at a time, whoever asks: the screens' client and the background check of the notifications
-     * (Android) both renew through here, each with the access token it holds. A provider that rotates refresh
-     * tokens takes each one once, so a second renewal sent with the same token would be refused, and end the
-     * session. A caller whose [refused] access token was replaced meanwhile, by a renewal of the other or one it
-     * waited for, gets the stored session instead, without asking the provider again, but only while that
-     * session still works ([Login.stillWorks]): the client retries a request once, so a token that has run out
-     * too would fail it. Otherwise, and when the refused token is the stored one, the stored session is renewed.
-     * [quietly]: see [Login.refresh].
+     * One renewal at a time, whoever asks: every client of this login (requests refused at once, and the client of a
+     * screen Android made again) renews through here, each with the access token it holds. A provider that rotates
+     * refresh tokens takes each one once, so a second renewal sent with the same token would be refused, and end the
+     * session. A caller whose [refused] access token was replaced meanwhile, by another renewal or one it waited for,
+     * gets the stored session instead, without asking the provider again, but only while that session still works
+     * ([Login.stillWorks]): the client retries a request once, so a token that has run out too would fail it.
+     * Otherwise, and when the refused token is the stored one, the stored session is renewed.
      */
-    suspend fun renew(serverUrl: String, refused: String? = null, quietly: Boolean = false): Session? = renewing.withLock {
+    suspend fun renew(serverUrl: String, refused: String? = null): Session? = renewing.withLock {
         val session = storage.session() ?: return null
         if (refused != null && session.accessToken != refused && login.stillWorks(session)) return session
-        login.refresh(serverUrl, session, quietly)
+        login.refresh(serverUrl, session)
     }
 
     /**

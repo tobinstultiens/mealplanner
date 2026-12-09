@@ -124,7 +124,7 @@ fun ProgressScreen(api: ApiClient, onOpenProfile: () -> Unit, onOpenServer: () -
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(start = Spacing.ScreenEdge, end = Spacing.Tight, top = 20.dp, bottom = Spacing.BetweenCards), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(start = Spacing.ScreenEdge, end = Spacing.Tight, top = 20.dp, bottom = Spacing.BetweenCards), verticalAlignment = Alignment.Top) {
                 Text(t(TrackingMsg.TAB_PROGRESS), Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
                 BarAction(AppIcons.Person, t(CommonMsg.PROFILE_AND_TARGETS), onOpenProfile)
                 BarAction(AppIcons.Settings, t(CommonMsg.SETTINGS), onOpenServer)

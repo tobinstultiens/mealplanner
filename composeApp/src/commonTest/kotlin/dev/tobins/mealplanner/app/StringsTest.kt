@@ -3,16 +3,14 @@ package dev.tobins.mealplanner.app
 import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.app.accounts.AccountsMsg
 import dev.tobins.mealplanner.app.ingredients.IngredientsMsg
-import dev.tobins.mealplanner.app.plan.PlanMsg
-import dev.tobins.mealplanner.app.prices.PricesMsg
 import dev.tobins.mealplanner.app.recipes.RecipesMsg
-import dev.tobins.mealplanner.app.shopping.ShoppingMsg
 import dev.tobins.mealplanner.app.shopping.ShoppingPlural
 import dev.tobins.mealplanner.app.tracking.TrackingMsg
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.CommonPlural
 import dev.tobins.mealplanner.app.ui.formatEuro
-import dev.tobins.mealplanner.app.ui.servingsText
+import dev.tobins.mealplanner.app.recipes.PIECE
+import dev.tobins.mealplanner.app.tracking.foodAmount
 import dev.tobins.mealplanner.app.ui.whenLabel
 import dev.tobins.mealplanner.planner.PortionRange
 import dev.tobins.mealplanner.shopping.ShopSection
@@ -29,9 +27,8 @@ class StringsTest {
     /** Texts that are the same in both languages on purpose: names, units, examples and words both share. */
     private val sameInBothLanguages = setOf(
         CommonMsg.DETAILS, AppMsg.SLOT_LUNCH, AccountsMsg.CARD_SERVER, AccountsMsg.CARD_ACCOUNT, AccountsMsg.CARD_APP, AppMsg.LATER,
-        AppMsg.LANGUAGE_ENGLISH, AppMsg.LANGUAGE_DUTCH, CommonMsg.OFFER_WAS, PricesMsg.PRICE_PER_KG, TrackingMsg.WEIGHING_ROW, TrackingMsg.AVG_KCAL,
-        AccountsMsg.SERVER_ADDRESS_HINT, AccountsMsg.APP_NAME, PlanMsg.ADJUST_SHORT_MEAL, PlanMsg.PREP_MEAL_NOTES,
-        PlanMsg.STANDARD_CHIP, PricesMsg.VERDICT_UNIT_KG, RecipesMsg.ROW_COUNTED, RecipesMsg.ROW_NOT_COUNTED, IngredientsMsg.PRODUCT_SUMMARY, PlanMsg.FOOD_AMOUNT,
+        AppMsg.LANGUAGE_ENGLISH, AppMsg.LANGUAGE_DUTCH, CommonMsg.OFFER_WAS, TrackingMsg.WEIGHING_ROW, TrackingMsg.AVG_KCAL,
+        AccountsMsg.SERVER_ADDRESS_HINT, AccountsMsg.APP_NAME, RecipesMsg.ROW_COUNTED, RecipesMsg.ROW_NOT_COUNTED,
         TrackingMsg.NUTRIENT_OF, TrackingMsg.NUTRIENT_ONLY, TrackingMsg.ENTRY_KCAL, TrackingMsg.LOG_SCAN, TrackingMsg.LOG_TAB_RECENT,
         TrackingMsg.PICK_LOG,
         IngredientsMsg.NEW_FOOD_PER,
@@ -63,8 +60,8 @@ class StringsTest {
 
     @Test
     fun aTextForBothUsesTheWordingOfWhereTheAppRuns() {
-        val expected = if (runsInBrowser()) "No offers fetched yet. Click Refresh." else "No offers fetched yet. Tap Refresh."
-        assertEquals(expected, Strings.English.onWeb(PricesMsg.NO_OFFERS_YET, PricesMsg.NO_OFFERS_YET_BROWSER))
+        val expected = if (runsInBrowser()) "No cooking site set. Click to import recipes from one." else "No cooking site set. Tap to import recipes from one."
+        assertEquals(expected, Strings.English.onWeb(RecipesMsg.SYNC_NONE, RecipesMsg.SYNC_NONE_BROWSER))
     }
 
     @Test
@@ -139,7 +136,6 @@ class StringsTest {
             val dutch = Strings.Dutch.sectionTitle(section.title)
             assertNotEquals(section.title, dutch, "${section.name} is not translated")
             assertEquals(section.title, Strings.English.sectionTitle(section.title))
-            assertEquals(dutch, Strings.Dutch.sectionTitleOfKey(section.name))
         }
         assertEquals("Groente en fruit", Strings.Dutch.sectionTitle("Fruit and vegetables"))
     }
@@ -147,7 +143,6 @@ class StringsTest {
     @Test
     fun aSectionTheAppDoesNotKnowIsShownAsItCame() {
         assertEquals("Pet food", Strings.Dutch.sectionTitle("Pet food"))
-        assertEquals("NEW_SECTION", Strings.Dutch.sectionTitleOfKey("NEW_SECTION"))
     }
 
     @Test
@@ -195,8 +190,9 @@ class StringsTest {
         assertEquals("vandaag 12:40", whenLabel("2026-11-15", "12:40", "2026-11-15", Strings.Dutch))
         assertEquals("gisteren 12:40", whenLabel("2026-11-14", "12:40", "2026-11-15", Strings.Dutch))
         assertEquals("vr 13 nov 12:40", whenLabel("2026-11-13", "12:40", "2026-11-15", Strings.Dutch))
-        assertEquals("2 porties", servingsText(2.0, Strings.Dutch))
-        assertEquals("1,5 porties", servingsText(1.5, Strings.Dutch))
-        assertEquals("1 portie", servingsText(1.0, Strings.Dutch))
+        assertEquals("2 stuks", foodAmount(2.0, PIECE, Strings.Dutch))
+        assertEquals("1,5 stuks", foodAmount(1.5, PIECE, Strings.Dutch))
+        assertEquals("1 stuk", foodAmount(1.0, PIECE, Strings.Dutch))
+        assertEquals("1 piece", foodAmount(1.0, PIECE, Strings.English))
     }
 }

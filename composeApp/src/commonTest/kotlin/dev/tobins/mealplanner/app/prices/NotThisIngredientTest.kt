@@ -1,10 +1,6 @@
 package dev.tobins.mealplanner.app.prices
 
-import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.OfferExclusion
-import dev.tobins.mealplanner.api.OfferSourceStatus
-import dev.tobins.mealplanner.api.OffersState
-import dev.tobins.mealplanner.api.PriceVerdict
 import dev.tobins.mealplanner.api.Store
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -12,9 +8,6 @@ import kotlin.test.assertSame
 
 /** "Not this ingredient" (issue 316) as the screens see it: which exclusions count, and what they take off the lists. */
 class NotThisIngredientTest {
-    private fun offer(store: Store, title: String, deal: String = "25% korting", paidShare: Double? = 0.75) =
-        Offer(store, title, deal, validFrom = "2026-11-16", validUntil = "2026-11-22", paidShare = paidShare)
-
     private fun exclusion(store: Store, title: String, ingredientId: Long, name: String = "Curry powder", at: String = "2026-11-17T10:00:00Z") =
         OfferExclusion(store, title, OfferExclusion.titleKey(title), ingredientId, name, at)
 
@@ -39,19 +32,5 @@ class NotThisIngredientTest {
         assertEquals(listOf(venison), exclusionsInEffect(known, listOf(change(Store.JUMBO, "Hela curry 500 g", 3, excluded = false))))
         // Made again while the server still has it: once.
         assertEquals(known, exclusionsInEffect(known, listOf(change(Store.JUMBO, "Hela curry", 3, excluded = true))))
-    }
-
-    @Test
-    fun anExcludedOfferIsNoLongerTheIngredientsOnTheOffersScreen() {
-        val curry = offer(Store.JUMBO, "Hela curry").copy(ingredientId = 3, ingredientName = "Curry powder", verdict = PriceVerdict(daysRead = 2, daysNeeded = 56))
-        val paprika = offer(Store.AH, "Rode paprika 500 g").copy(ingredientId = 8, ingredientName = "Red bell pepper")
-        val state = OffersState(listOf(curry, paprika), listOf(OfferSourceStatus(Store.JUMBO, null, 1, null)))
-
-        val shown = state.withoutExcluded(listOf(exclusion(Store.JUMBO, "Hela curry", 3)))
-
-        // Unmatched, and without the verdict, which the server gives the account's own offers only.
-        assertEquals(curry.copy(ingredientId = null, ingredientName = null, verdict = null), shown.offers[0])
-        assertEquals(paprika, shown.offers[1])
-        assertEquals(state.sources, shown.sources)
     }
 }

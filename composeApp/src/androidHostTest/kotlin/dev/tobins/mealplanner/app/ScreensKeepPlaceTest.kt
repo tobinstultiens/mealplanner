@@ -139,6 +139,20 @@ class ScreensKeepPlaceTest {
     }
 
     @Test
+    fun theFourTabsTitlesSitAtTheSameHeight() {
+        startApp()
+        // Each tab's title, after the tab it is on; "Shopping" and "Progress" are in the bottom bar too, below the title.
+        val titles = listOf("Diary" to "Today", "Recipes" to "Cook this week", "Shopping" to "Shopping", "Progress" to "Progress")
+        val tops = titles.map { (tab, title) ->
+            openTab(tab)
+            await("the title \"$title\"") { compose.onAllNodesWithText(title, useUnmergedTree = true).fetchSemanticsNodes().size == if (tab == title) 2 else 1 }
+            compose.waitForIdle()
+            title to compose.onAllNodesWithText(title, useUnmergedTree = true).fetchSemanticsNodes().minOf { it.boundsInRoot.top }
+        }
+        assertEquals(1, tops.map { it.second }.toSet().size, "the titles' tops: $tops")
+    }
+
+    @Test
     fun anotherLoginOpensOnTheFirstTabNotWhereTheLastAccountLeftOff() {
         startApp()
         waitFor("Today")

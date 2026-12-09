@@ -29,11 +29,11 @@ import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.load
 
 /**
- * The last value each screen loaded, by key (`plan:2026-11-16`, `day:2026-11-16`, `recipes`, `recipe:4`,
- * `offers`, `pantry`, `weights`), so that a screen that comes back starts from what it showed and
- * refreshes behind it instead of showing a spinner. It lives in memory only: a cold start begins empty.
+ * The last value each screen loaded, by key (`diary:2026-11-16`, `recipes`, `recipe:4`, `weights`), so that a screen
+ * that comes back starts from what it showed and refreshes behind it instead of showing a spinner. It lives in memory
+ * only: a cold start begins empty.
  * [App] makes a new one with every [ApiClient], so what one account loaded is never shown to the next.
- * Only the oldest entries go when more than [capacity] are kept (a plan or a day for every date looked at).
+ * Only the oldest entries go when more than [capacity] are kept (a day for every date looked at).
  */
 class ScreenMemory(private val capacity: Int = 64) {
     private val values = LinkedHashMap<String, Any>()

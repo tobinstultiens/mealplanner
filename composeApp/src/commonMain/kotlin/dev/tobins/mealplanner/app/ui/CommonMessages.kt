@@ -28,11 +28,11 @@ enum class CommonMsg(override val english: String, override val dutch: String) :
     WENT_WRONG("something went wrong", "er ging iets mis"),
     UNREADABLE_ANSWER("the server's answer could not be read", "het antwoord van de server was niet te lezen"),
 
-    // --- Today
+    // --- Nutrition
     KCAL_PROTEIN("{0} kcal · {1} g protein", "{0} kcal · {1} g eiwit"),
     KCAL_PROTEIN_FIBRE("{0} kcal · {1} g protein · {2} g fibre", "{0} kcal · {1} g eiwit · {2} g vezels"),
 
-    // --- Formatted facts (recipes, offers, plans)
+    // --- Formatted facts (recipes, offers)
     OFFER_WAS("(was {0})", "(was {0})"),
     ON_OFFER("on offer", "in de aanbieding"),
     NO_AMOUNTS_YET("No amounts yet", "Nog geen hoeveelheden"),
@@ -44,23 +44,8 @@ enum class CommonMsg(override val english: String, override val dutch: String) :
     // --- Settings
     SETTINGS("Settings", "Instellingen"),
 
-    // --- Plan
-    WEEK_OF("Week of {0}", "Week van {0}"),
-    PREVIOUS_WEEK("Previous week", "Vorige week"),
-    NEXT_WEEK("Next week", "Volgende week"),
+    // --- Profile
     OPEN_PROFILE("Open profile", "Open profiel"),
-
-    // The fresh ingredients the week leaves over (issue 244): {0} is the euros, {1} the list; MORE ends a long list.
-    WEEK_REST("About {0} of fresh ingredients left over: {1}", "Ongeveer {0} aan verse ingrediënten over: {1}"),
-    WEEK_REST_MORE("{0} and {1} more", "{0} en nog {1}"),
-
-    // --- Foods in a slot (issue 358)
-    FOOD_UNCOUNTED("{0} · not counted", "{0} · telt niet mee"),
-
-    // --- One batch eaten partly as meals and partly as sides (issue 269)
-    COOK_PREP("Cook {0}: {1} now, {2} for the prep's later meals", "Kook {0}: {1} nu, {2} voor de latere maaltijden van de prep"),
-    NOTHING_TO_COOK_PREPPED("Prepped on {0}: nothing to cook", "Geprept op {0}: niets te koken"),
-    KEEPS_NOT("not prepped", "niet geprept"),
 
     // --- Recipe editor
     NAME("Name", "Naam"),
@@ -69,28 +54,6 @@ enum class CommonMsg(override val english: String, override val dutch: String) :
 
     // --- A product with the values of its label and named portions (issue 351)
     SAVE_FAILED("Could not save: {0}", "Opslaan is niet gelukt: {0}"),
-
-    // --- Offers
-    OFFERS("Offers", "Aanbiedingen"),
-
-    // --- Pantry
-    PANTRY("Pantry", "Voorraad"),
-    SEARCH_INGREDIENTS("Search ingredients", "Zoek ingrediënten"),
-
-    // --- Recipes
-    LINK_INGREDIENTS("Link ingredients", "Ingrediënten koppelen"),
-
-    // --- Recipe detail
-    COOK_SERVINGS("Cook {0}", "Kook {0}"),
-    COOK_WITH_LEFTOVERS(
-        "Cook {0}: {1} now, {2} for tomorrow's lunch",
-        "Kook {0}: {1} nu, {2} voor de lunch van morgen",
-    ),
-    NOTHING_TO_COOK_LEFTOVERS(
-        "Leftovers of yesterday's dinner: nothing to cook",
-        "Restjes van het eten van gisteren: niets te koken",
-    ),
-    NOTHING_TO_COOK_SKIPPED("Skipped: nothing to cook", "Overgeslagen: niets te koken"),
 
     // --- Errors made by the app (the server's own messages are shown as they come)
     SERVER_ANSWERED("The server answered {0} {1}", "De server antwoordde met {0} {1}"),
@@ -114,7 +77,7 @@ enum class CommonMsg(override val english: String, override val dutch: String) :
     KEEP_EDITING("Keep editing", "Blijven bewerken"),
     DISCARD("Discard", "Weggooien"),
 
-    // --- Link ingredients
+    // --- Ingredients
     INGREDIENTS_LOAD_FAILED("Could not load ingredients", "De ingrediënten konden niet worden geladen"),
     ;
 }
@@ -127,10 +90,9 @@ enum class CommonPlural(
     override val dutchOther: String,
 ) : Plural {
     SERVINGS("{0} serving", "{0} servings", "{0} portie", "{0} porties"),
-    DAYS("{0} day", "{0} days", "{0} dag", "{0} dagen"),
 
-    /** For an amount that may be fractional: the count only picks the form, `{1}` is the amount as written. */
-    SERVINGS_AMOUNT("{1} serving", "{1} servings", "{1} portie", "{1} porties"),
+    /** For an amount that may be fractional: the count only picks the form, `{1}` is the amount as written (`1.5 pieces`). */
+    PIECES_AMOUNT("{1} piece", "{1} pieces", "{1} stuk", "{1} stuks"),
     INGREDIENTS_TO_LINK("{0} ingredient to link", "{0} ingredients to link", "{0} ingrediënt om te koppelen", "{0} ingrediënten om te koppelen"),
     ;
 }

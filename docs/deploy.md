@@ -249,16 +249,16 @@ every network but the two it needs.
 5. **One request to try it** *(not run)*: ask for `test-request` with
    `curl -s -X POST https://mealplanner.<DOMAIN>/api/registration -H 'Content-Type: application/json' -d '{"username":
    "test-request", "displayName": "Test", "email": "<an address of yours>", "password": "<ten characters or more>"}'`,
-   which answers `{"username":"test-request"}` (from part 3's app release on, the login screen's form does the same).
+   which answers `{"username":"test-request"}` (the login screen's form of part 3's app did the same, until issue 478 removed it).
    Check: LLDAP's web page has `test-request` in no group; logging in to the meal planner as it says the request waits.
-   Reject it as the owner: with part 3's app, in its Requests list; before it,
+   Reject it as the owner (the app's Requests list, from part 3 until issue 478, is gone):
    `curl -s -X POST -H 'Authorization: Bearer <an access token of the owner>' https://mealplanner.<DOMAIN>/api/registrations/test-request/reject`
    (logged in to the web client as the owner, the access token is in the browser's local storage, key `auth.session`).
    Check: LLDAP no longer has it.
    `docker logs mealplanner-registration` shows each step with the user name, and neither log shows the password.
 
-**Going back.** Remove `MEALPLANNER_REGISTRATION` and deploy: `GET /api/registration` answers `{"open":false}` (so part 3's
-login screen no longer offers the form), and new requests are refused; those waiting can still be decided on and still expire. To remove the helper too, first decide on every
+**Going back.** Remove `MEALPLANNER_REGISTRATION` and deploy: `GET /api/registration` answers `{"open":false}` (so an app of part 3 from
+before issue 478 no longer offers the form), and new requests are refused; those waiting can still be decided on and still expire. To remove the helper too, first decide on every
 waiting request, then remove the two `MEALPLANNER_REGISTRATION_HELPER_*` settings, the helper's container and network,
 and the LLDAP user `mealplanner-registration`.
 

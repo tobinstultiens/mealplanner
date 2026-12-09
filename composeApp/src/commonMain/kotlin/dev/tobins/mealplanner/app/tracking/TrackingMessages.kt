@@ -63,6 +63,7 @@ enum class TrackingMsg(override val english: String, override val dutch: String)
     // --- The diary (issue 466)
     TAB_DIARY("Diary", "Dagboek"),
     DIARY_LOAD_FAILED("Could not load your diary", "Je dagboek kon niet worden geladen"),
+    SET_UP_PROFILE_HINT("Set up your profile under Progress to see targets.", "Stel je profiel in onder Voortgang om je doelen te zien."),
     LOG_FOOD("Log food", "Eten loggen"),
     KCAL_LEFT("kcal left", "kcal over"),
     KCAL_OVER("kcal over", "kcal te veel"),
