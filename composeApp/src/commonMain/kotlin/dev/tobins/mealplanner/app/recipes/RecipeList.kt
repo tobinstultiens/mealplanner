@@ -54,6 +54,7 @@ import dev.tobins.mealplanner.app.rememberFrontReturns
 import dev.tobins.mealplanner.app.rememberScreenMemory
 import dev.tobins.mealplanner.app.ui.AppIcons
 import dev.tobins.mealplanner.app.ui.AppSnackbarHost
+import dev.tobins.mealplanner.app.ui.BackButton
 import dev.tobins.mealplanner.app.ui.BarAction
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.EmptyState
@@ -74,7 +75,8 @@ import dev.tobins.mealplanner.app.ui.AppTextField
  * changes that without opening the recipe, and a long press (or "Select recipes" in the menu, for
  * whoever has no long press) selects several, to put in or take out of the rotation or remove in one step.
  * [initialChoice] and [initiallySelected] only say where a new screen starts: pictures and tests start it
- * on another choice, or with a selection.
+ * on another choice, or with a selection. With [onBack] the list is a screen opened from the Recipes tab ("All my recipes")
+ * and has a back arrow; without, it is a tab.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -86,6 +88,7 @@ fun RecipeListScreen(
     onNewRecipe: () -> Unit,
     initialChoice: RotationChoice = RotationChoice.ALL,
     initiallySelected: Set<Long>? = null,
+    onBack: (() -> Unit)? = null,
 ) {
     val t = LocalStrings.current
     var generating by remember { mutableStateOf(false) }
@@ -120,7 +123,9 @@ fun RecipeListScreen(
         topBar = {
             TopAppBar(
                 title = { Text(if (selection.selecting) t(RecipesMsg.SELECT_RECIPES) else t(RecipesMsg.TAB_RECIPES)) },
-                navigationIcon = { if (selection.selecting) BarAction(AppIcons.Close, t(RecipesMsg.STOP_SELECTING), selection::stop) },
+                navigationIcon = {
+                    if (selection.selecting) BarAction(AppIcons.Close, t(RecipesMsg.STOP_SELECTING), selection::stop) else onBack?.let { BackButton(it) }
+                },
                 actions = {
                     if (!selection.selecting) {
                         BarAction(AppIcons.Add, t(RecipesMsg.NEW_RECIPE), onNewRecipe)

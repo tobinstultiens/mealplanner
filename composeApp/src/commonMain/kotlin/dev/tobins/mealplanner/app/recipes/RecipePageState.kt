@@ -1,0 +1,274 @@
+package dev.tobins.mealplanner.app.recipes
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import dev.tobins.mealplanner.api.DiaryDay
+import dev.tobins.mealplanner.api.MappedLine
+import dev.tobins.mealplanner.api.OfferExclusionRequest
+import dev.tobins.mealplanner.api.PickInput
+import dev.tobins.mealplanner.api.RecipeDetail
+import dev.tobins.mealplanner.api.RecipeOffer
+import dev.tobins.mealplanner.api.RecipeOrder
+import dev.tobins.mealplanner.api.RecipePick
+import dev.tobins.mealplanner.api.RecipeServing
+import dev.tobins.mealplanner.app.LoadState
+import dev.tobins.mealplanner.app.ScreenMemory
+import dev.tobins.mealplanner.app.Strings
+import dev.tobins.mealplanner.app.ui.CommonMsg
+import dev.tobins.mealplanner.app.ui.Load
+import dev.tobins.mealplanner.app.ui.changeFailure
+import dev.tobins.mealplanner.app.ui.formatAmount
+import dev.tobins.mealplanner.app.ui.load
+import dev.tobins.mealplanner.app.ui.scaled
+import dev.tobins.mealplanner.app.ui.shortName
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+/**
+ * What the recipe's page shows (issue 472): the recipe with its ingredients, a serving of it as the week's offers at the
+ * account's stores make it ([serving], null for a recipe that is no meal with servings), its pick for the week ([pick]) and
+ * today's diary ([day], null until the account has targets or when it could not be read), which "left today" is worked out from.
+ */
+internal data class RecipePageData(
+    val detail: RecipeDetail,
+    val serving: RecipeServing?,
+    val pick: RecipePick?,
+    val day: DiaryDay?,
+)
+
+/**
+ * One serving of the recipe: the week's [RecipePageData.serving] when the ranking has the recipe, else what the recipe itself
+ * says (its nutrition and cost, with no offers), so that a recipe the ranking leaves out still shows its numbers. Null when
+ * it has no amounts to count.
+ */
+internal val RecipePageData.oneServing: RecipeServing?
+    get() = serving ?: detail.summary.nutrition?.let { nutrition ->
+        val each = nutrition.perServing
+        val cost = detail.summary.cost
+        RecipeServing(
+            recipeId = detail.summary.id,
+            title = detail.summary.title,
+            imageUrl = detail.summary.imageUrl,
+            kcal = each.kcal,
+            proteinG = each.proteinG,
+            carbsG = each.carbsG,
+            fatG = each.fatG,
+            fibreG = each.fibreG,
+            nutritionComplete = nutrition.complete,
+            costPerServing = cost?.perServingWithOffers,
+            savingPerServing = cost?.let { it.perServing - it.perServingWithOffers },
+        )
+    }
+
+/**
+ * What the recipe's page loads, sends and shows while that runs or fails; the composable draws what is here and tells it
+ * what the person did. A plain class in the screen's own [scope], as [RecipesTabState] is; what it loaded stays in the [memory].
+ *
+ * The recipe is [loaded] with what lies beside it, which the page can do without: when the ranking, the picks or the diary
+ * cannot be read the page shows the recipe alone. "Ingredients for N" ([servings]) starts at what the recipe makes and
+ * scales the amounts ([lines]); it is also the number of servings a pick takes. "Log it now" logs a serving of the pick when
+ * the recipe is picked and has one left, so that the pick counts it, else of the recipe.
+ */
+internal class RecipePageState(
+    private val server: RecipePageServer,
+    private val scope: CoroutineScope,
+    memory: ScreenMemory,
+    private val recipeId: Long,
+    private val strings: () -> Strings,
+    private val voice: PicksVoice,
+    /** The Monday of this week, for the pick and the serving's offers. */
+    private val week: String,
+    /** Today's date (ISO), the day eating it is counted in. */
+    private val today: String,
+) {
+    /** The page as it was loaded, for [RefreshNotice][dev.tobins.mealplanner.app.RefreshNotice]. */
+    val loaded = LoadState<RecipePageData>(memory, "recipe-page:$recipeId")
+
+    /** What the page shows: the spinner, the recipe, or why there is none. */
+    val page: Load<RecipePageData> get() = loaded.value
+
+    private var chosenServings: Int? by mutableStateOf(null)
+
+    /** True while the pick is being changed. */
+    var picking: Boolean by mutableStateOf(false)
+        private set
+
+    /** True while a serving is being logged. */
+    var logging: Boolean by mutableStateOf(false)
+        private set
+
+    private val data: RecipePageData? get() = (page as? Load.Ready)?.value
+
+    /** The servings the ingredients are shown for: the person's choice, else what the recipe makes, else one. */
+    val servings: Int get() = chosenServings ?: data?.detail?.summary?.servings?.takeIf { it > 0 } ?: 1
+
+    /** Whether the recipe says how many servings it makes: without, there is no serving to count, pick or log. */
+    val hasServings: Boolean get() = data?.detail?.summary?.servings?.takeIf { it > 0 } != null
+
+    /** Whether the recipe is picked for the week. */
+    val picked: Boolean get() = data?.pick != null
+
+    /** What eating a serving today leaves of the day; null when the diary or a serving is not known. */
+    val leftToday: LeftToday? get() = data?.let { leftToday(it.day, it.oneServing) }
+
+    /** One serving's numbers, cost and saving, for the numbers on the page. */
+    val oneServing: RecipeServing? get() = data?.oneServing
+
+    /** The ingredient lines for [servings], each with the week's offer on it. */
+    val lines: List<PageLine> get() = data?.let { pageLines(it.detail, it.serving, servings, strings()) }.orEmpty()
+
+    /** Loads the recipe and what lies beside it; whether the recipe was answered. */
+    suspend fun refresh(): Boolean = loaded.refresh {
+        val detail = server.recipe(recipeId)
+        val serving = beside { server.ranked(week, RecipeOrder.SAVING) }?.recipes?.firstOrNull { it.recipeId == recipeId }
+        val pick = beside { server.picks(week) }?.picks?.firstOrNull { it.recipe.recipeId == recipeId }
+        RecipePageData(detail, serving, pick, beside { server.diary(today) })
+    }
+
+    /** What the page can do without: null when it could not be read. */
+    private suspend fun <T> beside(call: suspend () -> T): T? = (load(call) as? Load.Ready)?.value
+
+    /** One serving more in "Ingredients for N", at most what a pick may take. */
+    fun more() {
+        chosenServings = (servings + 1).coerceAtMost(PickInput.MAX_SERVINGS)
+    }
+
+    /** One serving fewer, at least one. */
+    fun fewer() {
+        chosenServings = (servings - 1).coerceAtLeast(1)
+    }
+
+    /** "Pick for this week" with [servings] servings, or takes the pick back when the recipe is picked. */
+    fun togglePick() {
+        val current = data ?: return
+        if (picking || !hasServings) return
+        picking = true
+        scope.launch {
+            val result = load {
+                if (current.pick != null) server.unpick(week, recipeId) else server.pick(week, recipeId, servings)
+            }
+            picking = false
+            when (result) {
+                is Load.Ready -> showPick(result.value.picks.firstOrNull { it.recipe.recipeId == recipeId })
+                is Load.Failed -> voice.say(changeFailure(result, RecipesMsg.PICK_FAILED) { refresh() })
+                Load.Loading -> Unit
+            }
+        }
+    }
+
+    /** "Log it now": one serving eaten today, and today's diary as the server answers it. */
+    fun logNow() {
+        val current = data ?: return
+        if (logging || !hasServings) return
+        logging = true
+        scope.launch {
+            val pick = current.pick?.takeIf { it.servingsLeft > 0 }
+            val result = load { if (pick != null) server.logPick(today, pick.id) else server.logRecipe(today, recipeId) }
+            logging = false
+            when (result) {
+                is Load.Ready -> {
+                    showDay(result.value)
+                    // The pick has a serving fewer to eat now.
+                    beside { server.picks(week) }?.let { showPick(it.picks.firstOrNull { p -> p.recipe.recipeId == recipeId }) }
+                    voice.say(strings()(RecipesMsg.SERVING_LOGGED, current.detail.summary.title))
+                }
+                is Load.Failed -> voice.say(changeFailure(result, RecipesMsg.LOG_FAILED) { refresh() })
+                Load.Loading -> Unit
+            }
+        }
+    }
+
+    /**
+     * Says that [offer] is not the ingredient it was matched to, "Not this ingredient": the server leaves it out of every
+     * saving from then on, so the page is asked for again, and a sentence says it was noted. [line] is the ingredient's line.
+     */
+    fun notThisIngredient(line: PageLine, offer: RecipeOffer) {
+        val ingredientId = line.mapped.ingredientId ?: return
+        scope.launch {
+            val result = load { server.excludeOffer(OfferExclusionRequest(offer.store, offer.product, ingredientId)) }
+            when (result) {
+                is Load.Ready -> {
+                    refresh()
+                    voice.say(strings()(RecipesMsg.OFFER_EXCLUDED, offer.product, offer.ingredient))
+                }
+                is Load.Failed -> voice.say(changeFailure(result, RecipesMsg.EXCLUDE_FAILED) { refresh() })
+                Load.Loading -> Unit
+            }
+        }
+    }
+
+    private fun showPick(pick: RecipePick?) {
+        data?.let { loaded.value = Load.Ready(it.copy(pick = pick)) }
+    }
+
+    private fun showDay(day: DiaryDay) {
+        data?.let { loaded.value = Load.Ready(it.copy(day = day)) }
+    }
+}
+
+/**
+ * What eating one serving today leaves of the day's targets: the kcal [kcalLeft] (negative when over), and the protein and
+ * fibre the day would have then against their targets; fibre is null when the account has no fibre target.
+ */
+internal data class LeftToday(
+    val kcalLeft: Int,
+    val protein: Int,
+    val proteinTarget: Int,
+    val fibre: Int?,
+    val fibreTarget: Int?,
+)
+
+/**
+ * What eating a serving of [serving] today leaves of [day]: its targets less what was logged and the serving. Null without
+ * a day with targets, or for a serving whose kcal are not known.
+ */
+internal fun leftToday(day: DiaryDay?, serving: RecipeServing?): LeftToday? {
+    val targets = day?.targets ?: return null
+    val kcal = serving?.kcal ?: return null
+    return LeftToday(
+        kcalLeft = (targets.kcal - day.eaten.kcal - kcal).roundToInt(),
+        protein = (day.eaten.proteinG + (serving.proteinG ?: 0.0)).roundToInt(),
+        proteinTarget = targets.proteinG,
+        fibre = targets.fibreG?.let { (day.eaten.fibreG + (serving.fibreG ?: 0.0)).roundToInt() },
+        fibreTarget = targets.fibreG,
+    )
+}
+
+/**
+ * An ingredient of the page: its [name] and [amount] for the servings shown, the [offer] the week has on it, and the
+ * [mapped] line it is made from. [uncounted] says the app could not count it, as no ingredient is linked to it, which the
+ * person can fix by linking the line to a food.
+ */
+internal data class PageLine(
+    val name: String,
+    val amount: String?,
+    val offer: RecipeOffer?,
+    val mapped: MappedLine,
+    val uncounted: Boolean,
+)
+
+/**
+ * The lines of [detail] for [servings] servings: amounts scaled from what the recipe makes (as written when it says no
+ * number), each with the offer of [serving] on its ingredient.
+ */
+internal fun pageLines(detail: RecipeDetail, serving: RecipeServing?, servings: Int, strings: Strings): List<PageLine> {
+    val makes = detail.summary.servings?.takeIf { it > 0 }
+    val factor = makes?.let { servings.toDouble() / it }
+    return detail.ingredients.map { mapped ->
+        val line = factor?.let { mapped.line.scaled(it) } ?: mapped.line
+        val quantity = line.amount?.let { formatAmount(it, strings.locale) }
+        PageLine(
+            name = if (line.unitIsTheIngredient) line.ingredientText else line.item,
+            amount = listOfNotNull(quantity, line.unit?.takeIf { quantity != null && !line.unitIsTheIngredient }).joinToString(" ").ifEmpty { null },
+            offer = mapped.ingredientName?.let { name -> serving?.offers?.firstOrNull { it.ingredient == name } },
+            mapped = mapped,
+            uncounted = mapped.ingredientName == null && !mapped.negligible && mapped.line.amount != null,
+        )
+    }
+}
+
+/** The offer as the page words it: its deal, or "on offer", at its store (`35% off at AH`). */
+internal fun RecipeOffer.dealAt(strings: Strings): String =
+    strings(RecipesMsg.DEAL_AT, deal?.takeIf { it.isNotBlank() } ?: strings(CommonMsg.ON_OFFER), store.shortName())

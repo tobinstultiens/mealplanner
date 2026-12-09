@@ -429,6 +429,15 @@ so it calls no server either; the ingredient picker it opens has a state class o
 outlive the page as the plan's do, but are not handed to a page made again by Android: a callback of the page
 (`onDeleted`, ...) runs only while the page is there.
 
+The Recipes tab and the recipe's page of the redesign (issue 472: `recipes/RecipesTabState.kt` and `RecipePageState.kt`, with
+`RecipesTabServer` and `RecipePageServer`) follow it too, with a server interface each and the calls in `PicksCalls.kt`. Neither
+queues its changes: a tap on a pick, "Log it now" or "Not this ingredient" is ignored while the same one is on its way, and a
+failure is said through a `PicksVoice`. The tab keeps the order and the stores switched off in the `ScreenMemory`, as what the
+person was doing; the page's number of servings stays with the state and starts again from what the recipe makes. The page
+shows what lies beside the recipe (the ranking, the pick, today's diary) only when it could be read, so that the recipe is
+never lost to a failure of those. They use no `shopping` or `tracking` code: the exclusion and the diary are asked in
+`PicksCalls.kt`, and the stores the account shops at are handed in by the app.
+
 The planning screen and "Another recipe" (`plan/PlanningState.kt`, `AnotherDinnerState.kt`, `PlanningServer.kt`) follow it
 too, with a server interface of their own, `PlanningServer`, that both share (the two are one flow: the same
 suggestions and hiding for the week), not `PlanServer`: it holds the planning calls, which the plan screen never

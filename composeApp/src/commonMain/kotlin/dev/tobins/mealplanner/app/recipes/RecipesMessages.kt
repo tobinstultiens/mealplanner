@@ -258,6 +258,61 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
 
     // --- The web client's last resort and its own wording (browser, not phone)
     SYNC_NONE_BROWSER("No cooking site set. Click to import recipes from one.", "Geen kookwebsite ingesteld. Klik om recepten te importeren."),
+
+    // --- The Recipes tab: my recipes ranked by the week's offers, and the pick for the week (issue 472)
+    RANKED_TITLE("Cook this week", "Kook deze week"),
+    RANKED_INTRO(
+        "Your own recipes, ranked by this week's offers at your stores. Pick the ones you feel like; you decide the day when you eat them.",
+        "Je eigen recepten, gerangschikt op de aanbiedingen van deze week bij je winkels. Kies wat je zin hebt; de dag bepaal je zelf als je ze eet.",
+    ),
+    SHOPPING_LIST("Shopping list", "Boodschappenlijst"),
+    ORDER_SAVING("Biggest saving", "Grootste besparing"),
+    ORDER_PROTEIN("Most protein", "Meeste eiwit"),
+    ORDER_FIBRE("Most fibre", "Meeste vezels"),
+    NO_STORE_SELECTED("Pick at least one store to see what is on offer.", "Kies minstens één winkel om te zien wat in de aanbieding is."),
+    NOTHING_TO_RANK(
+        "None of your recipes is a meal with a number of servings yet: only those are ranked.",
+        "Nog geen van je recepten is een maaltijd met een aantal porties: alleen die worden gerangschikt.",
+    ),
+    NO_OFFERS_ON_RECIPES(
+        "None of your recipes has an offer at these stores this week.",
+        "Geen van je recepten heeft deze week een aanbieding bij deze winkels.",
+    ),
+    ALL_MY_RECIPES("All my recipes", "Al mijn recepten"),
+    SAVE_AT("Save {0} at {1}", "Bespaar {0} bij {1}"),
+    COST_EACH("{0} per serving", "{0} per portie"),
+    UNIT_PROTEIN("protein", "eiwit"),
+    UNIT_FIBRE("fibre", "vezels"),
+    UNIT_CARBS("carbs", "koolhydraten"),
+    UNIT_FAT("fat", "vet"),
+    PICK_FOR_WEEK("Pick for this week", "Kies voor deze week"),
+    PICKED_FOR_WEEK("Picked for this week", "Gekozen voor deze week"),
+    PICK_FAILED("Could not change the pick: {0}", "Kon de keuze niet wijzigen: {0}"),
+
+    // --- The recipe's page
+    SAVE_AT_THIS_WEEK("Save {0} at {1} this week", "Bespaar {0} bij {1} deze week"),
+    ONE_SERVING("One serving", "Eén portie"),
+    IF_EAT_TODAY("If you eat it today", "Als je het vandaag eet"),
+    KCAL_LEFT("{0} kcal left", "Nog {0} kcal over"),
+    KCAL_OVER("{0} kcal over", "{0} kcal te veel"),
+    AFTER_THIS_DINNER("after this dinner.", "na dit diner."),
+    LEFT_PROTEIN_FIBRE(
+        "Protein {0} of {1} g and fibre {2} of {3} g, counting what you logged today.",
+        "Eiwit {0} van {1} g en vezels {2} van {3} g, met wat je vandaag logde.",
+    ),
+    LEFT_PROTEIN("Protein {0} of {1} g, counting what you logged today.", "Eiwit {0} van {1} g, met wat je vandaag logde."),
+    INGREDIENTS_FOR("Ingredients for {0}", "Ingrediënten voor {0}"),
+    ONE_SERVING_FEWER("One serving fewer", "Eén portie minder"),
+    ONE_SERVING_MORE("One serving more", "Eén portie meer"),
+    DEAL_AT("{0} at {1}", "{0} bij {1}"),
+    LINE_NOT_COUNTED("Not counted: no food is linked to it.", "Niet meegeteld: er is geen voedingsmiddel aan gekoppeld."),
+    LINK_TO_FOOD("Link to a food", "Koppel aan een voedingsmiddel"),
+    LOG_IT_NOW("Log it now", "Nu loggen"),
+    SERVING_LOGGED("Logged one serving of {0}.", "Eén portie {0} gelogd."),
+    LOG_FAILED("Could not log the serving: {0}", "Kon de portie niet loggen: {0}"),
+    OFFER_EXCLUDED("Noted: {0} is not {1}.", "Genoteerd: {0} is geen {1}."),
+    EXCLUDE_FAILED("Could not save that: {0}", "Kon dat niet opslaan: {0}"),
+    RECIPE_SETTINGS("Recipe settings", "Receptinstellingen"),
     ;
 }
 
@@ -296,6 +351,10 @@ enum class RecipesPlural(
     KEPT_MADE_IN_APP(
         "{0} recipe made or changed in the app stays: delete it from its own screen.", "{0} recipes made or changed in the app stay: delete them from their own screens.",
         "{0} recept dat je in de app maakte of aanpaste blijft: verwijder het op zijn eigen scherm.", "{0} recepten die je in de app maakte of aanpaste blijven: verwijder ze op hun eigen scherm.",
+    ),
+    DINNERS_PICKED(
+        "{0} dinner picked, no days attached", "{0} dinners picked, no days attached",
+        "{0} diner gekozen, zonder dag", "{0} diners gekozen, zonder dag",
     ),
     ;
 }

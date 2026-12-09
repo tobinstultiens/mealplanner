@@ -1200,6 +1200,29 @@ it was logged on of the last `ofDays`, and the `offer` with its `deal` and `stor
 
 404 for an ingredient not in the account, 400 for an id that is no number or a week that is no Monday. No table changes.
 
+### The Recipes tab and a recipe's page
+
+The app shows these in the Recipes tab (issue 472, `docs/design/redesign/Recipes.dc.html` and `Recipe.dc.html`; state in
+`recipes/RecipesTabState.kt` and `recipes/RecipePageState.kt`, the calls in `recipes/PicksCalls.kt`):
+
+- The tab ranks my recipes for this week with the chips of the stores the account shops at (a chip switches that store's
+  offers off for the ranking only; the account's own stores stay) and the order "Biggest saving", "Most protein" or "Most
+  fibre". Each card has the saving and its store, the cost per serving, kcal, protein, fibre, the offers on its ingredients
+  and "Pick for this week", which picks the recipe for the servings it makes (so that the shopping list holds a whole recipe)
+  and, as "Picked for this week", takes the pick back. The bar at the top counts the picks and leads to the Shopping tab.
+  With every store switched off the ranking is not asked for; with no recipe that is a meal with servings it says so.
+- "All my recipes" opens the list of every recipe with its search, the editor, the recipe bank and the rotation, as the tab
+  was before; a recipe opened from there or from the tab shows as the recipe's page.
+- The page shows a serving's kcal, protein, fibre, carbs and fat, what this week's offers save, what eating it today leaves
+  of the day's kcal and what protein and fibre the day would reach (from today's diary and the targets; nothing without
+  targets), and "Ingredients for N" with a stepper that starts at what the recipe makes and scales the amounts. Each
+  ingredient shows the offer on it with "Not this ingredient" (the server then leaves that offer out of every saving); a line
+  no ingredient is linked to says it was not counted and leads to the screen that links lines to foods. "Pick for this week"
+  picks with the servings shown; "Log it now" logs a serving of the pick when the recipe is picked and has one left (so that
+  the pick counts it), else of the recipe, and the page asks the diary again. A recipe with no number of servings shows no
+  serving and no buttons, only a line that asks for one. The menu at the top has the editor, cook mode and "Recipe settings",
+  the recipe screen of before with its rating, rotation and the rest; a recipe of the bank has that screen only.
+
 ## Web client
 
 `composeApp` also builds for the browser (`./gradlew :composeApp:wasmJsBrowserDistribution`), and the
@@ -1421,6 +1444,7 @@ wallpaper's (not yet decided, issue 464); the other roles, the type and the corn
 
 Layout is checked without an emulator: `ScreenshotTest` (`composeApp/src/androidHostTest`) renders the
 the diary (a day of three groups, also in Dutch, and an empty day), the log's food screen with a food picked (also in Dutch and at font scale 2), Plan (also in Dutch and with an empty rotation; both with an adjusted meal; with a prep and a share in the box, also in Dutch, and with that prep kept vacuum sealed, also in Dutch and at font scale 2), the Prep dialog (also in Dutch and at font scale 2, also eaten as a side), the Plan with sides next to meals (also in Dutch), the Plan with one batch eaten as sides and as a meal (also in Dutch), the Prep dialog with meals picked both ways (also in Dutch and at font scale 2), "Add a prepped side…" with batches still to make (also in Dutch and at font scale 2), the question that removes a prep and a share in the box on its last day (both also in Dutch; the question also of a prep that was made, of meals and of sides, in both languages, and of a prep of meals and sides, made or not, in both languages), a week holding only a meal of last week's batch on the Plan and Shopping (Shopping also in Dutch), the recipe of a later prepped meal and cook mode on a prep day (both also in Dutch), the Adjust screen of a meal with its quick add-ons and a later meal left short (also in Dutch), Shopping (also in shopping mode, with an empty week, per store and at one store), Pantry, Recipes (on each choice, selecting several, and in Dutch), the recipe bank, a recipe from it and the cooking-site dialog's choices, recipe detail (with its optional toppings, also in Dutch; in the rotation, out of it, no longer on the site), the recipe editor (a recipe taken from the cooking site, also in Dutch and at font scale 2; its search with "New product" last, also in Dutch), the product form (also in Dutch and at font scale 2, and new with what keeps Save off; and its lookup at AH, what it found and the form filled with the one picked, each also in Dutch and at font scale 2), the recipe picker (also with standard meals first and the line on a prep still to make, in Dutch and at font scale 2), the Plan's skip sheet and a recipe's standard-meal switch with what it made staples (both also in Dutch and at font scale 2), Offers, the price verdicts on Offers (early with one opened, and later, also in Dutch and at font scale 2 in both languages) and on Shopping (later, also in Dutch, at font scale 2 in both languages down to the advice, per store and in shopping mode in Dutch; the dialog of a tapped deal, early and later, also in Dutch and at font scale 2 in both languages), "Not this ingredient" on Offers and on a deal of Shopping with its snackbar (each also in Dutch and at font scale 2), Prices, Progress, the profile (in English and Dutch),
+the Recipes tab (also in Dutch, without a store chosen, and with no recipes) and a recipe's page (also picked, and in Dutch),
 Settings and login screens (the login with a known server and with the address asked for, offering "Register a new account", and saying a request waits for approval, also in Dutch), the form that asks for an account (empty, after Send with every field wrong, refused by the server, and sent; each also in Dutch and at font scale 2), the owner's Requests card of Settings (also in Dutch and at font scale 2), the "Not this ingredient" list of Settings (also in Dutch and at font scale 2), the Notifications card (in English and Dutch, with notifications refused by Android, at font scale 2 in both languages, and the owner's with "Account requests"), the empty states of Recipes, Offers and Prices, and the whole app shell (with the bottom bar, logged in
 with a fake session) on the JVM with Robolectric and Roborazzi, and compares each with its picture in
 `composeApp/src/androidHostTest/screenshots`. The screens talk to `FakeBackend`, a local server with fixed

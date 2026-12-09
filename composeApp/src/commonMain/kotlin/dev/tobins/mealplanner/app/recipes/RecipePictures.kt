@@ -11,6 +11,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
@@ -61,11 +62,11 @@ fun recipePicture(imageUrl: String?): RecipePicture? {
 }
 
 /**
- * The photo, cropped to fill [modifier]'s size with rounded corners. Decorative: the title beside it
+ * The photo, cropped to fill [modifier]'s size with corners of [corner]. Decorative: the title beside it
  * names the recipe. While it loads, or when it fails, the area shows the theme's surface colour.
  */
 @Composable
-fun RecipePhoto(picture: RecipePicture, modifier: Modifier = Modifier) {
+fun RecipePhoto(picture: RecipePicture, modifier: Modifier = Modifier, corner: Dp = 8.dp) {
     val context = LocalPlatformContext.current
     val token = picture.images.accessToken()
     val request = remember(picture.address, token, context) {
@@ -74,7 +75,7 @@ fun RecipePhoto(picture: RecipePicture, modifier: Modifier = Modifier) {
             .apply { token?.let { httpHeaders(NetworkHeaders.Builder().set("Authorization", "Bearer $it").build()) } }
             .build()
     }
-    Box(modifier.clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
+    Box(modifier.clip(RoundedCornerShape(corner)).background(MaterialTheme.colorScheme.surfaceVariant)) {
         AsyncImage(
             model = request,
             contentDescription = null,

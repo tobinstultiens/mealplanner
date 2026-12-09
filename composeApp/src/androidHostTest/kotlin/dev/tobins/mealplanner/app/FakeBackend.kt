@@ -69,6 +69,7 @@ import dev.tobins.mealplanner.app.recipes.addOns
 import dev.tobins.mealplanner.app.recipes.bank
 import dev.tobins.mealplanner.app.recipes.changeRecipes
 import dev.tobins.mealplanner.app.recipes.detailJson
+import dev.tobins.mealplanner.app.recipes.picksRoute
 import dev.tobins.mealplanner.app.recipes.mine
 import dev.tobins.mealplanner.app.recipes.recipesJson
 import dev.tobins.mealplanner.app.recipes.summary
@@ -368,6 +369,7 @@ class FakeBackend(
 
     internal fun route(method: String, path: String, sent: String, query: Map<String, String> = emptyMap()): String? {
         val parts = path.trim('/').split('/')
+        picksRoute(method, parts, query, sent)?.let { return it }
         if (parts.getOrNull(1) == "plans" && (parts.getOrNull(3) == "planning" || parts.lastOrNull() == "move")) return planningRoute(method, path, sent, query)
         if (parts.getOrNull(1) == "recipes" && method != "GET") return changeRecipes(method, parts, sent)
         if (parts.getOrNull(1) == "registration" || parts.getOrNull(1) == "registrations") return registrationRoute(method, parts, sent)
@@ -556,6 +558,16 @@ class FakeBackend(
 
     /** The recipes saved by the editor while [writing], by id. */
     internal val saved = java.util.concurrent.ConcurrentHashMap<Long, RecipeDetail>()
+
+    /** The recipes picked for any week (issue 472), each with its servings, in the order picked; the servings eaten of a pick by recipe id. */
+    internal val pickedRecipes: MutableList<Pair<Long, Int>> = CopyOnWriteArrayList()
+    internal val eatenOfPick = java.util.concurrent.ConcurrentHashMap<Long, Int>()
+
+    /** The rankings asked for, as `SAVING AH,LIDL`: the order and the stores of each call. */
+    internal val rankingsAsked: MutableList<String> = CopyOnWriteArrayList()
+
+    /** The servings of recipes logged in the diary, which count towards the day. */
+    internal val servingsLogged: MutableList<dev.tobins.mealplanner.api.RecipeServing> = CopyOnWriteArrayList()
 
     /**
      * The account's "Not this ingredient" list (issue 316), the newest first: at first the two [madeBefore], for the list in
