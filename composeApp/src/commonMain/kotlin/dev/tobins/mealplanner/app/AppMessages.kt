@@ -74,8 +74,11 @@ enum class AppMsg(override val english: String, override val dutch: String) : Ms
     // --- Android: the notifications, their switches in Settings and the texts they post (issue 225)
     NOTIFY_UPDATE("App update", "App-update"),
     NOTIFY_UPDATE_HINT("When a new version is out", "Als er een nieuwe versie is"),
+    NOTIFY_WEIGH_IN("Weigh-in", "Wegen"),
+    NOTIFY_WEIGH_IN_HINT("When the last weigh-in is a week old", "Als je laatste meting een week oud is"),
     UPDATE_NOTIFICATION_TITLE("Meal planner {0} is available", "Meal planner {0} is beschikbaar"),
     UPDATE_NOTIFICATION_TEXT("Tap to update.", "Tik om bij te werken."),
+    WEIGH_IN_NOTIFICATION_TITLE("Time for a weigh-in", "Tijd om te wegen"),
 
     // --- The web client's last resort and its own wording (browser, not phone)
     CRASH_TITLE("Something went wrong", "Er ging iets mis"),
@@ -85,4 +88,14 @@ enum class AppMsg(override val english: String, override val dutch: String) : Ms
     ),
     CRASH_RELOAD("Reload", "Opnieuw laden"),
     ;
+}
+
+/** The texts of the app's shell that depend on a count, in English and Dutch. */
+enum class AppPlural(
+    override val englishOne: String,
+    override val englishOther: String,
+    override val dutchOne: String,
+    override val dutchOther: String,
+) : Plural {
+    LAST_WEIGH_IN("The last one was {0} day ago", "The last one was {0} days ago", "De vorige was {0} dag geleden", "De vorige was {0} dagen geleden"),
 }

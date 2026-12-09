@@ -296,7 +296,7 @@ Only what starts the app, or what several features share:
 | `Messages.kt`, `AppMessages.kt`, `Strings.kt` | The `Msg` and `Plural` interfaces and the list of every enum of texts; the texts only the app's shell shows (tabs, notifications, updates); the language and how a text is filled in |
 | `Platform.kt` | The `expect`s every screen needs (back, system bars, keyboard, locale, the browser or not); the `actual`s are in the root of `androidMain` and `wasmJsMain` |
 | `SettingsStorage.kt`, `ScreenMemory.kt` | What the app keeps on the device, and where each screen was left |
-| `Notifications.kt` | When to tell of a newer app, which the Android app posts |
+| `Notifications.kt`, `NotificationsServer.kt` | When to tell of a newer app and of a weigh-in due, which the Android app posts, and the one call the check makes to the server |
 | `AppUpdates.kt`, `StayCurrent.kt` | Checking for a newer app; they belong to the app, not to a feature |
 
 The root may use every feature, and every feature may use the root. Test helpers that tests of several

@@ -244,7 +244,7 @@ internal fun ExcludedOffers(exclusions: OfferExclusionQueue, snackbar: SnackbarH
 }
 
 /**
- * One switch per kind of notification, kept on this device: since issue 478 the app's update alone. Turning one on asks for
+ * One switch per kind of notification, kept on this device: the app's update and the weigh-in. Turning one on asks for
  * the system's permission where it needs asking; while a switch is on and the system does not let the app post, the card
  * says so, with the way to the system's settings, until the platform reports otherwise ([NotificationAccess.allowed]).
  */

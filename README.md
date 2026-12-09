@@ -108,15 +108,18 @@ offers, regular prices, their history and the NEVO data are shared.
   could not be renewed for a while. A renewal without an answer (a network error) or without the server's
   login settings ends nothing, and neither counts nor starts the count afresh; until the session ends, the
   next request tries again. Ending a session forgets the shopping lists stored for it, with their unsent ticks.
-- Renewals go one at a time through `LoginExchange.renew`, whoever asks: every client of the login, such as the
-  screens and the client of a screen Android made again. A provider that rotates refresh tokens takes each one
+- Renewals go one at a time through `LoginExchange.renew`, whoever asks: the screens, the client of a screen
+  Android made again, and the Android app's background check of the notifications (issues 225 and 504). A provider that rotates refresh tokens takes each one
   once, so two renewals at the same moment would end the session; a caller whose refused token was replaced
   meanwhile gets the stored session without asking the provider again, but only while that session's token
   runs out more than 5 minutes from now by the device's clock (the client retries a request once, so a token
   that has run out too would fail it; the margin covers the retry and a server clock ahead of the device's).
   Otherwise, and whenever the refused token is the stored one, the stored session is renewed. The app's background
-  check (see "Android app", "Notifications") asks only GitHub for a newer release and never the server, so it renews
-  nothing.
+  check (see "Android app", "Notifications") asks the server for a weigh-in due, only while that switch is on, and renews
+  through the same exchange, quietly: a refusal or an error there ends nothing and is not counted towards the rule above,
+  since nobody is there to log in again and a provider down overnight must not log the user out behind their back; the
+  screens find out at their next request and decide as above. A renewal there that works is kept, and ends a run of
+  failures as any renewal that works does.
 - The server accepts JWT access tokens (RS256) from that issuer issued to that client, checked against
   the provider's keys. The token's subject is the account; new accounts start with the default
   ingredient catalogue. `GET /api/me` names the caller.
@@ -470,7 +473,7 @@ Since issue 478 the Android app and the web client no longer have:
 | The Offers and Prices screens | The offers on the Recipes tab, a recipe's page and the shopping list; "Not this ingredient" on a recipe's page and its list in Settings |
 | The dialog that generates a recipe | Writing one in the editor |
 | Asking for an account, and the owner's requests in Settings | The owner adds people to the server's group (`docs/deploy.md`) |
-| The notifications of what is due today (offers ending, plan next week, dinner, prepped food, weigh-in, account requests) | The update notice only ("Android app", "Notifications") |
+| The notifications of what is due today (offers ending, plan next week, dinner, prepped food, account requests) | The update notice and the weigh-in reminder ("Android app", "Notifications") |
 
 An address of a removed screen (`#/plan`, `#/pantry`, `#/offers`, `#/prices`, `#/mapping`, `#/register` and the like)
 and a tab an older app saved open the diary. The server still answers the routes of these features for installed apps
@@ -959,20 +962,28 @@ Screens keep their place. Opening a recipe (or the bank, the profile and so on) 
 
 Cook mode: the **Cook** button on a recipe (one of mine or from the bank) opens big rows to tick the ingredients, with the amounts of the recipe screen, and the steps one per card: the numbered list of the instructions, or, when there is none, every non-empty line (steps typed one per line in the editor). Tapping a row ticks it (dimmed, not moved); tapping a step marks it done and makes the next one the current, highlighted one. The screen stays on while it is open (Android: the window flag; browser: the Screen Wake Lock API where the browser has it, taken again when the tab shows). Ticks live in the saved instance state and go with the recipe screen; nothing is sent to the server. With the last step done it says "All steps done"; Back leaves cook mode for the recipe.
 
-**Notifications** (Android only, issue 225). The app has one notification: a newer release of the app (release
+**Notifications** (Android only, issue 225). The app has two notifications. A newer release of the app (release
 builds only), once per version, from 08:00 and not after 22:00 by the device's clock; a tap opens the app, which offers
-the update. Progress → Settings → Notifications has its switch (on unless turned off), kept on the device, and its
-Android notification channel (`updates`) is the one the daily update check had, so what the user set for it stays.
-The notifications of what was due today (offers ending, plan next week, weigh-in, dinner today, mark what you ate,
-prepped food to throw away, account requests) went with the screens they opened (issue 478): the app no longer asks
-`GET /api/notifications`, and its start deletes their channels, and with them what they left in the tray, so the
-system's settings list only the update.
+the update. And the reminder to weigh in (issue 504), from 08:00 and not after 22:00, when the server says the newest
+weigh-in is 7 or more days old and the account has a profile (`weighIn` of `GET /api/notifications`); it is told once
+the day it is due and again seven days later while it still is, and a tap opens Progress. Progress → Settings →
+Notifications has a switch for each, kept on the device: the update's is on until turned off, the weigh-in's is off
+until turned on, and neither is told while off. Each has its Android notification channel (`updates`, the one the daily
+update check had, so what the user set for it stays, and `weighIn`).
+The other notifications of what was due today (offers ending, plan next week, dinner today, mark what you ate,
+prepped food to throw away, account requests) went with the screens they opened (issue 478): the app no longer reads
+their parts of `GET /api/notifications`, and its start deletes their channels, and with them what they left in the tray,
+so the system's settings list only the two.
 
-One WorkManager job (`NotificationWorker`) checks the release every four hours on any network, as Android allows; the
-schedule outlives the app being swiped away and a reboot, and a force stop cancels it until the app is next opened.
+One WorkManager job (`NotificationWorker`) checks every four hours on any network, as Android allows, and once just
+after 08:00 each day (`NotificationWindows`), since the periodic run's times are Android's and may never fall inside the
+window; a debug build checks for the weigh-in too, only the update check is left out there. The check asks GitHub for
+the release when the update's switch is on, and the server only while the weigh-in's switch is on and its window is open.
 What decides (the switch, what was told already and the hours) is common code (`NotificationPlanner`); Android only
-schedules, asks GitHub and posts. The check never shows an error and asks nothing of the server, so it renews no login.
-Turning the switch on asks for the permission where Android needs it; while it is on and Android does not let the app
+schedules, asks and posts. The check never shows an error: with no login, or no answer, nothing is told and the next run
+asks again; a renewal of the login goes through the same exchange as the screens' (`LoginExchange`), one at a time and
+quietly (see "Accounts and login").
+Turning a switch on asks for the permission where Android needs it; while one is on and Android does not let the app
 post, the card says so with "Open Android settings", read again each time the app resumes.
 
 Emulator on this machine (`avdmanager` stores devices under `~/.config/.android/avd`, where the
