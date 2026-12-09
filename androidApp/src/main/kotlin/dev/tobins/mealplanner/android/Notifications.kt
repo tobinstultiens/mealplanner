@@ -16,7 +16,9 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dev.tobins.mealplanner.app.AppUpdates
+import dev.tobins.mealplanner.app.BackgroundHealthWeightSource
 import dev.tobins.mealplanner.app.DueNotification
+import dev.tobins.mealplanner.app.HealthWeightSettings
 import dev.tobins.mealplanner.app.NotificationKind
 import dev.tobins.mealplanner.app.NotificationPlanner
 import dev.tobins.mealplanner.app.NotificationWindows
@@ -25,6 +27,7 @@ import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.appLanguage
 import dev.tobins.mealplanner.app.askWhatIsDueIfWanted
 import dev.tobins.mealplanner.app.deviceLocaleTag
+import dev.tobins.mealplanner.app.healthWeightOn
 import dev.tobins.mealplanner.app.notificationsAllowed
 import dev.tobins.mealplanner.app.putOpening
 import dev.tobins.mealplanner.app.serverSettings
@@ -36,7 +39,8 @@ import java.util.concurrent.TimeUnit
  * The one background check (issue 225), every four hours on any network, as often as Android allows, and once just after
  * each window opens ([NotificationWindows]), since the periodic run's times are Android's and may never fall inside a
  * window: the latest release, as the daily update check did before (not in a debug build, which a release cannot
- * replace), and, while logged in and the weigh-in's switch is on, whether the server says a weigh-in is due.
+ * replace), and, while logged in and the weigh-in's switch is on, whether the server says a weigh-in is due, after bringing in
+ * the weighings Health Connect holds where it allows reading in the background.
  * [NotificationPlanner] decides what to post; this only asks and posts. Without the system's permission it asks nothing;
  * a failure tells nothing, shows nothing and waits for the next run.
  */
@@ -55,7 +59,9 @@ class NotificationWorker(context: Context, params: WorkerParameters) : Coroutine
         }
         // On the main thread, where the login lives: a renewal the screen is making is waited for, not repeated.
         val facts = withContext(Dispatchers.Main) {
-            askWhatIsDueIfWanted(planner, storage, AppProcess.logins(app), storage.serverSettings(ServerSettings(BuildConfig.SERVER_URL)))
+            // With the Health Connect import on, a weighing of today it holds is brought in before the server is asked (issue 513).
+            val health = if (storage.healthWeightOn()) HealthWeightSettings(storage, BackgroundHealthWeightSource.of(app)) else null
+            askWhatIsDueIfWanted(planner, storage, AppProcess.logins(app), storage.serverSettings(ServerSettings(BuildConfig.SERVER_URL)), healthWeights = health)
         }
         val strings = Strings.of(storage.appLanguage(), deviceLocaleTag())
         for (due in planner.due(facts, update, strings)) {

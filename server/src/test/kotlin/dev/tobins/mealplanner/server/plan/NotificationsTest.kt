@@ -95,13 +95,13 @@ class NotificationsTest {
     private fun accountId(token: String) = db.userQueries.selectBySubject("sub-$token").executeAsOne().id
 
     /** What is due for the account of [token] when the server's today is [day]. */
-    private fun facts(day: String, token: String = "t"): NotificationFacts {
+    private fun facts(day: String, token: String = "t", phoneDay: String? = null): NotificationFacts {
         val foods = NevoFoods(FoodStore(db))
         val priceScope = PriceScope(db, emptyList(), null, foods)
         val offers = priceScope.offers
         val prices = priceScope.prices
         return UserScope(accountId(token), db, foods, offers, prices, null, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(day) })
-            .notifications.facts()
+            .notifications.facts(phoneDay?.let(LocalDate::parse))
     }
 
     /** A profile, which marking meals and the weigh-in need, and the offers stored. */
@@ -256,6 +256,39 @@ class NotificationsTest {
         val bob = clientFor("bob")
         bob.put("/api/weights/2026-11-01") { setBody(80.0) }
         assertNull(facts("2026-11-19", "bob").weighIn)
+    }
+
+    @Test
+    fun theDailyWeighInIsDueOnTheAppsDayWithoutAWeighingWhateverTheNewestIs() = testApplication {
+        start()
+        val http = clientFor("t").ready()
+        assertEquals("2026-11-17", facts("2026-11-17", phoneDay = "2026-11-17").weighInDay, "never weighed")
+        http.put("/api/weights/2026-11-16") { setBody(90.0) }
+
+        assertEquals("2026-11-17", facts("2026-11-17", phoneDay = "2026-11-17").weighInDay, "yesterday's weighing is no weighing of today")
+        assertNull(facts("2026-11-17", phoneDay = "2026-11-16").weighInDay, "a weighing that day")
+        assertNull(facts("2026-11-17").weighInDay, "an app that does not say its day (v0.1.16) is not asked")
+        http.put("/api/weights/2026-11-17") { setBody(89.5) }
+        assertNull(facts("2026-11-17", phoneDay = "2026-11-17").weighInDay, "entered")
+
+        // A phone whose day differs from the server's: the phone's day counts, not the server's.
+        assertEquals("2026-11-18", facts("2026-11-17", phoneDay = "2026-11-18").weighInDay, "the phone is a day ahead")
+        assertNull(facts("2026-11-18", phoneDay = "2026-11-17").weighInDay, "the phone is a day behind and has weighed")
+
+        val bob = clientFor("bob")
+        bob.put("/api/weights/2026-11-01") { setBody(80.0) }
+        assertNull(facts("2026-11-19", "bob", phoneDay = "2026-11-19").weighInDay, "no profile")
+    }
+
+    @Test
+    fun theRouteTakesTheAppsDayAndAnswersAsBeforeWithoutIt() = testApplication {
+        start()
+        val http = clientFor("t").ready()
+        assertNull(http.get("/api/notifications").body<NotificationFacts>().weighInDay)
+        assertEquals("2026-11-17", http.get("/api/notifications?today=2026-11-17").body<NotificationFacts>().weighInDay)
+        http.put("/api/weights/2026-11-17") { setBody(89.5) }
+        assertNull(http.get("/api/notifications?today=2026-11-17").body<NotificationFacts>().weighInDay)
+        assertEquals(HttpStatusCode.BadRequest, http.get("/api/notifications?today=tomorrow").status)
     }
 
     // --- Today's dinner and the meals to mark

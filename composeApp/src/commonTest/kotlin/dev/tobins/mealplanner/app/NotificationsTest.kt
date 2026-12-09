@@ -1,8 +1,9 @@
 package dev.tobins.mealplanner.app
 
 import dev.tobins.mealplanner.api.NotificationFacts
-import dev.tobins.mealplanner.api.WeighInDue
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.UtcOffset
+import kotlinx.datetime.asTimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -25,8 +26,8 @@ class NotificationsTest {
     private val en = Strings.English
     private val update = AppUpdate("0.1.9", "", "", "")
 
-    /** A weigh-in due on Saturday 21 November: the last one was 9 days ago. */
-    private val weighIn = NotificationFacts(date = "2026-11-21", weighIn = WeighInDue("2026-11-12", 9))
+    /** A weigh-in due on the phone's Saturday 21 November: the day has no weighing. */
+    private val weighIn = NotificationFacts(date = "2026-11-21", weighInDay = "2026-11-21")
 
     /** A planner whose device clock shows [time] (`HH:MM`) on [day]; in UTC, the zone every platform knows. */
     private fun at(time: String, day: String = "2026-11-21") = NotificationPlanner(
@@ -77,14 +78,28 @@ class NotificationsTest {
     }
 
     @Test
-    fun theWeighInIsToldAgainSevenDaysAfterItWasToldWhileItIsStillDue() {
+    fun theWeighInIsToldOnceADayOnEveryDayWithoutAWeighing() {
         storage.saveNotificationOn(NotificationKind.WEIGH_IN, true)
         assertEquals(listOf(NotificationKind.WEIGH_IN), postAt("09:00", newer = null, facts = weighIn))
         assertEquals(emptyList(), postAt("13:00", newer = null, facts = weighIn), "told today")
-        val later = NotificationFacts("2026-11-27", weighIn = WeighInDue("2026-11-12", 15))
-        assertEquals(emptyList(), postAt("09:00", "2026-11-27", null, later), "six days after")
-        val seven = NotificationFacts("2026-11-28", weighIn = WeighInDue("2026-11-12", 16))
-        assertEquals(listOf(NotificationKind.WEIGH_IN), postAt("09:00", "2026-11-28", null, seven), "seven days after")
+        assertEquals(emptyList(), postAt("21:00", newer = null, facts = weighIn), "told today")
+        val next = NotificationFacts("2026-11-22", weighInDay = "2026-11-22")
+        assertEquals(listOf(NotificationKind.WEIGH_IN), postAt("08:00", "2026-11-22", null, next), "the next day, whatever the days before")
+    }
+
+    @Test
+    fun aDayWithAWeighingGetsNoWeighInAndTheAppAsksAboutItsOwnDay() {
+        storage.saveNotificationOn(NotificationKind.WEIGH_IN, true)
+        assertEquals(emptyList(), postAt("09:00", newer = null, facts = NotificationFacts("2026-11-21")), "the server named no day: weighed")
+        // A phone at UTC+11 (Sydney) at 09:00 on the 22nd, when the server's day (UTC) is still the 21st: the phone's day is what the server
+        // is asked about and what is remembered as told.
+        val phone = NotificationPlanner(storage, object : Clock {
+            override fun now() = Instant.parse("2026-11-21T22:00:00Z")
+        }, UtcOffset(hours = 11).asTimeZone())
+        assertEquals("2026-11-22", phone.today())
+        assertTrue(phone.wantsFacts())
+        val serverOnTheDayBefore = NotificationFacts("2026-11-21", weighInDay = "2026-11-22")
+        assertEquals(listOf("2026-11-22"), phone.due(serverOnTheDayBefore, null, en).map { it.toldAs })
     }
 
     @Test
@@ -95,14 +110,13 @@ class NotificationsTest {
     }
 
     @Test
-    fun theWeighInSaysHowLongAgoInTheAppsLanguageAndOpensProgress() {
+    fun theWeighInIsWordedInTheAppsLanguageAndOpensProgress() {
         storage.saveNotificationOn(NotificationKind.WEIGH_IN, true)
         val english = at("09:00").due(weighIn, null, en).single()
-        assertEquals("Time for a weigh-in" to "The last one was 9 days ago", english.title to english.text)
+        assertEquals("Time for a weigh-in" to "No weigh-in yet today.", english.title to english.text)
         assertEquals(Route.TabRoute(Tab.PROGRESS), english.opening)
         val dutch = at("09:00").due(weighIn, null, Strings.Dutch).single()
-        assertEquals("Tijd om te wegen" to "De vorige was 9 dagen geleden", dutch.title to dutch.text)
-        assertEquals("The last one was 1 day ago", en.plural(AppPlural.LAST_WEIGH_IN, 1))
+        assertEquals("Tijd om te wegen" to "Vandaag nog niet gewogen.", dutch.title to dutch.text)
     }
 
     @Test

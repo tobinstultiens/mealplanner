@@ -133,6 +133,10 @@ enum class AccountsMsg(override val english: String, override val dutch: String)
         "Health Connect does not let the app read weight. Allow it in Health Connect; until then typing a weight works as before.",
         "Health Connect laat de app geen gewicht lezen. Sta het toe in Health Connect; tot dan werkt een gewicht intypen zoals altijd.",
     ),
+    HEALTH_WEIGHT_WHILE_OPEN(
+        "Weighings are read only while the app is open, so a reminder can come before one from your scale is read.",
+        "Wegingen worden alleen gelezen terwijl de app open is, dus een herinnering kan komen voordat een weging van je weegschaal is gelezen.",
+    ),
     HEALTH_WEIGHT_OPEN_SETTINGS("Open Health Connect", "Health Connect openen"),
     HEALTH_WEIGHT_MISSING(
         "Health Connect is not available on this phone. Typing a weight works as before.",

@@ -59,6 +59,9 @@ class Weights(private val store: TrackingStore, private val profiles: Profiles) 
     /** The day of the newest weighing; null when there is none. */
     fun lastWeighed(): LocalDate? = store.weighings().lastOrNull()?.let { LocalDate.parse(it.date) }
 
+    /** Whether there is a weighing on [day]. */
+    fun weighedOn(day: LocalDate): Boolean = store.weighings().any { it.date == day.toString() }
+
     /** Whether there is a weighing on [day] and none after it. */
     private fun isNewest(day: LocalDate): Boolean =
         store.weighings().lastOrNull()?.date == day.toString()

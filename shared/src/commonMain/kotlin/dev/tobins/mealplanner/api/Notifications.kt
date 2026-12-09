@@ -27,6 +27,12 @@ data class NotificationFacts(
     /** The newest weigh-in, when it is 7 or more days old and the account has a profile; null otherwise. */
     val weighIn: WeighInDue? = null,
     /**
+     * The day the app asked about (`?today=`, the phone's own day, ISO) when that day has no weighing and the account has a
+     * profile: the daily weigh-in reminder (issue 513). Null otherwise, and always without the parameter, which is how an
+     * app before it asks; those keep [weighIn].
+     */
+    val weighInDay: String? = null,
+    /**
      * Today's dinner, when one is planned, neither eaten nor skipped, and something is cooked for it: its main, or else
      * the side next to it when that is a prepped batch made tonight ([DinnerToday.side]); null otherwise.
      */

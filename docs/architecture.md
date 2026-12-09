@@ -57,7 +57,7 @@ to see where a recipe is planned), `ingredients` and `recipes`, and `ingredients
 `recipes` uses no `tracking`, and reads how many servings of a pick the log has in `WeekPick.sq`. `shopping` uses no `tracking`
 either: `ShoppingScope` is handed the days each food was logged on (`Diary.daysLogged`) by `UserScope`, as plain values.
 `ShoppingKey` is in `ingredients`, as the ingredients' ticks and stock read it and the list uses it; the cooking site's sync routes are
-`recipes`' (`RecipeRoutes.kt`), and `DueNotifications` is handed the day of the newest weighing by `UserScope`, not `Weights`.
+`recipes`' (`RecipeRoutes.kt`), and `DueNotifications` is handed the days of the weighings by `UserScope`, not `Weights`.
 Removing such a use is later work; adding one is a reason to ask where the thing belongs instead.
 
 ### Where a new file goes
@@ -234,7 +234,7 @@ The tracking (`tracking`), as its classes came out of `TrackingRepository`:
 | `Weights` | What was weighed: the weighings with their trend and the targets they suggest, and the profile's weight, which follows the newest weighing in the transaction that records or removes it |
 | `TrackingScope` | Builds the store and these classes for one account; `UserScope` builds it |
 
-`DueNotifications` (the weigh-in that is due) is handed `Weights.lastWeighed` by `UserScope`.
+`DueNotifications` (the weigh-in that is due) is handed `Weights.lastWeighed` and `Weights.weighedOn` by `UserScope`.
 
 The accounts (`accounts`), as their classes came out of `UserRepository`, `Registrations` and `ProfileRepository`:
 
@@ -297,7 +297,7 @@ Only what starts the app, or what several features share:
 | `Platform.kt` | The `expect`s every screen needs (back, system bars, keyboard, locale, the browser or not); the `actual`s are in the root of `androidMain` and `wasmJsMain` |
 | `SettingsStorage.kt`, `ScreenMemory.kt` | What the app keeps on the device, and where each screen was left |
 | `Notifications.kt`, `NotificationsServer.kt` | When to tell of a newer app and of a weigh-in due, which the Android app posts, and the one call the check makes to the server |
-| `HealthWeights.kt` | The Settings switch for weighings from Health Connect and what the Android platform says of it; the import itself is `tracking`'s |
+| `HealthWeights.kt` | The Settings switch for weighings from Health Connect and what the Android platform says of it (also for reading in the background); the import itself is `tracking`'s |
 | `AppUpdates.kt`, `StayCurrent.kt` | Checking for a newer app; they belong to the app, not to a feature |
 
 The root may use every feature, and every feature may use the root. Test helpers that tests of several

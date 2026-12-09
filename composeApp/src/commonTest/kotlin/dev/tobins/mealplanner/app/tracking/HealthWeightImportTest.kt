@@ -3,6 +3,7 @@ package dev.tobins.mealplanner.app.tracking
 import dev.tobins.mealplanner.api.WeightEntry
 import dev.tobins.mealplanner.api.WeightLog
 import dev.tobins.mealplanner.app.HealthAccess
+import dev.tobins.mealplanner.app.HealthBackground
 import dev.tobins.mealplanner.app.HealthWeighing
 import dev.tobins.mealplanner.app.HealthWeightSettings
 import dev.tobins.mealplanner.app.HealthWeightSource
@@ -29,6 +30,7 @@ class HealthWeightImportTest {
     /** Health Connect: what it holds, what it was asked for and what the app asked of it. */
     private class FakeSource(access: HealthAccess = HealthAccess.Allowed) : HealthWeightSource {
         override val access = MutableStateFlow(access)
+        override val background = MutableStateFlow(HealthBackground.Given)
         val holds = mutableListOf<HealthWeighing>()
         val reads = mutableListOf<Instant>()
         var failing = false

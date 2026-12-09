@@ -37,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import dev.tobins.mealplanner.app.AppLanguage
 import dev.tobins.mealplanner.app.AppUpdate
 import dev.tobins.mealplanner.app.AppUpdates
+import dev.tobins.mealplanner.app.HealthBackground
 import dev.tobins.mealplanner.app.HealthWeightSettings
 import dev.tobins.mealplanner.app.HealthWeightStatus
 import dev.tobins.mealplanner.app.LocalStrings
@@ -277,14 +278,21 @@ internal fun NotificationsCard(settings: NotificationSettings) {
 
 /**
  * The switch for reading weight from Health Connect (Android only). Turning it on opens Health Connect's own screen for the
- * permission; when that is refused, or taken back later, the card says so with the way to Health Connect's settings, and
- * where there is no Health Connect it says that and the switch stays off. Typing a weight works in every case.
+ * permission to read weight and, where the phone offers it, to read in the background (issue 513). The card then shows:
+ * - nothing more, when both are given or the switch is off;
+ * - that weighings are read only while the app is open, when weight is allowed but reading in the background is not given or
+ *   not offered, with the way to Health Connect's settings where it can still be given;
+ * - that Health Connect does not let the app read weight, when that is refused or taken back later, with the way to Health
+ *   Connect's settings;
+ * - that there is no Health Connect, where there is none; the switch then stays off.
+ * Typing a weight works in every case.
  */
 @Composable
 internal fun HealthWeightCard(settings: HealthWeightSettings) {
     val t = LocalStrings.current
     val access by settings.source.access.collectAsState()
     val status = settings.status(access)
+    val background by settings.source.background.collectAsState()
     SettingsCard(t(AccountsMsg.CARD_HEALTH_CONNECT)) {
         SwitchRow(
             t(AccountsMsg.HEALTH_WEIGHT_TITLE), t(AccountsMsg.HEALTH_WEIGHT_HINT), checked = status == HealthWeightStatus.On,
@@ -296,7 +304,13 @@ internal fun HealthWeightCard(settings: HealthWeightSettings) {
                 SecondaryButton(onClick = settings.source::openSettings) { Text(t(AccountsMsg.HEALTH_WEIGHT_OPEN_SETTINGS)) }
             }
             HealthWeightStatus.Missing -> Text(t(AccountsMsg.HEALTH_WEIGHT_MISSING), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.warning)
-            HealthWeightStatus.Off, HealthWeightStatus.On -> Unit
+            HealthWeightStatus.On -> if (settings.readsOnlyWhileOpen(access, background)) {
+                Text(t(AccountsMsg.HEALTH_WEIGHT_WHILE_OPEN), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.warning)
+                if (background == HealthBackground.NotGiven) {
+                    SecondaryButton(onClick = settings.source::openSettings) { Text(t(AccountsMsg.HEALTH_WEIGHT_OPEN_SETTINGS)) }
+                }
+            }
+            HealthWeightStatus.Off -> Unit
         }
     }
 }

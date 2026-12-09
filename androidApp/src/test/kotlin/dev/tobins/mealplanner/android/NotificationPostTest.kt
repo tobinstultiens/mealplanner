@@ -46,7 +46,7 @@ class NotificationPostTest {
     @Test
     fun theWeighInIsPostedOnItsOwnChannelAndATapOpensProgress() {
         shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-        val weighIn = DueNotification(NotificationKind.WEIGH_IN, "Time for a weigh-in", "The last one was 9 days ago", Route.TabRoute(Tab.PROGRESS), "2026-11-21")
+        val weighIn = DueNotification(NotificationKind.WEIGH_IN, "Time for a weigh-in", "No weigh-in yet today.", Route.TabRoute(Tab.PROGRESS), "2026-11-21")
 
         assertTrue(post(context, weighIn, Strings.English))
 

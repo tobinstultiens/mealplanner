@@ -9,8 +9,11 @@
          on a phone without a camera: the scan button is simply not there. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
-    <!-- Weighings a smart scale put into Health Connect (issue 506): read only, and nothing else of Health Connect's. -->
+    <!-- Weighings a smart scale put into Health Connect (issue 506): read only, and nothing else of Health Connect's but: -->
     <uses-permission android:name="android.permission.health.READ_WEIGHT" />
+    <!-- And, where Health Connect offers it, reading while the app is not open, so that the reminder's check can bring in today's
+         weighing (issue 513). Still read only. -->
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
 
     <!-- The login opens in a Custom Tab where a browser offers them: Android 11+ only shows the app browsers it asks for here.
          Android refuses to install an app whose query intent names more than one action, scheme, host or
