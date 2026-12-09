@@ -627,19 +627,22 @@ enum class Shot(
     HEALTH_WEIGHT_ON(heightDp = 360, content = { _, _ -> healthWeightCard(HealthAccess.Allowed, on = true) }),
     HEALTH_WEIGHT_REFUSED(heightDp = 480, content = { _, _ -> healthWeightCard(HealthAccess.NotAllowed, on = true) }),
     HEALTH_WEIGHT_REFUSED_NL(dutch = true, heightDp = 520, content = { _, _ -> healthWeightCard(HealthAccess.NotAllowed, on = true) }),
+    HEALTH_WEIGHT_WHILE_OPEN(heightDp = 640, content = { _, _ -> healthWeightCard(HealthAccess.Allowed, on = true, HealthBackground.NotGiven) }),
+    HEALTH_WEIGHT_WHILE_OPEN_NL(dutch = true, heightDp = 700, content = { _, _ -> healthWeightCard(HealthAccess.Allowed, on = true, HealthBackground.NotGiven) }),
     HEALTH_WEIGHT_MISSING(heightDp = 400, content = { _, _ -> healthWeightCard(HealthAccess.Missing, on = false) }),
 }
 
 /** The Health Connect card with its switch [on] (as the person left it) where Health Connect is at [access]. */
 @Composable
-private fun healthWeightCard(access: HealthAccess, on: Boolean) {
+private fun healthWeightCard(access: HealthAccess, on: Boolean, background: HealthBackground = HealthBackground.Given) {
     val storage = remember { MemorySettingsStorage().also { it.saveHealthWeightOn(on) } }
-    Column(Modifier.padding(16.dp)) { HealthWeightCard(HealthWeightSettings(storage, healthSource(access))) }
+    Column(Modifier.padding(16.dp)) { HealthWeightCard(HealthWeightSettings(storage, healthSource(access, background))) }
 }
 
-/** A Health Connect at [access] that is asked for nothing and holds nothing. */
-private fun healthSource(access: HealthAccess) = object : HealthWeightSource {
+/** A Health Connect at [access], with reading in the background as [background] says, that is asked for nothing and holds nothing. */
+private fun healthSource(access: HealthAccess, background: HealthBackground = HealthBackground.Given) = object : HealthWeightSource {
     override val access = MutableStateFlow(access)
+    override val background = MutableStateFlow(background)
 
     override fun ask() = Unit
 

@@ -9,7 +9,7 @@ import kotlin.time.Instant
 /*
  * Weighings from Health Connect (issue 506, Android only): the switch in Settings and what the platform says of it. What is
  * imported, and which days are left alone, is `tracking.HealthWeightImport`. The app only ever reads weight; it writes
- * nothing to Health Connect and asks for no other permission.
+ * nothing to Health Connect and asks for no other permission than reading weight and, where Health Connect offers it, reading in the background.
  */
 
 /** What Health Connect lets the app do with weight now. */
@@ -23,6 +23,18 @@ enum class HealthAccess {
     Allowed,
 }
 
+/** Whether the app may read Health Connect while it is not open (the reminder's check in the background, issue 513). */
+enum class HealthBackground {
+    /** Health Connect gave the permission to read in the background. */
+    Given,
+
+    /** The phone offers it, but it is not given: not asked yet, refused, or taken back in Health Connect. */
+    NotGiven,
+
+    /** This phone's Health Connect does not offer reading in the background: weighings are read while the app is open only. */
+    NotOffered,
+}
+
 /** One weighing as Health Connect holds it: the moment it was taken and its mass in kilograms. */
 data class HealthWeighing(val at: Instant, val kg: Double)
 
@@ -34,7 +46,16 @@ interface HealthWeightSource {
      */
     val access: StateFlow<HealthAccess>
 
-    /** Opens Health Connect's own screen that asks for the permission to read weight; [access] follows the answer. */
+    /**
+     * Whether weighings may be read in the background. Read again together with [access], and, like it, followed by [ask]'s answer.
+     * Weight is read while the app is open whatever this says.
+     */
+    val background: StateFlow<HealthBackground>
+
+    /**
+     * Opens Health Connect's own screen that asks for the permission to read weight, and, where the phone offers it, to read in
+     * the background; [access] and [background] follow the answer.
+     */
     fun ask()
 
     /** Opens Health Connect's settings, where a refusal is undone. */
@@ -61,7 +82,8 @@ enum class HealthWeightStatus {
 
 /**
  * The switch of the Settings card (kept per device, off until switched on) and what it comes to together with what
- * [source] says. Turning it on asks for the permission only where Health Connect does not allow reading weight yet; a
+ * [source] says. Turning it on asks for the permission only where Health Connect does not allow reading weight yet, or does
+ * not give reading in the background where that is offered; a
  * refusal leaves the switch as the person set it and the card as [Refused][HealthWeightStatus.Refused], so that granting the
  * permission later in Health Connect's settings is enough.
  */
@@ -82,8 +104,16 @@ class HealthWeightSettings(val storage: SettingsStorage, val source: HealthWeigh
     fun switchTo(on: Boolean) {
         storage.saveHealthWeightOn(on)
         wanted = on
-        if (on && source.access.value == HealthAccess.NotAllowed) source.ask()
+        if (on && (source.access.value == HealthAccess.NotAllowed || source.background.value == HealthBackground.NotGiven)) source.ask()
     }
+
+    /**
+     * Whether the card says that weighings are read only while the app is open: the import is on, but the reminder's check in
+     * the background may not read ([background] is not [Given][HealthBackground.Given]), so a weighing from the scale comes in
+     * when the app is opened.
+     */
+    fun readsOnlyWhileOpen(access: HealthAccess, background: HealthBackground): Boolean =
+        status(access) == HealthWeightStatus.On && background != HealthBackground.Given
 }
 
 private const val HEALTH_WEIGHT_KEY = "healthWeight.on"

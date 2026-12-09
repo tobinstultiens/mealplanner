@@ -4,6 +4,8 @@ import dev.tobins.mealplanner.api.NotificationFacts
 import dev.tobins.mealplanner.app.accounts.LoginExchange
 import dev.tobins.mealplanner.app.accounts.Session
 import dev.tobins.mealplanner.app.accounts.session
+import dev.tobins.mealplanner.app.tracking.HealthWeightImport
+import dev.tobins.mealplanner.app.tracking.WeightsServer
 import io.ktor.client.engine.HttpClientEngine
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.datetime.DateTimeUnit
@@ -154,7 +156,9 @@ suspend fun askWhatIsDueIfWanted(
     logins: LoginExchange,
     settings: ServerSettings,
     engine: HttpClientEngine? = null,
-): NotificationFacts? = if (planner.wantsFacts()) askWhatIsDue(storage, logins, settings, engine, planner.today()) else null
+    healthWeights: HealthWeightSettings? = null,
+): NotificationFacts? =
+    if (planner.wantsFacts()) askWhatIsDue(storage, logins, settings, engine, planner.today(), healthWeights?.let(::importInBackground) ?: {}) else null
 
 /**
  * What the server says is due today, asked in the background with the stored login; null when logged out,
@@ -162,26 +166,30 @@ suspend fun askWhatIsDueIfWanted(
  * perhaps as someone else). It never shows anything and never ends a session: a failure tells nothing and
  * the next run asks again. Renewals go through [logins], one at a time with the screens' own, and quietly
  * ([LoginExchange.renew]), so call this on the thread [logins] runs on (the main one). [today] is the device's own day (ISO), which
- * the weigh-in reminder is about; without it the server answers as it did before that day was asked for.
+ * the weigh-in reminder is about; without it the server answers as it did before that day was asked for. [beforeAsking] runs first, with
+ * the weight log, and may fail without stopping the check.
  */
-suspend fun askWhatIsDue(
+internal suspend fun askWhatIsDue(
     storage: SettingsStorage,
     logins: LoginExchange,
     settings: ServerSettings,
     engine: HttpClientEngine? = null,
     today: String? = null,
-): NotificationFacts? = askWhatIsDue(storage, logins, settings.url) { session, renew -> dueServer(settings, session, engine, today, renew) }
+    beforeAsking: suspend (WeightsServer) -> Unit = {},
+): NotificationFacts? = askWhatIsDue(storage, logins, settings.url, beforeAsking) { session, renew -> dueServer(settings, session, engine, today, renew) }
 
 /** [askWhatIsDue] asking the server [open] makes for the stored session, which it renews through [renew]; the server is closed afterwards. */
 internal suspend fun askWhatIsDue(
     storage: SettingsStorage,
     logins: LoginExchange,
     serverUrl: String,
+    beforeAsking: suspend (WeightsServer) -> Unit = {},
     open: (Session, renew: suspend (refused: String?) -> Session?) -> DueServer,
 ): NotificationFacts? {
     var used = storage.session() ?: return null
     val server = open(used) { refused -> logins.renew(serverUrl, refused, quietly = true)?.also { used = it } }
     return try {
+        runCatching { beforeAsking(server.weights) }.onFailure { if (it is CancellationException) throw it }
         server.due().takeIf { storage.session()?.accessToken == used.accessToken }
     } catch (e: CancellationException) {
         throw e
@@ -190,6 +198,15 @@ internal suspend fun askWhatIsDue(
     } finally {
         server.close()
     }
+}
+
+/**
+ * The import of Health Connect's weighings as the background check runs it before it asks what is due (issue 513), so that a
+ * weighing of today the app was not opened for still counts: the same import as when the app opens, only where Health Connect
+ * gave the permission to read in the background. Without it nothing is read, and the check goes on as it would without Health Connect.
+ */
+internal fun importInBackground(settings: HealthWeightSettings): suspend (WeightsServer) -> Unit = { weights ->
+    if (settings.source.background.value == HealthBackground.Given) HealthWeightImport(settings, weights).run()
 }
 
 /** What the Notifications card needs of the platform (Android only): whether the app may post, and asking for it. */

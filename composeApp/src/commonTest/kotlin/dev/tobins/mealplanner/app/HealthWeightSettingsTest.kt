@@ -11,8 +11,9 @@ import kotlin.time.Instant
 /** What the Settings card shows of the switch for weighings from Health Connect (issue 506), and when it asks, without drawing it. */
 @OptIn(ExperimentalTime::class)
 class HealthWeightSettingsTest {
-    private class FakeSource(access: HealthAccess) : HealthWeightSource {
+    private class FakeSource(access: HealthAccess, background: HealthBackground = HealthBackground.NotOffered) : HealthWeightSource {
         override val access = MutableStateFlow(access)
+        override val background = MutableStateFlow(background)
         var asked = 0
 
         override fun ask() {
@@ -43,6 +44,33 @@ class HealthWeightSettingsTest {
 
         assertEquals(1, source.asked)
         assertTrue(storage.healthWeightOn())
+    }
+
+    @Test
+    fun switchingOnAsksForReadingInTheBackgroundWhereItIsOfferedAndNotGiven() {
+        val notGiven = FakeSource(HealthAccess.Allowed, HealthBackground.NotGiven)
+        HealthWeightSettings(storage, notGiven).switchTo(true)
+        assertEquals(1, notGiven.asked, "weight is allowed already, the background is still to ask")
+
+        val given = FakeSource(HealthAccess.Allowed, HealthBackground.Given)
+        HealthWeightSettings(MemorySettingsStorage(), given).switchTo(true)
+        assertEquals(0, given.asked)
+
+        val notOffered = FakeSource(HealthAccess.Allowed, HealthBackground.NotOffered)
+        HealthWeightSettings(MemorySettingsStorage(), notOffered).switchTo(true)
+        assertEquals(0, notOffered.asked, "nothing to ask where the phone does not offer it")
+    }
+
+    @Test
+    fun theCardSaysWeighingsAreReadOnlyWhileTheAppIsOpenUnlessTheBackgroundIsGiven() {
+        val settings = HealthWeightSettings(storage, FakeSource(HealthAccess.Allowed))
+        assertFalse(settings.readsOnlyWhileOpen(HealthAccess.Allowed, HealthBackground.NotGiven), "switched off: nothing to say")
+        settings.switchTo(true)
+        assertTrue(settings.readsOnlyWhileOpen(HealthAccess.Allowed, HealthBackground.NotGiven))
+        assertTrue(settings.readsOnlyWhileOpen(HealthAccess.Allowed, HealthBackground.NotOffered))
+        assertFalse(settings.readsOnlyWhileOpen(HealthAccess.Allowed, HealthBackground.Given))
+        assertFalse(settings.readsOnlyWhileOpen(HealthAccess.NotAllowed, HealthBackground.NotGiven), "refused: the refusal is what it says")
+        assertEquals(HealthWeightStatus.On, settings.status(HealthAccess.Allowed), "the switch stays on")
     }
 
     @Test

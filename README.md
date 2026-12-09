@@ -968,8 +968,8 @@ the update. And the reminder to weigh in (issues 504 and 513), from 08:00 and no
 weighing yet, when the account has a profile: the app asks `GET /api/notifications?today=<its own day>` and the server
 answers `weighInDay` (its older `weighIn`, the newest weighing being a week old, is what an app before issue 513 reads).
 It is told once a day, and a tap opens Progress. A weighing brought in from Health Connect counts once the app has
-imported it (when it is opened): the background check does not read Health Connect, which needs Health Connect's own
-permission to read in the background. Progress → Settings →
+imported it: when the app is opened, or, where Health Connect gave the permission to read in the background, by the check
+itself, which runs the import before it asks the server. Progress → Settings →
 Notifications has a switch for each, kept on the device: the update's is on until turned off, the weigh-in's is off
 until turned on, and neither is told while off. Each has its Android notification channel (`updates`, the one the daily
 update check had, so what the user set for it stays, and `weighIn`).
@@ -991,13 +991,16 @@ post, the card says so with "Open Android settings", read again each time the ap
 
 **Weight from Health Connect** (Android only, issue 506). Progress → Settings → Health Connect has a switch to read the
 weighings a smart scale's app put into Health Connect; it is off until turned on and kept on the device. Turning it on
-opens Health Connect's own screen for the permission to read weight, the only permission the app asks of Health Connect:
-it never writes there, and asks neither for the history nor for reading in the background. Without those Health Connect
-gives what was taken in the 30 days before the permission was first given, and what came after. Health Connect refuses to
+opens Health Connect's own screen for the permission to read weight and, on phones where Health Connect offers it
+(`FEATURE_READ_HEALTH_DATA_IN_BACKGROUND`), to read in the background, so that the reminder's check can bring in today's
+weighing (issue 513): the only permissions the app asks of Health Connect. It never writes there and does not ask for the
+history, so Health Connect gives what was taken in the 30 days before the permission was first given, and what came after. Health Connect refuses to
 ask for a permission of an app that does not say where it explains why it reads the data, which is
 `HealthPermissionRationaleActivity`: one short text, in the app's language and theme. Where there is no Health Connect
 (Android before 9, a work profile, or before Android 14 its app not installed) the card says so and the switch stays off;
-when the permission is refused, or taken back in Health Connect, the card says so with "Open Health Connect"; typing a weight
+when the permission is refused, or taken back in Health Connect, the card says so with "Open Health Connect"; with the switch
+on and reading in the background not given or not offered it says that weighings are read only while the app is open (with the
+same button where it can still be given), and the import works while the app is open as before; typing a weight
 on Progress works in every case, and the web client has none of this.
 
 While the switch is on and the permission given, the app brings the weighings in when it is opened and each time it comes
@@ -1008,7 +1011,8 @@ again, so a weighing the scale's app hands over late still comes in. A day is on
 was brought in or left alone, and is never looked at again: so a weighing removed in the app does not come back, and neither
 does a typed one removed after Health Connect's was left alone for it. The list goes when the user logs out and its days
 leave it when they are more than 30 days old. The rules are `HealthWeightImport` (common code, tested with a faked reader);
-Android only reads (`AndroidHealthWeightSource`).
+Android only reads (`AndroidHealthWeightSource`; `BackgroundHealthWeightSource` for the check, which reads nothing unless
+reading in the background is given).
 
 Emulator on this machine (`avdmanager` stores devices under `~/.config/.android/avd`, where the
 emulator does not look by default; the emulator window needs X11, so on Wayland it runs through XWayland):

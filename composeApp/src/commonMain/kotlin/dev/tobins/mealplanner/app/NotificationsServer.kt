@@ -2,6 +2,8 @@ package dev.tobins.mealplanner.app
 
 import dev.tobins.mealplanner.api.NotificationFacts
 import dev.tobins.mealplanner.app.accounts.Session
+import dev.tobins.mealplanner.app.tracking.WeightsServer
+import dev.tobins.mealplanner.app.tracking.progressServer
 import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.request.get
@@ -14,6 +16,9 @@ import io.ktor.client.request.parameter
  */
 internal interface DueServer {
     suspend fun due(): NotificationFacts
+
+    /** The weight log, which the check brings Health Connect's weighings into before it asks what is due. */
+    val weights: WeightsServer
 
     fun close()
 }
@@ -32,6 +37,7 @@ internal fun dueServer(
     val api = ApiClient(settings, session, engine, refresh = renew)
     return object : DueServer {
         override suspend fun due() = api.notifications(today)
+        override val weights = api.progressServer()
         override fun close() = api.close()
     }
 }
