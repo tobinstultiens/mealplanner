@@ -1,13 +1,13 @@
 package dev.tobins.mealplanner.app.shopping
 
-import dev.tobins.mealplanner.api.ShoppingAdviceGroup
 import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.OfferExclusion
 import dev.tobins.mealplanner.api.OfferExclusions
 import dev.tobins.mealplanner.api.ShoppingCheck
-import dev.tobins.mealplanner.api.ShoppingItem
+import dev.tobins.mealplanner.api.ShoppingRow
+import dev.tobins.mealplanner.api.StockUpSuggestion
+import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.api.Store
-import dev.tobins.mealplanner.api.ShoppingList
 import dev.tobins.mealplanner.app.AppFront
 import dev.tobins.mealplanner.app.MemorySettingsStorage
 import dev.tobins.mealplanner.app.Strings
@@ -49,34 +49,28 @@ class ShoppingSessionTest {
      * without a network. [asked] has every request as it went out.
      */
     private class FakeServer(var latency: Long = 2000) : ShoppingServer {
-        val lists = mutableMapOf<String, ShoppingList>()
+        val lists = mutableMapOf<String, WeekShopping>()
         val ticks = mutableListOf<Triple<String, String, Boolean>>()
-
-        /** The grams sent with each tick the server took, with its key. */
-        val sentGrams = mutableListOf<Pair<String, Double?>>()
         val asked = mutableListOf<String>()
-        var answer: ((String, Boolean) -> Load<ShoppingList>)? = null
-        var listAnswer: Load<ShoppingList>? = null
+        var answer: ((String, Boolean) -> Load<WeekShopping>)? = null
+        var listAnswer: Load<WeekShopping>? = null
         val hanging = mutableSetOf<String>()
 
-        /** The changes ("add", "dismiss") the server makes but answers after the list's own time limit. */
+        /** The changes ("add", "stock-up") the server makes but answers after the list's own time limit. */
         val answeredTooLate = mutableSetOf<String>()
 
         /** The changes ("add") that get no answer in time and that the server never makes. */
         val neverMade = mutableSetOf<String>()
-        val onHand = mutableListOf<Long>()
         var unreachable = false
 
-        fun listFor(week: String): ShoppingList = lists.getOrPut(week) {
-            ShoppingList(week, listOf("a", "b", "c").map { ShoppingItem(it, it, 100.0, null, "Vegetables", listOf("Soup"), onHand = false, checked = false) }, staples = emptyList())
-        }
+        fun listFor(week: String): WeekShopping = lists.getOrPut(week) { weekList(week, row("a"), row("b"), row("c")) }
 
         /** Another device on the same login ticks [key]. */
         fun tickElsewhere(week: String, key: String, checked: Boolean) {
             lists[week] = listFor(week).withTicks(mapOf(key to checked))
         }
 
-        override suspend fun list(weekStart: String): Load<ShoppingList> {
+        override suspend fun list(weekStart: String): Load<WeekShopping> {
             asked += "list $weekStart"
             if (unreachable) return Load.Failed("Unable to resolve host")
             delay(latency)
@@ -89,7 +83,7 @@ class ShoppingSessionTest {
         /** True for a server from before ticks said what they showed: it refuses a request with the field (400) and stores nothing. */
         var refusesShown = false
 
-        override suspend fun check(weekStart: String, key: String, checked: Boolean, grams: Double?, shown: ShoppingCheck.Shown?): Load<ShoppingList> {
+        override suspend fun check(weekStart: String, key: String, checked: Boolean, shown: ShoppingCheck.Shown?): Load<WeekShopping> {
             asked += "check $weekStart $key"
             if (unreachable) return Load.Failed("Unable to resolve host")
             if (key in hanging) awaitCancellation()
@@ -97,69 +91,48 @@ class ShoppingSessionTest {
             if (refusesShown && shown != null) return Load.Failed("Encountered an unknown key 'shown'", 400)
             sentShown += key to shown
             ticks += Triple(weekStart, key, checked)
-            sentGrams += key to grams
             answer?.let { return it(key, checked) }
             lists[weekStart] = listFor(weekStart).withTicks(mapOf(key to checked))
             return Load.Ready(listFor(weekStart))
         }
 
-        /** False for a server from before ticking again and using up in one step: it has no such routes. */
-        var oneStep = true
-
-        /** Replaces the answer to ticking again or using up, as a refusal. */
-        var oneStepAnswer: Load<ShoppingList>? = null
-
-        override suspend fun tickAgain(weekStart: String, key: String): Load<ShoppingList>? {
-            asked += "again $weekStart $key"
-            if (!oneStep) return null
-            delay(latency)
-            return oneStepAnswer ?: Load.Ready(listFor(weekStart))
-        }
-
-        override suspend fun useUp(weekStart: String, key: String): Load<ShoppingList>? {
-            asked += "use up $weekStart $key"
-            if (!oneStep) return null
-            delay(latency)
-            oneStepAnswer?.let { return it }
-            lists[weekStart] = listFor(weekStart).let { list -> list.copy(noLongerNeeded = list.noLongerNeeded.filter { it.key != key }) }
-            return Load.Ready(listFor(weekStart))
-        }
-
-        override suspend fun putOnHand(ingredientId: Long): Load<Unit> {
-            asked += "on hand $ingredientId"
-            delay(latency)
-            onHand += ingredientId
-            return Load.Ready(Unit)
-        }
-
-        override suspend fun dismiss(weekStart: String, group: ShoppingAdviceGroup, dismissed: Boolean): Load<ShoppingList> {
-            delay(latency)
-            lists[weekStart] = listFor(weekStart).copy(buyAheadDismissed = dismissed)
-            if ("dismiss" in answeredTooLate) awaitCancellation()
-            return Load.Ready(listFor(weekStart))
-        }
-
         /** The names of own items added, as they came in; [addAnswer] replaces the answer, as a refusal. */
         val added = mutableListOf<String>()
-        var addAnswer: Load<ShoppingList>? = null
+        var addAnswer: Load<WeekShopping>? = null
 
-        override suspend fun addExtra(weekStart: String, name: String): Load<ShoppingList> {
+        override suspend fun addExtra(weekStart: String, name: String): Load<WeekShopping> {
             asked += "add $weekStart $name"
             if (unreachable) return Load.Failed("Unable to resolve host")
             if ("add" in neverMade) awaitCancellation()
             delay(latency)
             addAnswer?.let { return it }
             added += name
-            val own = ShoppingItem("x:${added.size}", name, null, null, "Other", emptyList(), onHand = false, checked = false)
-            lists[weekStart] = listFor(weekStart).let { it.copy(items = it.items + own) }
+            lists[weekStart] = listFor(weekStart).withExtra(ShoppingRow("x:${added.size}", name, "Other"))
             if ("add" in answeredTooLate) awaitCancellation()
             return Load.Ready(listFor(weekStart))
         }
 
-        override suspend fun removeExtra(weekStart: String, id: Long): Load<ShoppingList> {
+        override suspend fun removeExtra(weekStart: String, id: Long): Load<WeekShopping> {
             asked += "remove $weekStart $id"
             delay(latency)
-            lists[weekStart] = listFor(weekStart).let { list -> list.copy(items = list.items.filter { it.key != "x:$id" }) }
+            lists[weekStart] = listFor(weekStart).let { list -> list.copy(groups = list.groups.map { it.copy(rows = it.rows.filter { row -> row.key != "x:$id" }) }) }
+            return Load.Ready(listFor(weekStart))
+        }
+
+        /** The suggestions put on the list, by ingredient; [stockUpAnswer] replaces the answer, as a refusal. */
+        val stockedUp = mutableListOf<Long>()
+        var stockUpAnswer: Load<WeekShopping>? = null
+
+        override suspend fun addStockUp(weekStart: String, ingredientId: Long): Load<WeekShopping> {
+            asked += "stock up $weekStart $ingredientId"
+            if (unreachable) return Load.Failed("Unable to resolve host")
+            delay(latency)
+            stockUpAnswer?.let { return it }
+            stockedUp += ingredientId
+            val suggestion = listFor(weekStart).stockUp.first { it.ingredientId == ingredientId }
+            lists[weekStart] = listFor(weekStart).withExtra(ShoppingRow("x:${100 + ingredientId}", suggestion.name, "Other", offer = suggestion.offer))
+                .let { it.copy(stockUp = it.stockUp - suggestion) }
+            if ("stock-up" in answeredTooLate) awaitCancellation()
             return Load.Ready(listFor(weekStart))
         }
 
@@ -188,8 +161,8 @@ class ShoppingSessionTest {
     private val storage = MemorySettingsStorage()
     private val server = FakeServer()
 
-    private fun TestScope.session(shoppingMode: Boolean = false, today: () -> String = { "2026-11-18" }) =
-        ShoppingSession(backgroundScope, server, ShoppingCache(storage), today, shoppingMode = { shoppingMode })
+    private fun TestScope.session(today: () -> String = { "2026-11-18" }) =
+        ShoppingSession(backgroundScope, server, ShoppingCache(storage), today)
 
     /** Lets [ms] pass and runs what is due then. */
     private fun TestScope.wait(ms: Long) {
@@ -203,157 +176,30 @@ class ShoppingSessionTest {
         runCurrent()
     }
 
-    private fun ShoppingSession.shown(): ShoppingList = (state as Load.Ready).value
+    private fun ShoppingSession.shown(): WeekShopping = (state as Load.Ready).value
 
-    private fun ShoppingSession.checked() = shown().items.map { it.checked }
+    private fun ShoppingSession.checked() = shown().rows.map { it.checked }
 
     private fun pending(week: String = monday) = ShoppingCache(storage).pending(week)
 
-    /** A row bought for 800 g whose meals need 1.4 kg now, as the server has it. */
-    private val needsMore = ShoppingItem("a", "a", 1400.0, null, "Meat", emptyList(), onHand = false, checked = true, boughtGrams = 800.0)
+    /** The list of [monday] with only [rows]. */
+    private fun listWith(vararg rows: ShoppingRow) = weekList(monday, *rows)
 
-    /** The list of [monday] with only [items]. */
-    private fun listWith(vararg items: ShoppingItem) = ShoppingList(monday, items.toList(), staples = emptyList())
-
-    @Test
-    fun tickingARowThatNeedsMoreAgainIsOneRequest() = runTest {
-        server.lists[monday] = listWith(needsMore)
-        val session = session()
-        session.resume()
-        settle()
-        assertEquals(600.0, session.shown().items.single().moreNeeded()?.grams)
-
-        // The server remembers the amount of this moment.
-        server.lists[monday] = listWith(needsMore.copy(boughtGrams = 1400.0))
-        session.tickAgain("a")
-        settle()
-
-        assertEquals("again $monday a", server.asked.single { it.startsWith("again") || it.startsWith("check") })
-        assertNull(session.shown().items.single().moreNeeded())
-        assertTrue(session.shown().items.single().done)
-    }
-
-    @Test
-    fun aServerFromBeforeTickingAgainIsSentAnUnTickAndATick() = runTest {
-        // It remembers what a tick said: un-ticking forgets it, ticking stores the amount of that moment.
-        server.oneStep = false
-        server.lists[monday] = listWith(needsMore)
-        server.answer = { _, checked -> Load.Ready(listWith(if (checked) needsMore.copy(boughtGrams = 1400.0) else needsMore.copy(checked = false, boughtGrams = null))) }
-        val session = session()
-        session.resume()
-        settle()
-
-        session.tickAgain("a")
-        settle()
-
-        assertEquals(listOf(false, true), server.ticks.map { it.third })
-        assertNull(session.shown().items.single().moreNeeded())
-        assertTrue(session.shown().items.single().done)
-        assertEquals(emptyList(), session.notices.toList())
-    }
-
-    @Test
-    fun whenTheTickAfterTheUnTickFailsTheRowShowsWhatTheServerHas() = runTest {
-        server.oneStep = false
-        server.lists[monday] = listWith(needsMore)
-        val session = session()
-        session.resume()
-        settle()
-
-        // The un-tick goes through, the tick does not: the server has the row un-ticked.
-        server.answer = { _, checked ->
-            if (checked) {
-                Load.Failed("Internal server error", 500)
-            } else {
-                server.lists[monday] = listWith(needsMore.copy(checked = false, boughtGrams = null))
-                Load.Ready(server.listFor(monday))
-            }
-        }
-        session.tickAgain("a")
-        settle()
-
-        assertEquals(listOf(ShoppingMsg.TICK_FAILED to "Internal server error"), session.notices.map { it.msg to it.detail })
-        assertEquals("list $monday", server.asked.last())
-        val row = session.shown().items.single()
-        assertEquals(false to null, row.checked to row.boughtGrams)
-    }
-
-    @Test
-    fun whenTickingAgainIsRefusedTheListIsFetchedAgain() = runTest {
-        server.lists[monday] = listWith(needsMore)
-        val session = session()
-        session.resume()
-        settle()
-
-        // Another phone un-ticked it in the meantime.
-        server.lists[monday] = listWith(needsMore.copy(checked = false, boughtGrams = null))
-        server.oneStepAnswer = Load.Failed("No tick of a in the week of $monday", 404)
-        session.tickAgain("a")
-        settle()
-
-        assertEquals(listOf(ShoppingMsg.TICK_FAILED to "No tick of a in the week of $monday"), session.notices.map { it.msg to it.detail })
-        assertEquals(emptyList(), server.ticks, "a refusal of the route is no reason to un-tick and tick")
-        assertFalse(session.shown().items.single().checked)
-    }
-
-    /** Bought broccoli that no meal needs any more. */
-    private val broccoli = ShoppingItem("i7", "Broccoli", null, null, "Vegetables", emptyList(), onHand = false, checked = true, boughtGrams = 500.0)
-
-    @Test
-    fun usingUpABoughtRowIsOneRequestAndTheRowLeavesTheGroup() = runTest {
-        server.lists[monday] = server.listFor(monday).copy(noLongerNeeded = listOf(broccoli))
-        val session = session()
-        session.resume()
-        settle()
-        session.useUp("i7")
-        session.useUp("t:cling film")
-        settle()
-        assertEquals(listOf("use up $monday i7"), server.asked.filter { it.startsWith("use up") || it.startsWith("on hand") }, "only a catalogue ingredient can be put on hand")
-        assertEquals(emptyList(), session.shown().noLongerNeeded)
-        assertEquals(emptyList(), server.onHand)
-    }
-
-    @Test
-    fun aServerFromBeforeUsingUpIsAskedToPutTheIngredientOnHandAndTheListIsFetched() = runTest {
-        server.oneStep = false
-        val session = session()
-        session.resume()
-        settle()
-        session.useUp("i7")
-        settle()
-        assertEquals(listOf(7L), server.onHand)
-        assertEquals(listOf("use up $monday i7", "on hand 7", "list $monday"), server.asked.takeLast(3))
-    }
-
-    @Test
-    fun whenUsingUpFailsItSaysSoAndTheListIsFetchedAgain() = runTest {
-        server.lists[monday] = server.listFor(monday).copy(noLongerNeeded = listOf(broccoli))
-        val session = session()
-        session.resume()
-        settle()
-        server.oneStepAnswer = Load.Failed("The meals of the week of $monday need i7 again", 409)
-        // The plan changed back on another phone: broccoli is a row of the list again.
-        server.lists[monday] = server.listFor(monday).let { it.copy(items = it.items + broccoli, noLongerNeeded = emptyList()) }
-        session.useUp("i7")
-        settle()
-        assertEquals(listOf(ShoppingMsg.USE_UP_FAILED to "The meals of the week of $monday need i7 again"), session.notices.map { it.msg to it.detail })
-        assertEquals("list $monday", server.asked.last())
-        assertTrue(session.shown().items.any { it.key == "i7" })
-        assertEquals(emptyList(), server.onHand)
-    }
+    /** A row with a Jumbo deal that saves 2.50 on the 1000 g it asks for. */
+    private val chicken = row("i1").copy(grams = 1000.0, saving = 2.5, offer = Offer(Store.JUMBO, "Kipdijfilet", "2 voor 9,00", 4.5, validFrom = "2026-11-16", validUntil = "2026-11-22"))
 
     @Test
     fun removingABoughtRowTakesItOffTheListAtOnce() = runTest {
-        val gone = ShoppingItem("i7", "Broccoli", null, null, "Other", emptyList(), onHand = false, checked = true, boughtGrams = 500.0)
-        server.lists[monday] = server.listFor(monday).copy(noLongerNeeded = listOf(gone))
+        val gone = ShoppingRow("i7", "Broccoli", "Other", checked = true, noLongerNeeded = true, boughtGrams = 500.0)
+        server.lists[monday] = server.listFor(monday).withExtra(gone)
         val session = session()
         session.resume()
         settle()
-        assertEquals(listOf("i7"), session.shown().noLongerNeeded.map { it.key })
+        assertEquals(listOf("i7"), session.shown().rows.filter { it.noLongerNeeded }.map { it.key })
 
         session.tick("i7", false)
         runCurrent()
-        assertEquals(emptyList(), session.shown().noLongerNeeded)
+        assertEquals(emptyList(), session.shown().rows.filter { it.noLongerNeeded })
     }
 
     @Test
@@ -445,82 +291,6 @@ class ShoppingSessionTest {
     }
 
     @Test
-    fun changingWeekNeverShowsAnotherWeeksList() = runTest {
-        val session = session()
-        val next = "2026-11-23"
-        val later = "2026-11-30"
-        fun check() {
-            val state = session.state
-            if (state is Load.Ready) assertEquals(session.weekStart, state.value.weekStart, "at ${testScheduler.currentTime} ms")
-        }
-        suspend fun stepThrough(ms: Long) = repeat((ms / 100).toInt()) {
-            advanceTimeBy(100)
-            runCurrent()
-            check()
-        }
-
-        session.resume()
-        stepThrough(2500)
-        session.tick("a", true)
-        session.open(next)
-        check()
-        assertEquals(Load.Loading, session.state, "nothing stored for next week: loading, not this week's rows")
-        stepThrough(1000)
-        session.open(later)
-        stepThrough(500)
-        session.open(next)
-        stepThrough(1000)
-        session.open(monday)
-        check()
-        assertTrue(session.shown().items.first().checked, "this week's stored copy at once, with its tick")
-        stepThrough(20_000)
-        assertEquals(monday, session.weekStart)
-        assertEquals(listOf(true, false, false), session.checked())
-    }
-
-    @Test
-    fun theWeekAndTheOpenedGroupsAreThereWhenTheScreenComesBack() = runTest {
-        var today = "2026-11-18"
-        val session = session { today }
-        session.resume()
-        settle()
-        session.open("2026-11-23")
-        session.toggle("done:Vegetables")
-        session.scrollIndex = 12
-        settle()
-
-        // A recipe was opened; the screen shows again.
-        session.resume()
-        assertEquals("2026-11-23", session.weekStart)
-        assertEquals(setOf("done:Vegetables"), session.expanded)
-        assertEquals(12, session.scrollIndex)
-        assertEquals("2026-11-23", session.shown().weekStart, "the list stays while it is fetched again")
-
-        // Days later, by then the current week: stepping back to it means following the calendar again.
-        today = "2026-11-25"
-        session.open("2026-11-23")
-        today = "2026-12-02"
-        session.resume()
-        assertEquals("2026-11-30", session.weekStart)
-    }
-
-    @Test
-    fun aSessionMadeAgainAtItsPlaceShowsTheSamePlace() = runTest {
-        val before = session()
-        before.open("2026-11-23")
-        before.toggle("elsewhere")
-        before.scrollIndex = 7
-        before.scrollOffset = 30
-        // Android recreated the screen: the place was saved, the session is new.
-        val after = ShoppingSession(backgroundScope, server, ShoppingCache(storage), { "2026-11-18" }, before.place)
-        assertEquals(before.place, after.place)
-        after.resume()
-        assertEquals("2026-11-23", after.weekStart)
-        settle()
-        assertEquals("2026-11-23", after.shown().weekStart)
-    }
-
-    @Test
     fun withoutAConnectionATickStaysTickedAndGoesOutOnRetry() = runTest {
         val session = session()
         session.resume()
@@ -540,39 +310,6 @@ class ShoppingSessionTest {
         assertEquals(emptyMap(), pending())
         assertNull(session.offlineSince)
     }
-
-    @Test
-    fun anAdviceTickMadeOfflineGoesOutWithTheGramsAdvisedWhenItWasMade() = runTest {
-        val rice = ShoppingItem("stock:i7", "Rice", 1000.0, null, "World", emptyList(), onHand = false, checked = false)
-        server.lists[monday] = server.listFor(monday).copy(stockUp = listOf(rice))
-        val session = session()
-        session.resume()
-        settle()
-        server.unreachable = true
-        session.tick("a", true)
-        session.tick("stock:i7", true)
-        settle()
-
-        // Back online after the offers changed: the server's list no longer advises rice, and the
-        // answer to the first tick says so before the rice tick goes out.
-        server.lists[monday] = server.listFor(monday).copy(stockUp = emptyList())
-        server.unreachable = false
-        session.retry()
-        settle()
-        assertEquals(listOf("a" to null, "stock:i7" to 1000.0), server.sentGrams)
-
-        // Un-ticking says nothing of an amount.
-        session.tick("stock:i7", false)
-        settle()
-        assertEquals("stock:i7" to null, server.sentGrams.last())
-    }
-
-    /** A kilo of chicken, €10, with a quarter off at Jumbo until the 17th: it saves €2.50 on the 16th and nothing on the 18th. */
-    private val chicken = ShoppingItem(
-        "i1", "Chicken", 1000.0, null, "Meat", listOf("Curry"), onHand = false, checked = false, regularPrice = 10.0,
-        offers = listOf(Offer(Store.JUMBO, "Kipfilet 1 kg", "25% korting", packSize = "1 kg", paidShare = 0.75, validFrom = monday, validUntil = "2026-11-17")),
-        toComeGrams = 1000.0,
-    )
 
     @Test
     fun anOfflineTickSendsWhatTheRowShowedWhenItWasTicked() = runTest {
@@ -720,32 +457,11 @@ class ShoppingSessionTest {
         assertEquals(emptyList(), server.ticks)
     }
 
-    @Test
-    fun hidingAdviceGoesInTurnAndAFailureIsReported() = runTest {
-        val session = session()
-        session.resume()
-        settle()
-        session.tick("a", true)
-        session.dismiss(ShoppingAdviceGroup.BUY_AHEAD, true)
-        settle()
-        assertTrue(session.shown().buyAheadDismissed)
-        assertEquals(listOf(true, false, false), session.checked(), "the answer to the tick came first")
-
-        val offline = ShoppingSession(backgroundScope, object : ShoppingServer by server {
-            override suspend fun dismiss(weekStart: String, group: ShoppingAdviceGroup, dismissed: Boolean) = Load.Failed("Server down", 503)
-        }, ShoppingCache(storage), { "2026-11-18" })
-        offline.resume()
-        settle()
-        offline.dismiss(ShoppingAdviceGroup.BUY_AHEAD, false)
-        settle()
-        assertEquals(listOf(ShoppingMsg.ADVICE_CHANGE_FAILED to "Server down"), offline.notices.map { it.msg to it.detail })
-    }
-
     private fun lists() = server.asked.count { it.startsWith("list") }
 
     @Test
     fun anotherDevicesTickShowsWithinOneRefreshAndATapJustBeforeTheAnswerIsNotFlippedBack() = runTest {
-        val session = session(shoppingMode = true)
+        val session = session()
         session.inFront(true)
         session.resume()
         wait(3000)
@@ -753,11 +469,11 @@ class ShoppingSessionTest {
         assertEquals(1, lists(), "coming to the front and opening the screen fetch the list once")
 
         server.tickElsewhere(monday, "c", true)
-        wait(ShoppingSession.REFRESH_IN_SHOP.inWholeMilliseconds - 3000 + server.latency)
+        wait(ShoppingSession.REFRESH.inWholeMilliseconds - 3000 + server.latency)
         assertEquals(listOf(false, false, true), session.checked(), "one interval later, without any action")
 
-        // The next refresh goes out at 60 s; "a" is tapped while its answer is on the way.
-        wait(29_000)
+        // The next refresh goes out one interval after the first; "a" is tapped while its answer is on the way.
+        wait(ShoppingSession.REFRESH.inWholeMilliseconds - 1000)
         assertEquals(3, lists())
         session.tick("a", true)
         repeat(100) {
@@ -802,7 +518,7 @@ class ShoppingSessionTest {
 
     @Test
     fun offlineOnlyTheReconnectAttemptGoesOutOncePerInterval() = runTest {
-        val session = session(shoppingMode = true)
+        val session = session()
         session.inFront(true)
         session.resume()
         wait(3000)
@@ -820,7 +536,7 @@ class ShoppingSessionTest {
 
     @Test
     fun nothingIsFetchedByItselfWhileTheScreenIsNotShownOrTheAppIsBehind() = runTest {
-        val session = session(shoppingMode = true)
+        val session = session()
         session.inFront(true)
         wait(10 * 60_000)
         assertEquals(listOf("list $monday"), server.asked, "the current week once, so it is on the phone for the shop")
@@ -853,7 +569,7 @@ class ShoppingSessionTest {
 
     @Test
     fun followingTheFrontStopsTheChecksBehindAndFetchesOnceOnReturn() = runTest {
-        val session = session(shoppingMode = true)
+        val session = session()
         val front = AppFront(inFront = true)
         backgroundScope.launch { session.follow(front, loggedIn = true) }
         session.resume()
@@ -871,7 +587,7 @@ class ShoppingSessionTest {
 
     @Test
     fun loggedOutTheFrontAsksNothing() = runTest {
-        val session = session(shoppingMode = true)
+        val session = session()
         backgroundScope.launch { session.follow(AppFront(inFront = true), loggedIn = false) }
         wait(10 * 60_000)
         assertEquals(emptyList(), server.asked)
@@ -880,12 +596,12 @@ class ShoppingSessionTest {
     @Test
     fun theChecksStopWhenTheSessionCloses() = runTest(timeout = 10.seconds) {
         // In the test's own scope, which ends only when every coroutine in it has: a check left running fails the test.
-        val session = ShoppingSession(this, server, ShoppingCache(storage), { "2026-11-18" }, shoppingMode = { true })
+        val session = ShoppingSession(this, server, ShoppingCache(storage), { "2026-11-18" }, )
         session.inFront(true)
         session.resume()
-        wait(5 * 60_000)
+        wait(10 * 60_000)
         val asked = server.asked.size
-        assertTrue(asked >= 10, "fetched every 30 s")
+        assertTrue(asked >= 4, "fetched every 2 minutes")
         session.close()
         wait(10 * 60_000)
         assertEquals(asked, server.asked.size)
@@ -977,7 +693,7 @@ class ShoppingSessionTest {
     @Test
     fun aListTheServerRefusesIsNotAskedForAgainByItself() = runTest {
         server.listAnswer = Load.Failed("No such week", 404)
-        val session = session(shoppingMode = true)
+        val session = session()
         session.inFront(true)
         session.resume()
         wait(server.latency)
@@ -1060,7 +776,7 @@ class ShoppingSessionTest {
         assertEquals(listOf("Coffee"), server.added)
         assertEquals(1, added)
         assertFalse(session.adding)
-        assertEquals(listOf("a", "b", "c", "Coffee"), session.shown().items.map { it.name })
+        assertEquals(listOf("a", "b", "c", "Coffee"), session.shown().rows.map { it.name })
         assertEquals(listOf(false, true, false, false), session.checked(), "the waiting tick is still laid over the answer")
     }
 
@@ -1091,7 +807,7 @@ class ShoppingSessionTest {
         assertFalse(added, "the field keeps its text")
         assertFalse(session.adding, "and can be used again")
         assertEquals(listOf(ShoppingMsg.EXTRA_ADD_FAILED to "Too many open items"), session.notices.map { it.msg to it.detail })
-        assertEquals(listOf("a", "b", "c"), session.shown().items.map { it.name })
+        assertEquals(listOf("a", "b", "c"), session.shown().rows.map { it.name })
     }
 
     @Test
@@ -1128,48 +844,10 @@ class ShoppingSessionTest {
         session.remove(1)
         settle()
 
-        assertEquals(listOf("a", "b", "c"), session.shown().items.map { it.name })
+        assertEquals(listOf("a", "b", "c"), session.shown().rows.map { it.name })
         assertEquals(emptyMap(), pending())
-        assertEquals(1L, ShoppingItem("x:1", "Coffee", null, null, "Other", emptyList(), onHand = false, checked = false).extraId)
-        assertNull(ShoppingItem("a", "a", null, null, "Other", emptyList(), onHand = false, checked = false).extraId)
-    }
-
-    @Test
-    fun withoutAConnectionTickingAgainSaysItIsNotSavedAndAsksNothing() = runTest {
-        server.lists[monday] = listWith(needsMore)
-        val session = session()
-        session.resume()
-        settle()
-        server.unreachable = true
-        session.tick("b", true)
-        settle()
-        assertNotNull(session.offlineSince, "the line says ticks are sent later")
-        server.asked.clear()
-
-        session.tickAgain("a")
-        settle()
-
-        // Not the generic "could not save the tick" beside a line that promises ticks are sent later.
-        assertEquals(listOf(ShoppingMsg.TICK_AGAIN_NEEDS_CONNECTION), session.notices.map { it.msg })
-        assertEquals(emptyList(), server.asked, "the server cannot answer")
-        assertEquals(emptyMap(), pending().filterKeys { it == "a" }, "ticking again is not kept for later")
-    }
-
-    @Test
-    fun tickingAgainThatGetsNoAnswerSaysItNeedsAConnectionAndKeepsTheTechnicalTextBehindDetails() = runTest {
-        server.lists[monday] = listWith(needsMore)
-        val session = session()
-        session.resume()
-        settle()
-
-        server.oneStepAnswer = Load.Failed("unexpected end of stream on http://192.168.1.2:8080/...", technical = true, lostConnection = true)
-        session.tickAgain("a")
-        settle()
-
-        val notice = session.notices.single()
-        assertEquals(ShoppingMsg.TICK_AGAIN_NEEDS_CONNECTION, notice.msg)
-        assertEquals("unexpected end of stream on http://192.168.1.2:8080/...", notice.technical)
-        assertFalse(Strings.English(notice.msg, notice.detail).contains("http"), "a plain sentence")
+        assertEquals(1L, ShoppingRow("x:1", "Coffee", "Other").extraId)
+        assertNull(ShoppingRow("a", "a", "Other").extraId)
     }
 
     @Test
@@ -1247,16 +925,11 @@ class ShoppingSessionTest {
         assertNotNull(session.offlineSince)
     }
 
-    /** Jumbo's curry sauce, which the server matched to the curry powder (issue 316). */
-    private val helaCurry = Offer(Store.JUMBO, "Hela curry", "25% korting", validFrom = "2026-11-16", validUntil = "2026-11-22", paidShare = 0.75)
+    /** This week's list with the curry powder's row and a row to tick. */
+    private fun curryList() = listWith(row("i3"), row("a"))
 
-    /** This week's list with the curry powder's row, on offer with [helaCurry], and a row to tick. */
-    private fun curryList() = listWith(
-        ShoppingItem("i3", "Curry powder", 50.0, null, "Spices", emptyList(), onHand = false, checked = false, offers = listOf(helaCurry), regularPrice = 2.0),
-        ShoppingItem("a", "a", 100.0, null, "Vegetables", emptyList(), onHand = false, checked = false),
-    )
-
-    private fun ShoppingSession.curryOffers() = shown().items.first().offers
+    /** The offers the session says are not their ingredient, as the screens that show offers go by them. */
+    private fun ShoppingSession.excludedTitles() = exclusions.inEffect.map { it.title }
 
     private fun ShoppingSession.excludeCurry(excluded: Boolean = true) = exclusions.choose(Store.JUMBO, "Hela curry", 3, "Curry powder", excluded)
 
@@ -1266,18 +939,16 @@ class ShoppingSessionTest {
         val session = session()
         session.resume()
         settle()
-        assertEquals(listOf(helaCurry), session.curryOffers())
+        assertEquals(emptyList(), session.excludedTitles())
         server.asked.clear()
 
         session.excludeCurry()
 
-        assertEquals(emptyList(), session.curryOffers(), "gone at once, before the server answers")
+        assertEquals(listOf("Hela curry"), session.excludedTitles(), "in effect at once, before the server answers")
         settle()
         assertEquals(listOf("exclude Hela curry", "list $monday"), server.asked)
         assertEquals(listOf("Hela curry"), session.exclusions.known.map { it.title })
         assertEquals(emptyList(), session.exclusions.waiting)
-        // The server's list of before still has the deal; what the server answered keeps it off.
-        assertEquals(emptyList(), session.curryOffers())
     }
 
     @Test
@@ -1291,7 +962,7 @@ class ShoppingSessionTest {
         first.tick("a", true)
         settle()
         assertNotNull(first.offlineSince)
-        assertEquals(emptyList(), first.curryOffers())
+        assertEquals(listOf("Hela curry"), first.excludedTitles())
         assertEquals(1, ShoppingCache(storage).waitingExclusions().size)
         first.close()
 
@@ -1299,7 +970,7 @@ class ShoppingSessionTest {
         val second = session()
         second.resume()
         settle()
-        assertEquals(emptyList(), second.curryOffers())
+        assertEquals(listOf("Hela curry"), second.excludedTitles())
 
         server.unreachable = false
         server.asked.clear()
@@ -1308,7 +979,7 @@ class ShoppingSessionTest {
         assertEquals(listOf("exclude Hela curry", "check $monday a", "list $monday"), server.asked)
         assertEquals(emptyList(), ShoppingCache(storage).waitingExclusions())
         assertEquals(listOf("Hela curry"), server.excluded.map { it.title })
-        assertEquals(emptyList(), second.curryOffers())
+        assertEquals(listOf("Hela curry"), second.excludedTitles())
     }
 
     @Test
@@ -1321,7 +992,7 @@ class ShoppingSessionTest {
         session.excludeCurry()
         session.excludeCurry(excluded = false)
 
-        assertEquals(listOf(helaCurry), session.curryOffers())
+        assertEquals(emptyList(), session.excludedTitles())
         assertEquals(listOf(false), ShoppingCache(storage).waitingExclusions().map { it.excluded })
         settle()
 
@@ -1331,7 +1002,7 @@ class ShoppingSessionTest {
         settle()
         // Sent anyway: an exclusion whose answer was lost may have reached the server.
         assertEquals(listOf("take back Hela curry", "list $monday"), server.asked)
-        assertEquals(listOf(helaCurry), session.curryOffers())
+        assertEquals(emptyList(), session.excludedTitles())
     }
 
     @Test
@@ -1348,7 +1019,7 @@ class ShoppingSessionTest {
 
         assertEquals(listOf(PricesMsg.EXCLUSION_FAILED to "No ingredient with id 3"), session.notices.map { it.msg to it.detail })
         assertEquals(emptyList(), ShoppingCache(storage).waitingExclusions())
-        assertEquals(listOf(helaCurry), session.curryOffers())
+        assertEquals(emptyList(), session.excludedTitles())
     }
 
     @Test
@@ -1364,7 +1035,7 @@ class ShoppingSessionTest {
 
         assertNull(session.offlineSince)
         assertEquals(1, ShoppingCache(storage).waitingExclusions().size)
-        assertEquals(emptyList(), session.curryOffers())
+        assertEquals(listOf("Hela curry"), session.excludedTitles())
         assertEquals(emptyList(), session.notices.toList())
     }
 
@@ -1402,7 +1073,7 @@ class ShoppingSessionTest {
         settle()
 
         assertEquals(listOf("add $monday Coffee", "list $monday", "list $monday"), server.asked)
-        assertTrue("Coffee" in assertIs<Load.Ready<ShoppingList>>(session.state).value.items.map { it.name }, "the list as the server has it")
+        assertTrue("Coffee" in assertIs<Load.Ready<WeekShopping>>(session.state).value.rows.map { it.name }, "the list as the server has it")
         assertEquals(CommonMsg.NO_ANSWER_SHOWS_SAVED, session.notices.single().msg)
         assertTrue(added, "the list has it: the field is cleared, as after an answer, so a second tap does not add it again")
     }
@@ -1418,22 +1089,68 @@ class ShoppingSessionTest {
         session.add("Coffee") { added = true }
         settle()
 
-        assertFalse("Coffee" in assertIs<Load.Ready<ShoppingList>>(session.state).value.items.map { it.name })
+        assertFalse("Coffee" in assertIs<Load.Ready<WeekShopping>>(session.state).value.rows.map { it.name })
         assertEquals(CommonMsg.NO_ANSWER_SHOWS_SAVED, session.notices.single().msg)
         assertFalse(added, "what was typed stays, as the list does not have it")
     }
 
+    private val skyr = StockUpSuggestion(
+        31, "Skyr", 19, 30, Offer(Store.AH, "AH Skyr 500 g", "2 voor 3,00", 1.5, validFrom = "2026-11-16", validUntil = "2026-11-22"),
+    )
+
     @Test
-    fun anAdviceGroupTheServerHidWithoutAnAnswerInTimeIsShownHiddenAndSaidSo() = runTest {
+    fun aSuggestionPutOnTheListShowsAsARowAndLeavesTheSuggestions() = runTest {
+        server.lists[monday] = listWith(row("a")).copy(stockUp = listOf(skyr))
         val session = session()
         session.resume()
         settle()
-        server.answeredTooLate += "dismiss"
+        assertEquals(listOf(skyr), session.shown().stockUp)
 
-        session.dismiss(ShoppingAdviceGroup.BUY_AHEAD, dismissed = true)
+        session.addStockUp(31)
+        assertEquals(setOf(31L), session.stockingUp, "the button waits for the answer")
         settle()
 
-        assertTrue(assertIs<Load.Ready<ShoppingList>>(session.state).value.buyAheadDismissed, "the list as the server has it")
-        assertEquals(CommonMsg.NO_ANSWER_SHOWS_SAVED, session.notices.single().msg)
+        assertEquals(listOf(31L), server.stockedUp)
+        assertEquals(emptySet(), session.stockingUp)
+        assertEquals(listOf("a", "Skyr"), session.shown().rows.map { it.name })
+        assertEquals(emptyList(), session.shown().stockUp)
+        assertEquals(emptyList(), session.notices.toList())
     }
+
+    @Test
+    fun aSecondTapOnASuggestionAddsNothingAndOfflineItSaysWhy() = runTest {
+        server.lists[monday] = listWith(row("a")).copy(stockUp = listOf(skyr))
+        val session = session()
+        session.resume()
+        settle()
+
+        session.addStockUp(31)
+        session.addStockUp(31)
+        settle()
+        assertEquals(listOf(31L), server.stockedUp)
+
+        server.unreachable = true
+        session.tick("a", true)
+        settle()
+        session.addStockUp(31)
+        settle()
+        assertEquals(listOf(31L), server.stockedUp, "nothing went out")
+        assertEquals(listOf(ShoppingMsg.EXTRA_NEEDS_CONNECTION), session.notices.map { it.msg })
+    }
+
+    @Test
+    fun aRefusedSuggestionShowsTheServersMessageAndStaysASuggestion() = runTest {
+        server.lists[monday] = listWith(row("a")).copy(stockUp = listOf(skyr))
+        val session = session()
+        session.resume()
+        settle()
+        server.stockUpAnswer = Load.Failed("Not suggested", 409)
+
+        session.addStockUp(31)
+        settle()
+
+        assertEquals(listOf(skyr), session.shown().stockUp)
+        assertEquals(1, session.notices.size)
+    }
+
 }

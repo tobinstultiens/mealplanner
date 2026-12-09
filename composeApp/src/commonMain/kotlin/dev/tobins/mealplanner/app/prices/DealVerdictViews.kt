@@ -17,8 +17,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.tobins.mealplanner.api.PriceVerdict
 import dev.tobins.mealplanner.app.LocalStrings
-import dev.tobins.mealplanner.app.shopping.dealHeading
-import dev.tobins.mealplanner.app.shopping.productText
 import dev.tobins.mealplanner.app.ui.CommonMsg
 
 /**
@@ -38,38 +36,6 @@ internal fun VerdictLabel(verdict: PriceVerdict?, modifier: Modifier = Modifier,
         fontWeight = if (good) FontWeight.Bold else FontWeight.Normal,
         textAlign = textAlign,
     )
-}
-
-/**
- * A shopping row's deals, as a tap on its chip opens them, under the row's [title]: per offer ([dealOffers]) the deal,
- * the product, its verdict at length with the earlier offers (issue 118) and, on a row of one of the account's
- * ingredients, "Not this ingredient" (issue 316). A dialog rather than a snackbar, as each offer needs a button of its
- * own: a row can have a right offer at one store and a wrong one at another.
- */
-@Composable
-internal fun DealDialog(title: String, offers: List<Offer>, today: String, onExclude: ((Offer) -> Unit)?, onClose: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(title) },
-        text = { DealDetail(offers, today, onExclude, Modifier.verticalScroll(rememberScrollState())) },
-        confirmButton = { TextButton(onClick = onClose) { Text(LocalStrings.current(CommonMsg.CLOSE)) } },
-    )
-}
-
-/** The body of [DealDialog]: per offer its deal ([dealHeading]), the product ([productText]), its verdict at length and [onExclude]'s button. */
-@Composable
-internal fun DealDetail(offers: List<Offer>, today: String, onExclude: ((Offer) -> Unit)?, modifier: Modifier = Modifier) {
-    val t = LocalStrings.current
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        offers.forEach { offer ->
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(offer.dealHeading(today, t), style = MaterialTheme.typography.titleSmall)
-                Text(offer.productText(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                offer.verdict?.let { VerdictDetail(it, Modifier.padding(top = 4.dp)) }
-                onExclude?.let { exclude -> NotThisIngredientButton { exclude(offer) } }
-            }
-        }
-    }
 }
 
 /** "Not this ingredient" under an offer (issue 316): one tap and no question, as the snackbar that follows has Undo. */

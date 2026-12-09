@@ -47,17 +47,6 @@ class SettingsStorageTest {
     }
 
     @Test
-    fun shoppingModeIsOffUntilSwitchedOn() {
-        val storage = MemorySettingsStorage()
-        assertEquals(false, storage.shoppingMode())
-
-        storage.saveShoppingMode(true)
-        assertEquals(true, storage.shoppingMode())
-        storage.saveShoppingMode(false)
-        assertEquals(false, storage.shoppingMode())
-    }
-
-    @Test
     fun productPicturesAreOnUntilSwitchedOff() {
         val storage = MemorySettingsStorage()
         assertEquals(true, storage.productPictures())
@@ -77,26 +66,6 @@ class SettingsStorageTest {
         assertEquals(true, storage.systemColors())
         storage.saveSystemColors(false)
         assertEquals(false, storage.systemColors())
-    }
-
-    @Test
-    fun theShoppingViewIsBySectionUntilChanged() {
-        val storage = MemorySettingsStorage()
-        assertEquals(ShoppingView.SECTION, storage.shoppingView())
-
-        storage.saveShoppingView(ShoppingView.STORE)
-        assertEquals(ShoppingView.STORE, storage.shoppingView())
-    }
-
-    @Test
-    fun theChosenStoreIsRememberedUntilCleared() {
-        val storage = MemorySettingsStorage()
-        assertEquals(null, storage.shoppingStore())
-
-        storage.saveShoppingStore(Store.JUMBO)
-        assertEquals(Store.JUMBO, storage.shoppingStore())
-        storage.saveShoppingStore(null)
-        assertEquals(null, storage.shoppingStore())
     }
 
     @Test

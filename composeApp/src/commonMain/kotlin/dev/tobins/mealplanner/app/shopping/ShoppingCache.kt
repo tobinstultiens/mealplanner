@@ -2,10 +2,9 @@ package dev.tobins.mealplanner.app.shopping
 
 import dev.tobins.mealplanner.api.OfferExclusion
 import dev.tobins.mealplanner.api.ShoppingCheck
-import dev.tobins.mealplanner.api.ShoppingList
+import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.app.SettingsStorage
 import dev.tobins.mealplanner.app.prices.ExclusionChange
-import dev.tobins.mealplanner.app.shops
 import dev.tobins.mealplanner.app.ui.mondayOf
 import dev.tobins.mealplanner.app.ui.plusDays
 import dev.tobins.mealplanner.app.ui.todayIso
@@ -23,20 +22,22 @@ import kotlinx.serialization.json.Json
  * after that never puts its list or ticks back for whoever logs in next.
  */
 class ShoppingCache(private val storage: SettingsStorage) {
-    // Lists stored by earlier versions of the app must keep loading: fields are only added, with defaults.
     @Serializable
     private data class Entry(
-        val list: ShoppingList,
+        /** Null for an entry an earlier version of the app stored: its list is not one of the picks, only its waiting ticks are of use ([Waiting]). */
+        val list: WeekShopping?,
         val savedAt: String,
         val pending: Map<String, Boolean> = emptyMap(),
-        /** Of the waiting ticks of buy-ahead and stock-up items: the grams the list advised buying when ticked. */
-        val advised: Map<String, Double> = emptyMap(),
-        /** Of the waiting ticks of rows of what the meals need: what the row showed when ticked, for the server to remember when it arrives late. */
+        /** Of the waiting ticks of rows of what the picks need: what the row showed when ticked, for the server to remember when it arrives late. */
         val shown: Map<String, ShoppingCheck.Shown> = emptyMap(),
     ) {
         /** This entry without the waiting tick of [key]: the server has it, or refused it. */
-        fun settled(key: String) = copy(pending = pending - key, advised = advised - key, shown = shown - key)
+        fun settled(key: String) = copy(pending = pending - key, shown = shown - key)
     }
+
+    /** What an entry stored before the list of the picks has that still counts: the ticks that never reached the server, so they are sent. */
+    @Serializable
+    private data class Waiting(val savedAt: String = "", val pending: Map<String, Boolean> = emptyMap())
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -48,8 +49,11 @@ class ShoppingCache(private val storage: SettingsStorage) {
 
     private fun key(weekStart: String) = "shopping.$weekStart"
 
-    private fun entry(weekStart: String): Entry? =
-        storage.get(key(weekStart))?.let { runCatching { json.decodeFromString<Entry>(it) }.getOrNull() }
+    private fun entry(weekStart: String): Entry? {
+        val stored = storage.get(key(weekStart)) ?: return null
+        return runCatching { json.decodeFromString<Entry>(stored) }.getOrNull()
+            ?: runCatching { json.decodeFromString<Waiting>(stored) }.getOrNull()?.takeIf { it.pending.isNotEmpty() }?.let { Entry(null, it.savedAt, it.pending) }
+    }
 
     private fun write(weekStart: String, entry: Entry) {
         if (!current()) return
@@ -66,38 +70,33 @@ class ShoppingCache(private val storage: SettingsStorage) {
         (-LEGACY_WEEKS_BACK..LEGACY_WEEKS_AHEAD).map { plusDays(thisWeek, 7 * it) }.filter { !storage.get(key(it)).isNullOrEmpty() }
 
     /** Stores a list fresh from the server in place of the copy; ticks still waiting for the server stay. */
-    fun save(list: ShoppingList, savedAt: String) =
+    fun save(list: WeekShopping, savedAt: String) =
         write(list.weekStart, entry(list.weekStart)?.copy(list = list, savedAt = savedAt) ?: Entry(list, savedAt))
 
     /** The stored list with the waiting ticks applied, and when it was saved; null if none. */
-    fun load(weekStart: String): Pair<ShoppingList, String>? = entry(weekStart)?.let { entry ->
-        entry.list.withTicks(entry.pending) to entry.savedAt
+    fun load(weekStart: String): Pair<WeekShopping, String>? = entry(weekStart)?.let { entry ->
+        entry.list?.let { it.withTicks(entry.pending) to entry.savedAt }
     }
 
     /**
      * Records a tick before it is sent, so it survives the app being closed or the connection
      * dropping. Only over a stored list: every list the user can tick was stored first, and after
-     * [clear] (logging out) nothing of the previous account may be written back. Ticking off a
-     * buy-ahead or stock-up item records the grams the list advises buying too ([advised]): the
-     * answer to an earlier tick may replace the stored list with one that no longer advises it.
-     * Ticking off a row of what the meals need records what the row shows on [today] too ([shown]),
-     * with the offer's saving at the account's stores: a tick sent late has the offer's end behind it,
-     * and the server could no longer tell what it saved.
+     * [clear] (logging out) nothing of the previous account may be written back. Ticking off a row of what
+     * the picks need records what the row shows on [today] too ([shown]), with the offer's saving: a tick sent late
+     * has the offer's end behind it, and the server could no longer tell what it saved.
      */
     fun choose(weekStart: String, key: String, checked: Boolean, today: String = todayIso()) {
         val entry = entry(weekStart) ?: return
-        val grams = if (checked) (entry.list.buyAhead + entry.list.stockUp).firstOrNull { it.key == key }?.grams else null
-        val advised = if (grams != null) entry.advised + (key to grams) else entry.advised - key
-        val row = if (checked && !key.startsWith("x:")) entry.list.items.firstOrNull { it.key == key } else null
-        val shown = if (row != null) entry.shown + (key to row.shownAtTick(storage.shops(), today)) else entry.shown - key
-        write(weekStart, entry.copy(pending = entry.pending + (key to checked), advised = advised, shown = shown))
+        val row = if (checked && !key.startsWith("x:")) entry.list?.rows?.firstOrNull { it.key == key } else null
+        val shown = if (row != null) entry.shown + (key to row.shownAtTick(today)) else entry.shown - key
+        write(weekStart, entry.copy(pending = entry.pending + (key to checked), shown = shown))
     }
 
     /**
      * Stores the server's [answer] to the tick of [key]: the list replaces the copy and the tick
      * no longer waits, unless the user has chosen differently since.
      */
-    fun confirm(answer: ShoppingList, savedAt: String, key: String, checked: Boolean) {
+    fun confirm(answer: WeekShopping, savedAt: String, key: String, checked: Boolean) {
         val entry = entry(answer.weekStart)?.copy(list = answer, savedAt = savedAt) ?: Entry(answer, savedAt)
         write(answer.weekStart, if (entry.pending[key] == checked) entry.settled(key) else entry)
     }
@@ -108,10 +107,7 @@ class ShoppingCache(private val storage: SettingsStorage) {
         if (entry.pending[key] == checked) write(weekStart, entry.settled(key))
     }
 
-    /** The grams the list advised buying of the buy-ahead or stock-up item [key] when its waiting tick was made; null if unknown. */
-    fun advised(weekStart: String, key: String): Double? = entry(weekStart)?.advised?.get(key)
-
-    /** What the row [key] showed when its waiting tick was made ([choose]); null if unknown, and for an un-tick. */
+    /** What the row [key] showed when its waiting tick was made ([choose]); null if unknown, and for an un-tick and an own item. */
     fun shown(weekStart: String, key: String): ShoppingCheck.Shown? = entry(weekStart)?.shown?.get(key)
 
     /** The ticks of [weekStart] the server has not confirmed yet, by item key. */

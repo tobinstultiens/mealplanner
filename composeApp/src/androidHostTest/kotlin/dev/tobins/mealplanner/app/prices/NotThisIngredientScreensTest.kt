@@ -25,7 +25,6 @@ import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.accounts.AccountShops
 import dev.tobins.mealplanner.app.accounts.ExcludedOffers
 import dev.tobins.mealplanner.app.shopping.ShoppingCache
-import dev.tobins.mealplanner.app.shopping.ShoppingScreen
 import dev.tobins.mealplanner.app.shopping.ShoppingSession
 import dev.tobins.mealplanner.app.shopping.shoppingServer
 import dev.tobins.mealplanner.app.ui.appClock
@@ -43,7 +42,7 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 
 /**
- * "Not this ingredient" (issue 316) as it is used: on a deal of the shopping list, on an offer of the Offers screen and in
+ * "Not this ingredient" (issue 316) as it is used: on an offer of the Offers screen and in
  * the list of Settings, each one tap that the server hears of at once and that Undo takes back.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -86,25 +85,6 @@ class NotThisIngredientScreensTest {
     private fun waitUntilGone(text: String) = compose.waitUntil(timeoutMillis = 10_000) { !shown(text) }
 
     private fun waitForChange(change: String) = compose.waitUntil(timeoutMillis = 10_000) { change in backend.changes }
-
-    @Test
-    fun aDealOfTheShoppingListLeavesItsRowAtOnceAndUndoBringsItBack() {
-        show { session -> ShoppingScreen(session, storage, remember { AccountShops(storage, { ShopsSetting() }, { it }) }, {}, {}) }
-        waitFor("AH €2.24")
-
-        compose.onNodeWithText("AH €2.24").performClick()
-        waitFor("Not this ingredient")
-        compose.onNodeWithText("Not this ingredient").performClick()
-
-        waitFor("“Rode paprika 500 g” at AH no longer counts as Red bell pepper")
-        waitForChange("PUT /api/offers/exclusions AH Rode paprika 500 g 9")
-        // The fake server still sends the deal: the app keeps it off by the list the server answered with.
-        waitUntilGone("AH €2.24")
-
-        compose.onNodeWithText("Undo").performClick()
-        waitForChange("DELETE /api/offers/exclusions AH Rode paprika 500 g 9")
-        waitFor("AH €2.24")
-    }
 
     @Test
     fun anOfferOfTheOffersScreenOpensToNotThisIngredientAndLeavesMyIngredients() {

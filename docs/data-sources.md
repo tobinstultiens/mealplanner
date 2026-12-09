@@ -1176,14 +1176,13 @@ How often the app asks:
 
 | State | Requests |
 |---|---|
-| Shopping screen shown, app in front, shopping mode | the list every 30 s (two people in one shop) |
 | Shopping screen shown, app in front | the list every 2 minutes |
 | Offline (or the list failed to load), screen shown, in front | a check every 30 s: the stored ticks, oldest first, then the list. Without a connection that is one attempt, as the first tick without an answer holds back the rest and the list; when the server answers with errors (5xx) or with an answer the app cannot read, every stored tick goes out and then the list, and a quiet line above the progress says how many ticks have not reached the server yet. On success the offline line goes, without Retry. A list the server refused (a 4xx) is not tried again by itself, only on Retry or when the screen or the app comes back |
 | App comes to the front (start, back from another app or browser tab) | stored ticks, then the list shown, or else the current week's list, so it is on the phone in a shop without reception even if it was not opened |
 | Leaving the Plan tab | the current week's list (the plan may have changed), unless the Shopping screen shows |
 | Another screen, or the app behind | nothing |
 
-A list is a few kilobytes gzipped; 30 s applies only with the screen kept on in shopping mode.
+A list is a few kilobytes gzipped.
 Stored lists of weeks more than four weeks back are dropped on start, unless ticks of theirs still
 wait for the server.
 

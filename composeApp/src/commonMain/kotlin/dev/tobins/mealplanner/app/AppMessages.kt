@@ -46,8 +46,6 @@ enum class AppMsg(override val english: String, override val dutch: String) : Ms
     THEME_SYSTEM("System", "Systeem"),
     THEME_LIGHT("Light", "Licht"),
     THEME_DARK("Dark", "Donker"),
-    VIEW_SECTION("By section", "Per afdeling"),
-    VIEW_STORE("Per store", "Per winkel"),
 
     // --- App shell and login
     YOUR_ACCOUNT("your account", "je account"),

@@ -1,41 +1,29 @@
 package dev.tobins.mealplanner.app.shopping
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import dev.tobins.mealplanner.api.OfferExclusions
-import dev.tobins.mealplanner.api.ShoppingAdviceGroup
 import dev.tobins.mealplanner.api.ShoppingCheck
-import dev.tobins.mealplanner.api.ShoppingList
+import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.Msg
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.prices.ExclusionChange
-import dev.tobins.mealplanner.app.setOnHand
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.load
 import dev.tobins.mealplanner.app.ui.plainReason
 
 /** What the shopping list needs from the server; failures come back as [Load.Failed], never thrown. */
 internal interface ShoppingServer {
-    suspend fun list(weekStart: String): Load<ShoppingList>
+    suspend fun list(weekStart: String): Load<WeekShopping>
 
-    /** [grams]: what the list advised buying, for ticking off a buy-ahead or stock-up item; null otherwise. [shown]: what the phone showed of the row, for a tick sent late. */
-    suspend fun check(weekStart: String, key: String, checked: Boolean, grams: Double?, shown: ShoppingCheck.Shown? = null): Load<ShoppingList>
+    /** [shown]: what the phone showed of the row, for a tick sent late. */
+    suspend fun check(weekStart: String, key: String, checked: Boolean, shown: ShoppingCheck.Shown? = null): Load<WeekShopping>
 
-    suspend fun dismiss(weekStart: String, group: ShoppingAdviceGroup, dismissed: Boolean): Load<ShoppingList>
+    suspend fun addExtra(weekStart: String, name: String): Load<WeekShopping>
 
-    suspend fun addExtra(weekStart: String, name: String): Load<ShoppingList>
+    suspend fun removeExtra(weekStart: String, id: Long): Load<WeekShopping>
 
-    suspend fun removeExtra(weekStart: String, id: Long): Load<ShoppingList>
-
-    /** Ticks the ticked row [key] again for what it needs now, in one step; null from a server from before that. */
-    suspend fun tickAgain(weekStart: String, key: String): Load<ShoppingList>?
-
-    /** Puts what was bought of [key], which no meal needs any more, on hand and out of that group; null from a server from before that. */
-    suspend fun useUp(weekStart: String, key: String): Load<ShoppingList>?
-
-    /** Puts the ingredient on hand in the pantry, as set by hand: how the app used up a bought item before [useUp]. */
-    suspend fun putOnHand(ingredientId: Long): Load<Unit>
+    /** Puts the suggestion to stock up on [ingredientId] on the list, as an own item. */
+    suspend fun addStockUp(weekStart: String, ingredientId: Long): Load<WeekShopping>
 
     /** Makes or takes back one "Not this ingredient" ([ExclusionChange]); the answer is the account's list of them. */
     suspend fun setExcluded(change: ExclusionChange): Load<OfferExclusions>
@@ -45,34 +33,20 @@ internal interface ShoppingServer {
 }
 
 internal fun ApiClient.shoppingServer(): ShoppingServer = object : ShoppingServer {
-    override suspend fun list(weekStart: String) = load { shoppingList(weekStart) }
+    override suspend fun list(weekStart: String) = load { weekShopping(weekStart) }
 
-    override suspend fun check(weekStart: String, key: String, checked: Boolean, grams: Double?, shown: ShoppingCheck.Shown?) =
-        load { setShoppingChecked(weekStart, key, checked, grams, shown) }
+    override suspend fun check(weekStart: String, key: String, checked: Boolean, shown: ShoppingCheck.Shown?) =
+        load { setWeekShoppingChecked(weekStart, key, checked, shown) }
 
-    override suspend fun dismiss(weekStart: String, group: ShoppingAdviceGroup, dismissed: Boolean) =
-        load { setShoppingDismissed(weekStart, group, dismissed) }
+    override suspend fun addExtra(weekStart: String, name: String) = load { addWeekShoppingExtra(weekStart, name) }
 
-    override suspend fun addExtra(weekStart: String, name: String) = load { addShoppingExtra(weekStart, name) }
+    override suspend fun removeExtra(weekStart: String, id: Long) = load { removeWeekShoppingExtra(weekStart, id) }
 
-    override suspend fun removeExtra(weekStart: String, id: Long) = load { removeShoppingExtra(weekStart, id) }
-
-    override suspend fun tickAgain(weekStart: String, key: String) = loadUnlessOld { tickShoppingAgain(weekStart, key) }
-
-    override suspend fun useUp(weekStart: String, key: String) = loadUnlessOld { useUpShopping(weekStart, key) }
-
-    override suspend fun putOnHand(ingredientId: Long) = load { setOnHand(ingredientId, true); Unit }
+    override suspend fun addStockUp(weekStart: String, ingredientId: Long) = load { putStockUpOnList(weekStart, ingredientId) }
 
     override suspend fun setExcluded(change: ExclusionChange) = load { setOfferExcluded(change.request, change.excluded) }
 
     override suspend fun exclusions() = load { offerExclusions() }
-}
-
-/** [load] of a call that answers null from a server from before its route; then null as well. */
-private suspend fun <T : Any> loadUnlessOld(block: suspend () -> T?): Load<T>? = when (val result = load(block)) {
-    is Load.Ready -> result.value?.let { Load.Ready(it) }
-    is Load.Failed -> result
-    Load.Loading -> Load.Loading
 }
 
 /**

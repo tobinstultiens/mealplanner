@@ -1,7 +1,6 @@
 package dev.tobins.mealplanner.app.shopping
 
-import dev.tobins.mealplanner.api.ShoppingItem
-import dev.tobins.mealplanner.api.ShoppingList
+import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.app.MemorySettingsStorage
 import dev.tobins.mealplanner.app.ui.Load
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -16,26 +15,23 @@ import kotlin.test.assertEquals
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ShoppingTicksTest {
-    private fun item(key: String, checked: Boolean = false) =
-        ShoppingItem(key, key, 100.0, null, "Vegetables", listOf("Soup"), onHand = false, checked = checked)
-
-    private val start = ShoppingList("2026-11-16", listOf(item("a"), item("b", checked = true)), staples = emptyList())
+    private val start = weekList("2026-11-16", row("a"), row("b", checked = true))
 
     /** A server that answers after [latency] ms and remembers the ticks it was sent, in order. */
-    private class FakeServer(var list: ShoppingList, var latency: Long = 2000, var answer: ((String, Boolean) -> Load<ShoppingList>)? = null) {
+    private class FakeServer(var list: WeekShopping, var latency: Long = 2000, var answer: ((String, Boolean) -> Load<WeekShopping>)? = null) {
         val received = mutableListOf<Pair<String, Boolean>>()
 
-        suspend fun put(key: String, checked: Boolean): Load<ShoppingList> {
+        suspend fun put(key: String, checked: Boolean): Load<WeekShopping> {
             delay(latency)
             received += key to checked
             answer?.let { return it(key, checked) }
-            list = list.copy(items = list.items.map { if (it.key == key) it.copy(checked = checked) else it })
+            list = list.mapRows { if (it.key == key) it.copy(checked = checked) else it }
             return Load.Ready(list)
         }
     }
 
     private class Harness(scope: TestScope, val server: FakeServer, var offline: Boolean = false) {
-        var shown: ShoppingList? = null
+        var shown: WeekShopping? = null
         val shownHistory = mutableListOf<List<Boolean>>()
         val rejections = mutableListOf<String>()
         val offlineTicks = mutableListOf<Pair<String, Boolean>>()
@@ -46,12 +42,12 @@ class ShoppingTicksTest {
             cache,
             send = { key, checked -> server.put(key, checked) },
             isOffline = { offline },
-            show = { shown = it; shownHistory += it.items.map { item -> item.checked } },
+            show = { shown = it; shownHistory += it.rows.map { item -> item.checked } },
             offline = { key, checked -> offlineTicks += key to checked },
             rejected = { rejections += it },
         ).also { shown = it.reset(server.list) }
 
-        fun checked() = shown!!.items.map { it.checked }
+        fun checked() = shown!!.rows.map { it.checked }
     }
 
     @Test
@@ -73,7 +69,7 @@ class ShoppingTicksTest {
         advanceTimeBy(1000)
         h.ticks.choose("a", false)
         advanceUntilIdle()
-        assertEquals(false, h.server.list.items.first().checked, "the server ends in the last choice")
+        assertEquals(false, h.server.list.rows.first().checked, "the server ends in the last choice")
         // Entry 0 is the first tap; everything after the second tap must show the row un-ticked.
         assertEquals(true, h.shownHistory.drop(1).all { !it.first() }, "the answer to the first tap did not flip the row back")
     }
@@ -86,7 +82,7 @@ class ShoppingTicksTest {
         h.ticks.choose("b", true)
         advanceUntilIdle()
         assertEquals(listOf(true, true), h.checked())
-        assertEquals(listOf(true, true), h.server.list.items.map { it.checked })
+        assertEquals(listOf(true, true), h.server.list.rows.map { it.checked })
     }
 
     @Test
@@ -130,7 +126,7 @@ class ShoppingTicksTest {
         assertEquals(mapOf("a" to true), h.cache.pending(start.weekStart), "stored while the request is still on its way")
         advanceUntilIdle()
         assertEquals(emptyMap(), h.cache.pending(start.weekStart))
-        assertEquals(listOf(true, true), h.cache.load(start.weekStart)!!.first.items.map { it.checked }, "the server's answer is the stored copy")
+        assertEquals(listOf(true, true), h.cache.load(start.weekStart)!!.first.rows.map { it.checked }, "the server's answer is the stored copy")
     }
 
     @Test

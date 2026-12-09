@@ -85,30 +85,6 @@ fun SettingsStorage.systemColors(): Boolean = get(SYSTEM_COLORS_KEY) == "true"
 
 fun SettingsStorage.saveSystemColors(on: Boolean) = set(SYSTEM_COLORS_KEY, on.toString())
 
-private const val SHOPPING_MODE_KEY = "shoppingMode"
-
-/** Whether the Shopping screen is in shopping mode (big rows, screen kept on); off by default. */
-fun SettingsStorage.shoppingMode(): Boolean = get(SHOPPING_MODE_KEY) == "true"
-
-fun SettingsStorage.saveShoppingMode(on: Boolean) = set(SHOPPING_MODE_KEY, on.toString())
-
-/** How the shopping list is grouped: by shop section, or by the store to buy at. */
-enum class ShoppingView { SECTION, STORE }
-
-private const val SHOPPING_VIEW_KEY = "shoppingView"
-
-fun SettingsStorage.shoppingView(): ShoppingView =
-    get(SHOPPING_VIEW_KEY)?.let { stored -> ShoppingView.entries.firstOrNull { it.name == stored } } ?: ShoppingView.SECTION
-
-fun SettingsStorage.saveShoppingView(view: ShoppingView) = set(SHOPPING_VIEW_KEY, view.name)
-
-private const val SHOPPING_STORE_KEY = "shoppingStore"
-
-/** The store chosen as "the shop I'm in" in the per-store view, or null for the overview. */
-fun SettingsStorage.shoppingStore(): Store? = get(SHOPPING_STORE_KEY)?.let { stored -> Store.entries.firstOrNull { it.name == stored } }
-
-fun SettingsStorage.saveShoppingStore(store: Store?) = set(SHOPPING_STORE_KEY, store?.name ?: "")
-
 private const val SHOPS_KEY = "shops"
 
 /**

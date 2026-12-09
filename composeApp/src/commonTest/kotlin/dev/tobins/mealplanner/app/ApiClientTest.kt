@@ -5,7 +5,6 @@ import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.api.MealStatus
 import dev.tobins.mealplanner.api.OfferExclusionRequest
 import dev.tobins.mealplanner.api.ShoppingCheck
-import dev.tobins.mealplanner.api.ShoppingList
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.app.accounts.health
 import dev.tobins.mealplanner.app.plan.chooseRecipe
@@ -22,8 +21,7 @@ import dev.tobins.mealplanner.app.recipes.setRecipesAdded
 import dev.tobins.mealplanner.app.recipes.setRecipesRotation
 import dev.tobins.mealplanner.app.recipes.syncCookingSite
 import dev.tobins.mealplanner.app.shopping.setOfferExcluded
-import dev.tobins.mealplanner.app.shopping.setShoppingChecked
-import dev.tobins.mealplanner.app.shopping.shoppingServer
+import dev.tobins.mealplanner.app.shopping.setWeekShoppingChecked
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.changeFailure
 import dev.tobins.mealplanner.app.ui.load
@@ -124,51 +122,20 @@ class ApiClientTest {
     }
 
     @Test
-    fun aTickSendsGramsOnlyWhenItHasThemSoAServerFromBeforeThemTakesTheRest() = runTest {
+    fun aTickSendsWhatTheRowShowedOnlyWhenItHasItSoAServerFromBeforeItTakesTheRest() = runTest {
         val bodies = mutableListOf<String>()
         val api = ApiClient(
             ServerSettings("http://localhost"),
             engine = MockEngine { request ->
                 bodies += (request.body as TextContent).text
-                respond("""{"weekStart":"2026-11-16","items":[],"staples":[]}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+                respond("""{"weekStart":"2026-11-16","groups":[]}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
             },
         )
-        api.setShoppingChecked("2026-11-16", "i1", true)
-        // A fraction, which every platform writes alike; a whole 1000.0 may come out as 1000.
-        api.setShoppingChecked("2026-11-16", "stock:i7", true, grams = 1000.5)
-        assertEquals(listOf("""{"key":"i1","checked":true}""", """{"key":"stock:i7","checked":true,"grams":1000.5}"""), bodies)
+        api.setWeekShoppingChecked("2026-11-16", "i1", true)
+        assertEquals("""{"key":"i1","checked":true}""", bodies.last())
         // What a late tick showed goes as one object, with only the parts it has (a whole number may come out as 800 on a platform).
-        api.setShoppingChecked("2026-11-16", "i1", true, shown = ShoppingCheck.Shown(saving = 2.5, savingStore = Store.JUMBO, tickedOn = "2026-11-16"))
+        api.setWeekShoppingChecked("2026-11-16", "i1", true, shown = ShoppingCheck.Shown(saving = 2.5, savingStore = Store.JUMBO, tickedOn = "2026-11-16"))
         assertEquals("""{"key":"i1","checked":true,"shown":{"saving":2.5,"savingStore":"JUMBO","tickedOn":"2026-11-16"}}""", bodies.last())
-    }
-
-    /** A client whose server answers every request with [status] and [body], noting each path asked for. */
-    private fun answering(status: HttpStatusCode, body: String, paths: MutableList<String> = mutableListOf()) = ApiClient(
-        ServerSettings("http://localhost"),
-        engine = MockEngine { request ->
-            paths += "${request.method.value} ${request.url.encodedPath}"
-            respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
-        },
-    ).shoppingServer()
-
-    @Test
-    fun aServerWithoutTheOneStepRoutesIsToldApartByItsBare404() = runTest {
-        val paths = mutableListOf<String>()
-        // Ktor's answer to a path it has no route for: 404 and nothing else.
-        val old = answering(HttpStatusCode.NotFound, "", paths)
-        assertNull(old.tickAgain("2026-11-16", "i1"))
-        assertNull(old.useUp("2026-11-16", "i7"))
-        assertEquals(listOf("PUT /api/plans/2026-11-16/shopping/again", "POST /api/plans/2026-11-16/shopping/use-up"), paths)
-    }
-
-    @Test
-    fun aRefusalOfTheOneStepRoutesIsAFailureWithTheServersReason() = runTest {
-        val refused = answering(HttpStatusCode.NotFound, """{"error":"No tick of i1 in the week of 2026-11-16"}""")
-        assertEquals(Load.Failed("No tick of i1 in the week of 2026-11-16", 404), refused.tickAgain("2026-11-16", "i1"))
-        val conflict = answering(HttpStatusCode.Conflict, """{"error":"The meals of the week of 2026-11-16 need i7 again"}""")
-        assertEquals(Load.Failed("The meals of the week of 2026-11-16 need i7 again", 409), conflict.useUp("2026-11-16", "i7"))
-        val list = answering(HttpStatusCode.OK, """{"weekStart":"2026-11-16","items":[],"staples":[]}""")
-        assertEquals("2026-11-16", assertIs<Load.Ready<ShoppingList>>(list.tickAgain("2026-11-16", "i1")).value.weekStart)
     }
 
     @Test

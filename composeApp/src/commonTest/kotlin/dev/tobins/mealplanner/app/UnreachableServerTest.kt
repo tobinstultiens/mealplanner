@@ -2,8 +2,9 @@ package dev.tobins.mealplanner.app
 
 import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.api.ShoppingCheck
-import dev.tobins.mealplanner.api.ShoppingItem
-import dev.tobins.mealplanner.api.ShoppingList
+import dev.tobins.mealplanner.api.ShoppingGroup
+import dev.tobins.mealplanner.api.ShoppingRow
+import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.app.accounts.AccountShops
 import dev.tobins.mealplanner.app.accounts.Login
@@ -19,7 +20,6 @@ import dev.tobins.mealplanner.app.shopping.ShoppingCache
 import dev.tobins.mealplanner.app.shopping.ShoppingSession
 import dev.tobins.mealplanner.app.ui.plainReason
 import dev.tobins.mealplanner.app.shopping.shoppingServer
-import dev.tobins.mealplanner.app.shopping.tickShoppingAgain
 import dev.tobins.mealplanner.app.shopping.withTicks
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.load
@@ -64,7 +64,7 @@ class UnreachableServerTest {
         var down = false
         val ticked = mutableListOf<String>()
         val requests = mutableListOf<String>()
-        private var list = ShoppingList(monday, listOf("a", "b", "c").map { ShoppingItem(it, it, 100.0, null, "Vegetables", listOf("Soup"), onHand = false, checked = false) }, staples = emptyList())
+        private var list = WeekShopping(monday, listOf(ShoppingGroup(null, listOf("a", "b", "c").map { ShoppingRow(it, it, "Vegetables", grams = 100.0, recipes = listOf("Soup")) })))
 
         // On the test's clock, so that the shopping list's time limits and checks run in virtual time.
         val api = ApiClient(
@@ -76,13 +76,13 @@ class UnreachableServerTest {
                         if (down) throw unreachableServer()
                         requests += "${request.method.value} ${request.url.encodedPath}"
                         when {
-                            request.url.encodedPath == "/api/plans/$monday/shopping" && request.method == HttpMethod.Put -> {
+                            request.url.encodedPath == "/api/shopping/$monday" && request.method == HttpMethod.Put -> {
                                 val check = Json.decodeFromString(ShoppingCheck.serializer(), (request.body as TextContent).text)
                                 ticked += check.key
                                 list = list.withTicks(mapOf(check.key to check.checked))
-                                respond(Json.encodeToString(ShoppingList.serializer(), list), headers = json)
+                                respond(Json.encodeToString(WeekShopping.serializer(), list), headers = json)
                             }
-                            request.url.encodedPath == "/api/plans/$monday/shopping" -> respond(Json.encodeToString(ShoppingList.serializer(), list), headers = json)
+                            request.url.encodedPath == "/api/shopping/$monday" -> respond(Json.encodeToString(WeekShopping.serializer(), list), headers = json)
                             else -> respond("""{"error":"Not found"}""", HttpStatusCode.NotFound, json)
                         }
                     }
@@ -125,12 +125,6 @@ class UnreachableServerTest {
     }
 
     @Test
-    fun aRouteAServerFromBeforeLacksIsNotMistakenForOneWhenNothingAnswers() = runTest {
-        val server = Server(this).apply { down = true }
-        load { server.api.tickShoppingAgain(monday, "a") }.lostConnection()
-    }
-
-    @Test
     fun aChoiceOfStoresThatCannotBeSavedGoesBack() = runTest {
         val server = Server(this).apply { down = true }
         val shops = AccountShops(storage, server.api::shops, server.api::saveShops)
@@ -169,19 +163,19 @@ class UnreachableServerTest {
         runCurrent()
     }
 
-    private fun ShoppingSession.checked() = assertIs<Load.Ready<ShoppingList>>(state).value.items.map { it.checked }
+    private fun ShoppingSession.checked() = assertIs<Load.Ready<WeekShopping>>(state).value.groups.flatMap { it.rows }.map { it.checked }
 
     @Test
     fun theShoppingListSaysItIsOfflineWhenAPollFails() = runTest {
         val server = Server(this)
-        val session = ShoppingSession(backgroundScope, server.api.shoppingServer(), ShoppingCache(storage), { "2026-11-18" }, shoppingMode = { true })
+        val session = ShoppingSession(backgroundScope, server.api.shoppingServer(), ShoppingCache(storage), { "2026-11-18" })
         session.inFront(true)
         session.resume()
         wait(1000)
         assertNull(session.offlineSince)
 
         server.down = true
-        wait(ShoppingSession.REFRESH_IN_SHOP.inWholeMilliseconds)
+        wait(ShoppingSession.REFRESH.inWholeMilliseconds)
         assertNotNull(session.offlineSince, "the offline line shows")
         assertEquals(listOf(false, false, false), session.checked(), "the stored list stays")
     }
@@ -189,7 +183,7 @@ class UnreachableServerTest {
     @Test
     fun aTickMadeWhileTheServerIsDownIsSentWhenItIsBackWithoutAReload() = runTest {
         val server = Server(this)
-        val session = ShoppingSession(backgroundScope, server.api.shoppingServer(), ShoppingCache(storage), { "2026-11-18" }, shoppingMode = { true })
+        val session = ShoppingSession(backgroundScope, server.api.shoppingServer(), ShoppingCache(storage), { "2026-11-18" })
         session.inFront(true)
         session.resume()
         wait(1000)

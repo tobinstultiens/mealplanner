@@ -24,12 +24,6 @@ import dev.tobins.mealplanner.app.MemorySettingsStorage
 import dev.tobins.mealplanner.app.ServerSettings
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ThemeMode
-import dev.tobins.mealplanner.app.ShoppingView
-import dev.tobins.mealplanner.app.saveShoppingView
-import dev.tobins.mealplanner.app.shopping.ShoppingCache
-import dev.tobins.mealplanner.app.shopping.ShoppingScreen
-import dev.tobins.mealplanner.app.shopping.ShoppingSession
-import dev.tobins.mealplanner.app.shopping.shoppingServer
 import dev.tobins.mealplanner.app.ui.appClock
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.coroutines.runBlocking
@@ -47,7 +41,7 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 
 /**
- * The stores and the shopping advice, in Settings and on the shopping list, when the server keeps a choice but its answer
+ * The stores and the shopping advice, in Settings, when the server keeps a choice but its answer
  * comes after the app's 30 seconds (issue 437): the chips and switches show what the server has and say so, with no line
  * that it could not be saved.
  */
@@ -138,21 +132,5 @@ class StoresAndAdviceScreensTest {
             compose.onAllNodes(hasText("Stock-up advice", substring = true) and isToggleable() and isOn()).fetchSemanticsNodes().isNotEmpty(),
             "on, as the server has it",
         )
-    }
-
-    @Test
-    fun aStoreChosenOnTheShoppingListWithoutAnAnswerShowsTheAccountsStores() {
-        storage.saveShoppingView(ShoppingView.STORE)
-        compose.setContent {
-            val scope = rememberCoroutineScope()
-            val session = remember { ShoppingSession(scope, api.shoppingServer(), ShoppingCache(storage)) }
-            CompositionLocalProvider(LocalStrings provides Strings.English) { ShoppingScreen(session, storage, shops, {}, {}) }
-        }
-        waitFor("Lidl")
-        compose.onNodeWithText("Lidl").performScrollTo().performClick()
-
-        waitFor("No answer from the server. This page shows what is saved now.")
-        assertTrue(!shown("Could not save the stores"))
-        assertTrue(compose.onAllNodes(hasText("Lidl") and isSelected()).fetchSemanticsNodes().isNotEmpty(), "Lidl, as the server has it")
     }
 }

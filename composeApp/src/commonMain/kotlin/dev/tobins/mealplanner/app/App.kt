@@ -24,7 +24,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -158,10 +157,7 @@ fun App(
     }
     // The shopping list's state lives as long as the client, so one login: leaving the Shopping
     // screen cancels none of its requests, and the next account starts with a session of its own.
-    // Its place in the list is kept in the saved state, as the screen's own state was before.
-    fun shoppingSession(place: ShoppingSession.Place = ShoppingSession.Place()) =
-        ShoppingSession(scope, api.shoppingServer(), ShoppingCache(storage), place = place, shoppingMode = storage::shoppingMode)
-    val shopping = rememberSaveable(api, storage, saver = shoppingPlaceSaver(::shoppingSession)) { shoppingSession() }
+    val shopping = remember(api, storage) { ShoppingSession(scope, api.shoppingServer(), ShoppingCache(storage)) }
     DisposableEffect(shopping) { onDispose { shopping.close() } }
     // The list keeps itself current only while the app is in front; on start and on coming back
     // it sends what was ticked offline and fetches the list, also before the Shopping tab is opened.
@@ -600,7 +596,7 @@ fun App(
                                         startPlanning = planPlanning,
                                     )
                                 }
-                                Tab.SHOPPING -> ShoppingScreen(shopping, storage, accountShops, onOpenPantry = { pantryOpen = true }, onOpenOffers = { offersOpen = true })
+                                Tab.SHOPPING -> ShoppingScreen(shopping)
                                 Tab.RECIPES -> RecipesTab(
                                     api,
                                     shops = accountShops.stores,
@@ -625,14 +621,6 @@ fun App(
     }
     }
 }
-
-/** Saves a shopping session's [ShoppingSession.Place] as values Android can keep, and makes a new session at that place. */
-private fun shoppingPlaceSaver(create: (ShoppingSession.Place) -> ShoppingSession) = listSaver<ShoppingSession, Any?>(
-    save = { with(it.place) { listOf(chosenWeek, ArrayList(expanded), scrollIndex, scrollOffset) } },
-    restore = { (week, expanded, index, offset) ->
-        create(ShoppingSession.Place(week as String?, (expanded as List<*>).map { it as String }.toSet(), index as Int, offset as Int))
-    },
-)
 
 /** The five tabs; the icon is filled in for the one that is open (the diary's has no filled form). */
 enum class Tab(val slug: String, val label: Msg, val icon: ImageVector, val selectedIcon: ImageVector) {
