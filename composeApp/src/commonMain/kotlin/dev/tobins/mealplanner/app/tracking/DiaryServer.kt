@@ -1,9 +1,11 @@
 package dev.tobins.mealplanner.app.tracking
 
 import dev.tobins.mealplanner.api.DiaryDay
+import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.MealFoodInput
 import dev.tobins.mealplanner.api.WeekPicks
 import dev.tobins.mealplanner.app.ApiClient
+import dev.tobins.mealplanner.app.ingredients
 import dev.tobins.mealplanner.app.recipes.logPickServing
 import dev.tobins.mealplanner.app.recipes.weekPicks
 
@@ -22,6 +24,9 @@ internal interface DiaryServer {
 
     suspend fun remove(id: Long): DiaryDay
 
+    /** The account's ingredients, to tell which food of an entry can be edited and to open it. */
+    suspend fun ingredients(): List<Ingredient>
+
     /** The recipes picked for the week starting on Monday [week]. */
     suspend fun picks(week: String): WeekPicks
 
@@ -37,6 +42,7 @@ internal fun ApiClient.diaryServer(): DiaryServer {
         override suspend fun changeTime(id: Long, time: String) = api.changeEntryTime(id, time)
         override suspend fun changeAmount(id: Long, food: MealFoodInput) = api.changeEntryAmount(id, food)
         override suspend fun remove(id: Long) = api.removeEntry(id)
+        override suspend fun ingredients() = api.ingredients()
         override suspend fun picks(week: String) = api.weekPicks(week)
         override suspend fun logPick(date: String, pickId: Long) = api.logPickServing(date, pickId)
     }

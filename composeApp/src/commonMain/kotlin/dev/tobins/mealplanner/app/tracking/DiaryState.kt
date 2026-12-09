@@ -9,6 +9,7 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import dev.tobins.mealplanner.api.DiaryDay
 import dev.tobins.mealplanner.api.DiaryEntry
+import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.MealFoodInput
 import dev.tobins.mealplanner.api.RecipePick
 import dev.tobins.mealplanner.api.WeekPicks
@@ -128,6 +129,10 @@ internal class DiaryState(
 
     /** The day that was today when the screen last looked; [date] follows it when it moves on. */
     var today: String by mutableStateOf(place.today)
+        private set
+
+    /** The account's ingredients, loaded when an entry is opened ([loadFoods]): which food of an entry "Edit food" can change. */
+    var foods: Load<List<Ingredient>> by mutableStateOf(Load.Loading)
         private set
 
     /** The ISO date of the day shown. */
@@ -264,6 +269,32 @@ internal class DiaryState(
                 if (saved) (ofThisWeek.value as? Load.Ready)?.let { ofThisWeek.value = Load.Ready(it.value.eatenOne(pick.id)) }
             },
         )
+    }
+
+    /** Loads the account's ingredients, for [editableFood]; a failure leaves the entry without "Edit food". */
+    suspend fun loadFoods() {
+        foods = load { server.ingredients() }
+    }
+
+    /**
+     * The food of [entry] that "Edit food" can change: an ingredient of the account with values of its own, which is what a
+     * food of the shared catalogue (NEVO) is not; null for a typed entry, a food that is gone, or while the ingredients load.
+     */
+    fun editableFood(entry: DiaryEntry): Ingredient? {
+        val id = entry.food?.ingredientId ?: return null
+        return (foods as? Load.Ready)?.value?.firstOrNull { it.id == id && it.label != null }
+    }
+
+    /** The ingredient [id], whatever it is, for the form that is open on it. */
+    fun foodOf(id: Long): Ingredient? = (foods as? Load.Ready)?.value?.firstOrNull { it.id == id }
+
+    /**
+     * Takes the food as the form saved it. The entries of the diary keep the numbers they were counted with, so the day is
+     * only asked for again, to show what the server has.
+     */
+    fun foodChanged(food: Ingredient) {
+        (foods as? Load.Ready)?.let { list -> foods = Load.Ready(list.value.map { if (it.id == food.id) food else it }) }
+        reload()
     }
 
     /** Takes [entry] out of the diary. */

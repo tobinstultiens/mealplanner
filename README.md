@@ -665,6 +665,18 @@ portion.
   of it, alone, at the time chosen on the log-food screen, and leaves the screen; with other things picked it stays for them. A
   failure to save is said and saving can be tried again; one to log leaves the food saved and picked.
 
+#### Edit food
+
+A food of the account that has values of its own (one made in the new-food form or the product form) can be corrected (issue 501),
+from two places: the small pencil on its row in the log-food screen ("Edit food <name>"), in the lists and in the search, and the
+"Edit food" line in the sheet that opens on a diary entry of that food. Both open the new-food form on that food: titled "Edit
+food", filled in with its name, values per 100 g or 100 ml and portion, without the source control (the values are there), with one
+button, "Save changes", which saves to the same food (`PUT /api/ingredients/{id}`) and goes back. A food of the shared catalogue
+(NEVO), or an ingredient that is counted by one, has no "Edit food". The form shows the first portion; the others a food has are
+saved as they were, and the first one cannot be emptied away. The rows of the log-food screen and the diary's sheet show the new
+name and values at once. What the diary counted when the food was logged does not change: an entry keeps its numbers, and only
+the next log counts by the new values.
+
 ### Combos and recent foods
 
 A combo (issue 467) is the account's own named set of foods, each in an amount of one of its units, such as a snack of
@@ -1015,7 +1027,7 @@ wallpaper's (not yet decided, issue 464); the other roles, the type and the corn
 ## Screenshot tests
 
 Layout is checked without an emulator: `ScreenshotTest` (`composeApp/src/androidHostTest`) renders the
-the diary (a day of three groups, also in Dutch, and an empty day), the log-food screen on each of its three lists with something picked (Recent also in Dutch and at font scale 2), Shopping (the short list with suggestions and a card per store, also in Dutch and at font scale 2, and with nothing picked), Recipes (on each choice, selecting several, and in Dutch), the recipe bank, a recipe from it and the cooking-site dialog's choices, recipe detail (also in Dutch; out of the rotation, no longer on the site), cook mode (also in Dutch, and with rows ticked), the recipe editor (a recipe taken from the cooking site, also in Dutch and at font scale 2; its search with "New product" last, also in Dutch), the new-food form (a barcode found at AH with the fibre to check, one nobody knows, the label typed also in Dutch, a photo of the label before, read (also in Dutch) and with nothing read, and what keeps saving off), the product form (also in Dutch and at font scale 2, and new with what keeps Save off; and its lookup at AH, what it found and the form filled with the one picked, each also in Dutch and at font scale 2), Progress, the profile (in English and Dutch),
+the diary (a day of three groups, also in Dutch, an empty day, and the sheet of an entry with "Edit food"), the log-food screen on each of its three lists with something picked (Recent also in Dutch and at font scale 2, and a search with the pencil of "Edit food"), Shopping (the short list with suggestions and a card per store, also in Dutch and at font scale 2, and with nothing picked), Recipes (on each choice, selecting several, and in Dutch), the recipe bank, a recipe from it and the cooking-site dialog's choices, recipe detail (also in Dutch; out of the rotation, no longer on the site), cook mode (also in Dutch, and with rows ticked), the recipe editor (a recipe taken from the cooking site, also in Dutch and at font scale 2; its search with "New product" last, also in Dutch), the new-food form (a barcode found at AH with the fibre to check, one nobody knows, the label typed also in Dutch, a photo of the label before, read (also in Dutch) and with nothing read, what keeps saving off, and a saved food being edited, also in Dutch), the product form (also in Dutch and at font scale 2, and new with what keeps Save off; and its lookup at AH, what it found and the form filled with the one picked, each also in Dutch and at font scale 2), Progress, the profile (in English and Dutch),
 the Recipes tab (also in Dutch, without a store chosen, and with no recipes) and a recipe's page (also picked, and in Dutch),
 Settings and login screens (the login with a known server and with the address asked for, and saying a request waits for approval, also in Dutch), the "Not this ingredient" list of Settings (also in Dutch and at font scale 2), the Notifications card (in English and Dutch, with notifications refused by Android, at font scale 2 in both languages), the empty state of Recipes, and the whole app shell (with the bottom bar, logged in
 with a fake session) on the JVM with Robolectric and Roborazzi, and compares each with its picture in

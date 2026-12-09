@@ -455,7 +455,9 @@ are the state class's, so a test reads them without drawing.
 The new-food form (`ingredients/NewFoodState.kt`, `NewFoodServer`, issue 469) keeps in its `Place` the source, the barcode and what its
 lookup answered, and the product being written (the `ProductDraft` of the product form). The portion's numbers as the values are typed,
 what keeps saving off, the barcode lookup (one at a time, an answer nobody knows offering the label) and the values marked to be checked
-are the state class's. It takes the log-food screen only through `onSaved(food, logPortion)`: logging one portion is `LogFoodState.adopt`.
+are the state class's. It takes the log-food screen only through `onSaved(food, logPortion)`: logging one portion is `LogFoodState.adopt`. Started on a saved
+food (`NewFoodState.start(food, locale)`, issue 501) it is the form that changes it: the same `ProductDraft` with `original` set, saved with
+`updateIngredient`, from the log-food screen (`LogFoodState.edit`, `changed`) and from a diary entry (`DiaryState.editableFood`, `foodChanged`).
 
 The account screens and the shell (`accounts/ProfileScreenState.kt`, `ConnectionCheck.kt`, `AppState.kt`) follow it with a server
 interface each (`ProfileServer`, `ConnectionServer`, and `AppServer` in the root), made from the `api` the screen is given, so the

@@ -122,6 +122,8 @@ enum class TrackingMsg(override val english: String, override val dutch: String)
     LOG_RECIPES_NOTE("One serving of a recipe, with the numbers worked out from its ingredients.", "Eén portie van een recept, met de waarden uitgerekend uit de ingrediënten."),
     LOG_ADD("Add {0}", "Voeg {0} toe"),
     LOG_REMOVE("Remove {0}", "Haal {0} weg"),
+    LOG_EDIT_FOOD("Edit food {0}", "Product {0} wijzigen"),
+    ENTRY_EDIT_FOOD("Edit food", "Product wijzigen"),
     LOG_SAVE_COMBO("Save what is picked below as a new combo", "Bewaar wat hieronder is gekozen als nieuwe combo"),
     LOG_PICKED_KCAL("{0} kcal picked", "{0} kcal gekozen"),
     LOG_PICK_HINT("Tap + on a food, a combo or a recipe", "Tik op + bij een product, combo of recept"),

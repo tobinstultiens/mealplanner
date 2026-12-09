@@ -9,6 +9,7 @@ import dev.tobins.mealplanner.api.ProductLookup
 import dev.tobins.mealplanner.api.hasValues
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.CommonMsg
+import dev.tobins.mealplanner.app.ui.FormatLocale
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.changeFailureSentence
 import dev.tobins.mealplanner.app.ui.load
@@ -316,15 +317,28 @@ internal class NewFoodState(
         draft = draft.choosingBasis(ml)
     }
 
-    /** The one portion as the form shows it, in the unit the values are in; empty while none was typed or filled in. */
-    val portion: PortionRow get() = (draft.portions.firstOrNull() ?: PortionRow(0)).copy(ml = draft.perMl)
+    /** The food being changed, or null for a new one. */
+    val editing: Ingredient? get() = draft.original
+
+    /**
+     * The one portion as the form shows it; empty while none was typed or filled in. A new food's portion is in the unit the
+     * values are in; a saved food's portion keeps the unit it has, which may be the other one.
+     */
+    val portion: PortionRow
+        get() = draft.portions.firstOrNull()?.let { if (editing == null) it.copy(ml = draft.perMl) else it } ?: PortionRow(0, ml = draft.perMl)
+
+    /** The unit the portion's size is in. */
+    val portionUnit: String get() = if (portion.ml) "ml" else "g"
+
+    /** The portions of a saved food that the form does not show, after its first: they are saved as they are. */
+    private val otherPortions: List<PortionRow> get() = draft.portions.drop(1)
 
     fun setPortionName(text: String) = changePortion { it.copy(name = text) }
 
     fun setPortionSize(text: String) = changePortion { it.copy(size = text) }
 
     private fun changePortion(change: (PortionRow) -> PortionRow) {
-        draft = draft.copy(portions = listOf(change(portion)), nextKey = maxOf(draft.nextKey, 1))
+        draft = draft.copy(portions = listOf(change(portion)) + otherPortions, nextKey = maxOf(draft.nextKey, 1))
     }
 
     // --- What it says and counts
@@ -333,7 +347,8 @@ internal class NewFoodState(
     val perPortion: PortionNumbers
         get() {
             val row = portion
-            val size = row.sizeValue?.takeIf { row.sizeProblem == null }
+            // A portion in the other unit than the values are in cannot be counted without a density: its numbers stay unknown.
+            val size = row.sizeValue?.takeIf { row.sizeProblem == null && row.ml == draft.perMl }
             fun part(of: LabelValue): Double? = draft.number(of)?.let { value -> size?.let { value * it / 100 } }
             fun tenth(value: Double?): Double? = value?.let { (it * 10).roundToLong() / 10.0 }
             return PortionNumbers(
@@ -345,12 +360,15 @@ internal class NewFoodState(
             )
         }
 
-    /** Whether the portion has anything typed in it: a portion left empty is no portion. */
-    private val portionTyped: Boolean get() = portion.let { it.name.isNotBlank() || it.size.isNotBlank() }
+    /**
+     * Whether the portion has anything typed in it: a portion left empty is no portion. A saved food's first portion always
+     * counts, so that clearing it is said at its fields and no portion is lost by it.
+     */
+    private val portionTyped: Boolean get() = portion.let { it.name.isNotBlank() || it.size.isNotBlank() || (editing != null && draft.portions.isNotEmpty()) }
 
-    /** What is saved: the draft with the portion left out when it is empty. */
+    /** What is saved: the draft with the portion left out when it is empty, and the portions the form does not show kept. */
     private val toSave: ProductDraft
-        get() = draft.copy(portions = if (portionTyped) listOf(portion) else emptyList())
+        get() = draft.copy(portions = (if (portionTyped) listOf(portion) else emptyList()) + otherPortions)
 
     /** Whether another ingredient has the name, which the server would refuse. */
     val nameTaken: Boolean get() = draft.nameTaken(catalogue)
@@ -373,12 +391,12 @@ internal class NewFoodState(
     /** Whether one portion can be logged too: it needs a portion. */
     val canSaveAndLog: Boolean get() = canSave && portionTyped
 
-    /** Makes the food; [onSaved] gets it with [logPortion]. A failure is said and saving can be tried again. */
+    /** Makes the food, or changes the one being edited; [onSaved] gets it with [logPortion]. A failure is said and saving can be tried again. */
     fun save(logPortion: Boolean) {
         if (if (logPortion) !canSaveAndLog else !canSave) return
         saving = true
         scope.launch {
-            when (val result = load { server.createIngredient(toSave.input()) }) {
+            when (val result = load { editing?.let { server.updateIngredient(it.id, toSave.input()) } ?: server.createIngredient(toSave.input()) }) {
                 is Load.Ready -> onSaved(result.value, logPortion)
                 is Load.Failed -> {
                     saving = false
@@ -392,6 +410,9 @@ internal class NewFoodState(
     companion object {
         /** The place a form starts at: [source], with [name] typed in already. */
         fun start(source: FoodSource, name: String = "") = Place(source, draft = ProductDraft(name = name))
+
+        /** The place a form starts at to change [food], filled in with its name, values and portions as [locale] writes them. */
+        fun start(food: Ingredient, locale: FormatLocale) = Place(FoodSource.TYPED, draft = food.toProductDraft(locale))
 
         private val json = Json
 

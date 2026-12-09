@@ -99,6 +99,8 @@ enum class IngredientsMsg(override val english: String, override val dutch: Stri
 
     // --- The new-food form (issue 469)
     NEW_FOOD("New food", "Nieuw product"),
+    EDIT_FOOD("Edit food", "Product wijzigen"),
+    EDIT_FOOD_SAVE("Save changes", "Wijzigingen opslaan"),
     NEW_FOOD_BARCODE("Barcode", "Streepjescode"),
     NEW_FOOD_TYPED("Typed", "Getypt"),
     NEW_FOOD_SOURCES("Where the values come from", "Waar de waarden vandaan komen"),

@@ -477,6 +477,89 @@ class LogFoodStateTest {
         assertFalse(screen.state.busy)
     }
 
+    // --- Edit food (issue 501)
+
+    /** The new-food form's server for a food being changed: it changes what the log-food server holds, as the real one does. */
+    private class ChangingServer(val logServer: FakeServer) : dev.tobins.mealplanner.app.ingredients.NewFoodServer {
+        override suspend fun productByBarcode(barcode: String) = error("no lookup of a saved food")
+        override suspend fun createIngredient(input: IngredientInput) = error("a saved food is not made again")
+        override suspend fun updateIngredient(id: Long, input: IngredientInput): Ingredient {
+            val old = logServer.catalogue.first { it.id == id }
+            return old.copy(name = input.name, label = input.label, portions = input.portions.orEmpty()).also { made ->
+                logServer.catalogue = logServer.catalogue.map { if (it.id == id) made else it }
+            }
+        }
+    }
+
+    @Test
+    fun aFoodOpenedChangedAndSavedIsCountedByItsNewValueTheNextTimeItIsLogged() = runTest {
+        val screen = screen(lately())
+        screen.state.loadAll()
+        val row = screen.state.food("Skyr, plain")
+        assertTrue(row.editable)
+        assertEquals(63 * 3, row.kcal)
+
+        screen.state.edit(row)
+        val opened = screen.state.editing!!
+        assertEquals(1, opened.id)
+        val form = dev.tobins.mealplanner.app.ingredients.NewFoodState(
+            ChangingServer(screen.server), this, { Strings.English }, screen.state.ingredients.orEmpty(),
+            { made, _ -> screen.state.changed(made) }, { screen.said.toString() },
+            dev.tobins.mealplanner.app.ingredients.NewFoodState.start(opened, Strings.English.locale),
+        )
+        assertEquals("63", form.draft.value(dev.tobins.mealplanner.app.ingredients.LabelValue.ENERGY))
+        form.setValue(dev.tobins.mealplanner.app.ingredients.LabelValue.ENERGY, "80")
+        form.save(logPortion = false)
+        advanceUntilIdle()
+
+        assertNull(screen.state.editing, "the form is closed")
+        assertEquals(80 * 3, screen.state.food("Skyr, plain").kcal, "the row shows the new value without a reload")
+        screen.state.toggle(screen.state.food("Skyr, plain"))
+        screen.state.log {}
+        advanceUntilIdle()
+        assertEquals(listOf(MealFoodInput(1, 300.0, "g")), screen.server.foodsLogged.single().foods)
+        assertEquals(80.0, screen.server.catalogue.first { it.id == 1L }.label?.per100?.kcal, "what the server counts the log by")
+    }
+
+    @Test
+    fun onlyAFoodOfTheAccountWithValuesOfItsOwnCanBeEdited() = runTest {
+        val screen = screen(FakeServer(listOf(skyr, product(5, "Oats", label(370.0, 13.0)).copy(label = null, food = nevoOats)), nevo = listOf(nevoOats)))
+        screen.state.loadAll()
+        screen.state.type("oat")
+        screen.state.searchFoods()
+
+        val rows = screen.state.shown().filterIsInstance<LogRow.OfFood>()
+        assertTrue(rows.isNotEmpty())
+        assertTrue(rows.none { it.editable }, "a NEVO food, with or without the account's ingredient of it")
+        screen.state.edit(rows.first())
+        assertNull(screen.state.editFood)
+    }
+
+    @Test
+    fun theFormOfAFoodBeingChangedIsKeptAndClosedByCancel() = runTest {
+        val screen = screen(lately())
+        screen.state.loadAll()
+
+        screen.state.edit(screen.state.food("Skyr, plain"))
+
+        assertEquals(1L, screen.state.place.editFood)
+        screen.state.cancelNew()
+        assertNull(screen.state.editFood)
+    }
+
+    @Test
+    fun aPickedFoodWhosePortionWasRenamedIsPickedAgainInAUnitItHas() = runTest {
+        val bar = product(70, "Protein bar", label(380.0, 35.0)).copy(portions = listOf(Portion("bar", grams = 55.0)))
+        val screen = screen(FakeServer(listOf(bar)))
+        screen.state.loadAll()
+        screen.state.adopt(bar)
+        assertEquals(listOf(Pick.OfFood(70, 1.0, "bar")), screen.state.picks.toList())
+
+        screen.state.changed(bar.copy(portions = listOf(Portion("stick", grams = 55.0))))
+
+        assertEquals(listOf(Pick.OfFood(70, 100.0, "g")), screen.state.picks.toList())
+    }
+
     // --- The new-food form
 
     @Test

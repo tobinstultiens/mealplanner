@@ -303,6 +303,23 @@ class DiaryTest {
     }
 
     @Test
+    fun anEntryLoggedBeforeAFoodWasCorrectedKeepsItsNumbersAndTheNextLogCountsByTheNewOnes() = testApplication {
+        start()
+        val http = clientFor("alice")
+        val k = http.kitchen()
+        val before = http.logFoods("08:00", MealFoodInput(k.bar.id, 1.0, "bar")).groups.single().entries.single()
+        assertEquals(listOf(180.0, 13.5, null, null, 2.25), numbers(before))
+
+        // The label was mistyped: 400 kcal should have been 500, and the food is corrected as the app's form does it.
+        val corrected = barInput.copy(label = LabelNutrition(FoodBasis.PER_100_G, Nutrition(500.0, 30.0, null, null, null, null, 5.0, null)))
+        http.put("/api/ingredients/${k.bar.id}") { setBody(corrected) }
+
+        val day = http.logFoods("12:00", MealFoodInput(k.bar.id, 1.0, "bar"))
+        assertEquals(listOf(180.0, 13.5, null, null, 2.25), numbers(day.groups.first().entries.single()), "the entry of before keeps its numbers")
+        assertEquals(listOf(225.0, 13.5, null, null, 2.25), numbers(day.groups.last().entries.single()), "the next log counts by the new values")
+    }
+
+    @Test
     fun theFoodsLoggedMostRecentlyAreListedEachOnceWithTheAmountAndUnitUsedLast() = testApplication {
         start()
         val http = clientFor("alice")

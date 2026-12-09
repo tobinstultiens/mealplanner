@@ -5,6 +5,11 @@ import dev.tobins.mealplanner.api.DiaryDay
 import dev.tobins.mealplanner.api.DiaryEntry
 import dev.tobins.mealplanner.api.DiaryGroup
 import dev.tobins.mealplanner.api.DiaryTotals
+import dev.tobins.mealplanner.api.FoodBasis
+import dev.tobins.mealplanner.api.Food
+import dev.tobins.mealplanner.api.Ingredient
+import dev.tobins.mealplanner.api.LabelNutrition
+import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.api.LoggedFood
 import dev.tobins.mealplanner.api.MealFoodInput
 import dev.tobins.mealplanner.api.RecipePick
@@ -70,6 +75,14 @@ class DiaryStateTest {
         /** The days that other dates hold, by date. */
         val otherDays = mutableMapOf<String, List<DiaryEntry>>()
 
+        /** The account's ingredients. */
+        var catalogue: List<Ingredient> = emptyList()
+
+        override suspend fun ingredients(): List<Ingredient> {
+            call("ingredients")
+            return catalogue
+        }
+
         private suspend fun call(name: String) {
             asked += name
             delay(latency)
@@ -133,6 +146,41 @@ class DiaryStateTest {
     private fun server(vararg entries: DiaryEntry) = FakeServer(entries.toList(), ::dayOf)
 
     private fun DiaryState.shown() = (day as Load.Ready).value
+
+    // --- Edit food (issue 501)
+
+    private val skyrFood = Ingredient(101, "Skyr", null, null, null, null, null, false, label = LabelNutrition(FoodBasis.PER_100_G, Nutrition(63.0, null, null, null, null, null, null, null)))
+    private val oatsFromNevo = Ingredient(102, "Oats", Food(40, "Havermout", "Porridge oats", null, "Cereals", FoodBasis.PER_100_G, Nutrition(372.0, null, null, null, null, null, null, null)), null, null, null, null, false)
+
+    @Test
+    fun anEntryOffersEditFoodOnlyForAFoodOfTheAccountWithValuesOfItsOwn() = runTest {
+        val server = server(skyr, oats, typed).apply { catalogue = listOf(skyrFood, oatsFromNevo) }
+        val screen = screen(server)
+        assertNull(screen.state.editableFood(skyr), "the ingredients are not loaded yet")
+
+        screen.state.loadFoods()
+
+        assertEquals(skyrFood, screen.state.editableFood(skyr))
+        assertNull(screen.state.editableFood(oats), "a food counted by the shared catalogue is not the account's to change")
+        assertNull(screen.state.editableFood(typed), "a typed entry has no food")
+        assertNull(screen.state.editableFood(bread), "a food that is gone")
+    }
+
+    @Test
+    fun anEntryLoggedBeforeTheFoodWasChangedKeepsItsNumbers() = runTest {
+        val server = server(skyr).apply { catalogue = listOf(skyrFood) }
+        val screen = screen(server)
+        screen.state.refresh()
+        screen.state.loadFoods()
+
+        screen.state.foodChanged(skyrFood.copy(name = "Skyr plain", label = LabelNutrition(FoodBasis.PER_100_G, Nutrition(80.0, null, null, null, null, null, null, null))))
+        advanceUntilIdle()
+        screen.state.refresh()
+
+        assertEquals(189.0, screen.state.shown().groups.single().entries.single().kcal, "the server counted it when it was logged")
+        assertEquals("Skyr plain", screen.state.foodOf(101)?.name, "the next opening of the food shows what was saved")
+        assertEquals(80.0, screen.state.editableFood(skyr)?.label?.per100?.kcal)
+    }
 
     // --- The ring and the bars
 
