@@ -13,6 +13,10 @@ import kotlinx.serialization.Serializable
  * [ShoppingRowKey] (`PUT .../again`), and own items are added with a [ShoppingExtraInput] (`POST .../extras`) and deleted
  * (`DELETE .../extras/{id}`); each answers the list.
  *
+ * [stockUp] suggests what the account eats often and is on offer this week (issue 475): a suggestion is put on the list
+ * as an own item (`PUT .../stock-up/{ingredientId}`) or dismissed for the week (`DELETE .../stock-up/{ingredientId}`),
+ * each answering the list.
+ *
  * New routes and types next to the list of the plan's days ([ShoppingList]), which the installed app keeps reading
  * until that list goes (issue 479). Both lists keep their ticks and own items in the same place, so a row ticked on one
  * is ticked on the other for the same week.
@@ -27,6 +31,8 @@ data class WeekShopping(
     val toTaste: List<String> = emptyList(),
     /** Euros this week's offers save on the rows, the sum of [ShoppingGroup.saving]; 0 when nothing is known to be saved. */
     val saving: Double = 0.0,
+    /** What the account eats often that is on offer this week and not on the list, the most days first, then by name. */
+    val stockUp: List<StockUpSuggestion> = emptyList(),
 )
 
 /**
@@ -89,4 +95,18 @@ data class ShoppingRow(
     val boughtPieces: Double? = null,
     /** As [ShoppingItem.boughtSaving]: what the row's offer saved when it was ticked off, which stays as it was. */
     val boughtSaving: Double? = null,
+)
+
+/**
+ * A food of the account's catalogue ([ingredientId], [name]) logged in the diary on [days] of the last [ofDays] days, that
+ * has an [offer] this week at one of the account's stores: the deal and the store, as a row of it would show
+ * ([ShoppingRow.offer]). Suggested to stock up on while it is cheap, until it is on the list or dismissed for the week.
+ */
+@Serializable
+data class StockUpSuggestion(
+    val ingredientId: Long,
+    val name: String,
+    val days: Int,
+    val ofDays: Int,
+    val offer: Offer,
 )

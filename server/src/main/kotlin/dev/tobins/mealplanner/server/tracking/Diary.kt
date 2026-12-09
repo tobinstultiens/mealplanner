@@ -7,11 +7,12 @@ import dev.tobins.mealplanner.api.DiaryTotals
 import dev.tobins.mealplanner.api.RecentFood
 import dev.tobins.mealplanner.server.accounts.Profiles
 import dev.tobins.mealplanner.server.db.FoodLog
+import java.time.LocalDate
 
 /**
  * A day of the diary (issue 465): the log by time of day, in the groups it was logged in, with the five numbers eaten
  * against the targets. It reads the log alone; the plan's meals stay on the installed app's day ([FoodLogging.day]). And
- * the foods logged lately, to log one again (issue 467).
+ * the foods logged lately, to log one again (issue 467), and on how many days each food was logged (issue 475).
  */
 class Diary(private val store: TrackingStore, private val profiles: Profiles) {
     fun day(date: String): DiaryDay {
@@ -39,6 +40,15 @@ class Diary(private val store: TrackingStore, private val profiles: Profiles) {
      */
     fun recentFoods(): List<RecentFood> =
         store.recentFoods(RECENT_FOODS).map { RecentFood(it.ingredientId!!, it.name, it.amount, it.unit) }
+
+    /**
+     * On how many days from [from] to [until] (both included) each food of the account was logged, by ingredient id; a
+     * food logged twice on a day counts that day once. Only an entry of a food counts: one logged on its own or through a
+     * combo, whose foods are entries of their own. A typed entry, a serving of a recipe (one entry without its
+     * ingredients) and an entry whose food is gone name no food. For the shopping list's suggestions to stock up (issue 475).
+     */
+    fun daysLogged(from: LocalDate, until: LocalDate): Map<Long, Int> =
+        store.daysLoggedByFood(from.toString(), until.toString()).associate { it.ingredientId to it.days.toInt() }
 
     /** What [entries] add up to: each number of the entries that know it. */
     private fun totalOf(entries: List<FoodLog>) = DiaryTotals(

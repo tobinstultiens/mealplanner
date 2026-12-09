@@ -52,6 +52,7 @@ class Ticking(
         val start = parseWeekStart(weekStart)
         val key = ShoppingKey.parse(check.key)
         require(key !is ShoppingKey.Dismissed) { "Groups are dismissed at /shopping/dismissed/{group}" }
+        require(key !is ShoppingKey.StockUpDismissed) { "Suggestions to stock up are dismissed at /api/shopping/{weekStart}/stock-up/{ingredientId}" }
         if (key is ShoppingKey.Extra) {
             ownItems.setBought(start, key.id, check.checked)
             return view.get(weekStart)

@@ -6,6 +6,7 @@ import dev.tobins.mealplanner.api.ShoppingRowKey
 import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.server.ConflictException
 import dev.tobins.mealplanner.server.NotFoundException
+import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.ingredients.ShoppingKey
 import dev.tobins.mealplanner.server.recipes.parseWeek
 import java.time.LocalDate
@@ -14,13 +15,15 @@ import java.time.LocalDate
  * The changes of the list of the week's picks (issue 474), each answering it ([WeekShoppingView]): ticking a row off and
  * on, ticking one again for what the picks need now, and adding and deleting own items. They go by the rules of the list
  * of the plan's days, whose classes store them ([Ticking.insertTick], [OwnItems]): both lists keep the same ticks and own
- * items, so a tick an app sends late is bounded alike, and a row ticked on one is ticked on the other.
+ * items, so a tick an app sends late is bounded alike, and a row ticked on one is ticked on the other. And putting a
+ * suggestion to stock up on the list, or dismissing it for the week ([EatenOften], issue 475).
  */
 class WeekShoppingChanges(
     private val store: ShoppingStore,
     private val view: WeekShoppingView,
     private val ticking: Ticking,
     private val ownItems: OwnItems,
+    private val ingredients: Catalogue,
 ) {
     /**
      * Ticks a row off, or back on. A row of what the picks need remembers what it says as it is ticked and what its offer
@@ -74,6 +77,41 @@ class WeekShoppingChanges(
     fun deleteOwnItem(weekStart: String, id: Long): WeekShopping {
         val start = parseWeek(weekStart)
         ownItems.delete(id)
+        return view.get(start)
+    }
+
+    /**
+     * Puts the suggestion to stock up on ingredient [ingredientId] on the list of the week starting [weekStart], as an own
+     * item of its name ([EatenOften.ownItemName], [OwnItems.add]): a row of the list, with the offer, until it is ticked
+     * off. One with a row on the list already changes nothing, so a request sent twice adds it once; any other the list
+     * does not suggest (dismissed, not eaten often, without an offer) is a 409, and an ingredient that is not the
+     * account's a 404. Checked and added in one transaction, so two requests at once add one own item.
+     */
+    fun putStockUpOnList(weekStart: String, ingredientId: Long): WeekShopping {
+        val start = parseWeek(weekStart)
+        store.writing {
+            val ingredient = ingredients.find(ingredientId) ?: throw NotFoundException("No ingredient with id $ingredientId")
+            val listed = view.listed(start)
+            if (listed.has(ingredient)) return@writing
+            if (listed.stockUp.none { it.ingredientId == ingredientId }) {
+                throw ConflictException("${ingredient.name} is not suggested to stock up on in the week of $start")
+            }
+            ownItems.add(start, ShoppingExtraInput(EatenOften.ownItemName(ingredient.name)))
+        }
+        return view.get(start)
+    }
+
+    /**
+     * Dismisses the suggestion to stock up on ingredient [ingredientId] for the week starting [weekStart]: kept with the
+     * week's ticks ([ShoppingKey.StockUpDismissed]), so it is back the next week. Dismissing it again, or one not
+     * suggested, changes nothing more; an ingredient that is not the account's is a 404.
+     */
+    fun dismissStockUp(weekStart: String, ingredientId: Long): WeekShopping {
+        val start = parseWeek(weekStart)
+        store.writing {
+            ingredients.find(ingredientId) ?: throw NotFoundException("No ingredient with id $ingredientId")
+            store.insertCheck(start, ShoppingKey.StockUpDismissed(ingredientId), null, null, null, null, null)
+        }
         return view.get(start)
     }
 

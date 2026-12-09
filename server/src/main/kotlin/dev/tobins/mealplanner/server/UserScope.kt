@@ -95,6 +95,8 @@ class UserScope(
             shoppingStore, db, plan, recipes, profiles, ingredients, stock, prices, sections,
             shops = shops::inUse,
             withVerdicts = { judgement.onOffers(it) },
+            // The days each food was logged, handed over from the diary, so that the list does not use the tracking.
+            daysLogged = { from, until -> tracking.diary.daysLogged(from, until) },
             today = today,
         )
     }

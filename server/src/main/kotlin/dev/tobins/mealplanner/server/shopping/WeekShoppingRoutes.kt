@@ -16,8 +16,8 @@ import io.ktor.server.routing.put
 import io.ktor.server.routing.route
 
 /**
- * The shopping list of the week's picks (issue 474), each route answering the week's
- * [dev.tobins.mealplanner.api.WeekShopping]. The list of the plan's days stays at `/api/plans/{weekStart}/shopping`
+ * The shopping list of the week's picks (issue 474) with its suggestions to stock up (issue 475), each route answering
+ * the week's [dev.tobins.mealplanner.api.WeekShopping]. The list of the plan's days stays at `/api/plans/{weekStart}/shopping`
  * for the installed app.
  */
 fun Route.weekShoppingRoutes() {
@@ -40,7 +40,16 @@ fun Route.weekShoppingRoutes() {
             val id = call.parameters["id"]?.toLongOrNull() ?: throw IllegalArgumentException("Own item id must be a number")
             call.respond(call.user.shopping.weekChanges.deleteOwnItem(call.weekStart(), id))
         }
+
+        // Puts a suggestion to stock up on the list, as an own item.
+        put("/stock-up/{ingredientId}") { call.respond(call.user.shopping.weekChanges.putStockUpOnList(call.weekStart(), call.ingredientId())) }
+
+        // Dismisses a suggestion to stock up for this week.
+        delete("/stock-up/{ingredientId}") { call.respond(call.user.shopping.weekChanges.dismissStockUp(call.weekStart(), call.ingredientId())) }
     }
 }
 
 private fun ApplicationCall.weekStart(): String = parameters["weekStart"]!!
+
+private fun ApplicationCall.ingredientId(): Long =
+    parameters["ingredientId"]?.toLongOrNull() ?: throw IllegalArgumentException("Ingredient id must be a number")

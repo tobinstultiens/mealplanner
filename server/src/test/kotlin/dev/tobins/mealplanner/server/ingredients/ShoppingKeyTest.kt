@@ -33,6 +33,7 @@ class ShoppingKeyTest {
         "x:5" to ShoppingKey.Extra(5),
         "dismissed:buy-ahead" to ShoppingKey.Dismissed(ShoppingAdviceGroup.BUY_AHEAD),
         "dismissed:stock-up" to ShoppingKey.Dismissed(ShoppingAdviceGroup.STOCK_UP),
+        "stock-up-dismissed:i9" to ShoppingKey.StockUpDismissed(9),
     )
 
     @Test
@@ -54,7 +55,7 @@ class ShoppingKeyTest {
     fun aKeyNoListHasIsRefused() {
         val unknown = listOf(
             "ahead:ix", "ahead:ichicken", "ahead:i", "stock:i1.5", "ix", "i", "", "x:", "x:coffee", "x5",
-            "nonsense", "dismissed:everything", "dismissed:",
+            "nonsense", "dismissed:everything", "dismissed:", "stock-up-dismissed:i", "stock-up-dismissed:ix", "stock-up-dismissed:9",
             // Another spelling of a key names no row: a tick under it would never show.
             "ahead:i007", "i+5", "i 5", "x:05",
         )
@@ -82,6 +83,8 @@ class ShoppingKeyTest {
 
         assertEquals(HttpStatusCode.BadRequest, tick("nonsense").status)
         assertEquals(HttpStatusCode.BadRequest, tick("ahead:ix").status)
+        // A dismissed suggestion to stock up is no row: it is dismissed on the list of the picks, not ticked (issue 475).
+        assertEquals(HttpStatusCode.BadRequest, tick("stock-up-dismissed:i12").status)
         // A key of a row this week's list does not have (any more) is kept, as before.
         assertEquals(HttpStatusCode.OK, tick("i12").status)
         assertEquals(week, tick("t:olive oil").body<ShoppingList>().weekStart)
