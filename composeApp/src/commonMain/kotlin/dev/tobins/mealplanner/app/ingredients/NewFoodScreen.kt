@@ -1,0 +1,580 @@
+package dev.tobins.mealplanner.app.ingredients
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import dev.tobins.mealplanner.api.Ingredient
+import dev.tobins.mealplanner.api.ProductLookup
+import dev.tobins.mealplanner.app.ApiClient
+import dev.tobins.mealplanner.app.KeyboardMakesRoom
+import dev.tobins.mealplanner.app.LocalStrings
+import dev.tobins.mealplanner.app.Strings
+import dev.tobins.mealplanner.app.ui.AppCard
+import dev.tobins.mealplanner.app.ui.AppIcons
+import dev.tobins.mealplanner.app.ui.AppSnackbarHost
+import dev.tobins.mealplanner.app.ui.AppTextField
+import dev.tobins.mealplanner.app.ui.CommonMsg
+import dev.tobins.mealplanner.app.ui.Outline
+import dev.tobins.mealplanner.app.ui.PrimaryButton
+import dev.tobins.mealplanner.app.ui.SecondaryButton
+import dev.tobins.mealplanner.app.ui.UnsavedChangesGuard
+import dev.tobins.mealplanner.app.ui.appColors
+import dev.tobins.mealplanner.app.ui.failureSentence
+import dev.tobins.mealplanner.app.ui.hairlineShadow
+import dev.tobins.mealplanner.app.ui.inlineMarkdown
+import dev.tobins.mealplanner.app.ui.numeric
+import dev.tobins.mealplanner.app.ui.tableOutline
+
+/**
+ * The form of a food the app does not know (issue 469), drawn as `docs/design/redesign/Label.dc.html` has it: the source
+ * (a barcode or typing), the name, six values per 100 g or 100 ml, one portion with what it counts, and "Save only" and
+ * "Save and log one portion". [onSaved] gets the food as saved and whether one portion of it is to be logged; [onCancel]
+ * leaves, after asking when something was typed. A new food starts as [source] says, with [name] typed in.
+ *
+ * Only the energy is needed; a value left empty is unknown, not zero. A value a source could not read has the outline of
+ * "check this" until it is typed over. A barcode is looked up at AH, then at Open Food Facts, and fills the form; one neither
+ * knows leads on to the label. Where there is a [scanner] (the Android app on a phone with a camera) the barcode can be scanned;
+ * elsewhere it is typed.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun NewFoodScreen(
+    api: ApiClient,
+    source: FoodSource,
+    onSaved: (Ingredient, Boolean) -> Unit,
+    onCancel: () -> Unit,
+    name: String = "",
+    catalogue: List<Ingredient> = emptyList(),
+    scanner: BarcodeScanner? = rememberBarcodeScanner(),
+) {
+    val t = LocalStrings.current
+    val latest = rememberUpdatedState(t)
+    val latestSaved by rememberUpdatedState(onSaved)
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val server = remember(api) { api.newFoodServer() }
+    // What it loads, sends and shows while that runs or fails is the state's; the composable draws it.
+    fun newState(place: NewFoodState.Place) = NewFoodState(server, scope, { latest.value }, catalogue, { made, log -> latestSaved(made, log) }, { snackbar.showSnackbar(it) }, place)
+    val state = rememberSaveable(server, saver = NewFoodState.saver(::newState)) { newState(NewFoodState.start(source, name)) }
+    // Why the last scan gave no barcode, said in the panel until the next lookup or scan.
+    var scanProblem by remember { mutableStateOf<ScanResult?>(null) }
+    val leave = UnsavedChangesGuard(state.edited && !state.saving, onCancel)
+    KeyboardMakesRoom()
+
+    DisposableEffect(scanner) {
+        scanner?.onResult = { result ->
+            if (result is ScanResult.Read) {
+                scanProblem = null
+                state.lookUp(result.digits)
+            } else {
+                scanProblem = result
+            }
+        }
+        onDispose { scanner?.onResult = null }
+    }
+    // The refusal is no longer true once the camera has been allowed (in the settings, then back to the form).
+    val cameraAllowed = scanner?.cameraAllowed == true
+    LaunchedEffect(cameraAllowed) { if (cameraAllowed && scanProblem == ScanResult.Refused) scanProblem = null }
+
+    Scaffold(
+        Modifier.imePadding(),
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { AppSnackbarHost(snackbar) },
+        bottomBar = { Footer(state) },
+    ) { padding ->
+        Column(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize()) {
+            Header(onBack = leave)
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Sources(state)
+                when (state.source) {
+                    FoodSource.BARCODE -> BarcodePanel(state, scanner, scanProblem, onScan = { scanProblem = null; scanner?.scan() }, onOpenSettings = scanner?.let { it::openSettings })
+                    FoodSource.TYPED -> TypedPanel(state)
+                }
+                NameField(state)
+                Values(state)
+                PortionCard(state)
+            }
+        }
+    }
+}
+
+/** The text style of [size] sp and [weight], with figures of one width as the design has them. */
+@Composable
+private fun text(size: Int, weight: FontWeight = FontWeight.Normal): TextStyle =
+    MaterialTheme.typography.bodyMedium.numeric().copy(fontSize = size.sp, fontWeight = weight, lineHeight = (size * 1.3f).sp)
+
+/** The way back and the title. */
+@Composable
+private fun Header(onBack: () -> Unit) {
+    val t = LocalStrings.current
+    // The arrow sits 10 closer to the edge than the 16 of the rest, so that its drawing, not its touch area, is in line with it.
+    Row(
+        Modifier.fillMaxWidth().padding(start = 6.dp, top = 16.dp, end = 16.dp, bottom = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(44.dp).clickable(role = Role.Button, onClick = onBack).semantics { contentDescription = t(CommonMsg.BACK) },
+            contentAlignment = Alignment.Center,
+        ) { Icon(AppIcons.ChevronLeft, contentDescription = null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface) }
+        Text(t(IngredientsMsg.NEW_FOOD), style = text(24, FontWeight.Bold))
+    }
+}
+
+/** The segmented control of the sources: the one in use on the selected segment over the track. */
+@Composable
+private fun Sources(state: NewFoodState) {
+    val t = LocalStrings.current
+    val app = MaterialTheme.appColors
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(app.track).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        FoodSource.entries.forEach { source ->
+            val label = t(
+                when (source) {
+                    FoodSource.BARCODE -> IngredientsMsg.NEW_FOOD_BARCODE
+                    FoodSource.TYPED -> IngredientsMsg.NEW_FOOD_TYPED
+                },
+            )
+            Box(
+                Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(11.dp))
+                    .background(if (source == state.source) app.selectedSegment else Color.Transparent)
+                    .clickable(role = Role.Tab) { state.choose(source) },
+                contentAlignment = Alignment.Center,
+            ) { Text(label, style = text(14, FontWeight.SemiBold), maxLines = 1) }
+        }
+    }
+}
+
+/** The dark panel of a source: [content] in a column on the forest colour. */
+@Composable
+private fun ForestPanel(content: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(MaterialTheme.appColors.forest).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) { content() }
+}
+
+/** The small capitals over a forest panel, in the accent colour. */
+@Composable
+private fun PanelLabel(text: String) {
+    Text(
+        text.uppercase(), style = text(12, FontWeight.Bold).copy(letterSpacing = 0.04.em), color = MaterialTheme.appColors.lime,
+    )
+}
+
+@Composable
+private fun PanelText(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier, style = text(13).copy(lineHeight = 19.sp), color = MaterialTheme.appColors.mutedOnForest)
+}
+
+/** A text button in the accent colour, for a panel's own action. */
+@Composable
+private fun PanelLink(label: String, onClick: () -> Unit) {
+    TextButton(onClick, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.appColors.lime)) { Text(label, style = text(14, FontWeight.SemiBold)) }
+}
+
+/**
+ * What the barcode is and what its lookup found. Before one is asked, the barcode is typed or scanned and looked up; once it
+ * is answered the panel says where the values came from, or that neither source knows it and the label is what is left.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BarcodePanel(state: NewFoodState, scanner: BarcodeScanner?, scanProblem: ScanResult?, onScan: () -> Unit, onOpenSettings: (() -> Unit)?) {
+    val t = LocalStrings.current
+    val onForest = MaterialTheme.appColors.onForest
+    ForestPanel {
+        val lookup = state.lookup
+        if (lookup is BarcodeLookup.Answered) {
+            AnsweredBarcode(state, lookup.answer)
+            return@ForestPanel
+        }
+        PanelLabel(t(IngredientsMsg.NEW_FOOD_BARCODE))
+        PanelText(t(IngredientsMsg.NEW_FOOD_BARCODE_HINT))
+        val busy = lookup == BarcodeLookup.Busy
+        AppTextField(
+            state.barcode, state::typeBarcode,
+            enabled = !busy,
+            placeholder = { Text(t(IngredientsMsg.NEW_FOOD_BARCODE_FIELD)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { state.lookUp() }),
+            description = t(IngredientsMsg.NEW_FOOD_BARCODE_FIELD),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SecondaryButton({ state.lookUp() }, enabled = !busy) { Text(t(IngredientsMsg.LOOKUP), style = text(15, FontWeight.SemiBold)) }
+            if (scanner != null) SecondaryButton(onScan, enabled = !busy) { Text(t(IngredientsMsg.SCAN), style = text(15, FontWeight.SemiBold)) }
+        }
+        when (scanProblem) {
+            ScanResult.Refused -> {
+                PanelText(t(IngredientsMsg.SCAN_REFUSED))
+                onOpenSettings?.let { PanelLink(t(IngredientsMsg.SCAN_SETTINGS), it) }
+            }
+            ScanResult.Unavailable -> PanelText(t(IngredientsMsg.SCAN_UNAVAILABLE))
+            is ScanResult.Read, null -> Unit
+        }
+        when (lookup) {
+            BarcodeLookup.Busy -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = onForest)
+                Text(t(IngredientsMsg.LOOKUP_BUSY), style = text(13), color = onForest)
+            }
+            BarcodeLookup.NotABarcode -> Text(t(IngredientsMsg.NEW_FOOD_BARCODE_BAD), style = text(13), color = onForest)
+            is BarcodeLookup.Failed -> Text(failureSentence(lookup.failed, IngredientsMsg.LOOKUP_FAILED), style = text(13), color = onForest)
+            BarcodeLookup.Idle, is BarcodeLookup.Answered -> Unit
+        }
+    }
+}
+
+/** A barcode the sources answered: where it was found with its digits and what the values are, or that neither knows it. */
+@Composable
+private fun AnsweredBarcode(state: NewFoodState, answer: ProductLookup) {
+    val t = LocalStrings.current
+    val found = state.foundAt
+    PanelLabel(if (found != null) t(IngredientsMsg.NEW_FOOD_FOUND_AT, found) else t(IngredientsMsg.NEW_FOOD_NOT_FOUND))
+    Text(groupedBarcode(state.barcode), style = text(20, FontWeight.Bold).copy(letterSpacing = (-0.025).em), color = MaterialTheme.appColors.onForest)
+    val notes = when {
+        answer.product == null -> listOf(t(IngredientsMsg.NEW_FOOD_UNKNOWN_BARCODE)) + answer.problems.map { problemText(it, t) }
+        else -> listOf(t(if (fromOpenFoodFacts(answer.product?.source)) IngredientsMsg.NEW_FOOD_FROM_OFF else IngredientsMsg.NEW_FOOD_FROM_PAGE)) + lookupNotes(answer, t, withUnread = false)
+    }
+    notes.forEach { PanelText(it) }
+    if (fromOpenFoodFacts(answer.product?.source)) {
+        val link = SpanStyle(color = MaterialTheme.appColors.lime, textDecoration = TextDecoration.Underline)
+        Text(
+            inlineMarkdown(t(IngredientsMsg.OFF_LICENCE, "[openfoodfacts.org]($OPEN_FOOD_FACTS_URL)"), link),
+            style = text(12), color = MaterialTheme.appColors.mutedOnForest,
+        )
+    }
+    if (state.offersLabel) SecondaryButton(state::toLabel) { Text(t(IngredientsMsg.NEW_FOOD_TO_LABEL), style = text(15, FontWeight.SemiBold)) }
+    PanelLink(t(IngredientsMsg.NEW_FOOD_OTHER_BARCODE), state::forgetBarcode)
+}
+
+/** An EAN-13 as it is printed under the bars, `8 712345 678906`; any other length as the digits are. */
+internal fun groupedBarcode(digits: String): String {
+    val code = digits.filterNot { it == ' ' }
+    return if (code.length == 13) "${code[0]} ${code.substring(1, 7)} ${code.substring(7)}" else code
+}
+
+/** What typing the label asks of the person, on a white card. */
+@Composable
+private fun TypedPanel(state: NewFoodState) {
+    val t = LocalStrings.current
+    AppCard(Modifier.fillMaxWidth()) {
+        Text(
+            t(IngredientsMsg.NEW_FOOD_TYPED_HINT, "100 ${state.unit}"), Modifier.padding(16.dp),
+            style = text(13).copy(lineHeight = 19.sp), color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun FieldLabel(label: String) {
+    Text(label, style = text(13, FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/**
+ * The name, with its label above it as the design has it. A name that is missing or taken has the error outline all round
+ * and its reason under it.
+ */
+@Composable
+private fun NameField(state: NewFoodState) {
+    val t = LocalStrings.current
+    val problem = when {
+        state.nameTaken -> t(IngredientsMsg.NEW_FOOD_NAME_TAKEN)
+        state.edited && state.nameNeeded -> t(IngredientsMsg.PRODUCT_NAME_NEEDED)
+        else -> null
+    }
+    val shape = MaterialTheme.shapes.small
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FieldLabel(t(IngredientsMsg.NEW_FOOD_NAME_HINT))
+        Box(
+            Modifier.fillMaxWidth().height(48.dp).hairlineShadow(shape).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer)
+                .tableOutline(shape, if (problem != null) Outline.ERROR else Outline.NONE).padding(horizontal = 14.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            BasicTextField(
+                state.draft.name, state::setName,
+                Modifier.fillMaxWidth().semantics { contentDescription = t(IngredientsMsg.NEW_FOOD_NAME_HINT) },
+                enabled = !state.saving,
+                textStyle = text(16).copy(color = MaterialTheme.colorScheme.onSurface),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            )
+        }
+        problem?.let { Text(it, style = text(12), color = MaterialTheme.colorScheme.error) }
+    }
+}
+
+/** The text of a value's box. */
+private fun valueLabel(value: LabelValue, t: Strings): String = if (value == LabelValue.ENERGY) "kcal" else t(
+    when (value) {
+                LabelValue.PROTEIN -> IngredientsMsg.NEW_FOOD_PROTEIN
+        LabelValue.FIBRE -> IngredientsMsg.NEW_FOOD_FIBRE
+        LabelValue.CARBS -> IngredientsMsg.NEW_FOOD_CARBS
+        LabelValue.SUGARS -> IngredientsMsg.NEW_FOOD_SUGAR
+        else -> IngredientsMsg.NEW_FOOD_FAT
+    },
+)
+
+/**
+ * The values per 100 g or 100 ml in a grid of three, and under them what needs the person: the values to check, then what
+ * keeps saving off. Where a source did not say whether the values are per 100 g or per 100 ml the person chooses.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Values(state: NewFoodState) {
+    val t = LocalStrings.current
+    val app = MaterialTheme.appColors
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val basis = state.draft.basisNeeded
+        if (basis) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                FieldLabel(t(IngredientsMsg.NEW_FOOD_PER, ""))
+                FilterChip(selected = false, onClick = { state.chooseBasis(ml = false) }, label = { Text("100 g") }, enabled = !state.saving)
+                FilterChip(selected = false, onClick = { state.chooseBasis(ml = true) }, label = { Text("100 ml") }, enabled = !state.saving)
+            }
+            Text(t(IngredientsMsg.PRODUCT_BASIS_NEEDED), style = text(12), color = MaterialTheme.colorScheme.error)
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                FieldLabel(t(IngredientsMsg.NEW_FOOD_PER, "100 ${state.unit}"))
+                TextButton({ state.chooseBasis(ml = !state.draft.perMl) }, enabled = !state.saving) {
+                    Text(t(if (state.draft.perMl) IngredientsMsg.NEW_FOOD_PER_G else IngredientsMsg.NEW_FOOD_PER_ML), style = text(13, FontWeight.SemiBold))
+                }
+            }
+        }
+        FORM_VALUES.chunked(3).forEach { row ->
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { value ->
+                    val problem = if (state.edited) state.valueProblem(value) else null
+                    ValueBox(
+                        valueLabel(value, t), state.draft.value(value), { state.setValue(value, it) },
+                        outline = when {
+                            problem != null -> Outline.ERROR
+                            value in state.toCheck -> Outline.CHECK
+                            else -> Outline.TABLE
+                        },
+                        enabled = !state.saving,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                }
+            }
+        }
+        if (state.toCheck.isNotEmpty()) {
+            val names = FORM_VALUES.filter { it in state.toCheck }.joinToString(", ") { it.lowerName(t) }
+            Text(t(IngredientsMsg.NEW_FOOD_CHECK, names), style = text(12).copy(lineHeight = 17.sp), color = app.offer)
+        }
+        if (state.edited) {
+            FORM_VALUES.forEach { value ->
+                state.valueProblem(value)?.let { problem ->
+                    val said = numberProblemText(problem, t(IngredientsMsg.PRODUCT_NEEDS_ENERGY), t)
+                    Text(if (problem == NumberProblem.NEEDED) said else "${valueLabel(value, t)}: $said", style = text(12), color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+    }
+}
+
+/** One value: its label over its number, in a box with the outline of [outline]. */
+@Composable
+private fun ValueBox(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    outline: Outline,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainer).tableOutline(shape, outline).padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(label, style = text(12, FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        BasicTextField(
+            value, onChange,
+            Modifier.fillMaxWidth().heightIn(min = 28.dp).semantics { contentDescription = label },
+            enabled = enabled,
+            textStyle = text(18, FontWeight.Bold).copy(color = MaterialTheme.colorScheme.onSurface),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+        )
+    }
+}
+
+/** The portion's name and size on the quiet fill, and under them what one portion counts. */
+@Composable
+private fun PortionCard(state: NewFoodState) {
+    val t = LocalStrings.current
+    val colors = MaterialTheme.colorScheme
+    val row = state.portion
+    AppCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            FieldLabel(t(IngredientsMsg.NEW_FOOD_PORTION))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                PortionField(row.name, state::setPortionName, t(IngredientsMsg.NEW_FOOD_PORTION_NAME), t(IngredientsMsg.NEW_FOOD_PORTION_NAME_HINT), !state.saving, Modifier.weight(1f), KeyboardType.Text, FontWeight.Normal)
+                Text("=", style = text(15), color = colors.onSurfaceVariant)
+                PortionField(row.size, state::setPortionSize, t(IngredientsMsg.NEW_FOOD_PORTION_SIZE, state.unit), state.unit, !state.saving, Modifier.width(84.dp), KeyboardType.Decimal, FontWeight.Bold)
+                Text(state.unit, style = text(15), color = colors.onSurfaceVariant)
+            }
+            if (state.edited) {
+                state.portionNameProblem?.let { Text(portionNameText(it, row.name, t), style = text(12), color = colors.error) }
+                state.portionSizeProblem?.let {
+                    Text(numberProblemText(it, t(IngredientsMsg.PORTION_SIZE_NEEDED, state.unit), t), style = text(12), color = colors.error)
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.appColors.divider)
+            Counted(state)
+        }
+    }
+}
+
+private fun portionNameText(problem: PortionNameProblem, name: String, t: Strings): String = when (problem) {
+    PortionNameProblem.NEEDED -> t(IngredientsMsg.PORTION_NAME_NEEDED)
+    PortionNameProblem.TAKEN -> t(IngredientsMsg.PORTION_NAME_TAKEN)
+    PortionNameProblem.IS_UNIT -> t(IngredientsMsg.PORTION_NAME_IS_UNIT, name.trim())
+    PortionNameProblem.BAD_CHARACTER -> t(IngredientsMsg.PORTION_NAME_BAD)
+}
+
+@Composable
+private fun PortionField(
+    value: String,
+    onChange: (String) -> Unit,
+    description: String,
+    hint: String,
+    enabled: Boolean,
+    modifier: Modifier,
+    type: KeyboardType,
+    weight: FontWeight,
+) {
+    Box(
+        modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.appColors.quietFill).padding(horizontal = 12.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        BasicTextField(
+            value, onChange,
+            Modifier.fillMaxWidth().semantics { contentDescription = description },
+            enabled = enabled,
+            textStyle = text(16, weight).copy(color = MaterialTheme.colorScheme.onSurface),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = type, imeAction = ImeAction.Next),
+            decorationBox = { field ->
+                // What the field is for, faint, while it is empty.
+                if (value.isEmpty()) Text(hint, style = text(16, weight), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+                field()
+            },
+        )
+    }
+}
+
+/** What one portion counts, with a dash for what is unknown. */
+@Composable
+private fun Counted(state: NewFoodState) {
+    val t = LocalStrings.current
+    val counted = state.perPortion
+    fun whole(n: Long?) = n?.toString() ?: DASH
+    fun tenth(n: Double?) = n?.let { formatLabelValue(it, t.locale) } ?: DASH
+    val big: AnnotatedString = buildAnnotatedString {
+        withStyle(SpanStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.025).em)) { append("${whole(counted.kcal)} kcal") }
+        append(" ${t(IngredientsMsg.NEW_FOOD_PER_PORTION)}")
+    }
+    Column {
+        Text(big, style = text(14).copy(lineHeight = 28.sp))
+        Text(
+            t(IngredientsMsg.NEW_FOOD_PORTION_FIGURES, whole(counted.proteinG), whole(counted.carbsG), tenth(counted.fatG), tenth(counted.fibreG)),
+            style = text(14).copy(lineHeight = 21.sp), color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+private const val DASH = "–"
+
+/** "Save only" and "Save and log one portion", on the surface with a hairline above. */
+@Composable
+private fun Footer(state: NewFoodState) {
+    val t = LocalStrings.current
+    val line = MaterialTheme.appColors.barLine
+    Row(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)
+            .drawBehind { drawLine(line, Offset.Zero, Offset(size.width, 0f), strokeWidth = 1.dp.toPx()) }
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SecondaryButton({ state.save(logPortion = false) }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = state.canSave) {
+            Text(t(IngredientsMsg.NEW_FOOD_SAVE_ONLY), style = text(15, FontWeight.SemiBold))
+        }
+        PrimaryButton({ state.save(logPortion = true) }, Modifier.weight(2f).heightIn(min = 48.dp), enabled = state.canSaveAndLog) {
+            Text(t(IngredientsMsg.NEW_FOOD_SAVE_AND_LOG), style = text(15, FontWeight.SemiBold))
+        }
+    }
+}

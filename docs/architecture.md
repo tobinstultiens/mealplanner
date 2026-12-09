@@ -495,10 +495,15 @@ removal at once and shows the log the server answers; a failure is said with `sa
 goes through `offerUndo`, as the Adjust screen's. What is typed and the suggestion put aside stay in the composable.
 
 The log-food screen (`tracking/LogFoodState.kt`, `LogFoodServer`, issue 468) keeps in its `Place` what a re-created activity must not
-lose: the time, the list, the search, what is picked and the product form that is open. It loads the lists (the ingredients, the recent
+lose: the time, the list, the search, what is picked and the new-food form that is open. It loads the lists (the ingredients, the recent
 foods, the combos and my recipes) side by side, so one that fails leaves the others usable; its rows, the sum of kcal picked, the
 logging of the picks one request after another (what went through is no longer picked) and the saving of the picked foods as a combo
 are the state class's, so a test reads them without drawing.
+
+The new-food form (`ingredients/NewFoodState.kt`, `NewFoodServer`, issue 469) keeps in its `Place` the source, the barcode and what its
+lookup answered, and the product being written (the `ProductDraft` of the product form). The portion's numbers as the values are typed,
+what keeps saving off, the barcode lookup (one at a time, an answer nobody knows offering the label) and the values marked to be checked
+are the state class's. It takes the log-food screen only through `onSaved(food, logPortion)`: logging one portion is `LogFoodState.adopt`.
 
 The prices' screens, the account screens and the shell (`prices/OffersScreenState.kt`, `PricesScreenState.kt`, `accounts/ProfileScreenState.kt`,
 `AccountRequestsState.kt`, `ConnectionCheck.kt`, `AppState.kt`) follow it with a server interface each (`OffersServer`, `PricesServer`,

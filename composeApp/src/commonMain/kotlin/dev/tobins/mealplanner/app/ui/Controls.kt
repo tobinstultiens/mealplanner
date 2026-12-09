@@ -1,5 +1,6 @@
 package dev.tobins.mealplanner.app.ui
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -37,6 +38,8 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /*
@@ -66,6 +69,24 @@ private fun DrawScope.grown(shape: Shape, grow: Float, down: Float, color: Color
     translate(left = -grow, top = -grow + down) {
         drawOutline(shape.createOutline(Size(size.width + 2 * grow, size.height + 2 * grow), layoutDirection, this), color)
     }
+}
+
+/** What a box of the label's table is outlined for: no outline, nothing to say, a value to check, a value that keeps saving off. */
+enum class Outline { NONE, TABLE, CHECK, ERROR }
+
+/**
+ * The 1 px outline of a box of the new-food form's table (`Label.dc.html`): the table's line, the "check this" colour of a
+ * value read with doubt, or the error colour. Drawn around [shape], inside the box.
+ */
+@Composable
+fun Modifier.tableOutline(shape: Shape, kind: Outline): Modifier {
+    val color = when (kind) {
+        Outline.NONE -> return this
+        Outline.TABLE -> MaterialTheme.appColors.tableLine
+        Outline.CHECK -> MaterialTheme.appColors.checkThis
+        Outline.ERROR -> MaterialTheme.colorScheme.error
+    }
+    return border(1.dp, color, shape)
 }
 
 /** A card: the theme's medium corners (22), the surface colour and the hairline shadow, no border. */
@@ -139,6 +160,7 @@ fun SoftButton(
  * (not around its [supportingText], which sits below it). Focus shows as a line in the primary colour under
  * the text and an error as one in the error colour, so neither depends on the shadow alone. [onCard]: the field sits
  * inside a card, where the surface colour and its shadow would vanish; it has the quiet fill and no shadow instead.
+ * [description] names a field that has no label of its own (its label stands above it) for a screen reader.
  */
 @Composable
 fun AppTextField(
@@ -146,6 +168,7 @@ fun AppTextField(
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     onCard: Boolean = false,
+    description: String? = null,
     enabled: Boolean = true,
     label: @Composable (() -> Unit)? = null,
     placeholder: @Composable (() -> Unit)? = null,
@@ -159,7 +182,7 @@ fun AppTextField(
     minLines: Int = 1,
 ) = FieldWithSupport(modifier, supportingText, isError, onCard) { fieldModifier, shape, colors ->
     TextField(
-        value, onValueChange, fieldModifier, enabled = enabled, label = label, placeholder = placeholder, suffix = suffix,
+        value, onValueChange, description?.let { fieldModifier.semantics { contentDescription = it } } ?: fieldModifier, enabled = enabled, label = label, placeholder = placeholder, suffix = suffix,
         isError = isError, visualTransformation = visualTransformation, keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions, singleLine = singleLine, minLines = minLines, shape = shape, colors = colors,
     )

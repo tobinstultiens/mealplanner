@@ -62,7 +62,8 @@ import dev.tobins.mealplanner.app.BackHandler
 import dev.tobins.mealplanner.app.KeyboardMakesRoom
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.Strings
-import dev.tobins.mealplanner.app.ingredients.ProductScreen
+import dev.tobins.mealplanner.app.ingredients.FoodSource
+import dev.tobins.mealplanner.app.ingredients.NewFoodScreen
 import dev.tobins.mealplanner.app.plan.foodAmount
 import dev.tobins.mealplanner.app.ui.AppIcons
 import dev.tobins.mealplanner.app.ui.AppSnackbarHost
@@ -92,10 +93,10 @@ internal fun timeNow(): String =
 
 /**
  * The screen that logs food (issue 468), drawn as `docs/design/redesign/Add.dc.html` has it: the time to log at, a search over
- * foods, products and my recipes, "Scan", "Photo" and "Type" for a food the app does not know, the lists Recent, Combos
+ * foods, products and my recipes, "Scan" and "Type" for a food the app does not know, the lists Recent, Combos
  * and Recipes, and under them what is picked with "Log at". Foods, combos and recipes picked in any list are logged together
  * on [date]; [onDone] is called once all of it went through, [onBack] when the person leaves without. A food saved in the
- * product form comes back picked.
+ * new-food form comes back picked, or is logged when the form says so (`NewFoodScreen`).
  */
 @Composable
 fun LogFoodScreen(api: ApiClient, date: String, onBack: () -> Unit, onDone: () -> Unit) {
@@ -116,13 +117,11 @@ fun LogFoodScreen(api: ApiClient, date: String, onBack: () -> Unit, onDone: () -
     KeyboardMakesRoom()
 
     state.newFood?.let { source ->
-        BackHandler(enabled = true) { state.cancelNew() }
-        // Scan, Photo and Type open the product form there is, until the new-food form of issue 469 takes its place.
-        ProductScreen(
-            api, null,
-            onDone = state::adopt,
+        NewFoodScreen(
+            api, source,
+            onSaved = { made, logPortion -> state.adopt(made, logPortion, onDone) },
             onCancel = state::cancelNew,
-            name = if (source == NewFoodSource.TYPE) state.query.trim() else "",
+            name = if (source == FoodSource.TYPED) state.query.trim() else "",
             catalogue = state.ingredients.orEmpty(),
         )
         return
@@ -218,19 +217,17 @@ private fun Search(state: LogFoodState) {
     }
 }
 
-/** What to do for a food the app does not know, and the three ways to do it. */
+/** What to do for a food the app does not know, and the two ways to do it. */
 @Composable
-private fun NewFood(onPick: (NewFoodSource) -> Unit) {
+private fun NewFood(onPick: (FoodSource) -> Unit) {
     val t = LocalStrings.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(t(TrackingMsg.LOG_NEW_FOOD), style = text(13, FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurfaceVariant)
         val shape = RoundedCornerShape(18.dp)
         Row(Modifier.fillMaxWidth().hairlineShadow(shape).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer).height(IntrinsicSize.Min)) {
-            SourceButton(AppIcons.Barcode, t(TrackingMsg.LOG_SCAN), Modifier.weight(1f)) { onPick(NewFoodSource.SCAN) }
+            SourceButton(AppIcons.Barcode, t(TrackingMsg.LOG_SCAN), Modifier.weight(1f)) { onPick(FoodSource.BARCODE) }
             SourceDivider()
-            SourceButton(AppIcons.Camera, t(TrackingMsg.LOG_PHOTO), Modifier.weight(1f)) { onPick(NewFoodSource.PHOTO) }
-            SourceDivider()
-            SourceButton(AppIcons.Edit, t(TrackingMsg.LOG_TYPE), Modifier.weight(1f)) { onPick(NewFoodSource.TYPE) }
+            SourceButton(AppIcons.Edit, t(TrackingMsg.LOG_TYPE), Modifier.weight(1f)) { onPick(FoodSource.TYPED) }
         }
     }
 }

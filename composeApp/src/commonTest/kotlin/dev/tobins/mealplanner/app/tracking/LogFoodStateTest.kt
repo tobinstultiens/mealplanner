@@ -15,9 +15,11 @@ import dev.tobins.mealplanner.api.LogFoodsInput
 import dev.tobins.mealplanner.api.LogRecipeInput
 import dev.tobins.mealplanner.api.MealFoodInput
 import dev.tobins.mealplanner.api.Nutrition
+import dev.tobins.mealplanner.api.Portion
 import dev.tobins.mealplanner.api.RecentFood
 import dev.tobins.mealplanner.api.RecipeServing
 import dev.tobins.mealplanner.app.Strings
+import dev.tobins.mealplanner.app.ingredients.FoodSource
 import dev.tobins.mealplanner.app.ui.AppError
 import dev.tobins.mealplanner.app.ui.Load
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -475,14 +477,14 @@ class LogFoodStateTest {
         assertFalse(screen.state.busy)
     }
 
-    // --- The product form
+    // --- The new-food form
 
     @Test
-    fun aFoodSavedInTheProductFormComesBackPickedInItsStartingAmount() = runTest {
+    fun aFoodSavedInTheNewFoodFormComesBackPickedInItsStartingAmount() = runTest {
         val screen = screen(lately())
         screen.state.loadAll()
-        screen.state.addNew(NewFoodSource.SCAN)
-        assertEquals(NewFoodSource.SCAN, screen.state.newFood)
+        screen.state.addNew(FoodSource.BARCODE)
+        assertEquals(FoodSource.BARCODE, screen.state.newFood)
 
         screen.state.adopt(product(70, "Protein bar", label(380.0, 35.0), gramsPerPiece = 55.0))
 
@@ -492,9 +494,63 @@ class LogFoodStateTest {
     }
 
     @Test
-    fun leavingTheProductFormPicksNothing() = runTest {
+    fun aFoodWithAPortionComesBackPickedAsOnePortion() = runTest {
         val screen = screen(lately())
-        screen.state.addNew(NewFoodSource.TYPE)
+        screen.state.loadAll()
+
+        screen.state.adopt(product(70, "Protein bar", label(380.0, 35.0)).copy(portions = listOf(Portion("bar", grams = 55.0))))
+
+        assertEquals(listOf(Pick.OfFood(70, 1.0, "bar")), screen.state.picks.toList())
+        assertEquals(emptyList(), screen.server.foodsLogged)
+    }
+
+    @Test
+    fun savedAndLoggedItIsLoggedAloneAtTheTimeOfTheScreenAndTheScreenIsLeft() = runTest {
+        val screen = screen(lately(), LogFoodState.start("2026-11-18", "13:00"))
+        screen.state.loadAll()
+        var left = false
+
+        screen.state.adopt(product(70, "Protein bar", label(380.0, 35.0)).copy(portions = listOf(Portion("bar", grams = 55.0))), logPortion = true) { left = true }
+        advanceUntilIdle()
+
+        assertEquals(listOf(LogFoodsInput("2026-11-18", "13:00", listOf(MealFoodInput(70, 1.0, "bar")))), screen.server.foodsLogged)
+        assertEquals(emptyList(), screen.state.picks.toList())
+        assertTrue(left)
+    }
+
+    @Test
+    fun savedAndLoggedLeavesWhatWasPickedBeforeToBeLoggedOnItsOwn() = runTest {
+        val screen = screen(lately())
+        screen.state.loadAll()
+        screen.state.toggle(screen.state.food("Apple"))
+        var left = false
+
+        screen.state.adopt(product(70, "Protein bar", label(380.0, 35.0)).copy(portions = listOf(Portion("bar", grams = 55.0))), logPortion = true) { left = true }
+        advanceUntilIdle()
+
+        assertEquals(listOf(Pick.OfFood(2, 1.0, "piece")), screen.state.picks.toList())
+        assertFalse(left)
+        assertFalse(screen.state.busy)
+    }
+
+    @Test
+    fun whenLoggingFailsTheSavedFoodStaysPickedAndItIsSaid() = runTest {
+        val server = lately().apply { failing["logFoods"] = IllegalStateException("down") }
+        val screen = screen(server)
+        screen.state.loadAll()
+
+        screen.state.adopt(product(70, "Protein bar", label(380.0, 35.0)).copy(portions = listOf(Portion("bar", grams = 55.0))), logPortion = true)
+        advanceUntilIdle()
+
+        assertEquals(listOf(Pick.OfFood(70, 1.0, "bar")), screen.state.picks.toList())
+        assertEquals(1, screen.said.size)
+        assertFalse(screen.state.busy)
+    }
+
+    @Test
+    fun leavingTheNewFoodFormPicksNothing() = runTest {
+        val screen = screen(lately())
+        screen.state.addNew(FoodSource.TYPED)
 
         screen.state.cancelNew()
 
@@ -512,12 +568,12 @@ class LogFoodStateTest {
         screen.state.later()
         screen.state.show(LogTab.COMBOS)
         screen.state.type("snack")
-        screen.state.addNew(NewFoodSource.PHOTO)
+        screen.state.addNew(FoodSource.TYPED)
 
         val json = Json
         val place = json.decodeFromString(LogFoodState.Place.serializer(), json.encodeToString(LogFoodState.Place.serializer(), screen.state.place))
 
         assertEquals(screen.state.place, place)
-        assertEquals(LogFoodState.Place(date, "17:00", LogTab.COMBOS, "snack", listOf(Pick.OfFood(2, 1.0, "piece")), NewFoodSource.PHOTO), place)
+        assertEquals(LogFoodState.Place(date, "17:00", LogTab.COMBOS, "snack", listOf(Pick.OfFood(2, 1.0, "piece")), FoodSource.TYPED), place)
     }
 }

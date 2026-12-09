@@ -1,0 +1,315 @@
+package dev.tobins.mealplanner.app.ingredients
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.setValue
+import dev.tobins.mealplanner.api.Ingredient
+import dev.tobins.mealplanner.api.ProductLookup
+import dev.tobins.mealplanner.api.hasValues
+import dev.tobins.mealplanner.app.Strings
+import dev.tobins.mealplanner.app.ui.CommonMsg
+import dev.tobins.mealplanner.app.ui.Load
+import dev.tobins.mealplanner.app.ui.changeFailureSentence
+import dev.tobins.mealplanner.app.ui.load
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlin.math.roundToLong
+
+/**
+ * Where the values of a new food come from. The form is the same for each: only the panel above the fields differs. A
+ * source that reads a photo of the label (issue 470) is a third one, which fills the same fields and marks the values it
+ * read with doubt ([NewFoodState.check]).
+ */
+@Serializable
+enum class FoodSource { BARCODE, TYPED }
+
+/** The six values the form shows, in the order of its grid: kcal, protein, fibre, carbs, sugar, fat. */
+internal val FORM_VALUES = listOf(
+    LabelValue.ENERGY, LabelValue.PROTEIN, LabelValue.FIBRE, LabelValue.CARBS, LabelValue.SUGARS, LabelValue.FAT,
+)
+
+/** Where the barcode lookup is. */
+internal sealed interface BarcodeLookup {
+    data object Idle : BarcodeLookup
+
+    data object Busy : BarcodeLookup
+
+    /** The text is no barcode (8 to 14 digits), so nothing was asked. */
+    data object NotABarcode : BarcodeLookup
+
+    data class Failed(val failed: Load.Failed) : BarcodeLookup
+
+    /** The sources answered; [answer] has no product when neither knows the barcode. */
+    data class Answered(val answer: ProductLookup) : BarcodeLookup
+}
+
+/** What one portion counts, as the form says it under the portion: kcal, protein and carbs whole, fat and fibre to a tenth; each null while unknown. */
+internal data class PortionNumbers(val kcal: Long?, val proteinG: Long?, val carbsG: Long?, val fatG: Double?, val fibreG: Double?)
+
+/**
+ * What the new-food form loads, sends and shows while that runs or fails (issue 469); the composable draws what is here and
+ * tells it what the person did. A plain class in the screen's own [scope], with [Place] saved for a re-created activity.
+ *
+ * The food is a [ProductDraft] (the product form's model, so a food saved here is the same kind of product): its name, six
+ * values per 100 g or 100 ml, and one portion. A value left empty is unknown, not zero. A barcode is looked up with
+ * [lookUp] and its answer fills the form; one that neither AH nor Open Food Facts knows [offersLabel]. A value a source
+ * could not read is in [toCheck] until it is typed over. [save] makes the product, and [onSaved] gets it with whether one
+ * portion is to be logged; a failure is said with [say].
+ */
+internal class NewFoodState(
+    private val server: NewFoodServer,
+    private val scope: CoroutineScope,
+    private val strings: () -> Strings,
+    /** The account's ingredients, to refuse a name that is taken, as the server would. */
+    private val catalogue: List<Ingredient>,
+    /** Called with the product as the server saved it, and whether one portion of it is to be logged. */
+    private val onSaved: (Ingredient, Boolean) -> Unit,
+    /** Shows a sentence to the person (a snackbar) and returns when it is gone. */
+    private val say: suspend (String) -> Unit,
+    place: Place,
+) {
+    /** What the screen keeps for a re-created activity: the source, the barcode, what its lookup answered and the form. */
+    @Serializable
+    data class Place(
+        val source: FoodSource,
+        val barcode: String = "",
+        val answer: ProductLookup? = null,
+        val draft: ProductDraft = ProductDraft(),
+        val toCheck: Set<LabelValue> = emptySet(),
+        /** The form as it was just before the lookup filled it, and as the lookup left it: what [NewFoodState.forgetLookup] takes away again. */
+        val before: ProductDraft? = null,
+        val filledByLookup: ProductDraft? = null,
+        /** What the form started with, to tell whether anything was typed. */
+        val start: ProductDraft = draft,
+    )
+
+    var source: FoodSource by mutableStateOf(place.source)
+        private set
+
+    /** The barcode as typed or scanned. */
+    var barcode: String by mutableStateOf(place.barcode)
+        private set
+
+    var lookup: BarcodeLookup by mutableStateOf(place.answer?.let { BarcodeLookup.Answered(it) } ?: BarcodeLookup.Idle)
+        private set
+
+    var draft: ProductDraft by mutableStateOf(place.draft)
+        private set
+
+    /** The values a source could not read with certainty: the form marks them until each is typed over. */
+    var toCheck: Set<LabelValue> by mutableStateOf(place.toCheck)
+        private set
+
+    /** True while a save is on its way; once it went through it stays, as the screen is left. */
+    var saving: Boolean by mutableStateOf(false)
+        private set
+
+    private var before: ProductDraft? = place.before
+    private var filledByLookup: ProductDraft? = place.filledByLookup
+
+    private val start = place.start
+
+    val place: Place get() = Place(source, barcode, (lookup as? BarcodeLookup.Answered)?.answer, draft, toCheck, before, filledByLookup, start)
+
+    /** Whether anything was typed or filled in, so that leaving asks first and what is still needed is said. */
+    val edited: Boolean get() = draft != start
+
+    /** The unit the values and the portion are in: `g`, or `ml` for a drink. */
+    val unit: String get() = if (draft.perMl) "ml" else "g"
+
+    // --- Sources
+
+    fun choose(source: FoodSource) {
+        this.source = source
+    }
+
+    /** Whether both sources answered and neither has values for the barcode, so that the label is what is left: the form offers [toLabel]. */
+    val offersLabel: Boolean
+        get() = (lookup as? BarcodeLookup.Answered)?.let { it.answer.product?.hasValues != true } == true
+
+    /** Goes on to the label from a barcode nobody knows: the source that reads the label, which is typing it until photos are read (issue 470). */
+    fun toLabel() = choose(FoodSource.TYPED)
+
+    /** The source's name, "AH" or "Open Food Facts", of the product the lookup found; null when it found none. */
+    val foundAt: String?
+        get() = (lookup as? BarcodeLookup.Answered)?.answer?.product?.source?.let { sourceName(it) ?: it }
+
+    fun typeBarcode(text: String) {
+        barcode = text
+        if (lookup != BarcodeLookup.Busy) lookup = BarcodeLookup.Idle
+    }
+
+    /** Asks for another barcode: the lookup is forgotten, what it filled in stays to be changed. */
+    fun forgetBarcode() {
+        forgetLookup()
+        barcode = ""
+        lookup = BarcodeLookup.Idle
+    }
+
+    /**
+     * Takes away what a lookup filled in, so that one product's numbers are never saved for another: the name, each value
+     * (the saturated fat and salt that are not shown too), the portion and the basis go back to what they were before the
+     * lookup, unless the person changed them since; the source of the values and the marks to check go. What was typed
+     * stays.
+     */
+    private fun forgetLookup() {
+        val old = before ?: return
+        val filled = filledByLookup ?: return
+        val now = draft
+        draft = now.copy(
+            name = if (now.name == filled.name) old.name else now.name,
+            values = LabelValue.entries.mapNotNull { v ->
+                (if (now.value(v) == filled.value(v)) old.value(v) else now.value(v)).takeIf { it.isNotEmpty() }?.let { v to it }
+            }.toMap(),
+            portions = if (now.portions == filled.portions) old.portions else now.portions,
+            perMl = if (now.perMl == filled.perMl) old.perMl else now.perMl,
+            filled = null,
+            basisNeeded = false,
+        )
+        toCheck = emptySet()
+        before = null
+        filledByLookup = null
+    }
+
+    /** Looks up the barcode in [text] (also what the scanner read) and fills the form with what is found. One lookup at a time. */
+    fun lookUp(text: String = barcode) {
+        if (lookup == BarcodeLookup.Busy) return
+        forgetLookup()
+        barcode = text
+        val digits = barcodeIn(text)
+        if (digits == null) {
+            lookup = BarcodeLookup.NotABarcode
+            return
+        }
+        lookup = BarcodeLookup.Busy
+        scope.launch {
+            lookup = when (val result = load { server.productByBarcode(digits) }) {
+                is Load.Ready -> BarcodeLookup.Answered(result.value).also { fill(result.value) }
+                is Load.Failed -> BarcodeLookup.Failed(result)
+                Load.Loading -> BarcodeLookup.Idle
+            }
+        }
+    }
+
+    /** Fills the form with the product [answer] found, if it found one: its name, values, basis and pack as the portion; what it could not read is to be checked. */
+    private fun fill(answer: ProductLookup) {
+        val found = answer.product ?: return
+        val t = strings()
+        val old = draft
+        val filled = old.filledWith(found, t(if (found.pack?.single == true) IngredientsMsg.PORTION_ITEM else IngredientsMsg.PORTION_PACK), t.locale)
+        draft = filled.copy(portions = old.portions.ifEmpty { filled.portions }.take(1))
+        before = old
+        filledByLookup = draft
+        toCheck = if (found.hasValues) found.unread.mapNotNull(::labelValueOf).filter { it in FORM_VALUES }.toSet() else emptySet()
+    }
+
+    /** Marks [values] to be checked: a source read them with doubt. Each stays marked until it is typed over. */
+    fun check(values: Set<LabelValue>) {
+        toCheck = values
+    }
+
+    // --- The fields
+
+    fun setName(text: String) {
+        draft = draft.copy(name = text)
+    }
+
+    fun setValue(of: LabelValue, text: String) {
+        draft = draft.withValue(of, text)
+        toCheck = toCheck - of
+    }
+
+    /** Values per 100 ml when [ml], else per 100 g, as the person chose. */
+    fun chooseBasis(ml: Boolean) {
+        draft = draft.choosingBasis(ml)
+    }
+
+    /** The one portion as the form shows it, in the unit the values are in; empty while none was typed or filled in. */
+    val portion: PortionRow get() = (draft.portions.firstOrNull() ?: PortionRow(0)).copy(ml = draft.perMl)
+
+    fun setPortionName(text: String) = changePortion { it.copy(name = text) }
+
+    fun setPortionSize(text: String) = changePortion { it.copy(size = text) }
+
+    private fun changePortion(change: (PortionRow) -> PortionRow) {
+        draft = draft.copy(portions = listOf(change(portion)), nextKey = maxOf(draft.nextKey, 1))
+    }
+
+    // --- What it says and counts
+
+    /** What one portion counts as the values and its size are typed; every number is null while it cannot be told. */
+    val perPortion: PortionNumbers
+        get() {
+            val row = portion
+            val size = row.sizeValue?.takeIf { row.sizeProblem == null }
+            fun part(of: LabelValue): Double? = draft.number(of)?.let { value -> size?.let { value * it / 100 } }
+            fun tenth(value: Double?): Double? = value?.let { (it * 10).roundToLong() / 10.0 }
+            return PortionNumbers(
+                kcal = part(LabelValue.ENERGY)?.roundToLong(),
+                proteinG = part(LabelValue.PROTEIN)?.roundToLong(),
+                carbsG = part(LabelValue.CARBS)?.roundToLong(),
+                fatG = tenth(part(LabelValue.FAT)),
+                fibreG = tenth(part(LabelValue.FIBRE)),
+            )
+        }
+
+    /** Whether the portion has anything typed in it: a portion left empty is no portion. */
+    private val portionTyped: Boolean get() = portion.let { it.name.isNotBlank() || it.size.isNotBlank() }
+
+    /** What is saved: the draft with the portion left out when it is empty. */
+    private val toSave: ProductDraft
+        get() = draft.copy(portions = if (portionTyped) listOf(portion) else emptyList())
+
+    /** Whether another ingredient has the name, which the server would refuse. */
+    val nameTaken: Boolean get() = draft.nameTaken(catalogue)
+
+    /** Whether the name is missing. */
+    val nameNeeded: Boolean get() = draft.name.isBlank()
+
+    /** What is wrong with the value of [of], or null. */
+    fun valueProblem(of: LabelValue): NumberProblem? = draft.valueProblem(of)
+
+    /** What is wrong with the portion's name, or null; none while the portion is empty. */
+    val portionNameProblem: PortionNameProblem? get() = if (portionTyped) toSave.nameProblem(portion) else null
+
+    /** What is wrong with the portion's size, or null; none while the portion is empty. */
+    val portionSizeProblem: NumberProblem? get() = if (portionTyped) portion.sizeProblem else null
+
+    /** Whether the food can be saved: a name nobody has, the energy, values that read, and a portion that is whole or none. */
+    val canSave: Boolean get() = !saving && !nameTaken && toSave.canSave
+
+    /** Whether one portion can be logged too: it needs a portion. */
+    val canSaveAndLog: Boolean get() = canSave && portionTyped
+
+    /** Makes the food; [onSaved] gets it with [logPortion]. A failure is said and saving can be tried again. */
+    fun save(logPortion: Boolean) {
+        if (if (logPortion) !canSaveAndLog else !canSave) return
+        saving = true
+        scope.launch {
+            when (val result = load { server.createIngredient(toSave.input()) }) {
+                is Load.Ready -> onSaved(result.value, logPortion)
+                is Load.Failed -> {
+                    saving = false
+                    say(changeFailureSentence(result, CommonMsg.SAVE_FAILED))
+                }
+                Load.Loading -> Unit
+            }
+        }
+    }
+
+    companion object {
+        /** The place a form starts at: [source], with [name] typed in already. */
+        fun start(source: FoodSource, name: String = "") = Place(source, draft = ProductDraft(name = name))
+
+        private val json = Json
+
+        /** Saves [Place] as one text Android can keep, and makes a new state at that place with [create]. */
+        fun saver(create: (Place) -> NewFoodState): Saver<NewFoodState, String> = Saver(
+            save = { json.encodeToString(Place.serializer(), it.place) },
+            restore = { create(json.decodeFromString(Place.serializer(), it)) },
+        )
+    }
+}

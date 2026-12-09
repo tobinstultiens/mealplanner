@@ -42,7 +42,7 @@ fun sourceLine(source: String, t: Strings): String = t(IngredientsMsg.PRODUCT_VA
 fun fromOpenFoodFacts(source: String?): Boolean = LabelSource.parse(source)?.origin == LabelSource.Origin.OPEN_FOOD_FACTS
 
 /** A server's name of a value ([dev.tobins.mealplanner.api.FoundProduct.unread]) as the form's value; null for one it does not know. */
-private fun labelValueOf(field: String): LabelValue? = when (field) {
+internal fun labelValueOf(field: String): LabelValue? = when (field) {
     "kcal" -> LabelValue.ENERGY
     "proteinG" -> LabelValue.PROTEIN
     "fatG" -> LabelValue.FAT
@@ -55,7 +55,7 @@ private fun labelValueOf(field: String): LabelValue? = when (field) {
 }
 
 /** [this] value as a sentence names it: "fibre", "saturated fat". */
-private fun LabelValue.lowerName(t: Strings): String = when (this) {
+internal fun LabelValue.lowerName(t: Strings): String = when (this) {
     LabelValue.SATURATED_FAT -> t(IngredientsMsg.NUTRIENT_SATURATED_FAT)
     LabelValue.SUGARS -> t(IngredientsMsg.NUTRIENT_SUGARS)
     else -> t(msg).lowercase()
@@ -76,9 +76,10 @@ fun problemText(problem: String, t: Strings): String = t(
 /**
  * What the form says after a lookup: what went wrong at a source, and of the product found the values not given or not
  * read, that the basis is to be chosen when the source did not say it, and whether they are of one item of a multi-pack.
- * When it found nothing to count by, that the values are typed.
+ * When it found nothing to count by, that the values are typed. A form that marks the unread values itself leaves them out
+ * of the notes ([withUnread] false).
  */
-fun lookupNotes(answer: ProductLookup, t: Strings): List<String> = buildList {
+fun lookupNotes(answer: ProductLookup, t: Strings, withUnread: Boolean = true): List<String> = buildList {
     val product = answer.product
     if (product == null && answer.problems.isEmpty()) add(t(IngredientsMsg.LOOKUP_NOT_FOUND))
     answer.problems.forEach { add(problemText(it, t)) }
@@ -93,7 +94,7 @@ fun lookupNotes(answer: ProductLookup, t: Strings): List<String> = buildList {
             LabelValue.PROTEIN to values.proteinG, LabelValue.SALT to values.sodiumMg,
         ).filter { (value, number) -> number == null && value !in unread }.keys
         if (missing.isNotEmpty()) add(t(IngredientsMsg.LOOKUP_NOT_GIVEN, missing.joinToString { it.lowerName(t) }))
-        if (unread.isNotEmpty()) add(t(IngredientsMsg.LOOKUP_UNREAD, LabelValue.entries.filter { it in unread }.joinToString { it.lowerName(t) }))
+        if (withUnread && unread.isNotEmpty()) add(t(IngredientsMsg.LOOKUP_UNREAD, LabelValue.entries.filter { it in unread }.joinToString { it.lowerName(t) }))
         if (product.basis == null) add(t(IngredientsMsg.LOOKUP_BASIS_UNKNOWN, source))
     }
     product?.packOf?.let { add(t(IngredientsMsg.LOOKUP_ONE_OF_PACK, it)) }

@@ -402,7 +402,7 @@ private fun ValueField(draft: ProductDraft, value: LabelValue, enabled: Boolean,
 }
 
 /** What is wrong with a number, as the line under its field says it; [needed] when none is given and one is needed. */
-private fun numberProblemText(problem: NumberProblem, needed: String, t: Strings): String = when (problem) {
+internal fun numberProblemText(problem: NumberProblem, needed: String, t: Strings): String = when (problem) {
     NumberProblem.NEEDED -> needed
     NumberProblem.NOT_A_NUMBER -> t(IngredientsMsg.PRODUCT_NOT_A_NUMBER)
     NumberProblem.NEGATIVE -> t(IngredientsMsg.PRODUCT_NEGATIVE)
