@@ -3,6 +3,7 @@ package dev.tobins.mealplanner.app.recipes
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsOff
@@ -17,8 +18,10 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.printToString
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.BackHandler
 import dev.tobins.mealplanner.app.FakeBackend
@@ -76,13 +79,40 @@ class RecipeBankScreensTest {
     private fun show(content: @androidx.compose.runtime.Composable () -> Unit) =
         compose.setContent { CompositionLocalProvider(LocalStrings provides Strings.English) { content() } }
 
+    /**
+     * Waits for [condition] up to 10 s. On a time-out it prints what the screen showed, so a failure on a slow
+     * machine says whether the state never changed (a tap that missed) or only came late (issue 488).
+     */
+    private fun await(what: String, condition: () -> Boolean) {
+        val started = System.nanoTime()
+        try {
+            compose.waitUntil(timeoutMillis = 10_000, condition)
+        } catch (e: ComposeTimeoutException) {
+            val ms = (System.nanoTime() - started) / 1_000_000
+            println("Timed out after $ms ms waiting for $what. The screen showed:")
+            println("The server was asked: ${backends.flatMap { it.requests }}")
+            println(compose.onRoot().printToString(maxDepth = 20))
+            throw e
+        }
+    }
+
     private fun waitFor(text: String, substring: Boolean = false) =
-        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty() }
+        await("text \"$text\"") { compose.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty() }
+
+    /**
+     * Waits for the bank to be drawn for good: the row, and the line about the cooking site, which comes with a second
+     * answer and pushes the rows down. A tap in between has its press and release on different layouts and is lost
+     * (issue 488, on a slow machine).
+     */
+    private fun waitForBank(row: String) {
+        waitFor(row)
+        waitFor("cooking site", substring = true)
+    }
 
     private fun waitForDescription(description: String) =
-        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty() }
+        await("description \"$description\"") { compose.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty() }
 
-    private fun waitUntilTrue(what: () -> Boolean) = compose.waitUntil(timeoutMillis = 10_000) { what() }
+    private fun waitUntilTrue(what: () -> Boolean) = await("a condition") { what() }
 
     private fun showList(api: ApiClient, onOpenBank: () -> Unit = {}) =
         show { RecipeListScreen(api, onOpen = {}, onOpenMapping = {}, onOpenBank = onOpenBank, onNewRecipe = {}) }
@@ -291,7 +321,7 @@ class RecipeBankScreensTest {
     fun theBankListsWhatIsNotMineWithAnAddButtonAndAddingMovesItWithUndo() {
         val fake = backend()
         show { RecipeBankScreen(client(fake), onBack = {}, onOpen = {}, onOpenMapping = {}) }
-        waitFor("Greek yoghurt pancakes")
+        waitForBank("Greek yoghurt pancakes")
         // The recipes of mine are not here, and every section of the site has a chip.
         compose.onAllNodesWithText("Tuna pasta salad").assertCountEquals(0)
         waitFor("All sections")
@@ -312,7 +342,7 @@ class RecipeBankScreensTest {
         val fake = backend()
         var linking = 0
         show { RecipeBankScreen(client(fake), onBack = {}, onOpen = {}, onOpenMapping = { linking++ }) }
-        waitFor("Harissa chickpea stew")
+        waitForBank("Harissa chickpea stew")
         compose.onNodeWithContentDescription("Add Harissa chickpea stew to my recipes").performClick()
         waitFor("2 ingredients to link", substring = true)
         waitFor("Link")
@@ -324,7 +354,7 @@ class RecipeBankScreensTest {
     fun aSectionAndASearchNarrowTheBankAndSeveralAreAddedWithTheBar() {
         val fake = backend()
         show { RecipeBankScreen(client(fake), onBack = {}, onOpen = {}, onOpenMapping = {}) }
-        waitFor("Soba noodle salad")
+        waitForBank("Soba noodle salad")
         compose.onNodeWithText("Dinner").performClick()
         compose.onAllNodesWithText("Soba noodle salad").assertCountEquals(0)
         compose.onNodeWithText("Miso aubergine with sesame rice").assertExists()
@@ -455,7 +485,7 @@ class RecipeBankScreensTest {
     fun takingOffTheLastTickLeavesSelectingInTheBankAndOnTheRecipesTab() {
         val fake = backend()
         show { RecipeBankScreen(client(fake), onBack = {}, onOpen = {}, onOpenMapping = {}) }
-        waitFor("Soba noodle salad")
+        waitForBank("Soba noodle salad")
         selectFromMenu()
         waitFor("0 selected")
         compose.onNodeWithText("Soba noodle salad").performClick()
@@ -490,7 +520,7 @@ class RecipeBankScreensTest {
             BackHandler(enabled = true) { left++ }
             RecipeBankScreen(client(fake), onBack = { left++ }, onOpen = {}, onOpenMapping = {})
         }
-        waitFor("Soba noodle salad")
+        waitForBank("Soba noodle salad")
         selectFromMenu()
         waitFor("0 selected")
         compose.runOnUiThread { dispatcher!!.onBackPressed() }
@@ -574,7 +604,7 @@ class RecipeBankScreensTest {
         val fake = backend()
         var linking = 0
         show { RecipeBankScreen(client(fake), onBack = {}, onOpen = {}, onOpenMapping = { linking++ }) }
-        waitFor("Harissa chickpea stew")
+        waitForBank("Harissa chickpea stew")
         selectFromMenu()
         compose.onNodeWithText("Harissa chickpea stew").performClick()
         compose.onNodeWithText("Soba noodle salad").performClick()
