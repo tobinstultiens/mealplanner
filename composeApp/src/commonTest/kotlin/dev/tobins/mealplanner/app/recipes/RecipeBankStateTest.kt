@@ -188,6 +188,26 @@ class RecipeBankStateTest {
     }
 
     @Test
+    fun aRecipeAddedHereAndTakenOutOfMyRecipesIsInTheBankAndCountedWhenItLoadsAgain() = runTest {
+        val server = FakeServer(listOf(soup, stew))
+        val screen = screen(server)
+        screen.state.refresh()
+        screen.state.add(listOf(stew))
+        advanceTimeBy(150)
+        assertTrue(screen.state.isAdded(stew))
+
+        // "My recipes" puts it back in the bank and the tab loads the bank again (issue 533): no sync.
+        server.bank = listOf(soup, stew)
+        server.asked.clear()
+        screen.state.refresh()
+
+        assertFalse(screen.state.isAdded(stew), "the bank lists it, so it is not added")
+        assertEquals(2, screen.state.count)
+        assertEquals(listOf(soup, stew), screen.state.toAdd(null))
+        assertFalse(server.asked.contains("sync"))
+    }
+
+    @Test
     fun addingSeveralRecipesIsOneCall() = runTest {
         val server = FakeServer(listOf(soup, stew, pie))
         val screen = screen(server)

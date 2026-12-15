@@ -40,6 +40,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.CountDownLatch
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * The Recipes tab's parts "My recipes" and "Bank" on the fake server (issue 533), with their selection, the bank's Add buttons
@@ -180,6 +181,47 @@ class RecipeBankScreensTest {
         assertEquals(listOf("""PUT /api/recipes/added {"ids":[3],"added":false,"inRotation":true}"""), fake.changes)
         compose.onAllNodesWithText("Tuna pasta salad").assertCountEquals(0)
         compose.onNodeWithText("Peanut sauce").assertExists()
+    }
+
+    @Test
+    fun aRecipeRemovedFromMyRecipesIsInTheBankAndItsCountAtOnce() {
+        val fake = backend()
+        showTab(client(fake), RecipesPart.MINE)
+        waitForList("Tuna pasta salad")
+        waitFor("Bank\u00A0·\u00A05")
+        compose.onNodeWithText("Tuna pasta salad").performTouchInput { longClick() }
+        waitFor("1 selected")
+        compose.onNodeWithText("Remove from my recipes").performClick()
+        waitFor("1 recipe is back in the bank", substring = true)
+
+        // No sync: the bank part counts it and lists it as one to add.
+        waitFor("Bank\u00A0·\u00A06")
+        compose.onNodeWithText("Bank\u00A0·\u00A06").performClick()
+        waitForBank("Tuna pasta salad")
+        waitForDescription("Add Tuna pasta salad to my recipes")
+        assertTrue(fake.changes.none { it.contains("sync") })
+    }
+
+    @Test
+    fun aRecipeAddedAndThenRemovedFromMyRecipesCanBeAddedAgain() {
+        val fake = backend()
+        showTab(client(fake), RecipesPart.BANK)
+        waitForBank("Greek yoghurt pancakes")
+        compose.onNodeWithContentDescription("Add Greek yoghurt pancakes to my recipes").performClick()
+        waitFor("Added")
+        waitFor("My recipes\u00A0·\u00A08")
+
+        part = RecipesPart.MINE
+        waitForList("Greek yoghurt pancakes")
+        compose.onNodeWithText("Greek yoghurt pancakes").performTouchInput { longClick() }
+        waitFor("1 selected")
+        compose.onNodeWithText("Remove from my recipes").performClick()
+        waitFor("1 recipe is back in the bank", substring = true)
+        waitFor("Bank\u00A0·\u00A05")
+
+        part = RecipesPart.BANK
+        waitForDescription("Add Greek yoghurt pancakes to my recipes")
+        compose.onAllNodesWithText("Added").assertCountEquals(0)
     }
 
     @Test

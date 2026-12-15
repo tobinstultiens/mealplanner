@@ -140,10 +140,16 @@ fun RecipesTab(
     // What each part loads, sends and shows is its state's; the composables draw it. All three load with the tab, as the
     // control above the parts counts my recipes and the bank.
     val weekState = remember(api, memory) { RecipesTabState(api.recipesTabServer(), scope, memory, TabVoice(snackbar), week) { latestShops } }
+    // Each part's changes move recipes into the other, which then loads again: what "Remove" takes out of my recipes is in
+    // the bank at once, and what "Add" adds is in my recipes.
+    lateinit var bank: RecipeBankState
     val mine = remember(api, memory) {
-        RecipeListState(api.recipeListServer(), scope, memory, { latestStrings }, TabVoice(snackbar), onChanged = selection::stop)
+        RecipeListState(api.recipeListServer(), scope, memory, { latestStrings }, TabVoice(snackbar)) {
+            selection.stop()
+            bank.reload()
+        }
     }
-    val bank = remember(api, memory) {
+    bank = remember(api, memory) {
         RecipeBankState(api.recipeBankServer(), scope, memory, { latestStrings }, BankSnackbarVoice(snackbar) { latestStrings }) {
             selection.stop()
             mine.reload()

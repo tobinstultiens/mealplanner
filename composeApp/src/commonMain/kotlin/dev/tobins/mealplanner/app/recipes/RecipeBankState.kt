@@ -97,9 +97,13 @@ internal class RecipeBankState(
     }
 
     /** Loads the bank, which is all an adding changes; whether it was answered. */
-    private suspend fun refreshBank(): Boolean =
+    private suspend fun refreshBank(): Boolean {
         // A server from before the bank has none: an empty one, which only a typed address can open.
-        loaded.refresh { server.recipeBank() ?: emptyList() }
+        val answered = loaded.refresh { server.recipeBank() ?: emptyList() }
+        // A recipe the bank lists is not added, also one added here and since taken out of my recipes elsewhere.
+        if (answered) (loaded.value as? Load.Ready)?.value?.let { fresh -> added = added - fresh.map { it.id }.toSet() }
+        return answered
+    }
 
     /**
      * Adds [recipes] (one or several) to my recipes and tells so, with "Undo". When no answer came in time the server may
