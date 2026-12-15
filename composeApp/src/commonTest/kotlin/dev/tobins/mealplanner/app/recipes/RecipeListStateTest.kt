@@ -1,6 +1,10 @@
 package dev.tobins.mealplanner.app.recipes
 
+import dev.tobins.mealplanner.api.Nutrition
+import dev.tobins.mealplanner.api.RecipeCost
 import dev.tobins.mealplanner.api.RecipeDetail
+import dev.tobins.mealplanner.api.RecipeKind
+import dev.tobins.mealplanner.api.RecipeNutrition
 import dev.tobins.mealplanner.api.RecipeSource
 import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.app.ScreenMemory
@@ -10,34 +14,49 @@ import dev.tobins.mealplanner.app.ui.Load
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** What the Recipes tab says to the person, each sentence staying up for [shownFor] ms; [showTapped] is the answer to its action. */
+/** What "My recipes" says to the person, each sentence staying up for [shownFor] ms. */
 private class FakeListVoice(val shownFor: Long = 4000) : RecipeListVoice {
     val said = mutableListOf<String>()
-    val offered = mutableListOf<Pair<String, String?>>()
-    var showTapped = false
 
     override suspend fun say(sentence: String) {
         said += sentence
         delay(shownFor)
     }
-
-    override suspend fun offer(message: String, actionLabel: String?): Boolean {
-        offered += message to actionLabel
-        delay(shownFor)
-        return actionLabel != null && showTapped
-    }
 }
 
-/** What the Recipes tab loads, sends and shows while that runs or fails, without drawing it. */
+/**
+ * A recipe of mine as "My recipes" lists it: a meal for two with 500 kcal and 30 g protein a serving, [regular] euros a serving,
+ * [withOffers] with this week's offers, [uncounted] ingredients the numbers leave out.
+ */
+private fun myRecipe(
+    id: Long,
+    title: String,
+    kind: RecipeKind = RecipeKind.MEAL,
+    servings: Int? = 2,
+    tags: List<String> = emptyList(),
+    regular: Double = 2.10,
+    withOffers: Double = regular,
+    uncounted: Int = 0,
+    amounts: Boolean = true,
+) = RecipeSummary(
+    id, title, "Dinner", tags, servings, RecipeSource.COOKING_SITE, kind, plannable = amounts,
+    nutrition = if (!amounts) null else RecipeNutrition(
+        Nutrition(500.0, 30.0, 20.0, 5.0, 50.0, 6.0, 8.0, 600.0),
+        complete = uncounted == 0, approximate = false, uncounted = List(uncounted) { "line $it" },
+    ),
+    cost = RecipeCost(regular, withOffers),
+)
+
+/** What the Recipes tab's part "My recipes" loads, sends and shows while that runs or fails, without drawing it. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RecipeListStateTest {
     private val soup = bankRecipe(1, "Soup")
@@ -172,61 +191,70 @@ class RecipeListStateTest {
         assertEquals(listOf("Could not remove: It is in this week's plan."), screen.voice.said)
     }
 
+    private val traybake = myRecipe(1, "Chicken and leek traybake", tags = listOf("oven"), regular = 4.50, withOffers = 2.10)
+    private val salmon = myRecipe(2, "Salmon, potatoes and green beans", regular = 6.40, withOffers = 3.40)
+    private val lentils = myRecipe(3, "Lentil soup with spinach", tags = listOf("vegetarian"), regular = 0.95)
+    private val coconut = myRecipe(4, "Coconut chicken with spinach", uncounted = 1)
+    private val oats = myRecipe(5, "Overnight oats with blueberries", kind = RecipeKind.COMPONENT, regular = 1.10)
+    private val tuna = myRecipe(6, "Tuna pasta salad", servings = null)
+    private val draft = myRecipe(7, "Harissa stew", amounts = false)
+    private val all = listOf(traybake, salmon, lentils, coconut, oats, tuna, draft)
+
+    private suspend fun TestScope.loaded(): RecipeListState = screen(FakeServer(all)).state.also { it.refresh() }
+
     @Test
-    fun aSyncWithNewRecipesInTheBankOffersToShowThemAndOpensThemWhenTaken() = runTest {
-        val server = FakeServer(listOf(soup))
-        val screen = screen(server)
-        screen.voice.showTapped = true
-        var opened = 0
-        val before = screen.state.reloads
+    fun theCountsAreUnknownUntilMyRecipesAreLoaded() = runTest {
+        val screen = screen(FakeServer(all))
+        assertNull(screen.state.count, "the part shows no number yet")
+        assertEquals(0, screen.state.count(MineFilter.ALL))
 
-        screen.state.sync(bank = true) { opened++ }
-        assertTrue(screen.state.syncing)
-        advanceTimeBy(150)
-        assertFalse(screen.state.syncing)
-        assertEquals(before + 1, screen.state.reloads)
-        advanceUntilIdle()
+        screen.state.refresh()
 
-        assertEquals(listOf<Pair<String, String?>>("3 new recipes in the bank" to "Show"), screen.voice.offered)
-        assertEquals(1, opened)
+        assertEquals(7, screen.state.count)
     }
 
     @Test
-    fun aSyncWithNothingNewOffersNothingAndOpensNothing() = runTest {
-        val server = FakeServer(listOf(soup))
-        server.syncResult = threeNew.copy(added = 0)
-        val screen = screen(server)
-        screen.voice.showTapped = true
-        var opened = 0
+    fun eachFilterLeavesItsRecipesAndCountsThem() = runTest {
+        val state = loaded()
 
-        screen.state.sync(bank = true) { opened++ }
-        advanceUntilIdle()
-
-        assertEquals(listOf<Pair<String, String?>>("Synced: 0 new in the bank, 1 updated, 0 removed" to null), screen.voice.offered)
-        assertEquals(0, opened)
+        assertEquals(all, state.shown(MineFilter.ALL, ""))
+        // On offer: this week's offers take something off a serving.
+        assertEquals(listOf(traybake, salmon), state.shown(MineFilter.ON_OFFER, ""))
+        // Meals: the oats are a building block, not a meal.
+        assertEquals(all - oats, state.shown(MineFilter.MEALS, ""))
+        // To check: what the ranking of this week leaves out or cannot count.
+        assertEquals(listOf(coconut, tuna, draft), state.shown(MineFilter.TO_CHECK, ""))
+        assertEquals(listOf(7, 2, 6, 3), MineFilter.entries.map { state.count(it) })
     }
 
     @Test
-    fun aSyncOnAServerFromBeforeTheBankSaysRecipesWereAdded() = runTest {
-        val screen = screen(FakeServer(listOf(soup)))
+    fun theSearchFindsANameOrATagWhateverTheCaseAndKeepsTheFilter() = runTest {
+        val state = loaded()
 
-        screen.state.sync(bank = false) {}
-        advanceUntilIdle()
-
-        assertEquals(listOf<Pair<String, String?>>("Synced: 3 added, 1 updated, 0 removed" to null), screen.voice.offered)
+        assertEquals(listOf(lentils, coconut), state.shown(MineFilter.ALL, " SPINACH "))
+        assertEquals(listOf(lentils), state.shown(MineFilter.ALL, "vegetarian"))
+        assertEquals(listOf(traybake), state.shown(MineFilter.ON_OFFER, "chicken"), "the coconut chicken has no offer")
+        assertEquals(listOf(coconut), state.shown(MineFilter.TO_CHECK, "chicken"))
+        assertEquals(emptyList(), state.shown(MineFilter.ALL, "pizza"))
+        // The counts of the filters are of all my recipes, whatever is typed.
+        assertEquals(2, state.count(MineFilter.ON_OFFER))
     }
 
     @Test
-    fun aSyncThatFailsSaysSo() = runTest {
-        val server = FakeServer(listOf(soup))
-        server.failing["sync"] = IOException("Unable to resolve host")
-        val screen = screen(server)
-
-        screen.state.sync(bank = true) {}
-        advanceUntilIdle()
-
-        assertEquals(listOf<Pair<String, String?>>("Sync failed: the server could not be reached." to null), screen.voice.offered)
-        assertFalse(screen.state.syncing)
+    fun aRecipeThatIsNotRankedSaysWhyInPlaceOfItsNumbers() = runTest {
+        val t = Strings.English
+        assertEquals("1 ingredient is not counted", coconut.mineFacts(t))
+        assertEquals("2 ingredients are not counted", myRecipe(8, "Two", uncounted = 2).mineFacts(t))
+        assertEquals("No number of servings", tuna.mineFacts(t))
+        assertEquals("No amounts yet", draft.mineFacts(t))
+        assertEquals("Geen aantal porties", tuna.mineFacts(Strings.Dutch))
+        // A ranked recipe has its numbers and cost; one that is no meal says so.
+        assertEquals("500 kcal · 30 g protein · €2.10", traybake.mineFacts(t))
+        assertEquals("500 kcal · 30 g protein · €1.10 · not a meal", oats.mineFacts(t))
+        assertNull(traybake.check())
+        // This week's saving, as the row's tag shows it.
+        assertEquals(2.40, traybake.savingThisWeek()!!, 0.001)
+        assertNull(lentils.savingThisWeek())
     }
 
     @Test

@@ -1,6 +1,25 @@
 package dev.tobins.mealplanner.app.recipes
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.TextStyle
+import dev.tobins.mealplanner.app.BackHandler
+import dev.tobins.mealplanner.app.ui.AppIcons
+import dev.tobins.mealplanner.app.ui.BarAction
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,97 +79,304 @@ import dev.tobins.mealplanner.app.ui.LoadingState
 import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.appColors
 import dev.tobins.mealplanner.app.ui.formatEuro
-import dev.tobins.mealplanner.app.ui.hairlineShadow
 import dev.tobins.mealplanner.app.ui.mondayOf
 import dev.tobins.mealplanner.app.ui.numeric
 import dev.tobins.mealplanner.app.ui.shortName
 import dev.tobins.mealplanner.app.ui.todayIso
 import kotlin.math.roundToInt
 
+/** The three parts of the Recipes tab (issue 533), each with the address it has in the browser (`Route`). */
+enum class RecipesPart(val slug: String) {
+    /** My recipes ranked by this week's offers, as the tab was before (issue 472). */
+    WEEK("week"),
+
+    /** Every recipe of mine, with the search and the filters. */
+    MINE("mine"),
+
+    /** The recipes of the cooking site, to add to mine. */
+    BANK("bank");
+
+    companion object {
+        /** The part of [slug]; this week for one the app does not know. */
+        fun of(slug: String): RecipesPart = entries.firstOrNull { it.slug == slug } ?: WEEK
+
+        /** Keeps the part shown in the saved instance state by its slug. */
+        val Saver: Saver<RecipesPart, String> = Saver(save = { it.slug }, restore = { of(it) })
+    }
+}
+
 /**
- * The Recipes tab (issue 472, `docs/design/redesign/Recipes.dc.html`): my recipes ranked by this week's offers, each with its
- * saving and store, cost, kcal, protein, fibre and the offers on its ingredients, and "Pick for this week" on every card. A
- * bar says how many are picked and leads to the shopping list ([onOpenShopping]); the chips of the [shops] switch a store's
- * offers off, and the three parts of the control above the cards change the order. [onOpen] opens a recipe's page, and
- * [onOpenAll] the list of every recipe, which has the editor and the recipe bank.
+ * The Recipes tab (issue 533, `docs/design/recipes-ux/Main.dc.html`): the title with "New recipe", which opens the sheet of the
+ * ways to start one ([onNewRecipe] is "Type it", the empty editor), and the three parts, of which [part] is shown and
+ * [onPart] changes it. "This week" is the ranking of issue 472 (`docs/design/redesign/Recipes.dc.html`): my recipes ranked by
+ * this week's offers at the [shops], a bar with the picks that leads to the shopping list ([onOpenShopping]), the stores' chips,
+ * the order and "Pick for this week" on every card. "My recipes" is every recipe of mine with a search and filters, and "Bank"
+ * the recipes of the cooking site to add. [onOpen] opens one of my recipes on its page, and [onOpenFromBank] a recipe of the
+ * bank, read-only. Holding a row of "My recipes" or the bank selects several; [initiallySelected] only says where a new
+ * screen starts (pictures and tests start it with a selection).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RecipesTab(
     api: ApiClient,
     shops: Set<Store>,
+    part: RecipesPart,
+    onPart: (RecipesPart) -> Unit,
     onOpen: (Long) -> Unit,
-    onOpenAll: () -> Unit,
+    onOpenFromBank: (Long) -> Unit,
+    onNewRecipe: () -> Unit,
     onOpenShopping: () -> Unit,
+    initiallySelected: Set<Long>? = null,
 ) {
     val t = LocalStrings.current
     val scope = rememberCoroutineScope()
     val frontReturns = rememberFrontReturns()
     val snackbar = remember { SnackbarHostState() }
     val memory = rememberScreenMemory()
-    val server = remember(api) { api.recipesTabServer() }
     val latestShops by rememberUpdatedState(shops)
+    val latestStrings by rememberUpdatedState(t)
     val week = remember { mondayOf(todayIso()) }
-    val state = remember(server, memory) { RecipesTabState(server, scope, memory, TabVoice(snackbar), week) { latestShops } }
+    val selection = rememberSaveable(saver = Selection.Saver) { Selection(initiallySelected) }
+    // What each part loads, sends and shows is its state's; the composables draw it. All three load with the tab, as the
+    // control above the parts counts my recipes and the bank.
+    val weekState = remember(api, memory) { RecipesTabState(api.recipesTabServer(), scope, memory, TabVoice(snackbar), week) { latestShops } }
+    val mine = remember(api, memory) {
+        RecipeListState(api.recipeListServer(), scope, memory, { latestStrings }, TabVoice(snackbar), onChanged = selection::stop)
+    }
+    val bank = remember(api, memory) {
+        RecipeBankState(api.recipeBankServer(), scope, memory, { latestStrings }, BankSnackbarVoice(snackbar) { latestStrings }) {
+            selection.stop()
+            mine.reload()
+        }
+    }
+    // Each part keeps its place while another is shown, and while a recipe opened from it is in front.
+    val weekList = rememberLazyListState()
+    val mineList = rememberLazyListState()
+    val bankList = rememberLazyListState()
+    var sheetOpen by rememberSaveable { mutableStateOf(false) }
+    // What the person is doing in "My recipes" and the bank: what is typed, the filter and the section chosen.
+    var query by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf(MineFilter.ALL) }
+    var section by rememberSaveable { mutableStateOf("") }
 
-    LaunchedEffect(state, state.order, state.selected, state.reloads, frontReturns) { state.refresh() }
+    LaunchedEffect(weekState, weekState.order, weekState.selected, weekState.reloads, frontReturns) { weekState.refresh() }
+    LaunchedEffect(mine, mine.reloads, frontReturns) { mine.refresh() }
+    LaunchedEffect(bank, bank.reloads, frontReturns) { bank.refresh() }
+    // A selection belongs to the part it was made in.
+    LaunchedEffect(part) { if (part == RecipesPart.WEEK) selection.stop() }
+    // Back leaves selecting instead of whatever Back does on a tab.
+    BackHandler(enabled = selection.selecting, onBack = selection::stop)
+
+    val header: @Composable () -> Unit = {
+        TabHeader(
+            selecting = selection.selecting,
+            part = part,
+            mineCount = mine.count,
+            bankCount = bank.count,
+            onPart = { if (it != part) { selection.stop(); onPart(it) } },
+            onNew = { sheetOpen = true },
+            onStopSelecting = selection::stop,
+        )
+    }
 
     Scaffold(
         snackbarHost = { AppSnackbarHost(snackbar) },
-        bottomBar = { RefreshNotice(state.loaded) { state.reload() } },
-    ) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
-            val selected = state.selected
-            val ranked = (state.ranking as? Load.Ready)?.value?.recipes.orEmpty()
-            LazyColumn(
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = Spacing.ScreenEdge, end = Spacing.ScreenEdge, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(Spacing.BetweenCards),
-            ) {
-                item(key = "header") { Header() }
-                item(key = "bar") { PickedBar(state.pickedCount, onOpenShopping) }
-                item(key = "stores") { StoreChips(state.chips, state::toggle) }
-                item(key = "order") { OrderControl(state.order, state::orderBy) }
-                when {
-                    selected.isEmpty() -> item(key = "no-store") { Notice(t(RecipesMsg.NO_STORE_SELECTED)) }
-                    state.ranking is Load.Loading -> item(key = "loading") { LoadingState(Modifier.heightIn(min = 200.dp)) }
-                    state.ranking is Load.Failed -> item(key = "failed") {
-                        ErrorMessage(t(RecipesMsg.RECIPES_LOAD_FAILED), state.ranking as Load.Failed) { state.reload() }
-                    }
-                    ranked.isEmpty() -> item(key = "nothing") { Notice(t(RecipesMsg.NOTHING_TO_RANK)) }
-                    else -> {
-                        if (ranked.none { it.offers.isNotEmpty() }) item(key = "no-offers") { Notice(t(RecipesMsg.NO_OFFERS_ON_RECIPES)) }
-                        items(ranked, key = { it.recipeId }) { recipe ->
-                            RecipeCard(
-                                recipe,
-                                picked = state.isPicked(recipe),
-                                busy = state.isBusy(recipe),
-                                onOpen = { onOpen(recipe.recipeId) },
-                                onPick = { state.togglePick(recipe) },
-                            )
+        // The lines have a place of their own: the content ends above them, and snackbars show above them.
+        bottomBar = {
+            Column {
+                if (selection.selecting) {
+                    val chosen = selection.ids.orEmpty()
+                    when (part) {
+                        RecipesPart.MINE -> SelectionBar(chosen.size, onSelectAll = { selection.selectAll(mine.shown(filter, query).map { it.id }) }, aboveSystemBar = false) {
+                            SelectionAction(t(RecipesMsg.REMOVE_FROM_MINE), chosen.isNotEmpty() && !mine.acting) {
+                                mine.removeFromMine(mine.shown(MineFilter.ALL, "").filter { it.id in chosen })
+                            }
                         }
+                        RecipesPart.BANK -> SelectionBar(chosen.size, onSelectAll = { selection.selectAll(bank.toAdd(section.ifEmpty { null }).map { it.id }) }, aboveSystemBar = false) {
+                            SelectionAction(t(RecipesMsg.ADD_TO_MY_RECIPES), chosen.isNotEmpty() && !bank.acting) {
+                                bank.add(bank.toAdd(null).filter { it.id in chosen })
+                            }
+                        }
+                        RecipesPart.WEEK -> Unit
                     }
                 }
-                item(key = "all") { AllMyRecipes(onOpenAll) }
+                when (part) {
+                    RecipesPart.WEEK -> RefreshNotice(weekState.loaded) { weekState.reload() }
+                    RecipesPart.MINE -> RefreshNotice(mine.loaded) { mine.reload() }
+                    RecipesPart.BANK -> RefreshNotice(bank.loaded) { bank.reload() }
+                }
+            }
+        },
+    ) { padding ->
+        Box(Modifier.padding(padding).fillMaxSize()) {
+            when (part) {
+                RecipesPart.WEEK -> WeekPart(weekState, weekList, header, onOpen, onOpenShopping)
+                RecipesPart.MINE -> MinePart(
+                    mine, mineList, selection, header,
+                    query = query, onQuery = { query = it }, filter = filter, onFilter = { filter = it },
+                    bankCount = bank.count, onOpen = onOpen, onBank = { onPart(RecipesPart.BANK) }, onNew = { sheetOpen = true },
+                )
+                RecipesPart.BANK -> BankPart(bank, bankList, selection, header, section = section, onSection = { section = it }, onOpen = onOpenFromBank)
             }
         }
     }
+
+    if (sheetOpen) {
+        NewRecipeSheet(
+            ways = newRecipeWays(onTypeIt = { sheetOpen = false; onNewRecipe() }),
+            onDismiss = { sheetOpen = false },
+        )
+    }
 }
 
-/** The tab's [PicksVoice] as snackbars. */
-private class TabVoice(private val snackbar: SnackbarHostState) : PicksVoice {
+/** The tab's [PicksVoice] and [RecipeListVoice] as snackbars. */
+private class TabVoice(private val snackbar: SnackbarHostState) : PicksVoice, RecipeListVoice {
     override suspend fun say(sentence: String) {
         snackbar.showSnackbar(sentence)
     }
 }
 
-/** The screen's title and the line under it that says what the ranking is and that the day is decided later. */
+/**
+ * The tab's title with "New recipe", and under it the control of the three parts, "My recipes" and "Bank" each with how
+ * many recipes they hold once that is known ([mineCount], [bankCount]). While selecting several, the title says so and a
+ * close takes the place of "New recipe".
+ */
 @Composable
-private fun Header() {
+private fun TabHeader(
+    selecting: Boolean,
+    part: RecipesPart,
+    mineCount: Int?,
+    bankCount: Int?,
+    onPart: (RecipesPart) -> Unit,
+    onNew: () -> Unit,
+    onStopSelecting: () -> Unit,
+) {
     val t = LocalStrings.current
-    Column(Modifier.padding(top = 20.dp, bottom = 0.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(t(RecipesMsg.RANKED_TITLE), style = MaterialTheme.typography.headlineMedium)
-        Text(t(RecipesMsg.RANKED_INTRO), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        TitleRow(
+            title = { Text(if (selecting) t(RecipesMsg.SELECT_RECIPES) else t(RecipesMsg.TAB_RECIPES), style = MaterialTheme.typography.headlineMedium) },
+            action = { if (selecting) BarAction(AppIcons.Close, t(RecipesMsg.STOP_SELECTING), onStopSelecting) else NewRecipeButton(onNew) },
+        )
+        val labels = listOf(
+            t(RecipesMsg.PART_WEEK),
+            mineCount?.let { t(RecipesMsg.PART_MINE_COUNT, it) } ?: t(RecipesMsg.PART_MINE),
+            bankCount?.let { t(RecipesMsg.PART_BANK_COUNT, it) } ?: t(RecipesMsg.PART_BANK),
+        )
+        Segments(RecipesPart.entries.zip(labels), part, onPart, textStyle = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold))
+    }
+}
+
+/**
+ * The title with the [action] at its end, centred on it. The title starts where every tab's title does, also where the
+ * action is taller than it: the action then reaches into the space above.
+ */
+@Composable
+private fun TitleRow(title: @Composable () -> Unit, action: @Composable () -> Unit) {
+    Layout(content = { title(); action() }) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val button = measurables[1].measure(loose)
+        val gap = 12.dp.roundToPx()
+        val text = measurables[0].measure(loose.copy(maxWidth = (constraints.maxWidth - button.width - gap).coerceAtLeast(0)))
+        val shift = (text.height - button.height) / 2
+        val height = maxOf(text.height, shift + button.height)
+        layout(constraints.maxWidth, height) {
+            text.placeRelative(0, 0)
+            button.placeRelative(constraints.maxWidth - button.width, shift)
+        }
+    }
+}
+
+/** "New recipe": a pill in the primary colour with a plus, as "Log food" is on the diary. */
+@Composable
+private fun NewRecipeButton(onClick: () -> Unit) {
+    val t = LocalStrings.current
+    val colors = MaterialTheme.colorScheme
+    // The plus is lime on the light green, and as the text on the dark one, where lime does not stand out.
+    val plus = if (colors.primary.luminance() > 0.5f) colors.onPrimary else MaterialTheme.appColors.lime
+    Row(
+        Modifier.clip(CircleShape).background(colors.primary).clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 44.dp).padding(start = 12.dp, end = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(AppIcons.Add, contentDescription = null, tint = plus, modifier = Modifier.size(18.dp))
+        Text(t(RecipesMsg.NEW_RECIPE), style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold), color = colors.onPrimary, maxLines = 1)
+    }
+}
+
+/**
+ * A segmented control: the track with the chosen part raised on it, one part for each of [parts] with its label. Used for the
+ * tab's three parts and for the order of "This week".
+ */
+@Composable
+private fun <T> Segments(parts: List<Pair<T, String>>, chosen: T, onChoose: (T) -> Unit, textStyle: TextStyle) {
+    val colors = MaterialTheme.appColors
+    Row(
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min).background(colors.track, MaterialTheme.shapes.small).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        parts.forEach { (entry, label) ->
+            val selected = entry == chosen
+            Box(
+                Modifier.weight(1f).fillMaxHeight().heightIn(min = 40.dp)
+                    .background(if (selected) colors.selectedSegment else Color.Transparent, SegmentShape)
+                    .selectable(selected, role = Role.Tab, onClick = { onChoose(entry) })
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, style = textStyle, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
+            }
+        }
+    }
+}
+
+private val SegmentShape = RoundedCornerShape(11.dp)
+
+/**
+ * "This week": the bar with the picks, the stores' chips, the order, and the ranked cards with the notices that say why
+ * there are none, under the tab's [header].
+ */
+@Composable
+private fun WeekPart(
+    state: RecipesTabState,
+    listState: LazyListState,
+    header: @Composable () -> Unit,
+    onOpen: (Long) -> Unit,
+    onOpenShopping: () -> Unit,
+) {
+    val t = LocalStrings.current
+    val selected = state.selected
+    val ranked = (state.ranking as? Load.Ready)?.value?.recipes.orEmpty()
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        state = listState,
+        contentPadding = PaddingValues(start = Spacing.ScreenEdge, end = Spacing.ScreenEdge, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(Spacing.BetweenCards),
+    ) {
+        item(key = "header") { header() }
+        item(key = "bar") { PickedBar(state.pickedCount, onOpenShopping) }
+        item(key = "stores") { StoreChips(state.chips, state::toggle) }
+        item(key = "order") { OrderControl(state.order, state::orderBy) }
+        when {
+            selected.isEmpty() -> item(key = "no-store") { Notice(t(RecipesMsg.NO_STORE_SELECTED)) }
+            state.ranking is Load.Loading -> item(key = "loading") { LoadingState(Modifier.heightIn(min = 200.dp)) }
+            state.ranking is Load.Failed -> item(key = "failed") {
+                ErrorMessage(t(RecipesMsg.RECIPES_LOAD_FAILED), state.ranking as Load.Failed) { state.reload() }
+            }
+            ranked.isEmpty() -> item(key = "nothing") { Notice(t(RecipesMsg.NOTHING_TO_RANK)) }
+            else -> {
+                if (ranked.none { it.offers.isNotEmpty() }) item(key = "no-offers") { Notice(t(RecipesMsg.NO_OFFERS_ON_RECIPES)) }
+                items(ranked, key = { it.recipeId }) { recipe ->
+                    RecipeCard(
+                        recipe,
+                        picked = state.isPicked(recipe),
+                        busy = state.isBusy(recipe),
+                        onOpen = { onOpen(recipe.recipeId) },
+                        onPick = { state.togglePick(recipe) },
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -185,61 +411,46 @@ private val RoundedCorner18 = RoundedCornerShape(18.dp)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun StoreChips(chips: List<StoreChoice>, onToggle: (Store) -> Unit) {
-    val colors = MaterialTheme.appColors
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        chips.forEach { chip ->
-            FilterChip(
-                selected = chip.on,
-                onClick = { onToggle(chip.store) },
-                label = { Text(chip.store.shortName(), Modifier.padding(horizontal = 10.dp), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)) },
-                modifier = Modifier.heightIn(min = 44.dp),
-                shape = CircleShape,
-                colors = FilterChipDefaults.filterChipColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    labelColor = MaterialTheme.colorScheme.onSurface,
-                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-                border = FilterChipDefaults.filterChipBorder(
-                    enabled = true,
-                    selected = chip.on,
-                    borderColor = colors.line,
-                    selectedBorderColor = MaterialTheme.colorScheme.primary,
-                ),
-            )
-        }
+        chips.forEach { chip -> PillChip(chip.store.shortName(), chip.on, onClick = { onToggle(chip.store) }) }
     }
+}
+
+/**
+ * A round chip: filled green while [on], the surface with an outline when not. The stores of "This week" and the filters of
+ * "My recipes" are such chips.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun PillChip(label: String, on: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.appColors
+    FilterChip(
+        selected = on,
+        onClick = onClick,
+        label = { Text(label, Modifier.padding(horizontal = 10.dp), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)) },
+        modifier = Modifier.heightIn(min = 44.dp),
+        shape = CircleShape,
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            labelColor = MaterialTheme.colorScheme.onSurface,
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = on,
+            borderColor = colors.line,
+            selectedBorderColor = MaterialTheme.colorScheme.primary,
+        ),
+    )
 }
 
 /** The three orders as one control: the track with the chosen part raised on it. */
 @Composable
 private fun OrderControl(order: RecipeOrder, onChoose: (RecipeOrder) -> Unit) {
     val t = LocalStrings.current
-    val colors = MaterialTheme.appColors
-    Row(
-        Modifier.fillMaxWidth().background(colors.track, MaterialTheme.shapes.small).padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        RecipeOrder.entries.forEach { entry ->
-            val chosen = entry == order
-            Box(
-                Modifier.weight(1f).heightIn(min = 40.dp)
-                    .background(if (chosen) colors.selectedSegment else Color.Transparent, SegmentShape)
-                    .clickable(role = Role.Tab, onClick = { onChoose(entry) }),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    t(entry.label),
-                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                )
-            }
-        }
-    }
+    Segments(RecipeOrder.entries.map { it to t(it.label) }, order, onChoose, MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold))
 }
-
-private val SegmentShape = RoundedCornerShape(11.dp)
 
 private val RecipeOrder.label: RecipesMsg
     get() = when (this) {
@@ -250,7 +461,7 @@ private val RecipeOrder.label: RecipesMsg
 
 /** A sentence in the middle of the list: why there are no cards. */
 @Composable
-private fun Notice(text: String) {
+internal fun Notice(text: String) {
     Text(
         text,
         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 24.dp),
@@ -348,21 +559,6 @@ internal fun PickButton(picked: Boolean, enabled: Boolean, onClick: () -> Unit, 
         ) { Text(t(RecipesMsg.PICKED_FOR_WEEK), fontWeight = FontWeight.Bold) }
     } else {
         Button(onClick, modifier.heightIn(min = 44.dp), enabled, shape = shape) { Text(t(RecipesMsg.PICK_FOR_WEEK), fontWeight = FontWeight.Bold) }
-    }
-}
-
-/** "All my recipes": the way to the list of every recipe, with its search, the editor and the recipe bank. */
-@Composable
-private fun AllMyRecipes(onClick: () -> Unit) {
-    val t = LocalStrings.current
-    Box(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            .hairlineShadow(MaterialTheme.shapes.small)
-            .background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.small)
-            .clickable(role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(t(RecipesMsg.ALL_MY_RECIPES), style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold))
     }
 }
 

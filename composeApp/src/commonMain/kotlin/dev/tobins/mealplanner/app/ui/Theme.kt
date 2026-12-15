@@ -76,6 +76,8 @@ class AppColors(
     val offerTag: Color,
     /** The outline of a value that was read with doubt. */
     val checkThis: Color,
+    /** The words of what is to check, on a card: a recipe that is not ranked, and why (`docs/design/recipes-ux/README.md`). */
+    val checkText: Color,
     val protein: Color,
     val carbs: Color,
     val fat: Color,
@@ -115,6 +117,7 @@ private val LightApp = AppColors(
     offer = Color(0xFF8A3D00),
     offerTag = Color(0xFFFFE9D1),
     checkThis = Color(0xFFB4610F),
+    checkText = Color(0xFF8A4A0B),
     protein = Color(0xFF1D4F9C),
     carbs = Color(0xFF6B4BB3),
     fat = Color(0xFF96690A),
@@ -147,6 +150,7 @@ private val DarkApp = AppColors(
     offer = Color(0xFFFFB877),
     offerTag = Color(0xFF3A2410),
     checkThis = Color(0xFFE0943A),
+    checkText = Color(0xFFE0943A),
     protein = Color(0xFF7FB0FF),
     carbs = Color(0xFFB9A2F5),
     fat = Color(0xFFE3B95A),

@@ -63,6 +63,7 @@ dark one, and nothing else changed.
 | Offer | `#8A3D00` | `#FFB877` | A deal's text, a saving |
 | Offer tag | `#FFE9D1` | `#3A2410` | The ground of a saving's tag |
 | Check this | `#B4610F` | `#E0943A` | The outline of a value that was read with doubt |
+| Check text | `#8A4A0B` | `#E0943A` | The words of what is to check on a card: a recipe that is not ranked, and why (`docs/design/recipes-ux/`) |
 | Protein | `#1D4F9C` | `#7FB0FF` | Protein's bar and number |
 | Carbs | `#6B4BB3` | `#B9A2F5` | Carbs' bar |
 | Fat | `#96690A` | `#E3B95A` | Fat's bar |

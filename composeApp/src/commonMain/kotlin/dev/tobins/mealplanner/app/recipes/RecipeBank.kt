@@ -1,6 +1,17 @@
 package dev.tobins.mealplanner.app.recipes
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.Checkbox
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import dev.tobins.mealplanner.app.ui.appColors
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -34,6 +45,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -69,19 +81,6 @@ import dev.tobins.mealplanner.app.ui.instantLabel
 import kotlinx.coroutines.launch
 import dev.tobins.mealplanner.app.ui.AppTextField
 import dev.tobins.mealplanner.app.ui.SecondaryButton
-
-/**
- * The bank as a screen that only offers it (the Recipes tab, the recipe picker) knows it ([BankOfferedState]): null until
- * the recipes are known, and for good on a server from before the bank, which then gets no "Browse the bank". A failed
- * fetch keeps what was there. [refetchOn] fetches again when it changes.
- */
-@Composable
-internal fun rememberBankOffered(api: ApiClient, refetchOn: Any? = null): List<RecipeSummary>? {
-    val memory = rememberScreenMemory()
-    val state = remember(api, memory) { BankOfferedState(api.recipeBankServer(), memory) }
-    LaunchedEffect(state, refetchOn) { state.fetch() }
-    return state.offered
-}
 
 /** Where the bank comes from, as the cooking-site dialog offers it. */
 internal enum class SiteChoice { SERVER, OWN, NONE }
@@ -121,21 +120,46 @@ internal suspend fun SnackbarHostState.announceAdded(
 }
 
 /**
- * The cooking-site line with the time of the last sync and the repository, with the sync's failure when
- * there was one. It is about the bank, which is what a sync fills; tapping it sets the repository.
+ * Where the bank's recipes come from and when they were synced, with the sync's failure when there was one, and "Sync" beside
+ * it. Tapping the line sets where they come from ([onEdit], the cooking-site dialog).
  */
 @Composable
-internal fun SyncLine(status: CookingSyncStatus, onEdit: () -> Unit) {
+private fun BankSource(status: CookingSyncStatus?, syncing: Boolean, onSync: () -> Unit, onEdit: () -> Unit) {
     val t = LocalStrings.current
     val text = when {
+        status == null -> null
         status.siteChoice() == SiteChoice.NONE && status.syncedAt == null -> t.onWeb(RecipesMsg.SYNC_NONE, RecipesMsg.SYNC_NONE_BROWSER)
-        status.syncedAt == null -> t(RecipesMsg.SYNC_NOT_YET)
-        status.shared -> t(RecipesMsg.SYNC_SERVER_AT, instantLabel(status.syncedAt!!, t))
-        else -> t(RecipesMsg.SYNC_AT, instantLabel(status.syncedAt!!, t))
+        status.syncedAt == null -> t(RecipesMsg.BANK_NOT_SYNCED)
+        status.shared -> t(RecipesMsg.BANK_FROM_SERVER, instantLabel(status.syncedAt!!, t))
+        else -> t(RecipesMsg.BANK_FROM_OWN, instantLabel(status.syncedAt!!, t))
     }
-    Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onEdit).padding(horizontal = Spacing.ScreenEdge), verticalArrangement = Arrangement.Center) {
-        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        status.error?.let { ErrorBanner(t(RecipesMsg.LAST_SYNC_FAILED), it) }
+    val line: @Composable (Modifier) -> Unit = { modifier ->
+        Box(modifier.heightIn(min = 44.dp).then(if (text != null) Modifier.clickable(onClick = onEdit) else Modifier), contentAlignment = Alignment.CenterStart) {
+            text?.let { Text(it, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }
+    val button: @Composable () -> Unit = {
+        SecondaryButton(onClick = onSync, enabled = !syncing, modifier = Modifier.semantics { contentDescription = t(if (syncing) RecipesMsg.SYNCING else RecipesMsg.SYNC) }) {
+            Text(t(RecipesMsg.SYNC_NOW), fontWeight = FontWeight.SemiBold)
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.Tight)) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // Where the line would get too little room beside the button (a small phone, a large font, the longer Dutch word),
+            // the button goes under it.
+            if (maxWidth / LocalDensity.current.fontScale < 320.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.Tight)) {
+                    line(Modifier.fillMaxWidth())
+                    button()
+                }
+            } else {
+                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    line(Modifier.weight(1f))
+                    button()
+                }
+            }
+        }
+        status?.error?.let { ErrorBanner(t(RecipesMsg.LAST_SYNC_FAILED), it) }
     }
 }
 
@@ -213,131 +237,82 @@ internal fun CookingSiteChoices(
 }
 
 /**
- * The recipe bank: the recipes of the cooking site that are not in my recipes yet, to search, filter by
- * section and add from, one at a time with the button on a row or several with a selection. A row opens
- * the recipe read-only. The cooking-site line, with its sync and repository, is here because it is about the bank.
+ * The Recipes tab's part "Bank" (issue 533): where its recipes come from with "Sync", the sections of the cooking site to
+ * look at one of ([section], empty for all), and a row per recipe with "Add", which becomes "Added", under the tab's
+ * [header]. A row opens the recipe read-only ([onOpen]); holding it starts selecting several ([selection]) to add in one step.
  */
 @Composable
-fun RecipeBankScreen(api: ApiClient, onBack: () -> Unit, onOpen: (Long) -> Unit) {
+internal fun BankPart(
+    state: RecipeBankState,
+    listState: LazyListState,
+    selection: Selection,
+    header: @Composable () -> Unit,
+    section: String,
+    onSection: (String) -> Unit,
+    onOpen: (Long) -> Unit,
+) {
     val t = LocalStrings.current
-    val frontReturns = rememberFrontReturns()
-    val listState = rememberLazyListState()
-    var query by rememberSaveable { mutableStateOf("") }
-    // The section being looked at; empty for all of them.
-    var section by rememberSaveable { mutableStateOf("") }
-    val selection = rememberSaveable(saver = Selection.Saver) { Selection() }
-    var editingRepo by remember { mutableStateOf(false) }
-    val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    val memory = rememberScreenMemory()
-    val server = remember(api) { api.recipeBankServer() }
-    val latestStrings by rememberUpdatedState(t)
-    // What the screen loads, sends and shows while that runs or fails is the state's; the composable draws it.
-    val state = remember(server, memory) {
-        RecipeBankState(server, scope, memory, { latestStrings }, BankSnackbarVoice(snackbar) { latestStrings }, onAdded = selection::stop)
+    var editingRepo by rememberSaveable { mutableStateOf(false) }
+    if (editingRepo) {
+        CookingRepoDialog(
+            status = state.syncStatus,
+            onDismiss = { editingRepo = false },
+            onSave = { setting -> state.saveRepo(setting) { editingRepo = false } },
+        )
     }
-    val loaded = state.loaded
-
-    LaunchedEffect(state, state.reloads, frontReturns) { state.refresh() }
-
-    // Back leaves selecting first, and only then the screen (whose own handler is in App).
-    BackHandler(enabled = selection.selecting, onBack = selection::stop)
-    SubScreen(
-        title = if (selection.selecting) t(RecipesMsg.SELECT_RECIPES) else t(RecipesMsg.BANK_TITLE),
-        onBack = { if (selection.selecting) selection.stop() else onBack() },
-        snackbar = snackbar,
-        notice = {
-            Column {
-                val shown = ((state.bank as? Load.Ready)?.value).orEmpty().let { bankShown(it, section.ifEmpty { null }, query) }
-                if (selection.selecting) {
-                    SelectionBar(
-                        count = selection.ids.orEmpty().size,
-                        onSelectAll = { selection.selectAll(shown.map { it.id }) },
-                        aboveSystemBar = false,
-                    ) {
-                        SelectionAction(t(RecipesMsg.ADD_TO_MY_RECIPES), enabled = !state.acting && selection.ids.orEmpty().isNotEmpty()) {
-                            state.add(((state.bank as? Load.Ready)?.value).orEmpty().filter { selection.contains(it.id) })
-                        }
-                    }
-                }
-                RefreshNotice(loaded, aboveSystemBar = true) { state.reload() }
-            }
-        },
-        actions = {
-            BarAction(
-                AppIcons.Sync,
-                if (state.syncing) t(RecipesMsg.SYNCING) else t(RecipesMsg.SYNC),
-                busy = state.syncing,
-                onClick = state::sync,
-            )
-            OverflowMenu(MenuAction(AppIcons.Check, t(RecipesMsg.SELECT_RECIPES)) { selection.start() })
-        },
-    ) { padding ->
-        val bank = (state.bank as? Load.Ready)?.value.orEmpty()
-        val sections = bankSections(bank)
-        // The header scrolls with the rows, so that a short screen (landscape, a large font) is not taken up by it.
-        val header: @Composable () -> Unit = {
-            Column {
-                AppTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    label = { Text(t(RecipesMsg.SEARCH_RECIPES)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.ScreenEdge),
-                )
-                if (sections.size > 1) {
-                    // One row to slide sideways: sixteen sections wrapped would be half the screen.
-                    Row(
-                        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.ScreenEdge),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.Related),
-                    ) {
-                        FilterChip(selected = section.isEmpty(), onClick = { section = "" }, label = { Text(t(RecipesMsg.BANK_ALL_SECTIONS)) })
-                        sections.forEach { name ->
-                            FilterChip(selected = section == name, onClick = { section = name }, label = { Text(name) })
-                        }
-                    }
-                }
-                state.syncStatus?.let { SyncLine(it, onEdit = { editingRepo = true }) }
-            }
+    // Until the bank is there, no list: one with only the spinner in it would lose the place it was left at (a re-created
+    // activity restores it before the rows come).
+    if (state.bank == Load.Loading) {
+        Column(Modifier.fillMaxSize().padding(horizontal = Spacing.ScreenEdge), verticalArrangement = Arrangement.spacedBy(Spacing.BetweenCards)) {
+            header()
+            BankSource(state.syncStatus, state.syncing, onSync = state::sync, onEdit = { editingRepo = true })
+            LoadingState(Modifier.heightIn(min = 200.dp))
         }
-        if (editingRepo) {
-            CookingRepoDialog(
-                status = state.syncStatus,
-                onDismiss = { editingRepo = false },
-                onSave = { setting -> state.saveRepo(setting) { editingRepo = false } },
-            )
-        }
+        return
+    }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        state = listState,
+        contentPadding = PaddingValues(start = Spacing.ScreenEdge, end = Spacing.ScreenEdge, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(Spacing.BetweenCards),
+    ) {
+        item(key = "header") { header() }
+        item(key = "source") { BankSource(state.syncStatus, state.syncing, onSync = state::sync, onEdit = { editingRepo = true }) }
         when (val current = state.bank) {
-            Load.Loading -> Column(Modifier.padding(padding).fillMaxSize()) { header(); LoadingState() }
-            is Load.Failed -> Column(Modifier.padding(padding).fillMaxSize()) {
-                header()
-                ErrorMessage(t(RecipesMsg.RECIPES_LOAD_FAILED), current) { state.reload() }
-            }
-            is Load.Ready -> {
-                val shown = bankShown(current.value, section.ifEmpty { null }, query)
-                LazyColumn(Modifier.padding(padding).fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = Spacing.ScreenEdge)) {
-                    item(key = "header") { header() }
-                    if (current.value.isEmpty()) {
-                        item(key = "empty") { Text(t(RecipesMsg.BANK_EMPTY), Modifier.padding(Spacing.ScreenEdge)) }
-                    } else if (shown.isEmpty()) {
-                        item(key = "none") { Text(t(RecipesMsg.NO_RECIPES_MATCH), Modifier.padding(Spacing.ScreenEdge)) }
+            Load.Loading -> Unit
+            is Load.Failed -> item(key = "failed") { ErrorMessage(t(RecipesMsg.RECIPES_LOAD_FAILED), current) { state.reload() } }
+            is Load.Ready -> if (current.value.isEmpty()) {
+                item(key = "empty") { Notice(t(RecipesMsg.BANK_EMPTY)) }
+            } else {
+                val sections = bankSections(current.value)
+                if (sections.size > 1) {
+                    item(key = "sections") {
+                        // One row to slide sideways: sixteen sections wrapped would be half the screen.
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.Related)) {
+                            FilterChip(selected = section.isEmpty(), onClick = { onSection("") }, label = { Text(t(RecipesMsg.BANK_ALL_SECTIONS)) })
+                            sections.forEach { name ->
+                                FilterChip(selected = section == name, onClick = { onSection(name) }, label = { Text(name) })
+                            }
+                        }
                     }
-                    items(shown, key = { it.id }) { recipe ->
-                        val selecting = selection.selecting
-                        RecipeRow(
-                            recipe,
-                            onClick = { if (selecting) selection.toggle(recipe.id) else onOpen(recipe.id) },
-                            onLongClick = { if (!selecting) selection.start(recipe.id) },
-                            selected = if (selecting) selection.contains(recipe.id) else null,
-                            action = if (selecting) null else ({
-                                SecondaryButton(
-                                    onClick = { state.add(listOf(recipe)) },
-                                    enabled = !state.acting,
-                                    modifier = Modifier.semantics { contentDescription = t(RecipesMsg.ADD_RECIPE, recipe.title) },
-                                ) { Text(t(CommonMsg.ADD)) }
-                            }),
-                        )
-                        HorizontalDivider()
+                }
+                item(key = "rows") {
+                    val shown = state.shown(section.ifEmpty { null })
+                    RowsCard(footer = t(if (shown.isEmpty()) RecipesMsg.NO_RECIPES_MATCH else RecipesMsg.PRESS_TO_READ)) {
+                        shown.forEach { recipe ->
+                            val selecting = selection.selecting
+                            val added = state.isAdded(recipe)
+                            BankRow(
+                                recipe,
+                                added = added,
+                                enabled = !state.acting,
+                                selected = if (selecting && !added) selection.contains(recipe.id) else null,
+                                onClick = { if (selecting && !added) selection.toggle(recipe.id) else onOpen(recipe.id) },
+                                onLongClick = { if (!selecting && !added) selection.start(recipe.id) },
+                                onAdd = { state.add(listOf(recipe)) },
+                            )
+                            HorizontalDivider(color = MaterialTheme.appColors.rowDivider)
+                        }
                     }
                 }
             }
@@ -345,8 +320,58 @@ fun RecipeBankScreen(api: ApiClient, onBack: () -> Unit, onOpen: (Long) -> Unit)
     }
 }
 
+/**
+ * A recipe of the bank: its name, its numbers or how many of its ingredients are to link once added, and "Add", which is
+ * "Added" on soft green once it is. [selected] is a checkbox in front while selecting several, in place of the button.
+ */
+@Composable
+private fun BankRow(
+    recipe: RecipeSummary,
+    added: Boolean,
+    enabled: Boolean,
+    selected: Boolean?,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onAdd: () -> Unit,
+) {
+    val t = LocalStrings.current
+    val colors = MaterialTheme.appColors
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 72.dp)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = t(RecipesMsg.SELECT_RECIPES))
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.BetweenCards),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (selected != null) Checkbox(checked = selected, onCheckedChange = null)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                recipe.title,
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, lineHeight = 19.sp),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(recipe.bankFacts(t), style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, fontWeight = FontWeight.Normal), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (selected == null) {
+            val shape = MaterialTheme.shapes.small
+            if (added) {
+                Box(Modifier.heightIn(min = 44.dp).widthIn(min = 84.dp).background(colors.softGreen, shape).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                    Text(t(RecipesMsg.ADDED), style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold), color = colors.onSoftGreen)
+                }
+            } else {
+                SecondaryButton(
+                    onClick = onAdd,
+                    enabled = enabled,
+                    modifier = Modifier.widthIn(min = 84.dp).semantics { contentDescription = t(RecipesMsg.ADD_RECIPE, recipe.title) },
+                ) { Text(t(CommonMsg.ADD), fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
+}
+
 /** The bank's [BankVoice] as snackbars: "Undo" is on the one that announces an adding. */
-private class BankSnackbarVoice(
+internal class BankSnackbarVoice(
     private val snackbar: SnackbarHostState,
     private val strings: () -> Strings,
 ) : BankVoice {

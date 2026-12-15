@@ -1,6 +1,9 @@
 package dev.tobins.mealplanner.app.recipes
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getBoundsInRoot
@@ -16,6 +19,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.printToString
 import dev.tobins.mealplanner.app.ApiClient
@@ -23,6 +28,7 @@ import dev.tobins.mealplanner.app.BackHandler
 import dev.tobins.mealplanner.app.FakeBackend
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.Strings
+import dev.tobins.mealplanner.api.Store
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -36,9 +42,9 @@ import java.util.concurrent.CountDownLatch
 import kotlin.test.assertEquals
 
 /**
- * The screens of the recipe bank on the fake server: the Recipes tab with its selection, the bank with its Add
- * buttons and a recipe opened from either. The fake answers as the server does, refusals included, and against an
- * older server has no bank and no flags.
+ * The Recipes tab's parts "My recipes" and "Bank" on the fake server (issue 533), with their selection, the bank's Add buttons
+ * and a recipe opened from either. The fake answers as the server does, refusals included, and against an older server has no
+ * bank and no flags.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -49,6 +55,9 @@ class RecipeBankScreensTest {
 
     private val backends = mutableListOf<FakeBackend>()
     private val apis = mutableListOf<ApiClient>()
+
+    /** The part of the tab shown; the tab changes it as App does. */
+    private var part by mutableStateOf(RecipesPart.MINE)
 
     /** A tall phone, so that every row of a list is on screen: a lazy list only composes the rows it shows. */
     @Before
@@ -69,6 +78,12 @@ class RecipeBankScreensTest {
 
     private fun show(content: @androidx.compose.runtime.Composable () -> Unit) =
         compose.setContent { CompositionLocalProvider(LocalStrings provides Strings.English) { content() } }
+
+    /** The Recipes tab on [start], with what it opens counted by the caller. */
+    private fun showTab(api: ApiClient, start: RecipesPart, onOpen: (Long) -> Unit = {}, onOpenFromBank: (Long) -> Unit = {}) {
+        part = start
+        show { RecipesTab(api, Store.entries.toSet(), part, { part = it }, onOpen, onOpenFromBank, onNewRecipe = {}, onOpenShopping = {}) }
+    }
 
     /**
      * Waits for [condition] up to 10 s. On a time-out it prints what the screen showed, so a failure on a slow
@@ -92,7 +107,7 @@ class RecipeBankScreensTest {
 
     /**
      * Waits for the bank to be drawn for good: the row, and the line about the cooking site, which comes with a second
-     * answer and pushes the rows down. A tap in between has its press and release on different layouts and is lost
+     * answer and can push the rows down. A tap in between has its press and release on different layouts and is lost
      * (issue 488, on a slow machine).
      */
     private fun waitForBank(row: String) {
@@ -100,14 +115,10 @@ class RecipeBankScreensTest {
         waitFor("cooking site", substring = true)
     }
 
-    /**
-     * Waits for "My recipes" to be drawn for good: the row, and "Browse the bank", which comes with the bank's answer
-     * and pushes the rows down. A press before that has its down and its up on different layouts and is lost, the same
-     * fault as in [waitForBank] (issue 496, a long-press on a slow machine). Not for a server without a bank.
-     */
+    /** Waits for "My recipes" to be drawn for good: the row, and the bank's number above the part, which comes with another answer. */
     private fun waitForList(row: String) {
         waitFor(row)
-        waitFor("Browse the bank")
+        waitFor("Bank\u00A0·\u00A0", substring = true)
     }
 
     private fun waitForDescription(description: String) =
@@ -115,35 +126,49 @@ class RecipeBankScreensTest {
 
     private fun waitUntilTrue(what: () -> Boolean) = await("a condition") { what() }
 
-    private fun showList(api: ApiClient, onOpenBank: () -> Unit = {}) =
-        show { RecipeListScreen(api, onOpen = {}, onOpenBank = onOpenBank, onNewRecipe = {}) }
-
-    private fun selectFromMenu() {
-        compose.onNodeWithContentDescription("More").performClick()
-        compose.onNodeWithText("Select recipes").performClick()
+    @Test
+    fun theFiltersNarrowMyRecipesAndToCheckSaysWhyEachIsNotRanked() {
+        val fake = backend()
+        showTab(client(fake), RecipesPart.MINE)
+        waitForList("Tuna pasta salad")
+        waitFor("My recipes\u00A0·\u00A07")
+        // Every recipe shows under "All", the sauce with what it is.
+        waitFor("180 kcal · 6 g protein · €2.10 · not a meal")
+        compose.onNodeWithText("Meals").performClick()
+        await("the sauce to go") { compose.onAllNodesWithText("Peanut sauce").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("To check\u00A0·\u00A01").performClick()
+        waitFor("1 ingredient is not counted")
+        compose.onNodeWithText("Lentil soup").assertExists()
+        compose.onAllNodesWithText("Tuna pasta salad").assertCountEquals(0)
     }
 
     @Test
-    fun mealsOnlyHidesWhatIsNoMealUntilItIsTurnedOff() {
+    fun theSearchFindsARecipeByItsTag() {
         val fake = backend()
-        showList(client(fake))
+        showTab(client(fake), RecipesPart.MINE)
         waitForList("Tuna pasta salad")
-        compose.onAllNodesWithText("Rotation", substring = true).assertCountEquals(0)
+        compose.onNodeWithContentDescription("Search a name or a tag").performTextInput("meal prep")
+        waitFor("Slow-cooked chicken thighs with coconut, lemon and spinach")
+        compose.onAllNodesWithText("Tuna pasta salad").assertCountEquals(0)
+        compose.onNodeWithContentDescription("Search a name or a tag").performTextReplacement("pizza")
+        waitFor("No recipes match.")
+    }
 
-        // The sauce is no meal: it shows, and is marked as not ranked under Cook this week, once "Meals only" is off.
-        compose.onAllNodesWithText("Peanut sauce").assertCountEquals(0)
-        compose.onNodeWithText("Meals only").performClick()
-        waitFor("Peanut sauce")
-        waitFor("Not a meal: not under Cook this week")
+    @Test
+    fun pressingARecipeOpensItsPage() {
+        val fake = backend()
+        var opened: Long? = null
+        showTab(client(fake), RecipesPart.MINE, onOpen = { opened = it })
+        waitForList("Tuna pasta salad")
+        compose.onNodeWithText("Tuna pasta salad").performClick()
+        assertEquals(3L, opened)
     }
 
     @Test
     fun removingFromMyRecipesLeavesOutWhatWasMadeInTheAppAndSaysHowManyStayed() {
         val fake = backend()
-        showList(client(fake))
+        showTab(client(fake), RecipesPart.MINE)
         waitForList("Tuna pasta salad")
-        compose.onNodeWithText("Meals only").performClick()
-        waitFor("Peanut sauce")
         compose.onNodeWithText("Tuna pasta salad").performTouchInput { longClick() }
         waitFor("1 selected")
         compose.onNodeWithText("Peanut sauce").performClick()
@@ -160,10 +185,8 @@ class RecipeBankScreensTest {
     @Test
     fun removingOnlyRecipesMadeInTheAppSendsNothingAndSaysWhy() {
         val fake = backend()
-        showList(client(fake))
-        waitForList("Tuna pasta salad")
-        compose.onNodeWithText("Meals only").performClick()
-        waitFor("Peanut sauce")
+        showTab(client(fake), RecipesPart.MINE)
+        waitForList("Peanut sauce")
         compose.onNodeWithText("Peanut sauce").performTouchInput { longClick() }
         waitFor("1 selected")
         compose.onNodeWithText("Remove from my recipes").performClick()
@@ -174,7 +197,7 @@ class RecipeBankScreensTest {
     @Test
     fun aRecipeThatIsPlannedCannotBeRemovedAndTheServersSentenceIsShown() {
         val fake = backend()
-        showList(client(fake))
+        showTab(client(fake), RecipesPart.MINE)
         waitForList("Chickpea salad with feta and roasted peppers")
         compose.onNodeWithText("Chickpea salad with feta and roasted peppers").performTouchInput { longClick() }
         waitFor("1 selected")
@@ -186,62 +209,58 @@ class RecipeBankScreensTest {
     }
 
     @Test
-    fun withNoRecipesTheTabOffersTheBankAndANewRecipe() {
+    fun withNoRecipesMyRecipesOffersTheBankAndANewRecipe() {
         val fake = backend(emptyRecipes = true)
-        var bank = 0
-        showList(client(fake), onOpenBank = { bank++ })
+        showTab(client(fake), RecipesPart.MINE)
         waitFor("No recipes yet. Add some from the recipe bank, or write one yourself.")
-        compose.onNodeWithText("New recipe", substring = false).assertExists()
         compose.onNodeWithText("Browse the bank (5)").performClick()
-        assertEquals(1, bank)
+        assertEquals(RecipesPart.BANK, part)
     }
 
     @Test
-    fun theTabOffersTheBankWithItsNumberAndASyncThatFoundNewRecipesOpensIt() {
+    fun aSyncInTheBankSaysWhatItFound() {
         val fake = backend()
-        var bank = 0
-        showList(client(fake), onOpenBank = { bank++ })
-        waitFor("Browse the bank")
-        waitFor("5 recipes in the bank")
+        showTab(client(fake), RecipesPart.BANK)
+        waitForBank("Soba noodle salad")
+        waitFor("Bank\u00A0·\u00A05")
 
         compose.onNodeWithContentDescription("Sync the cooking site").performClick()
         waitFor("3 new recipes in the bank")
-        compose.onNodeWithText("Show").performClick()
-        assertEquals(1, bank)
     }
 
     @Test
     fun theRowsOfMyRecipesStayWhereTheyAreWhenTheBanksAnswerComes() {
         val fake = backend()
         val bankComes = CountDownLatch(1).also { fake.bankAnswer = it }
-        showList(client(fake))
+        showTab(client(fake), RecipesPart.MINE)
         waitFor("Tuna pasta salad")
         waitUntilTrue { "GET /api/recipes/bank" in fake.requests }
         compose.waitForIdle()
-        compose.onAllNodesWithText("Browse the bank", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("Bank\u00A0·\u00A0", substring = true).assertCountEquals(0)
         val before = compose.onNodeWithText("Tuna pasta salad").getBoundsInRoot().top
 
         bankComes.countDown()
-        waitFor("Browse the bank")
+        waitFor("Bank\u00A0·\u00A05")
         compose.waitForIdle()
         assertEquals(before, compose.onNodeWithText("Tuna pasta salad").getBoundsInRoot().top)
     }
 
     @Test
-    fun againstAnOlderServerEveryRecipeIsMineAndNoBankIsOffered() {
+    fun againstAnOlderServerEveryRecipeIsMineAndTheBankIsEmpty() {
         val fake = backend(olderServer = true)
-        showList(client(fake))
+        showTab(client(fake), RecipesPart.MINE)
         waitFor("Tuna pasta salad")
-        waitUntilTrue { "GET /api/recipes/bank" in fake.requests }
-        compose.waitForIdle()
-        compose.onAllNodesWithText("Browse the bank", substring = true).assertCountEquals(0)
+        waitFor("Bank\u00A0·\u00A00")
+        part = RecipesPart.BANK
+        waitFor("The bank is empty. Set your cooking site to fill it.")
     }
 
     @Test
-    fun theBankListsWhatIsNotMineWithAnAddButtonAndAddingMovesItWithUndo() {
+    fun theBankListsWhatIsNotMineAndAddBecomesAddedWithUndo() {
         val fake = backend()
-        show { RecipeBankScreen(client(fake), onBack = {}, onOpen = {}) }
+        showTab(client(fake), RecipesPart.BANK)
         waitForBank("Greek yoghurt pancakes")
+        waitFor("My recipes\u00A0·\u00A07")
         // The recipes of mine are not here, and every section of the site has a chip.
         compose.onAllNodesWithText("Tuna pasta salad").assertCountEquals(0)
         waitFor("All sections")
@@ -249,29 +268,43 @@ class RecipeBankScreensTest {
 
         compose.onNodeWithContentDescription("Add Greek yoghurt pancakes to my recipes").performClick()
         waitFor("“Greek yoghurt pancakes” added")
-        compose.onAllNodesWithText("Greek yoghurt pancakes").assertCountEquals(0)
+        waitFor("Added")
+        compose.onNodeWithText("Greek yoghurt pancakes").assertExists()
         assertEquals(listOf("""PUT /api/recipes/9/added {"added":true,"inRotation":true}"""), fake.changes)
+        waitFor("My recipes\u00A0·\u00A08")
 
         compose.onNodeWithText("Undo").performClick()
-        waitFor("Greek yoghurt pancakes")
+        waitForDescription("Add Greek yoghurt pancakes to my recipes")
         assertEquals("""PUT /api/recipes/9/added {"added":false,"inRotation":true}""", fake.changes.last())
+        waitFor("My recipes\u00A0·\u00A07")
     }
 
     @Test
     fun addingARecipeWithIngredientsNotLinkedSaysHowMany() {
         val fake = backend()
-        show { RecipeBankScreen(client(fake), onBack = {}, onOpen = {}) }
+        showTab(client(fake), RecipesPart.BANK)
         waitForBank("Harissa chickpea stew")
+        waitFor("2 ingredients to link after adding")
         compose.onNodeWithContentDescription("Add Harissa chickpea stew to my recipes").performClick()
-        waitFor("2 ingredients to link", substring = true)
+        waitFor("2 ingredients to link.", substring = true)
         waitFor("Undo")
         compose.onAllNodesWithText("Link").assertCountEquals(0)
     }
 
     @Test
-    fun aSectionAndASearchNarrowTheBankAndSeveralAreAddedWithTheBar() {
+    fun pressingARecipeOfTheBankOpensItReadOnly() {
         val fake = backend()
-        show { RecipeBankScreen(client(fake), onBack = {}, onOpen = {}) }
+        var opened: Long? = null
+        showTab(client(fake), RecipesPart.BANK, onOpenFromBank = { opened = it })
+        waitForBank("Soba noodle salad")
+        compose.onNodeWithText("Soba noodle salad").performClick()
+        assertEquals(11L, opened)
+    }
+
+    @Test
+    fun aSectionNarrowsTheBankAndSeveralAreAddedWithTheBar() {
+        val fake = backend()
+        showTab(client(fake), RecipesPart.BANK)
         waitForBank("Soba noodle salad")
         compose.onNodeWithText("Dinner").performClick()
         compose.onAllNodesWithText("Soba noodle salad").assertCountEquals(0)
@@ -279,9 +312,8 @@ class RecipeBankScreensTest {
         compose.onNodeWithText("All sections").performClick()
         waitFor("Soba noodle salad")
 
-        selectFromMenu()
-        waitFor("0 selected")
-        compose.onNodeWithText("Soba noodle salad").performClick()
+        compose.onNodeWithText("Soba noodle salad").performTouchInput { longClick() }
+        waitFor("1 selected")
         compose.onNodeWithText("Banana oat cookies").performClick()
         waitFor("2 selected")
         // The Add buttons give way to the checkboxes while selecting.
@@ -289,7 +321,7 @@ class RecipeBankScreensTest {
         compose.onNodeWithText("Add to my recipes").performClick()
         waitFor("2 recipes added")
         assertEquals(listOf("""PUT /api/recipes/added {"ids":[11,12],"added":true,"inRotation":true}"""), fake.changes)
-        compose.onAllNodesWithText("Soba noodle salad").assertCountEquals(0)
+        compose.onAllNodesWithText("Added").assertCountEquals(2)
     }
 
     @Test
@@ -306,15 +338,6 @@ class RecipeBankScreensTest {
         assertEquals(listOf("""PUT /api/recipes/9/added {"added":true,"inRotation":true}"""), fake.changes)
         // Now it is one of mine.
         waitFor("Rating")
-    }
-
-    @Test
-    fun aRecipeNoLongerOnTheSiteSaysSoOnItsRow() {
-        val fake = backend()
-        showList(client(fake))
-        waitFor("Shakshuka")
-        waitFor("No longer on the cooking site")
-        compose.onAllNodesWithText("No longer on the cooking site").assertCountEquals(1)
     }
 
     @Test
@@ -365,13 +388,11 @@ class RecipeBankScreensTest {
     }
 
     @Test
-    fun takingOffTheLastTickLeavesSelectingInTheBankAndOnTheRecipesTab() {
+    fun takingOffTheLastTickLeavesSelectingInTheBank() {
         val fake = backend()
-        show { RecipeBankScreen(client(fake), onBack = {}, onOpen = {}) }
+        showTab(client(fake), RecipesPart.BANK)
         waitForBank("Soba noodle salad")
-        selectFromMenu()
-        waitFor("0 selected")
-        compose.onNodeWithText("Soba noodle salad").performClick()
+        compose.onNodeWithText("Soba noodle salad").performTouchInput { longClick() }
         waitFor("1 selected")
         compose.onNodeWithText("Soba noodle salad").performClick()
         // Nothing is left to act on: the bar is gone and the rows have their Add buttons again.
@@ -380,39 +401,53 @@ class RecipeBankScreensTest {
     }
 
     @Test
-    fun takingOffTheLastTickLeavesSelectingOnTheRecipesTab() {
+    fun takingOffTheLastTickLeavesSelectingInMyRecipes() {
         val fake = backend()
-        showList(client(fake))
+        showTab(client(fake), RecipesPart.MINE)
         waitForList("Tuna pasta salad")
         compose.onNodeWithText("Lentil soup").performTouchInput { longClick() }
         waitFor("1 selected")
+        waitFor("Select recipes")
         compose.onNodeWithText("Lentil soup").performClick()
         compose.onAllNodesWithText("1 selected").assertCountEquals(0)
         compose.onAllNodesWithText("0 selected").assertCountEquals(0)
-        compose.onAllNodesWithText("Recipes").onFirst().assertExists()
+        waitFor("New recipe")
     }
 
     @Test
-    fun backWhileSelectingLeavesSelectingFirstAndThenTheScreen() {
+    fun backWhileSelectingLeavesSelectingFirstAndThenTheTab() {
         val fake = backend()
         var left = 0
         var dispatcher: androidx.activity.OnBackPressedDispatcher? = null
-        // As App has it: the screen's own handler, with the bank's inside it.
+        part = RecipesPart.BANK
+        // As App has it: a handler outside the tab, with the tab's inside it.
         show {
             dispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
             BackHandler(enabled = true) { left++ }
-            RecipeBankScreen(client(fake), onBack = { left++ }, onOpen = {})
+            RecipesTab(client(fake), Store.entries.toSet(), part, { part = it }, {}, {}, {}, {})
         }
         waitForBank("Soba noodle salad")
-        selectFromMenu()
-        waitFor("0 selected")
+        compose.onNodeWithText("Soba noodle salad").performTouchInput { longClick() }
+        waitFor("1 selected")
         compose.runOnUiThread { dispatcher!!.onBackPressed() }
         compose.waitForIdle()
-        compose.onAllNodesWithText("0 selected").assertCountEquals(0)
+        compose.onAllNodesWithText("1 selected").assertCountEquals(0)
         assertEquals(0, left)
         compose.runOnUiThread { dispatcher!!.onBackPressed() }
         compose.waitForIdle()
         assertEquals(1, left)
+    }
+
+    @Test
+    fun theCloseInTheTitleLeavesSelecting() {
+        val fake = backend()
+        showTab(client(fake), RecipesPart.MINE)
+        waitForList("Tuna pasta salad")
+        compose.onNodeWithText("Tuna pasta salad").performTouchInput { longClick() }
+        waitFor("1 selected")
+        compose.onNodeWithContentDescription("Stop selecting").performClick()
+        waitFor("New recipe")
+        compose.onAllNodesWithText("1 selected").assertCountEquals(0)
     }
 
     @Test
@@ -432,24 +467,11 @@ class RecipeBankScreensTest {
     }
 
     @Test
-    fun whatMealsOnlyLeavesOutIsSaidWithAWayToShowIt() {
-        val fake = backend()
-        showList(client(fake))
-        waitFor("1 recipe not shown (not a meal)")
-        compose.onAllNodesWithText("Peanut sauce").assertCountEquals(0)
-        compose.onNodeWithText("Show them").performClick()
-        waitFor("Peanut sauce")
-        // Everything is shown now, so nothing is left to say.
-        compose.onAllNodesWithText("1 recipe not shown (not a meal)").assertCountEquals(0)
-    }
-
-    @Test
     fun severalAddedAtOnceSayHowManyIngredientsAreToLink() {
         val fake = backend()
-        show { RecipeBankScreen(client(fake), onBack = {}, onOpen = {}) }
+        showTab(client(fake), RecipesPart.BANK)
         waitForBank("Harissa chickpea stew")
-        selectFromMenu()
-        compose.onNodeWithText("Harissa chickpea stew").performClick()
+        compose.onNodeWithText("Harissa chickpea stew").performTouchInput { longClick() }
         compose.onNodeWithText("Soba noodle salad").performClick()
         waitFor("2 selected")
         compose.onNodeWithText("Add to my recipes").performClick()

@@ -84,8 +84,6 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
         "Geïmporteerd: {0} nieuw in de receptenbank, {1} bijgewerkt, {2} verwijderd",
     ),
     IMPORT_FAILED("Import failed: {0}", "Importeren is mislukt: {0}"),
-    SEARCH_RECIPES("Search title or tag", "Zoek op titel of label"),
-    MEALS_ONLY("Meals only", "Alleen maaltijden"),
     RECIPES_LOAD_FAILED("Could not load recipes", "De recepten konden niet worden geladen"),
     NO_RECIPES_YET(
         "No recipes yet. Add your cooking site to import them, or write one yourself.",
@@ -98,12 +96,8 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     NO_RECIPES_MATCH("No recipes match.", "Geen recepten gevonden."),
 
     // --- Recipes: my recipes and the bank
-    NOT_A_MEAL_SKIPPED("Not a meal: not under Cook this week", "Geen maaltijd: niet bij Kook deze week"),
     REMOVED_FROM_SITE("No longer on the cooking site", "Niet meer op de kookwebsite"),
-    BROWSE_BANK("Browse the bank", "Bekijk de receptenbank"),
     BROWSE_BANK_COUNT("Browse the bank ({0})", "Bekijk de receptenbank ({0})"),
-    SHOW_THEM("Show them", "Toon ze"),
-    BANK_TITLE("Recipe bank", "Receptenbank"),
     BANK_EMPTY(
         "The bank is empty. Set your cooking site to fill it.",
         "De receptenbank is leeg. Stel je kookwebsite in om hem te vullen.",
@@ -132,11 +126,7 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
         "Your copy, with what you changed, is deleted for good. The cooking site's recipe is in the bank again after the next sync.",
         "Je eigen versie, met wat je veranderde, wordt voorgoed verwijderd. Het recept van de kookwebsite staat na de volgende synchronisatie weer in de receptenbank.",
     ),
-    SHOW("Show", "Tonen"),
     SYNC_NONE("No cooking site set. Tap to import recipes from one.", "Geen kookwebsite ingesteld. Tik om recepten te importeren."),
-    SYNC_NOT_YET("Cooking site not synced yet", "Kookwebsite nog niet gesynchroniseerd"),
-    SYNC_AT("Cooking site synced {0}", "Kookwebsite gesynchroniseerd {0}"),
-    SYNC_SERVER_AT("This server's cooking site, synced {0}", "Kookwebsite van deze server, gesynchroniseerd {0}"),
     LAST_SYNC_FAILED("Last sync failed", "Laatste synchronisatie mislukt"),
     COOKING_SITE("Cooking site", "Kookwebsite"),
     COOKING_SITE_CHOOSE(
@@ -191,11 +181,6 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     SYNC_NONE_BROWSER("No cooking site set. Click to import recipes from one.", "Geen kookwebsite ingesteld. Klik om recepten te importeren."),
 
     // --- The Recipes tab: my recipes ranked by the week's offers, and the pick for the week (issue 472)
-    RANKED_TITLE("Cook this week", "Kook deze week"),
-    RANKED_INTRO(
-        "Your own recipes, ranked by this week's offers at your stores. Pick the ones you feel like; you decide the day when you eat them.",
-        "Je eigen recepten, gerangschikt op de aanbiedingen van deze week bij je winkels. Kies wat je zin hebt; de dag bepaal je zelf als je ze eet.",
-    ),
     SHOPPING_LIST("Shopping list", "Boodschappenlijst"),
     ORDER_SAVING("Biggest saving", "Grootste besparing"),
     ORDER_PROTEIN("Most protein", "Meeste eiwit"),
@@ -209,7 +194,6 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
         "None of your recipes has an offer at these stores this week.",
         "Geen van je recepten heeft deze week een aanbieding bij deze winkels.",
     ),
-    ALL_MY_RECIPES("All my recipes", "Al mijn recepten"),
     SAVE_AT("Save {0} at {1}", "Bespaar {0} bij {1}"),
     COST_EACH("{0} per serving", "{0} per portie"),
     UNIT_PROTEIN("protein", "eiwit"),
@@ -243,6 +227,44 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     OFFER_EXCLUDED("Noted: {0} is not {1}.", "Genoteerd: {0} is geen {1}."),
     EXCLUDE_FAILED("Could not save that: {0}", "Kon dat niet opslaan: {0}"),
     RECIPE_SETTINGS("Recipe settings", "Receptinstellingen"),
+
+    // --- The Recipes tab's three parts, the list of my recipes, the bank and the New recipe sheet (issue 533)
+    PART_WEEK("This week", "Deze week"),
+    PART_MINE("My recipes", "Mijn recepten"),
+    PART_MINE_COUNT("My recipes\u00A0·\u00A0{0}", "Mijn recepten\u00A0·\u00A0{0}"),
+    // The same word in Dutch: "Receptenbank" does not fit a third of the narrowest phone.
+    PART_BANK("Bank", "Bank"),
+    PART_BANK_COUNT("Bank\u00A0·\u00A0{0}", "Bank\u00A0·\u00A0{0}"),
+    SEARCH_MINE("Search a name or a tag", "Zoek op naam of label"),
+    FILTER_ALL("All", "Alle"),
+    FILTER_ON_OFFER("On offer\u00A0·\u00A0{0}", "In de aanbieding\u00A0·\u00A0{0}"),
+    FILTER_MEALS("Meals", "Maaltijden"),
+    FILTER_TO_CHECK("To check\u00A0·\u00A0{0}", "Na te kijken\u00A0·\u00A0{0}"),
+    ROW_FACTS("{0} kcal · {1} g protein", "{0} kcal · {1} g eiwit"),
+    ROW_NOT_A_MEAL("not a meal", "geen maaltijd"),
+    SAVE_EACH("Save {0}", "Bespaar {0}"),
+    NO_SERVINGS("No number of servings", "Geen aantal porties"),
+    HOLD_TO_SELECT("Hold a recipe to select several.", "Houd een recept vast om er meerdere te selecteren."),
+    BANK_FROM_OWN(
+        "From your cooking site, synced {0}. A recipe you add becomes your own copy.",
+        "Van je kookwebsite, gesynchroniseerd {0}. Een recept dat je toevoegt wordt je eigen versie.",
+    ),
+    BANK_FROM_SERVER(
+        "From this server's cooking site, synced {0}. A recipe you add becomes your own copy.",
+        "Van de kookwebsite van deze server, gesynchroniseerd {0}. Een recept dat je toevoegt wordt je eigen versie.",
+    ),
+    BANK_NOT_SYNCED(
+        "From your cooking site, not synced yet. A recipe you add becomes your own copy.",
+        "Van je kookwebsite, nog niet gesynchroniseerd. Een recept dat je toevoegt wordt je eigen versie.",
+    ),
+    SYNC_NOW("Sync", "Synchroniseren"),
+    ADDED("Added", "Toegevoegd"),
+    PRESS_TO_READ("Press a recipe to read it before adding.", "Druk op een recept om het te lezen voor je het toevoegt."),
+    TYPE_IT("Type it", "Zelf typen"),
+    TYPE_IT_DETAIL(
+        "Start empty. One line per ingredient, such as “400 ml coconut milk”.",
+        "Begin leeg. Eén regel per ingrediënt, zoals “400 ml kokosmelk”.",
+    ),
     ;
 }
 
@@ -259,13 +281,8 @@ enum class RecipesPlural(
         "Incomplete: {0} ingredient is not counted yet ({1}).", "Incomplete: {0} ingredients are not counted yet ({1}).",
         "Onvolledig: {0} ingrediënt is nog niet meegeteld ({1}).", "Onvolledig: {0} ingrediënten zijn nog niet meegeteld ({1}).",
     ),
-    BANK_RECIPES("{0} recipe in the bank", "{0} recipes in the bank", "{0} recept in de receptenbank", "{0} recepten in de receptenbank"),
     NEW_IN_BANK("{0} new recipe in the bank", "{0} new recipes in the bank", "{0} nieuw recept in de receptenbank", "{0} nieuwe recepten in de receptenbank"),
     ADDED_MANY("{0} recipe added", "{0} recipes added", "{0} recept toegevoegd", "{0} recepten toegevoegd"),
-    NOT_SHOWN(
-        "{0} recipe not shown (not a meal)", "{0} recipes not shown (not meals)",
-        "{0} recept niet getoond (geen maaltijd)", "{0} recepten niet getoond (geen maaltijden)",
-    ),
     REMOVED_MANY(
         "{0} recipe is back in the bank", "{0} recipes are back in the bank",
         "{0} recept staat weer in de receptenbank", "{0} recepten staan weer in de receptenbank",
@@ -273,6 +290,14 @@ enum class RecipesPlural(
     KEPT_MADE_IN_APP(
         "{0} recipe made or changed in the app stays: delete it from its own screen.", "{0} recipes made or changed in the app stay: delete them from their own screens.",
         "{0} recept dat je in de app maakte of aanpaste blijft: verwijder het op zijn eigen scherm.", "{0} recepten die je in de app maakte of aanpaste blijven: verwijder ze op hun eigen scherm.",
+    ),
+    NOT_COUNTED_INGREDIENTS(
+        "{0} ingredient is not counted", "{0} ingredients are not counted",
+        "{0} ingrediënt telt niet mee", "{0} ingrediënten tellen niet mee",
+    ),
+    TO_LINK_AFTER_ADDING(
+        "{0} ingredient to link after adding", "{0} ingredients to link after adding",
+        "{0} ingrediënt om te koppelen na het toevoegen", "{0} ingrediënten om te koppelen na het toevoegen",
     ),
     DINNERS_PICKED(
         "{0} dinner picked, no days attached", "{0} dinners picked, no days attached",

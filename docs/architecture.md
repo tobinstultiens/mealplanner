@@ -428,13 +428,14 @@ stay in the composable. The ingredient search (`IngredientSearch.kt`) has `FoodS
 the editor's row dialog and the log-food screen search the same way; `rememberFound` makes them from the `api` it is given, so
 its callers did not change.
 
-The bank and the list of my recipes (`recipes/RecipeBankState.kt`, `RecipeListState.kt`, `BankOfferedState.kt`) follow it with a
-server interface each (`RecipeBankServer`, `RecipeListServer`) that share the cooking site's calls (`CookingSiteServer`: sync,
-status, repository), which `syncCookingSite` and `saveCookingRepo` (`CookingSiteSync.kt`) make into the sentence a snackbar
-says. Snackbars go through a small voice (`BankVoice`, `RecipeListVoice`), as the recipe screen's does. What a screen that only
-offers the bank knows of it (`rememberBankOffered`) is `BankOfferedState`; it makes it from the `api` it is given, so its callers
-did not change. The selection, what is typed and the open dialogs stay in the composable. Their changes are not queued: a tap
-while one runs is ignored (`acting`), a change of the selected recipes answers my recipes.
+The bank and the list of my recipes (`recipes/RecipeBankState.kt`, `RecipeListState.kt`), the parts "Bank" and "My recipes" of
+the Recipes tab, follow it with a server interface each (`RecipeBankServer`, `RecipeListServer`); the bank's shares the cooking
+site's calls (`CookingSiteServer`: sync, status, repository), which `syncCookingSite` and `saveCookingRepo`
+(`CookingSiteSync.kt`) make into the sentence a snackbar says. Snackbars go through a small voice (`BankVoice`,
+`RecipeListVoice`), as the recipe screen's does. The filters, the search and the reasons a recipe is not ranked are plain
+functions (`RecipeLists.kt`). The part shown, the selection, what is typed and the open dialogs stay in the composable
+(`RecipesTab.kt`). Their changes are not queued: a tap while one runs is ignored (`acting`), a change of the selected recipes
+answers my recipes.
 `RecipePictures.kt` makes no calls.
 
 The product's form (`ingredients/ProductScreen.kt`, `ProductState.kt`, `ProductServer`) keeps the product being typed
