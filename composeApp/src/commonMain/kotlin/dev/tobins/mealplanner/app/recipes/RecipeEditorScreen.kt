@@ -1,6 +1,7 @@
 package dev.tobins.mealplanner.app.recipes
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,15 +11,19 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -26,41 +31,51 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.RecipeNutrition
 import dev.tobins.mealplanner.app.ApiClient
@@ -68,42 +83,45 @@ import dev.tobins.mealplanner.app.KeyboardMakesRoom
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ingredients.ProductScreen
-import dev.tobins.mealplanner.app.ui.jsonSaver
 import dev.tobins.mealplanner.app.runsInBrowser
+import dev.tobins.mealplanner.app.ui.AppCard
 import dev.tobins.mealplanner.app.ui.AppIcons
+import dev.tobins.mealplanner.app.ui.AppSnackbarHost
+import dev.tobins.mealplanner.app.ui.AppTextField
 import dev.tobins.mealplanner.app.ui.BarAction
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.ErrorMessage
 import dev.tobins.mealplanner.app.ui.LoadingState
+import dev.tobins.mealplanner.app.ui.PrimaryButton
+import dev.tobins.mealplanner.app.ui.SecondaryButton
 import dev.tobins.mealplanner.app.ui.SectionHeader
 import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.UnsavedChangesGuard
+import dev.tobins.mealplanner.app.ui.appColors
 import dev.tobins.mealplanner.app.ui.formatGrams
 import dev.tobins.mealplanner.app.ui.formatMillilitres
+import dev.tobins.mealplanner.app.ui.hairlineShadow
 import dev.tobins.mealplanner.app.ui.headline
+import dev.tobins.mealplanner.app.ui.jsonSaver
 import dev.tobins.mealplanner.app.ui.numeric
 import dev.tobins.mealplanner.nutrition.NutritionCalculator
+import dev.tobins.mealplanner.nutrition.inPortionOf
 import dev.tobins.mealplanner.nutrition.measured
-import dev.tobins.mealplanner.nutrition.values
-import dev.tobins.mealplanner.units.Dimension
-import dev.tobins.mealplanner.recipes.PlainLines
 import dev.tobins.mealplanner.recipes.oneLine
+import dev.tobins.mealplanner.units.Dimension
 import kotlinx.coroutines.launch
 import kotlin.math.roundToLong
-import dev.tobins.mealplanner.app.ui.AppTextField
-import dev.tobins.mealplanner.app.ui.SecondaryButton
 
 /**
- * Writes a recipe as rows of picked ingredients (issue 342), or edits one of mine ([recipeId] set), also one taken from
- * the cooking site. An ingredient is searched among the account's own and the NEVO foods it does not have yet (picking
- * one of those adds it to the catalogue), and its row gets an amount and a unit that ingredient has; no syntax is typed.
- * The bar under the title says what a serving has, as the saved recipe will ([RecipeDraft.nutrition]). Pasted lines
- * become rows ([PlainLines]), looked up as a save looks them up (`POST /api/recipes/lines`); a row that means nothing is
- * tapped to choose its ingredient, or left as text, which it says is not counted. Tags, groups, steps and how
- * long it keeps are edited here too, and what is not changed (the meal types, which no screen shows, too) is saved as it was ([DraftRow.input]). Under what the search
- * finds, "New product" opens the product's form with the text typed (issue 354); saved, the product is a row.
+ * Writes a recipe (issue 342), or edits one of mine ([recipeId] set), also one taken from the cooking site, as
+ * `docs/design/recipes-ux/New.dc.html` draws it (issue 534): the name, the servings with less and more, the ingredients
+ * as one row each as it was typed, the field that adds a line, the steps, and a footer with what a serving has and
+ * "Save". A typed line is read as pasted lines are ([RecipeEditorState.paste]); a row whose food is not known opens the
+ * sheet "Which food is …?" ([FoodSheet]), and any other opens what changes its amount, unit, food, text and group
+ * ([RowDialog]). Groups, "Paste lines" and the tags sit below the rows and the steps, as before the redesign; what is
+ * not changed (the meal types, which no screen shows) is saved as it was ([DraftRow.input]).
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit, onCancel: () -> Unit) {
     val t = LocalStrings.current
@@ -121,15 +139,15 @@ fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit,
         server,
         saver = Saver<RecipeEditorState, String>(save = { with(places) { save(it.place) } }, restore = { places.restore(it)?.let(::newState) }),
     ) { newState(RecipeEditorState.Place(RecipeDraft(), if (recipeId == null) RecipeDraft() else null, recipeId)) }
-    var query by rememberSaveable { mutableStateOf("") }
+    // The row whose dialog is open, the row whose food is being chosen, and the dialogs of pasting and of groups.
     var openRow by rememberSaveable { mutableStateOf<Long?>(null) }
+    var foodFor by rememberSaveable { mutableStateOf<Long?>(null) }
     var pasting by rememberSaveable { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf<String?>(null) }
     var newGroup by rememberSaveable { mutableStateOf(false) }
-    // The name of a new product being made from the search, whose form is open.
-    var newProduct by rememberSaveable { mutableStateOf<String?>(null) }
-    val rowFocus = remember { HashMap<Long, FocusRequester>() }
-    var focusRow by remember { mutableStateOf<Long?>(null) }
+    // A new product being made from the food sheet, whose form is open: the row it is for and the name typed.
+    var productFor by rememberSaveable { mutableStateOf<Long?>(null) }
+    var productName by rememberSaveable { mutableStateOf("") }
     val focusManager = LocalFocusManager.current
 
     /** Opens a dialog with [open]: the field being typed in lets go first, so its keyboard does not stay up behind the dialog. */
@@ -145,141 +163,88 @@ fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit,
     val ready = state.ready
     // One that could not be loaded has nothing to lose.
     val leave = UnsavedChangesGuard(state.baseline != null && state.draft != state.baseline, onCancel)
-    // The keyboard makes room below the column instead of sliding the window, title and totals, up under the status bar.
+    // The keyboard makes room below the column instead of sliding the window, title and footer, up under the status bar.
     KeyboardMakesRoom()
 
-    fun add(found: Found) = state.add(found) { key ->
-        query = ""
-        focusRow = key
-    }
-
-    // A new product from the search (issue 354), in place of the editor, whose draft waits as it is: saved, the product is
-    // a row of it; cancelled, the editor is as it was.
-    newProduct?.let { name ->
+    // A new product for a row's food (issue 354), in place of the editor, whose draft waits as it is: saved, the product is
+    // the row's food; cancelled, the editor is as it was.
+    productFor?.let { key ->
         ProductScreen(
             api, null,
             onDone = { made ->
-                val key = state.adopt(made)
-                query = ""
-                newProduct = null
-                focusRow = key
+                state.adoptFor(key, made)
+                productFor = null
             },
-            onCancel = { newProduct = null },
-            name = name,
+            onCancel = { productFor = null },
+            name = productName,
             catalogue = ingredients.orEmpty(),
         )
         return
     }
 
     Scaffold(
-        topBar = {
-            Column {
-                TopAppBar(
-                    title = { Text(if (recipeId == null) t(RecipesMsg.NEW_RECIPE) else t(RecipesMsg.EDIT_RECIPE)) },
-                    navigationIcon = { BarAction(AppIcons.Close, t(CommonMsg.CANCEL), leave) },
-                    actions = {
-                        TextButton(onClick = state::save, enabled = ready && state.draft.canSave && !state.saving && !state.busy) { Text(t(CommonMsg.SAVE)) }
-                    },
-                )
-                if (ready) Totals(state.draft.nutrition(byId), state.draft.servingCount != null)
-            }
-        },
-        snackbarHost = { SnackbarHost(snackbar) },
+        Modifier.imePadding(),
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { AppSnackbarHost(snackbar) },
+        bottomBar = { if (ready) Footer(state.draft, byId, enabled = state.draft.canSave && !state.saving && !state.busy, onSave = state::save) },
     ) { padding ->
-        val failed = state.failure
-        if (failed != null) {
-            Box(Modifier.padding(padding)) {
+        Column(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize()) {
+            Header(t(if (recipeId == null) RecipesMsg.NEW_RECIPE else RecipesMsg.EDIT_RECIPE), onClose = leave)
+            val failed = state.failure
+            if (failed != null) {
                 ErrorMessage(t(if (state.recipeFailed != null) RecipesMsg.RECIPE_LOAD_FAILED else CommonMsg.INGREDIENTS_LOAD_FAILED), failed) { state.reload() }
+                return@Column
             }
-            return@Scaffold
-        }
-        if (!ready) {
-            LoadingState(Modifier.padding(padding))
-            return@Scaffold
-        }
-        val enabled = !state.saving
-        Column(
-            // The column ends above the keyboard (its height less the navigation bar the padding has already), so what it
-            // brings into view is not behind the keyboard.
-            Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.ScreenEdge),
-            verticalArrangement = Arrangement.spacedBy(Spacing.BetweenCards),
-        ) {
-            AppTextField(
-                state.draft.title, { state.draft = state.draft.copy(title = it) },
-                label = { Text(t(CommonMsg.NAME)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            AppTextField(
-                state.draft.servings, { state.draft = state.draft.copy(servings = it) },
-                label = { Text(t(RecipesMsg.SERVINGS)) },
-                isError = state.draft.servingCount == null,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Text(t(RecipesMsg.INGREDIENTS), style = MaterialTheme.typography.titleMedium)
-            if (state.draft.unread.isNotEmpty()) {
-                UnreadLines(state.draft.unread, enabled = !state.busy) {
-                    state.paste(state.draft.unread.joinToString("\n"))
-                    state.draft = state.draft.copy(unread = emptyList())
-                }
+            if (!ready) {
+                LoadingState()
+                return@Column
             }
-            if (state.draft.rows.isEmpty()) {
-                Text(t(RecipesMsg.EDITOR_NO_ROWS), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val enabled = !state.saving
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = Spacing.ScreenEdge, end = Spacing.ScreenEdge, bottom = Spacing.ScreenEdge),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                AppTextField(
+                    state.draft.title, { state.draft = state.draft.copy(title = it) },
+                    label = { Text(t(CommonMsg.NAME)) },
+                    placeholder = { Text(t(RecipesMsg.EDITOR_NAME_HINT)) },
+                    enabled = enabled,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Servings(state.draft.servingCount ?: 1, enabled) { state.draft = state.draft.stepServings(it) }
+                Ingredients(
+                    state, byId, enabled,
+                    onOpen = { row ->
+                        opening { if (row.count(row.ingredientId?.let(byId::get)) == RowCount.NO_INGREDIENT) foodFor = row.key else openRow = row.key }
+                    },
+                    onRename = { group -> opening { renaming = group } },
+                    onPaste = { opening { pasting = true } },
+                    onNewGroup = { opening { newGroup = true } },
+                )
+                Steps(state.draft.instructions, enabled) { state.draft = state.draft.copy(instructions = it) }
+                TagsEditor(state.draft.tags, enabled) { state.draft = state.draft.copy(tags = it) }
             }
-            state.draft.rows.forEachIndexed { index, row ->
-                key(row.key) {
-                    // A heading where the group changes, as the recipe shows them; none for rows outside a group.
-                    if (row.group != null && row.group != state.draft.rows.getOrNull(index - 1)?.group) {
-                        GroupHeading(row.group, enabled) { opening { renaming = row.group } }
-                    }
-                    DraftRowItem(
-                        row, row.ingredientId?.let(byId::get), rowFocus.getOrPut(row.key) { FocusRequester() }, enabled,
-                        onChange = { changed -> state.draft = state.draft.changing(row.key) { changed } },
-                        onOpen = { opening { openRow = row.key } },
-                        onRemove = { state.draft = state.draft.removing(row.key) },
-                    )
-                    // A row just added takes the focus, so its amount is typed at once (and Next moves on from it). Asked
-                    // from the row, a frame after it is laid out: after the product form's detour the whole editor is new,
-                    // and asked any earlier the window gave the focus to the first field in view instead (issue 354).
-                    if (focusRow == row.key) {
-                        LaunchedEffect(row.key) {
-                            withFrameNanos { }
-                            rowFocus[row.key]?.requestFocus()
-                            focusRow = null
-                        }
-                    }
-                }
-            }
-            state.draft.addingTo?.takeIf { it != state.draft.rows.lastOrNull()?.group }?.let { next ->
-                GroupHeading(next, enabled) { opening { renaming = next } }
-                Text(t(RecipesMsg.EDITOR_NEXT_GROUP), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            val (found, searchFailed) = rememberFound(api, ingredients.orEmpty(), query)
-            IngredientSearch(
-                query, { query = it }, found, searchFailed, enabled = enabled && !state.busy,
-                onNewProduct = { name -> opening { newProduct = name } },
-                onPick = ::add,
-            )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Related)) {
-                TextButton(onClick = { opening { pasting = true } }, enabled = enabled && !state.busy) { Text(t(RecipesMsg.EDITOR_PASTE)) }
-                TextButton(onClick = { opening { newGroup = true } }, enabled = enabled) { Text(t(RecipesMsg.EDITOR_NEW_GROUP)) }
-            }
-
-            // The recipe's Markdown as it is; untouched, it is saved as it was, whatever more than steps it holds.
-            AppTextField(
-                state.draft.instructions, { state.draft = state.draft.copy(instructions = it) },
-                label = { Text(t(RecipesMsg.STEPS_OPTIONAL)) },
-                minLines = 3,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            TagsEditor(state.draft.tags, enabled) { state.draft = state.draft.copy(tags = it) }
         }
     }
 
+    foodFor?.let { key -> state.draft.rows.firstOrNull { it.key == key } }?.let { row ->
+        ModalBottomSheet(
+            onDismissRequest = { foodFor = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            dragHandle = null,
+        ) {
+            FoodSheet(
+                api, row, ingredients.orEmpty(), enabled = !state.busy,
+                onPick = { found -> foodFor = null; state.choose(row.key, found) },
+                onLeaveOut = { foodFor = null; state.leaveOut(row.key) },
+                onNewProduct = { name -> foodFor = null; productName = name; productFor = row.key },
+                onCancel = { foodFor = null },
+            )
+        }
+    }
     openRow?.let { key -> state.draft.rows.firstOrNull { it.key == key } }?.let { row ->
         RowDialog(
             row, row.ingredientId?.let(byId::get), api, ingredients.orEmpty(),
@@ -311,112 +276,355 @@ fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit,
     }
 }
 
-/** What a serving has, as the saved recipe will have it: under the title, so it moves as the rows change. */
+/** The text style of [size] sp and [weight], with figures of one width as the design has them. */
 @Composable
-private fun Totals(nutrition: RecipeNutrition?, servingsKnown: Boolean) {
+private fun text(size: Int, weight: FontWeight = FontWeight.Normal): TextStyle =
+    MaterialTheme.typography.bodyMedium.numeric().copy(fontSize = size.sp, fontWeight = weight, lineHeight = (size * 1.3f).sp)
+
+/** The way out (a bare cross, which asks first when something is unsaved) and the title. */
+@Composable
+private fun Header(title: String, onClose: () -> Unit) {
     val t = LocalStrings.current
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = Spacing.ScreenEdge, vertical = Spacing.Related)) {
-            when {
-                !servingsKnown -> Text(t(RecipesMsg.EDITOR_NO_SERVINGS), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                nutrition == null -> Text(t(RecipesMsg.EDITOR_NO_TOTALS), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                else -> {
-                    Text(t(RecipesMsg.EDITOR_PER_SERVING, nutrition.headline(t)), style = MaterialTheme.typography.titleMedium.numeric())
-                    if (!nutrition.complete) {
-                        Text(
-                            t.plural(RecipesPlural.INCOMPLETE, nutrition.uncounted.size, nutrition.uncounted.joinToString("; ")),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
-            }
-        }
+    // The cross sits 10 closer to the edge than the 16 of the rest, so that its drawing, not its touch area, is in line with it.
+    Row(
+        Modifier.fillMaxWidth().padding(start = 6.dp, top = 16.dp, end = 16.dp, bottom = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(44.dp).clickable(role = Role.Button, onClick = onClose).semantics { contentDescription = t(CommonMsg.CANCEL) },
+            contentAlignment = Alignment.Center,
+        ) { Icon(AppIcons.Close, contentDescription = null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface) }
+        Text(title, style = text(24, FontWeight.Bold))
+    }
+}
+
+/** The servings, with a button for one fewer and one more: from 1 to [MAX_SERVINGS]. */
+@Composable
+private fun Servings(count: Int, enabled: Boolean, onStep: (Int) -> Unit) {
+    val t = LocalStrings.current
+    val shape = MaterialTheme.shapes.small
+    Row(
+        Modifier.fillMaxWidth().hairlineShadow(shape).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(t(RecipesMsg.SERVINGS), Modifier.weight(1f), style = text(13), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        StepButton("−", t(RecipesMsg.EDITOR_FEWER_SERVINGS), enabled && count > 1) { onStep(-1) }
+        Text(count.toString(), Modifier.defaultMinSize(minWidth = 18.dp), style = text(16, FontWeight.Bold), textAlign = TextAlign.Center)
+        StepButton("+", t(RecipesMsg.EDITOR_MORE_SERVINGS), enabled && count < MAX_SERVINGS) { onStep(1) }
+    }
+}
+
+/** A 44 square button that shows [sign] and is read as [description]. */
+@Composable
+private fun StepButton(sign: String, description: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.size(44.dp).clip(MaterialTheme.shapes.small).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        val color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+        Text(sign, Modifier.clearAndSetSemantics { }, style = text(20), color = color)
     }
 }
 
 /**
- * One row: what it is and how it counts (a tap chooses its ingredient, its text and group), its amount and unit. Also the
- * food being picked for a slot of the plan (issue 358) or the log (issue 362), as a food is picked as a recipe's row is;
- * [keptKcal] is what a logged food counted, shown instead of what its values give now (see [rowNote]).
+ * The card of the ingredients: how many rows count, the lines a site's recipe could not read, the rows under their
+ * groups' headings, the field that adds a line, and "Paste lines" and "New group" below it.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun DraftRowItem(
-    row: DraftRow,
-    ingredient: Ingredient?,
-    focus: FocusRequester,
+private fun Ingredients(
+    state: RecipeEditorState,
+    byId: Map<Long, Ingredient>,
     enabled: Boolean,
-    onChange: (DraftRow) -> Unit,
-    onOpen: () -> Unit,
-    onRemove: () -> Unit,
-    keptKcal: Double? = null,
+    onOpen: (DraftRow) -> Unit,
+    onRename: (String) -> Unit,
+    onPaste: () -> Unit,
+    onNewGroup: () -> Unit,
 ) {
     val t = LocalStrings.current
-    val label = row.label(ingredient).ifBlank { ingredient?.name.orEmpty() }
+    val draft = state.draft
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    AppCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 10.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(t(RecipesMsg.INGREDIENTS), Modifier.padding(end = 8.dp), style = text(13, FontWeight.SemiBold), color = muted)
+                Text(countedText(draft, byId, t), Modifier.weight(1f), style = text(12), color = muted, textAlign = TextAlign.End)
+            }
+            if (draft.unread.isNotEmpty()) {
+                UnreadLines(draft.unread, enabled = enabled && !state.busy) {
+                    state.paste(draft.unread.joinToString("\n"))
+                    state.draft = state.draft.copy(unread = emptyList())
+                }
+            }
+            draft.rows.forEachIndexed { index, row ->
+                key(row.key) {
+                    // A heading where the group changes, as the recipe shows them; none for rows outside a group.
+                    if (row.group != null && row.group != draft.rows.getOrNull(index - 1)?.group) {
+                        GroupHeading(row.group, enabled) { onRename(row.group) }
+                    }
+                    DraftRowItem(row, row.ingredientId?.let(byId::get), enabled, onOpen = { onOpen(row) }, onRemove = { state.draft = state.draft.removing(row.key) })
+                }
+            }
+            draft.addingTo?.takeIf { it != draft.rows.lastOrNull()?.group }?.let { next ->
+                GroupHeading(next, enabled) { onRename(next) }
+                Text(t(RecipesMsg.EDITOR_NEXT_GROUP), style = text(12), color = muted)
+            }
+            HorizontalDivider(color = MaterialTheme.appColors.rowDivider)
+            AddLine(state, enabled)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Related)) {
+                TextButton(onClick = onPaste, enabled = enabled && !state.busy) { Text(t(RecipesMsg.EDITOR_PASTE)) }
+                TextButton(onClick = onNewGroup, enabled = enabled) { Text(t(RecipesMsg.EDITOR_NEW_GROUP)) }
+            }
+        }
+    }
+}
+
+/** "3 of 5 counted", "All 5 counted", or "None yet" without rows. */
+internal fun countedText(draft: RecipeDraft, byId: Map<Long, Ingredient>, t: Strings): String {
+    val rows = draft.rows.size
+    val open = draft.notCounted(byId)
+    return when {
+        rows == 0 -> t(RecipesMsg.EDITOR_NONE_YET)
+        open == 0 -> t.plural(RecipesPlural.EDITOR_ALL_COUNTED, rows, rows)
+        else -> t(RecipesMsg.EDITOR_COUNTED_SOME, rows - open, rows)
+    }
+}
+
+/**
+ * The field that adds a line ("2 tbsp olive oil") and its button; Enter adds it too. The line is read as pasted lines
+ * are, and the field keeps the focus for the next one, in view above the keyboard as the rows above it grow.
+ */
+@Composable
+private fun AddLine(state: RecipeEditorState, enabled: Boolean) {
+    val t = LocalStrings.current
+    var line by rememberSaveable { mutableStateOf("") }
+    var focused by remember { mutableStateOf(false) }
+    fun add() {
+        if (state.paste(line)) line = ""
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(top = 8.dp).keptInView(focused, state.draft.rows.size),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.Related),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AppTextField(
+            line, { line = it },
+            onCard = true,
+            // The hint is the example alone, so it fits beside "Add" at 360 dp and font scale 1.3 in both languages;
+            // what the field is for is said to a screen reader.
+            description = t(RecipesMsg.EDITOR_ADD_INGREDIENT),
+            placeholder = { Text(t(RecipesMsg.EDITOR_ADD_LINE), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            enabled = enabled,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { add() }),
+            modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
+        )
+        SecondaryButton(::add, enabled = enabled && !state.busy && line.isNotBlank()) { Text(t(CommonMsg.ADD)) }
+    }
+}
+
+/**
+ * One row: the line as it was typed ([typed]), and under it the food it counts as with its weight and kcal, or why it
+ * does not count, in the check colour when that makes the numbers too low; a press opens it ([onOpen]), the cross
+ * removes it.
+ */
+@Composable
+private fun DraftRowItem(row: DraftRow, ingredient: Ingredient?, enabled: Boolean, onOpen: () -> Unit, onRemove: () -> Unit) {
+    val t = LocalStrings.current
     val count = row.count(ingredient)
+    val counts = row.countsAsWritten(ingredient, count)
+    val typed = row.typed(ingredient, t)
     Column(Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).clickable(enabled = enabled, onClick = onOpen).padding(vertical = 4.dp)) {
-                Text(label, style = MaterialTheme.typography.bodyLarge)
+        HorizontalDivider(color = MaterialTheme.appColors.rowDivider)
+        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).clickable(enabled = enabled, role = Role.Button, onClick = onOpen)
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+            ) {
+                Text(typed, style = text(15, FontWeight.Medium))
                 Text(
-                    rowNote(row, ingredient, count, t, keptKcal),
-                    style = MaterialTheme.typography.bodySmall.numeric(),
-                    color = if (row.countsAsWritten(ingredient, count)) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                    rowNote(row, ingredient, count, t),
+                    style = text(12, if (counts) FontWeight.Normal else FontWeight.SemiBold),
+                    color = if (counts) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.appColors.checkThis,
                 )
             }
-            BarAction(AppIcons.Close, t(RecipesMsg.EDITOR_REMOVE_ROW, label), onRemove, enabled = enabled)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Related), verticalAlignment = Alignment.CenterVertically) {
-            AmountField(row, focus, enabled, Modifier.weight(1f)) { onChange(row.copy(amount = it)) }
-            UnitChoice(row.unit, unitChoices(ingredient, row.unit), enabled) { onChange(row.inUnit(it, ingredient)) }
+            Box(Modifier.offset(x = 4.dp)) { BarAction(AppIcons.Close, t(RecipesMsg.EDITOR_REMOVE_ROW, typed), onRemove, enabled = enabled) }
         }
     }
 }
 
 /**
- * Whether [this] row counts as it should: counted, an ingredient that is left out on purpose, or seasoning without an
- * amount ("salt to taste"). Any other is said in the error colour, as it makes the totals too low.
+ * A row as it was typed: its amount, its unit as the app's language writes it, and what it names (`400 ml coconut milk`,
+ * `1 lemon, juiced`). A count of pieces says no unit (`2 Egg`), and a unit that names the ingredient is in the name.
  */
-private fun DraftRow.countsAsWritten(ingredient: Ingredient?, count: RowCount): Boolean = when (count) {
-    RowCount.COUNTED, RowCount.NEGLIGIBLE -> true
-    RowCount.NO_AMOUNT -> NutritionCalculator.isSeasoning(label(ingredient), ingredient)
-    else -> false
+internal fun DraftRow.typed(ingredient: Ingredient?, t: Strings): String {
+    val line = line()
+    val unitInName = line?.unitIsTheIngredient == true && (ingredient == null || !line.inPortionOf(ingredient))
+    val unitShown = unit?.takeIf { amount.isNotBlank() && it != PIECE && !unitInName }?.let { unitLabel(it, t) }
+    val name = label(ingredient).ifBlank { ingredient?.name.orEmpty() }
+    return listOfNotNull(amount.trim().ifEmpty { null }, unitShown, name.ifEmpty { null }).joinToString(" ")
 }
 
 /**
- * What a row says under its name: the ingredient with its weight and kcal, or why it is not counted. A volume of an
+ * What a row says under its line: the ingredient with its weight and kcal, or why it is not counted. A volume of an
  * ingredient whose density is not known (a drink counted per 100 ml, a portion in ml) says its millilitres: its weight
- * would be a guess. [keptKcal], when given, are the kcal a logged food counted and keeps (issue 362), said instead of
- * what the ingredient's values give now.
+ * would be a guess.
  */
-internal fun rowNote(row: DraftRow, ingredient: Ingredient?, count: RowCount, t: Strings, keptKcal: Double? = null): String {
+internal fun rowNote(row: DraftRow, ingredient: Ingredient?, count: RowCount, t: Strings): String {
     val name = ingredient?.name.orEmpty()
     return when (count) {
-        RowCount.NO_INGREDIENT -> t.onWeb(RecipesMsg.ROW_NO_INGREDIENT, RecipesMsg.ROW_NO_INGREDIENT_BROWSER)
+        RowCount.NO_INGREDIENT -> t(RecipesMsg.ROW_CHOOSE_FOOD)
         RowCount.NEGLIGIBLE -> t(RecipesMsg.ROW_NOT_COUNTED, name, t(RecipesMsg.NOT_COUNTED))
         RowCount.NO_AMOUNT -> t(RecipesMsg.ROW_NOT_COUNTED, name, t(RecipesMsg.ROW_NO_AMOUNT))
         RowCount.NO_NUTRITION -> t(RecipesMsg.ROW_NOT_COUNTED, name, t(RecipesMsg.ROW_NO_NUTRITION))
         RowCount.PORTION_GONE -> t(RecipesMsg.ROW_NOT_COUNTED, name, t(RecipesMsg.ROW_PORTION_GONE, row.unit.orEmpty()))
         RowCount.WEIGHT_UNKNOWN -> t(RecipesMsg.ROW_NOT_COUNTED, name, t(RecipesMsg.ROW_WEIGHT_UNKNOWN))
-        RowCount.COUNTED -> {
-            val line = row.line()!!
-            val volume = measured(line, ingredient!!)?.takeIf { it.dimension == Dimension.VOLUME && ingredient.gramsPerMl == null }?.baseAmount
-            val quantity = volume?.let { formatMillilitres(it, t.locale) } ?: formatGrams(NutritionCalculator.quantityOf(line, ingredient)!!.grams, t.locale)
-            val kcal = keptKcal ?: NutritionCalculator.ofLines(listOf(row.input() to ingredient), servings = 1)?.perServing?.kcal ?: 0.0
-            t(RecipesMsg.ROW_COUNTED, name, quantity, kcal.roundToLong())
+        RowCount.COUNTED -> t(RecipesMsg.ROW_COUNTED, name, quantityText(row, ingredient!!, t), kcalOf(row, ingredient).roundToLong())
+    }
+}
+
+/** The quantity a counted [row] of [ingredient] has: its weight, or its millilitres when its density is not known. */
+private fun quantityText(row: DraftRow, ingredient: Ingredient, t: Strings): String {
+    val line = row.line()!!
+    val volume = measured(line, ingredient)?.takeIf { it.dimension == Dimension.VOLUME && ingredient.gramsPerMl == null }?.baseAmount
+    return volume?.let { formatMillilitres(it, t.locale) } ?: formatGrams(NutritionCalculator.quantityOf(line, ingredient)!!.grams, t.locale)
+}
+
+/** The kcal a counted [row] of [ingredient] adds to the recipe. */
+private fun kcalOf(row: DraftRow, ingredient: Ingredient): Double =
+    NutritionCalculator.ofLines(listOf(row.input() to ingredient), servings = 1)?.perServing?.kcal ?: 0.0
+
+/**
+ * What [found] would count as the food of [row] (`30 g · 7 kcal`), for the food sheet; null when it would not count as
+ * the row is (a unit the food has no weight for), and the sheet says what 100 g of it has instead.
+ */
+internal fun foundDetail(row: DraftRow, found: Found, catalogue: List<Ingredient>, t: Strings): String? {
+    val ingredient = when (found) {
+        is Found.Mine -> found.ingredient
+        is Found.NewFood -> Ingredient(0, nameFor(found.food, catalogue), found.food, null, null, null, null, false)
+    }
+    val withIt = row.copy(ingredientId = ingredient.id)
+    if (withIt.count(ingredient) != RowCount.COUNTED) return null
+    return t(RecipesMsg.EDITOR_FOUND_COUNTS, quantityText(withIt, ingredient, t), kcalOf(withIt, ingredient).roundToLong())
+}
+
+/** The steps: the recipe's Markdown as it is; untouched, it is saved as it was, whatever more than steps it holds. */
+@Composable
+private fun Steps(steps: String, enabled: Boolean, onChange: (String) -> Unit) {
+    val t = LocalStrings.current
+    AppCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(t(RecipesMsg.EDITOR_STEPS), style = text(13, FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            AppTextField(
+                steps, onChange,
+                onCard = true,
+                description = t(RecipesMsg.EDITOR_STEPS),
+                placeholder = { Text(t(RecipesMsg.EDITOR_STEPS_HINT)) },
+                enabled = enabled,
+                minLines = 3,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
 
 /**
- * A row's amount. Its whole text is selected when it gets the focus, so that the number a picked row starts with is
- * replaced by the one typed; Next moves on to the next row's amount, and from the last to the search.
+ * What a serving has as the saved recipe will have it ([RecipeDraft.nutrition]), and under it how many lines are not
+ * counted (in the check colour) or of how many servings; with "Save", on the surface with a hairline above.
  */
 @Composable
-private fun AmountField(row: DraftRow, focus: FocusRequester, enabled: Boolean, modifier: Modifier, onAmount: (String) -> Unit) {
+private fun Footer(draft: RecipeDraft, byId: Map<Long, Ingredient>, enabled: Boolean, onSave: () -> Unit) {
+    val t = LocalStrings.current
+    val line = MaterialTheme.appColors.barLine
+    val open = draft.notCounted(byId)
+    Row(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)
+            .drawBehind { drawLine(line, Offset.Zero, Offset(size.width, 0f), strokeWidth = 1.dp.toPx()) }
+            .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(perServingText(draft, draft.nutrition(byId), t), style = text(15, FontWeight.Bold))
+            Text(
+                if (open > 0) t.plural(RecipesPlural.EDITOR_NOT_COUNTED, open, open) else t(RecipesMsg.EDITOR_PER_SERVING_OF, draft.servingCount ?: 1),
+                style = text(12, if (open > 0) FontWeight.SemiBold else FontWeight.Normal),
+                color = if (open > 0) MaterialTheme.appColors.checkThis else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        PrimaryButton(onSave, Modifier.heightIn(min = 48.dp), enabled = enabled) { Text(t(CommonMsg.SAVE), style = text(15, FontWeight.Bold)) }
+    }
+}
+
+/** `612 kcal · 38 g protein` a serving; or that there is nothing to count yet. */
+internal fun perServingText(draft: RecipeDraft, nutrition: RecipeNutrition?, t: Strings): String = when {
+    draft.rows.isEmpty() -> t(RecipesMsg.EDITOR_NO_INGREDIENTS)
+    nutrition == null -> t(RecipesMsg.EDITOR_NOTHING_COUNTED)
+    else -> nutrition.headline(t)
+}
+
+/**
+ * The sheet "Which food is …?" of a row whose food is not known (issue 534): the search, starting with the row's
+ * [word][DraftRow.word], what it finds with what each would count in the row, "New product" named as typed, and "Leave it
+ * out of the numbers". What is chosen is linked to the word ([RecipeEditorState.choose]), so the next recipe knows it.
+ */
+@Composable
+internal fun FoodSheet(
+    api: ApiClient,
+    row: DraftRow,
+    catalogue: List<Ingredient>,
+    enabled: Boolean,
+    onPick: (Found) -> Unit,
+    onLeaveOut: () -> Unit,
+    onNewProduct: (String) -> Unit,
+    onCancel: () -> Unit,
+) {
+    val t = LocalStrings.current
+    var query by rememberSaveable { mutableStateOf(row.word) }
+    val (found, failed) = rememberFound(api, catalogue, query)
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(t(RecipesMsg.EDITOR_WHICH_FOOD, row.word), style = text(19, FontWeight.Bold))
+                Text(t(RecipesMsg.EDITOR_WHICH_FOOD_HINT), style = text(13), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            TextButton(onClick = onCancel) { Text(t(CommonMsg.CANCEL)) }
+        }
+        IngredientSearch(
+            query, { query = it }, found, failed, enabled = enabled,
+            onNewProduct = onNewProduct,
+            inSheet = true,
+            detail = { foundDetail(row, it, catalogue, t) },
+            onPick = onPick,
+        )
+        HorizontalDivider(color = MaterialTheme.appColors.rowDivider)
+        Column(
+            Modifier.fillMaxWidth().heightIn(min = 58.dp).clip(RoundedCornerShape(10.dp)).clickable(enabled = enabled, role = Role.Button, onClick = onLeaveOut)
+                .padding(horizontal = 4.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+        ) {
+            Text(t(RecipesMsg.EDITOR_LEAVE_OUT), style = text(15, FontWeight.SemiBold))
+            Text(t(RecipesMsg.EDITOR_LEAVE_OUT_HINT), style = text(12), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/**
+ * A row's amount. Its whole text is selected when it gets the focus, so that the number it has is replaced by the one
+ * typed.
+ */
+@Composable
+private fun AmountField(row: DraftRow, modifier: Modifier, onAmount: (String) -> Unit) {
     val t = LocalStrings.current
     var field by remember(row.key) { mutableStateOf(TextFieldValue(row.amount)) }
-    var focused by remember { mutableStateOf(false) }
     // Changed elsewhere (another unit converts it): the new amount, with the cursor at its end.
     val shown = if (field.text == row.amount) field else TextFieldValue(row.amount, TextRange(row.amount.length))
     AppTextField(
@@ -428,12 +636,9 @@ private fun AmountField(row: DraftRow, focus: FocusRequester, enabled: Boolean, 
         label = { Text(t(RecipesMsg.EDITOR_AMOUNT)) },
         isError = !row.amountValid,
         supportingText = if (row.amountValid) null else ({ Text(t(RecipesMsg.EDITOR_AMOUNT_UNREADABLE)) }),
-        enabled = enabled,
         singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
-        // The whole field, label and border included, not only the line the cursor is on.
-        modifier = modifier.keptInView(focused).focusRequester(focus).onFocusChanged { state ->
-            focused = state.isFocused
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+        modifier = modifier.onFocusChanged { state ->
             if (state.isFocused) field = shown.copy(selection = TextRange(0, shown.text.length))
         },
     )
@@ -455,11 +660,11 @@ internal fun Modifier.keptInView(wanted: Boolean, content: Any? = null): Modifie
 
 /** The row's unit, a button that opens the units the ingredient has ([unitChoices]). */
 @Composable
-private fun UnitChoice(unit: String?, choices: List<String>, enabled: Boolean, onChoose: (String) -> Unit) {
+private fun UnitChoice(unit: String?, choices: List<String>, onChoose: (String) -> Unit) {
     val t = LocalStrings.current
     Box {
         var open by remember { mutableStateOf(false) }
-        SecondaryButton(onClick = { open = true }, enabled = enabled) { Text(unit?.let { unitLabel(it, t) } ?: t(RecipesMsg.EDITOR_UNIT)) }
+        SecondaryButton(onClick = { open = true }) { Text(unit?.let { unitLabel(it, t) } ?: t(RecipesMsg.EDITOR_UNIT)) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             choices.forEach { choice ->
                 DropdownMenuItem(text = { Text(unitLabel(choice, t)) }, onClick = { open = false; if (choice != unit) onChoose(choice) })
@@ -493,15 +698,15 @@ private fun GroupHeading(name: String, enabled: Boolean, onRename: () -> Unit) {
 private fun UnreadLines(lines: List<String>, enabled: Boolean, onAdd: () -> Unit) {
     val t = LocalStrings.current
     Column {
-        Text(t(RecipesMsg.EDITOR_UNREAD, lines.joinToString(" / ") { "“$it”" }), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        Text(t(RecipesMsg.EDITOR_UNREAD, lines.joinToString(" / ") { "“$it”" }), style = text(13), color = MaterialTheme.appColors.checkThis)
         TextButton(onClick = onAdd, enabled = enabled) { Text(t(RecipesMsg.EDITOR_ADD_ROWS)) }
     }
 }
 
 /**
- * A row opened: its ingredient (searched and picked as below the rows; the search starts with the row's text when it has
- * none), the text the recipe shows and the group it is in. [pick] makes a picked NEVO food an ingredient of the account,
- * only when the row is saved: a dialog cancelled leaves the account's ingredients as they were.
+ * A row opened: its amount and unit, its food (searched and picked as in the food sheet; the search starts with the
+ * row's text when it has none), the text the recipe shows and the group it is in. [pick] makes a picked NEVO food an
+ * ingredient of the account, only when the row is saved: a dialog cancelled leaves the account's ingredients as they were.
  */
 @Composable
 private fun RowDialog(
@@ -514,11 +719,12 @@ private fun RowDialog(
     onDone: (DraftRow) -> Unit,
 ) {
     val t = LocalStrings.current
+    var edited by remember { mutableStateOf(row) }
     var chosen by remember { mutableStateOf(ingredient) }
     // A NEVO food picked and not yet an ingredient: it becomes one when the row is saved.
     var chosenFood by remember { mutableStateOf<Found.NewFood?>(null) }
     val chosenName = chosenFood?.let { nameFor(it.food, catalogue) } ?: chosen?.name
-    var text by rememberSaveable { mutableStateOf(row.text) }
+    var rowText by rememberSaveable { mutableStateOf(row.text) }
     var group by rememberSaveable { mutableStateOf(row.group.orEmpty()) }
     var query by rememberSaveable { mutableStateOf(if (ingredient == null) row.label() else "") }
     var picking by remember { mutableStateOf(false) }
@@ -526,22 +732,27 @@ private fun RowDialog(
     val (found, failed) = rememberFound(api, catalogue, query)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(t(RecipesMsg.EDITOR_CHOOSE_INGREDIENT)) },
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        title = { Text(t(RecipesMsg.EDITOR_CHANGE_ROW)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.Related)) {
-                Text(chosenName?.let { t(RecipesMsg.EDITOR_CHOSEN, it) } ?: t(RecipesMsg.EDITOR_NONE_CHOSEN), style = MaterialTheme.typography.bodyMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Related), verticalAlignment = Alignment.CenterVertically) {
+                    AmountField(edited, Modifier.weight(1f)) { edited = edited.copy(amount = it) }
+                    UnitChoice(edited.unit, unitChoices(chosen, edited.unit)) { edited = edited.inUnit(it, chosen) }
+                }
+                Text(chosenName?.let { t(RecipesMsg.EDITOR_CHOSEN, it) } ?: t(RecipesMsg.EDITOR_NONE_CHOSEN), style = text(14))
                 IngredientSearch(query, { query = it }, found, failed, enabled = !picking) { picked ->
                     // A row named after its ingredient is named after the new one; a text of the recipe's own stays.
                     val name = when (picked) {
                         is Found.Mine -> picked.ingredient.name
                         is Found.NewFood -> nameFor(picked.food, catalogue)
                     }
-                    if (text.isBlank() || text == chosenName) text = name
+                    if (rowText.isBlank() || rowText == chosenName) rowText = name
                     chosen = (picked as? Found.Mine)?.ingredient
                     chosenFood = picked as? Found.NewFood
                     query = ""
                 }
-                AppTextField(text, { text = it }, label = { Text(t(RecipesMsg.EDITOR_ROW_TEXT)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                AppTextField(rowText, { rowText = it }, label = { Text(t(RecipesMsg.EDITOR_ROW_TEXT)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 AppTextField(
                     group, { group = it },
                     label = { Text(t(RecipesMsg.EDITOR_GROUP)) },
@@ -552,8 +763,8 @@ private fun RowDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = !picking, onClick = {
-                fun done(ingredientId: Long?) = onDone(row.copy(ingredientId = ingredientId, text = text, group = group.oneLine().ifEmpty { null }))
+            TextButton(enabled = !picking && edited.amountValid, onClick = {
+                fun done(ingredientId: Long?) = onDone(edited.copy(ingredientId = ingredientId, text = rowText, group = group.oneLine().ifEmpty { null }))
                 val food = chosenFood
                 if (food == null) {
                     done(chosen?.id)
@@ -583,6 +794,7 @@ private fun PasteDialog(onDismiss: () -> Unit, onAdd: (String) -> Unit) {
     if (runsInBrowser()) LaunchedEffect(Unit) { field.requestFocus() }
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         title = { Text(t(RecipesMsg.EDITOR_PASTE_TITLE)) },
         text = {
             AppTextField(
@@ -605,6 +817,7 @@ private fun GroupDialog(title: String, initial: String, onDismiss: () -> Unit, o
     var name by rememberSaveable { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         title = { Text(title) },
         text = {
             AppTextField(
@@ -622,41 +835,46 @@ private fun GroupDialog(title: String, initial: String, onDismiss: () -> Unit, o
     )
 }
 
-/** The recipe's tags: a tap on one takes it off, and the field adds one with Enter or the button. */
+/** The recipe's tags, in a card: a tap on one takes it off, and the field adds one with Enter or "Add". */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TagsEditor(tags: List<String>, enabled: Boolean, onChange: (List<String>) -> Unit) {
     val t = LocalStrings.current
-    var text by rememberSaveable { mutableStateOf("") }
+    var typed by rememberSaveable { mutableStateOf("") }
     fun add() {
-        val tag = text.oneLine()
+        val tag = typed.oneLine()
         if (tag.isNotEmpty() && tag !in tags) onChange(tags + tag)
-        text = ""
+        typed = ""
     }
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.Tight)) {
-        Text(t(RecipesMsg.EDITOR_TAGS), style = MaterialTheme.typography.labelLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Related)) {
-            tags.forEach { tag ->
-                InputChip(
-                    selected = false,
-                    onClick = { onChange(tags - tag) },
-                    enabled = enabled,
-                    label = { Text(tag) },
-                    trailingIcon = { Icon(AppIcons.Close, t(RecipesMsg.EDITOR_REMOVE_TAG, tag), Modifier.size(18.dp)) },
-                )
+    AppCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(t(RecipesMsg.EDITOR_TAGS), style = text(13, FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (tags.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Related)) {
+                    tags.forEach { tag ->
+                        InputChip(
+                            selected = false,
+                            onClick = { onChange(tags - tag) },
+                            enabled = enabled,
+                            label = { Text(tag) },
+                            trailingIcon = { Icon(AppIcons.Close, t(RecipesMsg.EDITOR_REMOVE_TAG, tag), Modifier.size(18.dp)) },
+                        )
+                    }
+                }
             }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AppTextField(
-                text, { text = it },
-                label = { Text(t(RecipesMsg.EDITOR_ADD_TAG)) },
-                enabled = enabled,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { add() }),
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = ::add, enabled = enabled && text.isNotBlank()) { Icon(AppIcons.Add, t(RecipesMsg.EDITOR_ADD_TAG)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Related), verticalAlignment = Alignment.CenterVertically) {
+                AppTextField(
+                    typed, { typed = it },
+                    onCard = true,
+                    label = { Text(t(RecipesMsg.EDITOR_ADD_TAG)) },
+                    enabled = enabled,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { add() }),
+                    modifier = Modifier.weight(1f),
+                )
+                SecondaryButton(::add, enabled = enabled && typed.isNotBlank()) { Text(t(CommonMsg.ADD)) }
+            }
         }
     }
 }

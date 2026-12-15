@@ -86,7 +86,9 @@ import dev.tobins.mealplanner.app.ingredients.ScanResult
 import dev.tobins.mealplanner.app.recipes.CookMode
 import dev.tobins.mealplanner.app.recipes.CookProgress
 import dev.tobins.mealplanner.app.recipes.CookingSiteChoices
-import dev.tobins.mealplanner.app.recipes.IngredientSearch
+import dev.tobins.mealplanner.app.recipes.DraftRow
+import dev.tobins.mealplanner.app.recipes.FoodSheet
+import dev.tobins.mealplanner.app.recipes.toDraft
 import dev.tobins.mealplanner.app.recipes.LocalRecipeImages
 import dev.tobins.mealplanner.app.recipes.RecipeDetailScreen
 import dev.tobins.mealplanner.app.recipes.RecipeEditorScreen
@@ -102,7 +104,6 @@ import dev.tobins.mealplanner.app.recipes.SiteChoice
 import dev.tobins.mealplanner.app.recipes.announceAdded
 import dev.tobins.mealplanner.app.recipes.recipe
 import dev.tobins.mealplanner.app.recipes.recipes
-import dev.tobins.mealplanner.app.recipes.rememberFound
 import dev.tobins.mealplanner.app.shopping.ShoppingCache
 import dev.tobins.mealplanner.app.shopping.ShoppingScreen
 import dev.tobins.mealplanner.app.shopping.ShoppingSession
@@ -179,14 +180,17 @@ private val sampleProfile = Profile(
 )
 
 /**
- * The recipe editor's search with [query] typed, and what it found: the account's own ingredients, a NEVO food to add,
- * and last a new product named as typed.
+ * The recipe editor's sheet "Which food is …?" (issue 534) for the coriander of the taken stew, which means nothing: the
+ * search with its word, the NEVO food it finds, a new product named so, and "Leave it out of the numbers". On the sheet's
+ * surface, as it opens over the editor (a sheet is a window of its own, which the picture does not take).
  */
 @Composable
-private fun ingredientSearch(api: ApiClient, query: String) {
+private fun foodSheet(api: ApiClient) {
     val catalogue by produceState(emptyList<dev.tobins.mealplanner.api.Ingredient>()) { value = api.ingredients() }
-    val (found, failed) = rememberFound(api, catalogue, query)
-    Column(Modifier.padding(16.dp)) { IngredientSearch(query, {}, found, failed, enabled = true, onNewProduct = {}, onPick = {}) }
+    val row by produceState<DraftRow?>(null) { value = api.recipe(4).toDraft().rows.single { it.text == "coriander" } }
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+        row?.let { FoodSheet(api, it, catalogue, enabled = true, onPick = {}, onLeaveOut = {}, onNewProduct = {}, onCancel = {}) }
+    }
 }
 
 /**
@@ -440,14 +444,16 @@ enum class Shot(
     // One of my recipes, in both languages.
     RECIPE_DETAIL(heightDp = 1900, content = { api, _ -> RecipeDetailScreen(api, 4, "NEVO online version 2025/9.0, RIVM, Bilthoven", {}, {}) }),
     RECIPE_DETAIL_NL(dutch = true, heightDp = 1900, content = { api, _ -> RecipeDetailScreen(api, 4, "NEVO online version 2025/9.0, RIVM, Bilthoven", {}, {}) }),
-    // The editor of rows (issue 342) on a recipe taken from the cooking site: the totals, two groups, rows that count, salt
-    // left out on purpose, a unit of the site's own (the lemon) and a row that means nothing; tags and steps. In
-    // both languages and at the largest font; and the search under the rows, with the account's own and a food to add.
-    RECIPE_EDITOR(writing = true, heightDp = 2500, shows = "coriander", content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) }),
-    RECIPE_EDITOR_NL(writing = true, dutch = true, heightDp = 2600, shows = "coriander", content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) }),
+    // The editor (issues 342 and 534) on a recipe taken from the cooking site: two groups, rows that count, salt left out
+    // on purpose, a unit of the site's own (the lemon) and a row that means nothing, flagged; the steps, the tags and the
+    // footer. In both languages and at the largest font; the empty editor of a new recipe; and the sheet that chooses the
+    // food of the flagged row.
+    RECIPE_EDITOR(writing = true, heightDp = 1650, shows = "coriander", content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) }),
+    RECIPE_EDITOR_NL(writing = true, dutch = true, heightDp = 1750, shows = "coriander", content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) }),
     RECIPE_EDITOR_X2(writing = true, heightDp = 3800, fontScale = 2.0f, shows = "coriander", content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) }),
-    RECIPE_EDITOR_SEARCH(writing = true, heightDp = 640, shows = "Chickpeas", content = { api, _ -> ingredientSearch(api, "chick") }),
-    RECIPE_EDITOR_SEARCH_NL(writing = true, dutch = true, heightDp = 640, shows = "Kikkererwten", content = { api, _ -> ingredientSearch(api, "chick") }),
+    RECIPE_EDITOR_EMPTY(writing = true, heightDp = 800, shows = "None yet", content = { api, _ -> RecipeEditorScreen(api, null, {}, {}) }),
+    RECIPE_EDITOR_FOOD_SHEET(writing = true, heightDp = 640, shows = "Coriander fresh", content = { api, _ -> foodSheet(api) }),
+    RECIPE_EDITOR_FOOD_SHEET_NL(writing = true, dutch = true, heightDp = 640, shows = "Koriander vers", content = { api, _ -> foodSheet(api) }),
     // A product's form (issue 351): its name, the values of its label with one left empty, and two portions. In both
     // languages and at the largest font.
     PRODUCT_FORM(heightDp = 1850, content = { api, _ -> ProductScreen(api, proteinBar, {}, {}) }),

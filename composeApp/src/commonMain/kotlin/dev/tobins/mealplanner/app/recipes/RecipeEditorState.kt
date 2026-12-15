@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
+import dev.tobins.mealplanner.api.MappingRequest
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.Load
@@ -20,8 +21,8 @@ import kotlinx.serialization.Serializable
 /**
  * What the recipe editor loads, sends and shows while that runs or fails (a plain class in the screen's own [scope], as
  * [dev.tobins.mealplanner.app.plan.PlanState] is), around the rows being edited ([draft], which [RecipeDraft] changes). It
- * loads the account's ingredients and the recipe of [recipeId], looks pasted lines up, makes an ingredient of a NEVO food
- * and saves; [say] shows a failure's sentence (a snackbar). Adding and looking up take one turn at a time ([busy]), and a
+ * loads the account's ingredients and the recipe of [recipeId], looks typed and pasted lines up, links a row's word to the
+ * food chosen for it (making an ingredient of a NEVO food) and saves; [say] shows a failure's sentence (a snackbar). Adding and looking up take one turn at a time ([busy]), and a
  * save once ([saving]); what each answers goes into the draft as it is when the answer comes. A failed load is [failure],
  * with a retry ([reload]). What is typed, which dialog is open and where the focus is stay with the composable.
  */
@@ -120,32 +121,70 @@ internal class RecipeEditorState(
         }
     }
 
-    /** Adds a row for [found]; [onAdded] gets its key (to put the focus there). Ignored while another add or lookup runs. */
-    fun add(found: Found, onAdded: (Long) -> Unit) {
+    /**
+     * Makes [found] the food of row [key] and of every other row with its word that has none, and links the word to it
+     * for the account (`PUT /api/mappings`), so that the next recipe with that word means it too (issue 534). A NEVO food
+     * becomes an ingredient of the account as it is linked. Ignored while another change or lookup runs.
+     */
+    fun choose(key: Long, found: Found) = linking(key) { word ->
+        when (found) {
+            is Found.Mine -> link(MappingRequest(word, ingredientId = found.ingredient.id))
+            is Found.NewFood -> link(MappingRequest(word, nevoCode = found.food.nevoCode, name = nameFor(found.food, ingredients.orEmpty())))
+        }
+    }
+
+    /**
+     * "Leave it out of the numbers" for row [key]'s word: linked to an ingredient that is left out of the nutrition on
+     * purpose (`negligible`), made for it unless the account has one of that name already, so the line stays in the
+     * recipe, counts as written and is known as such in the next recipe.
+     */
+    fun leaveOut(key: Long) = linking(key) { word ->
+        val all = ingredients.orEmpty()
+        val ingredient = all.firstOrNull { it.negligible && it.name.equals(word.trim(), ignoreCase = true) }
+            ?: when (val made = load { server.createIngredient(IngredientInput(leftOutName(word, all), negligible = true)) }) {
+                is Load.Ready -> made.value.also { catalogue = Load.Ready(all + it) }
+                is Load.Failed -> null.also { say(changeFailureSentence(made, RecipesMsg.EDITOR_LINK_FAILED)) }
+                Load.Loading -> null
+            }
+        ingredient?.let { link(MappingRequest(word, ingredientId = it.id)) }
+    }
+
+    /** Takes a product made in the product's form for row [key] into the catalogue, and chooses it for the row's word. */
+    fun adoptFor(key: Long, made: Ingredient) {
+        catalogue = Load.Ready(ingredients.orEmpty().filter { it.id != made.id } + made)
+        choose(key, Found.Mine(made))
+    }
+
+    /** Runs [link] for the word of row [key], one at a time, and puts the ingredient it gives in the catalogue and the rows. */
+    private fun linking(key: Long, link: suspend (word: String) -> Ingredient?) {
+        val word = draft.rows.firstOrNull { it.key == key }?.word?.takeIf { it.isNotBlank() } ?: return
         if (busy) return
         busy = true
         scope.launch {
-            ingredientOf(found)?.let { ingredient -> onAdded(adding(ingredient)) }
+            link(word)?.let { ingredient ->
+                val all = ingredients.orEmpty()
+                catalogue = Load.Ready(if (all.any { it.id == ingredient.id }) all else all + ingredient)
+                draft = draft.changing(key) { it.copy(ingredientId = ingredient.id) }.choosing(word, ingredient.id)
+            }
             busy = false
         }
     }
 
-    /** Takes a product made in the product's form into the catalogue and the draft as a row; its key. */
-    fun adopt(made: Ingredient): Long {
-        catalogue = Load.Ready(ingredients.orEmpty() + made)
-        return adding(made)
+    /** The ingredient the server linked [request]'s text to; null when that failed, which is said. */
+    private suspend fun link(request: MappingRequest): Ingredient? = when (val linked = load { server.linkText(request) }) {
+        is Load.Ready -> linked.value
+        is Load.Failed -> null.also { say(changeFailureSentence(linked, RecipesMsg.EDITOR_LINK_FAILED)) }
+        Load.Loading -> null
     }
 
-    private fun adding(ingredient: Ingredient): Long {
-        val key = draft.nextKey
-        draft = draft.adding(ingredient)
-        return key
-    }
-
-    /** Makes rows of the pasted [text], each with the ingredient the server read in its line, or none when it could not. */
-    fun paste(text: String) {
+    /**
+     * Makes rows of [text], typed in the field under the rows or pasted, one per line ([PlainLines]), each with the
+     * ingredient the server read in its line (`POST /api/recipes/lines`), or none when it could not. False when there was
+     * nothing to read or another lookup runs, so the text was not taken.
+     */
+    fun paste(text: String): Boolean {
         val lines = PlainLines.read(text)
-        if (lines.isEmpty() || busy) return
+        if (lines.isEmpty() || busy) return false
         busy = true
         scope.launch {
             // Without an answer every row is one to choose the ingredient of, which each says.
@@ -157,6 +196,7 @@ internal class RecipeEditorState(
             draft = draft.pasting(lines, meanings)
             busy = false
         }
+        return true
     }
 
     /** Saves the draft as it is now: a new recipe is made once, a saved one changed. Calls [onSaved] when it went through. */

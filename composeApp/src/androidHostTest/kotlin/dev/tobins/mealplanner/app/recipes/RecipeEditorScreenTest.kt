@@ -1,33 +1,36 @@
 package dev.tobins.mealplanner.app.recipes
 
+import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isPopup
-import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import dev.tobins.mealplanner.api.MappingRequest
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeInput
 import dev.tobins.mealplanner.api.RecipeLineInput
@@ -52,8 +55,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Writing a recipe as rows (issue 342) on the fake server, which saves recipes and looks lines up as the server does:
- * picking from the search, pasting lines, the totals, and editing a recipe taken from the cooking site.
+ * Writing a recipe as typed lines (issues 342 and 534) on the fake server, which saves recipes, looks lines up and links
+ * words to foods as the server does: the line field, the sheet "Which food is …?", a row's dialog, the footer's numbers,
+ * pasting lines, groups and tags, and editing a recipe taken from the cooking site.
  *
  * The screen is Robolectric's own, and what is tapped is scrolled to first: on a window much taller than a phone a
  * dialog with a text field never lets Compose get idle under Robolectric (seen at 2600 dp), whatever the screen.
@@ -80,37 +84,40 @@ class RecipeEditorScreenTest {
     }
 
     private fun waitFor(text: String, substring: Boolean = false) =
-        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText(text, substring = substring, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
 
-    private fun amounts() = compose.onAllNodes(hasText("Amount") and hasSetTextAction())
-
-    private fun amount(index: Int): SemanticsNodeInteraction = amounts()[index]
-
-    private fun waitForRows(count: Int) = compose.waitUntil(timeoutMillis = 10_000) { amounts().fetchSemanticsNodes().size == count }
-
-    private val search get() = compose.onNode(hasText("Add an ingredient") and hasSetTextAction())
-
-    /** Types [query] in the search and picks [result] from what it finds, which then has a row of its own. */
-    private fun pick(query: String, result: String) {
-        val rows = amounts().fetchSemanticsNodes().size
-        search.performTextReplacement(query)
-        val found = hasText(result, substring = true) and hasText("per 100", substring = true) and hasClickAction()
-        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(found).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNode(found).performScrollTo().performClick()
-        waitForRows(rows + 1)
+    /** The button that removes a row, which each row has: "Remove …", not the tags' "Remove the tag …". */
+    private val removeRow = SemanticsMatcher("removes a row") { node ->
+        node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith("Remove ") && !it.startsWith("Remove the tag") }
     }
 
-    /** Sets the unit of the last row, showing [shown], to [unit] from its menu. */
-    private fun lastUnit(shown: String, unit: String) {
-        compose.onAllNodes(hasText(shown) and hasClickAction()).onLast().performScrollTo().performClick()
-        compose.onNode(hasText(unit) and hasAnyAncestor(isPopup())).performClick()
+    private fun rows() = compose.onAllNodes(removeRow)
+
+    private fun waitForRows(count: Int) = compose.waitUntil(timeoutMillis = 10_000) { rows().fetchSemanticsNodes().size == count }
+
+    private val lineField get() = compose.onNode(hasContentDescription("Add an ingredient") and hasSetTextAction())
+
+    /** Types [line] in the field under the rows and adds it, and waits for its row. */
+    private fun addLine(line: String) {
+        val before = rows().fetchSemanticsNodes().size
+        lineField.performScrollTo().performTextReplacement(line)
+        // The first "Add" is the line's; the second the tags'.
+        compose.onAllNodes(hasText("Add") and hasClickAction())[0].performScrollTo().performClick()
+        waitForRows(before + 1)
     }
 
-    /** Types [text] in the one field of the dialog that is open. */
-    private fun typeInDialog(text: String) = compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(text)
+    private fun name(title: String) = compose.onNodeWithText("Name").performTextInput(title)
+
+    /** Opens the row that reads [typed]. */
+    private fun open(typed: String) = compose.onNode(hasText(typed) and hasClickAction()).performScrollTo().performClick()
+
+    private val inDialog = hasAnyAncestor(isDialog())
+
+    /** Types [text] in the field of the open dialog labelled [label]. */
+    private fun typeInDialog(label: String, text: String) = compose.onNode(hasText(label) and hasSetTextAction() and inDialog).performTextReplacement(text)
 
     private fun save() {
-        compose.onNodeWithText("Save").performClick()
+        compose.onNode(hasText("Save") and hasClickAction()).performClick()
         compose.waitUntil(timeoutMillis = 10_000) { saved != null }
     }
 
@@ -118,141 +125,166 @@ class RecipeEditorScreenTest {
     private fun sent(method: String, path: String): RecipeInput =
         Json.decodeFromString(backend.changes.last { it.startsWith("$method $path ") }.removePrefix("$method $path "))
 
-    /** The text the totals under the title show. */
-    private fun totals(): String =
-        compose.onNode(hasText("Per serving:", substring = true)).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString { it.text }
+    /** What the footer says a serving has. */
+    private fun perServing(): String =
+        compose.onNode(hasText("protein", substring = true) and hasText("kcal", substring = true), useUnmergedTree = true).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString { it.text }
 
     private fun note(text: String) = compose.onNodeWithText(text, substring = true, useUnmergedTree = true)
 
+    /** Waits for the sheet that chooses the food of [word]. */
+    private fun waitForSheet(word: String) = waitFor("Which food is “$word”?")
+
     @Test
-    fun aRecipeOfFiveIngredientsIsMadeBySearchingAndPickingWithoutTypingAUnit() {
+    fun aRecipeOfThreeTypedLinesIsSavedWithTheNumbersItsFooterShowed() {
         showEditor(null)
         waitFor("Name")
-        compose.onNodeWithText("Name").performTextInput("Chicken and rice")
-        compose.onNodeWithText("Servings").performTextReplacement("2")
-        pick("chick", "Chicken thigh fillet")
-        amount(0).assertIsFocused()
-        amount(0).performTextReplacement("2")
-        pick("yog", "Greek yoghurt")
-        amount(1).performTextReplacement("150")
-        // Found by its food's Dutch name.
-        pick("spinazie", "Spinach")
-        pick("olive", "Olive oil")
-        lastUnit("g", "ml")
-        amount(3).performTextReplacement("15")
-        // A food the account does not have: picking it makes it one of its ingredients.
-        pick("rice", "Rice white raw")
-        note("Rice white raw · 100 g · 350 kcal").assertExists()
+        name("Coconut chicken")
+        note("None yet").assertExists()
+        note("No ingredients yet").assertExists()
+        compose.onNodeWithContentDescription("One serving more").performClick()
+        compose.onNodeWithContentDescription("One serving more").performClick()
+        addLine("700 g kipdijfilet")
+        addLine("400 ml kokosmelk")
+        addLine("300 g spinazie")
+        note("700 g kipdijfilet").assertExists()
+        note("Chicken thigh fillet · 700 g · 1260 kcal").assertExists()
+        note("All 3 counted").assertExists()
+        note("Per serving, of 3").assertExists()
+        val shown = perServing()
         save()
 
         val input = sent("POST", "/api/recipes")
-        val rice = runBlocking { api.ingredients() }.single { it.name == "Rice white raw" }
-        assertEquals(listOf(1L, 3L, 8L, 5L, rice.id), input.lines!!.map { it.ingredientId })
-        assertEquals(listOf(2.0 to PIECE, 150.0 to "g", 100.0 to "g", 15.0 to "ml", 100.0 to "g"), input.lines!!.map { it.amount to it.unit })
-        assertTrue(input.lines!!.none { '|' in it.text } && input.ingredients.isEmpty())
-        assertTrue(backend.changes.any { it.startsWith("POST /api/ingredients ") && "\"nevoCode\":500" in it })
-        val recipe = runBlocking { api.recipe(saved!!) }
-        assertTrue(recipe.summary.nutrition!!.complete)
-        assertEquals(rice.id, recipe.ingredients.last().line.ingredientId)
-    }
-
-    @Test
-    fun anIngredientNeverUsedStartsInPiecesWhenItHasAWeightPerPieceAndInGramsWhenNot() {
-        showEditor(null)
-        waitFor("Name")
-        pick("egg", "Egg")
-        pick("yog", "Greek yoghurt")
-        note("Egg · 60 g").assertExists()
-        note("Greek yoghurt · 100 g").assertExists()
-        compose.onAllNodes(hasText(unitLabel(PIECE, Strings.English)) and hasClickAction()).assertCountEquals(1)
-        compose.onAllNodes(hasText("g") and hasClickAction()).assertCountEquals(1)
-    }
-
-    @Test
-    fun anIngredientStartsInTheUnitItWasLastSavedIn() {
-        fun recipe(title: String, amount: Double, unit: String) =
-            RecipeInput(title, 2, instructions = "Cook.", lines = listOf(RecipeLineInput(amount, unit, "Egg", 12, null)))
-        runBlocking {
-            api.createRecipe(recipe("Omelette", 120.0, "g"))
-            assertEquals("g", api.ingredients().single { it.id == 12L }.lastUnit)
-        }
-        showEditor(null)
-        waitFor("Name")
-        pick("egg", "Egg")
-        note("Egg · 100 g").assertExists()
-
-        runBlocking {
-            api.createRecipe(recipe("Boiled", 2.0, PIECE))
-            assertEquals(PIECE, api.ingredients().single { it.id == 12L }.lastUnit)
-        }
-    }
-
-    @Test
-    fun theTotalsShownWhileWritingAreTheSavedRecipes() {
-        showEditor(null)
-        waitFor("Name")
-        compose.onNodeWithText("Name").performTextInput("Coconut chicken")
-        compose.onNodeWithText("Servings").performTextReplacement("3")
-        pick("chick", "Chicken thigh fillet")
-        amount(0).performTextReplacement("3")
-        pick("kokos", "Coconut milk")
-        amount(1).performTextReplacement("400")
-        pick("oil", "Olive oil")
-        lastUnit("g", "ml")
-        val shown = totals()
-        save()
+        assertEquals(3, input.servings)
+        assertEquals(listOf(Triple(700.0, "g", "kipdijfilet"), Triple(400.0, "ml", "kokosmelk"), Triple(300.0, "g", "spinazie")), input.lines!!.map { Triple(it.amount, it.unit, it.text) })
         val nutrition = runBlocking { api.recipe(saved!!) }.summary.nutrition!!
-        assertEquals(Strings.English(RecipesMsg.EDITOR_PER_SERVING, nutrition.headline(Strings.English)), shown)
-        // The oil changed from 100 g to ml is still 100 g (109.9 ml shown), not a rounded 110 ml.
-        assertEquals("Per serving: 755 kcal · 22 g protein", shown.replace(Typography.nbsp, ' '))
+        assertEquals(nutrition.headline(Strings.English), shown, "the footer showed what the saved recipe has")
     }
 
     @Test
-    fun pastedLinesBecomeRowsAndTheOneThatMeansNothingIsChosenInTheEditor() {
+    fun aRowWhoseFoodIsUnknownIsChosenInTheSheetAndTheNextLineWithThatWordKnowsIt() {
         showEditor(null)
         waitFor("Name")
-        compose.onNodeWithText("Name").performTextInput("Bowl")
-        paste("200 g kipdijfilet\n2 el olijfolie\n150 g rijst")
-        note("Chicken thigh fillet · 200 g · 360 kcal").assertExists()
-        note("Olive oil · 27 g").assertExists()
-        note("Not counted: tap to choose the ingredient").assertExists()
+        name("Bowl")
+        addLine("200 g kipdijfilet")
+        addLine("150 g rijst")
+        note("Not counted yet: choose the food").assertExists()
+        note("1 of 2 counted").assertExists()
+        note("1 line is not counted yet").assertExists()
 
-        compose.onNodeWithText("rijst").performScrollTo().performClick()
-        val inDialog = hasAnyAncestor(isDialog())
-        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(hasText("Rice white raw", substring = true) and inDialog and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNode(hasText("Rice white raw", substring = true) and inDialog and hasClickAction()).performScrollTo().performClick()
-        waitFor("Ingredient: Rice white raw")
-        compose.onNode(hasText("Save") and inDialog).performClick()
-        // The ingredient is made as the row is saved.
+        open("150 g rijst")
+        waitForSheet("rijst")
+        val rice = hasText("Rice white raw") and hasClickAction()
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(rice).fetchSemanticsNodes().isNotEmpty() }
+        // What it would count in the row.
+        note("150 g · 525 kcal").assertExists()
+        compose.onNode(rice).performScrollTo().performClick()
         waitFor("Rice white raw · 150 g · 525 kcal", substring = true)
+        note("All 2 counted").assertExists()
+        val linked = Json.decodeFromString<MappingRequest>(backend.changes.last { it.startsWith("PUT /api/mappings ") }.removePrefix("PUT /api/mappings "))
+        assertEquals(MappingRequest("rijst", nevoCode = 500, name = "Rice white raw"), linked)
+
+        addLine("100 g rijst")
+        waitFor("Rice white raw · 100 g · 350 kcal", substring = true)
+        save()
+        assertTrue(sent("POST", "/api/recipes").lines!!.all { it.ingredientId != null }, "no unlinked line")
+    }
+
+    @Test
+    fun aRowLeftOutOfTheNumbersStaysInTheRecipeAndCountsAsWritten() {
+        showEditor(null)
+        waitFor("Name")
+        name("Bowl")
+        addLine("200 g kipdijfilet")
+        addLine("1 tl ras el hanout")
+        note("1 line is not counted yet").assertExists()
+
+        open("1 tsp ras el hanout")
+        waitForSheet("ras el hanout")
+        compose.onNodeWithText("Leave it out of the numbers").performScrollTo().performClick()
+        waitFor("Ras el hanout · not counted (negligible)", substring = true)
+        note("Per serving, of 1").assertExists()
+        assertTrue(backend.changes.any { it.startsWith("POST /api/ingredients ") && "\"negligible\":true" in it })
         save()
 
-        val lines = sent("POST", "/api/recipes").lines!!
-        assertEquals(listOf("kipdijfilet" to "g", "olijfolie" to "tbsp", "rijst" to "g"), lines.map { it.text to it.unit })
-        assertTrue(lines.all { it.ingredientId != null }, "no unlinked line")
-        assertTrue(runBlocking { api.recipe(saved!!) }.ingredients.all { it.ingredientId != null })
+        assertEquals(RecipeLineInput(1.0, "tsp", "ras el hanout", backend.catalogue.single { it.name == "Ras el hanout" }.id), sent("POST", "/api/recipes").lines!![1])
     }
 
     @Test
     fun aPastedRowLeftAsTextIsSavedAndSaidToBeNotCounted() {
         showEditor(null)
         waitFor("Name")
-        compose.onNodeWithText("Name").performTextInput("Bowl")
+        name("Bowl")
         paste("200 g kipdijfilet\n2 el olijfolie\n1 tl ras el hanout")
-        note("Not counted: tap to choose the ingredient").assertExists()
-        waitFor("Incomplete: 1 ingredient is not counted yet (ras el hanout).")
+        note("Olive oil · 27 g").assertExists()
+        note("Not counted yet: choose the food").assertExists()
         save()
 
         assertEquals(RecipeLineInput(1.0, "tsp", "ras el hanout"), sent("POST", "/api/recipes").lines!![2])
         assertEquals(listOf("ras el hanout"), runBlocking { api.recipe(saved!!) }.summary.nutrition!!.uncounted)
     }
 
+    @Test
+    fun aSheetCancelledLinksNothingAndMakesNothing() {
+        showEditor(null)
+        waitFor("Name")
+        addLine("150 g rijst")
+        open("150 g rijst")
+        waitForSheet("rijst")
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Which food is “rijst”?").fetchSemanticsNodes().isEmpty() }
+
+        note("Not counted yet: choose the food").assertExists()
+        assertFalse(backend.changes.any { it.startsWith("PUT /api/mappings") || it.startsWith("POST /api/ingredients") })
+    }
+
+    @Test
+    fun aCountedRowIsChangedInItsDialogAndRemovedWithItsCross() {
+        showEditor(null)
+        waitFor("Name")
+        name("Bowl")
+        addLine("200 g kipdijfilet")
+        addLine("2 el olijfolie")
+        val before = perServing()
+
+        open("200 g kipdijfilet")
+        typeInDialog("Amount", "300")
+        compose.onNode(hasText("Save") and inDialog).performClick()
+        waitFor("Chicken thigh fillet · 300 g · 540 kcal", substring = true)
+        note("300 g kipdijfilet").assertExists()
+        assertTrue(perServing() != before, "the footer follows the change")
+
+        compose.onNodeWithContentDescription("Remove 2 tbsp olijfolie").performClick()
+        waitForRows(1)
+        assertEquals("540 kcal · 54 g protein", perServing().replace(Typography.nbsp, ' '))
+    }
+
+    @Test
+    fun aFoodPickedInARowsDialogAndThenCancelledIsNoIngredientOfTheAccount() {
+        showEditor(null)
+        waitFor("Name")
+        addLine("150 g kipdijfilet")
+        val before = runBlocking { api.ingredients() }
+
+        open("150 g kipdijfilet")
+        compose.onNode(hasText("Add an ingredient") and hasSetTextAction() and inDialog).performTextReplacement("rijst")
+        val food = hasText("Rice white raw", substring = true) and inDialog and hasClickAction()
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(food).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(food).performScrollTo().performClick()
+        waitFor("Food: Rice white raw")
+        compose.onNode(hasText("Cancel") and inDialog).performClick()
+
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(inDialog).fetchSemanticsNodes().isEmpty() }
+        note("Chicken thigh fillet · 150 g").assertExists()
+        assertEquals(before, runBlocking { api.ingredients() })
+        assertFalse(backend.changes.any { it.startsWith("POST /api/ingredients") })
+    }
+
     private fun paste(lines: String) {
         compose.onNodeWithText("Paste lines").performScrollTo().performClick()
-        typeInDialog(lines)
-        val rows = amounts().fetchSemanticsNodes().size
+        compose.onNode(hasSetTextAction() and inDialog).performTextReplacement(lines)
+        val before = rows().fetchSemanticsNodes().size
         compose.onNodeWithText("Add as rows").performClick()
-        waitForRows(rows + lines.lines().size)
+        waitForRows(before + lines.lines().count { it.trim('|', ' ').isNotEmpty() })
     }
 
     /** The taken stew as the editor saves it unchanged: each line, tag, the steps and slots as they were read. */
@@ -272,14 +304,29 @@ class RecipeEditorScreenTest {
     }
 
     @Test
+    fun aTakenRecipeOpensInTheEditorWithItsGroupsTagsAndTheRowThatIsNotCounted() {
+        editThenOpen(4)
+        waitForRows(6)
+        compose.onNodeWithText("Edit recipe").assertExists()
+        compose.onNodeWithText("Stew").assertExists()
+        compose.onNodeWithText("To serve").assertExists()
+        compose.onNodeWithText("meal prep").assertExists()
+        note("700 g chicken thigh fillet").assertExists()
+        note("1 lemon, juiced").assertExists()
+        note("1 bunch coriander").assertExists()
+        note("5 of 6 counted").assertExists()
+        note("1 line is not counted yet").assertExists()
+    }
+
+    @Test
     fun aTakenRecipeWithOneAmountChangedKeepsAllElseAndIsThenDeletedNotPutBack() {
         val before = runBlocking { api.recipe(4) }
         editThenOpen(4)
         waitForRows(6)
-        compose.onNodeWithText("Stew").assertExists()
-        compose.onNodeWithText("To serve").assertExists()
-        compose.onNodeWithText("meal prep").assertExists()
-        amount(0).performTextReplacement("800")
+        open("700 g chicken thigh fillet")
+        typeInDialog("Amount", "800")
+        compose.onNode(hasText("Save") and inDialog).performClick()
+        waitFor("800 g chicken thigh fillet")
         save()
 
         val expected = asRead(before).let { it.copy(lines = listOf(it.lines!![0].copy(amount = 800.0, ingredientId = 1)) + it.lines!!.drop(1)) }
@@ -294,12 +341,15 @@ class RecipeEditorScreenTest {
     }
 
     @Test
-    fun aTakenRecipeOpenedAndSavedAsItWasCanStillGoBackToTheBank() {
+    fun aTakenRecipeOpenedAndSavedAsItWasKeepsItsGroupsAndTagsAndCanStillGoBackToTheBank() {
         val before = runBlocking { api.recipe(4) }
         editThenOpen(4)
         waitForRows(6)
         save()
-        assertEquals(asRead(before), sent("PUT", "/api/recipes/4").copy(ingredients = ""))
+        val sent = sent("PUT", "/api/recipes/4")
+        assertEquals(asRead(before), sent.copy(ingredients = ""))
+        assertEquals(listOf("Stew", "To serve"), sent.lines!!.mapNotNull { it.group }.distinct())
+        assertTrue(sent.tags.isNotEmpty())
 
         waitFor("Rating")
         compose.onNodeWithContentDescription("More").performClick()
@@ -327,69 +377,30 @@ class RecipeEditorScreenTest {
     fun anEmptyPastedLineIsLeftOutAndTheOthersAreLookedUp() {
         showEditor(null)
         waitFor("Name")
-        compose.onNodeWithText("Name").performTextInput("Bowl")
-        compose.onNodeWithText("Paste lines").performScrollTo().performClick()
-        typeInDialog("200 g kipdijfilet\n| |\n2 el olijfolie")
-        compose.onNodeWithText("Add as rows").performClick()
-        waitForRows(2)
+        name("Bowl")
+        paste("200 g kipdijfilet\n| |\n2 el olijfolie")
         note("Chicken thigh fillet · 200 g · 360 kcal").assertExists()
         note("Olive oil · 27 g").assertExists()
-        compose.onNodeWithText("Save").assertIsEnabled()
-    }
-
-    @Test
-    fun aFoodPickedInARowsDialogAndThenCancelledIsNoIngredientOfTheAccount() {
-        showEditor(null)
-        waitFor("Name")
-        compose.onNodeWithText("Name").performTextInput("Bowl")
-        paste("150 g rijst")
-        val before = runBlocking { api.ingredients() }
-
-        compose.onNodeWithText("rijst").performScrollTo().performClick()
-        val inDialog = hasAnyAncestor(isDialog())
-        val food = hasText("Rice white raw", substring = true) and inDialog and hasClickAction()
-        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(food).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNode(food).performScrollTo().performClick()
-        waitFor("Ingredient: Rice white raw")
-        compose.onNode(hasText("Cancel") and inDialog).performClick()
-
-        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(inDialog).fetchSemanticsNodes().isEmpty() }
-        note("Not counted: tap to choose the ingredient").assertExists()
-        assertEquals(before, runBlocking { api.ingredients() })
-        assertFalse(backend.changes.any { it.startsWith("POST /api/ingredients") })
+        compose.onNode(hasText("Save") and hasClickAction()).assertIsEnabled()
     }
 
     @Test
     fun tagsAndGroupsAreSetInTheEditor() {
         showEditor(null)
         waitFor("Name")
-        compose.onNodeWithText("Name").performTextInput("Eggs on spinach")
-        compose.onNode(hasText("Add a tag") and hasSetTextAction()).performTextInput("quick")
+        name("Eggs on spinach")
+        compose.onNode(hasText("Add a tag") and hasSetTextAction()).performScrollTo().performTextInput("quick")
         compose.onNode(hasText("Add a tag") and hasSetTextAction()).performImeAction()
         compose.onNodeWithText("New group").performScrollTo().performClick()
-        typeInDialog("Eggs")
-        compose.onNode(hasText("Save") and hasAnyAncestor(isDialog())).performClick()
-        pick("egg", "Egg")
+        compose.onNode(hasSetTextAction() and inDialog).performTextReplacement("Eggs")
+        compose.onNode(hasText("Save") and inDialog).performClick()
+        addLine("1 egg")
         save()
 
         val input = sent("POST", "/api/recipes")
         assertEquals(listOf("quick"), input.tags)
-        assertEquals(RecipeLineInput(1.0, PIECE, "Egg", 12, "Eggs"), input.lines!!.single())
+        assertEquals(RecipeLineInput(1.0, PIECE, "egg", 12, "Eggs"), input.lines!!.single())
         assertEquals("POST /api/recipes", backend.changes.last().substringBefore(" {"), "the recipe only")
-    }
-
-    @Test
-    fun theKeyboardMovesFromRowToRowAndThenToTheSearch() {
-        showEditor(null)
-        waitFor("Name")
-        pick("chick", "Chicken thigh fillet")
-        pick("yog", "Greek yoghurt")
-        amount(1).assertIsFocused()
-        amount(0).performScrollTo().performClick()
-        amount(0).performImeAction()
-        amount(1).assertIsFocused()
-        amount(1).performImeAction()
-        search.assertIsFocused()
     }
 
     /** Whether [node] lies wholly within the part of the editor's scrolling column that shows. */
@@ -400,24 +411,35 @@ class RecipeEditorScreenTest {
     }
 
     /**
-     * On a phone's screen, with rows above the search: the row just picked shows its whole amount field, and what a search
-     * finds comes into view by itself while typing, without scrolling by hand. The keyboard is not drawn here; on a phone
-     * the scrolling column ends above it ([KeyboardMakesRoom], `imePadding`), so the same holds above the keyboard.
+     * On a phone's screen, lines typed one after the other with the keyboard's Done: the field keeps the focus for the next
+     * and stays wholly in view as the rows above it grow, without scrolling by hand. The keyboard is not drawn here; on a
+     * phone the scrolling column ends above it ([KeyboardMakesRoom], `imePadding`), so the same holds above the keyboard.
      */
     @Test
-    fun theRowPickedAndWhatTheSearchFindsComeIntoViewByThemselves() {
+    fun theLineFieldKeepsTheFocusAndStaysInViewAsLinesAreAdded() {
         showEditor(null)
         waitFor("Name")
-        for ((query, name) in listOf("chick" to "Chicken thigh fillet", "yog" to "Greek yoghurt", "spin" to "Spinach")) {
-            pick(query, name)
-            val picked = amount(amounts().fetchSemanticsNodes().size - 1)
-            picked.assertIsFocused()
-            assertTrue(whollyShown(picked), "the amount field of $name")
+        lineField.performClick()
+        for ((index, line) in listOf("700 g kipdijfilet", "400 ml kokosmelk", "300 g spinazie", "2 el olijfolie", "1 egg").withIndex()) {
+            lineField.performTextReplacement(line)
+            lineField.performImeAction()
+            waitForRows(index + 1)
+            compose.waitForIdle()
+            lineField.assertIsFocused()
+            assertTrue(whollyShown(lineField), "the field after $line")
         }
-        search.performTextReplacement("egg")
-        val egg = hasText("Egg") and hasText("per 100", substring = true) and hasClickAction()
-        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(egg).fetchSemanticsNodes().isNotEmpty() }
-        compose.waitForIdle()
-        assertTrue(whollyShown(compose.onNode(egg)), "what the search found")
+    }
+
+    @Test
+    fun theServingsGoNoLowerThanOne() {
+        showEditor(null)
+        waitFor("Name")
+        compose.onNodeWithContentDescription("One serving fewer").performClick()
+        note("Servings").assertExists()
+        compose.onNodeWithContentDescription("One serving more").performClick()
+        compose.onNodeWithContentDescription("One serving fewer").performClick()
+        compose.onNodeWithContentDescription("One serving fewer").performClick()
+        addLine("1 egg")
+        note("Per serving, of 1").assertExists()
     }
 }

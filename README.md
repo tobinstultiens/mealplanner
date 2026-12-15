@@ -305,43 +305,48 @@ around it. Any other text is read by rules, in English and Dutch, with no langua
 is an ingredient and the rest are steps; `Serves 2`, `4 porties` and `50 min` give the servings and the time; kcal and
 macros are never read. A text with no ingredient gives the whole text as the steps. No screen uses it yet.
 
-**Writing a recipe in the app** (issue 342). "New recipe" on the Recipes tab, and Edit (the pencil) on any of my
-recipes, also one taken from the cooking site, open the editor (`RecipeEditorScreen.kt`, the same on Android and the
-web). Its ingredients are rows: "Add an ingredient" searches the account's ingredients (by their name and their NEVO
-food's English or Dutch name) and, after a pause in typing, the NEVO foods it has no ingredient for yet; picking one of
-those makes it an ingredient of the account first (`POST /api/ingredients`, named after the food, " (NEVO)" added when
-the name is taken); in a row's dialog it is made only when the row is saved, so a cancelled dialog leaves nothing behind. A picked row starts in the unit the account last saved that ingredient in (issue 346): its unit in the recipe the
-account saved most recently that has a line saved with the ingredient itself (`Ingredient.lastUnit`, which `GET /api/ingredients`
-works out from the saved lines, so it is the account's own on every device; a line that means the ingredient only
-through its text, as the cooking site's do, is not a pick and does not count), as one piece, one portion, 100 ml or 100 g. An ingredient
-the account has not used, or whose remembered unit it no longer has (its weight per piece or density was removed), starts at
-one piece when it has a weight per piece, else 100 ml of what is counted per 100 ml, else 100 g. Pasted lines keep
-the unit of their text, a row already there keeps its unit, and an ingredient made on the spot from a food has no history.
-Each row has its amount selected for typing (the keyboard's Next goes on to the next row's amount,
-and from the last to the search). While the editor is open the keyboard makes room instead of sliding the screen up
-(Android: the window's soft input mode is "adjust resize" and the column ends above the keyboard, `imePadding`), and
-the focused amount field and what the search finds are brought wholly into view as they come and as the keyboard
-opens. Its unit is chosen from those the ingredient has
+**Writing a recipe in the app** (issues 342 and 534). "New recipe" on the Recipes tab, and Edit on any of my recipes,
+also one taken from the cooking site, open the editor (`RecipeEditorScreen.kt`, the same on Android and the web), as
+`docs/design/recipes-ux/New.dc.html` draws it: the name, the servings with "−" and "+" (1 to 100), the ingredients as one
+row each, the field that adds a line, the steps, and a footer with what a serving has and "Save". A row reads as it was
+typed (`400 ml coconut milk`) and says under it the food it counts as with its weight and kcal, or why it does not count:
+in the check colour when that makes the numbers too low (no food, no amount, no weight known), muted for a food left
+out on purpose or seasoning without an amount. The card's header says how many rows count ("5 of 6 counted"), the
+footer how many do not; the footer's numbers are worked out in the app from the catalogue and each row's ingredient with
+the server's own code (`NutritionCalculator.ofLines`, reading each line as the server stores it), so the saved recipe has
+the same numbers. A typed line, and "Paste lines" below the field, are read as plain lines, one per ingredient, in Dutch or
+English (`200 g kipfilet`, `2 el olijfolie`, `1 ui` for one piece, `zout`; `PlainLines.kt`: an amount, a unit of the unit
+table or a word that portions such as `blik`, then the text; a line that does not start with an amount is all text; a line
+of only `|` and blanks is left out, as an empty one), and lines of the import format with their `# Group` headings; each
+row is looked up as a save would look it up (`POST /api/recipes/lines`). The field keeps the focus for the next line and
+stays in view above the keyboard (Android: the window's soft input mode is "adjust resize" and the screen ends above the
+keyboard, `imePadding`).
+
+A row whose food is not known ("Not counted yet: choose the food") opens the sheet "Which food is …?": a search that starts
+with the row's word (the account's ingredients by their name and their NEVO food's English or Dutch name and, after a
+pause in typing, the NEVO foods it has no ingredient for yet, each with what it would count in the row), "New product"
+named as typed (the product's form, issue 354), and "Leave it out of the numbers". A choice is linked to the word for the
+account (`PUT /api/mappings`: a NEVO food becomes an ingredient of the account, named after the food with " (NEVO)" added
+when the name is taken; leaving it out links the word to an ingredient of its name that is left out of the nutrition,
+made for it unless one is there), so every row of the recipe with that word, and every later line with it, means that
+food. Cancelled, the sheet links and makes nothing; a row left as it is is saved as text, without an ingredient. Any
+other row opens a dialog that changes its amount, unit, food, text and group; the cross removes a row. In the dialog the
+unit is chosen from those the ingredient has
 (grams, millilitres when a millilitre's weight is known or its values are per 100 ml, pieces when a piece's weight is, its portions,
 and the unit a line of the site had), and another unit keeps the quantity where it can be worked out: a weight as a weight
 and a volume as a volume (a portion as what it holds, in g or ml, a piece by its weight), and the one into the other only
 through a known density; else the number stays. The quantity is not rounded: the field shows a converted amount to a
 thousandth (grams and millilitres from 10 on to a tenth) and the row keeps the exact one, so 100 g changed to a pack of
 650 g shows 0.154 and back is 100 g again. A row of a volume whose weight is not known says its millilitres. A portion's
-name is a size, not the ingredient: "1 pack" of a drink is called by the drink's name, and its saved text has no unit. Nothing is typed in the import format, and a
-picked row is saved with its ingredient (`lines`). The bar under the title says what a serving has and what is not
-counted, worked out in the app from the catalogue and each row's ingredient with the server's own code
-(`NutritionCalculator.ofLines`, reading each line as the server stores it): the saved recipe has the same numbers.
-Each row says its ingredient with its weight and kcal, or why it is not counted. "Paste lines" takes plain lines, one
-per ingredient, in Dutch or English (`200 g kipfilet`, `2 el olijfolie`, `1 ui` for one piece, `zout`; `PlainLines.kt`:
-an amount, a unit of the unit table or a word that portions such as `blik`, then the text; a line that does not start
-with an amount is all text; a line of only `|` and blanks is left out, as an empty one), and lines of the import format with their `# Group` headings; each row is looked up as a
-save would look it up. A row that means nothing says so ("Not counted: tap to choose the ingredient"); tapping it (or
-any row) searches with its text to pick its ingredient, and changes its text and group (opening a dialog lets go of the
-field being typed in, so the keyboard goes; in the browser the paste field has the focus at once). Left as it is, it is saved as
-text, without an ingredient. Lines of a site recipe that the site could not read are offered as rows. The steps are the
-recipe's Markdown as one text, saved as it was when not edited. Tags are added and taken off, groups named ("New
-group") and renamed (the pencil on a heading), and the meals it is planned as are chosen there. A row, tag, title or step left
+name is a size, not the ingredient: "1 pack" of a drink is called by the drink's name, and its saved text has no unit. A
+NEVO food picked in the dialog is made an ingredient only when the row is saved, so a cancelled dialog leaves nothing
+behind; a row is saved with the ingredient the editor shows for it (`lines`). Opening a dialog or the sheet lets go of the
+field being typed in, so the keyboard goes; in the browser the paste field has the focus at once. Lines of a site recipe
+that the site could not read are offered as rows. The steps are the recipe's Markdown as one text, saved as it was when
+not edited. Groups are named ("New group", below the field) and renamed (the pencil on a heading), and tags are added and
+taken off in their card below the steps. `GET /api/ingredients` answers each ingredient's `lastUnit` (issue 346): its unit
+in the recipe the account saved most recently that has a line saved with the ingredient itself (a line that means it only
+through its text, as the cooking site's do, does not count); a food picked to log starts in it. A row, tag, title or step left
 alone is saved exactly as it was read, so opening a recipe and saving it changes nothing. On the recipe's screen, one
 taken from the cooking site and not changed in the app offers "Remove from my recipes"; once changed, and any made in
 the app, "Delete" (for a taken one the dialog says the site's recipe comes back to the bank). "Remove from my recipes"
@@ -1098,7 +1103,7 @@ wallpaper's (not yet decided, issue 464); the other roles, the type and the corn
 ## Screenshot tests
 
 Layout is checked without an emulator: `ScreenshotTest` (`composeApp/src/androidHostTest`) renders the
-the diary (a day of three groups, also in Dutch, an empty day, and the sheet of an entry with "Edit food"), the log-food screen on each of its three lists with something picked (Recent also in Dutch and at font scale 2, and a search with the pencil of "Edit food") and its amount sheet (also in Dutch and at font scale 2), Shopping (the short list with suggestions and a card per store, also in Dutch and at font scale 2, and with nothing picked), Recipes (on each choice, selecting several, and in Dutch), the recipe bank, a recipe from it and the cooking-site dialog's choices, recipe detail (also in Dutch; out of the rotation, no longer on the site), cook mode (also in Dutch, and with rows ticked), the recipe editor (a recipe taken from the cooking site, also in Dutch and at font scale 2; its search with "New product" last, also in Dutch), the new-food form (a barcode found at AH with the fibre to check, one nobody knows, the label typed also in Dutch, a photo of the label before, read (also in Dutch) and with nothing read, what keeps saving off, and a saved food being edited, also in Dutch), the product form (also in Dutch and at font scale 2, and new with what keeps Save off; and its lookup at AH, what it found and the form filled with the one picked, each also in Dutch and at font scale 2), Progress, the profile (in English and Dutch),
+the diary (a day of three groups, also in Dutch, an empty day, and the sheet of an entry with "Edit food"), the log-food screen on each of its three lists with something picked (Recent also in Dutch and at font scale 2, and a search with the pencil of "Edit food") and its amount sheet (also in Dutch and at font scale 2), Shopping (the short list with suggestions and a card per store, also in Dutch and at font scale 2, and with nothing picked), Recipes (on each choice, selecting several, and in Dutch), the recipe bank, a recipe from it and the cooking-site dialog's choices, recipe detail (also in Dutch; out of the rotation, no longer on the site), cook mode (also in Dutch, and with rows ticked), the recipe editor (a recipe taken from the cooking site with a row that is not counted, also in Dutch and at font scale 2; empty, for a new recipe; and the sheet "Which food is …?" of that row, also in Dutch), the new-food form (a barcode found at AH with the fibre to check, one nobody knows, the label typed also in Dutch, a photo of the label before, read (also in Dutch) and with nothing read, what keeps saving off, and a saved food being edited, also in Dutch), the product form (also in Dutch and at font scale 2, and new with what keeps Save off; and its lookup at AH, what it found and the form filled with the one picked, each also in Dutch and at font scale 2), Progress, the profile (in English and Dutch),
 the Recipes tab (also in Dutch, without a store chosen, and with no recipes) and a recipe's page (also picked, and in Dutch),
 Settings and login screens (the login with a known server and with the address asked for, and saying a request waits for approval, also in Dutch), the "Not this ingredient" list of Settings (also in Dutch and at font scale 2), the Notifications card (in English and Dutch, with notifications refused by Android, at font scale 2 in both languages), the empty state of Recipes, and the whole app shell (with the bottom bar, logged in
 with a fake session) on the JVM with Robolectric and Roborazzi, and compares each with its picture in

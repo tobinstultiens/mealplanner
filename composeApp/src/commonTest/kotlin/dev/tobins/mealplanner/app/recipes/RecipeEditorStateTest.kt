@@ -5,6 +5,7 @@ import dev.tobins.mealplanner.api.FoodBasis
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.MappedLine
+import dev.tobins.mealplanner.api.MappingRequest
 import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.api.RecipeDetail
@@ -59,12 +60,13 @@ class RecipeEditorStateTest {
      * [failing] fails with that. It saves a recipe as the server does: the id it was given or the next one, with the keeping
      * time the settings route has not changed.
      */
-    private class FakeServer(val recipe: RecipeDetail?, var catalogue: List<Ingredient>) : RecipeEditorServer {
+    private inner class FakeServer(val recipe: RecipeDetail?, var catalogue: List<Ingredient>) : RecipeEditorServer {
         val asked = mutableListOf<String>()
         val failing = mutableMapOf<String, Exception>()
         val sent = mutableListOf<RecipeInput>()
         val made = mutableListOf<IngredientInput>()
         var read = emptyList<Long?>()
+        val linked = mutableListOf<MappingRequest>()
 
         private suspend fun <T> call(name: String, answer: () -> T): T {
             asked += name
@@ -80,10 +82,15 @@ class RecipeEditorStateTest {
         override suspend fun recipe(id: Long) = call("recipe $id") { recipe!! }
         override suspend fun createIngredient(input: IngredientInput) = call("createIngredient") {
             made += input
-            Ingredient(50L + made.size, input.name, null, null, null, null, null, false)
+            Ingredient(50L + made.size, input.name, null, null, null, null, null, false, negligible = input.negligible).also { catalogue = catalogue + it }
         }
         override suspend fun readLines(lines: List<RecipeLineInput>) = call("readLines ${lines.size}") {
             lines.mapIndexed { i, line -> MappedLine(IngredientLine(line.amount, line.unit, null, null, line.text, line.group), read.getOrNull(i), null, null) }
+        }
+        override suspend fun linkText(request: MappingRequest) = call("linkText") {
+            linked += request
+            catalogue.firstOrNull { it.id == request.ingredientId }
+                ?: Ingredient(60L + linked.size, request.name ?: request.text, request.nevoCode?.let { food(it, request.name ?: request.text) }, null, null, null, null, false)
         }
         override suspend fun createRecipe(input: RecipeInput) = call("createRecipe") { sent += input; detail(30, input) }
         override suspend fun updateRecipe(id: Long, input: RecipeInput) = call("updateRecipe $id") { sent += input; detail(id, input) }
@@ -180,69 +187,6 @@ class RecipeEditorStateTest {
     }
 
     @Test
-    fun anIngredientOfTheAccountIsAddedAsARowAtOnceAndItsKeyIsHandedOn() = runTest {
-        val screen = newRecipe()
-        screen.state.load()
-        val keys = mutableListOf<Long>()
-
-        screen.state.add(Found.Mine(rice)) { keys += it }
-        advanceUntilIdle()
-
-        assertEquals(listOf(0L), keys)
-        assertEquals(listOf(rice.id), screen.state.draft.rows.map { it.ingredientId })
-        assertFalse(screen.state.busy)
-        assertEquals(listOf("ingredients"), screen.server.asked)
-    }
-
-    @Test
-    fun aFoodNewToTheAccountBecomesItsIngredientBeforeItsRowAndOnlyOneAddRunsAtATime() = runTest {
-        val screen = newRecipe()
-        screen.state.load()
-        val keys = mutableListOf<Long>()
-
-        screen.state.add(Found.NewFood(oats)) { keys += it }
-        assertTrue(screen.state.busy)
-        screen.state.add(Found.NewFood(oats)) { keys += it }
-        advanceUntilIdle()
-
-        assertEquals(listOf(IngredientInput("Oats", nevoCode = 5)), screen.server.made)
-        assertEquals(listOf(0L), keys)
-        assertEquals(listOf(51L), screen.state.draft.rows.map { it.ingredientId })
-        assertEquals(listOf("Rice", "Oats"), screen.state.ingredients!!.map { it.name }, "the catalogue has it now")
-        assertFalse(screen.state.busy)
-    }
-
-    @Test
-    fun aFoodThatCouldNotBeMadeAnIngredientSaysSoAndAddsNoRow() = runTest {
-        val server = FakeServer(null, listOf(rice)).apply { failing["createIngredient"] = AppError("Not allowed.") }
-        val screen = newRecipe(server)
-        screen.state.load()
-        val keys = mutableListOf<Long>()
-
-        screen.state.add(Found.NewFood(oats)) { keys += it }
-        advanceUntilIdle()
-
-        assertEquals(listOf(failureSentence(Load.Failed("Not allowed."), CommonMsg.EDITOR_ADD_FAILED)), screen.said)
-        assertEquals(emptyList(), keys)
-        assertEquals(emptyList(), screen.state.draft.rows)
-        assertEquals(listOf(rice), screen.state.ingredients)
-        assertFalse(screen.state.busy)
-    }
-
-    @Test
-    fun aProductMadeInItsFormIsInTheCatalogueAndARow() = runTest {
-        val screen = newRecipe()
-        screen.state.load()
-        val product = Ingredient(70, "Granola", null, null, null, null, null, false)
-
-        val key = screen.state.adopt(product)
-
-        assertEquals(0L, key)
-        assertEquals(listOf(rice, product), screen.state.ingredients)
-        assertEquals(listOf(70L), screen.state.draft.rows.map { it.ingredientId })
-    }
-
-    @Test
     fun pastedLinesBecomeRowsWithTheIngredientsTheServerReadAndTheRowsAreThereOnceItAnswers() = runTest {
         val server = FakeServer(null, listOf(rice)).apply { read = listOf(rice.id, null) }
         val screen = newRecipe(server)
@@ -289,6 +233,152 @@ class RecipeEditorStateTest {
         advanceUntilIdle()
         assertEquals(listOf("ingredients", "readLines 1"), screen.server.asked)
         assertEquals(1, screen.state.draft.rows.size)
+    }
+
+    @Test
+    fun aTypedLineBecomesARowWithItsAmountUnitAndTheFoodTheServerKnows() = runTest {
+        val oil = Ingredient(2, "Olive oil", food(2, "Olive oil"), null, 0.91, null, null, false)
+        val server = FakeServer(null, listOf(rice, oil)).apply { read = listOf(oil.id) }
+        val screen = newRecipe(server)
+        screen.state.load()
+
+        assertTrue(screen.state.paste("2 tbsp olive oil"))
+        advanceUntilIdle()
+
+        val row = screen.state.draft.rows.single()
+        assertEquals(listOf("2", "tbsp", "olive oil", oil.id), listOf(row.amount, row.unit, row.text, row.ingredientId))
+        assertEquals("2 tbsp olive oil", row.typed(oil, Strings.English))
+        assertEquals(0, screen.state.draft.notCounted(mapOf(oil.id to oil)))
+        assertFalse(screen.state.paste("   "), "an empty line is not taken")
+    }
+
+    /** A new recipe called Bowl for two, whose server knows rice. */
+    private fun TestScope.bowl(): Screen {
+        val screen = newRecipe()
+        screen.state.draft = RecipeDraft(title = "Bowl", servings = "2")
+        return screen
+    }
+
+    @Test
+    fun aRowWhoseFoodIsUnknownIsFlaggedAndCountedOnceAFoodIsChosenForItsWordWhichIsLinked() = runTest {
+        val screen = bowl()
+        screen.server.read = listOf(rice.id, null, null)
+        screen.state.load()
+        screen.state.paste("200 g rice\n100 g oats\n50 g oats, rolled")
+        advanceUntilIdle()
+        val byId = { screen.state.ingredients!!.associateBy { it.id } }
+        assertEquals(2, screen.state.draft.notCounted(byId()))
+        assertEquals(RowCount.NO_INGREDIENT, screen.state.draft.rows[1].count(null))
+        assertEquals("Not counted yet: choose the food", rowNote(screen.state.draft.rows[1], null, RowCount.NO_INGREDIENT, Strings.English))
+
+        screen.state.choose(screen.state.draft.rows[1].key, Found.NewFood(oats))
+        assertTrue(screen.state.busy)
+        advanceUntilIdle()
+
+        assertEquals(listOf(MappingRequest("oats", nevoCode = 5, name = "Oats")), screen.server.linked, "the word is linked, for the next recipe")
+        val made = screen.state.ingredients!!.single { it.name == "Oats" }
+        assertEquals(listOf(rice.id, made.id, null), screen.state.draft.rows.map { it.ingredientId }, "another word stays to choose")
+        assertEquals(1, screen.state.draft.notCounted(byId()))
+        assertEquals((200.0 + 100.0) / 2, screen.state.draft.nutrition(byId())!!.perServing.kcal)
+        assertFalse(screen.state.busy)
+    }
+
+    @Test
+    fun aFoodChosenForAWordIsTheFoodOfEveryRowWithThatWord() = runTest {
+        val screen = bowl()
+        screen.server.read = listOf(null, null)
+        screen.state.load()
+        screen.state.paste("200 g Rice\n1 tbsp rice")
+        advanceUntilIdle()
+
+        screen.state.choose(screen.state.draft.rows[0].key, Found.Mine(rice))
+        advanceUntilIdle()
+
+        assertEquals(listOf(MappingRequest("Rice", ingredientId = rice.id)), screen.server.linked)
+        assertEquals(listOf(rice.id, rice.id), screen.state.draft.rows.map { it.ingredientId })
+    }
+
+    @Test
+    fun aWordLeftOutOfTheNumbersIsLinkedToAnIngredientLeftOutOnPurposeAndCountsAsWritten() = runTest {
+        val screen = bowl()
+        screen.server.read = listOf(rice.id, null)
+        screen.state.load()
+        screen.state.paste("200 g rice\n1 bunch coriander")
+        advanceUntilIdle()
+
+        screen.state.leaveOut(screen.state.draft.rows[1].key)
+        advanceUntilIdle()
+
+        assertEquals(listOf(IngredientInput("Coriander", negligible = true)), screen.server.made)
+        val leftOut = screen.state.ingredients!!.single { it.name == "Coriander" }
+        assertEquals(listOf(MappingRequest("coriander", ingredientId = leftOut.id)), screen.server.linked)
+        assertEquals(leftOut.id, screen.state.draft.rows[1].ingredientId)
+    }
+
+    @Test
+    fun aFoodThatCouldNotBeLinkedSaysSoAndTheRowStaysToChoose() = runTest {
+        val screen = bowl()
+        screen.server.read = listOf(null)
+        screen.server.failing["linkText"] = AppError("Not allowed.")
+        screen.state.load()
+        screen.state.paste("100 g oats")
+        advanceUntilIdle()
+
+        screen.state.choose(screen.state.draft.rows[0].key, Found.NewFood(oats))
+        advanceUntilIdle()
+
+        assertEquals(listOf(failureSentence(Load.Failed("Not allowed."), RecipesMsg.EDITOR_LINK_FAILED)), screen.said)
+        assertEquals(listOf<Long?>(null), screen.state.draft.rows.map { it.ingredientId })
+        assertFalse(screen.state.busy)
+    }
+
+    @Test
+    fun theNumbersPerServingFollowTheServingsAndTheRowsAndARowIsRemoved() = runTest {
+        val screen = bowl()
+        screen.server.read = listOf(rice.id, rice.id)
+        screen.state.load()
+        screen.state.paste("200 g rice\n100 g rice")
+        advanceUntilIdle()
+        val byId = mapOf(rice.id to rice)
+        assertEquals(150.0, screen.state.draft.nutrition(byId)!!.perServing.kcal)
+
+        screen.state.draft = screen.state.draft.stepServings(1)
+        assertEquals("3", screen.state.draft.servings)
+        assertEquals(100.0, screen.state.draft.nutrition(byId)!!.perServing.kcal)
+
+        screen.state.draft = screen.state.draft.removing(screen.state.draft.rows[0].key)
+        assertEquals(listOf("100"), screen.state.draft.rows.map { it.amount })
+        assertEquals(100.0 / 3, screen.state.draft.nutrition(byId)!!.perServing.kcal!!, 1e-9)
+
+        screen.state.draft = screen.state.draft.removing(screen.state.draft.rows[0].key)
+        assertNull(screen.state.draft.nutrition(byId), "nothing to count")
+        assertEquals("No ingredients yet", perServingText(screen.state.draft, null, Strings.English))
+    }
+
+    @Test
+    fun theServingsStayWithinOneToAHundred() {
+        assertEquals("1", RecipeDraft(servings = "1").stepServings(-1).servings)
+        assertEquals("100", RecipeDraft(servings = "100").stepServings(1).servings)
+        assertEquals("2", RecipeDraft(servings = "").stepServings(1).servings, "none read as 1")
+    }
+
+    @Test
+    fun aRecipeWithGroupsAndTagsIsOpenedAndSavedWithoutLosingThem() = runTest {
+        val lines = "```ingredients\n# Stew\n200 | g | rice\n# To serve\n1 | tbsp | rice\n```"
+        val held = stew.copy(
+            summary = stew.summary.copy(tags = listOf("quick", "meal prep")),
+            ingredients = HugoRecipeParser().parse("x.md", lines).ingredients.map { MappedLine(it, rice.id, rice.name, null) },
+        )
+        val screen = screen(FakeServer(held, listOf(rice)), recipeId = 9)
+        screen.state.load()
+
+        screen.state.save()
+        advanceUntilIdle()
+
+        val sent = screen.server.sent.single()
+        assertEquals(listOf("quick", "meal prep"), sent.tags)
+        assertEquals(listOf("Stew", "To serve"), sent.lines!!.map { it.group })
+        assertEquals(listOf<Long?>(9), screen.saved)
     }
 
     /** A recipe that can be saved: a name, and a row of rice. */

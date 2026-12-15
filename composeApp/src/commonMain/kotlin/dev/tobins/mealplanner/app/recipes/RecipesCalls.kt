@@ -4,7 +4,9 @@ import dev.tobins.mealplanner.api.AddedInput
 import dev.tobins.mealplanner.api.CookingRepoSetting
 import dev.tobins.mealplanner.api.CookingSyncStatus
 import dev.tobins.mealplanner.api.ManyAddedInput
+import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.MappedLine
+import dev.tobins.mealplanner.api.MappingRequest
 import dev.tobins.mealplanner.api.RatingInput
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeInput
@@ -88,6 +90,15 @@ suspend fun ApiClient.updateRecipe(id: Long, input: RecipeInput): RecipeDetail =
 suspend fun ApiClient.readLines(lines: List<RecipeLineInput>): List<MappedLine> = http.post("api/recipes/lines") {
     contentType(ContentType.Application.Json)
     setBody(lines)
+}.body()
+
+/**
+ * Links a line's text to an ingredient for the account (`PUT /api/mappings`), made for a NEVO food when the request names
+ * one: the food chosen for a word in the editor (issue 534), which every later line with that word then means.
+ */
+suspend fun ApiClient.linkText(request: MappingRequest): Ingredient = http.put("api/mappings") {
+    contentType(ContentType.Application.Json)
+    setBody(request)
 }.body()
 
 suspend fun ApiClient.deleteRecipe(id: Long) {
