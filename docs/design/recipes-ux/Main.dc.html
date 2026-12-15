@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Recipes tab: this week, mine and the bank</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#111312}
+a{color:#1F5C2E}a:hover{color:#123C1D}
+button,input{font-family:inherit}
+button{cursor:pointer}
+@keyframes tapring{0%{box-shadow:0 0 0 0 rgba(232,89,12,.85)}100%{box-shadow:0 0 0 14px rgba(232,89,12,0)}}
+.tap{outline:3px solid #E8590C;outline-offset:2px;animation:tapring 1.1s ease-out infinite}
+</style>
+</helmet>
+<div style="width: 390px; box-sizing: border-box; display: flex; flex-direction: column; font-variant-numeric: tabular-nums">
+
+<div style="height: 88px; overflow: hidden; box-sizing: border-box; padding: 8px 8px 8px 16px; background: #111312; color: #FDFDFD; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px">
+<span style="font-size: 14px; font-weight: 700">My recipes and New: 1 press, now 3</span>
+<span style="font-size: 12px; color: #C9D0CA; line-height: 1.35">{{caption}}</span>
+</div>
+<button type="button" onClick="{{ replay }}" style="min-height: 44px; padding: 0 12px; border: 1px solid #56605A; border-radius: 12px; background: none; color: #CFF57A; font-size: 13px; font-weight: 700">Replay</button>
+</div>
+
+<div style="position: relative; width: 390px; height: 844px; overflow: hidden; background: #F1F5EE; display: flex; flex-direction: column">
+
+<header style="padding: 20px 16px 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px">
+<h1 style="margin: 0; letter-spacing: -0.025em; font-size: 30px; font-weight: 800">Recipes</h1>
+<button type="button" class="{{newCls}}" onClick="{{ openNew }}" style="height: 44px; padding: 0 16px 0 12px; border: none; border-radius: 22px; background: #1B6B3C; color: #FEFEFE; font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 6px">
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#CFF57A" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+<span>New recipe</span>
+</button>
+</header>
+
+<div style="margin: 0 16px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; background: #E2E9DF; border-radius: 14px; padding: 4px">
+<sc-for list="{{ segs }}" as="g" hint-placeholder-count="3">
+<button type="button" class="{{g.cls}}" onClick="{{ g.pick }}" style="min-height: 40px; border: none; border-radius: 11px; font-size: 13px; font-weight: 600; background: {{g.bg}}; color: #111312">{{g.name}}</button>
+</sc-for>
+</div>
+
+<main style="padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 12px; flex-grow: 1; min-height: 0; overflow: hidden">
+
+<sc-if value="{{ isWeek }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #123F26; color: #FDFDFD; border-radius: 18px; padding: 14px 16px">
+<span style="font-size: 14px; font-weight: 600">{{weekText}}</span>
+<span style="color: #CFF57A; font-size: 14px; font-weight: 700">Shopping list</span>
+</div>
+<div style="display: flex; align-items: center; gap: 8px">
+<span style="height: 36px; padding: 0 14px; border-radius: 999px; background: #1B6B3C; color: #FEFEFE; font-size: 13px; font-weight: 600; display: flex; align-items: center">AH</span>
+<span style="height: 36px; padding: 0 14px; border-radius: 999px; background: #1B6B3C; color: #FEFEFE; font-size: 13px; font-weight: 600; display: flex; align-items: center">Jumbo</span>
+<span style="height: 36px; padding: 0 14px; border-radius: 999px; background: #1B6B3C; color: #FEFEFE; font-size: 13px; font-weight: 600; display: flex; align-items: center">Lidl</span>
+<span style="flex: 1; text-align: right; font-size: 13px; font-weight: 600; color: #56605A">Biggest saving</span>
+</div>
+<sc-for list="{{ ranked }}" as="r" hint-placeholder-count="2">
+<article style="background: #FFFFFF; box-shadow: 0 0 0 1px rgba(17,19,18,0.05), 0 1px 3px rgba(17,19,18,0.06); border-radius: 22px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px">
+<span style="font-size: 12px; font-weight: 700; color: #8A3D00; background: #FFE9D1; border-radius: 8px; padding: 4px 8px">Save €{{r.save}} at {{r.store}}</span>
+<span style="font-size: 12px; color: #56605A">€{{r.cost}} per serving</span>
+</div>
+<a href="Recipe.dc.html" style="font-size: 18px; font-weight: 600; color: #111312; text-decoration: none; line-height: 1.3">{{r.name}}</a>
+<div style="display: flex; justify-content: space-between; gap: 8px; font-size: 13px"><span>{{r.item}}</span><span style="font-weight: 600; color: #8A3D00; white-space: nowrap">{{r.deal}}</span></div>
+<button type="button" onClick="{{ r.toggle }}" style="min-height: 44px; border: none; border-radius: 14px; background: {{r.btnBg}}; color: {{r.btnFg}}; font-size: 14px; font-weight: 700">{{r.btnText}}</button>
+</article>
+</sc-for>
+<span style="font-size: 13px; color: #56605A; text-align: center">1 more recipe of yours has an offer this week.</span>
+</div>
+</sc-if>
+
+<sc-if value="{{ isMine }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 12px">
+<input type="search" aria-label="Search my recipes" placeholder="Search a name, an ingredient or a tag" value="{{q}}" onChange="{{ onQ }}" style="height: 48px; border-radius: 14px; border: none; box-shadow: 0 0 0 1px rgba(17,19,18,0.05), 0 1px 3px rgba(17,19,18,0.06); background: #FFFFFF; padding: 0 14px; font-size: 15px; box-sizing: border-box; width: 100%">
+<div style="display: flex; gap: 8px; flex-wrap: wrap">
+<sc-for list="{{ chips }}" as="c" hint-placeholder-count="4">
+<button type="button" class="{{c.cls}}" onClick="{{ c.pick }}" style="min-height: 44px; padding: 0 12px; border-radius: 22px; border: 1px solid {{c.border}}; background: {{c.bg}}; color: {{c.fg}}; font-size: 13px; font-weight: 600">{{c.name}}</button>
+</sc-for>
+</div>
+<div style="background: #FFFFFF; box-shadow: 0 0 0 1px rgba(17,19,18,0.05), 0 1px 3px rgba(17,19,18,0.06); border-radius: 22px; padding: 4px 14px">
+<sc-for list="{{ mine }}" as="m" hint-placeholder-count="5">
+<a href="Recipe.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 76px; border-bottom: 1px solid #EEF0EC; text-decoration: none; color: #111312">
+<span style="width: 52px; height: 52px; flex-shrink: 0; border-radius: 12px; background: #DDE5DC; color: #56605A; font-size: 17px; font-weight: 700; display: flex; align-items: center; justify-content: center">{{m.letter}}</span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px">
+<span style="font-size: 15px; font-weight: 600; line-height: 1.25">{{m.name}}</span>
+<span style="font-size: 12px; color: {{m.subColor}}; font-weight: {{m.subWeight}}">{{m.sub}}</span>
+</span>
+<sc-if value="{{ m.hasSave }}" hint-placeholder-val="{{ false }}">
+<span style="font-size: 12px; font-weight: 700; color: #8A3D00; background: #FFE9D1; border-radius: 8px; padding: 4px 8px; white-space: nowrap">Save €{{m.save}}</span>
+</sc-if>
+</a>
+</sc-for>
+<div style="min-height: 44px; display: flex; align-items: center; font-size: 13px; color: #56605A">{{mineFoot}}</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isBank }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: center; gap: 12px; min-height: 44px">
+<span style="flex: 1; font-size: 13px; color: #56605A; line-height: 1.4">From your cooking site, synced yesterday at 20:00. A recipe you add becomes your own copy.</span>
+<button type="button" style="min-height: 44px; padding: 0 14px; border: none; border-radius: 14px; background: #E6ECE3; color: #111312; font-size: 14px; font-weight: 600">Sync</button>
+</div>
+<div style="background: #FFFFFF; box-shadow: 0 0 0 1px rgba(17,19,18,0.05), 0 1px 3px rgba(17,19,18,0.06); border-radius: 22px; padding: 4px 14px">
+<sc-for list="{{ bank }}" as="b" hint-placeholder-count="5">
+<div style="display: flex; align-items: center; gap: 12px; min-height: 72px; border-bottom: 1px solid #EEF0EC">
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px">
+<span style="font-size: 15px; font-weight: 600; line-height: 1.25">{{b.name}}</span>
+<span style="font-size: 12px; color: #56605A">{{b.sub}}</span>
+</span>
+<button type="button" class="{{b.cls}}" onClick="{{ b.toggle }}" style="min-height: 44px; min-width: 84px; padding: 0 14px; border: none; border-radius: 14px; background: {{b.bg}}; color: {{b.fg}}; font-size: 14px; font-weight: 700">{{b.text}}</button>
+</div>
+</sc-for>
+<div style="min-height: 44px; display: flex; align-items: center; font-size: 13px; color: #56605A">{{bankFoot}}</div>
+</div>
+</div>
+</sc-if>
+
+</main>
+
+<nav style="height: 64px; flex-shrink: 0; display: flex; box-shadow: 0 -1px 0 rgba(17,19,18,0.07); background: #FFFFFF">
+<sc-for list="{{ tabs }}" as="t" hint-placeholder-count="4">
+<span style="flex: 1; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: {{t.color}}">{{t.name}}</span>
+</sc-for>
+</nav>
+
+<sc-if value="{{ showNew }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; background: rgba(17,19,18,0.45); display: flex; flex-direction: column; justify-content: flex-end">
+<div style="background: #FFFFFF; border-radius: 24px 24px 0 0; padding: 18px 16px 20px; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: center; gap: 8px; padding-bottom: 6px">
+<span style="flex: 1; font-size: 19px; font-weight: 700; letter-spacing: -0.015em">New recipe</span>
+<button type="button" onClick="{{ closeNew }}" style="min-height: 44px; padding: 0 8px; border: none; background: none; color: #1F5C2E; font-size: 14px; font-weight: 600">Cancel</button>
+</div>
+<a href="New.dc.html" class="{{pasteCls}}" style="min-height: 64px; border-top: 1px solid #EEF0EC; border-radius: 10px; padding: 0 4px; display: flex; flex-direction: column; justify-content: center; gap: 3px; text-decoration: none; color: #111312">
+<span style="font-size: 15px; font-weight: 600">Paste a recipe</span>
+<span style="font-size: 12px; color: #56605A; line-height: 1.4">Text from anywhere, or a link. The name, servings, ingredients and steps are read from it.</span>
+</a>
+<a href="New.dc.html" style="min-height: 64px; border-top: 1px solid #EEF0EC; border-radius: 10px; padding: 0 4px; display: flex; flex-direction: column; justify-content: center; gap: 3px; text-decoration: none; color: #111312">
+<span style="font-size: 15px; font-weight: 600">Type it</span>
+<span style="font-size: 12px; color: #56605A; line-height: 1.4">Start empty. One line per ingredient, such as "400 ml coconut milk".</span>
+</a>
+<a href="Recipe.dc.html" style="min-height: 64px; border-top: 1px solid #EEF0EC; border-radius: 10px; padding: 0 4px; display: flex; flex-direction: column; justify-content: center; gap: 3px; text-decoration: none; color: #111312">
+<span style="font-size: 15px; font-weight: 600">Copy one of mine</span>
+<span style="font-size: 12px; color: #56605A; line-height: 1.4">Start from a recipe you have and change it.</span>
+</a>
+</div>
+</div>
+</sc-if>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":932}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { step: 0, auto: true, seg: 'week', q: '', chip: 'all', sheet: false, picked: { 'Chicken and leek traybake': true }, added: {} }; }
+  componentDidMount() { this.play(0); }
+  componentWillUnmount() { clearTimeout(this.t); }
+  play(step) {
+    clearTimeout(this.t);
+    const d = [3000, 3200, 3400, 3400, 3600];
+    this.t = setTimeout(() => { if (!this.state.auto) return; const n = (step + 1) % d.length; this.setState({ step: n }); this.play(n); }, d[step]);
+  }
+  manual(patch) { clearTimeout(this.t); this.setState(Object.assign({ auto: false }, patch)); }
+  renderVals() {
+    const s = this.state, a = s.auto, st = s.step;
+    const seg = a ? (st === 0 ? 'week' : st === 4 ? 'bank' : 'mine') : s.seg;
+    const chip = a ? (st === 2 || st === 3 ? 'check' : 'all') : s.chip;
+    const sheet = a ? st === 3 : s.sheet;
+    const q = a ? '' : s.q;
+    const recipes = [
+      { name: 'Chicken and leek traybake', kcal: 610, protein: 52, cost: '2.10', save: '2.40', store: 'AH', item: 'Chicken thighs, 1 kg', deal: '35% off', meal: true },
+      { name: 'Salmon, potatoes and green beans', kcal: 560, protein: 38, cost: '3.40', save: '3.00', store: 'Jumbo', item: 'Salmon fillet, 2 pieces', deal: '1 + 1 free', meal: true },
+      { name: 'Turkey chilli with kidney beans', kcal: 540, protein: 46, cost: '1.75', save: '1.80', store: 'AH', item: 'Turkey mince, 500 g', deal: '30% off', meal: true },
+      { name: 'Lentil soup with spinach', kcal: 420, protein: 24, cost: '0.95', meal: true },
+      { name: 'Coconut chicken with spinach', kcal: 1073, protein: 76, cost: '2.10', meal: true, check: '1 ingredient is not counted' },
+      { name: 'Overnight oats with blueberries', kcal: 460, protein: 24, cost: '1.10', meal: false },
+      { name: 'Tuna pasta salad', meal: true, check: 'No number of servings' },
+    ];
+    const shown = recipes.filter((r) => (chip === 'all' || (chip === 'offer' && r.save) || (chip === 'meal' && r.meal) || (chip === 'check' && r.check))
+      && (!q || r.name.toLowerCase().indexOf(q.toLowerCase()) >= 0));
+    const count = Object.keys(s.picked).filter((n) => s.picked[n]).length;
+    const bankAll = [
+      { name: 'Miso aubergine with sesame rice', sub: '590 kcal · 18 g protein · €2.10' },
+      { name: 'Greek yoghurt pancakes', sub: '430 kcal · 28 g protein · €1.30' },
+      { name: 'Harissa chickpea stew', sub: '2 ingredients to link after adding' },
+      { name: 'Soba noodle salad', sub: '480 kcal · 20 g protein · €1.90' },
+      { name: 'Banana oat cookies', sub: '210 kcal · 5 g protein · €0.40' },
+    ];
+    const added = a ? {} : s.added;
+    const captions = ['The tab opens on this week\'s offers, as now. New recipe and your own recipes are on the tab itself.',
+      'All your recipes: search, filter, and what each costs and saves this week.',
+      'To check: the recipes that are not ranked yet, each with the reason.',
+      'New recipe, from anywhere on the tab: paste it, type it, or copy one of yours.',
+      'The bank is the third part. Add puts a recipe among yours.'];
+    return {
+      caption: a ? captions[st] : 'Your turn: change the part, search, filter, add from the bank, press a recipe.',
+      replay: () => { this.setState({ step: 0, auto: true, seg: 'week', q: '', chip: 'all', sheet: false, added: {} }); this.play(0); },
+      newCls: a && st === 2 ? 'tap' : '',
+      pasteCls: a && st === 3 ? 'tap' : '',
+      openNew: () => this.manual({ sheet: true, seg, chip }),
+      closeNew: () => this.manual({ sheet: false, seg, chip }),
+      showNew: sheet,
+      segs: [['week', 'This week'], ['mine', 'My recipes · ' + recipes.length], ['bank', 'Bank · ' + bankAll.length]].map((g) => ({ name: g[1],
+        bg: seg === g[0] ? '#FFFFFF' : 'transparent', cls: a && ((st === 0 && g[0] === 'mine') || (st === 3 && false)) ? 'tap' : '',
+        pick: () => this.manual({ seg: g[0], sheet: false, chip }) })),
+      isWeek: seg === 'week', isMine: seg === 'mine', isBank: seg === 'bank',
+      weekText: count + (count === 1 ? ' dinner' : ' dinners') + ' picked, no days attached',
+      ranked: recipes.filter((r) => r.save).slice(0, 2).map((r) => { const on = !!s.picked[r.name]; return Object.assign({}, r, { btnBg: on ? '#DDF0DF' : '#1B6B3C', btnFg: on ? '#14522C' : '#FEFEFE',
+        btnText: on ? 'Picked for this week' : 'Pick for this week', toggle: () => this.manual({ seg, chip, picked: Object.assign({}, s.picked, { [r.name]: !on }) }) }); }),
+      q,
+      onQ: (e) => this.manual({ q: e.target.value, seg: 'mine', chip }),
+      chips: [['all', 'All'], ['offer', 'On offer · 3'], ['meal', 'Meals'], ['check', 'To check · 2']].map((c) => ({ name: c[1], cls: a && st === 1 && c[0] === 'check' ? 'tap' : '',
+        bg: chip === c[0] ? '#1B6B3C' : '#FFFFFF', fg: chip === c[0] ? '#FEFEFE' : '#111312', border: chip === c[0] ? '#1B6B3C' : '#D3DCD0', pick: () => this.manual({ chip: c[0], seg: 'mine' }) })),
+      mine: shown.slice(0, 5).map((r) => ({ name: r.name, letter: r.name.charAt(0), hasSave: !!r.save, save: r.save,
+        sub: r.check ? r.check : r.kcal + ' kcal · ' + r.protein + ' g protein · €' + r.cost + (r.meal ? '' : ' · not a meal'),
+        subColor: r.check ? '#8A4A0B' : '#56605A', subWeight: r.check ? 600 : 400 })),
+      mineFoot: shown.length === 0 ? 'No recipe matches.' : shown.length > 5 ? (shown.length - 5) + ' more below. Hold a recipe to select several.' : 'Hold a recipe to select several.',
+      bank: bankAll.map((b, i) => { const on = !!added[b.name]; return { name: b.name, sub: b.sub, text: on ? 'Added' : 'Add', bg: on ? '#DDF0DF' : '#E6ECE3', fg: on ? '#14522C' : '#111312',
+        cls: a && st === 4 && i === 0 ? 'tap' : '', toggle: () => this.manual({ seg: 'bank', chip, added: Object.assign({}, added, { [b.name]: !on }) }) }; }),
+      bankFoot: 'Press a recipe to read it before adding.',
+      tabs: [{ name: 'Diary', color: '#56605A' }, { name: 'Recipes', color: '#1B6B3C' }, { name: 'Shopping', color: '#56605A' }, { name: 'Progress', color: '#56605A' }],
+    };
+  }
+}
+</script>
+</body>
+</html>
