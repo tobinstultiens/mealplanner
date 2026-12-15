@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -31,6 +30,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,15 +44,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,7 +67,9 @@ import dev.tobins.mealplanner.app.KeyboardMakesRoom
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ingredients.FoodSource
+import dev.tobins.mealplanner.app.ingredients.BarcodeScanner
 import dev.tobins.mealplanner.app.ingredients.NewFoodScreen
+import dev.tobins.mealplanner.app.ingredients.rememberBarcodeScanner
 import dev.tobins.mealplanner.app.ingredients.rememberLabelPhotoReader
 import dev.tobins.mealplanner.app.ui.AppIcons
 import dev.tobins.mealplanner.app.ui.AppSnackbarHost
@@ -74,6 +80,8 @@ import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.LoadingState
 import dev.tobins.mealplanner.app.ui.appClock
 import dev.tobins.mealplanner.app.ui.appColors
+import dev.tobins.mealplanner.app.ui.dayLabel
+import dev.tobins.mealplanner.app.ui.dayMonthLabel
 import dev.tobins.mealplanner.app.ui.formatAmount
 import dev.tobins.mealplanner.app.ui.PrimaryButton
 import dev.tobins.mealplanner.app.ui.hairlineShadow
@@ -97,9 +105,19 @@ internal fun timeNow(): String =
  * and Recipes, and under them what is picked with "Log at". Foods, combos and recipes picked in any list are logged together
  * on [date]; [onDone] is called once all of it went through, [onBack] when the person leaves without. A food saved in the
  * new-food form comes back picked, or is logged when the form says so (`NewFoodScreen`).
+ *
+ * Issue 521 (`docs/design/log-ux/Search.dc.html`): the search has the focus with the keyboard up when the screen opens and
+ * after each food added; the header says the day beside the time; a food's name opens the amount sheet ([AmountSheet]) with
+ * "Add to the meal" and "Log at"; and "Scan" opens the [scanner]'s camera at once where there is one, its result going on to
+ * the new-food form (elsewhere it opens the form, where the barcode is typed).
  */
 @Composable
-fun LogFoodScreen(api: ApiClient, date: String, onBack: () -> Unit, onDone: () -> Unit) {
+fun LogFoodScreen(api: ApiClient, date: String, onBack: () -> Unit, onDone: () -> Unit) =
+    LogFoodScreen(api, date, onBack, onDone, rememberBarcodeScanner())
+
+/** [LogFoodScreen] with the [scanner] given, which a test gives as a fake camera. */
+@Composable
+internal fun LogFoodScreen(api: ApiClient, date: String, onBack: () -> Unit, onDone: () -> Unit, scanner: BarcodeScanner?) {
     val t = LocalStrings.current
     val latest = rememberUpdatedState(t)
     val snackbar = remember { SnackbarHostState() }
@@ -111,7 +129,11 @@ fun LogFoodScreen(api: ApiClient, date: String, onBack: () -> Unit, onDone: () -
     val state = rememberSaveable(server, date, saver = LogFoodState.saver(::newState)) { newState(LogFoodState.start(date, timeNow())) }
     // Photographing a label is offered where the phone has a camera to do it with; the browser has none.
     val photos = rememberLabelPhotoReader() != null
-    var amountOf by remember { mutableStateOf<LogRow.OfFood?>(null) }
+    // "Scan" opens the camera at once where the phone has one (issue 521); what it reads goes on to the new-food form.
+    DisposableEffect(scanner, state) {
+        scanner?.onResult = state::scanned
+        onDispose { scanner?.onResult = null }
+    }
     var namingCombo by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state, state.reloads) { state.loadAll() }
     LaunchedEffect(state, state.query) { state.searchFoods() }
@@ -135,40 +157,66 @@ fun LogFoodScreen(api: ApiClient, date: String, onBack: () -> Unit, onDone: () -
             onCancel = state::cancelNew,
             name = if (source == FoodSource.TYPED) state.query.trim() else "",
             catalogue = state.ingredients.orEmpty(),
+            scanned = state.scanned,
         )
         return
     }
     BackHandler(enabled = true, onBack = onBack)
+    val search = remember { FocusRequester() }
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val sheet = state.sheet
 
-    Scaffold(
-        Modifier.imePadding(),
-        containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { AppSnackbarHost(snackbar) },
-        bottomBar = { Footer(state, onLog = { state.log(onDone) }) },
-    ) { padding ->
-        Column(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize()) {
-            Header(state, onClose = onBack)
-            Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Search(state)
-                NewFood(photos = photos, onPick = state::addNew)
-                if (!state.searching) Tabs(state.tab, onShow = state::show)
-                ListNote(state)
-                ListCard(
-                    state,
-                    onToggle = state::toggle,
-                    onEdit = state::edit,
-                    onAmount = { amountOf = it },
-                    onSaveCombo = { namingCombo = true },
-                )
+    Box(Modifier.fillMaxSize()) {
+        // While the amount sheet is open, what is under it is not there for a screen reader: the sheet is all there is.
+        Scaffold(
+            Modifier.imePadding().then(if (sheet != null) Modifier.clearAndSetSemantics {} else Modifier),
+            containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = { AppSnackbarHost(snackbar) },
+            bottomBar = { Footer(state, onLog = { state.log(onDone) }) },
+        ) { padding ->
+            Column(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize()) {
+                Header(state, onClose = onBack)
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Search(state, Modifier.focusRequester(search))
+                    NewFood(photos = photos, onPick = { source -> if (source == FoodSource.BARCODE && scanner != null) scanner.scan() else state.addNew(source) })
+                    if (!state.searching) Tabs(state.tab, onShow = state::show)
+                    ListNote(state)
+                    ListCard(
+                        state,
+                        onToggle = state::toggle,
+                        onEdit = state::edit,
+                        onAmount = state::openAmount,
+                        onSaveCombo = { namingCombo = true },
+                    )
+                }
             }
         }
+        sheet?.let { open ->
+            AmountSheet(
+                open,
+                onCancel = state::closeAmount,
+                secondary = AmountAction(t(TrackingMsg.AMOUNT_ADD_TO_MEAL), state::addFromSheet),
+                primary = AmountAction(t(TrackingMsg.LOG_AT, state.time)) { state.logFromSheet(onDone) },
+            )
+        }
     }
-
-    amountOf?.let { row ->
-        AmountDialog(row, onDismiss = { amountOf = null }, onSave = { amount -> amountOf = null; state.setAmount(row, amount) })
+    // The search has the focus and the keyboard is up when the screen opens and after a food is added (issue 521), not when
+    // the sheet is only cancelled (LogFoodState.closeAmount); the sheet has number keys of its own, so the keyboard goes while it is open.
+    LaunchedEffect(state.searchFocus) {
+        if (state.sheet == null) {
+            runCatching { search.requestFocus() }
+            keyboard?.show()
+        }
+    }
+    LaunchedEffect(sheet != null) {
+        if (sheet != null) {
+            focus.clearFocus()
+            keyboard?.hide()
+        }
     }
     if (namingCombo) {
         ComboNameDialog(onDismiss = { namingCombo = false }, onSave = { name -> namingCombo = false; state.saveCombo(name) })
@@ -195,10 +243,22 @@ private fun Header(state: LogFoodState, onClose: () -> Unit) {
             Modifier.size(44.dp).clickable(role = Role.Button, onClick = onClose).semantics { contentDescription = t(CommonMsg.CLOSE) },
             contentAlignment = Alignment.Center,
         ) { Icon(AppIcons.Close, contentDescription = null, Modifier.size(20.dp), tint = colors.onSurface) }
-        Text(t(TrackingMsg.LOG_FOOD), Modifier.weight(1f), style = text(24, FontWeight.Bold))
-        Row(Modifier.height(44.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.appColors.track), verticalAlignment = Alignment.CenterVertically) {
+        // The day that is logged on, above the time between the steppers (issue 521). Where the title would not keep its line
+        // beside the weekday (the narrowest phone, a large font), the day goes without it.
+        var shortDay by remember(state.date) { mutableStateOf(false) }
+        Text(
+            t(TrackingMsg.LOG_FOOD), Modifier.weight(1f), style = text(24, FontWeight.Bold),
+            onTextLayout = { if (it.lineCount > 1) shortDay = true },
+        )
+        Row(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.appColors.track), verticalAlignment = Alignment.CenterVertically) {
             StepButton("−", t(TrackingMsg.LOG_EARLIER), state::earlier)
-            Text(state.time, Modifier.widthIn(min = 48.dp), style = text(16, FontWeight.Bold), textAlign = TextAlign.Center, maxLines = 1)
+            Column(Modifier.widthIn(min = 48.dp).semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    if (shortDay) dayMonthLabel(state.date, t.locale) else dayLabel(state.date, t.locale),
+                    style = text(11, FontWeight.SemiBold), color = colors.onSurfaceVariant, maxLines = 1,
+                )
+                Text(state.time, style = text(16, FontWeight.Bold), textAlign = TextAlign.Center, maxLines = 1)
+            }
             StepButton("+", t(TrackingMsg.LOG_LATER), state::later)
         }
     }
@@ -212,9 +272,9 @@ private fun StepButton(symbol: String, description: String, onClick: () -> Unit)
     ) { Text(symbol, style = text(20)) }
 }
 
-/** The search field, with its label above it as the design has it. */
+/** The search field, with its label above it as the design has it; [modifier] is the field's, which takes the focus. */
 @Composable
-private fun Search(state: LogFoodState) {
+private fun Search(state: LogFoodState, modifier: Modifier) {
     val t = LocalStrings.current
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(t(TrackingMsg.LOG_SEARCH), style = text(13, FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -222,7 +282,7 @@ private fun Search(state: LogFoodState) {
             state.query, state::type,
             placeholder = { Text(t(TrackingMsg.LOG_SEARCH_EXAMPLE)) },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = modifier.fillMaxWidth(),
         )
         state.searchFailed?.let { failed ->
             ErrorBanner(t(TrackingMsg.LOG_SEARCH_FAILED, reasonOf(failed)), failed.message)
@@ -369,7 +429,7 @@ private fun ItemRow(row: LogRow, picked: Boolean, onToggle: () -> Unit, onEdit: 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
-            Modifier.weight(1f).let { if (food?.pick != null) it.clickable(role = Role.Button) { onAmount(food) } else it },
+            Modifier.weight(1f).let { if (food != null && (food.pick != null || food.newFood != null)) it.clickable(enabled = enabled, role = Role.Button) { onAmount(food) } else it },
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(row.name, style = text(15, FontWeight.Medium))
@@ -445,29 +505,6 @@ private fun Footer(state: LogFoodState, onLog: () -> Unit) {
             Text(t(TrackingMsg.LOG_AT, state.time), style = text(15, FontWeight.SemiBold), maxLines = 1)
         }
     }
-}
-
-/** The amount of [row]'s food in the unit it is in, to change before it is logged. */
-@Composable
-private fun AmountDialog(row: LogRow.OfFood, onDismiss: () -> Unit, onSave: (Double) -> Unit) {
-    val t = LocalStrings.current
-    var amountText by remember { mutableStateOf(formatAmount(row.amount, t.locale)) }
-    val amount = amountText.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(row.name) },
-        text = {
-            AppTextField(
-                amountText, { amountText = it },
-                label = { Text(t(TrackingMsg.ENTRY_AMOUNT, row.unit)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        },
-        confirmButton = { TextButton(enabled = amount != null, onClick = { onSave(amount!!) }) { Text(t(CommonMsg.SAVE)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(t(CommonMsg.CANCEL)) } },
-    )
 }
 
 /** The name of the combo the picked foods are saved as. */

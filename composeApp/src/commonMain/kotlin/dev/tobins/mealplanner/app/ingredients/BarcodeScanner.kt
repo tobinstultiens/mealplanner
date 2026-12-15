@@ -1,16 +1,21 @@
 package dev.tobins.mealplanner.app.ingredients
 
 import androidx.compose.runtime.Composable
+import kotlinx.serialization.Serializable
 
-/** What a scan came to (issue 356). */
+/** What a scan came to (issue 356); kept for a re-created activity by the screen that started the scan (Log food, issue 521). */
+@Serializable
 sealed interface ScanResult {
     /** The [digits] of a barcode (EAN-13, EAN-8 or UPC-A, check digit right), the first one the camera saw. */
+    @Serializable
     data class Read(val digits: String) : ScanResult
 
     /** The camera's permission was refused. */
+    @Serializable
     data object Refused : ScanResult
 
     /** The camera could not be opened. */
+    @Serializable
     data object Unavailable : ScanResult
 }
 

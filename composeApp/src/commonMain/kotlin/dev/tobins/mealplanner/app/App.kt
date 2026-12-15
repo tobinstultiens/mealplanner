@@ -57,6 +57,7 @@ import dev.tobins.mealplanner.app.tracking.HealthWeightImport
 import dev.tobins.mealplanner.app.tracking.ProgressScreen
 import dev.tobins.mealplanner.app.tracking.progressServer
 import dev.tobins.mealplanner.app.tracking.TrackingMsg
+import dev.tobins.mealplanner.app.ui.OverlayHost
 import dev.tobins.mealplanner.app.ui.AppIcons
 import dev.tobins.mealplanner.app.ui.ChangeQueues
 import dev.tobins.mealplanner.app.ui.LocalChangeQueues
@@ -411,6 +412,8 @@ fun App(
             }
             // A new server means new data: every screen below starts over.
             key(settings) {
+              // What a screen shows over everything (the amount sheet with its dimming) is drawn above the bottom bar too.
+              OverlayHost {
                 val recipeId = openRecipeId
                 val editingId = editing
                 when {
@@ -510,6 +513,7 @@ fun App(
                         }
                     }
                 }
+              }
             }
         }
        }

@@ -58,6 +58,7 @@ class ThemeTest {
         "onSurface/track" to (c.onSurface to app.track),
         "onSurfaceVariant/track" to (c.onSurfaceVariant to app.track),
         "onSurface/selectedSegment" to (c.onSurface to app.selectedSegment),
+        "onSurface/selectedNumber" to (c.onSurface to app.selectedNumber),
     )
 
     @Test

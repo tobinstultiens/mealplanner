@@ -55,6 +55,7 @@ dark one, and nothing else changed.
 | Quiet fill | `#E6ECE3` | `#1F2A23` | Secondary buttons, a food not picked yet |
 | Track | `#E2E9DF` | `#232E27` | The empty part of the ring and the bars, the ground of a segmented control, the divider in the Scan, Photo, Type row |
 | Selected segment | `#FFFFFF` | `#3A473E` | The chosen part of a segmented control |
+| Selected number | `#CDE7D2` | `#416B4B` | The amount sheet's number while the next key replaces it (`docs/design/log-ux/`; dark is the theme's text selection, the primary at 40 % over the surface) |
 | Line | `#D3DCD0` | `#2A362E` | The timeline's line, a day's empty bar, the outline of a switched-off store |
 | Divider | `#E7EAE5` | `#232E27` | A line between parts of a card, the chart's grid |
 | Row divider | `#EEF0EC` | `#222B25` | A line between rows of a list |

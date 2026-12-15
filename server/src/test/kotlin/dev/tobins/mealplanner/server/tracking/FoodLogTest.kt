@@ -2,12 +2,14 @@ package dev.tobins.mealplanner.server.tracking
 
 import dev.tobins.mealplanner.api.ActivityLevel
 import dev.tobins.mealplanner.api.DayView
+import dev.tobins.mealplanner.api.DiaryDay
 import dev.tobins.mealplanner.api.FoodBasis
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.LabelNutrition
 import dev.tobins.mealplanner.api.LogEntry
 import dev.tobins.mealplanner.api.LogFoodInput
+import dev.tobins.mealplanner.api.LogFoodsInput
 import dev.tobins.mealplanner.api.LogTextInput
 import dev.tobins.mealplanner.api.LoggedFood
 import dev.tobins.mealplanner.api.MealFoodInput
@@ -236,6 +238,22 @@ class FoodLogTest {
         assertEquals(HttpStatusCode.NotFound, http.put("/api/log/999999/food") { setBody(MealFoodInput(k.bar.id, 1.0, "bar")) }.status)
         assertEquals(HttpStatusCode.NotFound, http.put("/api/log/999999") { setBody(LogTextInput("Apple", 80.0, 0.5)) }.status)
         assertEquals(listOf(entry), http.day().extras)
+    }
+
+    @Test
+    fun aFoodCountedInAPortionIsLoggedIn150GramsAndTheDiaryKeepsTheGrams() = testApplication {
+        // Issue 521: the amount sheet offers grams for a food counted in a portion; the log needs nothing new for it.
+        start()
+        val http = clientFor("alice")
+        val k = http.kitchen("alice")
+
+        val day = ok(http.post("/api/diary/foods") { setBody(LogFoodsInput(week, "16:00", listOf(MealFoodInput(k.bar.id, 150.0, "g")))) }, HttpStatusCode.Created).body<DiaryDay>()
+        assertEquals(day, http.get("/api/diary/$week").body<DiaryDay>())
+
+        val entry = day.groups.single().entries.single()
+        assertEquals(LoggedFood(k.bar.id, "Protein bar", 150.0, "g"), entry.food, "150 g, not bars")
+        assertEquals("150 g Protein bar", entry.description)
+        assertEquals(listOf(600.0, 45.0, 7.5), listOf(entry.kcal, entry.proteinG, entry.fibreG).map(::rounded), "150 g of 400 kcal, 30 g protein and 5 g fibre in 100 g")
     }
 
     @Test

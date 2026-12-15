@@ -20,6 +20,7 @@ import dev.tobins.mealplanner.api.RecentFood
 import dev.tobins.mealplanner.api.RecipeServing
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ingredients.FoodSource
+import dev.tobins.mealplanner.app.ingredients.ScanResult
 import dev.tobins.mealplanner.app.ui.AppError
 import dev.tobins.mealplanner.app.ui.Load
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -111,6 +112,13 @@ class LogFoodStateTest {
 
     private fun LogFoodState.shown(): List<LogRow> = (rows as Load.Ready).value
 
+    /** Opens the amount sheet of [row], types [typed] on its keys and adds it to the meal, as the screen does. */
+    private fun LogFoodState.amountOnSheet(row: LogRow.OfFood, typed: String) {
+        openAmount(row)
+        typed.forEach(sheet!!::press)
+        addFromSheet()
+    }
+
     private fun LogFoodState.food(name: String) = shown().filterIsInstance<LogRow.OfFood>().first { it.name == name }
 
     // --- The lists
@@ -138,7 +146,7 @@ class LogFoodStateTest {
 
         assertEquals(Nutrient.PROTEIN, screen.state.food("Skyr, plain").highlight?.nutrient)
         assertEquals(Nutrient.FIBRE, screen.state.food("Apple").highlight?.nutrient)
-        screen.state.setAmount(screen.state.food("Skyr, plain"), 10.0)
+        screen.state.amountOnSheet(screen.state.food("Skyr, plain"), "10")
         assertNull(screen.state.food("Skyr, plain").highlight, "a little skyr is rich in nothing")
     }
 
@@ -219,13 +227,13 @@ class LogFoodStateTest {
         val screen = screen(lately())
         screen.state.loadAll()
 
-        screen.state.setAmount(screen.state.food("Apple"), 2.0)
+        screen.state.amountOnSheet(screen.state.food("Apple"), "2")
 
         assertEquals(listOf(Pick.OfFood(2, 2.0, "piece")), screen.state.picks.toList())
         assertEquals(156, screen.state.pickedKcal)
         assertEquals(156, screen.state.food("Apple").kcal)
 
-        screen.state.setAmount(screen.state.food("Apple"), 0.5)
+        screen.state.amountOnSheet(screen.state.food("Apple"), "0.5")
         assertEquals(listOf(Pick.OfFood(2, 0.5, "piece")), screen.state.picks.toList(), "it replaces the amount, and picks it once")
         assertEquals(39, screen.state.pickedKcal)
     }
@@ -235,9 +243,10 @@ class LogFoodStateTest {
         val screen = screen(lately())
         screen.state.loadAll()
 
-        screen.state.setAmount(screen.state.food("Apple"), 0.0)
+        screen.state.amountOnSheet(screen.state.food("Apple"), "0")
 
         assertEquals(emptyList(), screen.state.picks.toList())
+        assertTrue(screen.state.sheet != null, "the sheet stays open for an amount")
     }
 
     // --- The search
@@ -336,7 +345,7 @@ class LogFoodStateTest {
         val screen = screen(lately())
         screen.state.loadAll()
         screen.state.toggle(screen.state.food("Skyr, plain"))
-        screen.state.setAmount(screen.state.food("Apple"), 2.0)
+        screen.state.amountOnSheet(screen.state.food("Apple"), "2")
         screen.state.earlier()
         screen.state.earlier()
         var logged = false
@@ -436,7 +445,7 @@ class LogFoodStateTest {
         val screen = screen(lately())
         screen.state.loadAll()
         screen.state.toggle(screen.state.food("Skyr, plain"))
-        screen.state.setAmount(screen.state.food("Apple"), 2.0)
+        screen.state.amountOnSheet(screen.state.food("Apple"), "2")
         screen.state.show(LogTab.RECIPES)
         screen.state.toggle(screen.state.shown().first())
 
@@ -639,6 +648,211 @@ class LogFoodStateTest {
 
         assertNull(screen.state.newFood)
         assertEquals(emptyList(), screen.state.picks.toList())
+    }
+
+    // --- Ready for the next food, and the amount sheet (issue 521)
+
+    /** A protein bar of 55 g, 360 kcal in 100 g, which is counted in bars. */
+    private val bar = Ingredient(
+        5, "Protein bar", null, null, null, null, null, false,
+        label = label(360.0, 36.0, 6.0), portions = listOf(Portion("bar", grams = 55.0)),
+    )
+
+    private fun withBar() = lately().apply {
+        catalogue = catalogue + bar
+        recent = listOf(RecentFood(5, "Protein bar", 1.0, "bar")) + recent
+    }
+
+    @Test
+    fun openingAsksForTheSearchsFocus() = runTest {
+        val screen = screen(lately())
+
+        assertEquals(1, screen.state.searchFocus, "the screen opens with the search focused")
+    }
+
+    @Test
+    fun afterPlusTheSearchIsEmptyAndAsksForTheFocusAgain() = runTest {
+        val screen = screen(lately())
+        screen.state.loadAll()
+        screen.state.type("skyr")
+        val focus = screen.state.searchFocus
+
+        screen.state.toggle(screen.state.food("Skyr, plain"))
+
+        assertEquals("", screen.state.query)
+        assertEquals(focus + 1, screen.state.searchFocus)
+        assertEquals(listOf(Pick.OfFood(1, 300.0, "g")), screen.state.picks.toList())
+        screen.state.toggle(screen.state.food("Skyr, plain"))
+        assertEquals(focus + 1, screen.state.searchFocus, "taking a food out again asks nothing")
+    }
+
+    @Test
+    fun aNameOpensTheSheetWithTheAmountOfLastTimeSelected() = runTest {
+        val screen = screen(withBar())
+        screen.state.loadAll()
+
+        screen.state.openAmount(screen.state.food("Skyr, plain"))
+
+        val sheet = screen.state.sheet!!
+        assertEquals("Skyr, plain", sheet.food.name)
+        assertEquals(listOf("300", "g", true, true), listOf(sheet.text, sheet.unit, sheet.selected, sheet.lastTime))
+        assertEquals(189, sheet.kcal)
+    }
+
+    @Test
+    fun addToTheMealPicksTheAmountEmptiesTheSearchAndClosesTheSheet() = runTest {
+        val screen = screen(withBar())
+        screen.state.loadAll()
+        screen.state.type("skyr")
+        screen.state.openAmount(screen.state.food("Skyr, plain"))
+        val focus = screen.state.searchFocus
+        "200".forEach(screen.state.sheet!!::press)
+
+        screen.state.addFromSheet()
+
+        assertNull(screen.state.sheet)
+        assertEquals("", screen.state.query)
+        assertEquals(focus + 1, screen.state.searchFocus)
+        assertEquals(listOf(Pick.OfFood(1, 200.0, "g")), screen.state.picks.toList())
+        assertEquals(126, screen.state.pickedKcal)
+
+        // Opened again, it shows the amount picked, and adding replaces it.
+        screen.state.openAmount(screen.state.food("Skyr, plain"))
+        assertEquals("200", screen.state.sheet!!.text)
+        assertFalse(screen.state.sheet!!.lastTime, "200 g is what is picked, not what was logged last time")
+        screen.state.sheet!!.press('5')
+        screen.state.addFromSheet()
+        assertEquals(listOf(Pick.OfFood(1, 5.0, "g")), screen.state.picks.toList())
+    }
+
+    @Test
+    fun cancelPicksNothingAndLeavesTheFocusAlone() = runTest {
+        val screen = screen(withBar())
+        screen.state.loadAll()
+        screen.state.openAmount(screen.state.food("Apple"))
+        val focus = screen.state.searchFocus
+
+        screen.state.closeAmount()
+
+        assertNull(screen.state.sheet)
+        assertEquals(focus, screen.state.searchFocus, "asking for the focus would scroll the list under the next press")
+        assertEquals(emptyList(), screen.state.picks.toList())
+    }
+
+    @Test
+    fun logAtLogsWhatWasPickedAndThisFoodTogether() = runTest {
+        val screen = screen(withBar())
+        screen.state.loadAll()
+        screen.state.toggle(screen.state.food("Apple"))
+        screen.state.openAmount(screen.state.food("Skyr, plain"))
+        "250".forEach(screen.state.sheet!!::press)
+        var logged = false
+
+        screen.state.logFromSheet { logged = true }
+        advanceUntilIdle()
+
+        assertTrue(logged)
+        assertEquals(
+            listOf(LogFoodsInput(date, "16:20", listOf(MealFoodInput(2, 1.0, "piece"), MealFoodInput(1, 250.0, "g")))),
+            screen.server.foodsLogged,
+        )
+        assertNull(screen.state.sheet)
+        assertEquals(emptyList(), screen.state.picks.toList())
+    }
+
+    @Test
+    fun aFoodCountedInAPortionIsLoggedAs150Grams() = runTest {
+        val screen = screen(withBar())
+        screen.state.loadAll()
+        screen.state.openAmount(screen.state.food("Protein bar"))
+        val sheet = screen.state.sheet!!
+        assertEquals(listOf("1", "bar", 198), listOf(sheet.text, sheet.unit, sheet.kcal))
+
+        sheet.choose("g")
+        "150".forEach(sheet::press)
+        assertEquals(540, sheet.kcal)
+        screen.state.logFromSheet {}
+        advanceUntilIdle()
+
+        assertEquals(listOf(MealFoodInput(5, 150.0, "g")), screen.server.foodsLogged.single().foods)
+        assertEquals("150 g", foodAmount(150.0, "g", Strings.English), "the diary says an entry's amount so")
+    }
+
+    @Test
+    fun anAmountHeavierThanTheServerTakesIsNeitherAddedNorLogged() = runTest {
+        val screen = screen(withBar())
+        screen.state.loadAll()
+        screen.state.openAmount(screen.state.food("Protein bar"))
+        val sheet = screen.state.sheet!!
+        "91".forEach(sheet::press)
+        assertTrue(sheet.tooMuch, "91 bars of 55 g weigh 5005 g, more than ${MealFoodInput.MAX_GRAMS} g")
+        assertFalse(sheet.ready)
+
+        screen.state.addFromSheet()
+        screen.state.logFromSheet {}
+        advanceUntilIdle()
+        assertEquals(sheet, screen.state.sheet, "the sheet stays open")
+        assertEquals(emptyList(), screen.state.picks.toList())
+        assertEquals(emptyList(), screen.server.foodsLogged)
+
+        sheet.erase()
+        assertFalse(sheet.tooMuch)
+        assertTrue(sheet.ready)
+    }
+
+    @Test
+    fun aNevoFoodFromTheSheetIsMadeAnIngredientThenPickedInTheAmount() = runTest {
+        val server = lately().apply { nevo = listOf(nevoOats) }
+        val screen = screen(server)
+        screen.state.loadAll()
+        screen.state.type("porridge")
+        screen.state.searchFoods()
+
+        screen.state.openAmount(screen.state.food("Porridge oats"))
+        assertEquals(listOf("100", "g", false), screen.state.sheet!!.let { listOf(it.text, it.unit, it.lastTime) })
+        assertEquals(372, screen.state.sheet!!.kcal)
+        "40".forEach(screen.state.sheet!!::press)
+        screen.state.addFromSheet()
+        advanceUntilIdle()
+
+        assertEquals(listOf(Pick.OfFood(90, 40.0, "g")), screen.state.picks.toList())
+        assertNull(screen.state.sheet)
+        assertEquals("", screen.state.query)
+    }
+
+    @Test
+    fun theSheetIsKeptForAReCreatedActivity() = runTest {
+        val screen = screen(withBar())
+        screen.state.loadAll()
+        screen.state.openAmount(screen.state.food("Protein bar"))
+        screen.state.sheet!!.choose("g")
+        screen.state.sheet!!.press('9')
+
+        val json = Json
+        val place = json.decodeFromString(LogFoodState.Place.serializer(), json.encodeToString(LogFoodState.Place.serializer(), screen.state.place))
+        val again = screen(screen.server, place).state
+
+        assertEquals(listOf("9", "g", false), again.sheet!!.let { listOf(it.text, it.unit, it.selected) })
+        assertEquals("Protein bar", again.sheet!!.food.name)
+    }
+
+    // --- Scan
+
+    @Test
+    fun aScanOpensTheNewFoodFormWithWhatItCameTo() = runTest {
+        val screen = screen(lately())
+
+        screen.state.scanned(ScanResult.Read("8712345678906"))
+        assertEquals(FoodSource.BARCODE, screen.state.newFood)
+        assertEquals(ScanResult.Read("8712345678906"), screen.state.scanned)
+        val json = Json
+        assertEquals(screen.state.place, json.decodeFromString(LogFoodState.Place.serializer(), json.encodeToString(LogFoodState.Place.serializer(), screen.state.place)))
+
+        screen.state.cancelNew()
+        assertNull(screen.state.newFood)
+        assertNull(screen.state.scanned, "the form opened again by hand does not take the scan again")
+        screen.state.scanned(ScanResult.Refused)
+        assertEquals(ScanResult.Refused, screen.state.scanned)
     }
 
     // --- What a re-created activity keeps

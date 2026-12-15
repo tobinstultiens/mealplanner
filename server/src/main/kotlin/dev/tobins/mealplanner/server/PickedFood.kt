@@ -10,7 +10,6 @@ import dev.tobins.mealplanner.nutrition.units
 import dev.tobins.mealplanner.nutrition.values
 import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.recipes.toIngredientLine
-import dev.tobins.mealplanner.server.plan.MealAdjustments
 import dev.tobins.mealplanner.server.plan.SlotFoods
 import dev.tobins.mealplanner.server.tracking.FoodLogging
 
@@ -20,8 +19,8 @@ import dev.tobins.mealplanner.server.tracking.FoodLogging
  * count it alike, so that a bar in the log counts what the same bar in a slot does.
  */
 
-/** More than one food weighs: a typing mistake rather than an amount, as for a meal's own lines. */
-const val MAX_FOOD_GRAMS = MealAdjustments.MAX_GRAMS
+/** More than one food weighs: a typing mistake rather than an amount, as for a meal's own lines; shared, so that the app's amount sheet waits below it. */
+const val MAX_FOOD_GRAMS = MealFoodInput.MAX_GRAMS
 
 /**
  * [input] as the line of a food of [ingredient], the one it names: a positive amount of one of the units [ingredient] has

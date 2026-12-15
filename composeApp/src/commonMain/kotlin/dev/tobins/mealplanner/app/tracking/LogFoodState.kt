@@ -21,6 +21,7 @@ import dev.tobins.mealplanner.api.RecipeServing
 import dev.tobins.mealplanner.app.Language
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ingredients.FoodSource
+import dev.tobins.mealplanner.app.ingredients.ScanResult
 import dev.tobins.mealplanner.app.recipes.FoodSearchState
 import dev.tobins.mealplanner.app.recipes.Found
 import dev.tobins.mealplanner.app.recipes.found
@@ -150,6 +151,10 @@ internal sealed interface LogRow {
  * group, and each combo and each recipe as the group of its own that the server makes of it; what went through is no longer
  * picked, so that a second try sends only the rest. Only one change runs at a time ([busy]); a failure is said with [say] and
  * the screen stays as it was.
+ *
+ * Issue 521: the amount sheet of a food ([sheet]) picks it in another amount or logs it at once; what is added empties the
+ * search and asks the focus for it again ([searchFocus]); a scan started on the screen opens the new-food form with what it
+ * came to ([scanned]).
  */
 internal class LogFoodState(
     private val server: LogFoodServer,
@@ -170,6 +175,10 @@ internal class LogFoodState(
         val newFood: FoodSource? = null,
         /** The id of the food whose form is open to change it, or null. */
         val editFood: Long? = null,
+        /** The amount sheet open over the list, or null. */
+        val sheet: AmountSheetState.Place? = null,
+        /** What the scan that opened the new-food form came to, for the form to take; null when it was not opened by a scan. */
+        val scanned: ScanResult? = null,
     )
 
     /** The ISO date the food is logged on: the day the diary showed. */
@@ -194,6 +203,21 @@ internal class LogFoodState(
     var editFood: Long? by mutableStateOf(place.editFood)
         private set
 
+    /** What the scan that opened the new-food form came to, which the form takes as its first scan; null when it was not opened by a scan. */
+    var scanned: ScanResult? by mutableStateOf(place.scanned)
+        private set
+
+    /** The amount sheet of a food, open over the list (issue 521), or null while it is not open. */
+    var sheet: AmountSheetState? by mutableStateOf(place.sheet?.let(::sheetAt))
+        private set
+
+    /**
+     * How often the search asked for the focus, with the keyboard: when the screen opens and after a food was added (issue 521).
+     * A key of the screen's effect that gives it the focus.
+     */
+    var searchFocus: Int by mutableIntStateOf(1)
+        private set
+
     /** What is picked, in the order it was picked. */
     val picks = mutableStateListOf<Pick>().apply { addAll(place.picks) }
 
@@ -216,7 +240,7 @@ internal class LogFoodState(
     /** The account's ingredients once loaded. */
     val ingredients: List<Ingredient>? get() = (catalogue as? Load.Ready)?.value
 
-    val place: Place get() = Place(date, time, tab, query, picks.toList(), newFood, editFood)
+    val place: Place get() = Place(date, time, tab, query, picks.toList(), newFood, editFood, sheet?.place, scanned)
 
     /** The food the form is open to change, from the catalogue as it is now. */
     val editing: Ingredient? get() = editFood?.let { id -> ingredients?.firstOrNull { it.id == id } }
@@ -281,27 +305,110 @@ internal class LogFoodState(
         time = clock((hourAndMinute(time).first + 1) % 24, 0)
     }
 
-    /** Picks [row] or, when it is picked, takes it out again. A NEVO food the account has not got is made an ingredient first. */
+    /**
+     * Picks [row] or, when it is picked, takes it out again. A NEVO food the account has not got is made an ingredient first.
+     * What is added empties the search and gives it the focus again, for the next food.
+     */
     fun toggle(row: LogRow) {
         if (busy) return
         val pick = row.pick
         when {
             isPicked(row) -> picks.removeAll { it.key == row.key }
-            pick != null -> picks += pick
+            pick != null -> {
+                picks += pick
+                readyForNext()
+            }
             row is LogRow.OfFood && row.newFood != null -> addNewFood(row.newFood)
         }
     }
 
-    /** Picks the food of [row] in [amount] of the unit it is in, in place of what was picked of it. */
-    fun setAmount(row: LogRow.OfFood, amount: Double) {
-        if (busy || amount <= 0) return
-        val pick = row.pick?.copy(amount = amount) ?: return
+    /**
+     * Opens the amount sheet of the food of [row], with the amount it shows selected: the one picked, else the one of last
+     * time, else the one the food starts in. A NEVO food the account has not got is made an ingredient only once it is added.
+     */
+    fun openAmount(row: LogRow.OfFood) {
+        if (busy) return
+        val food = row.pick?.let { pick -> ingredients?.firstOrNull { it.id == pick.ingredientId } }
+            ?: row.newFood?.let { Ingredient(NEW_FOOD_ID, row.name, it, null, null, null, null, false) }
+            ?: return
+        val lastTime = row.pick != null && !isPicked(row) && recent.ready.orEmpty().any { it.ingredientId == food.id && it.amount == row.amount && it.unit == row.unit }
+        sheet = sheetAt(AmountSheetState.Place(food, row.amount, row.unit, lastTime))
+    }
+
+    /**
+     * Closes the amount sheet without picking anything. The search does not ask for the focus: that would scroll the list up
+     * to it under the person's finger, and a press during that scroll only stops it (the emulator check of issue 521).
+     */
+    fun closeAmount() {
+        sheet = null
+    }
+
+    /** "Add to the meal": picks the food of the sheet in its amount, in place of what was picked of it, and closes the sheet. */
+    fun addFromSheet() {
+        val open = sheet ?: return
+        val amount = open.amount?.takeIf { open.ready } ?: return
+        if (busy) return
+        pickFromSheet(open, amount) {}
+    }
+
+    /**
+     * "Log at": picks the food of the sheet as [addFromSheet] does and logs it with everything picked before, at [time] on
+     * [date]; [onLogged] once all of it went through.
+     */
+    fun logFromSheet(onLogged: () -> Unit) {
+        val open = sheet ?: return
+        val amount = open.amount?.takeIf { open.ready } ?: return
+        if (busy) return
+        pickFromSheet(open, amount) { log(onLogged) }
+    }
+
+    /** Picks [amount] of the sheet's food in its unit, making a NEVO food an ingredient first; then [then]. */
+    private fun pickFromSheet(open: AmountSheetState, amount: Double, then: () -> Unit) {
+        val food = open.food
+        if (food.id != NEW_FOOD_ID) {
+            pick(Pick.OfFood(food.id, amount, open.unit))
+            sheet = null
+            readyForNext()
+            then()
+            return
+        }
+        val nevo = food.food ?: return
+        busy = true
+        scope.launch {
+            val made = make(nevo) ?: return@launch
+            pick(Pick.OfFood(made.id, amount, open.unit))
+            busy = false
+            sheet = null
+            readyForNext()
+            then()
+        }
+    }
+
+    /** [pick] in place of what was picked of its food, or added after what is picked. */
+    private fun pick(pick: Pick.OfFood) {
         val at = picks.indexOfFirst { it.key == pick.key }
         if (at >= 0) picks[at] = pick else picks += pick
     }
 
+    /** After a food was added: the search is empty and has the focus again. */
+    private fun readyForNext() {
+        query = ""
+        searchFocus++
+    }
+
+    /**
+     * What a scan started from the row's "Scan" came to: the new-food form opens on its barcode source and takes it, as it
+     * takes a scan of its own (a barcode is looked up; a refusal or a camera that could not open is said in its panel).
+     */
+    fun scanned(result: ScanResult) {
+        if (busy) return
+        scanned = result
+        newFood = FoodSource.BARCODE
+    }
+
     /** Opens the new-food form to add a food that was not found, with the source the person chose. */
     fun addNew(source: FoodSource) {
+        scanned = null
         newFood = source
     }
 
@@ -309,6 +416,7 @@ internal class LogFoodState(
     fun cancelNew() {
         newFood = null
         editFood = null
+        scanned = null
     }
 
     /** Opens the form filled in with the food of [row], to change it; nothing happens for a food that is not the account's to change. */
@@ -340,6 +448,7 @@ internal class LogFoodState(
         val pick = made.portions.firstOrNull()?.let { Pick.OfFood(made.id, 1.0, it.name) } ?: pickOf(made)
         picks += pick
         newFood = null
+        scanned = null
         if (logPortion) logOnly(pick, onLogged)
     }
 
@@ -422,21 +531,31 @@ internal class LogFoodState(
     private fun addNewFood(food: Food) {
         busy = true
         scope.launch {
-            val all = ingredients.orEmpty()
-            when (val made = load { server.createIngredient(IngredientInput(nameFor(food, all), nevoCode = food.nevoCode)) }) {
-                is Load.Ready -> {
-                    catalogue = Load.Ready(all + made.value)
-                    picks += pickOf(made.value)
-                    busy = false
-                }
-                is Load.Failed -> {
-                    busy = false
-                    say(changeFailureSentence(made, TrackingMsg.LOG_FOOD_ADD_FAILED))
-                }
-                Load.Loading -> busy = false
+            val made = make(food) ?: return@launch
+            picks += pickOf(made)
+            busy = false
+            readyForNext()
+        }
+    }
+
+    /** Makes the account an ingredient of the NEVO [food] and puts it in the catalogue; null, said and no longer [busy], when that failed. */
+    private suspend fun make(food: Food): Ingredient? {
+        val all = ingredients.orEmpty()
+        return when (val made = load { server.createIngredient(IngredientInput(nameFor(food, all), nevoCode = food.nevoCode)) }) {
+            is Load.Ready -> made.value.also { catalogue = Load.Ready(all + it) }
+            is Load.Failed -> {
+                busy = false
+                say(changeFailureSentence(made, TrackingMsg.LOG_FOOD_ADD_FAILED))
+                null
+            }
+            Load.Loading -> {
+                busy = false
+                null
             }
         }
     }
+
+    private fun sheetAt(place: AmountSheetState.Place) = AmountSheetState(place, strings().locale.decimalSeparator)
 
     private fun pickOf(ingredient: Ingredient): Pick.OfFood = startingAmountOf(ingredient).let { (amount, unit) -> Pick.OfFood(ingredient.id, amount, unit) }
 
@@ -508,6 +627,9 @@ internal class LogFoodState(
     companion object {
         /** A search of fewer letters asks nothing. */
         const val MIN_QUERY = 2
+
+        /** The id of the sheet's food while it is a NEVO food the account has not got yet. */
+        private const val NEW_FOOD_ID = 0L
 
         /** The place the screen starts at: [date] at [now] (`HH:mm`), on the Recent list. */
         fun start(date: String, now: String) = Place(date, now)

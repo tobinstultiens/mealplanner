@@ -1,5 +1,6 @@
 package dev.tobins.mealplanner.server.plan
 
+import dev.tobins.mealplanner.api.MealFoodInput
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.MealLine
 import dev.tobins.mealplanner.api.MealLineChange
@@ -178,8 +179,8 @@ class MealAdjustments(
         recipes.linesWithIngredients(listOf(meal.recipeId))[meal.recipeId] ?: RecipeLines(1, emptyList())
 
     companion object {
-        /** More than any one ingredient of a meal weighs: a typing mistake rather than an amount. */
-        const val MAX_GRAMS = 5000.0
+        /** More than any one ingredient of a meal weighs: a typing mistake rather than an amount; what a food may weigh. */
+        const val MAX_GRAMS = MealFoodInput.MAX_GRAMS
 
         /** More lines than a meal has: a list sent by mistake. */
         const val MAX_LINES = 100

@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.assertCountEquals
 import dev.tobins.mealplanner.api.ComboInput
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.LogComboInput
@@ -26,6 +28,8 @@ import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.FakeBackend
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.Strings
+import dev.tobins.mealplanner.app.ingredients.BarcodeScanner
+import dev.tobins.mealplanner.app.ingredients.ScanResult
 import dev.tobins.mealplanner.app.ui.appClock
 import kotlinx.serialization.json.Json
 import org.junit.After
@@ -145,20 +149,72 @@ class LogFoodScreenTest {
     }
 
     @Test
-    fun aChangedAmountIsLoggedInThatAmount() {
+    fun theSearchHasTheFocusWhenTheScreenOpensAndTheHeaderSaysTheDay() {
         show()
 
-        compose.onNodeWithText("Apple").performScrollTo().performClick()
-        compose.onNode(hasText("Amount (piece)") and hasSetTextAction()).performTextReplacement("2")
-        compose.onNode(hasText("Save") and hasAnyAncestor(isDialog())).performClick()
-        waitFor("156 kcal picked")
-        compose.onNodeWithText("Log at 10:30").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(hasSetTextAction() and isFocused()).fetchSemanticsNodes().isNotEmpty() }
+        // The test's window is narrow: the day goes without its weekday there, so that the title keeps its line.
+        waitFor("18 Nov", substring = true)
+    }
 
+    @Test
+    fun aNameOpensTheAmountSheetAndAddToTheMealPicksTheAmountTypedOnItsKeys() {
+        show()
+        compose.onNode(hasSetTextAction()).performTextReplacement("app")
+        waitFor("Apple")
+
+        compose.onNodeWithText("Apple").performScrollTo().performClick()
+        waitFor("Add to the meal")
+        waitFor("52 kcal per 100 g · 1 piece last time")
+        compose.onNodeWithText("2").performClick()
+        waitFor("pieces · 300 g")
+        waitFor("156 kcal")
+        compose.onNodeWithText("Add to the meal").performClick()
+
+        waitFor("156 kcal picked")
+        compose.onNode(hasSetTextAction() and hasText("skyr, protein bar, traybake")).assertExists()
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(hasSetTextAction() and isFocused()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Log at 10:30").performClick()
         compose.waitUntil(timeoutMillis = 10_000) { done == 1 }
         assertEquals(
             listOf(LogFoodsInput(FakeBackend.TODAY, "10:30", listOf(MealFoodInput(302, 2.0, "piece")))),
             sent("POST /api/diary/foods").map { json.decodeFromString<LogFoodsInput>(it) },
         )
+    }
+
+    @Test
+    fun logAtOnTheSheetLogsWhatWasPickedWithThisFoodInGrams() {
+        show()
+        press("Add Apple")
+        waitFor("78 kcal picked")
+
+        compose.onNodeWithText("Protein bar, caramel").performScrollTo().performClick()
+        waitFor("198 kcal")
+        compose.onNodeWithText("gram").performClick()
+        waitFor("55")
+        compose.onNodeWithText("1").performClick()
+        compose.onNodeWithText("5").performClick()
+        compose.onNodeWithText("0").performClick()
+        waitFor("540 kcal")
+        compose.onNodeWithText("Log at 10:30").performClick()
+
+        compose.waitUntil(timeoutMillis = 10_000) { done == 1 }
+        assertEquals(
+            listOf(LogFoodsInput(FakeBackend.TODAY, "10:30", listOf(MealFoodInput(302, 1.0, "piece"), MealFoodInput(301, 150.0, "g")))),
+            sent("POST /api/diary/foods").map { json.decodeFromString<LogFoodsInput>(it) },
+        )
+    }
+
+    @Test
+    fun cancelClosesTheSheetAndPicksNothing() {
+        show()
+
+        compose.onNodeWithText("Skyr, plain").performScrollTo().performClick()
+        waitFor("Add to the meal")
+        compose.onNodeWithText("Cancel").performClick()
+
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Add to the meal").fetchSemanticsNodes().isEmpty() }
+        waitFor("0 kcal picked")
     }
 
     @Test
@@ -231,13 +287,90 @@ class LogFoodScreenTest {
     }
 
     @Test
-    fun scanOpensTheNewFoodFormInPlaceOfTheList() {
+    fun withoutACameraScanOpensTheNewFoodFormInPlaceOfTheList() {
         show()
 
         compose.onNodeWithText("Scan").performClick()
         waitFor("New food")
         waitFor("Look up")
         assertTrue(compose.onAllNodesWithText("Search foods, products and recipes").fetchSemanticsNodes().isEmpty())
+    }
+
+    /** A camera that opens when asked and reads what the test says. */
+    private class FakeScanner : BarcodeScanner {
+        override var onResult: ((ScanResult) -> Unit)? = null
+        override val cameraAllowed = true
+        var opened = 0
+
+        override fun scan() {
+            opened++
+        }
+
+        override fun openSettings() = Unit
+    }
+
+    private fun showWith(scanner: BarcodeScanner) {
+        compose.setContent { CompositionLocalProvider(LocalStrings provides Strings.English) { LogFoodScreen(api, FakeBackend.TODAY, { left++ }, { done++ }, scanner) } }
+        waitFor("Protein bar, caramel")
+    }
+
+    @Test
+    fun scanOpensTheCameraAtOnceAndClosingItLeavesLogFood() {
+        val scanner = FakeScanner()
+        showWith(scanner)
+
+        compose.onNodeWithText("Scan").performClick()
+        assertEquals(1, scanner.opened)
+        // Closed without a barcode: the scanner gives nothing, and Log food is as it was.
+        compose.waitForIdle()
+        waitFor("Search foods, products and recipes")
+        assertTrue(compose.onAllNodesWithText("New food").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun cancelLeavesTheListWhereItWasSoThatTheNextPressIsNotTakenByAScroll() {
+        val scanner = FakeScanner()
+        showWith(scanner)
+        // A row low in the list: the column is scrolled to reach it.
+        compose.onNodeWithText("Cottage cheese").performScrollTo()
+        compose.waitForIdle()
+        val row = compose.onNodeWithText("Cottage cheese").fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithText("Cottage cheese").performClick()
+        waitFor("Add to the meal")
+
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Add to the meal").fetchSemanticsNodes().isEmpty() }
+        compose.waitForIdle()
+        // Giving the search the focus back scrolled the list up to it, and a press during that scroll only stopped it.
+        assertEquals(row, compose.onNodeWithText("Cottage cheese").fetchSemanticsNode().boundsInRoot, "the list did not move")
+        compose.onAllNodes(hasSetTextAction() and isFocused()).assertCountEquals(0)
+        compose.onNodeWithText("Scan").performScrollTo().performClick()
+        assertEquals(1, scanner.opened)
+    }
+
+    @Test
+    fun aBarcodeReadOnLogFoodIsLookedUpInTheNewFoodForm() {
+        val scanner = FakeScanner()
+        showWith(scanner)
+
+        compose.onNodeWithText("Scan").performClick()
+        compose.runOnIdle { scanner.onResult!!(ScanResult.Read("8712800035626")) }
+
+        waitFor("New food")
+        compose.waitUntil(timeoutMillis = 10_000) { "GET /api/products/barcode/8712800035626" in backend.requests }
+        waitFor("Optimel Drinkyoghurt framboos", substring = true)
+    }
+
+    @Test
+    fun aRefusedCameraIsSaidInTheNewFoodForm() {
+        val scanner = FakeScanner()
+        showWith(scanner)
+
+        compose.onNodeWithText("Scan").performClick()
+        compose.runOnIdle { scanner.onResult!!(ScanResult.Refused) }
+
+        waitFor("New food")
+        waitFor("The camera is not allowed", substring = true)
     }
 
     // --- Edit food (issue 501)
