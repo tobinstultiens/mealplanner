@@ -3,6 +3,7 @@ package dev.tobins.mealplanner.app.ui
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -39,7 +40,8 @@ class OverlayTest {
         compose.setContent {
             OverlayHost {
                 Scaffold(bottomBar = { Text("Diary") }) { padding ->
-                    Box(Modifier.fillMaxSize()) {
+                    // The layer is asked for inside the screen's padding, and still covers the bar below it.
+                    Box(Modifier.fillMaxSize().padding(padding)) {
                         Text("Log food")
                         if (open) Overlay { Box(Modifier.fillMaxSize().testTag("layer")) }
                     }

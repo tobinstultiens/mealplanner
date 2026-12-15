@@ -112,6 +112,13 @@ class LogFoodStateTest {
 
     private fun LogFoodState.shown(): List<LogRow> = (rows as Load.Ready).value
 
+    /** Opens the amount sheet of [row], types [typed] on its keys and adds it to the meal, as the screen does. */
+    private fun LogFoodState.amountOnSheet(row: LogRow.OfFood, typed: String) {
+        openAmount(row)
+        typed.forEach(sheet!!::press)
+        addFromSheet()
+    }
+
     private fun LogFoodState.food(name: String) = shown().filterIsInstance<LogRow.OfFood>().first { it.name == name }
 
     // --- The lists
@@ -139,7 +146,7 @@ class LogFoodStateTest {
 
         assertEquals(Nutrient.PROTEIN, screen.state.food("Skyr, plain").highlight?.nutrient)
         assertEquals(Nutrient.FIBRE, screen.state.food("Apple").highlight?.nutrient)
-        screen.state.setAmount(screen.state.food("Skyr, plain"), 10.0)
+        screen.state.amountOnSheet(screen.state.food("Skyr, plain"), "10")
         assertNull(screen.state.food("Skyr, plain").highlight, "a little skyr is rich in nothing")
     }
 
@@ -220,13 +227,13 @@ class LogFoodStateTest {
         val screen = screen(lately())
         screen.state.loadAll()
 
-        screen.state.setAmount(screen.state.food("Apple"), 2.0)
+        screen.state.amountOnSheet(screen.state.food("Apple"), "2")
 
         assertEquals(listOf(Pick.OfFood(2, 2.0, "piece")), screen.state.picks.toList())
         assertEquals(156, screen.state.pickedKcal)
         assertEquals(156, screen.state.food("Apple").kcal)
 
-        screen.state.setAmount(screen.state.food("Apple"), 0.5)
+        screen.state.amountOnSheet(screen.state.food("Apple"), "0.5")
         assertEquals(listOf(Pick.OfFood(2, 0.5, "piece")), screen.state.picks.toList(), "it replaces the amount, and picks it once")
         assertEquals(39, screen.state.pickedKcal)
     }
@@ -236,9 +243,10 @@ class LogFoodStateTest {
         val screen = screen(lately())
         screen.state.loadAll()
 
-        screen.state.setAmount(screen.state.food("Apple"), 0.0)
+        screen.state.amountOnSheet(screen.state.food("Apple"), "0")
 
         assertEquals(emptyList(), screen.state.picks.toList())
+        assertTrue(screen.state.sheet != null, "the sheet stays open for an amount")
     }
 
     // --- The search
@@ -337,7 +345,7 @@ class LogFoodStateTest {
         val screen = screen(lately())
         screen.state.loadAll()
         screen.state.toggle(screen.state.food("Skyr, plain"))
-        screen.state.setAmount(screen.state.food("Apple"), 2.0)
+        screen.state.amountOnSheet(screen.state.food("Apple"), "2")
         screen.state.earlier()
         screen.state.earlier()
         var logged = false
@@ -437,7 +445,7 @@ class LogFoodStateTest {
         val screen = screen(lately())
         screen.state.loadAll()
         screen.state.toggle(screen.state.food("Skyr, plain"))
-        screen.state.setAmount(screen.state.food("Apple"), 2.0)
+        screen.state.amountOnSheet(screen.state.food("Apple"), "2")
         screen.state.show(LogTab.RECIPES)
         screen.state.toggle(screen.state.shown().first())
 

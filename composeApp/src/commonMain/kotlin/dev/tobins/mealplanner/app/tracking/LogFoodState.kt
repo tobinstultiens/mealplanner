@@ -406,14 +406,6 @@ internal class LogFoodState(
         newFood = FoodSource.BARCODE
     }
 
-    /** Picks the food of [row] in [amount] of the unit it is in, in place of what was picked of it. */
-    fun setAmount(row: LogRow.OfFood, amount: Double) {
-        if (busy || amount <= 0) return
-        val pick = row.pick?.copy(amount = amount) ?: return
-        val at = picks.indexOfFirst { it.key == pick.key }
-        if (at >= 0) picks[at] = pick else picks += pick
-    }
-
     /** Opens the new-food form to add a food that was not found, with the source the person chose. */
     fun addNew(source: FoodSource) {
         scanned = null
