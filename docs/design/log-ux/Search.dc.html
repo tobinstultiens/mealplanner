@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Search: ready to type, one sheet for the amount</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#111312}
+a{color:#1F5C2E}a:hover{color:#123C1D}
+button,input{font-family:inherit}
+button{cursor:pointer}
+@keyframes tapring{0%{box-shadow:0 0 0 0 rgba(232,89,12,.85)}100%{box-shadow:0 0 0 14px rgba(232,89,12,0)}}
+.tap{outline:3px solid #E8590C;outline-offset:2px;animation:tapring 1.1s ease-out infinite}
+</style>
+</helmet>
+<div style="width: 390px; box-sizing: border-box; display: flex; flex-direction: column; font-variant-numeric: tabular-nums">
+
+<div style="height: 88px; overflow: hidden; box-sizing: border-box; padding: 8px 8px 8px 16px; background: #111312; color: #FDFDFD; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px">
+<span style="font-size: 14px; font-weight: 700">A meal of two: 7 actions, now 11</span>
+<span style="font-size: 12px; color: #C9D0CA; line-height: 1.35">{{caption}}</span>
+</div>
+<button type="button" onClick="{{ replay }}" style="min-height: 44px; padding: 0 12px; border: 1px solid #56605A; border-radius: 12px; background: none; color: #CFF57A; font-size: 13px; font-weight: 700">Replay</button>
+</div>
+
+<div style="position: relative; width: 390px; height: 844px; overflow: hidden; background: #F1F5EE">
+
+<sc-if value="{{ showLog }}" hint-placeholder-val="{{ true }}">
+<div style="position: absolute; inset: 0; display: flex; flex-direction: column">
+<header style="padding: 16px; display: flex; align-items: center; gap: 12px">
+<a href="Main.dc.html" aria-label="Close" style="width: 44px; height: 44px; margin-left: -10px; color: #111312; display: flex; align-items: center; justify-content: center; text-decoration: none">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+</a>
+<h1 style="margin: 0; flex: 1; letter-spacing: -0.025em; font-size: 24px; font-weight: 700">Log food</h1>
+<button type="button" aria-label="Change the day or time" style="min-height: 44px; padding: 0 14px; border: none; border-radius: 14px; background: #E2E9DF; color: #111312; font-size: 14px; font-weight: 700">Wed 9 Dec · 16:00</button>
+</header>
+
+<main style="padding: 0 16px; display: flex; flex-direction: column; gap: 12px; flex-grow: 1; min-height: 0; overflow: hidden">
+<div style="position: relative">
+<input type="search" aria-label="Search foods, products and recipes" placeholder="Search foods, products and recipes" value="{{q}}" onChange="{{ onQ }}" style="height: 50px; border-radius: 14px; border: none; box-shadow: 0 0 0 2px #1B6B3C; background: #FFFFFF; padding: 0 56px 0 14px; font-size: 16px; box-sizing: border-box; width: 100%">
+<a href="Scan.dc.html" aria-label="Scan a barcode" style="position: absolute; right: 3px; top: 3px; width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; color: #111312">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6v12M8 6v12M11 6v12M15 6v12M18 6v12M20 6v12"/></svg>
+</a>
+</div>
+<span style="font-size: 13px; font-weight: 600; color: #56605A">{{listTitle}}</span>
+<div style="background: #FFFFFF; box-shadow: 0 0 0 1px rgba(17,19,18,0.05), 0 1px 3px rgba(17,19,18,0.06); border-radius: 22px; padding: 4px 14px">
+<sc-for list="{{ items }}" as="it" hint-placeholder-count="3">
+<div style="display: flex; align-items: center; gap: 10px; min-height: 62px; border-bottom: 1px solid #EEF0EC">
+<button type="button" class="{{it.nameCls}}" onClick="{{ it.open }}" style="flex: 1; min-width: 0; min-height: 50px; border: none; background: none; padding: 0 4px; border-radius: 10px; text-align: left; display: flex; flex-direction: column; justify-content: center; gap: 2px; color: #111312">
+<span style="font-size: 15px; font-weight: 500">{{it.name}}</span>
+<span style="font-size: 12px; color: #56605A">{{it.detail}}</span>
+</button>
+<span style="font-size: 14px; font-weight: 600; white-space: nowrap">{{it.kcal}} kcal</span>
+<button type="button" aria-label="{{it.aria}}" class="{{it.addCls}}" onClick="{{ it.add }}" style="width: 44px; height: 44px; border-radius: 12px; border: none; background: {{it.bg}}; color: {{it.fg}}; font-size: 20px; font-weight: 600; line-height: 1">{{it.mark}}</button>
+</div>
+</sc-for>
+<div style="min-height: 48px; display: flex; align-items: center; font-size: 13px; color: #56605A">Not here? Scan it, photograph the label or type it, once.</div>
+</div>
+</main>
+
+<div style="padding: 10px 16px; background: #FFFFFF; box-shadow: 0 -1px 0 rgba(17,19,18,0.07); display: flex; align-items: center; gap: 12px">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 15px; font-weight: 700">{{pickedTitle}}</span>
+<span style="font-size: 12px; color: #56605A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{pickedText}}</span>
+</div>
+<button type="button" class="{{logCls}}" onClick="{{ logAll }}" style="min-height: 48px; padding: 0 18px; border: none; border-radius: 16px; background: {{logBg}}; color: {{logFg}}; font-size: 15px; font-weight: 700; white-space: nowrap">Log at 16:00</button>
+</div>
+
+<div aria-hidden="true" style="height: 226px; box-sizing: border-box; padding: 10px 4px; background: #D9DFD6; display: flex; flex-direction: column; gap: 9px">
+<sc-for list="{{ keyRows }}" as="r" hint-placeholder-count="3">
+<div style="display: flex; justify-content: center; gap: 5px">
+<sc-for list="{{ r.keys }}" as="k" hint-placeholder-count="9">
+<span style="width: 32px; height: 42px; border-radius: 6px; background: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 16px">{{k.k}}</span>
+</sc-for>
+</div>
+</sc-for>
+<div style="display: flex; justify-content: center; gap: 5px">
+<span style="width: 52px; height: 42px; border-radius: 6px; background: #C3CCC0; display: flex; align-items: center; justify-content: center; font-size: 13px">123</span>
+<span style="width: 216px; height: 42px; border-radius: 6px; background: #FFFFFF"></span>
+<span style="width: 84px; height: 42px; border-radius: 6px; background: #1B6B3C; color: #FEFEFE; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600">Search</span>
+</div>
+</div>
+
+<sc-if value="{{ showSheet }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; background: rgba(17,19,18,0.45); display: flex; flex-direction: column; justify-content: flex-end">
+<div style="background: #FFFFFF; border-radius: 24px 24px 0 0; padding: 18px 16px 20px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: flex-start; gap: 8px">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px">
+<span style="font-size: 19px; font-weight: 700; letter-spacing: -0.015em">{{sheetName}}</span>
+<span style="font-size: 13px; color: #56605A">{{sheetSub}}</span>
+</div>
+<button type="button" onClick="{{ cancel }}" style="min-height: 44px; padding: 0 8px; border: none; background: none; color: #1F5C2E; font-size: 14px; font-weight: 600">Cancel</button>
+</div>
+<div style="display: flex; align-items: baseline; gap: 8px">
+<span style="padding: 2px 8px; border-radius: 8px; background: {{amtBg}}; font-size: 36px; font-weight: 800; letter-spacing: -0.03em; min-width: 28px">{{amt}}</span>
+<span style="font-size: 17px; font-weight: 600; color: #56605A; flex: 1">{{unitName}}</span>
+<span style="font-size: 17px; font-weight: 700">{{sheetKcal}} kcal</span>
+</div>
+<div style="display: flex; gap: 8px; flex-wrap: wrap">
+<sc-for list="{{ units }}" as="u" hint-placeholder-count="3">
+<button type="button" onClick="{{ u.pick }}" style="min-height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid {{u.border}}; background: {{u.bg}}; color: {{u.fg}}; font-size: 14px; font-weight: 600">{{u.label}}</button>
+</sc-for>
+</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<sc-for list="{{ pad }}" as="p" hint-placeholder-count="12">
+<button type="button" aria-label="{{p.aria}}" onClick="{{ p.press }}" style="height: 50px; border: none; border-radius: 12px; background: #F1F5EE; color: #111312; font-size: 20px; font-weight: 600">{{p.k}}</button>
+</sc-for>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+<button type="button" class="{{addCls}}" onClick="{{ addIt }}" style="min-height: 52px; border: none; border-radius: 16px; background: #E6ECE3; color: #111312; font-size: 15px; font-weight: 600">Add to the meal</button>
+<button type="button" onClick="{{ logIt }}" style="min-height: 52px; border: none; border-radius: 16px; background: #1B6B3C; color: #FEFEFE; font-size: 15px; font-weight: 700">Log at 16:00</button>
+</div>
+</div>
+</div>
+</sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{ showDiary }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; display: flex; flex-direction: column">
+<header style="padding: 20px 16px 16px; display: flex; align-items: baseline; justify-content: space-between">
+<h1 style="margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -0.025em">Today</h1>
+<span style="font-size: 14px; color: #56605A">Wednesday 9 December</span>
+</header>
+<main style="padding: 0 16px; display: flex; flex-direction: column; gap: 16px; flex-grow: 1">
+<section style="display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; align-items: start">
+<span style="margin-top: 14px; text-align: center; font-size: 12px; font-weight: 700; color: #56605A">16:00</span>
+<div style="background: #FFFFFF; box-shadow: 0 0 0 1px rgba(17,19,18,0.05), 0 1px 3px rgba(17,19,18,0.06); border-radius: 20px; padding: 4px 16px 6px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px">
+<span style="font-size: 13px; font-weight: 700; color: #56605A">{{doneLabel}}</span>
+<span style="font-size: 13px; color: #56605A">{{doneSub}}</span>
+</div>
+<sc-for list="{{ done }}" as="e" hint-placeholder-count="2">
+<div style="display: flex; align-items: center; justify-content: space-between; min-height: 44px; gap: 8px">
+<div style="display: flex; flex-direction: column; min-width: 0">
+<span style="font-size: 15px; font-weight: 500">{{e.name}}</span>
+<span style="font-size: 12px; color: #56605A">{{e.amount}}</span>
+</div>
+<span style="font-size: 14px; font-weight: 600; white-space: nowrap">{{e.kcal}} kcal</span>
+</div>
+</sc-for>
+</div>
+</section>
+</main>
+<div style="position: absolute; left: 16px; right: 16px; bottom: 96px; min-height: 48px; box-sizing: border-box; padding: 0 6px 0 16px; border-radius: 14px; background: #111312; color: #FDFDFD; display: flex; align-items: center; gap: 8px">
+<span style="flex: 1; min-width: 0; font-size: 13px; font-weight: 600">{{doneText}}</span>
+<button type="button" onClick="{{ again }}" style="min-height: 44px; padding: 0 12px; border: none; background: none; color: #CFF57A; font-size: 14px; font-weight: 700">Undo</button>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 28px; display: flex; justify-content: center">
+<button type="button" onClick="{{ again }}" style="height: 52px; padding: 0 22px; border: none; border-radius: 26px; background: #1B6B3C; color: #FEFEFE; font-size: 15px; font-weight: 700">Log food</button>
+</div>
+</div>
+</sc-if>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":932}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { step: 0, auto: true, view: 'log', q: '', sheet: null, amt: '', sel: true, unit: 'g', basket: [], logged: [] }; }
+  componentDidMount() { this.play(0); }
+  componentWillUnmount() { clearTimeout(this.t); }
+  play(step) {
+    clearTimeout(this.t);
+    const d = [2600, 2800, 2400, 2200, 2800, 2400, 3800];
+    this.t = setTimeout(() => { if (!this.state.auto) return; const n = (step + 1) % d.length; this.setState({ step: n }); this.play(n); }, d[step]);
+  }
+  manual(patch) { clearTimeout(this.t); this.setState(Object.assign({ auto: false }, patch)); }
+  renderVals() {
+    const s = this.state;
+    const foods = [
+      { name: 'Banana', detail: '1 piece · 120 g', amount: '1 piece · 120 g', kcal: 107, g: 120, portion: ['piece', 120], usual: true },
+      { name: 'Protein bar, caramel', detail: '1 bar · 55 g', amount: '1 bar · 55 g', kcal: 198, g: 55, portion: ['bar', 55], usual: true },
+      { name: 'Apple', detail: '1 piece · 150 g', amount: '1 piece · 150 g', kcal: 78, g: 150, portion: ['piece', 150], usual: true },
+      { name: 'Greek yoghurt, full fat', detail: 'Yours · 150 g last time', amount: '150 g', kcal: 146, g: 150, portion: ['bowl', 200] },
+      { name: 'Skyr, plain', detail: 'Yours · 300 g last time', amount: '300 g', kcal: 189, g: 300, portion: ['pot', 450] },
+      { name: 'Yoghurt, low fat', detail: '100 g · not logged before', amount: '100 g', kcal: 38, g: 100, portion: ['bowl', 200] },
+    ];
+    const yog = foods[3];
+    const yog200 = { name: yog.name, amount: '200 g', kcal: 194 };
+    const ban = { name: 'Banana', amount: '1 piece · 120 g', kcal: 107 };
+    const a = s.auto, st = s.step;
+    const view = a ? (st === 6 ? 'diary' : 'log') : s.view;
+    const q = a ? (st >= 1 && st <= 3 ? 'yog' : '') : s.q;
+    const sheetFood = a ? (st === 2 || st === 3 ? yog : null) : foods.find((f) => f.name === s.sheet) || null;
+    const amt = a ? (st === 3 ? '200' : '150') : s.amt;
+    const sel = a ? st === 2 : s.sel;
+    const unit = a ? 'g' : s.unit;
+    const basket = a ? (st === 4 ? [yog200] : st === 5 ? [yog200, ban] : []) : s.basket;
+    const logged = a ? (st === 6 ? [yog200, ban] : []) : s.logged;
+    const num = parseFloat(String(amt).replace(',', '.')) || 0;
+    const unitG = sheetFood && unit !== 'g' ? sheetFood.portion[1] : 1;
+    const grams = Math.round(num * unitG);
+    const sheetKcal = sheetFood ? Math.round(grams * sheetFood.kcal / sheetFood.g) : 0;
+    const picked = sheetFood ? { name: sheetFood.name, amount: unit === 'g' ? grams + ' g' : amt + ' ' + unit + ' · ' + grams + ' g', kcal: sheetKcal } : null;
+    const inBasket = (n) => basket.some((b) => b.name === n);
+    const list = q ? foods.filter((f) => f.name.toLowerCase().indexOf(q.toLowerCase()) >= 0) : foods.filter((f) => f.usual);
+    const sumK = (l) => l.reduce((x, e) => x + e.kcal, 0);
+    const key = (k) => () => this.manual({ amt: k === 'back' ? (sel ? '' : String(amt).slice(0, -1)) : (sel ? '' : String(amt)).concat(k).slice(0, 5), sel: false });
+    const captions = ['Log food opens with the search focused and the keyboard up.',
+      'Your own foods come first. + adds the amount of last time in one press.',
+      'Press the name for another amount: the number is selected, so just type.',
+      'Typed 200. Add puts it in the meal; Log would log it at once.',
+      'The search is empty again and still focused. The usual foods are back.',
+      'Two foods wait above the keyboard. One press logs the meal.',
+      'One group at 16:00: seven actions where the app now needs eleven.'];
+    return {
+      caption: a ? captions[st] : 'Your turn: type in the search, press a name or +, use the number keys.',
+      replay: () => { this.setState({ step: 0, auto: true, view: 'log', q: '', sheet: null, basket: [], logged: [] }); this.play(0); },
+      showLog: view === 'log',
+      showDiary: view === 'diary',
+      q,
+      onQ: (e) => this.manual({ q: e.target.value }),
+      listTitle: q ? 'Your foods first, then the rest' : 'Usual around 16:00',
+      items: list.map((f) => { const on = inBasket(f.name); return { name: f.name, detail: f.detail, kcal: f.kcal,
+        mark: on ? '✓' : '+', aria: (on ? 'Remove ' : 'Add ') + f.name, bg: on ? '#1B6B3C' : '#E6ECE3', fg: on ? '#FEFEFE' : '#111312',
+        nameCls: a && st === 1 && f === yog ? 'tap' : '', addCls: a && st === 4 && f.name === 'Banana' ? 'tap' : '',
+        open: () => this.manual({ sheet: f.name, amt: String(f.g), sel: true, unit: 'g' }),
+        add: () => this.manual({ q: '', basket: on ? basket.filter((b) => b.name !== f.name) : basket.concat([{ name: f.name, amount: f.amount, kcal: f.kcal }]) }) }; }),
+      pickedTitle: basket.length ? basket.length + (basket.length === 1 ? ' food · ' : ' foods · ') + sumK(basket) + ' kcal' : 'Nothing picked yet',
+      pickedText: basket.length ? basket.map((b) => b.name).join(', ') : 'Press + on a food, or its name for another amount',
+      logBg: basket.length ? '#1B6B3C' : '#E6ECE3',
+      logFg: basket.length ? '#FEFEFE' : '#56605A',
+      logCls: a && st === 5 ? 'tap' : '',
+      logAll: () => { if (basket.length) this.manual({ view: 'diary', logged: basket, basket: [], q: '' }); },
+      keyRows: ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'].map((r) => ({ keys: r.split('').map((k) => ({ k })) })),
+      showSheet: !!sheetFood,
+      sheetName: sheetFood ? sheetFood.name : '',
+      sheetSub: sheetFood ? Math.round(sheetFood.kcal / sheetFood.g * 100) + ' kcal per 100 g · ' + sheetFood.amount + ' last time' : '',
+      amt: amt === '' ? '0' : amt,
+      amtBg: sel ? '#CDE7D2' : 'transparent',
+      unitName: unit === 'g' ? 'g' : unit + ' · ' + grams + ' g',
+      sheetKcal,
+      units: sheetFood ? [['g', 'gram', String(sheetFood.g)], [sheetFood.portion[0], sheetFood.portion[0] + ' · ' + sheetFood.portion[1] + ' g', '1']].map((u) => ({ label: u[1],
+        bg: unit === u[0] ? '#1B6B3C' : '#FFFFFF', fg: unit === u[0] ? '#FEFEFE' : '#111312', border: unit === u[0] ? '#1B6B3C' : '#D3DCD0',
+        pick: () => this.manual({ unit: u[0], amt: u[2], sel: true }) })) : [],
+      pad: ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', 'back'].map((k) => ({ k: k === 'back' ? '⌫' : k, aria: k === 'back' ? 'Erase' : k, press: key(k) })),
+      cancel: () => this.manual({ sheet: null }),
+      addCls: a && st === 3 ? 'tap' : '',
+      addIt: () => this.manual({ sheet: null, q: '', basket: basket.filter((b) => b.name !== picked.name).concat([picked]) }),
+      logIt: () => this.manual({ sheet: null, q: '', view: 'diary', logged: basket.filter((b) => b.name !== picked.name).concat([picked]), basket: [] }),
+      done: logged,
+      doneLabel: logged.length === 1 ? '1 food' : logged.length + ' foods',
+      doneSub: sumK(logged) + ' kcal',
+      doneText: 'Logged ' + (logged.length === 1 ? logged[0].name : logged.length + ' foods') + ' · ' + sumK(logged) + ' kcal',
+      again: () => this.manual({ view: 'log', logged: [], basket: [], q: '' }),
+    };
+  }
+}
+</script>
+</body>
+</html>

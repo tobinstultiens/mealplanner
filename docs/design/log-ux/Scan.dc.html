@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scan: the camera on the first press</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#111312}
+a{color:#1F5C2E}a:hover{color:#123C1D}
+button{font-family:inherit;cursor:pointer}
+@keyframes tapring{0%{box-shadow:0 0 0 0 rgba(232,89,12,.85)}100%{box-shadow:0 0 0 14px rgba(232,89,12,0)}}
+.tap{outline:3px solid #E8590C;outline-offset:2px;animation:tapring 1.1s ease-out infinite}
+</style>
+</helmet>
+<div style="width: 390px; box-sizing: border-box; display: flex; flex-direction: column; font-variant-numeric: tabular-nums">
+
+<div style="height: 88px; overflow: hidden; box-sizing: border-box; padding: 8px 8px 8px 16px; background: #111312; color: #FDFDFD; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px">
+<span style="font-size: 14px; font-weight: 700">Scan and log: 2 actions, now 5</span>
+<span style="font-size: 12px; color: #C9D0CA; line-height: 1.35">{{caption}}</span>
+</div>
+<button type="button" onClick="{{ replay }}" style="min-height: 44px; padding: 0 12px; border: 1px solid #56605A; border-radius: 12px; background: none; color: #CFF57A; font-size: 13px; font-weight: 700">Replay</button>
+</div>
+
+<div style="position: relative; width: 390px; height: 844px; overflow: hidden; background: #F1F5EE">
+
+<sc-if value="{{ showDiary }}" hint-placeholder-val="{{ true }}">
+<div style="position: absolute; inset: 0; background: #F1F5EE; display: flex; flex-direction: column">
+<header style="padding: 20px 16px 16px; display: flex; align-items: baseline; justify-content: space-between">
+<h1 style="margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -0.025em">Today</h1>
+<span style="font-size: 14px; color: #56605A">Wednesday 9 December</span>
+</header>
+<main style="padding: 0 16px; display: flex; flex-direction: column; gap: 16px; flex-grow: 1">
+<section style="background: #FFFFFF; box-shadow: 0 0 0 1px rgba(17,19,18,0.05), 0 1px 3px rgba(17,19,18,0.06); border-radius: 22px; padding: 18px 20px; display: flex; align-items: baseline; gap: 10px">
+<span style="font-size: 34px; font-weight: 800; letter-spacing: -0.03em">{{left}}</span>
+<span style="font-size: 13px; font-weight: 600; color: #56605A; flex: 1">kcal left</span>
+<span style="font-size: 13px; color: #56605A">{{eaten}} of 1900 eaten</span>
+</section>
+<sc-for list="{{ groups }}" as="g" hint-placeholder-count="2">
+<section style="display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; align-items: start">
+<span style="margin-top: 14px; text-align: center; font-size: 12px; font-weight: 700; color: #56605A">{{g.time}}</span>
+<div style="background: #FFFFFF; box-shadow: 0 0 0 1px rgba(17,19,18,0.05), 0 1px 3px rgba(17,19,18,0.06); border-radius: 20px; padding: 4px 16px 6px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px">
+<span style="font-size: 13px; font-weight: 700; color: #56605A">{{g.label}}</span>
+<span style="font-size: 13px; color: #56605A">{{g.sub}}</span>
+</div>
+<sc-for list="{{ g.entries }}" as="e" hint-placeholder-count="2">
+<div style="display: flex; align-items: center; justify-content: space-between; min-height: 44px; gap: 8px">
+<div style="display: flex; flex-direction: column; min-width: 0">
+<span style="font-size: 15px; font-weight: 500">{{e.name}}</span>
+<span style="font-size: 12px; color: #56605A">{{e.amount}}</span>
+</div>
+<span style="font-size: 14px; font-weight: 600; white-space: nowrap">{{e.kcal}} kcal</span>
+</div>
+</sc-for>
+</div>
+</section>
+</sc-for>
+</main>
+<sc-if value="{{ showUndo }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: 16px; right: 16px; bottom: 146px; min-height: 48px; box-sizing: border-box; padding: 0 6px 0 16px; border-radius: 14px; background: #111312; color: #FDFDFD; display: flex; align-items: center; gap: 8px; box-shadow: 0 8px 20px rgba(17,19,18,0.22)">
+<span style="flex: 1; min-width: 0; font-size: 13px; font-weight: 600">{{undoText}}</span>
+<button type="button" onClick="{{ undo }}" style="min-height: 44px; padding: 0 12px; border: none; background: none; color: #CFF57A; font-size: 14px; font-weight: 700">Undo</button>
+</div>
+</sc-if>
+<div style="position: absolute; left: 0; right: 0; bottom: 80px; display: flex; justify-content: center; gap: 8px">
+<a href="Search.dc.html" style="height: 52px; padding: 0 22px 0 16px; border-radius: 26px; background: #1B6B3C; color: #FEFEFE; display: flex; align-items: center; gap: 8px; text-decoration: none; font-size: 15px; font-weight: 700; white-space: nowrap; box-shadow: 0 8px 20px rgba(17,19,18,0.22)">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#CFF57A" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+<span>Log food</span>
+</a>
+<button type="button" aria-label="Scan a barcode" class="{{scanCls}}" onClick="{{ open }}" style="width: 52px; height: 52px; border: none; border-radius: 26px; background: #123F26; color: #CFF57A; display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 20px rgba(17,19,18,0.22)">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6v12M8 6v12M11 6v12M15 6v12M18 6v12M20 6v12"/></svg>
+</button>
+</div>
+<nav style="height: 64px; display: flex; box-shadow: 0 -1px 0 rgba(17,19,18,0.07); background: #FFFFFF">
+<sc-for list="{{ tabs }}" as="t" hint-placeholder-count="4">
+<span style="flex: 1; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: {{t.color}}">{{t.name}}</span>
+</sc-for>
+</nav>
+</div>
+</sc-if>
+
+<sc-if value="{{ showCam }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; background: #0B110D; color: #EAF2EA; display: flex; flex-direction: column">
+<div style="padding: 16px; display: flex; align-items: center; gap: 12px">
+<button type="button" aria-label="Close the scanner" onClick="{{ close }}" style="width: 44px; height: 44px; border: none; border-radius: 14px; background: #1F2A23; color: #EAF2EA; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+</button>
+<span style="flex: 1; text-align: center; font-size: 14px; font-weight: 700">Logs on Wed 9 Dec at 16:00</span>
+<button type="button" aria-label="Torch" style="width: 44px; height: 44px; border: none; border-radius: 14px; background: #1F2A23; color: #EAF2EA; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h8l-1 6h-6zM9 9l-1 4h8l-1-4M10 13v8h4v-8"/></svg>
+</button>
+</div>
+<div style="flex-grow: 1; display: flex; flex-direction: column; align-items: center; gap: 18px; padding-top: 56px">
+<button type="button" aria-label="Simulate a scan" onClick="{{ scan }}" style="width: 290px; height: 190px; padding: 0; border: 2px solid #CFF57A; border-radius: 22px; background: #1B241E; display: flex; align-items: center; justify-content: center">
+<span style="width: 204px; height: 122px; border-radius: 10px; background: #F4F1E8; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px">
+<span style="display: flex; align-items: stretch; gap: 2px; height: 64px">
+<sc-for list="{{ bars }}" as="b" hint-placeholder-count="20">
+<span style="display: block; width: {{b.w}}; background: #111312"></span>
+</sc-for>
+</span>
+<span style="font-size: 11px; color: #111312; letter-spacing: 0.12em">8 710000 123456</span>
+</span>
+</button>
+<span style="font-size: 14px; color: #B8C4BB">{{camText}}</span>
+<button type="button" style="min-height: 44px; padding: 0 16px; border-radius: 14px; border: 1px solid #56605A; background: none; color: #EAF2EA; font-size: 14px; font-weight: 600">Type the number instead</button>
+</div>
+
+<sc-if value="{{ showBasket }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: 16px; right: 16px; bottom: 24px; padding: 10px 10px 10px 16px; border-radius: 18px; background: #FFFFFF; color: #111312; display: flex; align-items: center; gap: 12px">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 15px; font-weight: 700">{{basketTitle}}</span>
+<span style="font-size: 12px; color: #56605A">Scan the next one, or log these</span>
+</div>
+<button type="button" onClick="{{ logBasket }}" style="min-height: 48px; padding: 0 18px; border: none; border-radius: 16px; background: #1B6B3C; color: #FEFEFE; font-size: 15px; font-weight: 700">Log at 16:00</button>
+</div>
+</sc-if>
+
+<sc-if value="{{ showSheet }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: 0; right: 0; bottom: 0; background: #FFFFFF; color: #111312; border-radius: 24px 24px 0 0; padding: 20px 16px 24px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 -8px 30px rgba(0,0,0,0.35)">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 12px; font-weight: 700; color: #1F5C2E; letter-spacing: 0.04em">FOUND IN YOUR FOODS</span>
+<span style="font-size: 19px; font-weight: 700; letter-spacing: -0.015em">Protein bar, caramel</span>
+<span style="font-size: 13px; color: #56605A">Logged 6 times, last as 1 bar</span>
+</div>
+<div style="display: flex; align-items: center; gap: 14px">
+<div style="display: flex; align-items: center; background: #E2E9DF; border-radius: 14px; height: 52px">
+<button type="button" aria-label="Less" onClick="{{ less }}" style="width: 48px; height: 52px; border: none; background: none; font-size: 22px; color: #111312">−</button>
+<span style="min-width: 48px; text-align: center; font-size: 22px; font-weight: 800">{{qty}}</span>
+<button type="button" aria-label="More" onClick="{{ more }}" style="width: 48px; height: 52px; border: none; background: none; font-size: 22px; color: #111312">+</button>
+</div>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 17px; font-weight: 700">{{kcal}} kcal</span>
+<span style="font-size: 12px; color: #56605A">{{amountText}}</span>
+</div>
+</div>
+<div style="display: flex; gap: 8px; flex-wrap: wrap">
+<sc-for list="{{ units }}" as="u" hint-placeholder-count="3">
+<button type="button" onClick="{{ u.pick }}" style="min-height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid {{u.border}}; background: {{u.bg}}; color: {{u.fg}}; font-size: 14px; font-weight: 600">{{u.label}}</button>
+</sc-for>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+<button type="button" onClick="{{ addNext }}" style="min-height: 52px; border: none; border-radius: 16px; background: #E6ECE3; color: #111312; font-size: 15px; font-weight: 600">Add, scan next</button>
+<button type="button" class="{{logCls}}" onClick="{{ logNow }}" style="min-height: 52px; border: none; border-radius: 16px; background: #1B6B3C; color: #FEFEFE; font-size: 15px; font-weight: 700">Log at 16:00</button>
+</div>
+</div>
+</sc-if>
+</div>
+</sc-if>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":932}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { step: 0, auto: true, qty: 1, unit: 'bar', basket: [], logged: [] }; }
+  componentDidMount() { this.play(0); }
+  componentWillUnmount() { clearTimeout(this.t); }
+  play(step) {
+    clearTimeout(this.t);
+    const d = [2600, 2200, 3600, 3600];
+    this.t = setTimeout(() => { if (!this.state.auto) return; const n = (step + 1) % d.length; this.setState({ step: n }); this.play(n); }, d[step]);
+  }
+  manual(patch) { clearTimeout(this.t); this.setState(Object.assign({ auto: false }, patch)); }
+  renderVals() {
+    const s = this.state;
+    const defs = { bar: { g: 55, name: 'bar', label: 'bar · 55 g', start: 1, by: 1 }, g: { g: 1, name: 'g', label: 'gram', start: 55, by: 5 }, pack: { g: 220, name: 'pack', label: 'pack · 4 bars', start: 1, by: 1 } };
+    const qty = s.auto ? 1 : s.qty;
+    const unit = s.auto ? 'bar' : s.unit;
+    const u = defs[unit];
+    const grams = qty * u.g;
+    const kcal = Math.round(grams * 3.6);
+    const entry = { name: 'Protein bar, caramel', amount: unit === 'g' ? grams + ' g' : qty + ' ' + u.name + ' · ' + grams + ' g', kcal, p: Math.round(grams * 0.364) };
+    const basket = s.auto ? [] : s.basket;
+    const logged = s.auto ? (s.step === 3 ? [entry] : []) : s.logged;
+    const sumK = logged.reduce((a, e) => a + e.kcal, 0);
+    const groups = [{ time: '12:30', label: '3 foods', sub: '310 kcal · 22 g protein', entries: [
+      { name: 'Wholegrain bread', amount: '2 slices · 70 g', kcal: 168 },
+      { name: 'Chicken breast slices', amount: '60 g', kcal: 62 },
+      { name: 'Hummus', amount: '30 g', kcal: 80 }] }];
+    if (logged.length) groups.push({ time: '16:00', label: logged.length === 1 ? '1 food' : logged.length + ' foods',
+      sub: sumK + ' kcal · ' + logged.reduce((a, e) => a + e.p, 0) + ' g protein', entries: logged });
+    const captions = ['The scan button sits next to Log food on the diary.',
+      'The camera is live on the first press. Permission is asked here, once.',
+      'A product you already have is recognised, with the amount of last time.',
+      'Logged at 16:00. Undo stays a few seconds.'];
+    const bars = [2, 1, 3, 1, 2, 2, 1, 3, 1, 1, 2, 3, 1, 2, 1, 3, 2, 1, 1, 2, 3, 1, 2, 1, 2, 1, 3, 2].map((w) => ({ w: w + 'px' }));
+    return {
+      caption: s.auto ? captions[s.step] : 'Your turn: press the pack to scan, change the amount, add or log.',
+      replay: () => { this.setState({ step: 0, auto: true, qty: 1, unit: 'bar', basket: [], logged: [] }); this.play(0); },
+      showDiary: s.step === 0 || s.step === 3,
+      showCam: s.step === 1 || s.step === 2,
+      showSheet: s.step === 2,
+      showBasket: s.step === 1 && basket.length > 0,
+      scanCls: s.auto && s.step === 0 ? 'tap' : '',
+      logCls: s.auto && s.step === 2 ? 'tap' : '',
+      left: 1196 - sumK,
+      eaten: 704 + sumK,
+      groups,
+      showUndo: logged.length > 0,
+      undoText: logged.length === 1 ? 'Logged ' + logged[0].name + ' · ' + logged[0].kcal + ' kcal' : 'Logged ' + logged.length + ' foods · ' + sumK + ' kcal',
+      undo: () => this.manual({ logged: [] }),
+      open: () => this.manual({ step: 1 }),
+      close: () => this.manual({ step: 0, basket: [] }),
+      scan: () => this.manual({ step: 2, qty: 1, unit: 'bar' }),
+      camText: s.step === 2 ? 'Read: 8 710000 123456' : s.auto ? 'Hold the barcode inside the frame' : 'Hold the barcode inside the frame (press the pack)',
+      bars,
+      qty,
+      kcal,
+      amountText: grams + ' g · ' + entry.p + ' g protein',
+      less: () => this.manual({ qty: Math.max(u.by, qty - u.by) }),
+      more: () => this.manual({ qty: qty + u.by }),
+      units: Object.keys(defs).map((k) => ({ label: defs[k].label, bg: k === unit ? '#1B6B3C' : '#FFFFFF', fg: k === unit ? '#FEFEFE' : '#111312', border: k === unit ? '#1B6B3C' : '#D3DCD0',
+        pick: () => this.manual({ unit: k, qty: defs[k].start }) })),
+      addNext: () => this.manual({ step: 1, basket: basket.concat([entry]) }),
+      logNow: () => this.manual({ step: 3, logged: basket.concat([entry]), basket: [] }),
+      basketTitle: basket.length + (basket.length === 1 ? ' food · ' : ' foods · ') + basket.reduce((a, e) => a + e.kcal, 0) + ' kcal',
+      logBasket: () => this.manual({ step: 3, logged: basket, basket: [] }),
+      tabs: [{ name: 'Diary', color: '#1B6B3C' }, { name: 'Recipes', color: '#56605A' }, { name: 'Shopping', color: '#56605A' }, { name: 'Progress', color: '#56605A' }],
+    };
+  }
+}
+</script>
+</body>
+</html>
