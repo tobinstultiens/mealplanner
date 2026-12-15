@@ -11,6 +11,7 @@ import dev.tobins.mealplanner.api.LogFoodsInput
 import dev.tobins.mealplanner.api.LogPickInput
 import dev.tobins.mealplanner.api.LogRecipeInput
 import dev.tobins.mealplanner.api.LogTextInput
+import dev.tobins.mealplanner.api.LogUsualInput
 import dev.tobins.mealplanner.api.LogTypedInput
 import dev.tobins.mealplanner.api.MealFoodInput
 import dev.tobins.mealplanner.api.TypedEntry
@@ -65,6 +66,15 @@ fun Route.trackingRoutes() {
     post("/api/diary/combos") { call.respond(HttpStatusCode.Created, call.user.tracking.foodLog.logCombo(call.receive<LogComboInput>())) }
 
     get("/api/diary/recent-foods") { call.respond(call.user.tracking.diary.recentFoods()) }
+
+    // What is usually eaten around an hour, and logging it again as it was last time (issue 522).
+    get("/api/diary/usual") {
+        val query = call.request.queryParameters
+        val date = query["date"] ?: throw IllegalArgumentException("date is required")
+        call.respond(call.user.tracking.usual.around(date, query["time"] ?: throw IllegalArgumentException("time is required")))
+    }
+
+    post("/api/diary/usual") { call.respond(HttpStatusCode.Created, call.user.tracking.foodLog.logUsual(call.receive<LogUsualInput>())) }
 
     // A serving of a recipe eaten, of a pick of the week or not (issue 471), answering the day.
     post("/api/diary/picks") { call.respond(HttpStatusCode.Created, call.user.tracking.eaten.logPick(call.receive<LogPickInput>())) }

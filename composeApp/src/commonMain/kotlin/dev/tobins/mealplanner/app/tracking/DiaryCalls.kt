@@ -2,11 +2,15 @@ package dev.tobins.mealplanner.app.tracking
 
 import dev.tobins.mealplanner.api.DiaryDay
 import dev.tobins.mealplanner.api.EntryTimeInput
+import dev.tobins.mealplanner.api.LogUsualInput
 import dev.tobins.mealplanner.api.MealFoodInput
+import dev.tobins.mealplanner.api.UsualAround
 import dev.tobins.mealplanner.app.ApiClient
 import io.ktor.client.call.body
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
+import io.ktor.client.request.parameter
+import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
@@ -32,3 +36,15 @@ suspend fun ApiClient.changeEntryAmount(id: Long, food: MealFoodInput): DiaryDay
 }.body()
 
 suspend fun ApiClient.removeEntry(id: Long): DiaryDay = http.delete("api/diary/entries/$id").body()
+
+/** What is usually eaten around the hour of [time] (`HH:mm`) on [date], for the diary's "Usual around". */
+suspend fun ApiClient.usualAround(date: String, time: String): UsualAround = http.get("api/diary/usual") {
+    parameter("date", date)
+    parameter("time", time)
+}.body()
+
+/** The [foods] of [input] logged as one group of its day, which the group is named after when it has a name; answers that day. */
+suspend fun ApiClient.logUsual(input: LogUsualInput): DiaryDay = http.post("api/diary/usual") {
+    contentType(ContentType.Application.Json)
+    setBody(input)
+}.body()

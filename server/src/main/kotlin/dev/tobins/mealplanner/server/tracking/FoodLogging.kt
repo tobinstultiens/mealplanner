@@ -10,6 +10,7 @@ import dev.tobins.mealplanner.api.LogFoodInput
 import dev.tobins.mealplanner.api.LogFoodsInput
 import dev.tobins.mealplanner.api.LogTextInput
 import dev.tobins.mealplanner.api.LogTypedInput
+import dev.tobins.mealplanner.api.LogUsualInput
 import dev.tobins.mealplanner.api.LoggedFood
 import dev.tobins.mealplanner.api.MealFoodInput
 import dev.tobins.mealplanner.api.MealStatus
@@ -112,6 +113,12 @@ class FoodLogging(
         }
         return diary.day(date)
     }
+
+    /**
+     * What was usual, logged again (issue 522): [input]'s foods as one group of the day, each counted as [logFoods] counts
+     * one, the group carrying [LogUsualInput.name] when it is a combo's. A name that is blank is none.
+     */
+    fun logUsual(input: LogUsualInput): DiaryDay = diary.day(insertFoods(input.date, input.time, input.foods, input.name?.trim()?.ifEmpty { null }))
 
     /**
      * Entry [id] as [input]'s food in its amount, recounted from that food's values now. The same food, amount and unit

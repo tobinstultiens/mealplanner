@@ -11,9 +11,13 @@ import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.LabelNutrition
 import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.api.LoggedFood
+import dev.tobins.mealplanner.api.LogUsualInput
 import dev.tobins.mealplanner.api.MealFoodInput
 import dev.tobins.mealplanner.api.RecipePick
 import dev.tobins.mealplanner.api.RecipeServing
+import dev.tobins.mealplanner.api.UsualAround
+import dev.tobins.mealplanner.api.UsualFood
+import dev.tobins.mealplanner.api.UsualItem
 import dev.tobins.mealplanner.api.WeekPicks
 import dev.tobins.mealplanner.app.ScreenMemory
 import dev.tobins.mealplanner.app.ui.AppError
@@ -23,7 +27,9 @@ import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.IOException
 import kotlin.test.Test
@@ -126,6 +132,27 @@ class DiaryStateTest {
             return picks
         }
 
+        /** What the server says is usual, and what was asked for it and logged from it. */
+        var usual = UsualAround("16:00", emptyList())
+        val usualAsked = mutableListOf<String>()
+        val usualLogged = mutableListOf<LogUsualInput>()
+
+        override suspend fun usual(date: String, time: String): UsualAround {
+            call("usual $date $time")
+            usualAsked += "$date $time"
+            return usual
+        }
+
+        override suspend fun logUsual(input: LogUsualInput): DiaryDay {
+            call("logUsual ${input.date} ${input.time}")
+            usualLogged += input
+            // As the server does: one entry for each food in its amount, at the time asked, each counting what the food counts per gram.
+            entries = entries + input.foods.mapIndexed { index, f ->
+                DiaryEntry(800L + entries.size + index, input.date, input.time, "${f.amount} ${f.unit}", f.amount * 2, food = LoggedFood(f.ingredientId, "Food ${f.ingredientId}", f.amount, f.unit))
+            }
+            return build(input.date, entries)
+        }
+
         override suspend fun logPick(date: String, pickId: Long): DiaryDay {
             call("pick $date $pickId")
             val pick = picks.picks.first { it.id == pickId }
@@ -140,7 +167,7 @@ class DiaryStateTest {
 
     private fun TestScope.screen(server: FakeServer, memory: ScreenMemory = ScreenMemory(), place: DiaryState.Place = DiaryState.start(wednesday)): Screen {
         val said = mutableListOf<String>()
-        return Screen(server, DiaryState(server, this, ChangeQueue(this), memory, { said += it; delay(4000) }, place), said, memory)
+        return Screen(server, DiaryState(server, this, ChangeQueue(this), memory, { said += it; delay(4000) }, place, clock = { "16:20" }), said, memory)
     }
 
     private fun server(vararg entries: DiaryEntry) = FakeServer(entries.toList(), ::dayOf)
@@ -180,6 +207,151 @@ class DiaryStateTest {
         assertEquals(189.0, screen.state.shown().groups.single().entries.single().kcal, "the server counted it when it was logged")
         assertEquals("Skyr plain", screen.state.foodOf(101)?.name, "the next opening of the food shows what was saved")
         assertEquals(80.0, screen.state.editableFood(skyr)?.label?.per100?.kcal)
+    }
+
+    // --- What is usual around this hour (issue 522)
+
+    private val apple = UsualItem(7, "Apple", 1.0, "piece")
+    private val bar = UsualItem(8, "Protein bar", 55.0, "g")
+    private val usualApple = UsualFood("Apple", false, listOf(apple), 78.0)
+    private val usualSnack = UsualFood("Afternoon snack", true, listOf(apple, bar), 276.0)
+
+    /** Lets the calls on their way answer (they take 100 ms), which is far less than the bar stays. */
+    private fun TestScope.settle() {
+        advanceTimeBy(1000)
+        runCurrent()
+    }
+
+    private fun usualServer() = server(skyr).apply { usual = UsualAround("16:00", listOf(usualApple, usualSnack)) }
+
+    @Test
+    fun theUsualFoodsOfTodayAreAskedForAroundThePresentTimeAndShown() = runTest {
+        val server = usualServer()
+        val screen = screen(server)
+        assertNull(screen.state.usual, "nothing before it is there")
+
+        screen.state.refreshUsual()
+
+        assertEquals(listOf("2026-11-18 16:20"), server.usualAsked)
+        assertEquals(listOf("Apple", "Afternoon snack"), screen.state.usual?.usual?.map { it.name })
+    }
+
+    @Test
+    fun anotherDayThanTodayHasNoUsualSectionAndAsksForNone() = runTest {
+        val server = usualServer()
+        val screen = screen(server)
+        screen.state.refreshUsual()
+
+        screen.state.show(monday)
+        screen.state.refreshUsual()
+
+        assertNull(screen.state.usual)
+        assertEquals(1, server.usualAsked.size, "the other day asked nothing")
+        screen.state.show(wednesday)
+        assertEquals(2, screen.state.usual?.usual?.size, "today has it again")
+    }
+
+    @Test
+    fun noSectionWhereNothingIsUsualOrTheAnswerFails() = runTest {
+        val server = usualServer().apply { usual = UsualAround("16:00", emptyList()) }
+        val screen = screen(server)
+        screen.state.refreshUsual()
+        assertNull(screen.state.usual)
+
+        server.usual = UsualAround("16:00", listOf(usualApple))
+        screen.state.refreshUsual()
+        server.failing["usual 2026-11-18 16:20"] = IOException("offline")
+        screen.state.refreshUsual()
+        assertEquals(listOf("Apple"), screen.state.usual?.usual?.map { it.name }, "a failed answer keeps what there was")
+    }
+
+    @Test
+    fun logAddsTheEntriesAtThePresentTimeInTheAmountsOfLastTimeAndTheBarNamesThem() = runTest {
+        val server = usualServer()
+        val screen = screen(server)
+        screen.state.refresh()
+        screen.state.refreshUsual()
+
+        screen.state.logUsual(usualSnack)
+        settle()
+
+        assertEquals(
+            listOf(LogUsualInput(wednesday, "16:20", "Afternoon snack", listOf(MealFoodInput(7, 1.0, "piece"), MealFoodInput(8, 55.0, "g")))),
+            server.usualLogged,
+            "a combo is named, at the present time, in the amounts of last time",
+        )
+        assertEquals(listOf("07:30", "16:20"), screen.state.shown().groups.map { it.time })
+        assertEquals("Afternoon snack" to 276, screen.state.justLogged?.let { it.name to it.kcal })
+        assertEquals(2, screen.state.justLogged?.entryIds?.size)
+        assertEquals(189 + 2 + 110, screen.state.numbers!!.eaten, "the ring follows")
+    }
+
+    @Test
+    fun aFoodThatIsNotAComboIsLoggedWithoutAName() = runTest {
+        val server = usualServer()
+        val screen = screen(server)
+        screen.state.refreshUsual()
+
+        screen.state.logUsual(usualApple)
+        settle()
+
+        assertNull(server.usualLogged.single().name)
+    }
+
+    @Test
+    fun undoRemovesWhatWasLoggedAndTheBarGoes() = runTest {
+        val server = usualServer()
+        val screen = screen(server)
+        screen.state.refresh()
+        screen.state.logUsual(usualSnack)
+        settle()
+        val added = screen.state.justLogged!!.entryIds
+
+        screen.state.undo()
+        settle()
+
+        assertNull(screen.state.justLogged)
+        assertEquals(listOf(skyr.id), server.entries.map { it.id }, "only the entries it added are gone")
+        assertEquals(added.map { "remove $it" }, server.asked.filter { it.startsWith("remove") })
+        assertEquals(listOf("07:30"), screen.state.shown().groups.map { it.time })
+    }
+
+    @Test
+    fun theBarOffersUndoForAFewSecondsOnly() = runTest {
+        val server = usualServer()
+        val screen = screen(server)
+        screen.state.logUsual(usualApple)
+        settle()
+        assertTrue(screen.state.justLogged != null)
+
+        advanceTimeBy(DiaryState.UNDO_MILLIS)
+        settle()
+
+        assertNull(screen.state.justLogged)
+    }
+
+    @Test
+    fun aFailedLogShowsNoBarAndSaysWhy() = runTest {
+        val server = usualServer().apply { failing["logUsual 2026-11-18 16:20"] = IOException("offline") }
+        val screen = screen(server)
+
+        screen.state.logUsual(usualApple)
+        settle()
+
+        assertNull(screen.state.justLogged)
+        assertTrue(screen.said.isNotEmpty())
+    }
+
+    @Test
+    fun anotherDayLogsNothingFromTheUsualSection() = runTest {
+        val server = usualServer()
+        val screen = screen(server)
+        screen.state.show(monday)
+
+        screen.state.logUsual(usualApple)
+        settle()
+
+        assertEquals(emptyList(), server.usualLogged)
     }
 
     // --- The ring and the bars

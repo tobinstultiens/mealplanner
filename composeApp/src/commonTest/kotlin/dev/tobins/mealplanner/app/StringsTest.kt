@@ -29,7 +29,7 @@ class StringsTest {
         AppMsg.LANGUAGE_ENGLISH, AppMsg.LANGUAGE_DUTCH, CommonMsg.OFFER_WAS, TrackingMsg.WEIGHING_ROW, TrackingMsg.AVG_KCAL,
         AccountsMsg.SERVER_ADDRESS_HINT, AccountsMsg.APP_NAME, RecipesMsg.ROW_COUNTED, RecipesMsg.ROW_NOT_COUNTED,
         TrackingMsg.NUTRIENT_OF, TrackingMsg.NUTRIENT_ONLY, TrackingMsg.ENTRY_KCAL, TrackingMsg.LOG_SCAN, TrackingMsg.LOG_TAB_RECENT,
-        TrackingMsg.PICK_LOG,
+        TrackingMsg.PICK_LOG, TrackingMsg.USUAL_COMBO,
         IngredientsMsg.NEW_FOOD_PER, AccountsMsg.CARD_HEALTH_CONNECT,
     )
 

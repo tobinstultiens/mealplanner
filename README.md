@@ -710,6 +710,16 @@ Routes:
 - `POST /api/diary/combos` with `{"date": "2026-11-18", "time": "15:30", "comboId": 3}` (201) logs it and answers the
   `DiaryDay`; without a time it is logged at the time it is logged, as above.
 - `GET /api/diary/recent-foods`: a list of `RecentFood` (`ingredientId`, `name`, `amount`, `unit`).
+- `GET /api/diary/usual?date=2026-11-18&time=16:20` (issue 522) answers `UsualAround`: the `hour` asked for, rounded down
+  (`16:00`), and at most three foods or combos the account usually logs around it, for the diary's "Usual around 16:00". A
+  food is usual around an hour when it was logged within two hours of it (round the clock) on at least three different days of
+  the 30 ending on `date`; a combo is the foods of one group that carries its name and counts as one, known by that name, not
+  as its foods. The one logged on most days comes first, the latest logged decides a tie. Each carries its `items` as last time
+  (the food and amount of its last entry; for a combo the foods of its last group) and their `kcal` as counted then. Typed
+  entries, servings of recipes and foods gone from the catalogue are none of it. 400 without `date` or `time`.
+- `POST /api/diary/usual` with `{"date": "2026-11-18", "time": "16:20", "name": "Afternoon snack", "foods": [{"ingredientId":
+  7, "amount": 2, "unit": "bar"}]}` (201) logs the `foods` as `POST /api/diary/foods` does, as one group that carries `name`
+  when there is one (a combo's), and answers the `DiaryDay`.
 
 404 for a combo, group or ingredient not in the account, 400 for a name that is blank or a food that cannot be logged.
 

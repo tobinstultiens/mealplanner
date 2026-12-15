@@ -10,8 +10,11 @@ import androidx.compose.runtime.setValue
 import dev.tobins.mealplanner.api.DiaryDay
 import dev.tobins.mealplanner.api.DiaryEntry
 import dev.tobins.mealplanner.api.Ingredient
+import dev.tobins.mealplanner.api.LogUsualInput
 import dev.tobins.mealplanner.api.MealFoodInput
 import dev.tobins.mealplanner.api.RecipePick
+import dev.tobins.mealplanner.api.UsualAround
+import dev.tobins.mealplanner.api.UsualFood
 import dev.tobins.mealplanner.api.WeekPicks
 import dev.tobins.mealplanner.app.LoadState
 import dev.tobins.mealplanner.app.ScreenMemory
@@ -23,6 +26,7 @@ import dev.tobins.mealplanner.app.ui.load
 import dev.tobins.mealplanner.app.ui.mondayOf
 import dev.tobins.mealplanner.app.ui.plusDays
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -123,6 +127,8 @@ internal class DiaryState(
     /** Shows a sentence to the person (a snackbar) and returns when it is gone. */
     private val say: suspend (String) -> Unit,
     place: Place,
+    /** The present time of day, `HH:mm`: the hour the usual foods are around and the time they are logged at. */
+    private val clock: () -> String = ::timeNow,
 ) {
     /** What the screen keeps for a re-created activity: the day that was today when it last looked and the day shown. */
     data class Place(val today: String, val date: String)
@@ -165,6 +171,22 @@ internal class DiaryState(
 
     /** Whether the week has no pick at all, as opposed to picks that are all eaten. */
     val picksAreNone: Boolean get() = (picksLoaded.value as? Load.Ready)?.value?.picks.isNullOrEmpty()
+
+    /** What is usual around the present hour, as it was last asked for; null until it is there, or when it could not be had. */
+    private var usualAround: UsualAround? by mutableStateOf(null)
+
+    /**
+     * What the section "Usual around <hour>" shows: the foods and combos the account usually logs around the present hour,
+     * only on today (another day has none) and only when there is one.
+     */
+    val usual: UsualAround? get() = usualAround?.takeIf { date == today && it.usual.isNotEmpty() }
+
+    /** The names of the foods being logged from [usual], so that a second press on one does not log it twice. */
+    private val usualOnItsWay = mutableSetOf<String>()
+
+    /** What was just logged from [usual], which the bar names for a few seconds and "Undo" takes out again; null when there is none. */
+    var justLogged: JustLogged? by mutableStateOf(null)
+        private set
 
     /** The picks being logged, so that a second tap on the same one does not log a second serving. */
     private val logging = mutableStateMapOf<Long, Boolean>()
@@ -223,6 +245,58 @@ internal class DiaryState(
         val shown = date
         loaded.refresh { server.day(shown) }
     }
+
+    /**
+     * Asks for what is usual around the present hour, on today; on another day there is none. A failure keeps what was
+     * there: the section is a shortcut and the diary works without it.
+     */
+    suspend fun refreshUsual() {
+        if (date != today) return
+        val answer = load { server.usual(date, clock()) }
+        (answer as? Load.Ready)?.let { usualAround = it.value }
+    }
+
+    /**
+     * Logs [food] on today at the present time in the amounts of last time, in one group named as a combo is. The day it
+     * answers is shown, and the bar names it for [UNDO_MILLIS]: [undo] takes out the entries it added. Logged on the day
+     * shown only when that is today; a second press on the same food while it is on its way logs nothing more.
+     */
+    fun logUsual(food: UsualFood) {
+        if (date != today || !usualOnItsWay.add(food.name)) return
+        val before = shownEntryIds()
+        var added = emptyList<Long>()
+        change(
+            action = {
+                server.logUsual(LogUsualInput(date, clock(), food.name.takeIf { food.combo }, food.items.map { MealFoodInput(it.ingredientId, it.amount, it.unit) }))
+                    .also { day -> added = day.entryIds() - before }
+            },
+            afterwards = { saved ->
+                usualOnItsWay.remove(food.name)
+                if (saved) showBar(JustLogged(food.name, food.kcal.roundToInt(), added))
+            },
+        )
+    }
+
+    /** Takes out what the bar names, and the bar with it. */
+    fun undo() {
+        val logged = justLogged ?: return
+        justLogged = null
+        if (logged.entryIds.isEmpty()) return
+        change({ logged.entryIds.map { server.remove(it) }.last() })
+    }
+
+    /** Shows [logged] on the bar for [UNDO_MILLIS], or until another replaces it. */
+    private fun showBar(logged: JustLogged) {
+        justLogged = logged
+        scope.launch {
+            delay(UNDO_MILLIS)
+            if (justLogged === logged) justLogged = null
+        }
+    }
+
+    private fun shownEntryIds(): Set<Long> = (day as? Load.Ready)?.value?.entryIds().orEmpty().toSet()
+
+    private fun DiaryDay.entryIds(): List<Long> = (untimed + groups.flatMap { it.entries }).map { it.id }
 
     /** Asks for the week's picks again behind what is shown; a failure keeps them. */
     suspend fun refreshPicks() {
@@ -328,7 +402,13 @@ internal class DiaryState(
         return loaded.refresh { server.day(shown) }
     }
 
+    /** What the bar says was logged: the food's [name] and its [kcal], and the ids of the [entryIds] it added to the day. */
+    class JustLogged(val name: String, val kcal: Int, val entryIds: List<Long>)
+
     companion object {
+        /** How long the bar offers "Undo". */
+        const val UNDO_MILLIS = 5_000L
+
         /** The place the screen starts at: [now], the day that is today. */
         fun start(now: String) = Place(now, now)
 
