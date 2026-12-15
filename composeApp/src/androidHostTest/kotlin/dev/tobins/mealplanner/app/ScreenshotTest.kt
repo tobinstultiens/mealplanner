@@ -121,6 +121,7 @@ import dev.tobins.mealplanner.app.ui.ErrorMessage
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.LoadingState
 import dev.tobins.mealplanner.app.ui.MealPlannerTheme
+import dev.tobins.mealplanner.app.ui.OverlayHost
 import dev.tobins.mealplanner.app.ui.appClock
 import dev.tobins.mealplanner.app.ui.dayLabel
 import dev.tobins.mealplanner.app.ui.focusRing
@@ -312,6 +313,11 @@ enum class Shot(
     val presses: List<Pair<String, String>> = emptyList(),
     /** A text the picture must show, waited for before it is taken: one that comes from the last answer the screen needs. */
     val shows: String? = null,
+    /**
+     * Framed as `App.kt` frames a screen: in the theme without a Surface around it, under an [OverlayHost], so that a layer
+     * the screen asks for (the amount sheet) is drawn by the host as in the app, not in place.
+     */
+    val inApp: Boolean = false,
     /** What the fake backend is given before the screen loads, such as the recipes picked for the week. */
     val setup: (FakeBackend) -> Unit = {},
     val content: @Composable (ApiClient, ServerSettings) -> Unit,
@@ -354,6 +360,12 @@ enum class Shot(
     // font; and in Dutch, whose texts are longer.
     LOG_FOOD_AMOUNT(
         writing = true, logFood = true, heightDp = 900,
+        taps = listOf("Protein bar, caramel" to "Add to the meal"),
+        content = { api, _ -> LogFoodScreen(api, FakeBackend.TODAY, {}, {}) },
+    ),
+    // The same sheet drawn by the app's OverlayHost, outside the screen's Surface, as on the phone (its text colours come from the host).
+    LOG_FOOD_AMOUNT_IN_APP(
+        writing = true, logFood = true, heightDp = 900, inApp = true,
         taps = listOf("Protein bar, caramel" to "Add to the meal"),
         content = { api, _ -> LogFoodScreen(api, FakeBackend.TODAY, {}, {}) },
     ),
@@ -809,7 +821,11 @@ class ScreenshotTest(private val shot: Shot, private val look: Look) {
             LocalRecipeImages provides RecipeImages(pictures, "http://fake", { null }),
         ) {
             MealPlannerTheme(look.dark) {
-                Surface(Modifier.testTag(FRAME).size(look.widthDp.dp, shot.heightDp.dp)) { content() }
+                if (shot.inApp) {
+                    Box(Modifier.testTag(FRAME).size(look.widthDp.dp, shot.heightDp.dp)) { OverlayHost { content() } }
+                } else {
+                    Surface(Modifier.testTag(FRAME).size(look.widthDp.dp, shot.heightDp.dp)) { content() }
+                }
             }
         }
     }

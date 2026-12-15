@@ -3,6 +3,9 @@ package dev.tobins.mealplanner.app.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -37,7 +40,11 @@ fun OverlayHost(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalOverlays provides overlays) {
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().then(if (overlays.shown.isNotEmpty()) Modifier.clearAndSetSemantics {} else Modifier)) { content() }
-            overlays.shown.forEach { layer -> Box(Modifier.fillMaxSize()) { layer.content(this) } }
+            // A screen's Scaffold (a Surface) gives what is drawn in it the theme's text colour; the host sits above the screens,
+            // outside any Surface, so the layer gets it here, else its text would be Material's default black in dark too.
+            CompositionLocalProvider(LocalContentColor provides contentColorFor(MaterialTheme.colorScheme.surface)) {
+                overlays.shown.forEach { layer -> Box(Modifier.fillMaxSize()) { layer.content(this) } }
+            }
         }
     }
 }
