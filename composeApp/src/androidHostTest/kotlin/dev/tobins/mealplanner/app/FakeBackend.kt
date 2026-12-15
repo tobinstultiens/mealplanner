@@ -29,7 +29,9 @@ import dev.tobins.mealplanner.api.WeightLog
 import dev.tobins.mealplanner.api.Food
 import dev.tobins.mealplanner.api.FoodBasis
 import dev.tobins.mealplanner.app.accounts.profileJson
+import dev.tobins.mealplanner.app.tracking.diaryUsual
 import dev.tobins.mealplanner.app.tracking.diaryWeekRoute
+import dev.tobins.mealplanner.app.tracking.logUsual
 import dev.tobins.mealplanner.app.tracking.sampleWeek
 import dev.tobins.mealplanner.app.ingredients.changeIngredient
 import dev.tobins.mealplanner.app.ingredients.createIngredient
@@ -230,6 +232,9 @@ class FakeBackend(
         if (parts.getOrNull(1) == "recipes" && method != "GET") return changeRecipes(method, parts, sent)
         if (parts.getOrNull(1) == "shopping") return shoppingRoute(method, parts, sent)
         if (parts.getOrNull(1) == "diary" && parts.getOrNull(2) == "entries") return diaryEntryRoute(method, path, parts, sent)
+        if (parts.getOrNull(1) == "diary" && parts.getOrNull(2) == "usual") {
+            return if (method == "POST") logUsual(sent) else json.encodeToString(diaryUsual(query.getValue("time")))
+        }
         if (parts.getOrNull(1) == "diary" && parts.getOrNull(2) == "week") return diaryWeekRoute(parts[3])
         return when {
             path == "/api/me" -> json.encodeToString(Me("anna", "Anna"))
@@ -293,6 +298,10 @@ class FakeBackend(
             Ingredient(12, "Egg", nevo(12, "Egg chicken raw", "Kippenei rauw", 143.0, 12.6), 60.0, null, null, null, false),
         ),
     )
+
+    /** What the account usually eats around the hour `GET /api/diary/usual` is asked for (issue 522); none unless a test says. */
+    @Volatile
+    internal var usual: List<dev.tobins.mealplanner.api.UsualFood> = emptyList()
 
     /** The protein bar of the diary's snack: the values of its label and a portion "bar" of 45 g. */
     internal val proteinBar = Ingredient(

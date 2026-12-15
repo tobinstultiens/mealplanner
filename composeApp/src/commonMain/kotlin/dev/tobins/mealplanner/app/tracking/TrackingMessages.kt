@@ -65,6 +65,12 @@ enum class TrackingMsg(override val english: String, override val dutch: String)
     DIARY_LOAD_FAILED("Could not load your diary", "Je dagboek kon niet worden geladen"),
     SET_UP_PROFILE_HINT("Set up your profile under Progress to see targets.", "Stel je profiel in onder Voortgang om je doelen te zien."),
     LOG_FOOD("Log food", "Eten loggen"),
+    // --- What is usual around this hour (issue 522)
+    USUAL_AROUND("Usual around {0}", "Gewoonlijk rond {0}"),
+    USUAL_LAST_TIME("amount as last time", "als vorige keer"),
+    USUAL_LOG_FOOD("Log {0}", "{0} loggen"),
+    USUAL_COMBO("Combo · {0}", "Combo · {0}"),
+    USUAL_LOGGED("Logged {0} · {1} kcal", "{0} gelogd · {1} kcal"),
     KCAL_LEFT("kcal left", "kcal over"),
     KCAL_OVER("kcal over", "kcal te veel"),
     KCAL_EATEN_LABEL("kcal eaten", "kcal gegeten"),

@@ -152,6 +152,50 @@ class DiaryScreenTest {
         assertEquals(0, compose.onAllNodesWithText("2 foods", useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 
+    // --- What is usual around this hour (issue 522)
+
+    @Test
+    fun theUsualFoodsAreOfferedAroundTheHourWithTheirAmountAndKcal() {
+        backend.usual = sampleUsual
+        showDiary()
+
+        waitFor("Usual around 10:00")
+        waitFor("amount as last time")
+        waitFor("1 piece")
+        waitFor("Combo · Rolled oats + Blueberries")
+        waitFor("205 kcal")
+    }
+
+    @Test
+    fun withNothingUsualThereIsNoSection() {
+        showDiary()
+
+        assertEquals(0, compose.onAllNodesWithText("Usual around", substring = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun logLogsTheFoodAtOnceAndTheBarsUndoTakesItOut() {
+        backend.usual = sampleUsual
+        showDiary()
+        waitFor("Usual around 10:00")
+        waitFor("953 of 2100 kcal eaten")
+
+        compose.onNodeWithContentDescription("Log Apple").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+
+        // One press: the entry is on the timeline at the present time, the ring follows, and the bar names it.
+        waitFor("Logged Apple · 78 kcal")
+        waitFor("1031 of 2100 kcal eaten")
+        waitFor("10:30")
+        val sent = backend.changes.single { it.startsWith("POST /api/diary/usual") }
+        assertTrue("\"time\":\"10:30\"" in sent && "\"amount\":1.0" in sent, sent)
+
+        compose.onNodeWithText("Undo").performSemanticsAction(SemanticsActions.OnClick)
+
+        waitFor("953 of 2100 kcal eaten")
+        waitGone("Logged Apple · 78 kcal")
+        assertTrue(backend.changes.any { it.startsWith("DELETE /api/diary/entries/") })
+    }
+
     // --- The week's picks (issue 473)
 
     @Test

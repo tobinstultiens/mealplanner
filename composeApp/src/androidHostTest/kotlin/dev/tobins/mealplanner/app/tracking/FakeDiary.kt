@@ -6,8 +6,13 @@ import dev.tobins.mealplanner.api.DiaryEntry
 import dev.tobins.mealplanner.api.DiaryGroup
 import dev.tobins.mealplanner.api.DiaryTotals
 import dev.tobins.mealplanner.api.EntryTimeInput
+import dev.tobins.mealplanner.api.LogUsualInput
 import dev.tobins.mealplanner.api.LoggedFood
 import dev.tobins.mealplanner.api.MealFoodInput
+import dev.tobins.mealplanner.api.UsualAround
+import dev.tobins.mealplanner.api.UsualFood
+import dev.tobins.mealplanner.api.UsualItem
+import dev.tobins.mealplanner.api.UsualLogged
 import dev.tobins.mealplanner.app.FakeBackend
 import dev.tobins.mealplanner.app.FakeBackend.Refusal
 import dev.tobins.mealplanner.app.ui.daysBetween
@@ -84,4 +89,33 @@ private fun recounted(entry: DiaryEntry, input: MealFoodInput): DiaryEntry {
         kcal = entry.kcal?.times(scale), proteinG = entry.proteinG?.times(scale), carbsG = entry.carbsG?.times(scale),
         fatG = entry.fatG?.times(scale), fibreG = entry.fibreG?.times(scale),
     )
+}
+
+/** What the fake account usually eats in the morning (issue 522): a food in a portion, a food in grams and a combo of two. */
+internal val sampleUsual = listOf(
+    UsualFood("Skyr, plain", false, listOf(UsualItem(301, "Skyr, plain", 300.0, "g")), 189.0),
+    UsualFood("Apple", false, listOf(UsualItem(307, "Apple", 1.0, "piece")), 78.0),
+    UsualFood("Morning bowl", true, listOf(UsualItem(302, "Rolled oats", 40.0, "g"), UsualItem(303, "Blueberries", 100.0, "g")), 205.0),
+)
+
+/** `GET /api/diary/usual?date&time`: [FakeBackend.usual] around the hour of the time, as the server answers. */
+internal fun FakeBackend.diaryUsual(time: String): UsualAround = UsualAround("${time.substringBefore(':')}:00", usual)
+
+/**
+ * `POST /api/diary/usual`: the foods logged as one group at the time sent, each with its share of the kcal of the usual food
+ * it came from (the fake has no catalogue to count from); the day as the server answers.
+ */
+internal fun FakeBackend.logUsual(sent: String): String {
+    changes += "POST /api/diary/usual $sent"
+    val input = json.decodeFromString<LogUsualInput>(sent)
+    val time = input.time ?: "12:00"
+    val day = diaryEntriesOf(input.date)
+    val next = day.maxOfOrNull { it.id } ?: 0L
+    val kcalOf = usual.flatMap { u -> u.items.map { it.ingredientId to u.kcal / u.items.size } }.toMap()
+    diaryEntries[input.date] = day + input.foods.mapIndexed { index, f ->
+        val kcal = kcalOf[f.ingredientId] ?: 100.0
+        DiaryEntry(next + 1 + index, input.date, time, "${f.amount} ${f.unit}", kcal, 0.0, 0.0, 0.0, 0.0, LoggedFood(f.ingredientId, usual.flatMap { it.items }.firstOrNull { it.ingredientId == f.ingredientId }?.name ?: "Food", f.amount, f.unit))
+    }
+    input.name?.let { groupNames["${input.date} $time"] = it }
+    return json.encodeToString(UsualLogged(diaryDay(input.date), diaryEntries.getValue(input.date).filter { it.id > next }.map { it.id }))
 }

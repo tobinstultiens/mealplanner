@@ -79,6 +79,7 @@ import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.ErrorMessage
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.LoadingState
+import dev.tobins.mealplanner.app.ui.UndoBar
 import dev.tobins.mealplanner.app.ui.appColors
 import dev.tobins.mealplanner.app.ui.dayLabel
 import dev.tobins.mealplanner.app.ui.formatAmount
@@ -122,6 +123,7 @@ fun DiaryScreen(api: ApiClient, onOpenRecipe: (Long) -> Unit, onOpenRecipes: () 
     LaunchedEffect(state, state.loaded, state.reloads, frontReturns) { state.refresh() }
     LaunchedEffect(state, state.week, state.reloads, frontReturns) { state.refreshWeek() }
     LaunchedEffect(state, state.picksLoaded, state.reloads, frontReturns) { state.refreshPicks() }
+    LaunchedEffect(state, state.date, state.today, state.reloads, frontReturns) { state.refreshUsual() }
 
     LaunchedEffect(state, editing, editFood) { if (editing != null || editFood != null) state.loadFoods() }
     editFood?.let { id -> state.foodOf(id) }?.let { food ->
@@ -140,7 +142,12 @@ fun DiaryScreen(api: ApiClient, onOpenRecipe: (Long) -> Unit, onOpenRecipes: () 
         // The line has a place of its own: the content ends above it, and snackbars show above it.
         bottomBar = { RefreshNotice(state.loaded) { state.reload() } },
         snackbarHost = { SnackbarHost(snackbar) },
-        floatingActionButton = { LogFoodButton(onClick = { logging = true }) },
+        floatingActionButton = {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                state.justLogged?.let { UndoBar(t(TrackingMsg.USUAL_LOGGED, it.name, it.kcal), onUndo = { state.undo() }) }
+                LogFoodButton(onClick = { logging = true })
+            }
+        },
         floatingActionButtonPosition = FabPosition.Center,
     ) { padding ->
         when (val current = state.day) {
@@ -152,6 +159,7 @@ fun DiaryScreen(api: ApiClient, onOpenRecipe: (Long) -> Unit, onOpenRecipes: () 
                 Header(state) { state.show(it); scope.launch { scroll.scrollTo(0) } }
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     SummaryCard(current.value, state.numbers!!)
+                    state.usual?.let { UsualBlock(it, onLog = state::logUsual) }
                     Timeline(current.value, onOpen = { editing = it })
                     PicksBlock(state, onOpenRecipe, onPickMore = onOpenRecipes)
                 }
