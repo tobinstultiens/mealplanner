@@ -296,6 +296,15 @@ with no `servings` is read as 1 there, as the editor shows and sends 1 for it: s
 refuses them (400, also for one with no amount, unit and text; the answer is one per line sent, so the route does not skip
 any). The app's editor looks pasted lines up with it and leaves such a line out first.
 
+**Reading a pasted recipe** (issue 536, `RecipeReader.read` in `shared`, package `recipes.pasted`). A text becomes a name,
+the servings and the time in minutes where it gives them, ingredient lines (plain lines for `PlainLines`, a group's heading
+as `# Heading`), the steps as one text, and whether it was in the fixed form. A text with the line `MEAL PLANNER RECIPE`
+is read by that form of `docs/design/recipes-ux/README.md` alone, however much text or code fence of a chat assistant is
+around it. Any other text is read by rules, in English and Dutch, with no language model: headings such as
+`Ingredients`/`Ingrediënten` and `Method`/`Bereidingswijze` divide it, and without them a line that starts with an amount
+is an ingredient and the rest are steps; `Serves 2`, `4 porties` and `50 min` give the servings and the time; kcal and
+macros are never read. A text with no ingredient gives the whole text as the steps. No screen uses it yet.
+
 **Writing a recipe in the app** (issue 342). "New recipe" on the Recipes tab, and Edit (the pencil) on any of my
 recipes, also one taken from the cooking site, open the editor (`RecipeEditorScreen.kt`, the same on Android and the
 web). Its ingredients are rows: "Add an ingredient" searches the account's ingredients (by their name and their NEVO
