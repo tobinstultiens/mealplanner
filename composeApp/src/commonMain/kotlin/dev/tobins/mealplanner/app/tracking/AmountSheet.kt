@@ -54,6 +54,7 @@ import dev.tobins.mealplanner.app.recipes.PIECE
 import dev.tobins.mealplanner.app.recipes.unitLabel
 import dev.tobins.mealplanner.app.ui.AppIcons
 import dev.tobins.mealplanner.app.ui.CommonMsg
+import dev.tobins.mealplanner.app.ui.Overlay
 import dev.tobins.mealplanner.app.ui.PrimaryButton
 import dev.tobins.mealplanner.app.ui.SecondaryButton
 import dev.tobins.mealplanner.app.ui.appColors
@@ -71,12 +72,17 @@ class AmountAction(val label: String, val onClick: () -> Unit)
  * the food's portion, the sheet's own number keys (the platform's keyboard stays closed) and the caller's two buttons,
  * [secondary] on the quiet fill and [primary] filled. Both wait for an amount. Back and a tap beside the sheet are [onCancel].
  *
- * It is drawn inside the screen, in a [BoxScope] over its content, so that it is in the screen's pictures and tests like the
- * rest of it; the screen hides what is under it from a screen reader while it is open.
+ * It is drawn in the app's [Overlay], over the screen and the bottom bar, which its dimming covers and a screen reader no
+ * longer reaches while it is open; a screen drawn on its own (a test, a picture) has it over itself.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun BoxScope.AmountSheet(state: AmountSheetState, onCancel: () -> Unit, secondary: AmountAction, primary: AmountAction) {
+fun AmountSheet(state: AmountSheetState, onCancel: () -> Unit, secondary: AmountAction, primary: AmountAction) {
+    Overlay { Sheet(state, onCancel, secondary, primary) }
+}
+
+@Composable
+private fun BoxScope.Sheet(state: AmountSheetState, onCancel: () -> Unit, secondary: AmountAction, primary: AmountAction) {
     val t = LocalStrings.current
     val colors = MaterialTheme.colorScheme
     BackHandler(enabled = true, onBack = onCancel)
@@ -99,7 +105,8 @@ fun BoxScope.AmountSheet(state: AmountSheetState, onCancel: () -> Unit, secondar
         Amount(state)
         Units(state)
         Keys(state)
-        val ready = state.amount != null
+        // Both wait for an amount the server takes: more than nothing, and no more than a food may weigh.
+        val ready = state.ready
         // Half the width each: a narrower padding than Material's keeps "Log at 10:30" on one line on the narrowest phone.
         val padding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

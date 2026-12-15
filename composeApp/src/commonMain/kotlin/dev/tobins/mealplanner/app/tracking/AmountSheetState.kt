@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.tobins.mealplanner.api.FoodBasis
 import dev.tobins.mealplanner.api.Ingredient
+import dev.tobins.mealplanner.api.MealFoodInput
 import dev.tobins.mealplanner.app.recipes.PIECE
 import dev.tobins.mealplanner.app.ui.FormatLocale
 import dev.tobins.mealplanner.app.ui.formatAmount
@@ -81,6 +82,12 @@ class AmountSheetState(place: Place, private val decimal: Char = FormatLocale.En
 
     /** What the amount weighs and gives in [unit]; every number null while there is no amount. */
     internal val counted: FoodAmount get() = amount?.let { amountOf(food, it, unit) } ?: FoodAmount(null, null, null, null)
+
+    /** Whether the amount weighs more than one food may ([MealFoodInput.MAX_GRAMS]), which the server refuses. */
+    val tooMuch: Boolean get() = (counted.grams ?: 0.0) > MealFoodInput.MAX_GRAMS
+
+    /** Whether the amount can be added or logged: there is one, and it is not [tooMuch]. */
+    val ready: Boolean get() = amount != null && !tooMuch
 
     /** The kcal of the amount, whole, or null when they cannot be counted (no amount, no values). */
     val kcal: Int? get() = counted.kcal?.roundToInt()

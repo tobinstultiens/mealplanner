@@ -36,4 +36,9 @@ data class PlannedSlot(val date: String, val slot: MealSlot)
  * [unit], one of the units it has (`Ingredient.units`). The answer is the week's [WeekPlan].
  */
 @Serializable
-data class MealFoodInput(val ingredientId: Long, val amount: Double, val unit: String)
+data class MealFoodInput(val ingredientId: Long, val amount: Double, val unit: String) {
+    companion object {
+        /** The most a food may weigh, in grams: more is a typing mistake rather than an amount; the server refuses it, the app's amount sheet waits below it. */
+        const val MAX_GRAMS = 5000.0
+    }
+}

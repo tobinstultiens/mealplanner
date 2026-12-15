@@ -3,6 +3,7 @@ package dev.tobins.mealplanner.app.tracking
 import dev.tobins.mealplanner.api.FoodBasis
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.LabelNutrition
+import dev.tobins.mealplanner.api.MealFoodInput
 import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.api.Portion
 import kotlinx.serialization.json.Json
@@ -93,6 +94,30 @@ class AmountSheetStateTest {
 
         "012345".forEach(sheet::press)
         assertEquals("12345", sheet.text)
+    }
+
+    @Test
+    fun anAmountIsReadyFromMoreThanNothingUpToWhatTheServerTakes() {
+        val sheet = sheet(yoghurt, 150.0, "g")
+        assertTrue(sheet.ready)
+
+        sheet.erase()
+        assertFalse(sheet.ready, "nothing")
+        "5000".forEach(sheet::press)
+        assertEquals(MealFoodInput.MAX_GRAMS, sheet.amount)
+        assertTrue(sheet.ready, "the most a food may weigh")
+        sheet.erase()
+        sheet.press('1')
+        assertEquals("5001", sheet.text)
+        assertTrue(sheet.tooMuch)
+        assertFalse(sheet.ready)
+
+        // In a portion it is the weight that counts: 26 bowls of 200 g are 5200 g.
+        sheet.choose("bowl")
+        "26".forEach(sheet::press)
+        assertFalse(sheet.ready)
+        sheet.erase()
+        assertTrue(sheet.ready)
     }
 
     @Test

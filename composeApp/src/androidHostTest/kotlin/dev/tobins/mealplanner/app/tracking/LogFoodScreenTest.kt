@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.assertCountEquals
 import dev.tobins.mealplanner.api.ComboInput
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.LogComboInput
@@ -324,6 +325,27 @@ class LogFoodScreenTest {
         compose.waitForIdle()
         waitFor("Search foods, products and recipes")
         assertTrue(compose.onAllNodesWithText("New food").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun cancelLeavesTheListWhereItWasSoThatTheNextPressIsNotTakenByAScroll() {
+        val scanner = FakeScanner()
+        showWith(scanner)
+        // A row low in the list: the column is scrolled to reach it.
+        compose.onNodeWithText("Cottage cheese").performScrollTo()
+        compose.waitForIdle()
+        val row = compose.onNodeWithText("Cottage cheese").fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithText("Cottage cheese").performClick()
+        waitFor("Add to the meal")
+
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Add to the meal").fetchSemanticsNodes().isEmpty() }
+        compose.waitForIdle()
+        // Giving the search the focus back scrolled the list up to it, and a press during that scroll only stopped it.
+        assertEquals(row, compose.onNodeWithText("Cottage cheese").fetchSemanticsNode().boundsInRoot, "the list did not move")
+        compose.onAllNodes(hasSetTextAction() and isFocused()).assertCountEquals(0)
+        compose.onNodeWithText("Scan").performScrollTo().performClick()
+        assertEquals(1, scanner.opened)
     }
 
     @Test

@@ -212,8 +212,8 @@ internal class LogFoodState(
         private set
 
     /**
-     * How often the search asked for the focus, with the keyboard: when the screen opens, after a food was added and when the
-     * sheet closes (issue 521). A key of the screen's effect that gives it the focus.
+     * How often the search asked for the focus, with the keyboard: when the screen opens and after a food was added (issue 521).
+     * A key of the screen's effect that gives it the focus.
      */
     var searchFocus: Int by mutableIntStateOf(1)
         private set
@@ -335,16 +335,18 @@ internal class LogFoodState(
         sheet = sheetAt(AmountSheetState.Place(food, row.amount, row.unit, lastTime))
     }
 
-    /** Closes the amount sheet without picking anything; the search has the focus again. */
+    /**
+     * Closes the amount sheet without picking anything. The search does not ask for the focus: that would scroll the list up
+     * to it under the person's finger, and a press during that scroll only stops it (the emulator check of issue 521).
+     */
     fun closeAmount() {
         sheet = null
-        searchFocus++
     }
 
     /** "Add to the meal": picks the food of the sheet in its amount, in place of what was picked of it, and closes the sheet. */
     fun addFromSheet() {
         val open = sheet ?: return
-        val amount = open.amount ?: return
+        val amount = open.amount?.takeIf { open.ready } ?: return
         if (busy) return
         pickFromSheet(open, amount) {}
     }
@@ -355,7 +357,7 @@ internal class LogFoodState(
      */
     fun logFromSheet(onLogged: () -> Unit) {
         val open = sheet ?: return
-        val amount = open.amount ?: return
+        val amount = open.amount?.takeIf { open.ready } ?: return
         if (busy) return
         pickFromSheet(open, amount) { log(onLogged) }
     }

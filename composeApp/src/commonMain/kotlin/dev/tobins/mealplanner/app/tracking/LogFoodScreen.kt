@@ -204,13 +204,16 @@ internal fun LogFoodScreen(api: ApiClient, date: String, onBack: () -> Unit, onD
             )
         }
     }
-    // The search has the focus and the keyboard is up when the screen opens and after a food is added (issue 521); the
-    // sheet has number keys of its own, so the keyboard goes while it is open.
-    LaunchedEffect(state.searchFocus, sheet == null) {
-        if (sheet == null) {
+    // The search has the focus and the keyboard is up when the screen opens and after a food is added (issue 521), not when
+    // the sheet is only cancelled (LogFoodState.closeAmount); the sheet has number keys of its own, so the keyboard goes while it is open.
+    LaunchedEffect(state.searchFocus) {
+        if (state.sheet == null) {
             runCatching { search.requestFocus() }
             keyboard?.show()
-        } else {
+        }
+    }
+    LaunchedEffect(sheet != null) {
+        if (sheet != null) {
             focus.clearFocus()
             keyboard?.hide()
         }

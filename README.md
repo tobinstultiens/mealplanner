@@ -623,7 +623,8 @@ carried over, so an id once removed is not given again. `DiaryRealDataTest` chec
 `docs/design/redesign/Add.dc.html` with the changes of `docs/design/log-ux/Search.dc.html` (issue 521), for the day the diary shows:
 
 - It opens with the search focused and the keyboard up; after a food is added, by its plus or from the amount sheet, the search
-  is empty and focused again, for the next one.
+  is empty and focused again, for the next one. Cancel on the sheet leaves the focus alone: giving it back would scroll the
+  list up to the search under the next press.
 - The header says the day logged on above the time (`Wed 18 Nov`; without the weekday where the title would not keep its line).
   The time starts at the time of day now and moves an hour at a time: the whole hour before or after (from 16:20 to
   16:00, then 15:00), round midnight.
@@ -636,6 +637,8 @@ carried over, so an id once removed is not given again. `DiaryRealDataTest` chec
   the first key replaces it, typed on the sheet's own number keys; grams (millilitres for a drink) or the food's portion (or a
   piece), where choosing one puts in its usual amount (what the amount weighs, or one portion); the kcal of the amount.
   "Add to the meal" picks it in that amount; "Log at 16:00" logs it with what was picked before and goes back to the diary.
+  Both stay off at 0 and above what a food may weigh (`MealFoodInput.MAX_GRAMS`, 5000 g, which the server refuses). The sheet
+  and its dimming are drawn over the whole app, the bottom bar too (`ui/Overlay.kt`).
   A food counted in a portion can so be logged in grams: the log keeps the amount and unit it was logged in.
 - "Log at 16:00" logs what is picked: the foods together as one group, and each combo and each recipe as the group of its own
   that the server makes of it, all at the time shown. What went through is no longer picked, so that a failure and a second try

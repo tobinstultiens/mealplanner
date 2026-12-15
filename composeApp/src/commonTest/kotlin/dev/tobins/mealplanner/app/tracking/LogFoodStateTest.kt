@@ -718,7 +718,7 @@ class LogFoodStateTest {
     }
 
     @Test
-    fun cancelPicksNothingAndGivesTheSearchTheFocusAgain() = runTest {
+    fun cancelPicksNothingAndLeavesTheFocusAlone() = runTest {
         val screen = screen(withBar())
         screen.state.loadAll()
         screen.state.openAmount(screen.state.food("Apple"))
@@ -727,7 +727,7 @@ class LogFoodStateTest {
         screen.state.closeAmount()
 
         assertNull(screen.state.sheet)
-        assertEquals(focus + 1, screen.state.searchFocus)
+        assertEquals(focus, screen.state.searchFocus, "asking for the focus would scroll the list under the next press")
         assertEquals(emptyList(), screen.state.picks.toList())
     }
 
@@ -768,6 +768,28 @@ class LogFoodStateTest {
 
         assertEquals(listOf(MealFoodInput(5, 150.0, "g")), screen.server.foodsLogged.single().foods)
         assertEquals("150 g", foodAmount(150.0, "g", Strings.English), "the diary says an entry's amount so")
+    }
+
+    @Test
+    fun anAmountHeavierThanTheServerTakesIsNeitherAddedNorLogged() = runTest {
+        val screen = screen(withBar())
+        screen.state.loadAll()
+        screen.state.openAmount(screen.state.food("Protein bar"))
+        val sheet = screen.state.sheet!!
+        "91".forEach(sheet::press)
+        assertTrue(sheet.tooMuch, "91 bars of 55 g weigh 5005 g, more than ${MealFoodInput.MAX_GRAMS} g")
+        assertFalse(sheet.ready)
+
+        screen.state.addFromSheet()
+        screen.state.logFromSheet {}
+        advanceUntilIdle()
+        assertEquals(sheet, screen.state.sheet, "the sheet stays open")
+        assertEquals(emptyList(), screen.state.picks.toList())
+        assertEquals(emptyList(), screen.server.foodsLogged)
+
+        sheet.erase()
+        assertFalse(sheet.tooMuch)
+        assertTrue(sheet.ready)
     }
 
     @Test
