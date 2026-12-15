@@ -14,8 +14,11 @@ internal object Facts {
     private val minutesOnly = Regex("^(\\d+)\\s*(?:$MINUTES)$", flags)
     private val label = Regex("^[\\p{L} ]{1,30}:\\s*")
 
-    /** Kcal and macros, which are not read: a line of them is dropped, not taken for an ingredient. */
-    private val energy = Regex("^(?:[\\p{L} ]{1,30}:\\s*)?\\d+(?:[.,]\\d+)?\\s*(?:kcal|kj|cal)\\b.*$|^(?:calories|calorieën|kcal|energy|energie|protein|proteïne|eiwit|carbs|koolhydraten|fat|vet|fibre|fiber|vezels)\\b.*\\d.*$", flags)
+    /**
+     * Kcal and macros, which are not read: a line of them is dropped, not taken for an ingredient. A macro line is a label,
+     * a number and a unit and nothing else (`Fat: 12 g`, `Energy 450 kcal`), so `Fat free yoghurt 500 g` stays an ingredient.
+     */
+    private val energy = Regex("^(?:[\\p{L} ]{1,30}:\\s*)?\\d+(?:[.,]\\d+)?\\s*(?:kcal|kj|cal)\\b.*$|^(?:calories|calorieën|kcal|energy|energie|protein|proteïne|eiwit|carbs|koolhydraten|fat|vet|fibre|fiber|vezels)\\s*:?\\s*\\d+(?:[.,]\\d+)?\\s*(?:g|mg|kcal|kj|cal)?\\.?$", flags)
 
     private val separators = Regex("\\s*[·|•,;]\\s*")
 

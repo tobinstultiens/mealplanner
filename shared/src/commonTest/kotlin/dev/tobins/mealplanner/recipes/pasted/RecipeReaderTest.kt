@@ -176,6 +176,13 @@ class RecipeReaderTest {
     }
 
     @Test
+    fun anIngredientThatStartsLikeAMacroIsKept() {
+        val recipe = RecipeReader.read("Bowl\nIngredients\nFat free yoghurt 500 g\nVetvrije kwark 250 g\nFat: 12 g\nVet 12 g\nProtein 30g\nEnergy 450 kcal\nSteps\nMix.")
+        assertEquals(listOf("Fat free yoghurt 500 g", "Vetvrije kwark 250 g"), recipe.ingredientLines)
+        assertEquals("Mix.", recipe.steps)
+    }
+
+    @Test
     fun theFixedFormAlone() {
         val recipe = RecipeReader.read(form)
         assertTrue(recipe.fixedForm)
