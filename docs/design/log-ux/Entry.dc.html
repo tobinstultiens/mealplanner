@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>An entry or a meal: change, copy, undo</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#111312}
+a{color:#1F5C2E}a:hover{color:#123C1D}
+button{font-family:inherit;cursor:pointer}
+@keyframes tapring{0%{box-shadow:0 0 0 0 rgba(232,89,12,.85)}100%{box-shadow:0 0 0 14px rgba(232,89,12,0)}}
+.tap{outline:3px solid #E8590C;outline-offset:2px;animation:tapring 1.1s ease-out infinite}
+</style>
+</helmet>
+<div style="width: 390px; box-sizing: border-box; display: flex; flex-direction: column; font-variant-numeric: tabular-nums">
+
+<div style="height: 88px; overflow: hidden; box-sizing: border-box; padding: 8px 8px 8px 16px; background: #111312; color: #FDFDFD; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px">
+<span style="font-size: 14px; font-weight: 700">Change an amount: 3 actions, now 5</span>
+<span style="font-size: 12px; color: #C9D0CA; line-height: 1.35">{{caption}}</span>
+</div>
+<button type="button" onClick="{{ replay }}" style="min-height: 44px; padding: 0 12px; border: 1px solid #56605A; border-radius: 12px; background: none; color: #CFF57A; font-size: 13px; font-weight: 700">Replay</button>
+</div>
+
+<div style="position: relative; width: 390px; height: 844px; overflow: hidden; background: #F1F5EE; display: flex; flex-direction: column">
+
+<header style="padding: 20px 16px 16px; display: flex; align-items: baseline; justify-content: space-between">
+<h1 style="margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -0.025em">Today</h1>
+<span style="font-size: 14px; color: #56605A">Wednesday 9 December</span>
+</header>
+
+<main style="padding: 0 16px; display: flex; flex-direction: column; gap: 10px; flex-grow: 1">
+<sc-for list="{{ groups }}" as="g" hint-placeholder-count="2">
+<section style="display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; align-items: start">
+<span style="margin-top: 16px; text-align: center; font-size: 12px; font-weight: 700; color: #56605A">{{g.time}}</span>
+<div style="background: #FFFFFF; box-shadow: 0 0 0 1px rgba(17,19,18,0.05), 0 1px 3px rgba(17,19,18,0.06); border-radius: 20px; padding: 2px 12px 6px">
+<div style="display: flex; align-items: center; gap: 8px; min-height: 46px; padding-left: 4px">
+<span style="font-size: 13px; font-weight: 700; color: #56605A">{{g.label}}</span>
+<span style="font-size: 13px; color: #56605A; flex: 1; text-align: right">{{g.sub}}</span>
+<button type="button" aria-label="{{g.aria}}" class="{{g.cls}}" onClick="{{ g.menu }}" style="width: 44px; height: 44px; margin-right: -8px; border: none; border-radius: 12px; background: none; color: #111312; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+</button>
+</div>
+<sc-for list="{{ g.entries }}" as="e" hint-placeholder-count="3">
+<button type="button" class="{{e.cls}}" onClick="{{ e.open }}" style="width: 100%; min-height: 48px; border: none; background: none; padding: 0 4px; border-radius: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; color: #111312">
+<span style="display: flex; flex-direction: column; min-width: 0">
+<span style="font-size: 15px; font-weight: 500">{{e.name}}</span>
+<span style="font-size: 12px; color: #56605A">{{e.amount}}</span>
+</span>
+<span style="font-size: 14px; font-weight: 600; white-space: nowrap">{{e.kcal}} kcal</span>
+</button>
+</sc-for>
+</div>
+</section>
+</sc-for>
+</main>
+
+<sc-if value="{{ showToast }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: 16px; right: 16px; bottom: 96px; min-height: 48px; box-sizing: border-box; padding: 0 6px 0 16px; border-radius: 14px; background: #111312; color: #FDFDFD; display: flex; align-items: center; gap: 8px; box-shadow: 0 8px 20px rgba(17,19,18,0.22)">
+<span style="flex: 1; min-width: 0; font-size: 13px; font-weight: 600">{{toast}}</span>
+<button type="button" onClick="{{ undo }}" style="min-height: 44px; padding: 0 12px; border: none; background: none; color: #CFF57A; font-size: 14px; font-weight: 700">Undo</button>
+</div>
+</sc-if>
+
+<div style="position: absolute; left: 0; right: 0; bottom: 28px; display: flex; justify-content: center; gap: 8px">
+<a href="Search.dc.html" style="height: 52px; padding: 0 22px 0 16px; border-radius: 26px; background: #1B6B3C; color: #FEFEFE; display: flex; align-items: center; gap: 8px; text-decoration: none; font-size: 15px; font-weight: 700; box-shadow: 0 8px 20px rgba(17,19,18,0.22)">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#CFF57A" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+<span>Log food</span>
+</a>
+<a href="Scan.dc.html" aria-label="Scan a barcode" style="width: 52px; height: 52px; border-radius: 26px; background: #123F26; color: #CFF57A; display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 20px rgba(17,19,18,0.22)">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6v12M8 6v12M11 6v12M15 6v12M18 6v12M20 6v12"/></svg>
+</a>
+</div>
+
+<sc-if value="{{ showSheet }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; background: rgba(17,19,18,0.45); display: flex; flex-direction: column; justify-content: flex-end">
+<div style="background: #FFFFFF; border-radius: 24px 24px 0 0; padding: 18px 16px 20px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: flex-start; gap: 8px">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px">
+<span style="font-size: 19px; font-weight: 700; letter-spacing: -0.015em">{{sheetName}}</span>
+<span style="font-size: 13px; color: #56605A">{{sheetSub}}</span>
+</div>
+<button type="button" onClick="{{ cancel }}" style="min-height: 44px; padding: 0 8px; border: none; background: none; color: #1F5C2E; font-size: 14px; font-weight: 600">Cancel</button>
+</div>
+<div style="display: flex; align-items: baseline; gap: 8px">
+<span style="padding: 2px 8px; border-radius: 8px; background: {{amtBg}}; font-size: 36px; font-weight: 800; letter-spacing: -0.03em; min-width: 28px">{{amt}}</span>
+<span style="font-size: 17px; font-weight: 600; color: #56605A; flex: 1">{{unitName}}</span>
+<span style="font-size: 17px; font-weight: 700">{{sheetKcal}} kcal</span>
+</div>
+<div style="display: flex; gap: 8px; flex-wrap: wrap">
+<sc-for list="{{ units }}" as="u" hint-placeholder-count="2">
+<button type="button" onClick="{{ u.pick }}" style="min-height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid {{u.border}}; background: {{u.bg}}; color: {{u.fg}}; font-size: 14px; font-weight: 600">{{u.label}}</button>
+</sc-for>
+</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<sc-for list="{{ pad }}" as="p" hint-placeholder-count="12">
+<button type="button" aria-label="{{p.aria}}" onClick="{{ p.press }}" style="height: 50px; border: none; border-radius: 12px; background: #F1F5EE; color: #111312; font-size: 20px; font-weight: 600">{{p.k}}</button>
+</sc-for>
+</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+<button type="button" onClick="{{ remove }}" style="min-height: 52px; border: none; border-radius: 16px; background: #E6ECE3; color: #8A1F1F; font-size: 15px; font-weight: 600">Remove</button>
+<button type="button" style="min-height: 52px; border: none; border-radius: 16px; background: #E6ECE3; color: #111312; font-size: 15px; font-weight: 600">Move, copy</button>
+<button type="button" class="{{saveCls}}" onClick="{{ save }}" style="min-height: 52px; border: none; border-radius: 16px; background: #1B6B3C; color: #FEFEFE; font-size: 15px; font-weight: 700">Save</button>
+</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ showMenu }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; background: rgba(17,19,18,0.45); display: flex; flex-direction: column; justify-content: flex-end">
+<div style="background: #FFFFFF; border-radius: 24px 24px 0 0; padding: 18px 16px 20px; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: center; gap: 8px; padding-bottom: 6px">
+<span style="flex: 1; font-size: 17px; font-weight: 700">{{menuTitle}}</span>
+<button type="button" onClick="{{ cancel }}" style="min-height: 44px; padding: 0 8px; border: none; background: none; color: #1F5C2E; font-size: 14px; font-weight: 600">Cancel</button>
+</div>
+<sc-for list="{{ menu }}" as="m" hint-placeholder-count="5">
+<button type="button" class="{{m.cls}}" onClick="{{ m.run }}" style="min-height: 54px; border: none; border-top: 1px solid #EEF0EC; background: none; padding: 0 4px; border-radius: 10px; text-align: left; display: flex; flex-direction: column; justify-content: center; gap: 2px; color: {{m.color}}">
+<span style="font-size: 15px; font-weight: 600">{{m.name}}</span>
+<span style="font-size: 12px; color: #56605A">{{m.detail}}</span>
+</button>
+</sc-for>
+</div>
+</div>
+</sc-if>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":932}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { step: 0, auto: true, grams: {}, removed: [], again: false, sheet: null, amt: '', sel: true, unit: 'g', menu: null, toast: null, prev: null }; }
+  componentDidMount() { this.play(0); }
+  componentWillUnmount() { clearTimeout(this.t); }
+  play(step) {
+    clearTimeout(this.t);
+    const d = [2400, 2600, 2200, 3000, 2800, 3800];
+    this.t = setTimeout(() => { if (!this.state.auto) return; const n = (step + 1) % d.length; this.setState({ step: n }); this.play(n); }, d[step]);
+  }
+  manual(patch) { clearTimeout(this.t); this.setState(Object.assign({ auto: false }, patch)); }
+  renderVals() {
+    const s = this.state, a = s.auto, st = s.step;
+    const data = [
+      { time: '07:30', entries: [
+        { id: 'skyr', name: 'Skyr, plain', g: 300, per: 0.63, portion: ['pot', 450] },
+        { id: 'oats', name: 'Rolled oats', g: 40, per: 3.7, portion: ['scoop', 40] },
+        { id: 'blue', name: 'Blueberries', g: 100, per: 0.57, portion: ['handful', 50] }] },
+      { time: '12:30', entries: [
+        { id: 'bread', name: 'Wholegrain bread', g: 70, per: 2.4, portion: ['slice', 35] },
+        { id: 'chick', name: 'Chicken breast slices', g: 60, per: 1.03, portion: ['slice', 15] },
+        { id: 'hum', name: 'Hummus', g: 30, per: 2.67, portion: ['spoon', 15] }] },
+    ];
+    const gramsOf = a ? (st >= 3 ? { hum: 45 } : {}) : s.grams;
+    const removed = a ? [] : s.removed;
+    const again = a ? false : s.again;
+    const sheetId = a ? (st === 1 || st === 2 ? 'hum' : null) : s.sheet;
+    const amt = a ? (st === 2 ? '45' : '30') : s.amt;
+    const sel = a ? st === 1 : s.sel;
+    const unit = a ? 'g' : s.unit;
+    const menuAt = a ? (st === 4 ? 1 : null) : s.menu;
+    const toast = a ? (st === 5 ? 'Copied 3 foods to Thu 10 Dec' : null) : s.toast;
+    const snap = { grams: gramsOf, removed, again };
+    const view = (grp, gi) => {
+      const es = grp.entries.filter((e) => removed.indexOf(e.id) < 0).map((e) => { const g = gramsOf[e.id] || e.g; return { id: e.id, name: e.name, amount: g + ' g', kcal: Math.round(g * e.per),
+        cls: a && st === 0 && e.id === 'hum' ? 'tap' : '', open: () => this.manual({ sheet: e.id, amt: String(g), sel: true, unit: 'g', menu: null }) }; });
+      return { time: grp.time, entries: es, label: es.length === 1 ? '1 food' : es.length + ' foods', sub: es.reduce((x, e) => x + e.kcal, 0) + ' kcal',
+        aria: 'More for the meal of ' + grp.time, cls: a && st === 3 && gi === 1 ? 'tap' : '', menu: () => this.manual({ menu: gi, sheet: null }) };
+    };
+    const groups = data.map(view);
+    if (again) groups.push(Object.assign(view(data[1], 2), { time: '16:00' }));
+    const food = sheetId ? data[0].entries.concat(data[1].entries).find((e) => e.id === sheetId) : null;
+    const num = parseFloat(String(amt).replace(',', '.')) || 0;
+    const grams = Math.round(num * (food && unit !== 'g' ? food.portion[1] : 1));
+    const key = (k) => () => this.manual({ amt: k === 'back' ? (sel ? '' : String(amt).slice(0, -1)) : (sel ? '' : String(amt)).concat(k).slice(0, 5), sel: false });
+    const mg = menuAt === null ? null : groups[menuAt];
+    const close = { sheet: null, menu: null };
+    const captions = ['Press an entry in the diary.',
+      'The number is selected and the keys are up: type the new amount.',
+      'Typed 45. Save is the third action; Remove sits here too and can be undone.',
+      'Each meal has its own menu.',
+      'Log the meal again, copy it to another day, or keep it as a combo.',
+      'Two actions for a whole meal. Today a meal or a day cannot be copied.'];
+    return {
+      caption: a ? captions[st] : 'Your turn: press an entry, or the three dots on a meal.',
+      replay: () => { this.setState({ step: 0, auto: true, grams: {}, removed: [], again: false, sheet: null, menu: null, toast: null }); this.play(0); },
+      groups,
+      showToast: !!toast,
+      toast: toast || '',
+      undo: () => this.manual(Object.assign({ toast: null }, s.prev || {})),
+      showSheet: !!food,
+      sheetName: food ? food.name : '',
+      sheetSub: food ? 'Logged on Wed 9 Dec · ' + Math.round(food.per * 100) + ' kcal per 100 g' : '',
+      amt: amt === '' ? '0' : amt,
+      amtBg: sel ? '#CDE7D2' : 'transparent',
+      unitName: unit === 'g' ? 'g' : unit + ' · ' + grams + ' g',
+      sheetKcal: food ? Math.round(grams * food.per) : 0,
+      units: food ? [['g', 'gram', String(gramsOf[food.id] || food.g)], [food.portion[0], food.portion[0] + ' · ' + food.portion[1] + ' g', '1']].map((u) => ({ label: u[1],
+        bg: unit === u[0] ? '#1B6B3C' : '#FFFFFF', fg: unit === u[0] ? '#FEFEFE' : '#111312', border: unit === u[0] ? '#1B6B3C' : '#D3DCD0',
+        pick: () => this.manual({ unit: u[0], amt: u[2], sel: true }) })) : [],
+      pad: ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', 'back'].map((k) => ({ k: k === 'back' ? '⌫' : k, aria: k === 'back' ? 'Erase' : k, press: key(k) })),
+      cancel: () => this.manual(close),
+      saveCls: a && st === 2 ? 'tap' : '',
+      save: () => { if (food && grams > 0) this.manual(Object.assign({ grams: Object.assign({}, gramsOf, { [food.id]: grams }), toast: null }, close)); },
+      remove: () => { if (food) this.manual(Object.assign({ removed: removed.concat([food.id]), toast: 'Removed ' + food.name, prev: snap }, close)); },
+      showMenu: !!mg,
+      menuTitle: mg ? mg.time + ' · ' + mg.label + ' · ' + mg.sub : '',
+      menu: mg ? [
+        ['Log again now', 'The same foods and amounts at 16:00 today', { again: true, toast: 'Logged ' + mg.label + ' again at 16:00', prev: snap }],
+        ['Copy to tomorrow', 'Thursday 10 December, at the same time', { toast: 'Copied ' + mg.label + ' to Thu 10 Dec', prev: snap }],
+        ['Copy to another day', 'Pick the day and the time', {}],
+        ['Save as a combo', 'One press logs it from Log food afterwards', { toast: 'Saved as a combo', prev: snap }],
+        ['Remove the meal', 'Can be undone', {}],
+      ].map((m, i) => ({ name: m[0], detail: m[1], color: i === 4 ? '#8A1F1F' : '#111312', cls: a && st === 4 && i === 1 ? 'tap' : '', run: () => this.manual(Object.assign({}, m[2], close)) })) : [],
+    };
+  }
+}
+</script>
+</body>
+</html>
