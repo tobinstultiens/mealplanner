@@ -350,6 +350,23 @@ enum class Shot(
         presses = listOf("Add Apple" to "78 kcal picked"),
         content = { api, _ -> LogFoodScreen(api, FakeBackend.TODAY, {}, {}) },
     ),
+    // The amount sheet (issue 521): a food counted in bars opened from its name, the bar of last time selected; at twice the
+    // font; and in Dutch, whose texts are longer.
+    LOG_FOOD_AMOUNT(
+        writing = true, logFood = true, heightDp = 900,
+        taps = listOf("Protein bar, caramel" to "Add to the meal"),
+        content = { api, _ -> LogFoodScreen(api, FakeBackend.TODAY, {}, {}) },
+    ),
+    LOG_FOOD_AMOUNT_NL(
+        writing = true, logFood = true, dutch = true, heightDp = 900,
+        taps = listOf("Protein bar, caramel" to "Voeg toe aan de maaltijd"),
+        content = { api, _ -> LogFoodScreen(api, FakeBackend.TODAY, {}, {}) },
+    ),
+    LOG_FOOD_AMOUNT_X2(
+        writing = true, logFood = true, fontScale = 2.0f, heightDp = 1500,
+        taps = listOf("Protein bar, caramel" to "Add to the meal"),
+        content = { api, _ -> LogFoodScreen(api, FakeBackend.TODAY, {}, {}) },
+    ),
     // The search finds foods of the account, each with its pencil for "Edit food" (issue 501), and a food of the shared catalogue without.
     LOG_FOOD_SEARCH_EDIT(
         writing = true, logFood = true, heightDp = 900, types = listOf("skyr, protein bar, traybake" to "rice"), shows = "Rice white raw",

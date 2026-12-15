@@ -100,23 +100,28 @@ fun AppCard(
     Card(modifier.hairlineShadow(shape), shape = shape, colors = colors, content = content)
 }
 
-/** A primary button: filled green with light text, 14 corners, at least 44 high. */
+/**
+ * A primary button: filled green with light text, 14 corners, at least 44 high. [contentPadding] is Material's unless a
+ * button of half the width needs its words to keep their line (the amount sheet's).
+ */
 @Composable
 fun PrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     content: @Composable RowScope.() -> Unit,
 ) {
-    Button(onClick, modifier.heightIn(min = 44.dp), enabled, shape = MaterialTheme.shapes.small, content = content)
+    Button(onClick, modifier.heightIn(min = 44.dp), enabled, shape = MaterialTheme.shapes.small, contentPadding = contentPadding, content = content)
 }
 
-/** A secondary button: the quiet fill with ordinary text, 14 corners, at least 44 high. */
+/** A secondary button: the quiet fill with ordinary text, 14 corners, at least 44 high; [contentPadding] as [PrimaryButton]'s. */
 @Composable
 fun SecondaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     content: @Composable RowScope.() -> Unit,
 ) {
     Button(
@@ -128,6 +133,7 @@ fun SecondaryButton(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             contentColor = MaterialTheme.colorScheme.onSurface,
         ),
+        contentPadding = contentPadding,
         content = content,
     )
 }

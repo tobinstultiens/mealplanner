@@ -620,23 +620,32 @@ carried over, so an id once removed is not given again. `DiaryRealDataTest` chec
 ### Logging food
 
 "Log food" on the diary opens a screen of its own (`tracking/LogFoodScreen.kt`, `LogFoodState.kt`, issue 468), drawn from
-`docs/design/redesign/Add.dc.html`, for the day the diary shows:
+`docs/design/redesign/Add.dc.html` with the changes of `docs/design/log-ux/Search.dc.html` (issue 521), for the day the diary shows:
 
-- The time to log at starts at the time of day now and moves an hour at a time: the whole hour before or after (from 16:20 to
+- It opens with the search focused and the keyboard up; after a food is added, by its plus or from the amount sheet, the search
+  is empty and focused again, for the next one.
+- The header says the day logged on above the time (`Wed 18 Nov`; without the weekday where the title would not keep its line).
+  The time starts at the time of day now and moves an hour at a time: the whole hour before or after (from 16:20 to
   16:00, then 15:00), round midnight.
 - A search over the account's foods and products, the NEVO foods and my recipes, from two letters. A NEVO food that is picked
   becomes an ingredient of the account first, as in a recipe.
 - The lists Recent (the foods logged lately, in the amount last used), Combos and Recipes (one serving of each of my recipes,
   ranked as on the Recipes tab). Each row has its kcal, and a plus that picks it; a pick can come from any list.
-- A picked food starts in the amount used last (a food found by the search in the amount it starts in in a recipe); a tap on a
-  food's name changes the amount, in the unit it is in.
+- A picked food starts in the amount used last (a food found by the search in the amount it starts in in a recipe). A tap on a
+  food's name opens the amount sheet (`tracking/AmountSheet.kt`, `AmountSheetState.kt`): the amount it shows, selected so that
+  the first key replaces it, typed on the sheet's own number keys; grams (millilitres for a drink) or the food's portion (or a
+  piece), where choosing one puts in its usual amount (what the amount weighs, or one portion); the kcal of the amount.
+  "Add to the meal" picks it in that amount; "Log at 16:00" logs it with what was picked before and goes back to the diary.
+  A food counted in a portion can so be logged in grams: the log keeps the amount and unit it was logged in.
 - "Log at 16:00" logs what is picked: the foods together as one group, and each combo and each recipe as the group of its own
   that the server makes of it, all at the time shown. What went through is no longer picked, so that a failure and a second try
   do not log it twice.
 - "Save what is picked below as a new combo" on the Combos list asks for a name and saves the picked foods as a combo, which is
   picked in their place.
-- "Scan" and "Type" open the new-food form (see "The new-food form" below); a food saved there comes back picked, as one portion
-  of it when it has one. "Photo" is offered where the phone has a camera (see "The new-food form").
+- "Scan" opens the camera at once where the phone has one, asking for it there the first time; closing it leaves Log food as it
+  was, and a barcode read (or the camera refused) goes on to the new-food form as a scan there does. Without a camera, and in the
+  browser, "Scan" opens the form, where the barcode is typed. "Type" opens the new-food form (see "The new-food form" below); a
+  food saved there comes back picked, as one portion of it when it has one. "Photo" is offered where the phone has a camera.
 
 ### The new-food form
 
@@ -1075,7 +1084,7 @@ wallpaper's (not yet decided, issue 464); the other roles, the type and the corn
 ## Screenshot tests
 
 Layout is checked without an emulator: `ScreenshotTest` (`composeApp/src/androidHostTest`) renders the
-the diary (a day of three groups, also in Dutch, an empty day, and the sheet of an entry with "Edit food"), the log-food screen on each of its three lists with something picked (Recent also in Dutch and at font scale 2, and a search with the pencil of "Edit food"), Shopping (the short list with suggestions and a card per store, also in Dutch and at font scale 2, and with nothing picked), Recipes (on each choice, selecting several, and in Dutch), the recipe bank, a recipe from it and the cooking-site dialog's choices, recipe detail (also in Dutch; out of the rotation, no longer on the site), cook mode (also in Dutch, and with rows ticked), the recipe editor (a recipe taken from the cooking site, also in Dutch and at font scale 2; its search with "New product" last, also in Dutch), the new-food form (a barcode found at AH with the fibre to check, one nobody knows, the label typed also in Dutch, a photo of the label before, read (also in Dutch) and with nothing read, what keeps saving off, and a saved food being edited, also in Dutch), the product form (also in Dutch and at font scale 2, and new with what keeps Save off; and its lookup at AH, what it found and the form filled with the one picked, each also in Dutch and at font scale 2), Progress, the profile (in English and Dutch),
+the diary (a day of three groups, also in Dutch, an empty day, and the sheet of an entry with "Edit food"), the log-food screen on each of its three lists with something picked (Recent also in Dutch and at font scale 2, and a search with the pencil of "Edit food") and its amount sheet (also in Dutch and at font scale 2), Shopping (the short list with suggestions and a card per store, also in Dutch and at font scale 2, and with nothing picked), Recipes (on each choice, selecting several, and in Dutch), the recipe bank, a recipe from it and the cooking-site dialog's choices, recipe detail (also in Dutch; out of the rotation, no longer on the site), cook mode (also in Dutch, and with rows ticked), the recipe editor (a recipe taken from the cooking site, also in Dutch and at font scale 2; its search with "New product" last, also in Dutch), the new-food form (a barcode found at AH with the fibre to check, one nobody knows, the label typed also in Dutch, a photo of the label before, read (also in Dutch) and with nothing read, what keeps saving off, and a saved food being edited, also in Dutch), the product form (also in Dutch and at font scale 2, and new with what keeps Save off; and its lookup at AH, what it found and the form filled with the one picked, each also in Dutch and at font scale 2), Progress, the profile (in English and Dutch),
 the Recipes tab (also in Dutch, without a store chosen, and with no recipes) and a recipe's page (also picked, and in Dutch),
 Settings and login screens (the login with a known server and with the address asked for, and saying a request waits for approval, also in Dutch), the "Not this ingredient" list of Settings (also in Dutch and at font scale 2), the Notifications card (in English and Dutch, with notifications refused by Android, at font scale 2 in both languages), the empty state of Recipes, and the whole app shell (with the bottom bar, logged in
 with a fake session) on the JVM with Robolectric and Roborazzi, and compares each with its picture in

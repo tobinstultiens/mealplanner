@@ -106,6 +106,9 @@ import dev.tobins.mealplanner.nutrition.LabelReading
  * With [edit] the form changes that food of the account instead (issue 501): the same fields and layout, filled in with the
  * food's name, values and portion, without the source control and its panel (the values are already there), titled "Edit
  * food" and with one button, "Save changes", which calls [onSaved] with false. A portion after the first is kept as it is.
+ *
+ * [scanned] is what a scan started on the screen before came to (Log food's "Scan", issue 521): the form takes it once, as it
+ * takes a scan of its own, so that a barcode read there leads where one read here does.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -119,6 +122,7 @@ fun NewFoodScreen(
     catalogue: List<Ingredient> = emptyList(),
     scanner: BarcodeScanner? = rememberBarcodeScanner(),
     photos: LabelPhotoReader? = rememberLabelPhotoReader(),
+    scanned: ScanResult? = null,
 ) {
     val t = LocalStrings.current
     val latest = rememberUpdatedState(t)
@@ -131,20 +135,29 @@ fun NewFoodScreen(
     val state = rememberSaveable(server, saver = NewFoodState.saver(::newState)) { newState(edit?.let { NewFoodState.start(it, t.locale) } ?: NewFoodState.start(source, name)) }
     // Why the last scan gave no barcode, or the last photo no reading, said in the panel until the next lookup, scan or photo.
     var scanProblem by remember { mutableStateOf<ScanResult?>(null) }
+    // The scan of the screen before, taken once: not again when the phone is turned, as the form keeps its lookup itself.
+    var tookScan by rememberSaveable { mutableStateOf(false) }
     var photoProblem by remember { mutableStateOf<PhotoResult?>(null) }
     val leave = UnsavedChangesGuard(state.edited && !state.saving, onCancel)
     KeyboardMakesRoom()
 
-    DisposableEffect(scanner) {
-        scanner?.onResult = { result ->
-            if (result is ScanResult.Read) {
-                scanProblem = null
-                state.lookUp(result.digits)
-            } else {
-                scanProblem = result
-            }
+    fun take(result: ScanResult) {
+        if (result is ScanResult.Read) {
+            scanProblem = null
+            state.lookUp(result.digits)
+        } else {
+            scanProblem = result
         }
+    }
+    DisposableEffect(scanner) {
+        scanner?.onResult = ::take
         onDispose { scanner?.onResult = null }
+    }
+    LaunchedEffect(scanned) {
+        if (scanned != null && !tookScan) {
+            tookScan = true
+            take(scanned)
+        }
     }
     DisposableEffect(photos) {
         photos?.onResult = { result ->

@@ -62,6 +62,8 @@ class AppColors(
     /** The empty part of the ring and the bars, the ground of a segmented control. */
     val track: Color,
     val selectedSegment: Color,
+    /** The ground of the amount sheet's number while it is selected, so that the next key replaces it (issue 521). */
+    val selectedNumber: Color,
     /** The timeline's line, a day's empty bar, the outline of a switched-off store. */
     val line: Color,
     /** A line between parts of a card, the chart's grid. */
@@ -105,6 +107,7 @@ private val LightApp = AppColors(
     quietFill = Color(0xFFE6ECE3),
     track = Color(0xFFE2E9DF),
     selectedSegment = Color(0xFFFFFFFF),
+    selectedNumber = Color(0xFFCDE7D2),
     line = Color(0xFFD3DCD0),
     divider = Color(0xFFE7EAE5),
     rowDivider = Color(0xFFEEF0EC),
@@ -135,6 +138,8 @@ private val DarkApp = AppColors(
     quietFill = Color(0xFF1F2A23),
     track = Color(0xFF232E27),
     selectedSegment = Color(0xFF3A473E),
+    // The theme's selection of text, the primary at 40 % over the surface, as docs/design/log-ux/README.md asks for dark.
+    selectedNumber = Color(0xFF416B4B),
     line = Color(0xFF2A362E),
     divider = Color(0xFF232E27),
     rowDivider = Color(0xFF222B25),

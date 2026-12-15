@@ -30,7 +30,7 @@ class StringsTest {
         AccountsMsg.SERVER_ADDRESS_HINT, AccountsMsg.APP_NAME, RecipesMsg.ROW_COUNTED, RecipesMsg.ROW_NOT_COUNTED,
         TrackingMsg.NUTRIENT_OF, TrackingMsg.NUTRIENT_ONLY, TrackingMsg.ENTRY_KCAL, TrackingMsg.LOG_SCAN, TrackingMsg.LOG_TAB_RECENT,
         TrackingMsg.PICK_LOG, TrackingMsg.USUAL_COMBO,
-        IngredientsMsg.NEW_FOOD_PER, AccountsMsg.CARD_HEALTH_CONNECT,
+        IngredientsMsg.NEW_FOOD_PER, AccountsMsg.CARD_HEALTH_CONNECT, TrackingMsg.AMOUNT_PER_100_G, TrackingMsg.AMOUNT_PER_100_ML, TrackingMsg.AMOUNT_GRAM,
     )
 
     @Test
