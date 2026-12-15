@@ -719,7 +719,7 @@ Routes:
   entries, servings of recipes and foods gone from the catalogue are none of it. 400 without `date` or `time`.
 - `POST /api/diary/usual` with `{"date": "2026-11-18", "time": "16:20", "name": "Afternoon snack", "foods": [{"ingredientId":
   7, "amount": 2, "unit": "bar"}]}` (201) logs the `foods` as `POST /api/diary/foods` does, as one group that carries `name`
-  when there is one (a combo's), and answers the `DiaryDay`.
+  when there is one (a combo's), and answers a `UsualLogged`: the `day` as it is then and the `entryIds` this request created.
 
 404 for a combo, group or ingredient not in the account, 400 for a name that is blank or a food that cannot be logged.
 

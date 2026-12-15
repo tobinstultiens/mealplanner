@@ -18,6 +18,7 @@ import dev.tobins.mealplanner.api.RecipeServing
 import dev.tobins.mealplanner.api.UsualAround
 import dev.tobins.mealplanner.api.UsualFood
 import dev.tobins.mealplanner.api.UsualItem
+import dev.tobins.mealplanner.api.UsualLogged
 import dev.tobins.mealplanner.api.WeekPicks
 import dev.tobins.mealplanner.app.ScreenMemory
 import dev.tobins.mealplanner.app.ui.AppError
@@ -136,6 +137,7 @@ class DiaryStateTest {
         var usual = UsualAround("16:00", emptyList())
         val usualAsked = mutableListOf<String>()
         val usualLogged = mutableListOf<LogUsualInput>()
+        private var nextId = 800L
 
         override suspend fun usual(date: String, time: String): UsualAround {
             call("usual $date $time")
@@ -143,14 +145,15 @@ class DiaryStateTest {
             return usual
         }
 
-        override suspend fun logUsual(input: LogUsualInput): DiaryDay {
+        override suspend fun logUsual(input: LogUsualInput): UsualLogged {
             call("logUsual ${input.date} ${input.time}")
             usualLogged += input
             // As the server does: one entry for each food in its amount, at the time asked, each counting what the food counts per gram.
-            entries = entries + input.foods.mapIndexed { index, f ->
-                DiaryEntry(800L + entries.size + index, input.date, input.time, "${f.amount} ${f.unit}", f.amount * 2, food = LoggedFood(f.ingredientId, "Food ${f.ingredientId}", f.amount, f.unit))
+            val created = input.foods.map { f ->
+                DiaryEntry(nextId++, input.date, input.time, "${f.amount} ${f.unit}", f.amount * 2, food = LoggedFood(f.ingredientId, "Food ${f.ingredientId}", f.amount, f.unit))
             }
-            return build(input.date, entries)
+            entries = entries + created
+            return UsualLogged(build(input.date, entries), created.map { it.id })
         }
 
         override suspend fun logPick(date: String, pickId: Long): DiaryDay {
@@ -325,6 +328,52 @@ class DiaryStateTest {
         assertTrue(screen.state.justLogged != null)
 
         advanceTimeBy(DiaryState.UNDO_MILLIS)
+        settle()
+
+        assertNull(screen.state.justLogged)
+    }
+
+    @Test
+    fun undoOfTheSecondPressRemovesOnlyItsOwnEntriesAndTheFirstStays() = runTest {
+        val server = usualServer()
+        val screen = screen(server)
+        screen.state.refresh()
+
+        // Both presses are on their way together: each answer holds the other's entries too.
+        screen.state.logUsual(usualApple)
+        screen.state.logUsual(UsualFood("Protein bar", false, listOf(bar), 110.0))
+        settle()
+        screen.state.undo()
+        settle()
+
+        assertEquals(listOf(skyr.id, 800L), server.entries.map { it.id }, "the apple's entry is still there")
+        assertEquals(listOf("remove 801"), server.asked.filter { it.startsWith("remove") })
+    }
+
+    @Test
+    fun theBarGoesWhenAnotherDayIsShownAndNoUndoTouchesIt() = runTest {
+        val server = usualServer()
+        val screen = screen(server)
+        screen.state.refresh()
+        screen.state.logUsual(usualApple)
+        settle()
+        assertTrue(screen.state.justLogged != null)
+
+        screen.state.show(monday)
+        screen.state.undo()
+        settle()
+
+        assertNull(screen.state.justLogged)
+        assertEquals(listOf(skyr.id, 800L), server.entries.map { it.id }, "nothing was removed")
+        assertEquals(emptyList(), server.asked.filter { it.startsWith("remove") })
+    }
+
+    @Test
+    fun aLogThatAnswersAfterAnotherDayWasShownShowsNoBar() = runTest {
+        val server = usualServer()
+        val screen = screen(server)
+        screen.state.logUsual(usualApple)
+        screen.state.show(monday)
         settle()
 
         assertNull(screen.state.justLogged)

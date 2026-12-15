@@ -5,6 +5,7 @@ import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.LogUsualInput
 import dev.tobins.mealplanner.api.MealFoodInput
 import dev.tobins.mealplanner.api.UsualAround
+import dev.tobins.mealplanner.api.UsualLogged
 import dev.tobins.mealplanner.api.WeekPicks
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.ingredients
@@ -38,8 +39,8 @@ internal interface DiaryServer {
     /** What is usually eaten around the hour of [time] (`HH:mm`) on [date]. */
     suspend fun usual(date: String, time: String): UsualAround
 
-    /** The foods of [input] logged as one group; answers that day. */
-    suspend fun logUsual(input: LogUsualInput): DiaryDay
+    /** The foods of [input] logged as one group; answers that day and the ids of the entries it created. */
+    suspend fun logUsual(input: LogUsualInput): UsualLogged
 }
 
 /** The diary's server: the calls of `DiaryCalls.kt` on this client. */

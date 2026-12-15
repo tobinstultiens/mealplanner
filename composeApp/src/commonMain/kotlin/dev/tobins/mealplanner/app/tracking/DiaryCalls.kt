@@ -5,6 +5,7 @@ import dev.tobins.mealplanner.api.EntryTimeInput
 import dev.tobins.mealplanner.api.LogUsualInput
 import dev.tobins.mealplanner.api.MealFoodInput
 import dev.tobins.mealplanner.api.UsualAround
+import dev.tobins.mealplanner.api.UsualLogged
 import dev.tobins.mealplanner.app.ApiClient
 import io.ktor.client.call.body
 import io.ktor.client.request.delete
@@ -43,8 +44,8 @@ suspend fun ApiClient.usualAround(date: String, time: String): UsualAround = htt
     parameter("time", time)
 }.body()
 
-/** The [foods] of [input] logged as one group of its day, which the group is named after when it has a name; answers that day. */
-suspend fun ApiClient.logUsual(input: LogUsualInput): DiaryDay = http.post("api/diary/usual") {
+/** The [foods] of [input] logged as one group of its day, which the group is named after when it has a name; answers the day and the ids of the entries it created. */
+suspend fun ApiClient.logUsual(input: LogUsualInput): UsualLogged = http.post("api/diary/usual") {
     contentType(ContentType.Application.Json)
     setBody(input)
 }.body()

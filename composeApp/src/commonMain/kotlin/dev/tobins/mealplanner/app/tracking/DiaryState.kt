@@ -224,6 +224,8 @@ internal class DiaryState(
         if (other == date) return
         (day as? Load.Ready)?.let { otherDays[date] = it.value.eaten.kcal.roundToInt() }
         val previous = date
+        // The bar's "Undo" answers with the day it logged on, which is no longer the one shown.
+        justLogged = null
         date = other
         loaded = LoadState(memory, dayKey(other))
         if (mondayOf(other) != mondayOf(previous)) picksLoaded = LoadState(memory, picksKey(other))
@@ -263,16 +265,17 @@ internal class DiaryState(
      */
     fun logUsual(food: UsualFood) {
         if (date != today || !usualOnItsWay.add(food.name)) return
-        val before = shownEntryIds()
+        val on = date
         var added = emptyList<Long>()
         change(
             action = {
-                server.logUsual(LogUsualInput(date, clock(), food.name.takeIf { food.combo }, food.items.map { MealFoodInput(it.ingredientId, it.amount, it.unit) }))
-                    .also { day -> added = day.entryIds() - before }
+                val input = LogUsualInput(on, clock(), food.name.takeIf { food.combo }, food.items.map { MealFoodInput(it.ingredientId, it.amount, it.unit) })
+                server.logUsual(input).also { added = it.entryIds }.day
             },
             afterwards = { saved ->
                 usualOnItsWay.remove(food.name)
-                if (saved) showBar(JustLogged(food.name, food.kcal.roundToInt(), added))
+                // The bar belongs to the day it logged on: not shown when the person has moved to another day meanwhile.
+                if (saved && date == on) showBar(JustLogged(food.name, food.kcal.roundToInt(), added))
             },
         )
     }
@@ -293,10 +296,6 @@ internal class DiaryState(
             if (justLogged === logged) justLogged = null
         }
     }
-
-    private fun shownEntryIds(): Set<Long> = (day as? Load.Ready)?.value?.entryIds().orEmpty().toSet()
-
-    private fun DiaryDay.entryIds(): List<Long> = (untimed + groups.flatMap { it.entries }).map { it.id }
 
     /** Asks for the week's picks again behind what is shown; a failure keeps them. */
     suspend fun refreshPicks() {

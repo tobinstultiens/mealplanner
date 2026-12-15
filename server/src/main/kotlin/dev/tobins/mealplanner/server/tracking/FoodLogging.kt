@@ -15,6 +15,7 @@ import dev.tobins.mealplanner.api.LoggedFood
 import dev.tobins.mealplanner.api.MealFoodInput
 import dev.tobins.mealplanner.api.MealStatus
 import dev.tobins.mealplanner.api.TypedEntry
+import dev.tobins.mealplanner.api.UsualLogged
 import dev.tobins.mealplanner.nutrition.PIECE_UNIT
 import dev.tobins.mealplanner.nutrition.portionKey
 import dev.tobins.mealplanner.recipes.IngredientLine
@@ -93,10 +94,10 @@ class FoodLogging(
      * ([foodLine]), with what it counts from its values now (issue 362), as the installed app sends it.
      */
     fun logFood(input: LogFoodInput): DayView =
-        day(insertFoods(input.date, null, listOf(MealFoodInput(input.ingredientId, input.amount, input.unit))))
+        day(insertFoods(input.date, null, listOf(MealFoodInput(input.ingredientId, input.amount, input.unit))).date)
 
     /** [input]'s foods eaten together: one group of the day, each counted as [logFood] counts one. Nothing is logged if one fails. */
-    fun logFoods(input: LogFoodsInput): DiaryDay = diary.day(insertFoods(input.date, input.time, input.foods))
+    fun logFoods(input: LogFoodsInput): DiaryDay = diary.day(insertFoods(input.date, input.time, input.foods).date)
 
     /**
      * Logs the account's combo [LogComboInput.comboId] (another's is not there, 404): its foods as one group of the day that
@@ -109,16 +110,20 @@ class FoodLogging(
             val combo = combos.find(input.comboId)
             val foods = combo.foods.mapNotNull { food -> food.ingredientId?.let { MealFoodInput(it, food.amount, food.unit) } }
             if (foods.isEmpty()) throw ConflictException("None of the foods of ${combo.name} is among your foods any more")
-            insertFoods(input.date, input.time, foods, combo.name)
+            insertFoods(input.date, input.time, foods, combo.name).date
         }
         return diary.day(date)
     }
 
     /**
      * What was usual, logged again (issue 522): [input]'s foods as one group of the day, each counted as [logFoods] counts
-     * one, the group carrying [LogUsualInput.name] when it is a combo's. A name that is blank is none.
+     * one, the group carrying [LogUsualInput.name] when it is a combo's. A name that is blank is none. It answers the day
+     * and the ids of the entries it created, so that "Undo" removes those and no other.
      */
-    fun logUsual(input: LogUsualInput): DiaryDay = diary.day(insertFoods(input.date, input.time, input.foods, input.name?.trim()?.ifEmpty { null }))
+    fun logUsual(input: LogUsualInput): UsualLogged {
+        val logged = insertFoods(input.date, input.time, input.foods, input.name?.trim()?.ifEmpty { null })
+        return UsualLogged(diary.day(logged.date), store.groupEntries(logged.groupId).map { it.id })
+    }
 
     /**
      * Entry [id] as [input]'s food in its amount, recounted from that food's values now. The same food, amount and unit
@@ -184,20 +189,24 @@ class FoodLogging(
 
     /**
      * Writes [foods] on [date] at [time] or now, all in one new group, named [groupName] when they are a combo's, once every
-     * one of them is counted; their date.
+     * one of them is counted; their date and group.
      */
-    private fun insertFoods(date: String, time: String?, foods: List<MealFoodInput>, groupName: String? = null): String {
+    private fun insertFoods(date: String, time: String?, foods: List<MealFoodInput>, groupName: String? = null): Inserted {
         val day = parseDate(date).toString()
         val at = time?.let(::parseTime) ?: nowText()
         require(foods.size in 1..MAX_FOODS) { "between 1 and $MAX_FOODS foods are logged at once" }
-        store.writing {
+        val group = store.writing {
             val counted = foods.map(::counted)
             val group = store.newGroup(groupName)
             val pickedAt = Instant.now().toString()
             counted.forEach { store.insertFood(day, at, group, it.entry(), pickedAt) }
+            group
         }
-        return day
+        return Inserted(day, group)
     }
+
+    /** Foods written on [date] as the group [groupId]. */
+    private class Inserted(val date: String, val groupId: Long)
 
     /** [changeFood]'s recount; the entry's date. */
     private fun recount(id: Long, input: MealFoodInput): String = store.writing {

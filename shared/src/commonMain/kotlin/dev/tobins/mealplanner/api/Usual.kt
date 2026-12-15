@@ -25,7 +25,11 @@ data class UsualItem(val ingredientId: Long, val name: String, val amount: Doubl
 /**
  * Body of `POST /api/diary/usual`: the [foods] eaten on [date] (ISO) at [time] (`HH:mm`, or the time it is logged when left
  * out), each counted from its values now, in one group of the day. With a [name] the group carries it, as a combo's does.
- * The answer is the day's [DiaryDay].
+ * The answer is a [UsualLogged].
  */
 @Serializable
 data class LogUsualInput(val date: String, val time: String? = null, val name: String? = null, val foods: List<MealFoodInput>)
+
+/** The answer of `POST /api/diary/usual`: the [day] as it is then, and the ids of exactly the [entryIds] this request created, which "Undo" removes. */
+@Serializable
+data class UsualLogged(val day: DiaryDay, val entryIds: List<Long>)

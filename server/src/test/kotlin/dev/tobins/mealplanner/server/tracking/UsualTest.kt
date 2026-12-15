@@ -1,7 +1,6 @@
 package dev.tobins.mealplanner.server.tracking
 
 import dev.tobins.mealplanner.api.ActivityLevel
-import dev.tobins.mealplanner.api.DiaryDay
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.LogFoodsInput
@@ -10,6 +9,7 @@ import dev.tobins.mealplanner.api.MealFoodInput
 import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.Sex
 import dev.tobins.mealplanner.api.UsualAround
+import dev.tobins.mealplanner.api.UsualLogged
 import dev.tobins.mealplanner.server.ServerConfig
 import dev.tobins.mealplanner.server.TestTokens
 import dev.tobins.mealplanner.server.module
@@ -178,7 +178,9 @@ class UsualTest {
             setBody(LogUsualInput(today, "16:00", "Afternoon snack", listOf(MealFoodInput(k.apple.id, 100.0, "g"), MealFoodInput(k.bar.id, 50.0, "g"))))
         }
         assertEquals(HttpStatusCode.Created, response.status)
-        val day = response.body<DiaryDay>()
+        val logged = response.body<UsualLogged>()
+        val day = logged.day
+        assertEquals(day.groups.single().entries.map { it.id }, logged.entryIds, "the ids of what this request created")
         assertEquals("Afternoon snack", day.groups.single().name)
         assertEquals(2, day.groups.single().entries.size)
         assertEquals(HttpStatusCode.BadRequest, http.post("/api/diary/usual") { setBody(LogUsualInput(today, "16:00", null, emptyList())) }.status)

@@ -12,6 +12,7 @@ import dev.tobins.mealplanner.api.MealFoodInput
 import dev.tobins.mealplanner.api.UsualAround
 import dev.tobins.mealplanner.api.UsualFood
 import dev.tobins.mealplanner.api.UsualItem
+import dev.tobins.mealplanner.api.UsualLogged
 import dev.tobins.mealplanner.app.FakeBackend
 import dev.tobins.mealplanner.app.FakeBackend.Refusal
 import dev.tobins.mealplanner.app.ui.daysBetween
@@ -116,5 +117,5 @@ internal fun FakeBackend.logUsual(sent: String): String {
         DiaryEntry(next + 1 + index, input.date, time, "${f.amount} ${f.unit}", kcal, 0.0, 0.0, 0.0, 0.0, LoggedFood(f.ingredientId, usual.flatMap { it.items }.firstOrNull { it.ingredientId == f.ingredientId }?.name ?: "Food", f.amount, f.unit))
     }
     input.name?.let { groupNames["${input.date} $time"] = it }
-    return json.encodeToString(diaryDay(input.date))
+    return json.encodeToString(UsualLogged(diaryDay(input.date), diaryEntries.getValue(input.date).filter { it.id > next }.map { it.id }))
 }
