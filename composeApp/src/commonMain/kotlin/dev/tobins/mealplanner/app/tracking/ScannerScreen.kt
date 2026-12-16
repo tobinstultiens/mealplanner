@@ -47,6 +47,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -109,6 +111,16 @@ internal fun ScannerScreen(
     // The permission is asked here, on the first press (the design's caption): the camera is live once it is answered.
     LaunchedEffect(state, scanner) {
         if (scanner == null) state.cameraUnavailable() else scanner.askCamera(state::cameraAnswered)
+    }
+    // Opened from a screen with its keyboard up (Log food's search), the keyboard would cover the sheet and the foods
+    // waiting: it goes, with the focus, when the scanner opens and when the field of "Type the number instead" is left.
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(state, state.typing) {
+        if (!state.typing) {
+            focus.clearFocus(force = true)
+            keyboard?.hide()
+        }
     }
     Overlay {
         BackHandler(enabled = true) {

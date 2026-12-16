@@ -236,12 +236,12 @@ internal fun LogFoodScreen(api: ApiClient, date: String, onBack: () -> Unit, onD
             },
             onNew = { scanning, barcode ->
                 scanningFrom = null
-                state.fromScanner(scanning.picks)
+                state.fromScanner(scanning.picks, back = false)
                 state.scanned(ScanResult.Read(barcode))
             },
             onHandBack = { foods ->
                 scanningFrom = null
-                state.fromScanner(foods)
+                state.fromScanner(foods, back = false)
                 state.log(onDone)
             },
         )

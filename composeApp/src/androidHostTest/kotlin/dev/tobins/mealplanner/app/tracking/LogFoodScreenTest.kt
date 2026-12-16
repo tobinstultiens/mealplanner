@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
@@ -85,6 +87,9 @@ class LogFoodScreenTest {
 
     private fun waitFor(text: String, substring: Boolean = false) =
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText(text, substring, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun waitGone(text: String) =
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty() }
 
     private fun waitForButton(description: String) =
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty() }
@@ -487,6 +492,54 @@ class LogFoodScreenTest {
             listOf(LogFoodsInput(FakeBackend.TODAY, "10:30", listOf(MealFoodInput(301, 3.0, "bar")))),
             sent("POST /api/diary/foods").map { json.decodeFromString<LogFoodsInput>(it) },
         )
+    }
+
+    /** A keyboard that is not drawn: it says whether it was asked up or away last. */
+    private class FakeKeyboard : SoftwareKeyboardController {
+        var up = false
+
+        override fun show() {
+            up = true
+        }
+
+        override fun hide() {
+            up = false
+        }
+    }
+
+    private fun searchFocused() = compose.onAllNodes(hasSetTextAction() and isFocused()).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun theScannerTakesTheFocusAndTheKeyboardFromTheSearchAndClosingItGivesThemBack() {
+        barHasABarcode()
+        val scanner = FakeScanner()
+        val keyboard = FakeKeyboard()
+        // Without the app's overlays, so that the search under the scanner can still be asked whether it has the focus.
+        compose.setContent {
+            CompositionLocalProvider(LocalStrings provides Strings.English, LocalSoftwareKeyboardController provides keyboard) {
+                LogFoodScreen(api, FakeBackend.TODAY, { left++ }, { done++ }, scanner)
+            }
+        }
+        waitFor("Protein bar, caramel")
+        compose.waitUntil(timeoutMillis = 10_000) { searchFocused() && keyboard.up }
+
+        compose.onNodeWithText("Scan").performClick()
+        waitFor("Type the number instead")
+        compose.waitUntil(timeoutMillis = 10_000) { !searchFocused() && !keyboard.up }
+
+        // The number typed and looked up: the keyboard of its field is gone, and the sheet is there.
+        compose.onNodeWithText("Type the number instead").performClick()
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(BAR_CODE)
+        keyboard.show()
+        compose.onNode(hasText("Look up") and hasAnyAncestor(isDialog())).performClick()
+        waitFor("Add, scan next")
+        compose.waitUntil(timeoutMillis = 10_000) { !keyboard.up }
+
+        compose.onNodeWithText("Add, scan next").performClick()
+        compose.onNodeWithContentDescription("Close the scanner").performClick()
+        waitGone("Type the number instead")
+        compose.waitUntil(timeoutMillis = 10_000) { searchFocused() && keyboard.up }
+        waitFor("396 kcal picked")
     }
 
     private companion object {

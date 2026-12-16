@@ -425,9 +425,14 @@ internal class LogFoodState(
         )
     }
 
-    /** The scanner was left: its foods waiting ([foods]; those it was handed among them) are picked again, each in its amount. */
-    fun fromScanner(foods: List<Pick.OfFood>) {
+    /**
+     * The scanner was left: its foods waiting ([foods]; those it was handed among them) are picked again, each in its amount.
+     * Closed onto Log food ([back]), the search asks the focus back, which the scanner took; not when Log food is left at
+     * once (logged) or the new-food form opens.
+     */
+    fun fromScanner(foods: List<Pick.OfFood>, back: Boolean = true) {
         foods.forEach(::pick)
+        if (back) searchFocus++
     }
 
     /** Opens the new-food form to add a food that was not found, with the source the person chose. */
