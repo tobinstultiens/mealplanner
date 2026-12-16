@@ -282,7 +282,7 @@ screen uses to draw. A feature's screens, the classes they read (`ShoppingSessio
 |---|---|
 | `ui` | Theme, icons, illustrations, the bars and chrome, loading and failure sentences, formatting and dates, the focus ring, unsaved changes, markdown, the switch row, the layer over the whole app (`Overlay`); it uses no feature |
 | `shopping` | The Shopping tab: the week's list of the picks, its rows, ticks, cache, server calls and the shops in use |
-| `recipes` | The Recipes tab and a recipe's page, the bank, my recipes, the recipe screen, editor and draft, the ingredient search, pictures, cook mode |
+| `recipes` | The Recipes tab and a recipe's page with its menu and "Undo", the bank, my recipes, the recipe editor and draft, the ingredient search, pictures, cook mode |
 | `ingredients` | The product form and its lookups, the new-food form, the barcode scanner |
 | `prices` | The queue of excluded offers and "not this ingredient" |
 | `tracking` | The diary, the log-food screen and the progress screen |
@@ -440,7 +440,7 @@ The bank and the list of my recipes (`recipes/RecipeBankState.kt`, `RecipeListSt
 the Recipes tab, follow it with a server interface each (`RecipeBankServer`, `RecipeListServer`); the bank's shares the cooking
 site's calls (`CookingSiteServer`: sync, status, repository), which `syncCookingSite` and `saveCookingRepo`
 (`CookingSiteSync.kt`) make into the sentence a snackbar says. Snackbars go through a small voice (`BankVoice`,
-`RecipeListVoice`), as the recipe screen's does. The filters, the search and the reasons a recipe is not ranked are plain
+`RecipeListVoice`), as the recipe's page does (`PicksVoice`). The filters, the search and the reasons a recipe is not ranked are plain
 functions (`RecipeLists.kt`). The part shown, the selection, what is typed and the open dialogs stay in the composable
 (`RecipesTab.kt`). Their changes are not queued: a tap while one runs is ignored (`acting`), a change of the selected recipes
 answers my recipes.

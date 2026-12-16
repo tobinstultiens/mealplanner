@@ -224,7 +224,7 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     A_MEAL_DETAIL("Back in This week, ranked by its offers", "Weer in Deze week, op zijn aanbiedingen"),
     DELETE_DETAIL(
         "Can be undone. A recipe from the bank goes back to the bank.",
-        "Kan ongedaan worden. Een recept uit de receptenbank gaat terug naar de receptenbank.",
+        "Kan ongedaan gemaakt worden. Een recept uit de receptenbank gaat terug naar de receptenbank.",
     ),
     COPY_MADE("Copy made, open here", "Kopie gemaakt, hier geopend"),
     DELETED_ONE("Deleted {0}", "{0} verwijderd"),
