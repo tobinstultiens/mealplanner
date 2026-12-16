@@ -9,7 +9,11 @@ Gatus checks `/health`.
 ## One-time steps
 
 1. **Docker Hub secrets for CI.** `DOCKER_USERNAME` and `DOCKER_PASSWORD` in this repo's GitHub
-   secrets. CI pushes `kick1999/mealplanner:latest` and `kick1999/mealplanner:<commit sha>`.
+   secrets. CI pushes `kick1999/mealplanner:latest` and `kick1999/mealplanner:<commit sha>`. The `image` job
+   also logs in with them on pull requests before it pulls the Dockerfile's base image
+   (`eclipse-temurin`, from Docker Hub), because Docker Hub limits anonymous pulls from CI runners; it
+   builds with the plain docker driver, so no buildkit image is pulled. A pull request from a fork or
+   from Dependabot has no secrets and pulls anonymously.
 2. **Authelia client.** `local/authelia/configuration.yml` in the Ansible repo has the client
    `mealplanner`: public, PKCE, two-factor, JWT access tokens, refresh tokens, redirects to
    `https://mealplanner.<DOMAIN>/app/login` (Android) and `https://mealplanner.<DOMAIN>/` (web), and
