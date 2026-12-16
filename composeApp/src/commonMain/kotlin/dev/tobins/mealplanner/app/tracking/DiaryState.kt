@@ -191,6 +191,16 @@ internal class DiaryState(
      */
     val usual: UsualAround? get() = usualAround?.takeIf { date == today && it.usual.isNotEmpty() }
 
+    /**
+     * Whether [food] is logged on the day shown, by whichever way: every food it holds has an entry on the day. It follows
+     * the day, so that an Undo (which answers the day without the entries) brings the row back.
+     */
+    fun isLogged(food: UsualFood): Boolean {
+        val day = (day as? Load.Ready)?.value ?: return false
+        val eaten = (day.untimed + day.groups.flatMap { it.entries }).mapNotNull { it.food?.ingredientId }.toSet()
+        return food.items.all { it.ingredientId in eaten }
+    }
+
     /** The names of the foods being logged from [usual], so that a second press on one does not log it twice. */
     private val usualOnItsWay = mutableSetOf<String>()
 
@@ -276,10 +286,11 @@ internal class DiaryState(
     /**
      * Logs [food] on today at the present time in the amounts of last time, in one group named as a combo is. The day it
      * answers is shown, and the bar names it for [UNDO_MILLIS]: [undo] takes out the entries it added. Logged on the day
-     * shown only when that is today; a second press on the same food while it is on its way logs nothing more.
+     * shown only when that is today; a second press on the same food, while it is on its way or once it is logged, logs
+     * nothing more (a food eaten twice is logged from Log food).
      */
     fun logUsual(food: UsualFood) {
-        if (date != today || !usualOnItsWay.add(food.name)) return
+        if (date != today || isLogged(food) || !usualOnItsWay.add(food.name)) return
         val on = date
         var added = emptyList<Long>()
         change(

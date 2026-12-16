@@ -205,7 +205,7 @@ internal fun DiaryScreen(api: ApiClient, onOpenRecipe: (Long) -> Unit, onOpenRec
                 Header(state) { state.show(it); scope.launch { scroll.scrollTo(0) } }
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     SummaryCard(current.value, state.numbers!!)
-                    state.usual?.let { UsualBlock(it, onLog = state::logUsual) }
+                    state.usual?.let { UsualBlock(it, isLogged = state::isLogged, onLog = state::logUsual) }
                     Timeline(current.value, onOpen = state::press, onMenu = { menuFor = it })
                     PicksBlock(state, onOpenRecipe, onPickMore = onOpenRecipes)
                 }

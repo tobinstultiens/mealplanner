@@ -44,6 +44,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -508,6 +509,58 @@ class DiaryStateTest {
         settle()
 
         assertEquals(emptyList(), server.usualLogged)
+    }
+
+    // --- A usual food that is logged shows so (issue 574)
+
+    @Test
+    fun aUsualFoodLoggedFromTheSectionShowsAsLoggedAndAPressOnItSendsNothing() = runTest {
+        val server = usualServer()
+        val screen = screen(server)
+        screen.state.refresh()
+        screen.state.refreshUsual()
+        assertFalse(screen.state.isLogged(usualApple))
+
+        screen.state.logUsual(usualApple)
+        settle()
+        assertTrue(screen.state.isLogged(usualApple))
+        assertFalse(screen.state.isLogged(usualSnack), "the combo is not whole: the bar is missing")
+
+        screen.state.logUsual(usualApple)
+        settle()
+        assertEquals(1, server.usualLogged.size, "the second press logged nothing")
+    }
+
+    @Test
+    fun undoBringsTheRowBackAndItCanBeLoggedAgain() = runTest {
+        val server = usualServer()
+        val screen = screen(server)
+        screen.state.refresh()
+        screen.state.logUsual(usualSnack)
+        settle()
+        assertTrue(screen.state.isLogged(usualSnack), "a combo is logged when all its foods are")
+
+        screen.state.undo()
+        settle()
+        assertFalse(screen.state.isLogged(usualSnack))
+        screen.state.logUsual(usualSnack)
+        settle()
+
+        assertEquals(2, server.usualLogged.size)
+    }
+
+    @Test
+    fun aFoodLoggedAnotherWayThatDayShowsAsLoggedToo() = runTest {
+        val usualSkyr = UsualFood("Skyr", false, listOf(UsualItem(101, "Skyr", 300.0, "g")), 189.0)
+        val server = usualServer()
+        val screen = screen(server)
+        screen.state.refresh()
+
+        assertTrue(screen.state.isLogged(usualSkyr), "the skyr is in the diary from 07:30, whatever its amount")
+        screen.state.logUsual(usualSkyr)
+        settle()
+        assertEquals(emptyList(), server.usualLogged)
+        assertFalse(screen.state.isLogged(usualApple))
     }
 
     // --- The ring and the bars

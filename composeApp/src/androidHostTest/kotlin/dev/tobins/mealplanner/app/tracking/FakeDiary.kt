@@ -119,11 +119,12 @@ private fun recounted(entry: DiaryEntry, input: MealFoodInput): DiaryEntry {
     )
 }
 
-/** What the fake account usually eats in the morning (issue 522): a food in a portion, a food in grams and a combo of two. */
+/** What the fake account usually eats in the morning (issue 522): a food in a portion, a food in grams and a combo of two.
+ * Their ids are none of the day's entries', so that none of them shows as logged before one is pressed (issue 574). */
 internal val sampleUsual = listOf(
-    UsualFood("Skyr, plain", false, listOf(UsualItem(301, "Skyr, plain", 300.0, "g")), 189.0),
-    UsualFood("Apple", false, listOf(UsualItem(307, "Apple", 1.0, "piece")), 78.0),
-    UsualFood("Morning bowl", true, listOf(UsualItem(302, "Rolled oats", 40.0, "g"), UsualItem(303, "Blueberries", 100.0, "g")), 205.0),
+    UsualFood("Skyr, plain", false, listOf(UsualItem(321, "Skyr, plain", 300.0, "g")), 189.0),
+    UsualFood("Apple", false, listOf(UsualItem(322, "Apple", 1.0, "piece")), 78.0),
+    UsualFood("Morning bowl", true, listOf(UsualItem(323, "Rolled oats", 40.0, "g"), UsualItem(324, "Blueberries", 100.0, "g")), 205.0),
 )
 
 /** `GET /api/diary/usual?date&time`: [FakeBackend.usual] around the hour of the time, as the server answers. */

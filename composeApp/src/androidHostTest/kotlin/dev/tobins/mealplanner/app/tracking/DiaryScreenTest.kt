@@ -231,11 +231,17 @@ class DiaryScreenTest {
         waitFor("10:30")
         val sent = backend.changes.single { it.startsWith("POST /api/diary/usual") }
         assertTrue("\"time\":\"10:30\"" in sent && "\"amount\":1.0" in sent, sent)
+        // The row shows it is logged, and has nothing to press: its "Log Apple" is gone, the others' stay.
+        waitFor("Logged")
+        compose.onNodeWithContentDescription("Log Apple").assertDoesNotExist()
+        assertEquals(1, compose.onAllNodesWithText("Logged").fetchSemanticsNodes().size)
+        compose.onNodeWithContentDescription("Log Skyr, plain").assertExists()
 
         compose.onNodeWithText("Undo").performSemanticsAction(SemanticsActions.OnClick)
 
         waitFor("953 of 2100 kcal eaten")
         waitGone("Logged Apple · 78 kcal")
+        compose.onNodeWithContentDescription("Log Apple").assertExists()
         assertTrue(backend.changes.any { it.startsWith("DELETE /api/diary/entries/") })
     }
 

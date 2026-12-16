@@ -334,12 +334,17 @@ enum class Shot(
     DIARY_NL(diary = true, dutch = true, heightDp = 1500, content = { api, _ -> DiaryScreen(api, {}, {}) }),
     DIARY_PICKS(diary = true, heightDp = 2000, shows = "Dinner picks this week", setup = { it.pickedRecipes += listOf(4L to 3, 2L to 2, 5L to 1) }, content = { api, _ -> DiaryScreen(api, {}, {}) }),
     DIARY_PICKS_NL(diary = true, dutch = true, heightDp = 2000, shows = "Dinerkeuzes van deze week", setup = { it.pickedRecipes += listOf(4L to 3, 2L to 2, 5L to 1) }, content = { api, _ -> DiaryScreen(api, {}, {}) }),
-    // "Usual around 10:00" with a food, a portion and a combo (issue 522), and the bar with "Undo" after "Log" on the apple.
+    // "Usual around 10:00" with a food, a portion and a combo (issue 522), and the bar with "Undo" after "Log" on the apple, whose row then shows a check and "Logged" (issue 574).
     DIARY_USUAL(diary = true, heightDp = 1900, shows = "Usual around 10:00", setup = { it.usual = sampleUsual }, content = { api, _ -> DiaryScreen(api, {}, {}) }),
     DIARY_USUAL_NL(diary = true, dutch = true, heightDp = 1900, shows = "Gewoonlijk rond 10:00", setup = { it.usual = sampleUsual }, content = { api, _ -> DiaryScreen(api, {}, {}) }),
     DIARY_UNDO(
         diary = true, heightDp = 1900, shows = "Usual around 10:00", setup = { it.usual = sampleUsual },
         presses = listOf("Log Apple" to "Logged Apple · 78 kcal"),
+        content = { api, _ -> DiaryScreen(api, {}, {}) },
+    ),
+    DIARY_UNDO_NL(
+        diary = true, dutch = true, heightDp = 1900, shows = "Gewoonlijk rond 10:00", setup = { it.usual = sampleUsual },
+        presses = listOf("Apple loggen" to "Apple gelogd · 78 kcal"),
         content = { api, _ -> DiaryScreen(api, {}, {}) },
     ),
     DIARY_EMPTY(heightDp = 700, content = { api, _ -> DiaryScreen(api, {}, {}) }),
