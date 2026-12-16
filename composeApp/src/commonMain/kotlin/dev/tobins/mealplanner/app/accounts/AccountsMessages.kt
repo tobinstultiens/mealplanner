@@ -42,7 +42,6 @@ enum class AccountsMsg(override val english: String, override val dutch: String)
         "Je bent uitgelogd: je inlog zegt niet in welke groepen je account zit. Log opnieuw in; blijft dit zo, vraag het dan aan degene die deze server beheert.",
     ),
 
-    // Asked for an account on the login screen, and the owner has not decided yet (issue 314).
     LOGGING_IN("Logging in…", "Inloggen…"),
     LOGIN_AT("Logs in at {0}", "Logt in bij {0}"),
     CHANGE_SERVER("Change server", "Andere server"),
