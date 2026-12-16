@@ -142,10 +142,12 @@ class ProductScreenTest {
         compose.onNode(hasText("Amount") and hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("2")
         compose.onNode(hasText("Save") and hasAnyAncestor(isDialog())).performClick()
 
-        waitFor("2 bar protein bar")
-        compose.onNodeWithText("Protein bar · 90 g · 360 kcal", substring = true, useUnmergedTree = true).assertExists()
-        val totals = compose.onNode(hasText("protein", substring = true) and hasText("kcal", substring = true), useUnmergedTree = true).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString { it.text }
-        assertEquals("360 kcal · 27 g protein", totals.replace(Typography.nbsp, ' '))
+        // The counted row (issue 638): the product, the amount as typed in its portion, and the kcal of two bars of 45 g.
+        val counted = hasText("Protein bar") and hasText("2 bar") and hasText("360 kcal") and hasClickAction()
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(counted).fetchSemanticsNodes().isNotEmpty() }
+        val totals = compose.onNode(hasText("kcal a serving", substring = true), useUnmergedTree = true).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString { it.text }
+        assertEquals("360 kcal a serving", totals)
+        compose.onNodeWithText("27 g", useUnmergedTree = true).assertExists()
         compose.onNode(hasText("Save") and hasClickAction()).performClick()
         compose.waitUntil(timeoutMillis = 10_000) { saved != null }
         val recipe = Json.decodeFromString<RecipeInput>(backend.changes.last { it.startsWith("POST /api/recipes ") }.removePrefix("POST /api/recipes "))

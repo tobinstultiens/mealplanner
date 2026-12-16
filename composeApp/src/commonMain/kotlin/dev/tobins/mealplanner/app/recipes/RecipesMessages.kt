@@ -23,7 +23,6 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     EDITOR_STEPS_HINT("Write how it is made, or leave it empty.", "Schrijf op hoe je het maakt, of laat het leeg."),
     EDITOR_NO_INGREDIENTS("No ingredients yet", "Nog geen ingrediënten"),
     EDITOR_NOTHING_COUNTED("Nothing counted yet", "Nog niets meegeteld"),
-    EDITOR_PER_SERVING_OF("Per serving, of {0}", "Per portie, van {0}"),
     EDITOR_CHANGE_ROW("Change the line", "Regel wijzigen"),
     EDITOR_WHICH_FOOD("Which food is “{0}”?", "Welk voedingsmiddel is “{0}”?"),
     EDITOR_WHICH_FOOD_HINT("Chosen once; the next recipe with this word knows it.", "Eén keer gekozen; het volgende recept met dit woord weet het."),
@@ -62,6 +61,25 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     EDITOR_REMOVE_GROUP("Remove group", "Groep verwijderen"),
     EDITOR_TIME("Time", "Tijd"),
     EDITOR_TIME_NOT_SET("Not set", "Niet ingevuld"),
+
+    // --- The numbers of a recipe being built (issue 638): the card under the name, the rows' shares, the slim bar, the footer
+    EDITOR_ONE_SERVING("One serving", "Eén portie"),
+    EDITOR_WHOLE_RECIPE("Whole recipe", "Hele recept"),
+    EDITOR_KCAL("kcal", "kcal"),
+    EDITOR_SERVES("Serves", "Porties"),
+    EDITOR_GRAMS("{0} g", "{0} g"),
+    EDITOR_PROTEIN("Protein", "Eiwit"),
+    EDITOR_CARBS("Carbs", "Koolhydraten"),
+    EDITOR_FAT("Fat", "Vet"),
+    EDITOR_FIBRE("Fibre", "Vezels"),
+    EDITOR_DAY_SHARE("One serving is {0}% of your {1} kcal a day", "Eén portie is {0}% van je {1} kcal per dag"),
+    EDITOR_DAY_AGAINST("Shown against your {0} kcal a day", "Afgezet tegen je {0} kcal per dag"),
+    EDITOR_HEADING("{0} · {1} kcal", "{0} · {1} kcal"),
+    EDITOR_ROW_KCAL("{0} kcal", "{0} kcal"),
+    EDITOR_ROW_SHARE("{0}% of it", "{0}% ervan"),
+    EDITOR_KCAL_A_SERVING("{0} kcal a serving", "{0} kcal per portie"),
+    EDITOR_SLIM_MACROS("{0} g protein · {1} g carbs · {2} g fat", "{0} g eiwit · {1} g koolhydraten · {2} g vet"),
+    EDITOR_SLIM_SERVINGS("{0} · {1}", "{0} · {1}"),
 
     // --- A recipe's time (issue 538), on its page, in "My recipes" and in the editor's field; a number and its unit never on two lines
     TIME_UNIT("min", "min"),
@@ -465,7 +483,8 @@ enum class RecipesPlural(
         "No match for “{1}” in {2}; {0} in another section.", "No match for “{1}” in {2}; {0} in other sections.",
         "Niets gevonden voor “{1}” in {2}; {0} in een andere rubriek.", "Niets gevonden voor “{1}” in {2}; {0} in andere rubrieken.",
     ),
-    EDITOR_ALL_COUNTED("{0} counted", "All {0} counted", "{0} meegeteld", "Alle {0} meegeteld"),
+    EDITOR_FOODS("{0} food", "{0} foods", "{0} ingrediënt", "{0} ingrediënten"),
+    EDITOR_ONE_OF_SERVINGS("{0} serving", "One of {0} servings", "{0} portie", "Eén van {0} porties"),
     EDITOR_NOT_COUNTED(
         "{0} line is not counted yet", "{0} lines are not counted yet",
         "{0} regel telt nog niet mee", "{0} regels tellen nog niet mee",

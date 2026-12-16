@@ -10,6 +10,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
@@ -41,8 +43,8 @@ import dev.tobins.mealplanner.app.FakeBackend
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ingredients
-import dev.tobins.mealplanner.app.ui.headline
 import kotlinx.coroutines.runBlocking
+import kotlin.math.roundToLong
 import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Rule
@@ -127,9 +129,19 @@ class RecipeEditorScreenTest {
     private fun sent(method: String, path: String): RecipeInput =
         Json.decodeFromString(backend.changes.last { it.startsWith("$method $path ") }.removePrefix("$method $path "))
 
-    /** What the footer says a serving has. */
+    /** What the footer says a serving has: `540 kcal a serving`. */
     private fun perServing(): String =
-        compose.onNode(hasText("protein", substring = true) and hasText("kcal", substring = true), useUnmergedTree = true).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString { it.text }
+        compose.onNode(hasText("kcal a serving", substring = true), useUnmergedTree = true).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString { it.text }
+
+    /** A counted row (issue 638): the food it counts as, its amount as typed and, when given, the kcal it adds. */
+    private fun counted(food: String, amount: String, kcal: Int? = null) =
+        hasText(food) and hasText(amount) and hasClickAction() and (kcal?.let { hasText("$it kcal") } ?: SemanticsMatcher("any kcal") { true })
+
+    private fun waitForRow(food: String, amount: String, kcal: Int? = null) =
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(counted(food, amount, kcal)).fetchSemanticsNodes().isNotEmpty() }
+
+    /** Opens the counted row of [food]. */
+    private fun openCounted(food: String) = compose.onNode(hasText(food) and hasClickAction()).performScrollTo().performClick()
 
     private fun note(text: String) = compose.onNodeWithText(text, substring = true, useUnmergedTree = true)
 
@@ -148,10 +160,8 @@ class RecipeEditorScreenTest {
         addLine("700 g kipdijfilet")
         addLine("400 ml kokosmelk")
         addLine("300 g spinazie")
-        note("700 g kipdijfilet").assertExists()
-        note("Chicken thigh fillet · 700 g · 1260 kcal").assertExists()
-        note("All 3 counted").assertExists()
-        note("Per serving, of 3").assertExists()
+        compose.onNode(counted("Chicken thigh fillet", "700 g", 1260)).assertExists()
+        note("3 foods · ").assertExists()
         val shown = perServing()
         save()
 
@@ -159,7 +169,7 @@ class RecipeEditorScreenTest {
         assertEquals(3, input.servings)
         assertEquals(listOf(Triple(700.0, "g", "kipdijfilet"), Triple(400.0, "ml", "kokosmelk"), Triple(300.0, "g", "spinazie")), input.lines!!.map { Triple(it.amount, it.unit, it.text) })
         val nutrition = runBlocking { api.recipe(saved!!) }.summary.nutrition!!
-        assertEquals(nutrition.headline(Strings.English), shown, "the footer showed what the saved recipe has")
+        assertEquals("${nutrition.perServing.kcal!!.roundToLong()} kcal a serving", shown, "the footer showed what the saved recipe has")
     }
 
     @Test
@@ -180,13 +190,13 @@ class RecipeEditorScreenTest {
         // What it would count in the row.
         note("150 g · 525 kcal").assertExists()
         compose.onNode(rice).performScrollTo().performClick()
-        waitFor("Rice white raw · 150 g · 525 kcal", substring = true)
-        note("All 2 counted").assertExists()
+        waitForRow("Rice white raw", "150 g", 525)
+        note("2 foods · ").assertExists()
         val linked = Json.decodeFromString<MappingRequest>(backend.changes.last { it.startsWith("PUT /api/mappings ") }.removePrefix("PUT /api/mappings "))
         assertEquals(MappingRequest("rijst", nevoCode = 500, name = "Rice white raw"), linked)
 
         addLine("100 g rijst")
-        waitFor("Rice white raw · 100 g · 350 kcal", substring = true)
+        waitForRow("Rice white raw", "100 g", 350)
         save()
         assertTrue(sent("POST", "/api/recipes").lines!!.all { it.ingredientId != null }, "no unlinked line")
     }
@@ -204,7 +214,8 @@ class RecipeEditorScreenTest {
         waitForSheet("ras el hanout")
         compose.onNodeWithText("Leave it out of the numbers").performScrollTo().performClick()
         waitFor("Ras el hanout · not counted (negligible)", substring = true)
-        note("Per serving, of 1").assertExists()
+        note("2 foods · ").assertExists()
+        note("1 line is not counted yet").assertDoesNotExist()
         assertTrue(backend.changes.any { it.startsWith("POST /api/ingredients ") && "\"negligible\":true" in it })
         save()
 
@@ -217,7 +228,7 @@ class RecipeEditorScreenTest {
         waitFor("Name")
         name("Bowl")
         paste("200 g kipdijfilet\n2 el olijfolie\n1 tl ras el hanout")
-        note("Olive oil · 27 g").assertExists()
+        compose.onNode(counted("Olive oil", "2 tbsp")).assertExists()
         note("Not counted yet: choose the food").assertExists()
         save()
 
@@ -251,16 +262,15 @@ class RecipeEditorScreenTest {
         addLine("2 el olijfolie")
         val before = perServing()
 
-        open("200 g kipdijfilet")
+        openCounted("Chicken thigh fillet")
         typeInDialog("Amount", "300")
         compose.onNode(hasText("Save") and inDialog).performClick()
-        waitFor("Chicken thigh fillet · 300 g · 540 kcal", substring = true)
-        note("300 g kipdijfilet").assertExists()
+        waitForRow("Chicken thigh fillet", "300 g", 540)
         assertTrue(perServing() != before, "the footer follows the change")
 
         compose.onNodeWithContentDescription("Remove 2 tbsp olijfolie").performClick()
         waitForRows(1)
-        assertEquals("540 kcal · 54 g protein", perServing().replace(Typography.nbsp, ' '))
+        assertEquals("540 kcal a serving", perServing())
     }
 
     /** Review of #544: the amount and the unit of an open dialog are kept over a re-created activity, as its text is. */
@@ -274,13 +284,13 @@ class RecipeEditorScreenTest {
         name("Bowl")
         addLine("200 g kipdijfilet")
 
-        open("200 g kipdijfilet")
+        openCounted("Chicken thigh fillet")
         typeInDialog("Amount", "300")
         restoration.emulateSavedInstanceStateRestore()
 
         compose.onNode(hasText("Amount") and hasSetTextAction() and inDialog).assert(hasText("300"))
         compose.onNode(hasText("Save") and inDialog).performClick()
-        waitFor("Chicken thigh fillet · 300 g · 540 kcal", substring = true)
+        waitForRow("Chicken thigh fillet", "300 g", 540)
     }
 
     @Test
@@ -290,7 +300,7 @@ class RecipeEditorScreenTest {
         addLine("150 g kipdijfilet")
         val before = runBlocking { api.ingredients() }
 
-        open("150 g kipdijfilet")
+        openCounted("Chicken thigh fillet")
         compose.onNode(hasText("Add an ingredient") and hasSetTextAction() and inDialog).performTextReplacement("rijst")
         val food = hasText("Rice white raw", substring = true) and inDialog and hasClickAction()
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(food).fetchSemanticsNodes().isNotEmpty() }
@@ -299,7 +309,7 @@ class RecipeEditorScreenTest {
         compose.onNode(hasText("Cancel") and inDialog).performClick()
 
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(inDialog).fetchSemanticsNodes().isEmpty() }
-        note("Chicken thigh fillet · 150 g").assertExists()
+        compose.onNode(counted("Chicken thigh fillet", "150 g")).assertExists()
         assertEquals(before, runBlocking { api.ingredients() })
         assertFalse(backend.changes.any { it.startsWith("POST /api/ingredients") })
     }
@@ -337,10 +347,10 @@ class RecipeEditorScreenTest {
         compose.onNodeWithText("Stew").assertExists()
         compose.onNodeWithText("To serve").assertExists()
         compose.onNodeWithText("meal prep").assertExists()
-        note("700 g chicken thigh fillet").assertExists()
-        note("1 lemon, juiced").assertExists()
+        compose.onNode(counted("Chicken thigh fillet", "700 g", 1260)).assertExists()
+        compose.onNode(counted("Lemon", "1")).assertExists()
         note("1 bunch coriander").assertExists()
-        note("5 of 6 counted").assertExists()
+        note("5 of 6 counted · ").assertExists()
         note("1 line is not counted yet").assertExists()
     }
 
@@ -349,10 +359,10 @@ class RecipeEditorScreenTest {
         val before = runBlocking { api.recipe(4) }
         editThenOpen(4)
         waitForRows(6)
-        open("700 g chicken thigh fillet")
+        openCounted("Chicken thigh fillet")
         typeInDialog("Amount", "800")
         compose.onNode(hasText("Save") and inDialog).performClick()
-        waitFor("800 g chicken thigh fillet")
+        waitForRow("Chicken thigh fillet", "800 g", 1440)
         save()
 
         val expected = asRead(before).let { it.copy(lines = listOf(it.lines!![0].copy(amount = 800.0, ingredientId = 1)) + it.lines!!.drop(1)) }
@@ -399,8 +409,8 @@ class RecipeEditorScreenTest {
         waitFor("Name")
         name("Bowl")
         paste("200 g kipdijfilet\n| |\n2 el olijfolie")
-        note("Chicken thigh fillet · 200 g · 360 kcal").assertExists()
-        note("Olive oil · 27 g").assertExists()
+        compose.onNode(counted("Chicken thigh fillet", "200 g", 360)).assertExists()
+        compose.onNode(counted("Olive oil", "2 tbsp")).assertExists()
         compose.onNode(hasText("Save") and hasClickAction()).assertIsEnabled()
     }
 
@@ -479,12 +489,64 @@ class RecipeEditorScreenTest {
     fun theServingsGoNoLowerThanOne() {
         showEditor(null)
         waitFor("Name")
-        compose.onNodeWithContentDescription("One serving fewer").performClick()
-        note("Servings").assertExists()
+        compose.onNodeWithContentDescription("One serving fewer").assertIsNotEnabled()
+        note("Serves").assertExists()
         compose.onNodeWithContentDescription("One serving more").performClick()
         compose.onNodeWithContentDescription("One serving fewer").performClick()
-        compose.onNodeWithContentDescription("One serving fewer").performClick()
-        addLine("1 egg")
-        note("Per serving, of 1").assertExists()
+        compose.onNodeWithContentDescription("One serving fewer").assertIsNotEnabled()
+        addLine("200 g kipdijfilet")
+        note("360 kcal a serving").assertExists()
+    }
+
+    /** The calories the numbers card shows large: exactly [kcal], as no other text of the editor is a bare number. */
+    private fun cardShows(kcal: String) =
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText(kcal, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+
+    /** Issue 638: the card shows one serving, the whole recipe after one press, and follows the servings at once. */
+    @Test
+    fun wholeRecipeShowsTheWholeRecipesNumbersAndOneMoreServingChangesTheCard() {
+        showEditor(null)
+        waitFor("Name")
+        compose.onNodeWithContentDescription("One serving more").performScrollTo().performClick()
+        addLine("200 g kipdijfilet")
+        // 200 g of chicken thigh is 360 kcal and 36 g protein: 180 kcal and 18 g a serving of two.
+        cardShows("180")
+        note("18 g").assertExists()
+        compose.onNode(hasText("One serving") and hasClickAction()).assertIsSelected()
+
+        compose.onNode(hasText("Whole recipe") and hasClickAction()).performScrollTo().performClick()
+        cardShows("360")
+        note("36 g").assertExists()
+        compose.onNode(hasText("Whole recipe") and hasClickAction()).assertIsSelected()
+        note("180 kcal a serving").assertExists()
+
+        // One more serving: the pan is the same, a serving is a third of it.
+        compose.onNodeWithContentDescription("One serving more").performScrollTo().performClick()
+        cardShows("360")
+        note("120 kcal a serving").assertExists()
+        compose.onNode(hasText("One serving") and hasClickAction()).performScrollTo().performClick()
+        cardShows("120")
+        note("12 g").assertExists()
+        note("100% of it").assertExists()
+    }
+
+    /** What the card shows, one serving or the whole recipe, is kept when the phone is turned. */
+    @Test
+    fun wholeRecipeChosenSurvivesARecreatedActivity() {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            CompositionLocalProvider(LocalStrings provides Strings.English) { RecipeEditorScreen(api, null, onDone = { saved = it }, onCancel = {}) }
+        }
+        waitFor("Name")
+        compose.onNodeWithContentDescription("One serving more").performScrollTo().performClick()
+        addLine("200 g kipdijfilet")
+        compose.onNode(hasText("Whole recipe") and hasClickAction()).performScrollTo().performClick()
+        cardShows("360")
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        waitFor("Whole recipe")
+        compose.onNode(hasText("Whole recipe") and hasClickAction()).assertIsSelected()
+        cardShows("360")
     }
 }

@@ -27,7 +27,8 @@ import kotlinx.serialization.Serializable
  * loads the account's ingredients and the recipe of [recipeId], looks typed and pasted lines up, links a row's word to the
  * food chosen for it (making an ingredient of a NEVO food) and saves; [say] shows a failure's sentence (a snackbar). Adding and looking up take one turn at a time ([busy]), and a
  * save once ([saving]); what each answers goes into the draft as it is when the answer comes. A failed load is [failure],
- * with a retry ([reload]). What is typed, which dialog is open and where the focus is stay with the composable.
+ * with a retry ([reload]). It also reads the account's calorie target for the numbers card ([dayKcal]). What is typed,
+ * which dialog is open and where the focus is stay with the composable.
  */
 internal class RecipeEditorState(
     private val server: RecipeEditorServer,
@@ -43,7 +44,8 @@ internal class RecipeEditorState(
      * What a re-created activity keeps: the rows as they are, the recipe as it was loaded or last saved (to tell what is
      * unsaved; null before it is loaded) and the id a new recipe got once saved, so that saved again it is changed, not made twice.
      * A recipe read from a pasted text (issue 536) also has the ingredient lines still to look up ([toRead], until the
-     * server answered) and whether its text had no ingredient, which is said once ([sayNoIngredients]).
+     * server answered) and whether its text had no ingredient, which is said once ([sayNoIngredients]). The numbers card
+     * keeps whether it shows the whole recipe ([wholeRecipe]) or one serving.
      */
     @Serializable
     data class Place(
@@ -52,6 +54,7 @@ internal class RecipeEditorState(
         val savedId: Long?,
         val toRead: String? = null,
         val sayNoIngredients: Boolean = false,
+        val wholeRecipe: Boolean = false,
     ) {
         companion object {
             /**
@@ -97,8 +100,18 @@ internal class RecipeEditorState(
 
     private var sayNoIngredients: Boolean = place.sayNoIngredients
 
+    /** Whether the numbers card shows the whole recipe ("Whole recipe") rather than one serving ("One serving"). */
+    var wholeRecipe: Boolean by mutableStateOf(place.wholeRecipe)
+
+    /**
+     * The account's daily calorie target, which the numbers card sets one serving against; null without one (no profile),
+     * and while or when it could not be read: the card is whole without that line, so a failure is not said.
+     */
+    var dayKcal: Int? by mutableStateOf(null)
+        private set
+
     /** What the screen keeps over a re-created activity. */
-    val place: Place get() = Place(draft, baseline, savedId, toRead, sayNoIngredients)
+    val place: Place get() = Place(draft, baseline, savedId, toRead, sayNoIngredients, wholeRecipe)
 
     /** The account's ingredients: the spinner, the list, or why there is none. */
     var catalogue: Load<List<Ingredient>> by mutableStateOf(Load.Loading)
@@ -144,6 +157,8 @@ internal class RecipeEditorState(
             sayNoIngredients = false
             scope.launch { say(strings()(RecipesMsg.PASTE_NO_INGREDIENTS)) }
         }
+        // Beside the rest, not before it: the editor does not wait for the line of the day.
+        if (dayKcal == null) scope.launch { dayKcal = (load { server.profile() } as? Load.Ready)?.value?.targets?.kcal }
         catalogue = load { server.ingredients() }
         toRead?.let { text ->
             val lines = PlainLines.read(text)

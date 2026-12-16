@@ -43,6 +43,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -347,6 +348,8 @@ enum class Shot(
     val inApp: Boolean = false,
     /** What the fake backend is given before the screen loads, such as the recipes picked for the week. */
     val setup: (FakeBackend) -> Unit = {},
+    /** A text scrolled into view last, so that the picture shows the screen scrolled down (the editor's slim bar), with a text to wait for then. */
+    val scrollTo: Pair<String, String>? = null,
     val content: @Composable (ApiClient, ServerSettings) -> Unit,
 ) {
     // The diary (issue 466): a day of three groups with the ring and the bars, in both languages;
@@ -570,12 +573,31 @@ enum class Shot(
     COPY_ONE_OF_MINE_NL(dutch = true, heightDp = 900, shows = "Lentil soup", content = { api, _ -> copyOneOfMine(api) }),
     // The editor (issues 342 and 534) on a recipe taken from the cooking site: two groups, rows that count, salt left out
     // on purpose, a unit of the site's own (the lemon) and a row that means nothing, flagged; the steps, the tags and the
-    // footer. In both languages and at the largest font; the empty editor of a new recipe; and the sheet that chooses the
-    // food of the flagged row.
-    RECIPE_EDITOR(writing = true, heightDp = 1650, shows = "coriander", content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) }),
-    RECIPE_EDITOR_NL(writing = true, dutch = true, heightDp = 1750, shows = "coriander", content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) }),
-    RECIPE_EDITOR_X2(writing = true, heightDp = 3800, fontScale = 2.0f, shows = "coriander", content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) }),
-    RECIPE_EDITOR_EMPTY(writing = true, heightDp = 800, shows = "None yet", content = { api, _ -> RecipeEditorScreen(api, null, {}, {}) }),
+    // footer. Under the name the numbers card (issue 638) of one serving against the profile's 2100 kcal a day, and each
+    // counted row's calories and share. In both languages and at the largest font; the empty editor of a new recipe; the
+    // card on "Whole recipe"; scrolled down with the slim bar under the title; and the sheet that chooses the food of the
+    // flagged row.
+    RECIPE_EDITOR(writing = true, heightDp = 1750, profile = sampleProfile, shows = "coriander", content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) }),
+    RECIPE_EDITOR_NL(writing = true, dutch = true, heightDp = 1850, profile = sampleProfile, shows = "coriander", content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) }),
+    RECIPE_EDITOR_X2(writing = true, heightDp = 3100, fontScale = 2.0f, profile = sampleProfile, shows = "coriander", content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) }),
+    RECIPE_EDITOR_EMPTY(writing = true, heightDp = 1100, profile = sampleProfile, shows = "None yet", content = { api, _ -> RecipeEditorScreen(api, null, {}, {}) }),
+    RECIPE_EDITOR_EMPTY_NL(writing = true, dutch = true, heightDp = 1150, profile = sampleProfile, shows = "Nog geen", content = { api, _ -> RecipeEditorScreen(api, null, {}, {}) }),
+    RECIPE_EDITOR_WHOLE(
+        writing = true, heightDp = 900, profile = sampleProfile, shows = "coriander",
+        taps = listOf("Whole recipe" to "Whole recipe"), content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) },
+    ),
+    RECIPE_EDITOR_WHOLE_NL(
+        writing = true, dutch = true, heightDp = 900, profile = sampleProfile, shows = "coriander",
+        taps = listOf("Hele recept" to "Hele recept"), content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) },
+    ),
+    RECIPE_EDITOR_SCROLLED(
+        writing = true, heightDp = 800, profile = sampleProfile, shows = "coriander",
+        scrollTo = "Add a tag" to "One of 2 servings", content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) },
+    ),
+    RECIPE_EDITOR_SCROLLED_NL(
+        writing = true, dutch = true, heightDp = 800, profile = sampleProfile, shows = "coriander",
+        scrollTo = "Label toevoegen" to "Eén van 2 porties", content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) },
+    ),
     RECIPE_EDITOR_FOOD_SHEET(writing = true, heightDp = 640, shows = "Coriander fresh", content = { api, _ -> foodSheet(api) }),
     RECIPE_EDITOR_FOOD_SHEET_NL(writing = true, dutch = true, heightDp = 640, shows = "Koriander vers", content = { api, _ -> foodSheet(api) }),
     // The dialog of a group's heading (issue 623): renaming it, with "Remove group" beside Cancel and Save, in both languages;
@@ -1018,6 +1040,12 @@ class ScreenshotTest(private val shot: Shot, private val look: Look) {
             shot.tapsAfter.forEach { (target, shown) ->
                 waitForText(target)
                 compose.onNodeWithText(target).performClick()
+                waitForText(shown)
+                compose.waitForIdle()
+            }
+            shot.scrollTo?.let { (target, shown) ->
+                waitForText(target)
+                compose.onNodeWithText(target, useUnmergedTree = true).performScrollTo()
                 waitForText(shown)
                 compose.waitForIdle()
             }
