@@ -2,7 +2,6 @@ package dev.tobins.mealplanner.server.recipes.links
 
 import dev.tobins.mealplanner.api.LinkedRecipe
 import dev.tobins.mealplanner.api.RecipeLinkReason
-import dev.tobins.mealplanner.server.accounts.AttemptLimit
 import io.ktor.http.HttpStatusCode
 import org.slf4j.LoggerFactory
 import java.time.Duration

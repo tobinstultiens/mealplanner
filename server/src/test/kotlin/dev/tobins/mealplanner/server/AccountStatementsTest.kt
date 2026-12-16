@@ -125,8 +125,6 @@ private const val ACCOUNTS = "appUser"
  */
 private val HANGS_OFF = mapOf(
     "recipeIngredient" to "a recipe's lines, of the account through recipe.userId",
-    "onHand" to "put on hand by hand, of the account through ingredient.userId",
-    "stock" to "what the shopping list put at home, of the account through ingredient.userId",
     "ingredientPortion" to "an ingredient's named portions (issue 351), of the account through ingredient.userId",
     "comboFood" to "a combo's foods (issue 467), of the account through combo.userId",
 )
@@ -137,12 +135,11 @@ private val HANGS_OFF = mapOf(
  */
 private val ALLOWED = mapOf(
     ("Recipe.sq" to "selectIngredients") to
-        "takes a recipe id that the recipes' rules read with the account's id first (RecipeStore: selectById(userId, id), selectMine(userId) or selectBank(userId)), " +
-            "or PlanStore.slotFoods one of the account's planMeal rows holds (selectWeek(userId, ...)) or that it just inserted for it",
+        "takes a recipe id that the recipes' rules read with the account's id first (RecipeStore: selectById(userId, id), selectMine(userId) or selectBank(userId))",
     ("Recipe.sq" to "deleteIngredients") to
         "RecipeStore.replaceLines, called only with a recipe id read with the account's id or just inserted for it",
     ("Recipe.sq" to "insertIngredient") to
-        "RecipeStore.replaceLines and PlanStore.insertSlotFood, called only with a recipe id read with the account's id or just inserted for it",
+        "RecipeStore.replaceLines, called only with a recipe id read with the account's id or just inserted for it",
     ("Ingredient.sq" to "selectEveryIngredient") to
         "the shared price lookup and price history read every account's ingredient names on purpose",
     ("Ingredient.sq" to "selectEveryAlias") to

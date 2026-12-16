@@ -3,31 +3,22 @@ package dev.tobins.mealplanner.server.recipes
 import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.api.RecipeKind
 import dev.tobins.mealplanner.api.RecipeSource
-import dev.tobins.mealplanner.api.Routines
-import dev.tobins.mealplanner.api.ToppingInput
 import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.db.Recipe
 import dev.tobins.mealplanner.server.db.SelectBankPictures
-import dev.tobins.mealplanner.server.db.SelectPlanPicksOfRecipe
-import dev.tobins.mealplanner.server.db.SelectRecipeMealLines
 import dev.tobins.mealplanner.server.db.SelectSynced
-import dev.tobins.mealplanner.server.db.SelectToppings
 import dev.tobins.mealplanner.server.writing
 import dev.tobins.mealplanner.units.Dimension
 import kotlinx.serialization.json.Json
 import java.time.Instant
-import java.time.LocalDate
-
-private const val ROUTINES_KEY = "routines"
 
 /**
- * What the recipes' rules read and write in the database for one account: the recipes with their lines, toppings and
- * what is stored of their pictures (`Recipe.sq`), the routines among the account's settings, and where a recipe is
- * planned and what its meals had in them (`Plan.sq`). Rows in, values out, and no rule of what may change. It is built for the account [userId], so a
- * caller never names one, and every query it runs is of that account only; a recipe's lines are read and written by
- * the recipe's id, which callers read with the account's id first. The rules ([RecipeView], [MyRecipes],
- * [RecipeEdits], [RecipeToppings], [RecipePictures], ...) call it and no query.
+ * What the recipes' rules read and write in the database for one account: the recipes with their lines and what is
+ * stored of their pictures (`Recipe.sq`). Rows in, values out, and no rule of what may change. It is built for the
+ * account [userId], so a caller never names one, and every query it runs is of that account only; a recipe's lines are
+ * read and written by the recipe's id, which callers read with the account's id first. The rules ([RecipeView],
+ * [MyRecipes], [RecipeEdits], [RecipePictures], ...) call it and no query.
  */
 class RecipeStore(private val db: Database, private val userId: Long) {
     private val q = db.recipeQueries
@@ -38,7 +29,7 @@ class RecipeStore(private val db: Database, private val userId: Long) {
      */
     fun <T> writing(body: () -> T): T = db.writing(body)
 
-    /** The account's recipe [id], of any source and also the foods of a slot of the plan; null when it has none such. */
+    /** The account's recipe [id], of any source and also the foods of a slot of the plan the app had; null when it has none such. */
     fun byId(id: Long): Recipe? = q.selectById(userId, id).executeAsOneOrNull()
 
     /**
@@ -70,18 +61,6 @@ class RecipeStore(private val db: Database, private val userId: Long) {
             q.insertIngredient(recipeId, index.toLong(), line.amount, line.unit, line.dimension?.name, line.baseAmount, line.item, line.group, line.ingredientId)
         }
     }
-
-    /** The toppings of recipe [recipeId] ([RecipeToppings]), in their order. */
-    fun toppings(recipeId: Long): List<SelectToppings> = q.selectToppings(userId, recipeId).executeAsList()
-
-    /** Recipe [recipeId]'s toppings become [toppings], in their order, in place of those it had. */
-    fun replaceToppings(recipeId: Long, toppings: List<ToppingInput>) {
-        q.deleteToppings(userId, recipeId)
-        toppings.forEachIndexed { position, topping -> q.insertTopping(userId, recipeId, topping.ingredientId, position.toLong(), topping.grams) }
-    }
-
-    /** What the account's meals of recipe [recipeId] had in them, in every week and in no order: where its add-ons come from. */
-    fun mealLinesOf(recipeId: Long): List<SelectRecipeMealLines> = db.planQueries.selectRecipeMealLines(userId, recipeId).executeAsList()
 
     /** The bank's recipes, the cooking-site ones still on the site that the account has not added, with what is stored of their pictures. */
     fun bankPictures(): List<SelectBankPictures> = q.selectBankPictures(userId).executeAsList()
@@ -143,7 +122,7 @@ class RecipeStore(private val db: Database, private val userId: Long) {
         )
     }
 
-    /** Recipe [id]'s kind and slots; a recipe that is no meal is no standard meal either. */
+    /** Recipe [id]'s kind and slots. */
     fun setSettings(id: Long, kind: RecipeKind, mealSlots: List<MealSlot>) =
         q.updateSettings(kind.name, Json.encodeToString(mealSlots), userId, id)
 
@@ -157,8 +136,8 @@ class RecipeStore(private val db: Database, private val userId: Long) {
     fun bySourcePath(sourcePath: String): Recipe? = q.selectBySourcePath(userId, sourcePath).executeAsOneOrNull()
 
     /**
-     * Writes [row], a recipe of this account read before it was deleted, back as it was, with its id; without its lines,
-     * toppings or picks. A row of another account is refused, so that nothing is ever written under another's id.
+     * Writes [row], a recipe of this account read before it was deleted, back as it was, with its id; without its lines
+     * or picks. A row of another account is refused, so that nothing is ever written under another's id.
      */
     fun restore(row: Recipe) {
         require(row.userId == userId) { "recipe ${row.id} is not this account's" }
@@ -173,47 +152,24 @@ class RecipeStore(private val db: Database, private val userId: Long) {
     }
 
     /**
-     * Writes a copy of recipe [id] named [title], made in the app at [addedAt] and in the rotation, without its lines or
-     * toppings, and gives its id.
+     * Writes a copy of recipe [id] named [title], made in the app at [addedAt] and in the rotation, without its lines, and gives
+     * its id.
      */
     fun copy(id: Long, title: String, addedAt: Instant): Long {
         q.copyRecipe(title = title, addedAt = addedAt.toString(), userId = userId, id = id)
         return q.lastInsertId().executeAsOne()
     }
 
-    /** The planning screen's rows of recipe [id] (`planPick`), in every week. */
-    fun planPicksOf(id: Long): List<SelectPlanPicksOfRecipe> = db.planQueries.selectPlanPicksOfRecipe(userId, id).executeAsList()
-
-    /** Puts back a planning screen's row of recipe [id] as [pick] was, unless the week has one of it again. */
-    fun restorePlanPick(id: Long, pick: SelectPlanPicksOfRecipe) =
-        db.planQueries.restorePlanPick(userId, pick.weekStart, id, pick.refused, pick.position)
-
     fun setRating(id: Long, rating: Int?) = q.setRating(rating?.toLong(), userId, id)
-
-    fun setKeeps(id: Long, days: Int?, vacuumDays: Int?) = q.setKeeps(days?.toLong(), vacuumDays?.toLong(), userId, id)
-
-    fun setStandardMeal(id: Long, standard: Boolean) = q.setStandardMeal(standard.toLong(), userId, id)
 
     /** Recipe [id] is one of mine, [inRotation] or not; one added already keeps when it was added. */
     fun addToMine(id: Long, addedAt: Instant, inRotation: Boolean) =
         q.addToMine(addedAt = addedAt.toString(), inRotation = inRotation.toLong(), userId = userId, id = id)
 
-    /** Recipe [id] is back in the bank: out of the rotation and no standard meal. */
+    /** Recipe [id] is back in the bank, and out of the rotation. */
     fun removeFromMine(id: Long) = q.removeFromMine(userId, id)
 
     fun setInRotation(id: Long, inRotation: Boolean) = q.setInRotation(inRotation.toLong(), userId, id)
-
-    /** The days recipe [id] is planned in weeks that started after [after], as a meal or as a side next to one, in no order. */
-    fun plannedDays(id: Long, after: LocalDate): List<LocalDate> {
-        val meals = db.planQueries.selectPlannedFrom(userId, id, after.toString()).executeAsList().map { it.weekStart to it.day }
-        val sides = db.planQueries.selectSidesPlannedFrom(userId, id, after.toString()).executeAsList().map { it.weekStart to it.day }
-        return (meals + sides).map { (week, day) -> LocalDate.parse(week).plusDays(day) }
-    }
-
-    fun routines(): Routines =
-        db.userQueries.selectUserMeta(userId, ROUTINES_KEY).executeAsOneOrNull()?.let { Json.decodeFromString<Routines>(it) } ?: Routines()
-
-    fun saveRoutines(routines: Routines) = db.userQueries.upsertUserMeta(userId, ROUTINES_KEY, Json.encodeToString(routines))
 
     /** Every cooking-site recipe of the account, in the bank, one of mine or removed from the site. */
     fun synced(): List<SelectSynced> = q.selectSynced(userId).executeAsList()

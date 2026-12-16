@@ -104,7 +104,7 @@ class DealVerdictRealDataTest {
             println("Reading the stores' whole year, as before: $read rows in $ms ms")
         }
         // The products of every offer valid today, more than any account's: what the verdicts read now, at most.
-        val products = year.db.planQueries.selectOffersValidOn(serverDay(year.now).toString()).executeAsList()
+        val products = year.db.offerQueries.selectOffersValidOn(serverDay(year.now).toString()).executeAsList()
             .groupBy({ Store.valueOf(it.store) }, { normalised(it.title) })
         repeat(3) {
             var read = 0
@@ -151,7 +151,7 @@ class DealVerdictRealDataTest {
     private fun open(original: File, next: File? = null, before: (Database, Long, Instant) -> Unit = { _, _, _ -> }): Opened {
         val (driver, db) = openCopy(original)
         val account = db.ingredientQueries.selectEveryIngredient().executeAsList().groupingBy { it.userId }.eachCount().maxBy { it.value }.key
-        val fetched = db.planQueries.selectSources().executeAsList().mapNotNull { it.fetchedAt?.let(Instant::parse) }
+        val fetched = db.offerQueries.selectSources().executeAsList().mapNotNull { it.fetchedAt?.let(Instant::parse) }
         val first = (fetched + listOfNotNull(db.priceHistoryQueries.selectOfferHistory().executeAsList().maxOfOrNull { Instant.parse(it.lastSeen) }))
             .max().plusSeconds(60).truncatedTo(ChronoUnit.SECONDS)
         before(db, account, first)
@@ -168,7 +168,7 @@ class DealVerdictRealDataTest {
         return openDatabase("jdbc:sqlite:${copy.path}")
     }
 
-    private fun storedOffers(db: Database) = db.planQueries.selectOffersOverlapping(until = "9999-12-31", from = "0000-01-01").executeAsList().map {
+    private fun storedOffers(db: Database) = db.offerQueries.selectOffersOverlapping(until = "9999-12-31", from = "0000-01-01").executeAsList().map {
         Offer(Store.valueOf(it.store), it.title, it.deal, it.price, it.originalPrice, it.packSize, it.category, it.validFrom, it.validUntil, it.url, imageUrl = it.imageUrl)
     }
 
@@ -176,7 +176,7 @@ class DealVerdictRealDataTest {
     private fun replayNext(db: Database, next: File, after: Instant): Instant {
         val (driver, later) = openCopy(next)
         val offers = storedOffers(later)
-        val fetched = later.planQueries.selectSources().executeAsList().mapNotNull { it.fetchedAt?.let(Instant::parse) }.max()
+        val fetched = later.offerQueries.selectSources().executeAsList().mapNotNull { it.fetchedAt?.let(Instant::parse) }.max()
         driver.close()
         val at = maxOf(fetched, after.plusSeconds(60)).truncatedTo(ChronoUnit.SECONDS)
         runBlocking { sharedOffers(db, offers.groupBy { it.store }.map { (store, them) -> Replay(store, them) }).refresh(now = at) }
@@ -189,7 +189,7 @@ class DealVerdictRealDataTest {
     }
 
     private fun report(db: Database, account: Long, now: Instant, verdicts: DealVerdicts) {
-        val valid = db.planQueries.selectOffersValidOn(serverDay(now).toString()).executeAsList()
+        val valid = db.offerQueries.selectOffersValidOn(serverDay(now).toString()).executeAsList()
         val all = valid.size
         // Offers the store dates over more than two weeks (Jumbo): what the rules make of them.
         val longDated = valid.filter { java.time.temporal.ChronoUnit.DAYS.between(LocalDate.parse(it.validFrom), LocalDate.parse(it.validUntil)) > 14 }
@@ -284,7 +284,7 @@ class DealVerdictRealDataTest {
      * weeks. About 1.5 rows per offer a week, as the real stores leave.
      */
     private fun madeUpYear(db: Database, first: Instant) {
-        val stored = db.planQueries.selectOffersOverlapping(until = "9999-12-31", from = "0000-01-01").executeAsList().map {
+        val stored = db.offerQueries.selectOffersOverlapping(until = "9999-12-31", from = "0000-01-01").executeAsList().map {
             Offer(Store.valueOf(it.store), it.title, it.deal, it.price, it.originalPrice, it.packSize, it.category, it.validFrom, it.validUntil)
         }
         fun night(n: Int) = first.minus(Duration.ofDays(n.toLong()))

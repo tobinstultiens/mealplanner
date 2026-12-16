@@ -11,7 +11,7 @@ import java.time.LocalDate
 
 /**
  * A day of the diary (issue 465): the log by time of day, in the groups it was logged in, with the five numbers eaten
- * against the targets. It reads the log alone; the plan's meals stay on the installed app's day ([FoodLogging.day]). And
+ * against the targets. It reads the log alone, as the day of apps before it does ([FoodLogging.day]). And
  * the foods logged lately, to log one again (issue 467), and on how many days each food was logged (issue 475).
  */
 class Diary(private val store: TrackingStore, private val profiles: Profiles) {

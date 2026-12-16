@@ -3,11 +3,8 @@ package dev.tobins.mealplanner.server.recipes
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.api.RecipeInput
-import dev.tobins.mealplanner.api.RecipeKeeps
 import dev.tobins.mealplanner.api.RecipeKind
 import dev.tobins.mealplanner.api.RecipeSettings
-import dev.tobins.mealplanner.api.ToppingsInput
-import dev.tobins.mealplanner.api.ToppingInput
 import dev.tobins.mealplanner.api.RecipeSource
 import dev.tobins.mealplanner.server.DatabaseBusyException
 import dev.tobins.mealplanner.server.Interleaving
@@ -44,7 +41,7 @@ class RecipeEditsTest {
     private val priceScope = PriceScope(db, emptyList(), null, foods)
     private val offers = priceScope.offers
     private val alice = UserScope(
-        Logins(AccountStore(db)).resolve(Identity("alice", "alice")).id, db, foods, offers, priceScope.prices, null,
+        Logins(AccountStore(db)).resolve(Identity("alice", "alice")).id, db, foods, offers, priceScope.prices,
         createTempDirectory("pictures").toFile(),
     )
 
@@ -72,12 +69,10 @@ class RecipeEditsTest {
     }
 
     @Test
-    fun aRecipeDeletedWhileItsRatingKeepsSettingsOrStandardMarkIsSavedIsNotFound() {
+    fun aRecipeDeletedWhileItsRatingOrSettingsAreSavedIsNotFound() {
         val changes = mapOf<String, (Long) -> Unit>(
             "rating" to { alice.recipes.edits.setRating(it, 4) },
-            "keeping time" to { alice.recipes.edits.setKeeps(it, RecipeKeeps(days = 3)) },
             "settings" to { alice.recipes.edits.updateSettings(it, RecipeSettings(RecipeKind.MEAL, listOf(MealSlot.LUNCH))) },
-            "standard-meal mark" to { alice.recipes.edits.setStandard(it, false) },
         )
         val answers = changes.mapValues { (what, change) ->
             val id = alice.recipes.edits.create(RecipeInput("Beef bowl", 2, "300 | g | beef", "Cook.")).summary.id
@@ -93,18 +88,16 @@ class RecipeEditsTest {
 
     /**
      * Issue 535: a copy of one of my recipes is a recipe of the account's own made in the app, named "<name> (copy)", with
-     * the same lines linked to the same ingredients, servings, steps, tags, kind, slots and toppings; the rating is the
-     * original's alone, and the original is as it was.
+     * the same lines linked to the same ingredients, servings, steps, tags, kind and slots; the rating is the original's
+     * alone, and the original is as it was.
      */
     @Test
     fun aCopyHasTheSameLinesLinksServingsStepsAndTagsAndIsTheAccountsOwn() {
-        val rice = alice.ingredients.list().single { it.name == "Rice" }
         val bowl = alice.recipes.edits.create(
             RecipeInput("Beef bowl", 3, "300 | g | beef\n150 | g | rice", "Brown the beef.\nAdd the rice.", tags = listOf("quick"), mealSlots = listOf(MealSlot.LUNCH)),
         ).summary.id
         alice.recipes.edits.updateSettings(bowl, RecipeSettings(RecipeKind.COMPONENT, listOf(MealSlot.LUNCH)))
         alice.recipes.edits.setRating(bowl, 5)
-        alice.recipes.toppings.set(bowl, ToppingsInput(listOf(ToppingInput(rice.id, 40.0))))
         val original = alice.recipes.view.found(bowl)
 
         val copy = alice.recipes.edits.copy(bowl)
@@ -112,7 +105,7 @@ class RecipeEditsTest {
         assertTrue(copy.summary.id != bowl)
         assertEquals("Beef bowl (copy)", copy.summary.title)
         assertEquals(original.ingredients, copy.ingredients, "the same lines, linked to the same ingredients")
-        assertEquals(original.instructions to original.toppings, copy.instructions to copy.toppings)
+        assertEquals(original.instructions, copy.instructions)
         with(copy.summary) {
             assertEquals(listOf(3, listOf("quick"), RecipeKind.COMPONENT, listOf(MealSlot.LUNCH)), listOf(servings, tags, kind, mealSlots))
             assertEquals(original.summary.ingredientNames, ingredientNames)

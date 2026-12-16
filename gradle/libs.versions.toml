@@ -8,7 +8,6 @@ logback = "1.6.6"
 sqldelight = "2.4.1"
 jgit = "7.8.0.202609011348-r"
 kaml = "0.104.0"
-anthropic = "3.8.0"
 agp = "9.3.3"
 compose = "1.13.0"
 compose-material3 = "1.9.0"
@@ -79,7 +78,6 @@ androidx-compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4
 androidx-compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest", version.ref = "compose-ui-test" }
 junit = { module = "junit:junit", version = "4.13.2" }
 sqldelight-sqlite-driver = { module = "app.cash.sqldelight:sqlite-driver", version.ref = "sqldelight" }
-anthropic-java = { module = "com.anthropic:anthropic-java", version.ref = "anthropic" }
 jgit = { module = "org.eclipse.jgit:org.eclipse.jgit", version.ref = "jgit" }
 kaml = { module = "com.charleskorn.kaml:kaml", version.ref = "kaml" }
 logback = { module = "ch.qos.logback:logback-classic", version.ref = "logback" }

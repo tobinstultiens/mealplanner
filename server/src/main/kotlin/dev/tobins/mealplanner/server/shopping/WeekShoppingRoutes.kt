@@ -17,8 +17,7 @@ import io.ktor.server.routing.route
 
 /**
  * The shopping list of the week's picks (issue 474) with its suggestions to stock up (issue 475), each route answering
- * the week's [dev.tobins.mealplanner.api.WeekShopping]. The list of the plan's days stays at `/api/plans/{weekStart}/shopping`
- * for the installed app.
+ * the week's [dev.tobins.mealplanner.api.WeekShopping].
  */
 fun Route.weekShoppingRoutes() {
     route("/api/shopping/{weekStart}") {

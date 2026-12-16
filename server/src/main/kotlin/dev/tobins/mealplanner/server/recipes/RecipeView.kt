@@ -9,7 +9,6 @@ import dev.tobins.mealplanner.api.RecipeKind
 import dev.tobins.mealplanner.api.RecipeNutrition
 import dev.tobins.mealplanner.api.RecipeSource
 import dev.tobins.mealplanner.api.RecipeSummary
-import dev.tobins.mealplanner.api.RecipeTopping
 import dev.tobins.mealplanner.nutrition.NutritionCalculator
 import dev.tobins.mealplanner.pricing.Pricing
 import dev.tobins.mealplanner.recipes.IngredientLine
@@ -20,8 +19,8 @@ import kotlinx.serialization.json.Json
 import java.time.LocalDate
 
 /**
- * The recipes as the app shows them: my recipes, the bank, and one recipe with its lines, toppings, nutrition and what
- * it costs this week. Every change of a recipe answers with what this gives.
+ * The recipes as the app shows them: my recipes, the bank, and one recipe with its lines, nutrition and what it costs
+ * this week. Every change of a recipe answers with what this gives.
  */
 class RecipeView(
     private val store: RecipeStore,
@@ -71,7 +70,6 @@ class RecipeView(
             ingredients = lines.map { mapped(it, resolve) },
             instructions = row.instructions,
             problems = Json.decodeFromString(row.problemsJson),
-            toppings = toppings(id),
         )
     }
 
@@ -94,16 +92,6 @@ class RecipeView(
         )
     }
 
-    /** The account's optional toppings of recipe [id] ([RecipeToppings]), in their order. */
-    fun toppings(id: Long): List<RecipeTopping> {
-        val rows = store.toppings(id)
-        if (rows.isEmpty()) return emptyList()
-        val catalogue = ingredients.list().associateBy { it.id }
-        return rows.mapNotNull { row ->
-            catalogue[row.ingredientId]?.let { RecipeTopping(it.id, it.name, row.grams, it.gramsPerPiece) }
-        }
-    }
-
     private fun Recipe.toSummary(nutrition: RecipeNutrition?, cost: RecipeCost?, ingredientNames: List<String>) = RecipeSummary(
         id = id,
         title = title,
@@ -121,9 +109,6 @@ class RecipeView(
         added = addedAt != null,
         inRotation = inRotation != 0L,
         removedFromSite = removedAt != null,
-        keepsDays = keepsDays?.toInt(),
-        keepsVacuumDays = keepsVacuumDays?.toInt(),
-        standardMeal = standardMeal != 0L,
         edited = editedAt != null,
         ingredientNames = ingredientNames,
     )

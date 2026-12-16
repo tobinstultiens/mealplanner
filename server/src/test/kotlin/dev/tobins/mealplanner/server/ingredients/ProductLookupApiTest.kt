@@ -31,7 +31,7 @@ class ProductLookupApiTest {
         val config = ServerConfig(port = 0, databaseUrl = "jdbc:sqlite::memory:", cookingRepo = null)
         application {
             module(
-                config, openDatabase(config.databaseUrl).second, offerSources = emptyList(), priceSource = null, generator = null,
+                config, openDatabase(config.databaseUrl).second, offerSources = emptyList(), priceSource = null,
                 verifier = TestTokens, products = sources.finder(),
             )
         }

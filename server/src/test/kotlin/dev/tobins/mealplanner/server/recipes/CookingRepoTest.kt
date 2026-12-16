@@ -319,7 +319,7 @@ class CookingRepoTest {
             data.deleteRecursively()
         }
 
-        fun scope(id: Long) = UserScope(id, db, foods, offers, prices, null, images)
+        fun scope(id: Long) = UserScope(id, db, foods, offers, prices, images)
         fun bank(id: Long) = scope(id).recipes.view.bank().map { it.title }.sorted()
         fun mine(id: Long) = scope(id).recipes.view.list().associate { it.title to it.removedFromSite }
         fun add(id: Long, title: String) = scope(id).recipes.let { it.mine.setAdded(it.view.bank().single { r -> r.title == title }.id, AddedInput(added = true)) }
@@ -577,7 +577,7 @@ class CookingRepoTest {
             cookingRepo = File(tempDir("server"), "cooking"), cookingRepoUrl = upstream.url,
             dataDir = tempDir("data"),
         )
-        application { module(config, openDatabase(config.databaseUrl).second, offerSources = emptyList(), priceSource = null, generator = null, verifier = TestTokens) }
+        application { module(config, openDatabase(config.databaseUrl).second, offerSources = emptyList(), priceSource = null, verifier = TestTokens) }
         fun client(token: String) = createClient {
             install(ContentNegotiation) { json() }
             defaultRequest { bearerAuth(token) }

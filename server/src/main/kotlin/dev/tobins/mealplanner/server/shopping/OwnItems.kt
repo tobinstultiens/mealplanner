@@ -1,22 +1,20 @@
 package dev.tobins.mealplanner.server.shopping
 
 import dev.tobins.mealplanner.api.ShoppingExtraInput
-import dev.tobins.mealplanner.api.ShoppingList
 import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.server.ConflictException
 import dev.tobins.mealplanner.server.NotFoundException
 import dev.tobins.mealplanner.server.db.ShoppingExtra
 import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.ingredients.ShoppingKey
-import dev.tobins.mealplanner.server.plan.parseWeekStart
 import dev.tobins.mealplanner.shopping.ShopSection
 import java.time.LocalDate
 
 /**
  * The account's own items on its shopping list, such as coffee: adding one, ticking it off as bought in a week
- * ([Ticking.setChecked] passes that on) and deleting it. Each change answers with the week's list ([ShoppingListView]).
+ * ([WeekShoppingChanges.setChecked] passes that on) and deleting it.
  */
-class OwnItems(private val store: ShoppingStore, private val view: ShoppingListView) {
+class OwnItems(private val store: ShoppingStore) {
     /**
      * Ticks an own item off as bought in the week starting [start], or back on. Ticked off, it is on
      * that week's list only; un-ticked, it is back on every list from the week it was added in. Ticking
@@ -32,17 +30,10 @@ class OwnItems(private val store: ShoppingStore, private val view: ShoppingListV
     }
 
     /**
-     * Puts an own item, such as coffee, on the list of the week starting [weekStart] and every week
-     * after until it is ticked off. The name is trimmed; blank or longer than
-     * [ShoppingExtraInput.MAX_NAME_LENGTH] characters is refused (400), as is a new item when the
-     * account has [ShoppingExtraInput.MAX_OPEN] that are not ticked off (409).
+     * Puts an own item, such as coffee, on the list of the week starting [start] and every week after until it is ticked
+     * off. The name is trimmed; blank or longer than [ShoppingExtraInput.MAX_NAME_LENGTH] characters is refused (400), as
+     * is a new item when the account has [ShoppingExtraInput.MAX_OPEN] that are not ticked off (409).
      */
-    fun addExtra(weekStart: String, input: ShoppingExtraInput): ShoppingList {
-        add(parseWeekStart(weekStart), input)
-        return view.get(weekStart)
-    }
-
-    /** Puts an own item on the lists from the week starting [start] on, by the rules of [addExtra]; both lists add with it. */
     internal fun add(start: LocalDate, input: ShoppingExtraInput) {
         val name = input.name.trim()
         require(name.isNotEmpty()) { "name must not be blank" }
@@ -62,15 +53,7 @@ class OwnItems(private val store: ShoppingStore, private val view: ShoppingListV
         }
     }
 
-    /** Takes an own item off every list for good. Another account's is a 404. */
-    fun deleteExtra(weekStart: String, id: Long): ShoppingList {
-        // Checked first, so that a bad week deletes nothing.
-        parseWeekStart(weekStart)
-        delete(id)
-        return view.get(weekStart)
-    }
-
-    /** Deletes own item [id], by the rules of [deleteExtra]; both lists delete with it. */
+    /** Takes own item [id] off every list for good. Another account's is a 404. */
     internal fun delete(id: Long) {
         store.writing { if (store.deleteOwnItem(id) == 0L) throw NotFoundException("No own item with id $id") }
     }

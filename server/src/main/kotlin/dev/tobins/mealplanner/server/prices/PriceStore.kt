@@ -14,13 +14,13 @@ import dev.tobins.mealplanner.server.db.Ingredient as IngredientRow
 
 /**
  * What the shared prices read and write in the database ([WeeklyOffers], [PriceLookup], [IngredientPrices],
- * [PriceHistory]): the stores' offers and when each was fetched (`Plan.sq`), the regular prices and when they were last
+ * [PriceHistory]): the stores' offers and when each was fetched (`Offer.sq`), the regular prices and when they were last
  * looked up (`Price.sq`), and the price history (`PriceHistory.sq`); and, to match offers and products to names, every
  * account's ingredient names and aliases. Rows in, rows out, and no rule. None of it is an account's, so it is built
  * once for the server and names none; what one account said is not its ingredient is [OfferExclusionStore]'s.
  */
 class PriceStore(private val db: Database) {
-    private val offers = db.planQueries
+    private val offers = db.offerQueries
     private val prices = db.priceQueries
     private val history = db.priceHistoryQueries
 

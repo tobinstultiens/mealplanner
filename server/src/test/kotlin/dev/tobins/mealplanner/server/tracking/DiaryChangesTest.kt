@@ -373,7 +373,7 @@ class DiaryChangesTest {
         val foods = NevoFoods(FoodStore(db))
         val prices = PriceScope(db, emptyList(), null, foods)
         return UserScope(
-            Logins(AccountStore(db)).resolve(Identity(name, name)).id, db, foods, prices.offers, prices.prices, null,
+            Logins(AccountStore(db)).resolve(Identity(name, name)).id, db, foods, prices.offers, prices.prices,
             createTempDirectory("pictures").toFile(), removedEntries = removed,
         )
     }

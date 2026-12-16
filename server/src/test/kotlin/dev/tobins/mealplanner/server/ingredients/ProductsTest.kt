@@ -5,19 +5,17 @@ import dev.tobins.mealplanner.api.FoodBasis
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.LabelNutrition
-import dev.tobins.mealplanner.api.MealChoice
-import dev.tobins.mealplanner.api.MealLines
 import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.api.Nutrition
+import dev.tobins.mealplanner.api.PickInput
 import dev.tobins.mealplanner.api.Portion
 import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeInput
 import dev.tobins.mealplanner.api.RecipeLineInput
 import dev.tobins.mealplanner.api.Sex
-import dev.tobins.mealplanner.api.ShoppingList
 import dev.tobins.mealplanner.api.UnmappedText
-import dev.tobins.mealplanner.api.WeekPlan
+import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.nutrition.Salt
 import dev.tobins.mealplanner.server.ServerConfig
 import dev.tobins.mealplanner.server.TestTokens
@@ -62,7 +60,7 @@ class ProductsTest {
             nevoFile = createTempFile("nevo", ".csv").toFile().apply { writeText(nevo) },
         )
         application {
-            module(config, openDatabase(config.databaseUrl).second, offerSources = emptyList(), priceSource = null, generator = null, verifier = TestTokens, today = { LocalDate.parse(week) })
+            module(config, openDatabase(config.databaseUrl).second, offerSources = emptyList(), priceSource = null, verifier = TestTokens, today = { LocalDate.parse(week) })
         }
         val http = createClient {
             install(ContentNegotiation) { json() }
@@ -136,14 +134,13 @@ class ProductsTest {
         assertEquals(360.0, snack.summary.nutrition!!.perServing.kcal)
         assertEquals("bar", http.catalogue().single { it.id == bar.id }.lastUnit, "a portion is the unit last saved like any other")
 
-        // A week with it: its shopping list and its meal (what the stock takes) weigh the portions.
-        assertEquals(HttpStatusCode.OK, http.put("/api/plans/$week/meals/2/DINNER") { setBody(MealChoice(snack.summary.id)) }.status)
-        val portions = http.get("/api/plans/$week").body<WeekPlan>().days[2].meals.single { it.slot == MealSlot.DINNER }.portions
-        val row = http.get("/api/plans/$week/shopping").body<ShoppingList>().items.single { it.key == "i${bar.id}" }
+        // Picked for a week, three servings: its shopping list weighs the portions.
+        val portions = 3
+        assertEquals(HttpStatusCode.OK, http.put("/api/picks/$week/${snack.summary.id}") { setBody(PickInput(portions)) }.status)
+        suspend fun row() = http.get("/api/shopping/$week").body<WeekShopping>().groups.flatMap { it.rows }.single { it.key == "i${bar.id}" }
+        val row = row()
         assertEquals(90.0 * portions, row.grams!!, 1e-9)
         assertNull(row.pieces, "a bar is weighed, not a piece of what the store sells")
-        val eaten = http.get("/api/plans/$week/meals/2/DINNER/lines").body<MealLines>().lines.single()
-        assertEquals(90.0 * portions, eaten.grams!!, 1e-9)
 
         // Its weight corrected: every recipe in it is corrected.
         http.change(bar.id, IngredientInput("Protein bar", label = barLabel, portions = listOf(Portion("bar", grams = 50.0))))
@@ -157,8 +154,8 @@ class ProductsTest {
         assertNull(uncounted.ingredients.single().grams)
         assertFalse(uncounted.summary.nutrition!!.complete)
         assertEquals(listOf("bar, Protein bar"), uncounted.summary.nutrition!!.uncounted)
-        val unweighed = http.get("/api/plans/$week/shopping").body<ShoppingList>().items.single { it.key == "i${bar.id}" }
-        assertEquals(Triple(null, null, listOf("${kotlin.math.ceil(2 * portions - 1e-9).toInt()} bar")), Triple(unweighed.grams, unweighed.pieces, unweighed.otherAmounts))
+        val unweighed = row()
+        assertEquals(Triple(null, null, listOf("${2 * portions} bar")), Triple(unweighed.grams, unweighed.pieces, unweighed.otherAmounts))
         assertTrue(http.get("/api/mappings/unmapped").body<List<UnmappedText>>().none { it.linkedIngredient?.id == bar.id }, "a weight per piece would not count it")
 
         // Given again, under any case: the line counts again.

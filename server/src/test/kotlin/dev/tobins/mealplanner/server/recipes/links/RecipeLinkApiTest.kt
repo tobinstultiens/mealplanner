@@ -47,7 +47,7 @@ class RecipeLinkApiTest {
     private fun ApplicationTestBuilder.start(links: RecipeLinks? = RecipeLinks(net.fetcher(), now = { now })): HttpClient {
         val config = ServerConfig(port = 0, databaseUrl = "jdbc:sqlite::memory:", cookingRepo = null)
         application {
-            module(config, openDatabase(config.databaseUrl).second, offerSources = emptyList(), priceSource = null, generator = null, verifier = TestTokens, links = links)
+            module(config, openDatabase(config.databaseUrl).second, offerSources = emptyList(), priceSource = null, verifier = TestTokens, links = links)
         }
         return createClient { install(ContentNegotiation) { json() } }
     }
