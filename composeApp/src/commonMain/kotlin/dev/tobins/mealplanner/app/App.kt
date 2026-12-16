@@ -44,6 +44,7 @@ import dev.tobins.mealplanner.app.recipes.LocalRecipeImages
 import dev.tobins.mealplanner.app.recipes.PasteRecipeScreen
 import dev.tobins.mealplanner.app.recipes.AnswersOpened
 import dev.tobins.mealplanner.app.recipes.AskAssistantScreen
+import dev.tobins.mealplanner.app.recipes.RecipeDraft
 import dev.tobins.mealplanner.app.recipes.RecipeEditorScreen
 import dev.tobins.mealplanner.app.recipes.RecipeImages
 import dev.tobins.mealplanner.app.recipes.RecipePageScreen
@@ -216,6 +217,8 @@ fun App(
     // The recipe a new editor starts filled with (openPasted); only read when the editor is made, which then keeps it itself,
     // so it need not outlive the activity.
     var pastedRecipe by remember { mutableStateOf<PastedRecipe?>(null) }
+    // Likewise a copy of one of the account's recipes (openCopied).
+    var copiedRecipe by remember { mutableStateOf<RecipeDraft?>(null) }
     // The part of the Recipes tab shown (issue 533), saved by its name as the tab is.
     var recipesPart by rememberSaveable(stateSaver = RecipesPart.Saver) { mutableStateOf(start.recipesPart) }
     // The bar with "Undo" after a recipe's page duplicated or deleted it (issue 535), shown where that led.
@@ -279,14 +282,23 @@ fun App(
      */
     fun openPasted(recipe: PastedRecipe) {
         pastedRecipe = recipe
+        copiedRecipe = null
         pasting = false
         asking = false
+        editing = -1
+    }
+
+    /** Opens the editor on a new recipe filled from [copy], one of the account's, and not saved ("Copy one of mine", issue 577). */
+    fun openCopied(copy: RecipeDraft) {
+        copiedRecipe = copy
+        pastedRecipe = null
         editing = -1
     }
 
     /** Opens the editor on an empty new recipe: "Type it", and "Type it instead" in place of the paste screen. */
     fun openEmptyEditor() {
         pastedRecipe = null
+        copiedRecipe = null
         pasting = false
         editing = -1
     }
@@ -294,6 +306,7 @@ fun App(
     /** Closes the editor; a recipe it was filled with is not used again. */
     fun closeEditor() {
         pastedRecipe = null
+        copiedRecipe = null
         editing = null
     }
 
@@ -307,7 +320,7 @@ fun App(
         profileOpen = now.profile
         serverOpen = now.settings
         recipesPart = now.recipesPart
-        if (now.editing == null) pastedRecipe = null
+        if (now.editing == null) { pastedRecipe = null; copiedRecipe = null }
     }
 
     /** Opens what an address typed into the open page asks for, keeping what holds unsaved typing (see [OpenScreens.opening]). */
@@ -502,6 +515,7 @@ fun App(
                             },
                             onCancel = ::closeEditor,
                             pasted = pastedRecipe.takeIf { editingId < 0 },
+                            copied = copiedRecipe.takeIf { editingId < 0 },
                         )
                     }
                     pasting -> screenStates.SaveableStateProvider("paste") {
@@ -567,8 +581,7 @@ fun App(
                                     onOpenFromBank = { openRecipeId = it },
                                     onNewRecipe = ::openEmptyEditor,
                                     onPasteRecipe = { pasting = true },
-                                    // "Copy one of mine": the copy in the editor, with its page under it.
-                                    onCopied = { openRecipeId = it; editing = it },
+                                    onCopied = ::openCopied,
                                     undo = recipeUndo,
                                     onOpenShopping = { tab = Tab.SHOPPING },
                                     onAskAssistant = { asking = true },

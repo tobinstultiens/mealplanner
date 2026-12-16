@@ -117,7 +117,7 @@ enum class RecipesPart(val slug: String) {
  * bank, on the same page. Holding a row of "My recipes" or the bank selects several; [initiallySelected] only says where a new
  * screen starts (pictures and tests start it with a selection).
  *
- * "Copy one of mine" in the New recipe sheet asks which recipe and makes its copy, which [onCopied] opens in the editor. After
+ * "Copy one of mine" in the New recipe sheet asks which recipe and hands [onCopied] a copy of it, not saved, for the editor. After
  * a recipe was deleted from its page, "My recipes" shows the bar of [undo] with "Undo", which brings it back and opens it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -132,7 +132,7 @@ fun RecipesTab(
     onNewRecipe: () -> Unit,
     onPasteRecipe: () -> Unit,
     onOpenShopping: () -> Unit,
-    onCopied: (Long) -> Unit = {},
+    onCopied: (RecipeDraft) -> Unit = {},
     undo: RecipeUndo = rememberRecipeUndo(),
     initiallySelected: Set<Long>? = null,
     /** "Ask Claude or ChatGPT" in the sheet: the screen with the request to a chat assistant (issue 539). */

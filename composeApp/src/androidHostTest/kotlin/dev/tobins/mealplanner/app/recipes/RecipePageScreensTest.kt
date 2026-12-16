@@ -58,8 +58,8 @@ class RecipePageScreensTest {
     /** The recipe whose page is open, as App's `openRecipeId`; null for "My recipes". */
     private var opened by mutableStateOf<Long?>(null)
 
-    /** Where "Copy one of mine" opened the editor, as App's `editing`. */
-    private var editing: Long? = null
+    /** What "Copy one of mine" opened the editor with, as App's `copiedRecipe`. */
+    private var copied: RecipeDraft? = null
 
     /** A tall phone, so that the whole page is on screen. */
     @Before
@@ -94,7 +94,7 @@ class RecipePageScreensTest {
                 } else {
                     RecipesTab(
                         api, Store.entries.toSet(), RecipesPart.MINE, {}, onOpen = { opened = it }, onOpenFromBank = { opened = it },
-                        onNewRecipe = {}, onPasteRecipe = {}, onOpenShopping = {}, onCopied = { opened = it; editing = it }, undo = undo,
+                        onNewRecipe = {}, onPasteRecipe = {}, onOpenShopping = {}, onCopied = { copied = it }, undo = undo,
                     )
                 }
             }
@@ -213,7 +213,7 @@ class RecipePageScreensTest {
     }
 
     @Test
-    fun copyOneOfMineAsksWhichRecipeAndOpensItsCopyInTheEditor() {
+    fun copyOneOfMineAsksWhichRecipeAndOpensItsCopyInTheEditorWithoutSavingIt() {
         showApp(null)
         waitFor("Lentil soup")
 
@@ -223,9 +223,10 @@ class RecipePageScreensTest {
         await("the sheet's rows") { compose.onAllNodesWithText("Lentil soup").fetchSemanticsNodes().size > 1 }
         compose.onAllNodesWithText("Lentil soup").onLast().performClick()
 
-        await("the editor") { editing == 13L }
-        assertEquals(listOf("POST /api/recipes/5/copy "), backend.changes)
-        assertEquals("Lentil soup (copy)", backend.row(13).title)
+        await("the editor") { copied != null }
+        assertEquals("Lentil soup (copy)", copied?.title)
+        assertEquals(emptyList(), backend.changes, "nothing is saved before Save")
+        assertTrue(backend.rows.none { it.id == 13L })
     }
 
     /**

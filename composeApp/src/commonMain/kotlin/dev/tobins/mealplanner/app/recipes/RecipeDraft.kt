@@ -195,6 +195,12 @@ fun RecipeDetail.toDraft(): RecipeDraft {
     )
 }
 
+/**
+ * A new recipe that starts as a copy of this one and is not saved ("Copy one of mine", issue 577): its content as
+ * [toDraft] has it, named "<name> (copy)" as the server's copy of a recipe is (the "Duplicate" of a recipe's page).
+ */
+fun RecipeDetail.copyDraft(): RecipeDraft = toDraft().copy(title = "${summary.title} (copy)")
+
 /** How the server names a line of a cooking-site file it could not read, in a recipe's problems. */
 private const val UNREADABLE_LINE = "Unreadable ingredient line: "
 

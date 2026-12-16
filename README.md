@@ -960,8 +960,9 @@ The app shows these in the Recipes tab (issue 472, `docs/design/redesign/Recipes
   kept out of "This week"; the menu then offers "A meal after all") and "Delete", which asks nothing: the recipe is deleted
   and "My recipes" opens with a bar offering "Undo" for five seconds, which brings it back as it was and opens it. A recipe
   of the bank has "Add to my recipes" in place of "Edit" and the menu, no rating and no buttons below until it is added, and
-  a bar offering "Undo" after adding. "Copy one of mine" in the New recipe sheet asks which of my recipes and opens its copy
-  in the editor. NEVO is credited at the foot of a page that shows its values.
+  a bar offering "Undo" after adding. "Copy one of mine" in the New recipe sheet asks which of my recipes and opens a copy of
+  it, named "<name> (copy)", in the editor as a new recipe that is not saved: it exists after "Save", and cancelling leaves
+  nothing in My recipes. NEVO is credited at the foot of a page that shows its values.
 
 ## Web client
 
