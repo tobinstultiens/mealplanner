@@ -235,6 +235,8 @@ class RecipesTabScreensTest {
         compose.onNode(hasContentDescription("Search a name, an ingredient or a tag") and hasSetTextAction()).performTextInput("chickpea")
         waitFor("Chickpea salad with feta and roasted peppers")
 
+        // The part's count comes with the bank's own answer, which can be later than the list of mine: "Bank" has no number until then.
+        waitFor("Bank\u00A0·\u00A05")
         compose.onNodeWithText("Bank\u00A0·\u00A05").performClick()
         waitFor("Harissa chickpea stew")
         assertTrue(compose.onAllNodesWithText("Greek yoghurt pancakes").fetchSemanticsNodes().isEmpty(), "a bank recipe that does not match is left out")
