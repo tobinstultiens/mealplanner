@@ -1149,4 +1149,23 @@ class LogFoodStateTest {
         assertEquals(0, screen.state.usualCount)
         assertEquals(listOf("Skyr, plain", "Apple"), screen.state.shown().map { it.name })
     }
+
+    @Test
+    fun tryAgainAfterTheUsualFoodsFailedToLoadAsksForThemAgain() = runTest {
+        val key = "usual 2026-11-18 16:00"
+        val server = lately().apply { usualAt = mapOf("16:00" to listOf(usualSkyr())); failing[key] = RuntimeException("down") }
+        val screen = screen(server)
+        screen.state.loadAll()
+        screen.state.loadUsual()
+        assertEquals(0, screen.state.usualCount)
+
+        server.failing.remove(key)
+        screen.state.reload()
+        screen.state.loadAll()
+        advanceUntilIdle()
+
+        assertEquals(2, server.asked.count { it == key }, "asked again for the hour logged at")
+        assertEquals(1, screen.state.usualCount)
+        assertEquals(listOf("Skyr, plain", "Apple"), screen.state.shown().map { it.name })
+    }
 }

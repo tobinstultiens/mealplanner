@@ -284,9 +284,10 @@ internal class LogFoodState(
 
     fun isPicked(row: LogRow): Boolean = picks.any { it.key == row.key }
 
-    /** Loads again: the retry of an error. */
+    /** Loads again: the retry of an error, which also asks again for the usual foods that could not be had. */
     fun reload() {
         reloads++
+        scope.launch { loadUsual() }
     }
 
     /** Loads what the lists are made of, all at once; a list that fails keeps the others usable. */
