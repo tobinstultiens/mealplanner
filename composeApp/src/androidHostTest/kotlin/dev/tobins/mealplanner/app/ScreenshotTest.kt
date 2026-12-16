@@ -548,6 +548,15 @@ enum class Shot(
         dutch = true, heightDp = 2400, profile = sampleProfile, shows = "Waar ik zin in heb:",
         taps = listOf("Alles" to "Alle aanbiedingen bij je winkels"), content = { api, _ -> askAssistant(api) },
     ),
+    // "All offers" when the list of all offers could not be loaded (issue 592): the line says so with Try again, and no request.
+    ASK_ASSISTANT_ALL_DOWN(
+        heightDp = 760, profile = sampleProfile, shows = "What I feel like eating:",
+        setup = { it.rankedOffersDown = true }, taps = listOf("All offers" to "The offers could not be loaded"), content = { api, _ -> askAssistant(api) },
+    ),
+    ASK_ASSISTANT_ALL_DOWN_NL(
+        dutch = true, heightDp = 760, profile = sampleProfile, shows = "Waar ik zin in heb:",
+        setup = { it.rankedOffersDown = true }, taps = listOf("Alles" to "De aanbiedingen konden niet worden geladen"), content = { api, _ -> askAssistant(api) },
+    ),
     ASK_ASSISTANT_NONE(
         heightDp = 1650, profile = sampleProfile, shows = "What I feel like eating:",
         taps = listOf("None" to "No offers: the request"), content = { api, _ -> askAssistant(api) },

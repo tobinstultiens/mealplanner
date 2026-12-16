@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,6 +44,7 @@ import dev.tobins.mealplanner.app.SettingsStorage
 import dev.tobins.mealplanner.app.rememberFrontReturns
 import dev.tobins.mealplanner.app.rememberTextSharing
 import dev.tobins.mealplanner.app.ui.AppSnackbarHost
+import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.ErrorMessage
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.LoadingState
@@ -106,11 +108,12 @@ internal fun AskAssistantScreen(
                 ErrorMessage(t(RecipesMsg.ASK_LOAD_FAILED), facts) { state.reload() }
                 return@Column
             }
-            val request = state.request(t)
-            if (request == null) {
+            if (facts !is Load.Ready) {
                 LoadingState()
                 return@Column
             }
+            // Null only for "All offers" that could not be loaded: then there is nothing to copy or share.
+            val request = state.request(t)
             Column(
                 Modifier.weight(1f).padding(start = Spacing.ScreenEdge, end = Spacing.ScreenEdge, bottom = Spacing.ScreenEdge),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -121,7 +124,8 @@ internal fun AskAssistantScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Servings(state.servings ?: AskAssistantState.DEFAULT_SERVINGS, enabled = true, onStep = state::stepServings)
-                state.offersLine(t)?.let { line -> OffersChoice(state.offersChoice, line, state::chooseOffers) }
+                state.offersLine(t)?.let { line -> OffersChoice(state.offersChoice, line, state.allOffersFailed, state::reload, state::chooseOffers) }
+                if (request == null) return@Column
                 RequestText(request, Modifier.weight(1f).fillMaxWidth())
                 Row(Modifier.fillMaxWidth().onSizeChanged { buttonsHeight = it.height }, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     val big = Modifier.weight(1f).heightIn(min = 48.dp)
@@ -150,10 +154,11 @@ internal fun AskAssistantScreen(
 
 /**
  * The card under the servings (issue 573): which of the week's offers the request lists, three choices in one row, and the
- * [line] that says what the [chosen] one gives and how many.
+ * [line] that says what the [chosen] one gives and how many, or, when the list of all offers could not be [failed] to load,
+ * that and Try again ([onRetry]).
  */
 @Composable
-private fun OffersChoice(chosen: OffersInRequest, line: String, onChoose: (OffersInRequest) -> Unit) {
+private fun OffersChoice(chosen: OffersInRequest, line: String, failed: Boolean, onRetry: () -> Unit, onChoose: (OffersInRequest) -> Unit) {
     val t = LocalStrings.current
     val shape = MaterialTheme.shapes.small
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -171,6 +176,7 @@ private fun OffersChoice(chosen: OffersInRequest, line: String, onChoose: (Offer
         val label = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)
         Segments(choices, chosen, onChoose, label, chosenStyle = label.copy(fontWeight = FontWeight.Bold), role = Role.RadioButton)
         Text(line, style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 17.sp), color = muted)
+        if (failed) TextButton(onClick = onRetry) { Text(t(CommonMsg.TRY_AGAIN)) }
     }
 }
 
