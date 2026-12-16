@@ -101,32 +101,44 @@ actual fun rememberBarcodeScanner(): BarcodeScanner? {
         lifecycle.lifecycle.addObserver(observer)
         onDispose { lifecycle.lifecycle.removeObserver(observer) }
     }
+    // What the question to Android is for, saved: when the phone is turned while it is up, the screen is made again but the
+    // question is still Android's, and its answer comes to the new screen, which must not take it for another one's.
+    var asked by rememberSaveable { mutableStateOf(Asked.NOTHING) }
     // The permission is asked at the first scan, not before; a refusal is said, and the next tap asks again where Android lets it.
     // The diary's scanner (issue 523) asks it for itself and gets the answer instead ([CameraScanner.askCamera]).
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         scanner.readPermission()
-        val asking = scanner.answer
-        scanner.answer = null
-        when {
-            asking != null -> asking(granted)
-            granted -> open = true
-            else -> scanner.onResult?.invoke(ScanResult.Refused)
+        val reason = asked
+        asked = Asked.NOTHING
+        when (reason) {
+            Asked.BY_SCREEN -> scanner.answered(granted)
+            Asked.BY_SCAN -> if (granted) open = true else scanner.onResult?.invoke(ScanResult.Refused)
+            // Nobody remembers asking (the process was made again): nothing waits for it.
+            Asked.NOTHING -> Unit
         }
     }
     SideEffect {
         scanner.start = {
             // Read now, not remembered: the person may have allowed it in the settings since the last tap.
             scanner.readPermission()
-            if (scanner.cameraAllowed) open = true
-            else permission.launch(Manifest.permission.CAMERA)
+            if (scanner.cameraAllowed) {
+                open = true
+            } else {
+                asked = Asked.BY_SCAN
+                permission.launch(Manifest.permission.CAMERA)
+            }
         }
         scanner.ask = { onAnswer ->
             scanner.readPermission()
-            if (scanner.cameraAllowed) {
-                onAnswer(true)
-            } else {
-                scanner.answer = onAnswer
-                permission.launch(Manifest.permission.CAMERA)
+            when {
+                scanner.cameraAllowed -> onAnswer(true)
+                // The screen was made again while Android's question is up: wait for that answer, do not ask a second time.
+                asked == Asked.BY_SCREEN || scanner.hasEarlyAnswer -> scanner.waitFor(onAnswer)
+                else -> {
+                    scanner.waitFor(onAnswer)
+                    asked = Asked.BY_SCREEN
+                    permission.launch(Manifest.permission.CAMERA)
+                }
             }
         }
     }
@@ -142,6 +154,9 @@ actual fun rememberBarcodeScanner(): BarcodeScanner? {
     return scanner
 }
 
+/** Who Android's question about the camera was asked for. */
+private enum class Asked { NOTHING, BY_SCAN, BY_SCREEN }
+
 /** The scanner a screen holds: [start] is set by [rememberBarcodeScanner], which owns the state of the scan. */
 private class CameraScanner(private val context: Context) : BarcodeScanner {
     override var onResult: ((ScanResult) -> Unit)? = null
@@ -150,8 +165,24 @@ private class CameraScanner(private val context: Context) : BarcodeScanner {
     var start: () -> Unit = {}
     var ask: ((Boolean) -> Unit) -> Unit = { it(cameraAllowed) }
 
-    /** Who waits for the answer to the permission asked by [askCamera]; null when it was asked by [scan]. */
-    var answer: ((Boolean) -> Unit)? = null
+    /** Who waits for the answer to the permission asked by [askCamera]; null when none does (yet). */
+    private var waiting: ((Boolean) -> Unit)? = null
+
+    /** The answer that came before anyone waited for it: a screen made anew asks only after Android's answer may be in. */
+    private var early: Boolean? = null
+    val hasEarlyAnswer: Boolean get() = early != null
+
+    fun waitFor(onAnswer: (Boolean) -> Unit) {
+        val known = early
+        early = null
+        if (known != null) onAnswer(known) else waiting = onAnswer
+    }
+
+    fun answered(granted: Boolean) {
+        val onAnswer = waiting
+        waiting = null
+        if (onAnswer != null) onAnswer(granted) else early = granted
+    }
 
     override fun scan() = start()
 
