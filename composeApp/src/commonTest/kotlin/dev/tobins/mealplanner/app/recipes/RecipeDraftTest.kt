@@ -77,7 +77,7 @@ class RecipeDraftTest {
 
     @Test
     fun eachTypedLineIsARowWithItsOwnKeyUnderTheHeadingRowsAreAddedTo() {
-        val draft = RecipeDraft(addingTo = "Sauce").typing("1 chicken thigh fillet", chicken).typing("100 ml coconut milk", milk).typing("2 tbsp olive oil", oil)
+        val draft = RecipeDraft().startingGroup("Sauce").typing("1 chicken thigh fillet", chicken).typing("100 ml coconut milk", milk).typing("2 tbsp olive oil", oil)
         assertEquals(
             listOf(RecipeLineInput(1.0, PIECE, "chicken thigh fillet", 1, "Sauce"), RecipeLineInput(100.0, "ml", "coconut milk", 2, "Sauce"), RecipeLineInput(2.0, "tbsp", "olive oil", 3, "Sauce")),
             draft.rows.map { it.input() },
@@ -262,13 +262,22 @@ class RecipeDraftTest {
 
     @Test
     fun pastedLinesGoUnderTheirOwnHeadingOrTheOneRowsAreAddedTo() {
-        val draft = RecipeDraft(addingTo = "Main").pasting(PlainLines.read("200 g kip\n# Saus\n2 el sojasaus"), listOf(1L, null))
+        val draft = RecipeDraft().startingGroup("Main").pasting(PlainLines.read("200 g kip\n# Saus\n2 el sojasaus"), listOf(1L, null))
         assertEquals(listOf("Main", "Saus"), draft.rows.map { it.group })
         assertEquals(listOf(1L, null), draft.rows.map { it.ingredientId })
         assertEquals("Saus", draft.addingTo)
         val renamed = draft.renaming("Saus", " ")
         assertEquals(listOf("Main", null), renamed.rows.map { it.group })
         assertNull(renamed.addingTo)
+    }
+
+    @Test
+    fun aGroupWhoseLastRowIsRemovedStaysAsAnEmptyGroupInItsPlace() {
+        val draft = RecipeDraft().startingGroup("Main").typing("200 g kip", chicken).startingGroup("Sauce").typing("2 el soja", oil)
+        val without = draft.removing(draft.rows.first().key)
+        assertEquals(listOf("Main"), without.emptyGroups)
+        assertEquals(listOf("Sauce"), without.rows.map { it.group })
+        assertEquals(listOf("Sauce"), without.withoutEmptyGroups().groups)
     }
 
     @Test

@@ -96,6 +96,8 @@ fun amountText(amount: Double?): String = amount?.let { formatAmount(it, FormatL
 /**
  * The recipe editor's fields. The defaults are the empty form of a new recipe: one breakfast, as "200 g low-fat quark"
  * is a complete one. [addingTo] is the heading new rows go under: that of the last row, unless "New group" chose another.
+ * [groups] are the headings "New group" made, in the order they were made, and those whose rows were all removed: they
+ * stay in the editor, with or without a row, until they are renamed to nothing or a save drops the empty ones (issue 596).
  * [unread] are the lines of a recipe of the cooking site that its file had but the site could not read, offered as rows.
  * [time] is how long it takes in minutes, as typed (issue 538): digits only, empty for no time; a pasted text or a link
  * fills it with what it says (issue 536).
@@ -110,6 +112,7 @@ data class RecipeDraft(
     val slots: Set<MealSlot> = setOf(MealSlot.BREAKFAST),
     val meal: Boolean = true,
     val addingTo: String? = null,
+    val groups: List<String> = emptyList(),
     val unread: List<String> = emptyList(),
     val nextKey: Long = 0,
     val time: String = "",
@@ -127,10 +130,16 @@ data class RecipeDraft(
         get() = title.isNotBlank() && servingCount != null && rows.isNotEmpty() && rows.all { it.amountValid && it.line() != null }
 
     /**
-     * The headings that no row sits under: "New group" made them and nothing was added, or their rows were removed. The
-     * server keeps a group only through its lines, so a save drops them.
+     * The headings of [groups] that no row sits under: "New group" made them and nothing was added, or their rows were
+     * removed. The server keeps a group only through its lines, so a save drops them.
      */
-    val emptyGroups: List<String> get() = listOfNotNull(addingTo).filter { name -> rows.none { it.group == name } }
+    val emptyGroups: List<String> get() = groups.filter { name -> rows.none { it.group == name } }
+
+    /** With a new heading [name] that new rows go under ("New group"), kept after the ones made before; null for none. */
+    fun startingGroup(name: String?): RecipeDraft = copy(addingTo = name, groups = if (name == null) groups else (groups + name).distinct())
+
+    /** Without the empty groups, as the server would have it: the headings that rows sit under stay, and [addingTo] is not one that went. */
+    fun withoutEmptyGroups(): RecipeDraft = copy(groups = groups - emptyGroups.toSet(), addingTo = addingTo.takeUnless { it in emptyGroups })
 
     /**
      * The body that saves it; only when [canSave]. Instructions and title are trimmed, as the server stores them. The time is
@@ -181,12 +190,21 @@ data class RecipeDraft(
     /** How many rows do not count as they should ([countsAsWritten]), with the ingredients of [catalogue]. */
     fun notCounted(catalogue: Map<Long, Ingredient>): Int = rows.count { !it.countsAsWritten(it.ingredientId?.let(catalogue::get)) }
 
-    fun removing(key: Long): RecipeDraft = copy(rows = rows.filterNot { it.key == key })
+    /** Without the row [key]; the heading it was the last row of stays, as an empty group. */
+    fun removing(key: Long): RecipeDraft {
+        val group = rows.firstOrNull { it.key == key }?.group
+        val left = rows.filterNot { it.key == key }
+        return copy(rows = left, groups = if (group != null && left.none { it.group == group }) (groups + group).distinct() else groups)
+    }
 
-    /** With the heading [from] called [to] on every row under it (none when blank), and for the rows to come. */
+    /**
+     * With the heading [from] called [to] on every row under it (none when blank), and for the rows to come. An empty
+     * group renamed to nothing is gone.
+     */
     fun renaming(from: String?, to: String?): RecipeDraft {
         val name = to?.trim()?.ifEmpty { null }
-        return copy(rows = rows.map { if (it.group == from) it.copy(group = name) else it }, addingTo = if (addingTo == from) name else addingTo)
+        val renamed = groups.map { if (it == from) name else it }.filterNotNull().distinct()
+        return copy(rows = rows.map { if (it.group == from) it.copy(group = name) else it }, addingTo = if (addingTo == from) name else addingTo, groups = renamed)
     }
 }
 

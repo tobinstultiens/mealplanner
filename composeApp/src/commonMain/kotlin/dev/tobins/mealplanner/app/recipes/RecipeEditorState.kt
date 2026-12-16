@@ -274,7 +274,7 @@ internal class RecipeEditorState(
     /** The answer "save anyway": the empty groups are dropped from the draft, as the server would, and it is saved. */
     fun saveWithoutThem() {
         askingAbout = emptyList()
-        draft = draft.copy(addingTo = null)
+        draft = draft.withoutEmptyGroups()
         save()
     }
 

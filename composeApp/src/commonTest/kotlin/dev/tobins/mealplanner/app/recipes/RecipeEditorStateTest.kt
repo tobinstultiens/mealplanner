@@ -32,9 +32,11 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.IOException
+import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -406,7 +408,10 @@ class RecipeEditorStateTest {
     }
 
     /** [ready] with "New group" pressed and nothing added under it: the heading "Sauce" has no ingredient. */
-    private fun TestScope.withEmptyGroup(): Screen = ready().also { it.state.draft = it.state.draft.copy(addingTo = "Sauce") }
+    private fun TestScope.withEmptyGroup(): Screen = ready().also { it.state.draft = it.state.draft.startingGroup("Sauce") }
+
+    /** [ready] with "New group" pressed twice in a row, each time with nothing added under the one before. */
+    private fun TestScope.withTwoEmptyGroups(): Screen = ready().also { it.state.draft = it.state.draft.startingGroup("Sauce").startingGroup("To serve") }
 
     @Test
     fun aSaveWithAnEmptyGroupNamesItAndSavesNothingYet() = runTest {
@@ -451,7 +456,7 @@ class RecipeEditorStateTest {
     @Test
     fun aGroupWithAnIngredientIsNotAskedAbout() = runTest {
         val screen = ready()
-        screen.state.draft = screen.state.draft.copy(rows = screen.state.draft.rows.map { it.copy(group = "Sauce") }, addingTo = "Sauce")
+        screen.state.draft = screen.state.draft.copy(rows = screen.state.draft.rows.map { it.copy(group = "Sauce") }).startingGroup("Sauce")
 
         screen.state.save()
         advanceUntilIdle()
@@ -464,10 +469,71 @@ class RecipeEditorStateTest {
     fun aGroupWhoseRowsWereAllRemovedIsEmptyToo() = runTest {
         val screen = ready()
         val row = screen.state.draft.rows.single()
-        screen.state.draft = screen.state.draft.copy(rows = listOf(row.copy(group = "Sauce")), addingTo = "Sauce")
-        screen.state.draft = screen.state.draft.changing(row.key) { it.copy(group = "Base") }
+        screen.state.draft = screen.state.draft.changing(row.key) { it.copy(group = "Sauce") }
+        screen.state.draft = screen.state.draft.removing(row.key)
 
         assertEquals(listOf("Sauce"), screen.state.draft.emptyGroups)
+    }
+
+    @Test
+    fun twoGroupsMadeInARowAreBothInTheDraftAndSaveAsksAboutBoth() = runTest {
+        val screen = withTwoEmptyGroups()
+
+        screen.state.save()
+        advanceUntilIdle()
+
+        assertEquals(listOf("Sauce", "To serve"), screen.state.draft.emptyGroups)
+        assertEquals(listOf("Sauce", "To serve"), screen.state.askingAbout)
+        assertEquals(emptyList(), screen.server.asked)
+    }
+
+    @Test
+    fun keepingEditingKeepsBothEmptyGroups() = runTest {
+        val screen = withTwoEmptyGroups()
+        val before = screen.state.draft
+        screen.state.save()
+
+        screen.state.keepEditing()
+
+        assertEquals(before, screen.state.draft)
+        assertEquals(listOf("Sauce", "To serve"), screen.state.draft.emptyGroups)
+    }
+
+    @Test
+    fun savingAnywaySavesWithoutEitherEmptyGroup() = runTest {
+        val screen = withTwoEmptyGroups()
+        screen.state.save()
+
+        screen.state.saveWithoutThem()
+        advanceUntilIdle()
+
+        assertEquals(listOf<String?>(null), screen.server.sent.single().lines!!.map { it.group })
+        assertEquals(emptyList(), screen.state.askingAbout)
+        assertEquals(listOf<Long?>(30), screen.saved)
+    }
+
+    @Test
+    fun anEmptyGroupRenamedKeepsItsPlaceAndRenamedToNothingIsGone() = runTest {
+        val screen = withTwoEmptyGroups()
+
+        screen.state.draft = screen.state.draft.renaming("Sauce", "Gravy")
+        assertEquals(listOf("Gravy", "To serve"), screen.state.draft.emptyGroups)
+
+        screen.state.draft = screen.state.draft.renaming("Gravy", " ")
+        assertEquals(listOf("To serve"), screen.state.draft.emptyGroups)
+    }
+
+    @Test
+    fun emptyGroupsSurviveARecreatedActivityAndCountAsAnUnsavedChange() = runTest {
+        val screen = withTwoEmptyGroups()
+        val before = screen.state.draft.withoutEmptyGroups()
+
+        val back = screen(screen.server, recipeId = null, place = Json.decodeFromString(RecipeEditorState.Place.serializer(), Json.encodeToString(RecipeEditorState.Place.serializer(), screen.state.place)))
+
+        assertEquals(listOf("Sauce", "To serve"), back.state.draft.emptyGroups)
+        assertEquals("To serve", back.state.draft.addingTo)
+        // The leave guard compares the draft with the baseline: a new empty group alone makes them differ.
+        assertNotEquals(before, back.state.draft)
     }
 
     @Test

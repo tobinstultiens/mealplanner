@@ -99,6 +99,7 @@ import dev.tobins.mealplanner.app.recipes.RecipeMenuActions
 import dev.tobins.mealplanner.app.recipes.RecipeUndo
 import dev.tobins.mealplanner.app.recipes.RecipeUndoOffer
 import dev.tobins.mealplanner.app.recipes.EmptyGroupQuestion
+import dev.tobins.mealplanner.app.recipes.RecipeDraft
 import dev.tobins.mealplanner.app.recipes.RecipeEditorScreen
 import dev.tobins.mealplanner.app.recipes.RecipeImages
 import dev.tobins.mealplanner.app.recipes.NewRecipeWays
@@ -765,7 +766,7 @@ enum class Shot(
     DISCARD_QUESTION_NL(dutch = true, heightDp = 260, content = { _, _ -> DiscardQuestion({}, {}) }),
     // Save in the recipe editor with a group that has no ingredient: the question, with one empty group and with two.
     EMPTY_GROUP_QUESTION(heightDp = 300, content = { _, _ -> EmptyGroupQuestion(listOf("Sauce")) }),
-    EMPTY_GROUP_QUESTION_NL(dutch = true, heightDp = 320, content = { _, _ -> EmptyGroupQuestion(listOf("Saus", "Om te serveren")) }),
+    EMPTY_GROUP_QUESTION_NL(dutch = true, heightDp = 320, content = { _, _ -> EmptyGroupQuestion(RecipeDraft().startingGroup("Saus").startingGroup("Om te serveren").emptyGroups) }),
     // A screen's load error: the plain sentence, with the exception's own text behind "Details".
     LOAD_FAILED(content = { _, _ ->
         ErrorMessage(
