@@ -167,13 +167,18 @@ object NoRoutes : RouteStore {
 }
 
 /**
- * What is open once [target] was asked for by an address typed into the open page: its screens, with the recipe editor,
- * the paste screen and the profile kept in front where they were open, since they hold what was typed and not saved yet;
- * leaving them shows [target]. The settings close, as on any route, and so does the request to a chat assistant, which
- * holds nothing typed (issue 539).
+ * What is open once [target] was asked for from outside (an address typed into the open page, a tapped notification): its
+ * screens, with what holds typing not saved yet kept in front where it was open, since leaving it would lose that: the
+ * recipe editor and the profile when [keepTyping] (some guard reports changes, see [UnsavedWork]), and the paste screen,
+ * whose text always counts; leaving them shows [target]. The settings close, as on any route, and so does the request to
+ * a chat assistant, which holds nothing typed (issue 539). A form with nothing unsaved is left like any other screen.
  */
-fun OpenScreens.opening(target: OpenScreens): OpenScreens =
-    target.copy(editing = editing ?: target.editing, profile = profile || target.profile, pasting = pasting || target.pasting)
+fun OpenScreens.opening(target: OpenScreens, keepTyping: Boolean): OpenScreens =
+    target.copy(
+        editing = editing.takeIf { keepTyping } ?: target.editing,
+        profile = profile && keepTyping || target.profile,
+        pasting = pasting || target.pasting,
+    )
 
 /**
  * Screens asked for from outside the app while it starts or runs: a tapped notification on Android, or a shortcut on its icon. The platform keeps one
