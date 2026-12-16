@@ -230,23 +230,24 @@ class RecipePageScreensTest {
     }
 
     /**
-     * The header's "Add to my recipes" of a bank recipe's page, on the phone of the emulator check (411 dp): inside the page's
-     * margin of 16 dp, which the content keeps, and in two lines at most beside the title.
+     * The "Add to my recipes" of a bank recipe's page: under the title, inside the page's margin of 16 dp and on one line, on
+     * the phone of the emulator check (411 dp).
      */
-    private fun assertTheAddButtonFits(strings: Strings, label: String) {
+    private fun assertTheAddButtonStandsUnderTheTitle(strings: Strings, title: String, label: String) {
         showApp(9, strings)
         waitFor(label)
         val button = compose.onNodeWithText(label).getBoundsInRoot()
         val page = compose.onRoot().getBoundsInRoot()
+        assertTrue(button.top >= compose.onNodeWithText(title).getBoundsInRoot().bottom, "the button is not under the title")
         assertTrue(button.right <= page.right - 16.dp, "the button ends at ${button.right}, the margin at ${page.right - 16.dp}")
         val layouts = mutableListOf<TextLayoutResult>()
         compose.onNodeWithText(label, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-        assertTrue(layouts.single().lineCount <= 2, "$label takes ${layouts.single().lineCount} lines")
+        assertEquals(1, layouts.single().lineCount, "$label takes ${layouts.single().lineCount} lines")
     }
 
     @Test
-    fun theAddButtonOfABankRecipeStaysInsideTheMarginInTwoLinesAtMost() = assertTheAddButtonFits(Strings.English, "Add to my recipes")
+    fun theAddButtonOfABankRecipeStandsUnderTheTitleOnOneLine() = assertTheAddButtonStandsUnderTheTitle(Strings.English, "Greek yoghurt pancakes", "Add to my recipes")
 
     @Test
-    fun theAddButtonOfABankRecipeStaysInsideTheMarginInTwoLinesAtMostInDutch() = assertTheAddButtonFits(Strings.Dutch, "Bij mijn recepten")
+    fun theAddButtonOfABankRecipeStandsUnderTheTitleOnOneLineInDutch() = assertTheAddButtonStandsUnderTheTitle(Strings.Dutch, "Greek yoghurt pancakes", "Aan mijn recepten toevoegen")
 }

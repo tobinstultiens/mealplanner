@@ -180,15 +180,14 @@ fun RecipePageScreen(
                 when {
                     summary == null -> Unit
                     summary.added -> {
-                        HeaderButton(t(RecipesMsg.EDIT), quiet = true, enabled = true, onClick = onEdit)
+                        EditButton(t(RecipesMsg.EDIT), onEdit)
                         BarAction(AppIcons.More, t(RecipesMsg.MORE_FOR_RECIPE), onClick = { menuOpen = true })
                     }
-                    // Inside the page's margin, where the three dots of a recipe of mine have their own room.
-                    else -> Box(Modifier.padding(end = 10.dp)) {
-                        HeaderButton(t(RecipesMsg.ADD_TO_MINE), quiet = false, enabled = !state.acting) { state.add(undo::offer) }
-                    }
+                    else -> Unit
                 }
             }
+            // The one thing a recipe of the bank asks for stands under the title, where its wording fits on one line.
+            if (summary != null && !summary.added) AddToMineButton(t(RecipesMsg.ADD_TO_MY_RECIPES), enabled = !state.acting) { state.add(undo::offer) }
             when (current) {
                 Load.Loading -> LoadingState()
                 is Load.Failed -> ErrorMessage(t(RecipesMsg.RECIPE_LOAD_FAILED), current) { scope.launch { state.refresh() } }
@@ -241,31 +240,39 @@ private fun Header(title: String, onBack: () -> Unit, actions: @Composable () ->
     }
 }
 
-/**
- * A button of the header: "Edit" on the quiet fill ([quiet]), as the design draws it, or "Add to my recipes" in the primary
- * colour, the one thing a recipe of the bank asks for.
- */
+/** "Edit" at the end of the header, on the quiet fill, as the design draws it. */
 @Composable
-private fun HeaderButton(label: String, quiet: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val colors = if (quiet) {
-        ButtonDefaults.buttonColors(containerColor = MaterialTheme.appColors.quietFill, contentColor = MaterialTheme.colorScheme.onSurface)
-    } else {
-        ButtonDefaults.buttonColors()
-    }
-    // At most a third of a narrow phone, in two lines if need be, so that the title keeps room for its words.
+private fun EditButton(label: String, onClick: () -> Unit) {
+    val colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.appColors.quietFill, contentColor = MaterialTheme.colorScheme.onSurface)
+    // At most a third of a narrow phone, so that the title keeps room for its words.
     Button(
-        onClick, Modifier.heightIn(min = 44.dp).widthIn(max = 132.dp), enabled = enabled, shape = HeaderButtonShape, colors = colors,
+        onClick, Modifier.heightIn(min = 44.dp).widthIn(max = 132.dp), shape = ButtonShape, colors = colors,
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold, lineHeight = 17.sp),
-            textAlign = TextAlign.Center,
-        )
-    }
+    ) { ButtonLabel(label) }
 }
 
-private val HeaderButtonShape = RoundedCornerShape(14.dp)
+/**
+ * "Add to my recipes" in the primary colour, as wide as the page's cards under the header: the Dutch wording does not fit
+ * beside the title.
+ */
+@Composable
+private fun AddToMineButton(label: String, enabled: Boolean, onClick: () -> Unit) {
+    Button(
+        onClick, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp).heightIn(min = 44.dp),
+        enabled = enabled, shape = ButtonShape, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+    ) { ButtonLabel(label) }
+}
+
+@Composable
+private fun ButtonLabel(label: String) {
+    Text(
+        label,
+        style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold, lineHeight = 17.sp),
+        textAlign = TextAlign.Center,
+    )
+}
+
+private val ButtonShape = RoundedCornerShape(14.dp)
 
 /** What is below the header: the photo, the numbers, what today leaves, the rating, the ingredients and the steps. */
 @Composable

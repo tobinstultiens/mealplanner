@@ -212,8 +212,6 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     EXCLUDE_FAILED("Could not save that: {0}", "Kon dat niet opslaan: {0}"),
     // A recipe's page with its menu (issue 535, docs/design/recipes-ux/Recipe.dc.html).
     EDIT("Edit", "Bewerken"),
-    // The header's button on a recipe of the bank: short in Dutch, so that it takes two lines at most beside the title.
-    ADD_TO_MINE("Add to my recipes", "Bij mijn recepten"),
     MORE_FOR_RECIPE("More for this recipe", "Meer voor dit recept"),
     DUPLICATE("Duplicate", "Dupliceren"),
     DUPLICATE_DETAIL("A copy of your own to change", "Een eigen kopie om aan te passen"),
