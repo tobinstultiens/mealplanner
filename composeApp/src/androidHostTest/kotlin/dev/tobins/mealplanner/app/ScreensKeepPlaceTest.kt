@@ -395,7 +395,7 @@ class ScreensKeepPlaceTest {
         waitFor("Paste a recipe")
         compose.onNodeWithText("Paste a recipe").performClick()
         await("the paste screen's address") { bar.address == "#/recipes/paste" }
-        waitFor("Paste the text of a recipe.")
+        waitFor("Paste the text of a recipe, or a link to it.")
     }
 
     private val pasteField = hasContentDescription("The recipe's text") and hasSetTextAction()
@@ -444,7 +444,7 @@ class ScreensKeepPlaceTest {
     fun theAddressOfThePasteScreenOpensIt() {
         val bar = AddressBar("#/recipes/paste")
         startApp(bar)
-        waitFor("Paste the text of a recipe.")
+        waitFor("Paste the text of a recipe, or a link to it.")
         await("the address") { bar.address == "#/recipes/paste" }
         compose.onAllNodesWithText("This week").assertCountEquals(0)
     }

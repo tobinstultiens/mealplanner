@@ -45,6 +45,8 @@ dependencies {
     testImplementation(libs.ktor.server.test.host)
     testImplementation(libs.ktor.client.content.negotiation)
     testImplementation(libs.ktor.client.mock)
+    // The test's clock for the time limits of fetching a linked page (issue 537): no test sleeps.
+    testImplementation(libs.kotlinx.coroutines.test)
 }
 
 tasks.test {

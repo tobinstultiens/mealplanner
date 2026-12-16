@@ -114,7 +114,7 @@ class RecipesTabScreensTest {
         waitFor("New recipe")
         compose.onNodeWithText("New recipe").performClick()
         waitFor("Paste a recipe")
-        waitFor("Text from anywhere. The name, servings, ingredients and steps are read from it.")
+        waitFor("Text from anywhere, or a link. The name, servings, ingredients and steps are read from it.")
         val paste = compose.onNodeWithText("Paste a recipe").fetchSemanticsNode().boundsInRoot
         val type = compose.onNodeWithText("Type it").fetchSemanticsNode().boundsInRoot
         assertTrue(paste.bottom <= type.top, "Paste a recipe is above Type it")

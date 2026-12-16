@@ -3,6 +3,7 @@ package dev.tobins.mealplanner.server
 import dev.tobins.mealplanner.server.accounts.LoginRefusedException
 import dev.tobins.mealplanner.server.accounts.RegistrationRefusedException
 import dev.tobins.mealplanner.server.recipes.generation.GenerationException
+import dev.tobins.mealplanner.server.recipes.links.RecipeLinkRefused
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
@@ -50,6 +51,12 @@ fun StatusPagesConfig.errorMapping() {
         cause.retryAfter?.let { call.response.header(HttpHeaders.RetryAfter, maxOf(1, it.toSeconds()).toString()) }
         val body = mapOf("error" to cause.message, "reason" to cause.reason, "field" to cause.field)
         call.respond(cause.status, body.filterValues { it != null })
+    }
+    // A recipe link not read (issue 537): only the server's own sentence, the same for every way a page failed, so that
+    // nothing of the server's network or of the page is in the answer.
+    exception<RecipeLinkRefused> { call, cause ->
+        cause.retryAfter?.let { call.response.header(HttpHeaders.RetryAfter, maxOf(1, it.toSeconds()).toString()) }
+        call.respond(cause.status, mapOf("error" to cause.message, "reason" to cause.reason))
     }
     exception<ConflictException> { call, cause ->
         call.respond(HttpStatusCode.Conflict, mapOf("error" to (cause.message ?: "conflict")))

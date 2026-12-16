@@ -392,6 +392,20 @@ Claude-based generation is built but switched off: the container gets no `ANTHRO
 the app's Generate button says generation is off. To turn it on later, add the key to the vault and
 to the container's `env` in `docker/mealplanner.yml`.
 
+## Pages fetched for a pasted link
+
+A link pasted in the app's "Paste a recipe" makes the server fetch that page from the internet, on the account's
+request, to read the recipe it publishes (issue 537; README, "Reading a link"). Only a logged-in account can ask, at
+most 10 links in any 10 minutes each. The server fetches only `https` addresses of public names and refuses every
+address of a private or local network, its own included (the home network, Docker's networks, `localhost`, the
+router), also after a redirect; it waits at most 15 seconds and reads at most 3 MB. The sites see the home's public
+address and the user agent `MealPlanner/<version> (recipe reader)`, nothing of the account.
+
+To switch it off, give the container `MEALPLANNER_READ_LINKS=off` (in `docker/mealplanner.yml` of the Ansible repo) and
+deploy. The server then fetches nothing for a link, and the app says that links are not read on this server and that
+the recipe's text can be pasted instead; pasting a text works as before. The server's log says at start that links are
+not read.
+
 ## Connecting the app
 
 A release built with the server's address (README, "Releases") opens Authelia's login page at once.

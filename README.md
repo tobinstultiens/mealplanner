@@ -315,6 +315,35 @@ and a snackbar says so. The time a text gives is kept in the draft but not shown
 field survives a re-created activity, not a reload of the web page. The way in, for anything else that reads a recipe, is
 `RecipeEditorScreen(…, pasted = recipe)` (in `App.kt`: `openPasted(recipe)`).
 
+**Reading a link** (issue 537). A text in the paste screen that is, trimmed, one web address and nothing else (`linkIn` in
+`PasteRecipeState.kt`) is not read as a text: "Read it" sends it to `POST /api/recipes/link` with `{"url": "https://…"}`,
+and the server fetches the page and reads the recipe the page publishes as data, schema.org's `Recipe` in JSON-LD (as
+most recipe sites have it for search engines): the name, `recipeYield` as the servings (the first whole number, `4` or
+"4 servings"), `totalTime` (else `prepTime` and `cookTime` added up) as the time, `recipeIngredient` as the ingredient
+lines and `recipeInstructions` as the steps (a text, texts, or `HowToStep`s, with a `HowToSection`'s name on a line of its
+own). The recipe may be anywhere in the data: in an `@graph`, a list, a page's `mainEntity`, typed as one of several
+types. Nothing else of the page is read, no language model is asked, and kcal and the other numbers a page gives are
+not used. HTML in the data is taken out and a Markdown link broken up, so the editor gets plain text
+(`recipes/links/RecipeData.kt`). The answer, a `LinkedRecipe`, opens the editor as a read text does, not saved. A page
+without such data, one that cannot be fetched, and an `http://` link (refused in the app) leave the field as it was and
+say so under it, offering to paste the text instead; so does a server with links switched off (`MEALPLANNER_READ_LINKS`)
+or from before them. A refused link is answered with a `reason` (`RecipeLinkReason`): 422 `no_recipe` or `not_read`,
+503 `links_off`, 429 `busy`, which the app says in its own words.
+
+The server fetches only what cannot reach its own network (`PageFetcher`, `PageAddress`, `PublicAddresses`, `OkHttpPages`
+in `server/…/recipes/links/`): `https` on port 443, a host that is a name of two labels or more (no IP address in any
+notation, no `localhost`), no user name or password. It looks the name up itself, refuses it when any address it gives
+is not global unicast (loopback, private, link-local with the cloud metadata address, unique-local, CGNAT, multicast,
+unspecified, documentation, reserved, NAT64, 6to4, Teredo, and IPv4-mapped IPv6 of those), and connects to those very
+addresses, not to the name again; OkHttp is given a resolver that answers only them, no proxy, no cookies and no
+retries. It follows at most 3 redirects itself, each checked the same way; one to `http` or to a refused address ends
+it. A fetch takes at most 15 seconds in all, a page is read up to 3 MB (given up beyond, whatever `Content-Length`
+says), and only `text/html` or `application/xhtml+xml` with status 200 is read. The request names the app and its
+version and nothing else (`MealPlanner/<version> (recipe reader)`). Every way a fetch fails gets the same answer,
+`not_read` with one sentence, so the answer tells nothing of the server's network, and nothing of the page is in it. An
+account may ask for 10 links in any 10 minutes (counted in memory; 429 with `Retry-After` beyond), so the server is not
+a tool for hammering a site; only a logged-in account can ask.
+
 **Writing a recipe in the app** (issues 342 and 534). "New recipe" on the Recipes tab, and Edit on any of my recipes,
 also one taken from the cooking site, open the editor (`RecipeEditorScreen.kt`, the same on Android and the web), as
 `docs/design/recipes-ux/New.dc.html` draws it: the name, the servings with "−" and "+" (1 to 100), the ingredients as one
@@ -1416,6 +1445,7 @@ installed side by side: they share the application id but not the signing key.
 | `MEALPLANNER_MODEL` | `claude-opus-5-5` | Claude model for generation |
 | `MEALPLANNER_FETCH_OFFERS` | on | Set to `off` to stop fetching store offers and regular prices in the background |
 | `MEALPLANNER_OPENFOODFACTS_CONTACT` | unset | How Open Food Facts can reach whoever runs the server (an e-mail address or a web page), sent in the `User-Agent` its terms ask for (`MealPlanner/<version> (<contact>)`). Unset: a barcode AH cannot answer is not looked up at Open Food Facts, and the product form says so. See "An ingredient's nutrition and its portions" and `docs/data-sources.md` |
+| `MEALPLANNER_READ_LINKS` | on | Set to `off` (or `false`, `0`) and the server does not fetch the pages of links pasted in "Paste a recipe": `POST /api/recipes/link` answers 503 `links_off` and the app says that links are not read on this server and the text can be pasted. See "Reading a link" and `docs/deploy.md` |
 | `NEVO_CSV_PATH` | unset | NEVO main csv (`NEVO2025_v9.0.csv`). Imported on first start; `POST /api/foods/import` re-imports |
 
 The NEVO dataset is not in this repository (see `docs/data-sources.md`). Keep it under `data/`,
@@ -1427,7 +1457,7 @@ which is ignored by git.
 API overview: `/api/registration` and `/api/registrations` (asking for an account and the owner's decisions, see
 "Accounts and login"), `/api/recipes` (my recipes; `POST` and `PUT /api/recipes/{id}` with the ingredients as `lines`,
 each with the catalogue ingredient it is, or as the text of the import format, see "A recipe's lines and their
-ingredients"; `PUT` and `DELETE` also for a recipe taken from the cooking site, the account's own copy; `POST /api/recipes/lines` looks lines up without saving;
+ingredients"; `PUT` and `DELETE` also for a recipe taken from the cooking site, the account's own copy; `POST /api/recipes/lines` looks lines up without saving; `POST /api/recipes/link` reads the recipe of a linked page without saving, see "Reading a link";
 `GET /api/recipes/bank` the bank, `PUT /api/recipes/{id}/added` with
 `{"added": true, "inRotation": true}` and `PUT /api/recipes/{id}/rotation` with `{"inRotation": false}` answering the
 recipe, `PUT /api/recipes/added` and `PUT /api/recipes/rotation` with `{"ids": [1, 2, 3], ...}` for many at once
