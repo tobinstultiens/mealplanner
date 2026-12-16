@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.setValue
 import dev.tobins.mealplanner.api.Combo
+import dev.tobins.mealplanner.api.DiaryDay
+import dev.tobins.mealplanner.api.DiaryEntry
 import dev.tobins.mealplanner.api.ComboInput
 import dev.tobins.mealplanner.api.Food
 import dev.tobins.mealplanner.api.FoodBasis
@@ -380,9 +382,9 @@ internal class LogFoodState(
 
     /**
      * "Log at": picks the food of the sheet as [addFromSheet] does and logs it with everything picked before, at [time] on
-     * [date]; [onLogged] once all of it went through.
+     * [date]; [onLogged] once all of it went through, with what it added.
      */
-    fun logFromSheet(onLogged: () -> Unit) {
+    fun logFromSheet(onLogged: (ScannerState.Logged) -> Unit) {
         val open = sheet ?: return
         val amount = open.amount?.takeIf { open.ready } ?: return
         if (busy) return
@@ -518,14 +520,15 @@ internal class LogFoodState(
 
     /**
      * Logs what is picked at [time] on [date]: the foods together as one group, then each combo and each recipe. Calls
-     * [onLogged] once all of it went through; a failure is said, and what was logged already is no longer picked.
+     * [onLogged] once all of it went through, with what it added (for the diary's bar with "Undo"); a failure is said, and
+     * what was logged already is no longer picked.
      */
-    fun log(onLogged: () -> Unit) {
+    fun log(onLogged: (ScannerState.Logged) -> Unit) {
         if (busy || picks.isEmpty()) return
         busy = true
         scope.launch {
-            val all = sendPicks()
-            if (all) onLogged() else busy = false
+            val logged = sendPicks()
+            if (logged != null) onLogged(logged) else busy = false
         }
     }
 
@@ -551,34 +554,46 @@ internal class LogFoodState(
         }
     }
 
-    /** Sends the foods, then the combos, then the recipes picked; true when every one went through. */
-    private suspend fun sendPicks(): Boolean {
+    /**
+     * Sends the foods, then the combos, then the recipes picked; what they added, or null when one failed. Each sending adds
+     * one group to the day it answers: the one holding the newest entry (ids only grow), and its entries are what "Undo"
+     * takes out: the routes answer the day only, and nothing logged before is in that group.
+     */
+    private suspend fun sendPicks(): ScannerState.Logged? {
+        val sent = picks.toList()
+        val added = mutableListOf<DiaryEntry>()
         val foods = pickedFoods
         if (foods.isNotEmpty()) {
-            val sent = LogFoodsInput(date, time, foods.map { MealFoodInput(it.ingredientId, it.amount, it.unit) })
-            if (!went { server.logFoods(sent) }) return false
+            val input = LogFoodsInput(date, time, foods.map { MealFoodInput(it.ingredientId, it.amount, it.unit) })
+            added += newestGroup(went { server.logFoods(input) } ?: return null)
             picks.removeAll(foods)
         }
         for (pick in picks.filterIsInstance<Pick.OfCombo>()) {
-            if (!went { server.logCombo(LogComboInput(date, time, pick.comboId)) }) return false
+            added += newestGroup(went { server.logCombo(LogComboInput(date, time, pick.comboId)) } ?: return null)
             picks.remove(pick)
         }
         for (pick in picks.filterIsInstance<Pick.OfRecipe>()) {
-            if (!went { server.logRecipe(LogRecipeInput(date, time, pick.recipeId)) }) return false
+            added += newestGroup(went { server.logRecipe(LogRecipeInput(date, time, pick.recipeId)) } ?: return null)
             picks.remove(pick)
         }
-        return true
+        return ScannerState.Logged(date, labelOf(sent, added.size), added.sumOf { it.kcal ?: 0.0 }.roundToInt(), added.map { it.id })
     }
 
-    /** Runs one logging; true when it went through, else says why and leaves the screen usable again. */
-    private suspend fun went(action: suspend () -> Any): Boolean = when (val result = load(action)) {
-        is Load.Ready -> true
+    private fun newestGroup(day: DiaryDay): List<DiaryEntry> = day.groups.maxByOrNull { group -> group.entries.maxOfOrNull { it.id } ?: 0L }?.entries.orEmpty()
+
+    /** What the bar calls what was logged: the name of the one food, combo or recipe, else how many foods [entries] were. */
+    private fun labelOf(sent: List<Pick>, entries: Int): String =
+        sent.singleOrNull()?.let(::nameOf) ?: strings()(TrackingMsg.GROUP_FOODS, entries)
+
+    /** Runs one logging; the day it answered, else null after saying why and leaving the screen usable again. */
+    private suspend fun went(action: suspend () -> DiaryDay): DiaryDay? = when (val result = load(action)) {
+        is Load.Ready -> result.value
         is Load.Failed -> {
             busy = false
             say(changeFailureSentence(result, TrackingMsg.LOG_FAILED))
-            false
+            null
         }
-        Load.Loading -> false
+        Load.Loading -> null
     }
 
     /** Makes the account an ingredient of [food], which the search found, and picks it. A failure is said and nothing is picked. */

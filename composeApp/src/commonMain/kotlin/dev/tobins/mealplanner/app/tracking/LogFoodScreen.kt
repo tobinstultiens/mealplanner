@@ -104,7 +104,7 @@ internal fun timeNow(): String =
  * The screen that logs food (issue 468), drawn as `docs/design/redesign/Add.dc.html` has it: the time to log at, a search over
  * foods, products and my recipes, "Scan" and "Type" for a food the app does not know, the lists Recent, Combos
  * and Recipes, and under them what is picked with "Log at". Foods, combos and recipes picked in any list are logged together
- * on [date]; [onDone] is called once all of it went through, [onBack] when the person leaves without. A food saved in the
+ * on [date]; [onDone] is called once all of it went through, with what it added (for the diary's bar with "Undo"), [onBack] when the person leaves without. A food saved in the
  * new-food form comes back picked, or, by "Save and log" (issue 525), in its amount sheet over the list (`LogFoodState.adopt`).
  *
  * Issue 521 (`docs/design/log-ux/Search.dc.html`): the search has the focus with the keyboard up when the screen opens and
@@ -117,7 +117,7 @@ internal fun timeNow(): String =
  * comes back here with the foods waiting picked; a barcode the account has no food of goes on to the new-food form.
  */
 @Composable
-fun LogFoodScreen(api: ApiClient, date: String, onBack: () -> Unit, onDone: () -> Unit) =
+internal fun LogFoodScreen(api: ApiClient, date: String, onBack: () -> Unit, onDone: (ScannerState.Logged) -> Unit) =
     LogFoodScreen(api, date, onBack, onDone, rememberBarcodeScanner())
 
 /**
@@ -125,7 +125,7 @@ fun LogFoodScreen(api: ApiClient, date: String, onBack: () -> Unit, onDone: () -
  * diary's scanner hands on the foods waiting picked, and a barcode the account has no food of in the new-food form (issue 523).
  */
 @Composable
-internal fun LogFoodScreen(api: ApiClient, date: String, onBack: () -> Unit, onDone: () -> Unit, scanner: BarcodeScanner?, start: LogFoodState.Place? = null) {
+internal fun LogFoodScreen(api: ApiClient, date: String, onBack: () -> Unit, onDone: (ScannerState.Logged) -> Unit, scanner: BarcodeScanner?, start: LogFoodState.Place? = null) {
     val t = LocalStrings.current
     val latest = rememberUpdatedState(t)
     val snackbar = remember { SnackbarHostState() }

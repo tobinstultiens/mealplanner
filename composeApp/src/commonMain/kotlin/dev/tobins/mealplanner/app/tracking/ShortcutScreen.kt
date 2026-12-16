@@ -52,7 +52,7 @@ internal fun ShortcutScreen(api: ApiClient, shortcut: Shortcut, onClose: (Scanne
     if (logging) {
         BackHandler(enabled = true) { onClose(null) }
         val start = logStart?.let { Json.decodeFromString(LogFoodState.Place.serializer(), it) }
-        LogFoodScreen(api, date, onBack = { onClose(null) }, onDone = { onClose(null) }, scanner, start)
+        LogFoodScreen(api, date, onBack = { onClose(null) }, onDone = onClose, scanner, start)
         return
     }
     OpenScanner(

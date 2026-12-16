@@ -384,6 +384,15 @@ enum class Shot(
         tapsAfter = listOf("Copy to tomorrow" to "Copied 3 foods to Thu 19 Nov"),
         content = { api, _ -> DiaryScreen(api, {}, {}) },
     ),
+    // Two foods logged through Log food ("Log at"): back on the diary with the bar "Logged 2 foods" and "Undo" (issue 575).
+    DIARY_LOGGED_SEVERAL(
+        diary = true, writing = true, logFood = true, inApp = true, heightDp = 900,
+        taps = listOf("Log food" to "Tap + on a food"),
+        presses = listOf("Add Apple" to "78 kcal picked", "Add Skyr, plain" to "267 kcal picked"),
+        // The ring shows the day with the two foods in it once the reload after the log has answered; the picture waits for that.
+        tapsAfter = listOf("Log at 10:30" to "1220 of 2100"),
+        content = { api, _ -> DiaryScreen(api, {}, {}) },
+    ),
     // A tap on an entry of a food of the account's own offers "Edit food" in its sheet (issue 501).
     DIARY_ENTRY_EDIT(diary = true, writing = true, inApp = true, heightDp = 1500, taps = listOf("Protein bar chocolate" to "Edit food"), content = { api, _ -> DiaryScreen(api, {}, {}) }),
     DIARY_ENTRY_EDIT_NL(

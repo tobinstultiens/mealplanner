@@ -278,7 +278,9 @@ class FakeBackend(
             method == "POST" && path == "/api/ingredients" -> json.encodeToString(createIngredient(sent))
             method == "PUT" && path == "/api/mappings" -> json.encodeToString(linkText(sent))
             method == "PUT" && parts.size == 3 && parts[1] == "ingredients" -> json.encodeToString(changeIngredient(parts[2].toLong(), sent))
-            path == "/api/ingredients" -> json.encodeToString((if (writing) catalogue else ingredients) + (if (diary) diaryFoods else emptyList()))
+            path == "/api/ingredients" -> json.encodeToString(
+                (if (writing) catalogue else ingredients).let { own -> own + (if (diary) diaryFoods.filter { food -> own.none { it.id == food.id } } else emptyList()) },
+            )
             path == "/api/foods" -> json.encodeToString(foodsMatching(query.getValue("q")))
             path == "/api/products/search" -> json.encodeToString(productSearch(query.getValue("q")))
             parts.getOrNull(1) == "products" && parts.size == 4 -> json.encodeToString(productLookup(parts[2], parts[3]))

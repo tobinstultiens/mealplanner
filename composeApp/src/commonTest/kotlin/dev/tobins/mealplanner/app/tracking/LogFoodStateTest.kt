@@ -4,6 +4,8 @@ import dev.tobins.mealplanner.api.Combo
 import dev.tobins.mealplanner.api.ComboFood
 import dev.tobins.mealplanner.api.ComboInput
 import dev.tobins.mealplanner.api.DiaryDay
+import dev.tobins.mealplanner.api.DiaryEntry
+import dev.tobins.mealplanner.api.DiaryGroup
 import dev.tobins.mealplanner.api.DiaryTotals
 import dev.tobins.mealplanner.api.Food
 import dev.tobins.mealplanner.api.FoodBasis
@@ -82,7 +84,14 @@ class LogFoodStateTest {
             return answer()
         }
 
-        private val day = DiaryDay("2026-11-18", null, emptyList(), emptyList(), DiaryTotals())
+        /** The day as the server answers it: what was logged before this test, and a group more for each logging, as the server numbers them. */
+        private var groups = listOf(DiaryGroup(1, "08:00", listOf(DiaryEntry(1, "2026-11-18", "08:00", "1 piece Toast", kcal = 100.0))))
+        private var nextId = 2L
+
+        private fun answer(vararg kcal: Double): DiaryDay {
+            groups = groups + DiaryGroup(nextId, "16:20", kcal.map { DiaryEntry(nextId++, "2026-11-18", "16:20", "food", kcal = it) })
+            return DiaryDay("2026-11-18", null, emptyList(), groups, DiaryTotals())
+        }
 
         override suspend fun ingredients() = call("ingredients") { catalogue }
         override suspend fun recentFoods() = call("recent") { recent }
@@ -100,9 +109,9 @@ class LogFoodStateTest {
             combosMade += input
             Combo(50, input.name, input.foods.map { ComboFood(it.ingredientId, "food ${it.ingredientId}", it.amount, it.unit) }).also { combos = combos + it }
         }
-        override suspend fun logFoods(input: LogFoodsInput) = call("logFoods") { foodsLogged += input; day }
-        override suspend fun logCombo(input: LogComboInput) = call("logCombo") { combosLogged += input; day }
-        override suspend fun logRecipe(input: LogRecipeInput) = call("logRecipe") { recipesLogged += input; day }
+        override suspend fun logFoods(input: LogFoodsInput) = call("logFoods") { foodsLogged += input; answer(*input.foods.map { 60.0 }.toDoubleArray()) }
+        override suspend fun logCombo(input: LogComboInput) = call("logCombo") { combosLogged += input; answer(52.0, 63.0) }
+        override suspend fun logRecipe(input: LogRecipeInput) = call("logRecipe") { recipesLogged += input; answer(420.0) }
     }
 
     private class Screen(val server: FakeServer, val state: LogFoodState, val said: List<String>)
@@ -390,6 +399,48 @@ class LogFoodStateTest {
         assertEquals(listOf(LogRecipeInput(date, "16:20", 8)), screen.server.recipesLogged)
         assertEquals(emptyList(), screen.server.foodsLogged)
         assertTrue(logged)
+    }
+
+    @Test
+    fun whatALogHandsBackAreTheEntriesItAddedAndNothingLoggedBefore() = runTest {
+        val screen = screen(lately())
+        screen.state.loadAll()
+        screen.state.toggle(screen.state.food("Skyr, plain"))
+        screen.state.amountOnSheet(screen.state.food("Apple"), "2")
+        var logged: ScannerState.Logged? = null
+
+        screen.state.log { logged = it }
+        advanceUntilIdle()
+
+        assertEquals(listOf(2L, 3L), logged?.entryIds, "the entry of the day's earlier group is not in it")
+        assertEquals("2 foods", logged?.label)
+        assertEquals(120, logged?.kcal)
+        assertEquals("2026-11-18", logged?.date)
+    }
+
+    @Test
+    fun aLogOfOneFoodOneComboOrOneRecipeIsNamedAfterItAndSeveralThingsByHowManyEntriesTheyMade() = runTest {
+        /** What a log hands back after [pick] has picked things on a screen of its own, as the screen is left after a log. */
+        suspend fun loggedAfter(pick: LogFoodState.() -> Unit): ScannerState.Logged? {
+            val screen = screen(lately())
+            screen.state.loadAll()
+            screen.state.pick()
+            var logged: ScannerState.Logged? = null
+            screen.state.log { logged = it }
+            advanceUntilIdle()
+            return logged
+        }
+
+        val combo = loggedAfter { show(LogTab.COMBOS); toggle(shown().single()) }
+        val recipe = loggedAfter { show(LogTab.RECIPES); toggle(shown().last()) }
+        val food = loggedAfter { toggle(food("Apple")) }
+        val several = loggedAfter { toggle(food("Apple")); show(LogTab.RECIPES); toggle(shown().last()) }
+
+        assertEquals(listOf("Afternoon snack", "Chicken traybake", "Apple", "2 foods"), listOf(combo, recipe, food, several).map { it?.label })
+        assertEquals(listOf(2L, 3L), combo?.entryIds)
+        assertEquals(listOf(2L), recipe?.entryIds)
+        assertEquals(listOf(2L, 3L), several?.entryIds, "the food's entry and the recipe's, not the group logged before")
+        assertEquals(60 + 420, several?.kcal)
     }
 
     @Test
