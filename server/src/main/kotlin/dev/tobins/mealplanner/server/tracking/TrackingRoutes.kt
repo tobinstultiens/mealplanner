@@ -96,8 +96,12 @@ fun Route.trackingRoutes(products: ProductFinder) {
 
     post("/api/diary/usual") { call.respond(HttpStatusCode.Created, call.user.tracking.foodLog.logUsual(call.receive<LogUsualInput>())) }
 
-    // The account's own food of a scanned barcode, for the scanner to log at once (issue 523); a store only when needed.
-    get("/api/diary/barcode/{code}") { call.respond(call.user.tracking.scanning.food(call.parameters["code"], products)) }
+    // The account's own food of a scanned barcode, for the scanner to log at once (issue 523); a store only when needed, and
+    // never with `?ownOnly=true` (New food's question before saving a barcode, issue 621).
+    get("/api/diary/barcode/{code}") {
+        val ownOnly = call.request.queryParameters["ownOnly"] == "true"
+        call.respond(call.user.tracking.scanning.food(call.parameters["code"], products, ownOnly))
+    }
 
     // A serving of a recipe eaten, of a pick of the week or not (issue 471), answering the day.
     post("/api/diary/picks") { call.respond(HttpStatusCode.Created, call.user.tracking.eaten.logPick(call.receive<LogPickInput>())) }

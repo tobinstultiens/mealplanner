@@ -4,6 +4,7 @@ import dev.tobins.mealplanner.api.LogUsualInput
 import dev.tobins.mealplanner.api.ScannedFood
 import dev.tobins.mealplanner.api.UsualLogged
 import dev.tobins.mealplanner.app.ApiClient
+import dev.tobins.mealplanner.app.ingredients.scannedFood
 
 /**
  * What the diary's scanner asks of the server (issue 523), so that [ScannerState] is tested with a server that answers what
@@ -17,7 +18,7 @@ internal interface ScannerServer {
     suspend fun logFoods(input: LogUsualInput): UsualLogged
 }
 
-/** The scanner's server: the calls of `DiaryCalls.kt` on this client. */
+/** The scanner's server: the calls of `DiaryCalls.kt` and `IngredientsCalls.kt` on this client. */
 internal fun ApiClient.scannerServer(): ScannerServer {
     val api = this
     return object : ScannerServer {

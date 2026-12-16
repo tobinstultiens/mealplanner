@@ -12,6 +12,7 @@ import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.FormatLocale
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.changeFailureSentence
+import dev.tobins.mealplanner.app.ui.failureSentence
 import dev.tobins.mealplanner.app.ui.load
 import dev.tobins.mealplanner.nutrition.LabelNutrient
 import dev.tobins.mealplanner.nutrition.LabelReading
@@ -81,6 +82,16 @@ internal sealed interface LabelPhoto {
     data object Failed : LabelPhoto
 }
 
+/**
+ * The question Save asks when the barcode already belongs to another food of the account (issue 621): [food] is that food,
+ * and [log] whether the save was "Save and log", which "Move" goes on with.
+ */
+@Serializable
+internal data class BarcodeTaken(val food: Ingredient, val log: Boolean) {
+    /** The name of the food that has the barcode. */
+    val name: String get() = food.name
+}
+
 /** What one portion counts, as the form says it under the portion: kcal, protein and carbs whole, fat and fibre to a tenth; each null while unknown. */
 internal data class PortionNumbers(val kcal: Long?, val proteinG: Long?, val carbsG: Long?, val fatG: Double?, val fibreG: Double?)
 
@@ -92,7 +103,9 @@ internal data class PortionNumbers(val kcal: Long?, val proteinG: Long?, val car
  * values per 100 g or 100 ml, and one portion. A value left empty is unknown, not zero. A barcode is looked up with
  * [lookUp] and its answer fills the form; one that neither AH nor Open Food Facts knows [offersLabel]. A value a source
  * could not read is in [toCheck] until it is typed over. [save] makes the product, and [onSaved] gets it with whether it
- * is to be logged ("Save and log", issue 525: the caller then asks the amount); a failure is said with [say].
+ * is to be logged ("Save and log", issue 525: the caller then asks the amount); a failure is said with [say]. A barcode a
+ * scan finds another food of the account by is not moved unasked (issue 621): [barcodeTaken] asks, and [onOpen] gets that
+ * food when the person chooses it over saving.
  */
 internal class NewFoodState(
     private val server: NewFoodServer,
@@ -105,6 +118,8 @@ internal class NewFoodState(
     /** Shows a sentence to the person (a snackbar) and returns when it is gone. */
     private val say: suspend (String) -> Unit,
     place: Place,
+    /** Called with the account's food that has the barcode when the person opens it instead of saving (its edit form): nothing is saved. */
+    private val onOpen: (Ingredient) -> Unit = {},
 ) {
     /** What the screen keeps for a re-created activity: the source, the barcode, what its lookup answered and the form. */
     @Serializable
@@ -123,6 +138,8 @@ internal class NewFoodState(
         val start: ProductDraft = draft,
         /** The barcode the form opened with (the scanner's "not found" opens it with one): typing another is a change too. */
         val startBarcode: String = barcode,
+        /** The question about a barcode another food has, while it is open: a turned phone still asks it. */
+        val taken: BarcodeTaken? = null,
     )
 
     var source: FoodSource by mutableStateOf(place.source)
@@ -150,13 +167,20 @@ internal class NewFoodState(
     var saving: Boolean by mutableStateOf(false)
         private set
 
+    /**
+     * The question about the barcode, while Save waits for the answer (issue 621): a scan of it finds another of the account's
+     * foods, which saving would take it from. Answered with [moveBarcode], [openTaken] or [keepEditing]; null while not asked.
+     */
+    var barcodeTaken: BarcodeTaken? by mutableStateOf(place.taken)
+        private set
+
     private var before: ProductDraft? = place.before
     private var filledByLookup: ProductDraft? = place.filledByLookup
 
     private val start = place.start
     private var startBarcode = place.startBarcode
 
-    val place: Place get() = Place(source, barcode, (lookup as? BarcodeLookup.Answered)?.answer, draft, toCheck, (labelPhoto as? LabelPhoto.Read)?.reading, before, filledByLookup, start, startBarcode)
+    val place: Place get() = Place(source, barcode, (lookup as? BarcodeLookup.Answered)?.answer, draft, toCheck, (labelPhoto as? LabelPhoto.Read)?.reading, before, filledByLookup, start, startBarcode, barcodeTaken)
 
     /** Whether anything was typed or filled in, so that leaving asks first and what is still needed is said. */
     val edited: Boolean get() = draft != start
@@ -165,6 +189,9 @@ internal class NewFoodState(
      * Whether leaving loses something typed: [edited], or a new food's barcode that differs from the one the form opened
      * with (issue 617). Apart from [edited] because the barcode alone must not make the form say what is still missing.
      * What the guard reports to [dev.tobins.mealplanner.app.ui.UnsavedWork] is this, so a request from outside follows it too.
+     * The question about a barcode another food has ([barcodeTaken], issue 621) does not change it: while it is open and after
+     * "Keep editing" the form still holds its typing, so back still asks. "Open that food" leaves through the caller, which
+     * closes the form, not through back, so nothing asks then.
      */
     val unsaved: Boolean get() = edited || (editing == null && barcode != startBarcode)
 
@@ -416,8 +443,8 @@ internal class NewFoodState(
 
     /**
      * The barcode a new food is saved with (issue 523), so that the next scan of it finds it among the account's foods: the
-     * one standing in the field, looked up or not (issue 607). A barcode another food of the account has moves to this
-     * food, as the server does it for a barcode saved after "Look up" too: it is the account's barcode of one food at a time.
+     * one standing in the field, looked up or not (issue 607). It is the account's barcode of one food at a time: the server
+     * moves it to this food from one that had it, which [save] asks about first (issue 621).
      */
     private val toKeep: String? get() = barcodeIn(barcode)
 
@@ -425,19 +452,66 @@ internal class NewFoodState(
      * Makes the food, with the barcode in the field, or changes the one being edited; [onSaved] gets it with [log].
      * "Save and log" asks no more than "Save only" does (issue 525): a name and the kcal; a portion is not needed, as the
      * amount is asked once it is saved. A failure is said and saving can be tried again.
+     *
+     * A new food with a barcode first asks the server which of the account's foods a scan of it finds, as the diary's scanner
+     * does (issue 621): one that does is named in [barcodeTaken] and nothing is saved until the person answers. When that
+     * cannot be asked (no connection, the server fails) nothing is saved either, and the failure is said as a failed save:
+     * the barcode is never moved unasked, and a save that cannot ask could not have gone through then either.
      */
     fun save(log: Boolean) {
-        if (!canSave) return
+        if (!canSave || barcodeTaken != null) return
         saving = true
+        val barcode = toKeep.takeIf { editing == null }
         scope.launch {
-            when (val result = load { editing?.let { server.updateIngredient(it.id, toSave.input()) } ?: server.createIngredient(toSave.input().copy(barcode = toKeep)) }) {
-                is Load.Ready -> onSaved(result.value, log)
-                is Load.Failed -> {
-                    saving = false
-                    say(changeFailureSentence(result, CommonMsg.SAVE_FAILED))
+            if (barcode != null) {
+                when (val owner = load { server.ownFood(barcode) }) {
+                    is Load.Ready -> owner.value.food?.let { other ->
+                        saving = false
+                        barcodeTaken = BarcodeTaken(other, log)
+                        return@launch
+                    }
+                    is Load.Failed -> {
+                        saving = false
+                        // Only a question went out, so nothing can have been saved, even without an answer in time.
+                        say(failureSentence(owner, CommonMsg.SAVE_FAILED))
+                        return@launch
+                    }
+                    Load.Loading -> return@launch
                 }
-                Load.Loading -> Unit
             }
+            send(log)
+        }
+    }
+
+    /** The answer "Move barcode": the food is saved with the barcode, which the server takes from the other food, and goes on as its Save would have. */
+    fun moveBarcode() {
+        val asked = barcodeTaken ?: return
+        barcodeTaken = null
+        saving = true
+        scope.launch { send(asked.log) }
+    }
+
+    /** The answer "Open that food": nothing is saved, and the food that has the barcode is handed to [onOpen]. */
+    fun openTaken() {
+        val asked = barcodeTaken ?: return
+        barcodeTaken = null
+        onOpen(asked.food)
+    }
+
+    /** The answer "Keep editing" (and the system back): the question closes, nothing is saved, and the form stays as it is. */
+    fun keepEditing() {
+        barcodeTaken = null
+    }
+
+    /** Sends the food as it is now, new with the barcode in the field or the one being edited. */
+    private suspend fun send(log: Boolean) {
+        when (val result = load { editing?.let { server.updateIngredient(it.id, toSave.input()) } ?: server.createIngredient(toSave.input().copy(barcode = toKeep)) }) {
+            is Load.Ready -> onSaved(result.value, log)
+            is Load.Failed -> {
+                saving = false
+                say(changeFailureSentence(result, CommonMsg.SAVE_FAILED))
+            }
+            Load.Loading -> Unit
         }
     }
 

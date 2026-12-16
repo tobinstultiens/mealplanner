@@ -12,7 +12,6 @@ import dev.tobins.mealplanner.api.EntryPlaceInput
 import dev.tobins.mealplanner.api.EntryTimeInput
 import dev.tobins.mealplanner.api.LogUsualInput
 import dev.tobins.mealplanner.api.MealFoodInput
-import dev.tobins.mealplanner.api.ScannedFood
 import dev.tobins.mealplanner.api.UsualAround
 import dev.tobins.mealplanner.api.UsualLogged
 import dev.tobins.mealplanner.app.ApiClient
@@ -58,9 +57,6 @@ suspend fun ApiClient.logUsual(input: LogUsualInput): UsualLogged = http.post("a
     contentType(ContentType.Application.Json)
     setBody(input)
 }.body()
-
-/** The account's own food of [barcode] (digits only, issue 523) with how it was logged; its food is null when the account has none. */
-suspend fun ApiClient.scannedFood(barcode: String): ScannedFood = http.get("api/diary/barcode/$barcode").body()
 
 /** The meal [groupId] copied to [input]'s day and time (issue 524); answers that day and the ids of the copy's entries. */
 suspend fun ApiClient.copyMeal(groupId: Long, input: DiaryCopyInput): DiaryCopied = http.post("api/diary/groups/$groupId/copy") {

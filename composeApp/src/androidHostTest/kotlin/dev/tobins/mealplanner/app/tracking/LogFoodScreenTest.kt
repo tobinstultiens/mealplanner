@@ -612,6 +612,28 @@ class LogFoodScreenTest {
     }
 
     @Test
+    fun aNewFoodWithTheBarcodeOfMyProteinBarAsksAndOpenThatFoodOpensTheBarsEditFormWithNothingSaved() {
+        show()
+        compose.onNodeWithText("Type").performClick()
+        waitFor("Copy the table on the pack", substring = true)
+        typeInto("Name", "Protein bar, new recipe")
+        typeInto("kcal", "370")
+        compose.onNodeWithText("Barcode").performScrollTo().performClick()
+        waitFor("Look up")
+        typeInto("Barcode, 8 to 14 digits", FakeBackend.SCANNED_BAR)
+
+        compose.onNodeWithText("Save only").performClick()
+        waitFor("This barcode already belongs to your food “Protein bar chocolate”.")
+        compose.onNodeWithText("Open that food").performClick()
+
+        waitFor("Edit food")
+        assertEquals("Protein bar chocolate", compose.onNode(hasContentDescription("Name") and hasSetTextAction()).fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        assertEquals(emptyList(), sent("POST /api/ingredients"), "nothing of the new food is saved")
+        assertTrue(compose.onAllNodesWithText("Discard your changes?").fetchSemanticsNodes().isEmpty(), "the person chose to leave: nothing asks")
+        assertEquals(0, left, "Log food is still open")
+    }
+
+    @Test
     fun aTypedFoodWithANameAndKcalIsLoggedBySaveAndLogAnAmountOnTheSheetAndLogAt() {
         show()
         press("An hour earlier")

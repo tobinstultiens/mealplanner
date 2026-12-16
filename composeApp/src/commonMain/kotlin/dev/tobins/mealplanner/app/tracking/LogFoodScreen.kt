@@ -168,6 +168,7 @@ internal fun LogFoodScreen(api: ApiClient, date: String, onBack: () -> Unit, onD
             name = if (source == FoodSource.TYPED) state.query.trim() else "",
             catalogue = state.ingredients.orEmpty(),
             scanned = state.scanned,
+            onOpenFood = state::editTaken,
         )
         return
     }

@@ -519,6 +519,20 @@ internal class LogFoodState(
     }
 
     /**
+     * The new-food form found its barcode on the account's [food] and the person opened that food instead of saving (issue
+     * 621): the form closes with nothing saved, and [food]'s edit form opens, as its pencil opens it ([edit]). What was typed
+     * in the new-food form is gone; what was picked stays, and saving or leaving the edit form comes back to the list.
+     */
+    fun editTaken(food: Ingredient) {
+        if (busy) return
+        val all = ingredients.orEmpty()
+        if (all.none { it.id == food.id }) catalogue = Load.Ready(all + food)
+        newFood = null
+        scanned = null
+        editFood = food.id
+    }
+
+    /**
      * Logs what is picked at [time] on [date]: the foods together as one group, then each combo and each recipe. Calls
      * [onLogged] once all of it went through, with what it added (for the diary's bar with "Undo"); a failure is said, and
      * what was logged already is no longer picked.

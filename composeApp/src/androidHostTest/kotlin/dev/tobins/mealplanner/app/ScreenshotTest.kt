@@ -100,6 +100,7 @@ import dev.tobins.mealplanner.app.recipes.RecipeUndo
 import dev.tobins.mealplanner.app.recipes.RecipeUndoOffer
 import dev.tobins.mealplanner.app.recipes.EmptyGroupQuestion
 import dev.tobins.mealplanner.app.recipes.GroupNaming
+import dev.tobins.mealplanner.app.ingredients.BarcodeTakenQuestion
 import dev.tobins.mealplanner.app.recipes.RecipeDraft
 import dev.tobins.mealplanner.app.recipes.RecipeEditorScreen
 import dev.tobins.mealplanner.app.recipes.RecipeImages
@@ -788,6 +789,9 @@ enum class Shot(
     // Save in the recipe editor with a group that has no ingredient: the question, with one empty group and with two.
     EMPTY_GROUP_QUESTION(heightDp = 300, content = { _, _ -> EmptyGroupQuestion(listOf("Sauce")) }),
     EMPTY_GROUP_QUESTION_NL(dutch = true, heightDp = 320, content = { _, _ -> EmptyGroupQuestion(RecipeDraft().startingGroup("Saus").startingGroup("Om te serveren").emptyGroups) }),
+    // Save in New food with a barcode a scan finds another of my foods by (issue 621): the question, with a long name in Dutch.
+    BARCODE_TAKEN_QUESTION(heightDp = 380, content = { _, _ -> BarcodeTakenQuestion("Protein bar chocolate") }),
+    BARCODE_TAKEN_QUESTION_NL(dutch = true, heightDp = 440, content = { _, _ -> BarcodeTakenQuestion("Drinkyoghurt aardbei, halfvol") }),
     // A screen's load error: the plain sentence, with the exception's own text behind "Details".
     LOAD_FAILED(content = { _, _ ->
         ErrorMessage(

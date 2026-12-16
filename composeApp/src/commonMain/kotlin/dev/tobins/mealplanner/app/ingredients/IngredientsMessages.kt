@@ -185,5 +185,10 @@ enum class IngredientsMsg(override val english: String, override val dutch: Stri
     NEW_FOOD_PER_G("Per 100 g instead", "Liever per 100 g"),
     NEW_FOOD_SAVE_ONLY("Save only", "Alleen opslaan"),
     NEW_FOOD_SAVE_AND_LOG("Save and log", "Opslaan en loggen"),
+    // Save with a barcode a scan finds another of the account's foods by (issue 621): the question before it moves.
+    NEW_FOOD_BARCODE_TAKEN_TITLE("Barcode already in use", "Streepjescode al in gebruik"),
+    NEW_FOOD_BARCODE_TAKEN_TEXT("This barcode already belongs to your food “{0}”.", "Deze streepjescode hoort al bij je product “{0}”."),
+    NEW_FOOD_MOVE_BARCODE("Move it to the new food", "Naar het nieuwe product verplaatsen"),
+    NEW_FOOD_OPEN_TAKEN("Open that food", "Dat product openen"),
     ;
 }

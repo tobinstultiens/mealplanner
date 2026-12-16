@@ -48,6 +48,7 @@ class NewFoodScreenTest {
     private val api = ApiClient(backend.settings)
     private var left = 0
     private val saved = mutableListOf<Pair<Ingredient, Boolean>>()
+    private val opened = mutableListOf<Ingredient>()
 
     /** Answers each scan with the next of [answers]; none when it has no more. */
     private class FakeScanner(vararg answers: ScanResult) : BarcodeScanner {
@@ -73,7 +74,7 @@ class NewFoodScreenTest {
 
     private fun show(source: FoodSource, scanner: BarcodeScanner? = null, name: String = "", catalogue: List<Ingredient> = emptyList(), scanned: ScanResult? = null) = compose.setContent {
         CompositionLocalProvider(LocalStrings provides Strings.English) {
-            NewFoodScreen(api, source, { made, log -> saved += made to log }, { left++ }, name = name, catalogue = catalogue, scanner = scanner, scanned = scanned)
+            NewFoodScreen(api, source, { made, log -> saved += made to log }, { left++ }, name = name, catalogue = catalogue, scanner = scanner, scanned = scanned, onOpenFood = { opened += it })
         }
     }
 
@@ -252,5 +253,53 @@ class NewFoodScreenTest {
         show(FoodSource.TYPED, name = taken, catalogue = backend.catalogue)
 
         waitFor("There is already a food with this name")
+    }
+
+    /** A food typed with the barcode of the diary's protein bar, which the account has (issue 621), and Save pressed. */
+    private fun saveWithTheProteinBarsBarcode(button: String) {
+        show(FoodSource.BARCODE)
+        type("Barcode, 8 to 14 digits", FakeBackend.SCANNED_BAR)
+        type("Name", "Protein bar, new recipe")
+        type("kcal", "370")
+        press(button)
+        waitFor("Barcode already in use")
+        waitFor("This barcode already belongs to your food “Protein bar chocolate”.")
+        assertTrue(backend.requests.contains("GET /api/diary/barcode/${FakeBackend.SCANNED_BAR}"))
+        assertEquals(emptyList(), saved)
+    }
+
+    @Test
+    fun aBarcodeTheAccountsProteinBarHasIsAskedAboutAndMovedOnlyWhenTheAnswerSaysSo() {
+        saveWithTheProteinBarsBarcode("Save and log")
+
+        press("Move it to the new food")
+
+        compose.waitUntil(timeoutMillis = 10_000) { saved.isNotEmpty() }
+        assertEquals(listOf("Protein bar, new recipe" to true), saved.map { it.first.name to it.second })
+        assertTrue(compose.onAllNodesWithText("Barcode already in use").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun openingTheProteinBarSavesNothingAndHandsItOn() {
+        saveWithTheProteinBarsBarcode("Save only")
+
+        press("Open that food")
+
+        compose.waitUntil(timeoutMillis = 10_000) { opened.isNotEmpty() }
+        assertEquals(40L, opened.single().id)
+        assertEquals(emptyList(), saved)
+    }
+
+    @Test
+    fun keepEditingClosesTheQuestionWithTheFormAsItWas() {
+        saveWithTheProteinBarsBarcode("Save only")
+
+        press("Keep editing")
+
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodesWithText("Barcode already in use").fetchSemanticsNodes().isEmpty())
+        assertEquals("Protein bar, new recipe", shown("Name"))
+        assertEquals(emptyList(), saved)
+        assertEquals(emptyList(), opened)
     }
 }

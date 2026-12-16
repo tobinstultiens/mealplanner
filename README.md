@@ -752,8 +752,9 @@ opens the same scanner (see "Logging food").
 - A barcode the account has no food of opens Log food with the foods waiting picked, in the new-food form for that barcode,
   which looks it up at the stores as before. Closing the scanner with foods waiting opens Log food with them picked;
   without, it returns to the diary.
-- A food saved in the new-food form after its barcode was looked up keeps the barcode (`IngredientInput.barcode`), so that
-  the next scan finds it without asking a store.
+- A food saved in the new-food form keeps the barcode in its field (`IngredientInput.barcode`), so that the next scan finds
+  it without asking a store. When a scan of that barcode finds another of the account's foods, saving asks first (see "The
+  new-food form").
 
 ### Logging food
 
@@ -833,6 +834,16 @@ portion.
   diary; "Add to the meal" picks it; Cancel leaves the food saved and nothing picked. The same holds whether the food was typed,
   read from a barcode or from a photo of the label, and when the form was opened from the scanner. A failure to save is said on
   the form and saving can be tried again; one to log leaves the food saved and picked.
+- A barcode is the account's barcode of one food at a time. Before a new food with a barcode is made, both buttons ask the
+  server which of the account's foods has it (`GET /api/diary/barcode/…?ownOnly=true`, the scanner's question without the
+  stores: one request answered from the account's foods alone, so a save waits for no store). When one does (issue 621), nothing is
+  saved yet and a dialog asks "Barcode already in use": "This barcode already belongs to your food “…”.", with three answers
+  stacked: "Move it to the new food" saves the new food with it, which the other food then loses, and goes on as the button
+  pressed would have; "Open that food" closes the form without saving (what was typed is gone) and opens that food's edit
+  form ("Edit food", below), from which saving or leaving comes back to Log food with what was picked still picked; "Keep
+  editing" (or back) returns to the form unchanged.
+  When the question cannot be asked (no connection, the server fails), nothing is saved and the failure is said as a failed
+  save: a barcode is never moved unasked.
 
 #### Edit food
 
@@ -893,6 +904,8 @@ Routes:
   barcode (the table `ingredientBarcode`, version 33 of the database, `32.sqm`), else one whose label Open Food Facts gave
   for it (`off:<barcode>`). Only then AH, for a food saved from AH before its barcode was kept: AH tells the product's id,
   which that food's label names (`ah:<id>`). A barcode is read as the lookup reads it (a 12-digit UPC-A is its EAN-13).
+  With `?ownOnly=true` (issue 621, the new-food form's question before saving a barcode) only the account's foods are asked,
+  never a store, so a food known only by AH's id is not found; without it, as above.
   `POST /api/ingredients` and `PUT /api/ingredients/{id}` take an optional `barcode`, which becomes that food's barcode in
   the account, whichever food had it before; 400 for one that is not 8 to 14 digits.
 
@@ -1291,7 +1304,7 @@ wallpaper's (not yet decided, issue 464); the other roles, the type and the corn
 
 Layout is checked without an emulator: `ScreenshotTest` (`composeApp/src/androidHostTest`) renders the
 the diary (a day of three groups, also in Dutch, an empty day, the sheet of an entry with "Edit food", the sheet of an entry
-also in Dutch and at font scale 2, a meal's menu also in Dutch, and the bar after a copy), the log-food screen on each of its three lists with something picked (Recent also in Dutch and at font scale 2, and a search with the pencil of "Edit food") and its amount sheet (also in Dutch and at font scale 2), Shopping (the short list with suggestions and a card per store, also in Dutch and at font scale 2, and with nothing picked), Recipes (on each choice, selecting several, and in Dutch), the recipe bank, a recipe's page from it (also in Dutch) and the cooking-site dialog's choices, a recipe's page (also in Dutch, and picked; and one of mine without a photo, with "Add a photo", also in Dutch), its menu (also in Dutch, and of a recipe that is not a meal), the choices of its photo (also in Dutch), the bar with "Undo" after "Duplicate" and after "Delete" (each also in Dutch), "Copy one of mine" (also in Dutch), cook mode (also in Dutch, and with rows ticked), the request to Claude or ChatGPT (as a phone shows it, whole in English and Dutch, and at font scale 2, with the offers of the foods I use; and with "All offers" and with "None", each in English and Dutch), the recipe editor (a recipe taken from the cooking site with a row that is not counted, also in Dutch and at font scale 2; empty, for a new recipe; the sheet "Which food is …?" of that row, also in Dutch, and the dialog of a group's heading with "Remove group", also in Dutch, and of "New group"), the new-food form (a barcode found at AH with the fibre to check, one nobody knows, the label typed also in Dutch, a photo of the label before, read (also in Dutch) and with nothing read, what keeps saving off, its two buttons with only a name and the kcal typed (also in Dutch, and at font scale 2 in English and Dutch), the amount sheet "Save and log" opens on Log food (also in Dutch), and a saved food being edited, also in Dutch), the product form (also in Dutch and at font scale 2, and new with what keeps Save off; and its lookup at AH, what it found and the form filled with the one picked, each also in Dutch and at font scale 2), Progress, the profile (in English and Dutch),
+also in Dutch and at font scale 2, a meal's menu also in Dutch, and the bar after a copy), the log-food screen on each of its three lists with something picked (Recent also in Dutch and at font scale 2, and a search with the pencil of "Edit food") and its amount sheet (also in Dutch and at font scale 2), Shopping (the short list with suggestions and a card per store, also in Dutch and at font scale 2, and with nothing picked), Recipes (on each choice, selecting several, and in Dutch), the recipe bank, a recipe's page from it (also in Dutch) and the cooking-site dialog's choices, a recipe's page (also in Dutch, and picked; and one of mine without a photo, with "Add a photo", also in Dutch), its menu (also in Dutch, and of a recipe that is not a meal), the choices of its photo (also in Dutch), the bar with "Undo" after "Duplicate" and after "Delete" (each also in Dutch), "Copy one of mine" (also in Dutch), cook mode (also in Dutch, and with rows ticked), the request to Claude or ChatGPT (as a phone shows it, whole in English and Dutch, and at font scale 2, with the offers of the foods I use; and with "All offers" and with "None", each in English and Dutch), the recipe editor (a recipe taken from the cooking site with a row that is not counted, also in Dutch and at font scale 2; empty, for a new recipe; the sheet "Which food is …?" of that row, also in Dutch, and the dialog of a group's heading with "Remove group", also in Dutch, and of "New group"), the new-food form (a barcode found at AH with the fibre to check, one nobody knows, the label typed also in Dutch, a photo of the label before, read (also in Dutch) and with nothing read, what keeps saving off, its two buttons with only a name and the kcal typed (also in Dutch, and at font scale 2 in English and Dutch), the question about a barcode another of my foods has (also in Dutch), the amount sheet "Save and log" opens on Log food (also in Dutch), and a saved food being edited, also in Dutch), the product form (also in Dutch and at font scale 2, and new with what keeps Save off; and its lookup at AH, what it found and the form filled with the one picked, each also in Dutch and at font scale 2), Progress, the profile (in English and Dutch),
 the Recipes tab (also in Dutch, without a store chosen, and with no recipes) and a recipe's page (also picked, and in Dutch),
 Settings and login screens (the login with a known server, refused as outside the group (also in Dutch), and with the address asked for), the "Not this ingredient" list of Settings (also in Dutch and at font scale 2), the Notifications card (in English and Dutch, with notifications refused by Android, at font scale 2 in both languages), the empty state of Recipes, and the whole app shell (with the bottom bar, logged in
 with a fake session) on the JVM with Robolectric and Roborazzi, and compares each with its picture in
