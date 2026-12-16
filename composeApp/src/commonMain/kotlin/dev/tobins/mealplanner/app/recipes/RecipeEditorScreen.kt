@@ -284,7 +284,7 @@ fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit,
     }
     renaming?.let { from ->
         GroupDialog(
-            t(RecipesMsg.EDITOR_RENAME_GROUP, from), from,
+            t(RecipesMsg.EDITOR_GROUP_TITLE, from), from,
             onDismiss = { renaming = null },
             onSave = {
                 state.draft = state.draft.renaming(from, it)
@@ -789,13 +789,13 @@ internal fun unitLabel(unit: String, t: Strings): String = when (unit) {
     else -> unit
 }
 
-/** A group's heading, with the pencil that renames it. */
+/** A group's heading, with the pencil that opens its dialog, to rename or remove it. */
 @Composable
 private fun GroupHeading(name: String, enabled: Boolean, onRename: () -> Unit) {
     val t = LocalStrings.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         SectionHeader(name, Modifier.weight(1f))
-        BarAction(AppIcons.Edit, t(RecipesMsg.EDITOR_RENAME_GROUP, name), onRename, enabled = enabled)
+        BarAction(AppIcons.Edit, t(RecipesMsg.EDITOR_EDIT_GROUP, name), onRename, enabled = enabled)
     }
 }
 

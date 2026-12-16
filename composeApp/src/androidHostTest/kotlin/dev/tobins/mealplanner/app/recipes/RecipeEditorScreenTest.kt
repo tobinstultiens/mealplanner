@@ -428,10 +428,11 @@ class RecipeEditorScreenTest {
         val before = runBlocking { api.recipe(4) }
         editThenOpen(4)
         waitForRows(6)
-        compose.onNodeWithContentDescription("Rename the group To serve").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Edit the group To serve").performScrollTo().performClick()
+        compose.onNode(hasText("Group To serve") and inDialog).assertExists()
         compose.onNode(hasText("Remove group") and inDialog).performClick()
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(inDialog).fetchSemanticsNodes().isEmpty() }
-        compose.onNodeWithContentDescription("Rename the group To serve").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Edit the group To serve").assertDoesNotExist()
         waitForRows(6)
 
         compose.onNodeWithText("New group").performScrollTo().performClick()

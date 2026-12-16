@@ -435,8 +435,8 @@ NEVO food picked in the dialog is made an ingredient only when the row is saved,
 behind; a row is saved with the ingredient the editor shows for it (`lines`). Opening a dialog or the sheet lets go of the
 field being typed in, so the keyboard goes; in the browser the paste field has the focus at once. Lines of a site recipe
 that the site could not read are offered as rows. The steps are the recipe's Markdown as one text, saved as it was when
-not edited. Groups are named ("New group", below the field), renamed (the pencil on a heading) and removed ("Remove group"
-in that same dialog, issue 623; renaming to nothing does the same): the group's ingredients stay, without a group, in their
+not edited. Groups are named ("New group", below the field), and renamed and removed in the dialog "Group <name>" that the pencil
+on a heading opens ("Remove group", issue 623; renaming to nothing does the same): the group's ingredients stay, without a group, in their
 order, moved up to just before the first heading, as a row without a group below another group would show under that
 group's heading. Tags are added and taken off in their card below the steps. `GET /api/ingredients` answers each ingredient's `lastUnit` (issue 346): its unit
 in the recipe the account saved most recently that has a line saved with the ingredient itself (a line that means it only

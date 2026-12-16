@@ -217,7 +217,7 @@ private fun foodSheet(api: ApiClient) {
 @Composable
 private fun groupDialog(name: String?, removable: Boolean) {
     val t = LocalStrings.current
-    val title = if (name == null) t(RecipesMsg.EDITOR_NEW_GROUP) else t(RecipesMsg.EDITOR_RENAME_GROUP, name)
+    val title = if (name == null) t(RecipesMsg.EDITOR_NEW_GROUP) else t(RecipesMsg.EDITOR_GROUP_TITLE, name)
     Box(Modifier.padding(24.dp)) {
         Surface(shape = androidx.compose.material3.AlertDialogDefaults.shape, color = MaterialTheme.colorScheme.surfaceContainer) {
             GroupNaming(title, name.orEmpty(), {}, {}, {}, if (removable) ({}) else null)
