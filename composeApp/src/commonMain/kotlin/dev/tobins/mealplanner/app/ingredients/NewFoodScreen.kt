@@ -53,6 +53,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -61,9 +63,9 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -550,6 +552,8 @@ private fun Values(state: NewFoodState) {
                     val problem = if (state.edited) state.valueProblem(value) else null
                     ValueBox(
                         valueLabel(value, t), state.draft.value(value), { state.setValue(value, it) },
+                        // The kcal are all a food needs (issue 525): its key is "Done" and closes the keyboard; the others go on to the next.
+                        done = value == LabelValue.ENERGY,
                         outline = when {
                             problem != null -> Outline.ERROR
                             value in state.toCheck -> Outline.CHECK
@@ -576,16 +580,19 @@ private fun Values(state: NewFoodState) {
     }
 }
 
-/** One value: its label over its number, in a box with the outline of [outline]. */
+/** One value: its label over its number, in a box with the outline of [outline]; with [done] the keyboard's key is "Done", which closes it. */
 @Composable
 private fun ValueBox(
     label: String,
     value: String,
     onChange: (String) -> Unit,
+    done: Boolean,
     outline: Outline,
     enabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val shape = RoundedCornerShape(12.dp)
     Column(
         modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainer).tableOutline(shape, outline).padding(horizontal = 10.dp, vertical = 8.dp),
@@ -599,7 +606,8 @@ private fun ValueBox(
             textStyle = text(18, FontWeight.Bold).copy(color = MaterialTheme.colorScheme.onSurface),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = if (done) ImeAction.Done else ImeAction.Next),
+            keyboardActions = if (done) KeyboardActions(onDone = { focus.clearFocus(); keyboard?.hide() }) else KeyboardActions.Default,
         )
     }
 }
