@@ -42,7 +42,7 @@ class CookModeScreenTest {
     private fun show(initiallyCooking: Boolean = true) {
         compose.setContent {
             CompositionLocalProvider(LocalStrings provides Strings.English) {
-                RecipeDetailScreen(api, 4, null, {}, {}, initiallyCooking = initiallyCooking)
+                RecipePageScreen(api, 4, null, {}, {}, {}, {}, initiallyCooking = initiallyCooking)
             }
         }
     }
@@ -71,7 +71,7 @@ class CookModeScreenTest {
         val restoration = StateRestorationTester(compose)
         restoration.setContent {
             CompositionLocalProvider(LocalStrings provides Strings.English) {
-                RecipeDetailScreen(api, 4, null, {}, {}, initiallyCooking = true)
+                RecipePageScreen(api, 4, null, {}, {}, {}, {}, initiallyCooking = true)
             }
         }
         waitFor("Step 1 · Now")
@@ -101,26 +101,26 @@ class CookModeScreenTest {
         var left = false
         compose.setContent {
             CompositionLocalProvider(LocalStrings provides Strings.English) {
-                RecipeDetailScreen(api, 4, null, { left = true }, {}, initiallyCooking = true)
+                RecipePageScreen(api, 4, null, { left = true }, {}, {}, {}, initiallyCooking = true)
             }
         }
         waitFor("Step 1 · Now")
 
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
-        waitFor("Cook")
+        waitFor("Cook: one step a screen")
         compose.onNodeWithText("Step 1 · Now").assertDoesNotExist()
         assertEquals(false, left, "the recipe stays open")
     }
 
     @Test
-    fun theCookButtonOpensCookModeAndBackLeavesItForTheRecipe() {
+    fun theWayIntoCookModeBesideTheStepsOpensItAndBackLeavesItForTheRecipe() {
         show(initiallyCooking = false)
-        waitFor("Cook")
-        compose.onNodeWithText("Cook").performClick()
+        waitFor("Cook: one step a screen")
+        compose.onNodeWithText("Cook: one step a screen").performScrollTo().performClick()
         waitFor("Step 1 · Now")
 
         compose.onNodeWithContentDescription("Back").performClick()
-        waitFor("Cook")
+        waitFor("Cook: one step a screen")
         compose.onNodeWithText("Step 1 · Now").assertDoesNotExist()
     }
 }

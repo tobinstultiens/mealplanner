@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FabPosition
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -77,6 +78,7 @@ import dev.tobins.mealplanner.app.ui.ErrorMessage
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.LoadingState
 import dev.tobins.mealplanner.app.ui.Spacing
+import dev.tobins.mealplanner.app.ui.UndoBar
 import dev.tobins.mealplanner.app.ui.appColors
 import dev.tobins.mealplanner.app.ui.formatEuro
 import dev.tobins.mealplanner.app.ui.mondayOf
@@ -112,8 +114,11 @@ enum class RecipesPart(val slug: String) {
  * this week's offers at the [shops], a bar with the picks that leads to the shopping list ([onOpenShopping]), the stores' chips,
  * the order and "Pick for this week" on every card. "My recipes" is every recipe of mine with a search and filters, and "Bank"
  * the recipes of the cooking site to add. [onOpen] opens one of my recipes on its page, and [onOpenFromBank] a recipe of the
- * bank, read-only. Holding a row of "My recipes" or the bank selects several; [initiallySelected] only says where a new
+ * bank, on the same page. Holding a row of "My recipes" or the bank selects several; [initiallySelected] only says where a new
  * screen starts (pictures and tests start it with a selection).
+ *
+ * "Copy one of mine" in the New recipe sheet asks which recipe and makes its copy, which [onCopied] opens in the editor. After
+ * a recipe was deleted from its page, "My recipes" shows the bar of [undo] with "Undo", which brings it back and opens it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -127,6 +132,8 @@ fun RecipesTab(
     onNewRecipe: () -> Unit,
     onPasteRecipe: () -> Unit,
     onOpenShopping: () -> Unit,
+    onCopied: (Long) -> Unit = {},
+    undo: RecipeUndo = rememberRecipeUndo(),
     initiallySelected: Set<Long>? = null,
     /** "Ask Claude or ChatGPT" in the sheet: the screen with the request to a chat assistant (issue 539). */
     onAskAssistant: () -> Unit = {},
@@ -169,6 +176,7 @@ fun RecipesTab(
     val mineList = rememberLazyListState()
     val bankList = rememberLazyListState()
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
+    var choosingCopy by rememberSaveable { mutableStateOf(false) }
     // What the person is doing in "My recipes" and the bank: what is typed, the filter and the section chosen.
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(MineFilter.ALL) }
@@ -194,8 +202,16 @@ fun RecipesTab(
         )
     }
 
+    // The bar of a recipe deleted from its page shows over "My recipes", where the app went after it.
+    val deleted = (undo.offered as? RecipeUndoOffer.Deleted)?.takeIf { part == RecipesPart.MINE }
     Scaffold(
         snackbarHost = { AppSnackbarHost(snackbar) },
+        floatingActionButton = {
+            deleted?.let { offer ->
+                UndoBar(t(RecipesMsg.DELETED_ONE, offer.title), onUndo = { if (undo.take(offer)) mine.restore(offer, onOpen) }, Modifier.padding(horizontal = 16.dp))
+            }
+        },
+        floatingActionButtonPosition = FabPosition.Center,
         // The lines have a place of their own: the content ends above them, and snackbars show above them.
         bottomBar = {
             Column {
@@ -241,9 +257,17 @@ fun RecipesTab(
             ways = newRecipeWays(
                 onPaste = { sheetOpen = false; onPasteRecipe() },
                 onTypeIt = { sheetOpen = false; onNewRecipe() },
+                onCopy = { sheetOpen = false; choosingCopy = true },
                 onAsk = { sheetOpen = false; onAskAssistant() },
             ),
             onDismiss = { sheetOpen = false },
+        )
+    }
+    if (choosingCopy) {
+        CopyOneOfMineSheet(
+            mine.shown(MineFilter.ALL, ""),
+            onChoose = { recipe -> choosingCopy = false; mine.copy(recipe, onCopied) },
+            onDismiss = { choosingCopy = false },
         )
     }
 }

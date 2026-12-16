@@ -1,5 +1,6 @@
 package dev.tobins.mealplanner.app.recipes
 
+import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.app.ApiClient
 
@@ -14,6 +15,12 @@ internal interface RecipeListServer {
 
     /** Puts several recipes back in the bank, all or none; answers my recipes. */
     suspend fun removeRecipes(ids: List<Long>): List<RecipeSummary>
+
+    /** A copy of one of my recipes, "<name> (copy)": "Copy one of mine" (issue 535). */
+    suspend fun copy(id: Long): RecipeDetail
+
+    /** Brings back a recipe deleted from its page a moment ago: "Undo" on the bar (issue 535). */
+    suspend fun restore(id: Long): RecipeDetail
 }
 
 /** The server of "My recipes": the calls of `RecipesCalls.kt` on this client. */
@@ -22,5 +29,7 @@ internal fun ApiClient.recipeListServer(): RecipeListServer {
     return object : RecipeListServer {
         override suspend fun recipes() = api.recipes()
         override suspend fun removeRecipes(ids: List<Long>) = api.setRecipesAdded(ids, added = false)
+        override suspend fun copy(id: Long) = api.copyRecipe(id)
+        override suspend fun restore(id: Long) = api.restoreRecipe(id)
     }
 }

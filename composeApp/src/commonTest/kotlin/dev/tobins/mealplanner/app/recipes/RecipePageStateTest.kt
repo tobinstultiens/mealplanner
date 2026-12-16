@@ -1,9 +1,11 @@
 package dev.tobins.mealplanner.app.recipes
 
 import dev.tobins.mealplanner.api.DailyTargets
+import dev.tobins.mealplanner.api.DeletedRecipe
 import dev.tobins.mealplanner.api.DiaryDay
 import dev.tobins.mealplanner.api.DiaryTotals
 import dev.tobins.mealplanner.api.MappedLine
+import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.api.OfferExclusionRequest
 import dev.tobins.mealplanner.api.RankedRecipes
 import dev.tobins.mealplanner.api.RecipeDetail
@@ -11,22 +13,34 @@ import dev.tobins.mealplanner.api.RecipeOffer
 import dev.tobins.mealplanner.api.RecipeOrder
 import dev.tobins.mealplanner.api.RecipePick
 import dev.tobins.mealplanner.api.RecipeServing
+import dev.tobins.mealplanner.api.RecipeSettings
+import dev.tobins.mealplanner.api.RecipeSource
+import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.WeekPicks
 import dev.tobins.mealplanner.app.ScreenMemory
 import dev.tobins.mealplanner.app.Strings
+import dev.tobins.mealplanner.app.ui.AppError
+import dev.tobins.mealplanner.app.ui.ChangeQueue
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.units.Dimension
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.runTest
-import kotlinx.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.io.IOException
 
 private fun weighed(amount: Double, item: String, ingredient: String?, id: Long? = null, group: String? = null) = MappedLine(
     IngredientLine(amount, "g", Dimension.WEIGHT, amount, item, group),
@@ -104,6 +118,38 @@ class RecipePageStateTest {
         override suspend fun excludeOffer(request: OfferExclusionRequest) {
             calls += "exclude ${request.store} ${request.title} ${request.ingredientId}"
         }
+
+        /** The changes of the recipe, by name, that fail with this; the others go on answering. */
+        val failing = mutableMapOf<String, Exception>()
+
+        /** The changes of the recipe, by name, whose answer waits until the test completes this. */
+        val holding = mutableMapOf<String, CompletableDeferred<Unit>>()
+
+        /** A change of the recipe: answered after 100 ms, or when the test lets it go, and remembered. */
+        private suspend fun <T> change(name: String, answer: () -> T): T {
+            calls += name
+            delay(100)
+            holding.remove(name)?.await()
+            failing[name]?.let { throw it }
+            return answer()
+        }
+
+        private fun summary(change: (RecipeSummary) -> RecipeSummary) = detail.copy(summary = change(detail.summary)).also { detail = it }
+
+        override suspend fun setAdded(id: Long, added: Boolean) = change("added $id $added") { summary { it.copy(added = added) } }
+
+        override suspend fun rate(id: Long, rating: Int?) = change("rate $id $rating") { summary { it.copy(rating = rating) } }
+
+        override suspend fun setSettings(id: Long, settings: RecipeSettings) =
+            change("settings $id ${settings.kind} ${settings.mealSlots}") { summary { it.copy(kind = settings.kind, mealSlots = settings.mealSlots) } }
+
+        override suspend fun copy(id: Long) = change("copy $id") {
+            detail.copy(summary = detail.summary.copy(id = 8, title = "${detail.summary.title} (copy)", source = RecipeSource.MANUAL, rating = null))
+        }
+
+        override suspend fun delete(id: Long) = change("delete $id") { DeletedRecipe(id, detail.summary.title, toBank = false) }
+
+        override suspend fun deleteForGood(id: Long) = change("delete for good $id") {}
     }
 
     private class FakeVoice : PicksVoice {
@@ -114,10 +160,24 @@ class RecipePageStateTest {
         }
     }
 
-    private fun TestScope.page(server: FakeServer, voice: FakeVoice = FakeVoice()) =
-        RecipePageState(server, this, ScreenMemory(), 7, { Strings.English }, voice, "2026-12-07", "2026-12-09")
+    /** The page of recipe [id] in [scope], which ends as the person leaves it; its [changes] run in the test's own scope, as the app's outlive a page. */
+    private fun TestScope.page(
+        server: FakeServer,
+        voice: FakeVoice = FakeVoice(),
+        id: Long = 7,
+        scope: CoroutineScope = this,
+        changes: ChangeQueue = ChangeQueue(this),
+        memory: ScreenMemory = ScreenMemory(),
+    ) = RecipePageState(server, scope, changes, memory, id, { Strings.English }, voice, "2026-12-07", "2026-12-09")
 
     private fun server(eaten: DiaryTotals = DiaryTotals(kcal = 1200.0, proteinG = 80.0, fibreG = 20.0)) = FakeServer(detail, chicken, day(eaten))
+
+    /** The traybake as one of mine, rated three stars, for lunch and dinner. */
+    private fun myServer() = server().apply {
+        detail = detail.copy(summary = detail.summary.copy(added = true, rating = 3, mealSlots = listOf(MealSlot.LUNCH, MealSlot.DINNER)))
+    }
+
+    private val RecipePageState.shown get() = (page as Load.Ready).value.detail.summary
 
     @Test
     fun whatTodayLeavesIsTheTargetsLessWhatWasLoggedAndTheServing() = runTest {
@@ -304,5 +364,187 @@ class RecipePageStateTest {
         state.logNow()
         advanceUntilIdle()
         assertEquals(emptyList(), server.calls)
+    }
+
+    @Test
+    fun aRatingShowsAtOnceAndEveryTapIsSentInTurnSoTheLastOneIsSaved() = runTest {
+        val server = myServer()
+        val state = page(server)
+        state.refresh()
+
+        state.rate(5)
+        state.rate(2)
+        assertEquals(2, state.stars, "the stars show the last tap before any answer")
+        advanceUntilIdle()
+
+        assertEquals(listOf("rate 7 5", "rate 7 2"), server.calls)
+        assertEquals(2, state.shown.rating)
+        assertEquals(2, state.stars)
+    }
+
+    @Test
+    fun tappingTheRatingAgainClearsItAndAFailureSaysSoAndShowsWhatTheServerHas() = runTest {
+        val server = myServer()
+        val voice = FakeVoice()
+        val state = page(server, voice)
+        state.refresh()
+        server.failing["rate 7 4"] = AppError("The server refused.")
+
+        state.rate(4)
+        advanceUntilIdle()
+        assertEquals(listOf("Could not save the rating: The server refused."), voice.said)
+        assertEquals(3, state.stars, "the rating stays as it was")
+
+        state.rate(null)
+        advanceUntilIdle()
+        assertNull(state.stars)
+    }
+
+    @Test
+    fun aRatingTappedAsThePageIsLeftIsSentAllTheSameAndTheRecipeOpenedAgainShowsIt() = runTest {
+        val server = myServer()
+        val memory = ScreenMemory()
+        val changes = ChangeQueue(this)
+        val screen = Job(coroutineContext[Job])
+        val state = page(server, scope = CoroutineScope(coroutineContext + screen), changes = changes, memory = memory)
+        state.refresh()
+        val held = CompletableDeferred<Unit>().also { server.holding["rate 7 5"] = it }
+
+        state.rate(5)
+        runCurrent()
+        // Back right after the tap (issue 433), and the page opened again before the rating is in: it asks after it.
+        screen.cancel()
+        val again = page(server, changes = changes, memory = memory)
+        launch { again.refresh() }
+        runCurrent()
+        held.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals("rate 7 5", server.calls.first())
+        assertEquals(5, again.stars)
+    }
+
+    @Test
+    fun duplicateOpensTheCopyMadeOfIt() = runTest {
+        val server = myServer()
+        val state = page(server)
+        state.refresh()
+        val opened = mutableListOf<RecipeDetail>()
+
+        state.duplicate { opened += it }
+        state.duplicate { opened += it }
+        advanceUntilIdle()
+
+        assertEquals(listOf("copy 7"), server.calls, "a second tap while the first runs makes no second copy")
+        assertEquals("Chicken and leek traybake (copy)", opened.single().summary.title)
+    }
+
+    @Test
+    fun undoOnTheCopysPageDeletesTheCopyAndOpensTheOriginalAgain() = runTest {
+        val server = myServer()
+        val state = page(server, id = 8)
+        state.refresh()
+        var opened: Long? = null
+
+        state.undoCopy(RecipeUndoOffer.Copied(copyId = 8, originalId = 7)) { opened = it }
+        advanceUntilIdle()
+
+        assertEquals(listOf("delete for good 8"), server.calls)
+        assertEquals(7, opened)
+    }
+
+    @Test
+    fun deleteLeavesThePageWithWhatTheBarNeedsAndSendsNothingMadeAfterIt() = runTest {
+        val server = myServer()
+        val state = page(server)
+        state.refresh()
+        val left = mutableListOf<DeletedRecipe>()
+
+        state.delete { left += it }
+        state.rate(5)
+        advanceUntilIdle()
+
+        assertEquals(listOf(DeletedRecipe(7, "Chicken and leek traybake", toBank = false)), left)
+        assertEquals(listOf("delete 7"), server.calls, "the rating made after the deletion is not sent")
+    }
+
+    @Test
+    fun aDeletionTheServerRefusesSaysWhyAndThePageStays() = runTest {
+        val server = myServer()
+        val voice = FakeVoice()
+        val state = page(server, voice)
+        state.refresh()
+        server.failing["delete 7"] = AppError("It is planned on Friday.")
+        var left = false
+
+        state.delete { left = true }
+        advanceUntilIdle()
+
+        assertFalse(left)
+        assertEquals(listOf("Could not delete: It is planned on Friday."), voice.said)
+        assertFalse(state.acting)
+    }
+
+    @Test
+    fun aDeletionAnsweredAfterThePageWasLeftDoesNotTakeThePersonFromWhereTheyWent() = runTest {
+        val server = myServer()
+        val screen = Job(coroutineContext[Job])
+        val state = page(server, scope = CoroutineScope(coroutineContext + screen))
+        state.refresh()
+        var left = false
+
+        state.delete { left = true }
+        runCurrent()
+        screen.cancel()
+        advanceUntilIdle()
+
+        assertEquals(listOf("delete 7"), server.calls)
+        assertFalse(left)
+    }
+
+    @Test
+    fun notAMealKeepsTheSlotsAndCanBeTurnedBack() = runTest {
+        val server = myServer()
+        val voice = FakeVoice()
+        val state = page(server, voice)
+        state.refresh()
+        assertTrue(state.isMeal)
+
+        state.setMeal(false)
+        advanceUntilIdle()
+        assertFalse(state.isMeal)
+
+        state.setMeal(true)
+        advanceUntilIdle()
+        assertTrue(state.isMeal)
+
+        assertEquals(listOf("settings 7 COMPONENT [LUNCH, DINNER]", "settings 7 MEAL [LUNCH, DINNER]"), server.calls)
+        assertEquals(listOf("“Chicken and leek traybake” stays out of This week", "“Chicken and leek traybake” is a meal again"), voice.said)
+    }
+
+    @Test
+    fun aBankRecipeHasNoRatingUntilItIsAddedAndUndoPutsItBack() = runTest {
+        val server = server().apply { detail = detail.copy(summary = detail.summary.copy(added = false)) }
+        val state = page(server)
+        state.refresh()
+        assertFalse(state.mine)
+
+        state.rate(4)
+        state.duplicate { }
+        runCurrent()
+        assertNull(state.stars)
+        assertEquals(emptyList(), server.calls, "a bank recipe is rated and copied only once it is mine")
+
+        val offered = mutableListOf<RecipeUndoOffer.Added>()
+        state.add { offered += it }
+        state.add { offered += it }
+        advanceUntilIdle()
+        assertTrue(state.mine)
+        assertEquals(listOf(RecipeUndoOffer.Added(7, "Chicken and leek traybake", unlinked = 0)), offered)
+
+        state.undoAdd()
+        advanceUntilIdle()
+        assertEquals(listOf("added 7 true", "added 7 false"), server.calls)
+        assertFalse(state.mine)
     }
 }

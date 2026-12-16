@@ -319,12 +319,12 @@ class RecipeEditorScreenTest {
         lines = recipe.ingredients.map { RecipeLineInput(it.line.amount, it.line.unit, it.line.item, it.line.ingredientId, it.line.group) },
     )
 
-    /** The editor of recipe [id], and once it is saved the recipe's own screen, as the app opens one after the other. */
+    /** The editor of recipe [id], and once it is saved the recipe's page, as the app opens one after the other. */
     private fun editThenOpen(id: Long) = compose.setContent {
         var editing by remember { mutableStateOf(true) }
         CompositionLocalProvider(LocalStrings provides Strings.English) {
             if (editing) RecipeEditorScreen(api, id, onDone = { saved = it; editing = false }, onCancel = {})
-            else RecipeDetailScreen(api, id, null, onBack = {}, onEdit = {})
+            else RecipePageScreen(api, id, null, onBack = {}, onEdit = {}, onOpen = {}, onDeleted = {})
         }
     }
 
@@ -344,7 +344,7 @@ class RecipeEditorScreenTest {
     }
 
     @Test
-    fun aTakenRecipeWithOneAmountChangedKeepsAllElseAndIsThenDeletedNotPutBack() {
+    fun aTakenRecipeWithOneAmountChangedKeepsAllElseAndCountsAsChangedInTheApp() {
         val before = runBlocking { api.recipe(4) }
         editThenOpen(4)
         waitForRows(6)
@@ -357,12 +357,9 @@ class RecipeEditorScreenTest {
         val expected = asRead(before).let { it.copy(lines = listOf(it.lines!![0].copy(amount = 800.0, ingredientId = 1)) + it.lines!!.drop(1)) }
         assertEquals(expected, sent("PUT", "/api/recipes/4").copy(ingredients = ""))
 
-        // Changed in the app, it has no bank to go back to.
-        waitFor("Rating")
-        compose.onNodeWithContentDescription("More").performClick()
-        compose.onAllNodesWithText("Remove from my recipes").assertCountEquals(0)
-        compose.onNodeWithText("Delete").performClick()
-        waitFor("Your copy, with what you changed, is deleted for good.", substring = true)
+        // Changed in the app, it has no bank to go back to: "Delete" on its page deletes it (issue 535).
+        waitFor("Ingredients for", substring = true)
+        assertTrue(runBlocking { api.recipe(4) }.summary.edited)
     }
 
     @Test
@@ -376,10 +373,9 @@ class RecipeEditorScreenTest {
         assertEquals(listOf("Stew", "To serve"), sent.lines!!.mapNotNull { it.group }.distinct())
         assertTrue(sent.tags.isNotEmpty())
 
-        waitFor("Rating")
-        compose.onNodeWithContentDescription("More").performClick()
-        compose.onNodeWithText("Remove from my recipes").assertExists()
-        compose.onAllNodesWithText("Delete").assertCountEquals(0)
+        // Not changed, "Delete" on its page puts it back in the bank (issue 535).
+        waitFor("Ingredients for", substring = true)
+        assertFalse(runBlocking { api.recipe(4) }.summary.edited)
     }
 
     /** Issue 344: the editor shows 1 for a recipe with no servings, and saving that unchanged is no change, as on the server. */
@@ -392,10 +388,8 @@ class RecipeEditorScreenTest {
         assertEquals(1, sent("PUT", "/api/recipes/4").servings)
         assertNull(runBlocking { api.recipe(4) }.summary.servings)
 
-        waitFor("Rating")
-        compose.onNodeWithContentDescription("More").performClick()
-        compose.onNodeWithText("Remove from my recipes").assertExists()
-        compose.onAllNodesWithText("Delete").assertCountEquals(0)
+        waitFor("Ingredients for", substring = true)
+        assertFalse(runBlocking { api.recipe(4) }.summary.edited)
     }
 
     @Test

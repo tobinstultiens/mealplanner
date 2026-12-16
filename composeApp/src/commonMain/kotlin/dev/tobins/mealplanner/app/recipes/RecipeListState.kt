@@ -91,6 +91,42 @@ internal class RecipeListState(
         }
     }
 
+    /**
+     * "Copy one of mine": a copy of [recipe], which [onCopied] opens in the editor. One at a time ([acting]); my recipes are
+     * asked for again, as the copy is one of them now.
+     */
+    fun copy(recipe: RecipeSummary, onCopied: (Long) -> Unit) = act(RecipesMsg.COPY_FAILED, { server.copy(recipe.id) }) { copy ->
+        refresh()
+        onChanged()
+        onCopied(copy.summary.id)
+    }
+
+    /**
+     * "Undo" on the bar of a recipe deleted from its page ([deleted]): the server brings it back as it was, my recipes are
+     * asked for again, and [onRestored] opens it. Too late, the server says it cannot, and that is said.
+     */
+    fun restore(deleted: RecipeUndoOffer.Deleted, onRestored: (Long) -> Unit) =
+        act(RecipesMsg.RESTORE_FAILED, { server.restore(deleted.recipeId) }) {
+            refresh()
+            onChanged()
+            onRestored(deleted.recipeId)
+        }
+
+    /** Sends [call] when no other change is on its way, and runs [done] with its answer; a failure says so with [failed]. */
+    private fun <T> act(failed: Msg, call: suspend () -> T, done: suspend (T) -> Unit) {
+        if (acting) return
+        acting = true
+        scope.launch {
+            val result = load(call)
+            acting = false
+            when (result) {
+                is Load.Ready -> done(result.value)
+                is Load.Failed -> voice.say(changeFailure(result, failed) { refresh() })
+                Load.Loading -> Unit
+            }
+        }
+    }
+
     /** Runs a change of the selected recipes, which answers my recipes; leaves selecting and says [message] of it. */
     private fun change(failed: Msg, call: suspend () -> List<RecipeSummary>, message: () -> String) {
         if (acting) return

@@ -125,19 +125,11 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     SELECTED_COUNT("{0} selected", "{0} geselecteerd"),
     SELECT_ALL("Select all", "Alles selecteren"),
     REMOVE_FROM_MINE("Remove from my recipes", "Uit mijn recepten halen"),
-    REMOVED_ONE("“{0}” is back in the bank", "“{0}” staat weer in de receptenbank"),
     RATING_FAILED("Could not save the rating: {0}", "De beoordeling opslaan is niet gelukt: {0}"),
-    RECIPE_SAVING("Saving your change…", "Je wijziging wordt opgeslagen…"),
     REMOVE_FAILED("Could not remove: {0}", "Uit mijn recepten halen is niet gelukt: {0}"),
     NOTHING_TO_REMOVE(
         "Nothing was removed: recipes made or changed in the app have no bank to go back to. Delete them from their own screen.",
         "Er is niets uit je recepten gehaald: recepten die je in de app maakte of aanpaste kunnen niet terug naar de receptenbank. Verwijder ze op hun eigen scherm.",
-    ),
-    DELETE_RECIPE_TITLE("Delete “{0}”?", "“{0}” verwijderen?"),
-    DELETE_RECIPE_TEXT("The recipe is deleted for good.", "Het recept wordt voorgoed verwijderd."),
-    DELETE_TAKEN_RECIPE_TEXT(
-        "Your copy, with what you changed, is deleted for good. The cooking site's recipe is in the bank again after the next sync.",
-        "Je eigen versie, met wat je veranderde, wordt voorgoed verwijderd. Het recept van de kookwebsite staat na de volgende synchronisatie weer in de receptenbank.",
     ),
     SYNC_NONE("No cooking site set. Tap to import recipes from one.", "Geen kookwebsite ingesteld. Tik om recepten te importeren."),
     LAST_SYNC_FAILED("Last sync failed", "Laatste synchronisatie mislukt"),
@@ -159,12 +151,7 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     IMPORTING("Importing…", "Importeren…"),
 
     // --- Recipe detail
-    RECIPE("Recipe", "Recept"),
     RECIPE_LOAD_FAILED("Could not load recipe", "Het recept kon niet worden geladen"),
-    NO_STRUCTURED_INGREDIENTS(
-        "This recipe has no structured ingredient list on the cooking site yet, so its nutrition and cost cannot be counted.",
-        "Dit recept heeft op de kookwebsite nog geen gestructureerde ingrediëntenlijst, dus voedingswaarde en kosten kunnen niet worden berekend.",
-    ),
     COOK("Cook", "Koken"),
     COOK_STEPS("Steps", "Stappen"),
     COOK_STEP_NUMBER("Step {0}", "Stap {0}"),
@@ -172,23 +159,7 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     COOK_ALL_DONE("All steps done. Enjoy your meal!", "Alle stappen gedaan. Eet smakelijk!"),
     COOK_NO_INSTRUCTIONS("This recipe has no instructions.", "Dit recept heeft geen bereidingswijze."),
     NOT_COUNTED("not counted (negligible)", "niet meegeteld (verwaarloosbaar)"),
-    WEIGHT_UNKNOWN("weight unknown", "gewicht onbekend"),
-    RATING("Rating", "Beoordeling"),
-    PER_SERVING("Per serving", "Per portie"),
-    NUTRITION_MACROS("Fat {0} · Carbs {1} · Fibre {2}", "Vet {0} · Koolhydraten {1} · Vezels {2}"),
-    TOO_LOW(
-        "Too low: no amount is given for {0}. Add amounts on the cooking site to count them.",
-        "Te laag: er is geen hoeveelheid opgegeven voor {0}. Voeg hoeveelheden toe op de kookwebsite om ze mee te tellen.",
-    ),
-    APPROXIMATE("Approximate: some volumes were converted assuming 1 g per ml.", "Bij benadering: sommige volumes zijn omgerekend met 1 g per ml."),
     SOURCE("Source: {0}", "Bron: {0}"),
-    COST_PER_SERVING("Cost per serving", "Kosten per portie"),
-    COST_SAVED(
-        "{0} at regular prices; this week's offers save {1}.",
-        "{0} tegen reguliere prijzen; de aanbiedingen van deze week besparen {1}.",
-    ),
-    COST_ESTIMATED("Estimated at a typical price: {0}.", "Geschat met een gangbare prijs: {0}."),
-    COST_SOURCE("Regular prices from Albert Heijn.", "Reguliere prijzen van Albert Heijn."),
 
     // --- The web client's last resort and its own wording (browser, not phone)
     SYNC_NONE_BROWSER("No cooking site set. Click to import recipes from one.", "Geen kookwebsite ingesteld. Klik om recepten te importeren."),
@@ -239,7 +210,33 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     LOG_FAILED("Could not log the serving: {0}", "Kon de portie niet loggen: {0}"),
     OFFER_EXCLUDED("Noted: {0} is not {1}.", "Genoteerd: {0} is geen {1}."),
     EXCLUDE_FAILED("Could not save that: {0}", "Kon dat niet opslaan: {0}"),
-    RECIPE_SETTINGS("Recipe settings", "Receptinstellingen"),
+    // A recipe's page with its menu (issue 535, docs/design/recipes-ux/Recipe.dc.html).
+    EDIT("Edit", "Bewerken"),
+    MORE_FOR_RECIPE("More for this recipe", "Meer voor dit recept"),
+    DUPLICATE("Duplicate", "Dupliceren"),
+    DUPLICATE_DETAIL("A copy of your own to change", "Een eigen kopie om aan te passen"),
+    COOK_DETAIL("One step a screen, the screen stays on", "Eén stap per scherm, het scherm blijft aan"),
+    NOT_A_MEAL("Not a meal", "Geen maaltijd"),
+    NOT_A_MEAL_DETAIL("A sauce or a side: keep it out of This week", "Een saus of bijgerecht: niet in Deze week"),
+    A_MEAL("A meal after all", "Toch een maaltijd"),
+    A_MEAL_DETAIL("Back in This week, ranked by its offers", "Weer in Deze week, op zijn aanbiedingen"),
+    DELETE_DETAIL(
+        "Can be undone. A recipe from the bank goes back to the bank.",
+        "Kan ongedaan worden. Een recept uit de receptenbank gaat terug naar de receptenbank.",
+    ),
+    COPY_MADE("Copy made, open here", "Kopie gemaakt, hier geopend"),
+    DELETED_ONE("Deleted {0}", "{0} verwijderd"),
+    YOUR_RATING("Your rating", "Jouw beoordeling"),
+    RATE_IT("Rate it", "Beoordeel het"),
+    COOK_ONE_STEP("Cook: one step a screen", "Koken: één stap per scherm"),
+    NOW_NOT_A_MEAL("“{0}” stays out of This week", "“{0}” staat niet meer in Deze week"),
+    NOW_A_MEAL("“{0}” is a meal again", "“{0}” is weer een maaltijd"),
+    KIND_FAILED("Could not change it: {0}", "Wijzigen is niet gelukt: {0}"),
+    COPY_FAILED("Could not copy: {0}", "Kopiëren is niet gelukt: {0}"),
+    RESTORE_FAILED("Could not bring it back: {0}", "Terugzetten is niet gelukt: {0}"),
+    COPY_ONE("Copy one of mine", "Een van mijn recepten kopiëren"),
+    COPY_ONE_DETAIL("Start from a recipe you have and change it.", "Begin bij een recept dat je hebt en pas het aan."),
+    NOTHING_TO_COPY("You have no recipes of your own to copy yet.", "Je hebt nog geen eigen recepten om te kopiëren."),
 
     // --- The Recipes tab's three parts, the list of my recipes, the bank and the New recipe sheet (issue 533)
     PART_WEEK("This week", "Deze week"),
@@ -393,12 +390,7 @@ enum class RecipesPlural(
     override val dutchOne: String,
     override val dutchOther: String,
 ) : Plural {
-    MAKES_SERVINGS("Makes {0} serving", "Makes {0} servings", "Voor {0} portie", "Voor {0} porties"),
     RATE_STARS("Rate {0} star", "Rate {0} stars", "Geef {0} ster", "Geef {0} sterren"),
-    INCOMPLETE(
-        "Incomplete: {0} ingredient is not counted yet ({1}).", "Incomplete: {0} ingredients are not counted yet ({1}).",
-        "Onvolledig: {0} ingrediënt is nog niet meegeteld ({1}).", "Onvolledig: {0} ingrediënten zijn nog niet meegeteld ({1}).",
-    ),
     NEW_IN_BANK("{0} new recipe in the bank", "{0} new recipes in the bank", "{0} nieuw recept in de receptenbank", "{0} nieuwe recepten in de receptenbank"),
     ADDED_MANY("{0} recipe added", "{0} recipes added", "{0} recept toegevoegd", "{0} recepten toegevoegd"),
     REMOVED_MANY(

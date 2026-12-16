@@ -58,6 +58,7 @@ import dev.tobins.mealplanner.api.PlanPriority
 import dev.tobins.mealplanner.api.WeightLog
 import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.RecipeDetail
+import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.api.Sex
 import dev.tobins.mealplanner.api.ShopsSetting
 import dev.tobins.mealplanner.api.Store
@@ -90,7 +91,11 @@ import dev.tobins.mealplanner.app.recipes.DraftRow
 import dev.tobins.mealplanner.app.recipes.FoodSheet
 import dev.tobins.mealplanner.app.recipes.toDraft
 import dev.tobins.mealplanner.app.recipes.LocalRecipeImages
-import dev.tobins.mealplanner.app.recipes.RecipeDetailScreen
+import dev.tobins.mealplanner.app.recipes.CopyOneOfMine
+import dev.tobins.mealplanner.app.recipes.RecipeMenu
+import dev.tobins.mealplanner.app.recipes.RecipeMenuActions
+import dev.tobins.mealplanner.app.recipes.RecipeUndo
+import dev.tobins.mealplanner.app.recipes.RecipeUndoOffer
 import dev.tobins.mealplanner.app.recipes.RecipeEditorScreen
 import dev.tobins.mealplanner.app.recipes.RecipeImages
 import dev.tobins.mealplanner.app.recipes.NewRecipeWays
@@ -103,6 +108,7 @@ import dev.tobins.mealplanner.recipes.pasted.RecipeReader
 import dev.tobins.mealplanner.app.recipes.RecipePageScreen
 import dev.tobins.mealplanner.app.recipes.RecipesTab
 import dev.tobins.mealplanner.app.recipes.withUnlinkedLine
+import dev.tobins.mealplanner.app.recipes.copied
 import dev.tobins.mealplanner.app.recipes.RecipesMsg
 import dev.tobins.mealplanner.app.recipes.SiteChoice
 import dev.tobins.mealplanner.app.recipes.announceAdded
@@ -461,13 +467,10 @@ enum class Shot(
     RECIPES_BANK_NL(dutch = true, heightDp = 1200, shows = "Mijn recepten\u00A0·\u00A07", content = { api, _ -> recipesTab(api, RecipesPart.BANK) }),
     RECIPES_BANK_SHORT_NL(dutch = true, heightDp = 360, shows = "Mijn recepten\u00A0·\u00A07", content = { api, _ -> recipesTab(api, RecipesPart.BANK) }),
     // The sheet "New recipe" opens: the ways to start one that the app has.
-    NEW_RECIPE_SHEET(heightDp = 440, content = { _, _ -> newRecipeSheet() }),
-    NEW_RECIPE_SHEET_NL(dutch = true, heightDp = 440, content = { _, _ -> newRecipeSheet() }),
-    // A recipe of the bank opened: read-only, with the way to add it.
-    BANK_RECIPE(heightDp = 1700, content = { api, _ -> RecipeDetailScreen(api, 9, "NEVO online version 2025/9.0, RIVM, Bilthoven", {}, {}) }),
-    // One of my recipes taken from the cooking site, and one whose file has left it.
-    RECIPE_ADDED(heightDp = 1700, content = { api, _ -> RecipeDetailScreen(api, 3, "NEVO online version 2025/9.0, RIVM, Bilthoven", {}, {}) }),
-    RECIPE_REMOVED_FROM_SITE(heightDp = 1700, content = { api, _ -> RecipeDetailScreen(api, 6, "NEVO online version 2025/9.0, RIVM, Bilthoven", {}, {}) }),
+    NEW_RECIPE_SHEET(heightDp = 580, content = { _, _ -> newRecipeSheet() }),
+    NEW_RECIPE_SHEET_NL(dutch = true, heightDp = 620, content = { _, _ -> newRecipeSheet() }),
+    // A recipe of the bank opened (issue 535): the same page, with "Add to my recipes" in the header and no rating or buttons.
+    BANK_RECIPE(heightDp = 1700, shows = "Ingredients for", content = { api, _ -> recipePage(api, 9) }),
     // My recipes were loaded, then the server could not be reached on a refresh: the list stays, with the line and its Retry below.
     RECIPES_REFRESH_FAILED(heightDp = 1300, content = { api, _ -> recipesRefreshFailed(api) }),
     // The Recipes tab (issue 472): my recipes ranked by the week's offers with one picked, in Dutch, with every store switched off,
@@ -479,13 +482,26 @@ enum class Shot(
         content = { api, _ -> recipesTab(api, RecipesPart.WEEK) },
     ),
     RECIPES_TAB_EMPTY(emptyRecipes = true, heightDp = 800, shows = "None of your recipes", content = { api, _ -> recipesTab(api, RecipesPart.WEEK) }),
-    RECIPE_PAGE(heightDp = 1500, setup = { it.withUnlinkedLine(4) }, shows = "If you eat it today", content = { api, _ -> RecipePageScreen(api, 4, {}, {}, {}, {}) }),
-    RECIPE_PAGE_PICKED(heightDp = 1500, setup = { it.withUnlinkedLine(4); it.pickedRecipes += 4L to 2 }, shows = "Picked for this week", content = { api, _ -> RecipePageScreen(api, 4, {}, {}, {}, {}) }),
-    RECIPE_PAGE_NL(dutch = true, heightDp = 1600, setup = { it.withUnlinkedLine(4) }, shows = "Als je het vandaag eet", content = { api, _ -> RecipePageScreen(api, 4, {}, {}, {}, {}) }),
+    RECIPE_PAGE(heightDp = 2100, setup = { it.withUnlinkedLine(4) }, shows = "If you eat it today", content = { api, _ -> recipePage(api, 4) }),
+    RECIPE_PAGE_PICKED(heightDp = 2100, setup = { it.withUnlinkedLine(4); it.pickedRecipes += 4L to 2 }, shows = "Picked for this week", content = { api, _ -> recipePage(api, 4) }),
+    RECIPE_PAGE_NL(dutch = true, heightDp = 2200, setup = { it.withUnlinkedLine(4) }, shows = "Als je het vandaag eet", content = { api, _ -> recipePage(api, 4) }),
     RECIPES_EMPTY(emptyRecipes = true, heightDp = 800, shows = "Bank\u00A0·\u00A05", content = { api, _ -> recipesTab(api, RecipesPart.MINE) }),
-    // One of my recipes, in both languages.
-    RECIPE_DETAIL(heightDp = 1900, content = { api, _ -> RecipeDetailScreen(api, 4, "NEVO online version 2025/9.0, RIVM, Bilthoven", {}, {}) }),
-    RECIPE_DETAIL_NL(dutch = true, heightDp = 1900, content = { api, _ -> RecipeDetailScreen(api, 4, "NEVO online version 2025/9.0, RIVM, Bilthoven", {}, {}) }),
+    // The menu of one of my recipes (issue 535), in both languages, and of a recipe that is not a meal. The sheet is Material's
+    // own window, which a picture of the screen does not hold: this is its body, as the sheet shows it.
+    RECIPE_MENU(heightDp = 520, content = { _, _ -> recipeMenu(isMeal = true) }),
+    RECIPE_MENU_NL(dutch = true, heightDp = 560, content = { _, _ -> recipeMenu(isMeal = true) }),
+    RECIPE_MENU_NOT_A_MEAL(heightDp = 520, content = { _, _ -> recipeMenu(isMeal = false) }),
+    // The bar with "Undo" on the copy's page after "Duplicate", and over "My recipes" after "Delete", in both languages.
+    RECIPE_COPIED(heightDp = 900, setup = { it.copied(4) }, shows = "Copy made, open here", content = { api, _ -> recipePage(api, 13, RecipeUndoOffer.Copied(copyId = 13, originalId = 4)) }),
+    RECIPE_COPIED_NL(
+        dutch = true, heightDp = 900, setup = { it.copied(4) }, shows = "Kopie gemaakt, hier geopend",
+        content = { api, _ -> recipePage(api, 13, RecipeUndoOffer.Copied(copyId = 13, originalId = 4)) },
+    ),
+    RECIPE_DELETED(heightDp = 900, shows = "Deleted Pasta pesto", content = { api, _ -> recipesTab(api, RecipesPart.MINE, offered = RecipeUndoOffer.Deleted(10, "Pasta pesto")) }),
+    RECIPE_DELETED_NL(dutch = true, heightDp = 900, shows = "Pasta pesto verwijderd", content = { api, _ -> recipesTab(api, RecipesPart.MINE, offered = RecipeUndoOffer.Deleted(10, "Pasta pesto")) }),
+    // "Copy one of mine" asks which recipe; its sheet is Material's own window too, so this is its body.
+    COPY_ONE_OF_MINE(heightDp = 900, shows = "Lentil soup", content = { api, _ -> copyOneOfMine(api) }),
+    COPY_ONE_OF_MINE_NL(dutch = true, heightDp = 900, shows = "Lentil soup", content = { api, _ -> copyOneOfMine(api) }),
     // The editor (issues 342 and 534) on a recipe taken from the cooking site: two groups, rows that count, salt left out
     // on purpose, a unit of the site's own (the lemon) and a row that means nothing, flagged; the steps, the tags and the
     // footer. In both languages and at the largest font; the empty editor of a new recipe; and the sheet that chooses the
@@ -654,8 +670,8 @@ enum class Shot(
         content = { api, _ -> LogFoodScreen(api, FakeBackend.TODAY, {}, {}, null, LogFoodState.Place(FakeBackend.TODAY, "10:30", newFood = FoodSource.TYPED)) },
     ),
     // Cook mode the way it opens: the recipe's amounts, the first step current.
-    COOK_MODE(heightDp = 1400, content = { api, _ -> RecipeDetailScreen(api, 4, null, {}, {}, initiallyCooking = true) }),
-    COOK_MODE_NL(dutch = true, heightDp = 1400, content = { api, _ -> RecipeDetailScreen(api, 4, null, {}, {}, initiallyCooking = true) }),
+    COOK_MODE(heightDp = 1400, content = { api, _ -> RecipePageScreen(api, 4, null, {}, {}, {}, {}, initiallyCooking = true) }),
+    COOK_MODE_NL(dutch = true, heightDp = 1400, content = { api, _ -> RecipePageScreen(api, 4, null, {}, {}, {}, {}, initiallyCooking = true) }),
     // Two ingredients and the first step ticked, so that the dimmed rows and the moved highlight are to be seen.
     COOK_MODE_TICKED(heightDp = 1400, content = { api, _ -> cookModeTicked(api, setOf(0, 1), setOf(0)) }),
     // The Progress tab (issue 477): the trend and its chart, the week with three days logged (the third still going) and the
@@ -999,14 +1015,45 @@ private val pastedSample = """
 
 /** The Recipes tab on [part], with the recipes [selected] ticked. */
 @Composable
-private fun recipesTab(api: ApiClient, part: RecipesPart, selected: Set<Long>? = null) =
-    RecipesTab(api, allStores, part, {}, {}, {}, {}, {}, {}, initiallySelected = selected)
+private fun recipesTab(api: ApiClient, part: RecipesPart, selected: Set<Long>? = null, offered: RecipeUndoOffer? = null) =
+    RecipesTab(api, allStores, part, {}, {}, {}, {}, {}, {}, undo = offering(offered), initiallySelected = selected)
+
+/** Recipe [id]'s page, with the bar of [offered] when there is one. */
+@Composable
+private fun recipePage(api: ApiClient, id: Long, offered: RecipeUndoOffer? = null) =
+    RecipePageScreen(api, id, "NEVO online version 2025/9.0, RIVM, Bilthoven", {}, {}, {}, {}, undo = offering(offered))
+
+/** The app's bar with "Undo", offering [offered] from the start. */
+@Composable
+private fun offering(offered: RecipeUndoOffer?): RecipeUndo {
+    val scope = rememberCoroutineScope()
+    return remember { RecipeUndo(scope).also { undo -> offered?.let(undo::offer) } }
+}
+
+/** The menu of the stew, a meal or not ([isMeal]), as its sheet shows it. */
+@Composable
+private fun recipeMenu(isMeal: Boolean) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+            RecipeMenu("Chicken stew with coconut and spinach", isMeal, canCook = true, RecipeMenuActions({}, {}, {}, {}), onDismiss = {})
+        }
+    }
+}
+
+/** "Copy one of mine" with my recipes as [api] lists them. */
+@Composable
+private fun copyOneOfMine(api: ApiClient) {
+    val mine by produceState<List<RecipeSummary>?>(null) { value = api.recipes() }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer) { mine?.let { CopyOneOfMine(it, {}, {}) } ?: LoadingState() }
+    }
+}
 
 /** The body of the sheet "New recipe" opens; the sheet around it is drawn by Material and not pictured. */
 @Composable
 private fun newRecipeSheet() {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-        Surface(color = MaterialTheme.colorScheme.surfaceContainer) { NewRecipeWays(newRecipeWays(onPaste = {}, onTypeIt = {}, onAsk = {}), onCancel = {}) }
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer) { NewRecipeWays(newRecipeWays(onPaste = {}, onTypeIt = {}, onCopy = {}, onAsk = {}), onCancel = {}) }
     }
 }
 

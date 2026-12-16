@@ -3,18 +3,22 @@ package dev.tobins.mealplanner.app.recipes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.tobins.mealplanner.api.DeletedRecipe
 import dev.tobins.mealplanner.api.DiaryDay
 import dev.tobins.mealplanner.api.MappedLine
 import dev.tobins.mealplanner.api.OfferExclusionRequest
 import dev.tobins.mealplanner.api.PickInput
 import dev.tobins.mealplanner.api.RecipeDetail
+import dev.tobins.mealplanner.api.RecipeKind
 import dev.tobins.mealplanner.api.RecipeOffer
 import dev.tobins.mealplanner.api.RecipeOrder
 import dev.tobins.mealplanner.api.RecipePick
 import dev.tobins.mealplanner.api.RecipeServing
+import dev.tobins.mealplanner.api.RecipeSettings
 import dev.tobins.mealplanner.app.LoadState
 import dev.tobins.mealplanner.app.ScreenMemory
 import dev.tobins.mealplanner.app.Strings
+import dev.tobins.mealplanner.app.ui.ChangeQueue
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.changeFailure
@@ -22,9 +26,10 @@ import dev.tobins.mealplanner.app.ui.formatAmount
 import dev.tobins.mealplanner.app.ui.load
 import dev.tobins.mealplanner.app.ui.scaled
 import dev.tobins.mealplanner.app.ui.shortName
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 /**
  * What the recipe's page shows (issue 472): the recipe with its ingredients, a serving of it as the week's offers at the
@@ -70,10 +75,18 @@ internal val RecipePageData.oneServing: RecipeServing?
  * cannot be read the page shows the recipe alone. "Ingredients for N" ([servings]) starts at what the recipe makes and
  * scales the amounts ([lines]); it is also the number of servings a pick takes. "Log it now" logs a serving of the pick when
  * the recipe is picked and has one left, so that the pick counts it, else of the recipe.
+ *
+ * The page of a recipe of mine has its rating and its menu (issue 535): "Duplicate", "Not a meal" and "Delete" ([acting], one
+ * at a time: a tap while one is on its way does nothing). Where they lead the page hands to the app (the copy, "My
+ * recipes"), and so the bar with "Undo" there ([RecipeUndo]); "Undo" of a copy is this page's ([undoCopy]). A recipe of the
+ * bank has neither, only "Add to my recipes" ([add]). These changes of the recipe go to the server one at a time in the
+ * recipe's [changes], which outlive the page ([change]); the pick and the log are the page's own, as they were.
  */
 internal class RecipePageState(
     private val server: RecipePageServer,
     private val scope: CoroutineScope,
+    /** The recipe's changes on their way, which outlive this page ([ChangeQueues][dev.tobins.mealplanner.app.ui.ChangeQueues]). */
+    private val changes: ChangeQueue,
     memory: ScreenMemory,
     private val recipeId: Long,
     private val strings: () -> Strings,
@@ -119,8 +132,21 @@ internal class RecipePageState(
     /** The ingredient lines for [servings], each with the week's offer on it. */
     val lines: List<PageLine> get() = data?.let { pageLines(it.detail, it.serving, servings, strings()) }.orEmpty()
 
-    /** Loads the recipe and what lies beside it; whether the recipe was answered. */
-    suspend fun refresh(): Boolean = loaded.refresh {
+    /** Whether changes of the recipe made before the page was opened again were on their way when it was: its first load waits for them. */
+    private var behindEarlier = changes.busy
+
+    /**
+     * Loads the recipe and what lies beside it; whether the recipe was answered. The page opened again while the changes
+     * made on it before are on their way asks after them, as their answers went to the page that was left (issue 433).
+     */
+    suspend fun refresh(): Boolean = if (behindEarlier) {
+        changes.afterThoseMade { loadPage() }.also { behindEarlier = false }
+    } else {
+        loadPage()
+    }
+
+    /** Asks for the page: for [refresh], and from inside a change, which holds the queue's turn and must not wait for it again. */
+    private suspend fun loadPage(): Boolean = loaded.refresh {
         val detail = server.recipe(recipeId)
         val serving = beside { server.ranked(week, RecipeOrder.SAVING) }?.recipes?.firstOrNull { it.recipeId == recipeId }
         val pick = beside { server.picks(week) }?.picks?.firstOrNull { it.recipe.recipeId == recipeId }
@@ -199,6 +225,147 @@ internal class RecipePageState(
         }
     }
 
+    /** Whether the recipe is one of mine; false for a recipe of the bank, and while it loads. */
+    val mine: Boolean get() = data?.detail?.summary?.added == true
+
+    /** Whether the recipe is a meal, which "This week" ranks; false for a sauce or a side ("Not a meal"). */
+    val isMeal: Boolean get() = data?.detail?.summary?.kind == RecipeKind.MEAL
+
+    /** The rating tapped last while it is on its way; null when none is. */
+    private var tapped: Rated? by mutableStateOf(null)
+
+    /** The rating the page shows: the one tapped last while it is on its way, else the recipe's; null when it has none. */
+    val stars: Int? get() = tapped.let { if (it != null) it.stars else data?.detail?.summary?.rating }
+
+    /** True while "Duplicate", "Not a meal", "Delete", "Add to my recipes" or the "Undo" of a copy runs or waits its turn. */
+    var acting: Boolean by mutableStateOf(false)
+        private set
+
+    /** Whether the recipe was deleted here: a change made before that was known has nothing left to change. */
+    private var gone = false
+
+    /**
+     * Rates one of my recipes, or clears the rating for null. The stars show the tap at once, and every tap is sent in its
+     * turn, so that what is saved is what was tapped last. A failure says so and the stars show what the server has.
+     */
+    fun rate(rating: Int?) {
+        if (!mine) return
+        val tap = Rated(rating)
+        tapped = tap
+        change(RecipesMsg.RATING_FAILED, { server.rate(recipeId, rating) }, always = { if (tapped === tap) tapped = null }) { showDetail(it) }
+    }
+
+    /** "Duplicate": a copy of the recipe, "<name> (copy)", which [onCopied] opens. */
+    fun duplicate(onCopied: (RecipeDetail) -> Unit) = menuChange(RecipesMsg.COPY_FAILED, { server.copy(recipeId) }) { copy ->
+        onPage { onCopied(copy) }
+    }
+
+    /**
+     * "Delete": the recipe is deleted so that the server can bring it back for a while, and [onDeleted] leaves the page for
+     * "My recipes", where the bar offers "Undo". What was made on the page after it is not sent.
+     */
+    fun delete(onDeleted: (DeletedRecipe) -> Unit) = menuChange(RecipesMsg.DELETE_FAILED, { server.delete(recipeId) }) { deleted ->
+        gone = true
+        onPage { onDeleted(deleted) }
+    }
+
+    /**
+     * "Not a meal" ([meal] false) keeps the recipe out of "This week", and turned back ([meal] true) puts it in again; its
+     * slots stay as they are. The page is loaded again, as the week ranks it or not now, and a sentence says what it did.
+     */
+    fun setMeal(meal: Boolean) {
+        val summary = data?.detail?.summary ?: return
+        val kind = if (meal) RecipeKind.MEAL else RecipeKind.COMPONENT
+        menuChange(RecipesMsg.KIND_FAILED, { server.setSettings(recipeId, RecipeSettings(kind, summary.mealSlots)) }) {
+            showDetail(it)
+            loadPage()
+            scope.launch { voice.say(strings()(if (meal) RecipesMsg.NOW_A_MEAL else RecipesMsg.NOW_NOT_A_MEAL, summary.title)) }
+        }
+    }
+
+    /**
+     * "Add to my recipes" on a recipe of the bank: it is one of mine then, in the rotation, and the page shows it so, with its
+     * rating and its menu; [onAdded] offers "Undo" ([undoAdd]).
+     */
+    fun add(onAdded: (RecipeUndoOffer.Added) -> Unit) =
+        menuChange(RecipesMsg.ADDED_FAILED, { server.setAdded(recipeId, added = true) }, ofMine = false) { added ->
+            showDetail(added)
+            onPage { onAdded(RecipeUndoOffer.Added(recipeId, added.summary.title, unlinkedIngredients(listOf(added.summary)))) }
+        }
+
+    /** "Undo" on the bar after "Add to my recipes": the recipe goes back to the bank. */
+    fun undoAdd() = change(RecipesMsg.REMOVE_FAILED, { server.setAdded(recipeId, added = false) }) { showDetail(it) }
+
+    /** "Undo" on the bar of [copied], shown on the copy's page: the copy is deleted, and [onUndone] opens the original again. */
+    fun undoCopy(copied: RecipeUndoOffer.Copied, onUndone: (Long) -> Unit) =
+        menuChange(RecipesMsg.DELETE_FAILED, { server.deleteForGood(copied.copyId) }) {
+            gone = true
+            onPage { onUndone(copied.originalId) }
+        }
+
+    /**
+     * A [change] of the menu or the header: one at a time ([acting]), a tap while one is on its way does nothing. The menu is
+     * a recipe of mine's ([ofMine]), "Add to my recipes" one of the bank's.
+     */
+    private fun <T> menuChange(failed: RecipesMsg, send: suspend () -> T, ofMine: Boolean = true, done: suspend (T) -> Unit) {
+        if (acting || data == null || mine != ofMine) return
+        acting = true
+        change(failed, send, always = { acting = false }, done = done)
+    }
+
+    /**
+     * Makes a change of the recipe on the server in its turn ([ChangeQueue]), as the recipe's screen always did (issues 399,
+     * 401 and 433): one made while another runs is sent once that one has ended, and one made as the person leaves is sent
+     * all the same. [done] gets the answer and [always] runs at the end of the turn. A failure is said beside the line of
+     * changes; when no answer came in time the change may have been made all the same, so the page is asked for again in the
+     * same turn (issue 437), and a change waiting behind it works from what the server has. Nothing is sent once the recipe
+     * was deleted here.
+     */
+    private fun <T> change(failed: RecipesMsg, send: suspend () -> T, always: () -> Unit = {}, done: suspend (T) -> Unit) {
+        changes.inTurn {
+            // The changes made before this page was opened again have ended by now: a later load need not wait for them.
+            behindEarlier = false
+            try {
+                if (gone) return@inTurn
+                when (val result = load(send)) {
+                    is Load.Ready -> done(result.value)
+                    is Load.Failed -> {
+                        // In this change's turn: straight to the server, not through [refresh], which would wait for this turn.
+                        val sentence = changeFailure(result, failed) { loadPage() }
+                        scope.launch { voice.say(sentence) }
+                        if (result.lostConnection && !result.timedOut) loadPage()
+                    }
+                    Load.Loading -> Unit
+                }
+            } finally {
+                always()
+            }
+        }
+    }
+
+    /**
+     * Runs [block], which acts on the page (leaves it, opens another), while the person is on it: a change sent after they
+     * left must not take them from the screen they went to.
+     */
+    private fun onPage(block: () -> Unit) {
+        if (scope.isActive) block()
+    }
+
+    /**
+     * Shows a change's answer. While the page is still loading (opened again after the phone turned, an "Undo" tapped at
+     * once) it shows the recipe alone, so that the load's answer, which the server may have read before the change, does
+     * not undo it on the page (issue 439); the page is then asked for again to have what lies beside it.
+     */
+    private fun showDetail(detail: RecipeDetail) {
+        val current = data
+        if (current != null) {
+            loaded.value = Load.Ready(current.copy(detail = detail))
+        } else {
+            loaded.value = Load.Ready(RecipePageData(detail, null, null, null))
+            scope.launch { loadPage() }
+        }
+    }
+
     private fun showPick(pick: RecipePick?) {
         data?.let { loaded.value = Load.Ready(it.copy(pick = pick)) }
     }
@@ -207,6 +374,9 @@ internal class RecipePageState(
         data?.let { loaded.value = Load.Ready(it.copy(day = day)) }
     }
 }
+
+/** A rating tapped: [stars], or null for none; each tap is its own, so that the last one is known by identity. */
+private class Rated(val stars: Int?)
 
 /**
  * What eating one serving today leaves of the day's targets: the kcal [kcalLeft] (negative when over), and the protein and

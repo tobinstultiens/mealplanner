@@ -218,7 +218,17 @@ The cooking site is a bank of recipes to choose from, not the list of what an ac
   (`{"added": false}`) returns it to the bank with its rating, kind and slots kept for when it is added
   again; that is refused (409, naming the days) while it is planned this week or later, and while it is
   the breakfast or snack routine. A recipe made in the app has no bank to go back to: it is deleted
-  (`DELETE /api/recipes/{id}`), and putting it back is refused. Deleting a recipe that is a routine unpins it, so
+  (`DELETE /api/recipes/{id}`), and putting it back is refused. Deleting it from its page in the app (issue 535) goes
+  through `POST /api/recipes/{id}/delete` instead, which answers `{"recipeId", "title", "toBank"}`: refused as a deletion
+  is, it deletes the recipe but keeps what it took (its lines, toppings, rating and settings, its picks with the servings
+  the diary ate of them, the planning screen's picks, its routine) in the server's memory for five minutes, and a recipe
+  taken from the cooking site and not changed in the app goes back to the bank at once (`"toBank": true`), as putting it
+  back does. `POST /api/recipes/{id}/restore` then brings it back as it was, with its own id, once; after five minutes, a
+  second time, for another account or after the server restarted it answers 404, and when the recipe was added from the
+  bank again meanwhile 409. A deleted recipe's picture goes with the next sync. `POST /api/recipes/{id}/copy` makes a copy
+  of one of my recipes (201): "<name> (copy)", made in the app and in the rotation, with the same section, tags, servings,
+  steps, lines with their links, toppings, kind and slots; not its rating, picture or picks. A recipe of the bank or of
+  another account cannot be copied (409, 404). Deleting a recipe that is a routine unpins it, so
   the planner fills that slot from the rotation again. A routine whose recipe was deleted before deleting did that
   (issue 398) is read as not pinned (`GET /api/routines`), and saving the routines (`PUT /api/routines`) leaves it
   out, also when an app sends it back as it read it earlier. Ingredient amounts may be written with a decimal
@@ -988,8 +998,16 @@ The app shows these in the Recipes tab (issue 472, `docs/design/redesign/Recipes
   no ingredient is linked to says it was not counted and leads to the screen that links lines to foods. "Pick for this week"
   picks with the servings shown; "Log it now" logs a serving of the pick when the recipe is picked and has one left (so that
   the pick counts it), else of the recipe, and the page asks the diary again. A recipe with no number of servings shows no
-  serving and no buttons, only a line that asks for one. The menu at the top has the editor, cook mode and "Recipe settings",
-  the recipe screen of before with its rating and the rest; a recipe of the bank has that screen only.
+  serving and no buttons, only a line that asks for one.
+- Every recipe opens on that page (issue 535, `docs/design/recipes-ux/Recipe.dc.html`). One of mine has "Edit" and a menu in
+  its header, its rating below the numbers (tapping the current star clears it), and its steps below the ingredients with
+  "Cook: one step a screen" into cook mode. The menu holds "Duplicate" (a copy, "<name> (copy)", opens with a bar offering
+  "Undo" for five seconds, which deletes the copy and opens the original again), "Cook", "Not a meal" (kind `COMPONENT`:
+  kept out of "This week"; the menu then offers "A meal after all") and "Delete", which asks nothing: the recipe is deleted
+  and "My recipes" opens with a bar offering "Undo" for five seconds, which brings it back as it was and opens it. A recipe
+  of the bank has "Add to my recipes" in place of "Edit" and the menu, no rating and no buttons below until it is added, and
+  a bar offering "Undo" after adding. "Copy one of mine" in the New recipe sheet asks which of my recipes and opens its copy
+  in the editor. NEVO is credited at the foot of a page that shows its values.
 
 ## Web client
 
@@ -1482,6 +1500,7 @@ API overview: `/api/registration` and `/api/registrations` (asking for an accoun
 "Accounts and login"), `/api/recipes` (my recipes; `POST` and `PUT /api/recipes/{id}` with the ingredients as `lines`,
 each with the catalogue ingredient it is, or as the text of the import format, see "A recipe's lines and their
 ingredients"; `PUT` and `DELETE` also for a recipe taken from the cooking site, the account's own copy; `POST /api/recipes/lines` looks lines up without saving; `POST /api/recipes/link` reads the recipe of a linked page without saving, see "Reading a link";
+`POST /api/recipes/{id}/copy`, `/delete` and `/restore` for "Duplicate" and "Delete" with "Undo";
 `GET /api/recipes/bank` the bank, `PUT /api/recipes/{id}/added` with
 `{"added": true, "inRotation": true}` and `PUT /api/recipes/{id}/rotation` with `{"inRotation": false}` answering the
 recipe, `PUT /api/recipes/added` and `PUT /api/recipes/rotation` with `{"ids": [1, 2, 3], ...}` for many at once
