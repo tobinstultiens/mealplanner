@@ -43,6 +43,7 @@ import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.IngredientSection
 import dev.tobins.mealplanner.api.LogEntry
+import dev.tobins.mealplanner.api.LoginToken
 import dev.tobins.mealplanner.api.LogFoodInput
 import dev.tobins.mealplanner.api.LogTextInput
 import dev.tobins.mealplanner.api.LabelNutrition
@@ -184,6 +185,39 @@ class AccountsTest {
         val alicesSection = alice.get("/api/ingredients/sections").body<List<IngredientSection>>().single { it.ingredientId == onion.id }
         assertEquals("FRUIT_VEG", alicesSection.section)
         assertEquals(HttpStatusCode.BadRequest, alice.put("/api/ingredients/${onion.id}/section") { setBody(SectionChoice("AISLE_42")) }.status)
+    }
+
+    /** Issue 578: a login of the server's own is one account's, on one device: it reads, changes and ends nothing of another's. */
+    @Test
+    fun aLoginOfTheServerReadsAndEndsNothingOfAnotherAccount() = testApplication {
+        start()
+        val aliceLogin = clientFor("alice").post("/api/auth/login").body<LoginToken>().token
+        val aliceElsewhere = clientFor("alice").post("/api/auth/login").body<LoginToken>().token
+        val bobLogin = clientFor("bob").post("/api/auth/login").body<LoginToken>().token
+        val hers = clientFor(aliceLogin)
+        val his = clientFor(bobLogin)
+        val stew = hers.post("/api/recipes") { setBody(recipe) }.body<RecipeDetail>().summary
+        hers.put("/api/weights/2026-11-10") { setBody(70.0) }
+
+        assertEquals("alice", hers.get("/api/me").body<Me>().username)
+        assertEquals("bob", his.get("/api/me").body<Me>().username)
+        assertEquals(emptyList(), his.get("/api/recipes").body<List<RecipeSummary>>())
+        assertEquals(HttpStatusCode.NotFound, his.get("/api/recipes/${stew.id}").status)
+        assertEquals(HttpStatusCode.NotFound, his.put("/api/recipes/${stew.id}") { setBody(recipe.copy(title = "Bob's now")) }.status)
+        assertEquals(HttpStatusCode.NotFound, his.delete("/api/recipes/${stew.id}").status)
+        assertEquals(emptyList(), his.get("/api/weights").body<WeightLog>().entries)
+
+        // His selector with her secret, or hers with his, is no login at all.
+        val (herSelector, herSecret) = aliceLogin.removePrefix("mpl.").split('.')
+        val (hisSelector, hisSecret) = bobLogin.removePrefix("mpl.").split('.')
+        for (mixed in listOf("mpl.$hisSelector.$herSecret", "mpl.$herSelector.$hisSecret")) {
+            assertEquals(HttpStatusCode.Unauthorized, clientFor(mixed).get("/api/me").status, mixed)
+        }
+        // His "Log out" ends his login only; hers on both her devices go on, with her data as it was.
+        assertEquals(HttpStatusCode.NoContent, his.delete("/api/auth/login").status)
+        assertEquals(HttpStatusCode.Unauthorized, his.get("/api/me").status)
+        assertEquals(listOf("Alice's stew"), hers.get("/api/recipes").body<List<RecipeSummary>>().map { it.title })
+        assertEquals(1, clientFor(aliceElsewhere).get("/api/weights").body<WeightLog>().entries.size)
     }
 
     @Test

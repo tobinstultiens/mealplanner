@@ -87,7 +87,24 @@ offers, regular prices, their history and the NEVO data are shared.
   answered after the log-out, or after another login, is dropped as well. Log in waits while a login is being
   started or exchanged, in the settings as on the login screen; of two logins started at once all the same,
   only the last one started may log in, whichever server answers first.
-- An access token the server refuses is renewed with the refresh token. When the provider refuses that
+- **The server's own login** (issue 578). The provider's refresh token lasts only as long as the provider says
+  (Authelia: 90 minutes by default), so the app no longer depends on it: right after a login it trades the provider's
+  access token for a login of the server for that one device (`POST /api/auth/login`, answered
+  `{"token": "mpl.…", "days": 90}`) and sends that token from then on; the provider's tokens are not kept. A login
+  lasts 90 days since it was last used (`MEALPLANNER_LOGIN_DAYS`), and every use renews it (written at most once an
+  hour, so it may last up to an hour longer); a device not used for that long logs in again. "Log out" ends that
+  device's login on the server (`DELETE /api/auth/login`, sent in the background; the device forgets it at once, and
+  without an answer it is left to run out), and the account's other devices stay logged in. Once the server answers
+  the login 401 it has ended (run out, ended by the owner, or a database put back from before it): the session ends at
+  once on the login screen, saying the login ran out or was ended, without asking the provider. Only an access token
+  issued in the last 10 minutes makes a login, and a login of the server makes no other, so that a token found
+  somewhere gives no more than it did before. The server keeps only the token's selector, which finds its row, and
+  the SHA-256 of its 256-bit secret (`serverLogin`), compared in constant time: nothing read from the database or a
+  backup logs in. A session stored by an app from before this, or made at a server without the route (404, or no
+  answer), goes on with the provider's tokens as below, and is traded at its next renewal that works. The web client
+  logs in the same way, keeping the login in `localStorage`. Installed apps up to v0.1.18 never ask for it and keep
+  using the provider's tokens, which the server accepts as before.
+- With the provider's tokens, an access token the server refuses is renewed with the refresh token. When the provider refuses that
   (400 or 401, or there is no refresh token) the session ends at once on the login screen, saying the login
   ran out or was ended. Another error from the token endpoint ends it only when it goes on (issue 198): on
   the third failed renewal in a row, when the first failure of the run was at least 24 hours earlier if any
@@ -124,8 +141,11 @@ offers, regular prices, their history and the NEVO data are shared.
   finds it again once it is in the group. `GET /api/auth/config` names the `groups` scope only while the setting is
   on (a provider refuses a login asking for a scope its client may not have), and the apps ask for exactly the
   scopes it names, installed ones up to v0.1.9 included. Authelia reads the account's groups again for every token
-  it issues, a renewal too, so taking someone out of the group stops them at their next renewal (an access token
-  lives an hour by default).
+  it issues, a renewal too, so taking someone out of the group stops the provider's tokens at their next renewal (an
+  access token lives an hour by default). A login of the server was checked when it was made, and remembers the group
+  it was let in under: one made while the server let in another group, or everyone, ends at its next use, so switching
+  the setting on asks every device to log in again once. Taking someone out of the group does not end the logins
+  they have; the owner ends them (`docs/deploy.md`, "How long a login lasts, and ending one").
 - On that 403 the app ends the session at once, as when the provider refuses a renewal, and the login screen says
   "This account may not use the meal planner yet. Ask the person who runs this server." (`not_in_group`), or asks
   to log in again (`no_groups`); it opens no login page by itself after it. Only when the refused token is still
@@ -1440,6 +1460,7 @@ installed side by side: they share the application id but not the signing key.
 | `MEALPLANNER_OIDC_ISSUER` | unset | OpenID Connect issuer whose access tokens are accepted, e.g. `https://authelia.example.nl`; without it nobody can log in |
 | `MEALPLANNER_OIDC_CLIENT_ID` | `mealplanner` | The app's client id at the issuer |
 | `MEALPLANNER_OIDC_GROUP` | unset | Only accounts whose access token lists this group (`groups` claim) may use the server; unset: every account of the issuer. Switch it on only as `docs/deploy.md`, "Who may use it", says, or people are locked out |
+| `MEALPLANNER_LOGIN_DAYS` | `90` | How long the server's own login of a device lasts since it was last used, in whole days (1 or more; anything else stops the server at start). Every use renews it. See "The server's own login" and `docs/deploy.md`, "How long a login lasts, and ending one", for how the owner ends an account's logins |
 | `MEALPLANNER_OWNER` | unset | Username that claims the data from before accounts; unset: the first login |
 | `MEALPLANNER_ANDROID_CERTS` | unset | SHA-256 fingerprints of the app's signing certificates, for `assetlinks.json` |
 | `MEALPLANNER_DATA_DIR` | the database's directory | Where per-account cooking repo clones go (and the server's, without `COOKING_REPO_PATH`) |

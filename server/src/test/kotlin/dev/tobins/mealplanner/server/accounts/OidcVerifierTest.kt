@@ -1,17 +1,9 @@
 package dev.tobins.mealplanner.server.accounts
 
-import com.auth0.jwt.JWT
 import com.auth0.jwt.JWTCreator
-import com.auth0.jwt.algorithms.Algorithm
-import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.runBlocking
-import java.net.InetSocketAddress
 import java.security.KeyPair
-import java.security.KeyPairGenerator
-import java.security.interfaces.RSAPrivateKey
-import java.security.interfaces.RSAPublicKey
 import java.time.Instant
-import java.util.Base64
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -22,53 +14,28 @@ import kotlin.test.assertNull
  * JWKS served over HTTP, and tokens signed with its key, as Authelia issues them.
  */
 class OidcVerifierTest {
-    private val keys: KeyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
-    private val other: KeyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
-    private val server: HttpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-    private val issuer: String
-
-    init {
-        issuer = "http://127.0.0.1:${server.address.port}"
-        val publicKey = keys.public as RSAPublicKey
-        fun b64(bytes: ByteArray) = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes.dropWhile { it == 0.toByte() }.toByteArray())
-        val jwks = """{"keys":[{"kty":"RSA","kid":"main","use":"sig","alg":"RS256","n":"${b64(publicKey.modulus.toByteArray())}","e":"${b64(publicKey.publicExponent.toByteArray())}"}]}"""
-        val discovery = """{"issuer":"$issuer","authorization_endpoint":"$issuer/api/oidc/authorization","token_endpoint":"$issuer/api/oidc/token","userinfo_endpoint":"$issuer/api/oidc/userinfo","jwks_uri":"$issuer/jwks.json"}"""
-        fun serve(path: String, body: () -> String) = server.createContext(path) { exchange ->
-            val bytes = body().toByteArray()
-            exchange.responseHeaders.add("Content-Type", "application/json")
-            exchange.sendResponseHeaders(if (path.endsWith("userinfo") && exchange.requestHeaders["Authorization"] == null) 401 else 200, bytes.size.toLong())
-            exchange.responseBody.use { it.write(bytes) }
-        }
-        serve("/.well-known/openid-configuration") { discovery }
-        serve("/jwks.json") { jwks }
-        serve("/api/oidc/userinfo") { """{"sub":"user-1","preferred_username":"tobins","name":"Tobin"}""" }
-        server.start()
-    }
+    private val provider = LocalProvider()
+    private val other: KeyPair = LocalProvider.newKeys()
+    private val issuer = provider.issuer
 
     @AfterTest
-    fun stop() = server.stop(0)
+    fun stop() = provider.close()
 
     private fun token(
-        signer: KeyPair = keys,
+        signer: KeyPair? = null,
         iss: String = issuer,
         clientId: String = "mealplanner",
         expires: Instant = Instant.now().plusSeconds(300),
         claims: JWTCreator.Builder.() -> Unit = {},
-    ): String = JWT.create()
-        .withKeyId("main")
-        .withIssuer(iss)
-        .withSubject("user-1")
-        .withAudience(clientId)
-        .withClaim("client_id", clientId)
-        .withExpiresAt(expires)
-        .apply(claims)
-        .sign(Algorithm.RSA256(signer.public as RSAPublicKey, signer.private as RSAPrivateKey))
+    ): String = provider.token(signer, iss, clientId = clientId, expires = expires, claims = claims)
 
     @Test
     fun acceptsOnlyValidTokensForThisApp() = runBlocking {
         val verifier = OidcVerifier(issuer, "mealplanner")
 
         assertEquals("user-1", verifier.verify(token())?.subject)
+        val issued = Instant.now().minusSeconds(60).truncatedTo(java.time.temporal.ChronoUnit.SECONDS)
+        assertEquals(issued, verifier.verify(provider.token(issued = issued))?.issuedAt, "when it was issued, for a login of the server (issue 578)")
         assertNull(verifier.verify(token(signer = other)), "signed with another key")
         assertNull(verifier.verify(token(iss = "https://elsewhere.example.org")), "another issuer")
         assertNull(verifier.verify(token(clientId = "homeassistant")), "issued to another app")

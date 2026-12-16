@@ -151,7 +151,10 @@ class OidcVerifier(
                 verified.audience.orEmpty().contains(clientId)
             val subject = verified.subject
             if (!forThisApp || subject.isNullOrBlank()) return null
-            Identity(subject, verified.getClaim("preferred_username").asString(), verified.getClaim("name").asString(), groupsOf(verified.getClaim(GROUPS)))
+            Identity(
+                subject, verified.getClaim("preferred_username").asString(), verified.getClaim("name").asString(), groupsOf(verified.getClaim(GROUPS)),
+                verified.issuedAt?.toInstant(),
+            )
         } catch (e: Exception) {
             log.debug("Rejected a token: ${e.message}")
             null

@@ -203,13 +203,17 @@ The accounts (`accounts`), as their classes came out of `UserRepository` and `Pr
 | `AccountStore` | The accounts' store: reads and writes the accounts (`appUser`) and their small settings by account (`userMeta`, both `User.sq`); shared by every account |
 | `ProfileStore` | The profile's store: reads and writes the account's profile, one JSON value in `userMeta`, for one account |
 | `Logins` | Logging in: the account of an identity the provider vouched for, made or claimed (the data from before accounts) on its first login, its names kept as the provider says them; whether an identity is an account already; which account is the owner's |
+| `ServerLoginStore` | The store of the server's own logins (`serverLogin`, `ServerLogin.sq`, issue 578): finds one by its selector, writes, renews and deletes them; shared by every account |
+| `ServerLogins` | The server's own login of a device (issue 578): made from a fresh access token of the provider, the account a token logs in while it was used in the last 90 days (renewing it), "Log out", and the expiry |
 | `Profiles` | The account's profile, with the targets and the portion range it gives, as every feature reads it; saving it, keeping what an older app does not send |
 
-The accounts have two stores, by the rule above. The accounts themselves belong to no account: `AccountStore` is built
+The accounts have three stores, by the rule above. The accounts themselves belong to no account: `AccountStore` is built
 once for the server, as `PriceStore` is, and so names an account where a setting is one's; `Logins` is built on it once,
 in `Application.kt`, and the cooking sites' sync (`CookingSync`, which reads and writes every account's cooking-site
 settings) is given it, as are the start and the NEVO import, which read every account's id from it. The profile is the account's own: `ProfileStore`
-is built for one account, and `Profiles` with it, in `UserScope`, as `OfferExclusionStore` is beside `PriceStore`. Every
+is built for one account, and `Profiles` with it, in `UserScope`, as `OfferExclusionStore` is beside `PriceStore`. The
+server's own logins are found by their token before any account is known, so `ServerLoginStore` is built once for the
+server too, and `ServerLogins` on it and `AccountStore`, in `Application.kt`, where the login is checked. Every
 other feature takes `Profiles`, as it took the repository before. The login (`Auth.kt`) and the app's login pages
 (`AppLogin.kt`) call no query and were classes of their own before.
 

@@ -11,6 +11,9 @@ import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.askWhatIsDue
 import dev.tobins.mealplanner.app.askWhatIsDueIfWanted
 import dev.tobins.mealplanner.app.logOut
+import dev.tobins.mealplanner.app.saveServerSettings
+import dev.tobins.mealplanner.app.serverSettings
+import dev.tobins.mealplanner.app.shopping.ShoppingCache
 import dev.tobins.mealplanner.app.notifications
 import dev.tobins.mealplanner.app.saveNotificationOn
 import dev.tobins.mealplanner.app.ui.CommonMsg
@@ -98,10 +101,14 @@ class LoginTest {
      * [refreshStatus] instead of tokens when set, or no answer at all when [offline]; the token exchange of
      * a login fails with [exchangeFailure] when set. A token request waits for [gate] when there is one, and
      * a server's login settings for its host's gate in [configGates]. The answers are made on [dispatcher]
-     * when given: the test's own, so that a test knows when they are all made.
+     * when given: the test's own, so that a test knows when they are all made. With [serverLogins] the server
+     * makes logins of its own (issue 578), `mpl.login-1` and on, and notes each call to them there, as
+     * `POST access-1` or `DELETE mpl.login-1`, completing [ended] at a DELETE; without, it is a server from before them (404).
      */
     private fun fakeProvider(
         forms: MutableList<Map<String, String>>,
+        serverLogins: MutableList<String>? = null,
+        ended: CompletableDeferred<Unit>? = null,
         refuseRefresh: Boolean = false,
         refreshStatus: HttpStatusCode? = null,
         offline: Boolean = false,
@@ -116,6 +123,15 @@ class LoginTest {
                 addHandler { request ->
                     val json = headersOf(HttpHeaders.ContentType, "application/json")
                     when (request.url.encodedPath) {
+                        "/api/auth/login" if serverLogins != null -> {
+                            serverLogins += "${request.method.value} ${request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer ")}"
+                            if (request.method.value == "DELETE") {
+                                ended?.complete(Unit)
+                                respond("", HttpStatusCode.NoContent)
+                            } else {
+                                respond("""{"token":"mpl.login-${serverLogins.count { it.startsWith("POST") }}","days":90}""", headers = json)
+                            }
+                        }
                         "/api/auth/config" -> {
                             configGates[request.url.host]?.await()
                             respond(
@@ -256,6 +272,120 @@ class LoginTest {
         assertEquals(null, deliver(login, refusal), "the refusal ended the login; again it is let pass")
         assertEquals(null, storage.session())
         assertTrue(forms.isEmpty())
+    }
+
+    // --- The server's own login (issue 578): traded for the provider's tokens, renewed by the server, ended by Log out.
+
+    private val mine = "https://meals.example.nl"
+
+    @Test
+    fun aLoginIsTradedForTheServersOwnLoginOfThisDevice() = runTest {
+        val storage = MemorySettingsStorage()
+        val forms = mutableListOf<Map<String, String>>()
+        val trades = mutableListOf<String>()
+        val login = Login(storage, fakeProvider(forms, trades))
+
+        val session = login.finish("$mine/app/login?code=the-code&state=${startedLogin(login)}")
+        assertEquals(Session("mpl.login-1", refreshToken = null, expiresAt = Long.MAX_VALUE, loginServer = mine), session)
+        assertEquals(session, storage.session(), "the provider's tokens are not kept")
+        assertEquals(listOf("POST access-1"), trades, "traded with the access token just issued")
+        assertTrue(login.stillWorks(session), "it runs out by no clock of the device")
+    }
+
+    @Test
+    fun aServerWithoutLoginsOfItsOwnKeepsTheProvidersTokens() = runTest {
+        val storage = MemorySettingsStorage()
+        val login = Login(storage, fakeProvider(mutableListOf()))
+        val session = login.finish("$mine/app/login?code=the-code&state=${startedLogin(login)}")
+        assertEquals(Session("access-1", "refresh-1", session.expiresAt), session)
+        assertEquals(null, session.loginServer)
+    }
+
+    @Test
+    fun aSessionOfTheProvidersTokensBecomesALoginOfTheServerAtItsNextRenewal() = runTest {
+        // Stored by the app before this one, or made while the server had no logins of its own.
+        val storage = MemorySettingsStorage().apply { saveSession(Session("old", "good", 0)) }
+        val forms = mutableListOf<Map<String, String>>()
+        val trades = mutableListOf<String>()
+        val logins = exchange(storage, fakeProvider(forms, trades))
+
+        assertEquals("mpl.login-1", logins.renew(mine, refused = "old")?.accessToken)
+        assertEquals(listOf("refresh_token"), forms.map { it["grant_type"] })
+        assertEquals(listOf("POST access-1"), trades)
+        assertEquals(mine, storage.session()?.loginServer)
+    }
+
+    /**
+     * The app's state when the server ended its login (90 days unused, ended by the owner, or a database put back): the
+     * login screen once, saying the login ran out or was ended, with no login page over it and no provider asked; the
+     * server address stays as it was kept, and the account's stored lists go, as at every end of a session.
+     */
+    @Test
+    fun aLoginOfTheServerThatEndedLeadsToTheLoginScreenOnce() = runTest {
+        val storage = MemorySettingsStorage().apply {
+            saveServerSettings(ServerSettings(mine))
+            saveSession(Session("mpl.login-1", expiresAt = Long.MAX_VALUE, loginServer = mine))
+        }
+        // A row ticked on the shopping list that has not reached the server yet.
+        ShoppingCache(storage).choose("2026-11-16", "i1", checked = true, today = "2026-11-16")
+        val forms = mutableListOf<Map<String, String>>()
+        val trades = mutableListOf<String>()
+        val logins = exchange(storage, fakeProvider(forms, trades))
+        var endings = 0
+        // As App does when a renewal comes back empty.
+        val api = ApiClient(server, storage.session(), api { null }) { refused ->
+            logins.renew(mine, refused) ?: null.also {
+                if (storage.session() == null) {
+                    storage.logOut()
+                    endings++
+                }
+            }
+        }
+
+        // The first screens ask at once; each is refused.
+        val first = async { load { api.me() } }
+        val second = async { load { api.me() } }
+        assertEquals(listOf(401, 401), listOf(first.await(), second.await()).map { (it as Load.Failed).status })
+        assertEquals(null, storage.session())
+        assertEquals(LoggedOut.EXPIRED, storage.loggedOut())
+        assertTrue(endings >= 1)
+        assertFalse(logins.claimAutoOpen(serverKnown = true), "the login screen says why, under no login page")
+        assertTrue(forms.isEmpty() && trades.isEmpty(), "neither the provider nor the server was asked to renew it")
+        assertEquals(mine, storage.serverSettings(ServerSettings("https://elsewhere.example.org")).url, "the address typed stays")
+        assertEquals(emptyMap(), ShoppingCache(storage).pending("2026-11-16"), "the account's unsent ticks go with the session, as at every end of one")
+
+        // Logged in again from that screen, the app has a new login of the server.
+        logins.deliver("$mine/app/login?code=again&state=${startedLogin(logins)}")
+        assertEquals("mpl.login-1", (logins.outcome() as LoginProgress.Done).session.accessToken)
+        assertEquals(null, storage.loggedOut())
+        api.close()
+    }
+
+    @Test
+    fun logOutEndsTheLoginOnTheServerAndForgetsItAtOnce() = runTest {
+        val storage = MemorySettingsStorage()
+        val trades = mutableListOf<String>()
+        val ended = CompletableDeferred<Unit>()
+        val logins = exchange(storage, fakeProvider(mutableListOf(), trades, ended = ended))
+        logins.deliver("$mine/app/login?code=c&state=${startedLogin(logins)}")
+        assertTrue(logins.outcome() is LoginProgress.Done)
+
+        logins.logOut()
+        assertEquals(null, storage.session(), "gone from the device before the server answers")
+        assertEquals(LoggedOut.BY_USER, storage.loggedOut())
+        ended.await()
+        assertEquals(listOf("POST access-1", "DELETE mpl.login-1"), trades)
+    }
+
+    @Test
+    fun logOutWithoutAnAnswerStillForgetsTheLogin() = runTest {
+        val storage = MemorySettingsStorage().apply { saveSession(Session("mpl.login-1", expiresAt = Long.MAX_VALUE, loginServer = mine)) }
+        val unreachable = HttpClient(MockEngine { throw IllegalStateException("No network") })
+        val logins = LoginExchange(storage, backgroundScope, Login(storage, unreachable))
+        logins.logOut()
+        advanceUntilIdle()
+        assertEquals(null, storage.session())
+        assertEquals(LoggedOut.BY_USER, storage.loggedOut())
     }
 
     // --- The login as the app goes through it: LoginExchange, which the platform keeps longer than the screen.
