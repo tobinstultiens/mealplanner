@@ -576,6 +576,7 @@ class RecipeEditorStateTest {
         assertEquals(listOf("ingredients"), screen.server.asked, "no lines to look up")
         assertTrue(screen.state.ready)
         assertEquals(text, screen.state.draft.instructions)
+        assertEquals("", screen.state.draft.title, "no name is guessed")
         assertEquals(emptyList(), screen.state.draft.rows)
         assertEquals(listOf("No ingredients were found in the text: all of it is in the steps."), screen.said)
 

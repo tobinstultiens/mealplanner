@@ -155,10 +155,14 @@ class RecipeReaderTest {
     }
 
     @Test
-    fun aTextWithoutIngredientsIsTheStepsAsAWhole() {
+    fun aTextWithoutIngredientsIsTheStepsAsAWholeWithNoName() {
         val text = "Toast with butter\nToast the bread.\nPut butter on it."
         val recipe = RecipeReader.read(text)
-        assertEquals("Toast with butter", recipe.name)
+        assertEquals("", recipe.name, "no name is guessed: the whole text is the steps")
+        assertEquals(text, recipe.steps)
+        val sentences = RecipeReader.read("Mix the dough well and let it rest for an hour.\nBake it for twenty minutes.")
+        assertEquals("", sentences.name)
+        assertEquals("Mix the dough well and let it rest for an hour.\nBake it for twenty minutes.", sentences.steps)
         assertEquals(emptyList(), recipe.ingredientLines)
         assertEquals(text, recipe.steps)
     }

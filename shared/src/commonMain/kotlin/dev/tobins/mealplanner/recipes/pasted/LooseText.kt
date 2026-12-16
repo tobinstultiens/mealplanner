@@ -13,7 +13,7 @@ package dev.tobins.mealplanner.recipes.pasted
  * - Where there is no heading, a line that starts with an amount (`200 g`, `1/2`, `½`, `2-3`, `2 to 3`), with or without a
  *   list mark, is an ingredient and any other line a step. A number followed by a dot and a word (`1. Heat the oven`)
  *   is a numbered step, not an amount.
- * - A text with no ingredient gives none, and the whole text as the steps.
+ * - A text with no ingredient gives none, no name (nothing tells a title from a first step) and the whole text as the steps.
  */
 internal object LooseText {
     private val ingredientHeadings = setOf("ingredients", "ingredient", "ingrediënten", "ingredienten")
@@ -50,7 +50,7 @@ internal object LooseText {
                 else -> steps += line
             }
         }
-        if (ingredients.none { !it.startsWith("#") }) return PastedRecipe(name, servings, minutes, emptyList(), lines.joinToString("\n"), fixedForm = false)
+        if (ingredients.none { !it.startsWith("#") }) return PastedRecipe("", servings, minutes, emptyList(), lines.joinToString("\n"), fixedForm = false)
         return PastedRecipe(name, servings, minutes, ingredients, steps.joinToString("\n"), fixedForm = false)
     }
 
