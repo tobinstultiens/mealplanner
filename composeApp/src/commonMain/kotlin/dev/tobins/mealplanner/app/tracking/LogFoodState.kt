@@ -94,6 +94,8 @@ internal sealed interface LogRow {
         val grams: Double?,
         val proteinG: Double?,
         val fibreG: Double?,
+        /** The other amounts picked of the food, in units that cannot be added to [amount] (see [Pick]); empty for nearly every row. */
+        val also: List<Pick.OfFood> = emptyList(),
         /** The NEVO food this row stands for, while the account has no ingredient of it. */
         val newFood: Food? = null,
         /** Whether the food is one the account made, with values of its own, which "Edit food" can change. */
@@ -637,13 +639,21 @@ internal class LogFoodState(
         return byId[item.ingredientId]?.let { foodRow(it, item.amount, item.unit) }
     }
 
-    /** [ingredient]'s row: in the amount picked of it, else in [amount] of [unit]. */
+    /**
+     * [ingredient]'s row: in the amount picked of it, else in [amount] of [unit]. A food picked in two units that cannot be
+     * added shows both amounts and counts both, as the footer does; the weight is told only of a single amount.
+     */
     private fun foodRow(ingredient: Ingredient, amount: Double, unit: String): LogRow.OfFood {
-        val picked = picks.filterIsInstance<Pick.OfFood>().firstOrNull { it.ingredientId == ingredient.id }
-        val pick = picked ?: Pick.OfFood(ingredient.id, amount, unit)
-        val counted = amountOf(ingredient, pick.amount, pick.unit)
+        val picked = picks.filterIsInstance<Pick.OfFood>().filter { it.ingredientId == ingredient.id }
+        val pick = picked.firstOrNull() ?: Pick.OfFood(ingredient.id, amount, unit)
+        val counted = (picked.ifEmpty { listOf(pick) }).map { amountOf(ingredient, it.amount, it.unit) }
+        val single = counted.size == 1
         return LogRow.OfFood(
-            pick.key, ingredient.name, counted.kcal?.roundToInt(), pick, pick.amount, pick.unit, counted.grams, counted.proteinG, counted.fibreG,
+            pick.key, ingredient.name, counted.sumOf { it.kcal ?: 0.0 }.roundToInt().takeIf { counted.any { c -> c.kcal != null } },
+            pick, pick.amount, pick.unit, counted.first().grams.takeIf { single },
+            counted.sumOf { it.proteinG ?: 0.0 }.takeIf { counted.any { c -> c.proteinG != null } },
+            counted.sumOf { it.fibreG ?: 0.0 }.takeIf { counted.any { c -> c.fibreG != null } },
+            also = picked.drop(1),
             editable = ingredient.label != null,
         )
     }
