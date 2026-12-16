@@ -99,6 +99,7 @@ import dev.tobins.mealplanner.app.recipes.RecipeMenuActions
 import dev.tobins.mealplanner.app.recipes.RecipeUndo
 import dev.tobins.mealplanner.app.recipes.RecipeUndoOffer
 import dev.tobins.mealplanner.app.recipes.EmptyGroupQuestion
+import dev.tobins.mealplanner.app.recipes.GroupNaming
 import dev.tobins.mealplanner.app.recipes.RecipeDraft
 import dev.tobins.mealplanner.app.recipes.RecipeEditorScreen
 import dev.tobins.mealplanner.app.recipes.RecipeImages
@@ -206,6 +207,21 @@ private fun foodSheet(api: ApiClient) {
     val row by produceState<DraftRow?>(null) { value = api.recipe(4).toDraft().rows.single { it.text == "coriander" } }
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         row?.let { FoodSheet(api, it, catalogue, enabled = true, onPick = {}, onLeaveOut = {}, onNewProduct = {}, onCancel = {}) }
+    }
+}
+
+/**
+ * The recipe editor's dialog of the group [name], with "Remove group" when [removable]; of "New group" for none. A dialog is a
+ * window of its own, so this is its content on the dialog's surface, kept 24 dp from the sides as the dialog's window is.
+ */
+@Composable
+private fun groupDialog(name: String?, removable: Boolean) {
+    val t = LocalStrings.current
+    val title = if (name == null) t(RecipesMsg.EDITOR_NEW_GROUP) else t(RecipesMsg.EDITOR_RENAME_GROUP, name)
+    Box(Modifier.padding(24.dp)) {
+        Surface(shape = androidx.compose.material3.AlertDialogDefaults.shape, color = MaterialTheme.colorScheme.surfaceContainer) {
+            GroupNaming(title, name.orEmpty(), {}, {}, {}, if (removable) ({}) else null)
+        }
     }
 }
 
@@ -561,6 +577,11 @@ enum class Shot(
     RECIPE_EDITOR_EMPTY(writing = true, heightDp = 800, shows = "None yet", content = { api, _ -> RecipeEditorScreen(api, null, {}, {}) }),
     RECIPE_EDITOR_FOOD_SHEET(writing = true, heightDp = 640, shows = "Coriander fresh", content = { api, _ -> foodSheet(api) }),
     RECIPE_EDITOR_FOOD_SHEET_NL(writing = true, dutch = true, heightDp = 640, shows = "Koriander vers", content = { api, _ -> foodSheet(api) }),
+    // The dialog of a group's heading (issue 623): renaming it, with "Remove group" beside Cancel and Save, in both languages;
+    // and the dialog of "New group", which has nothing to remove yet.
+    RECIPE_EDITOR_GROUP_DIALOG(heightDp = 440, content = { _, _ -> groupDialog("Sauce", removable = true) }),
+    RECIPE_EDITOR_GROUP_DIALOG_NL(dutch = true, heightDp = 520, content = { _, _ -> groupDialog("Saus", removable = true) }),
+    RECIPE_EDITOR_NEW_GROUP_DIALOG(heightDp = 360, content = { _, _ -> groupDialog(null, removable = false) }),
     // "Ask Claude or ChatGPT" (issue 539): the request with the servings my recipes usually make, the targets of the sample
     // profile and the week's offers on foods my recipes use, as a phone shows it; as tall as the whole request, in English
     // and Dutch; at twice the font. With each other choice of offers (issue 573), "All offers" and "None", in both languages.

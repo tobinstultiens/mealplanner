@@ -58,6 +58,7 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     EDITOR_GROUP_HINT("Empty for none", "Leeg voor geen"),
     EDITOR_NEW_GROUP("New group", "Nieuwe groep"),
     EDITOR_RENAME_GROUP("Rename the group {0}", "De groep {0} hernoemen"),
+    EDITOR_REMOVE_GROUP("Remove group", "Groep verwijderen"),
     EDITOR_TIME("Time", "Tijd"),
     EDITOR_TIME_NOT_SET("Not set", "Niet ingevuld"),
 

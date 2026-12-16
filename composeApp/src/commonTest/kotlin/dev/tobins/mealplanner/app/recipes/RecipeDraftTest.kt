@@ -266,9 +266,41 @@ class RecipeDraftTest {
         assertEquals(listOf("Main", "Saus"), draft.rows.map { it.group })
         assertEquals(listOf(1L, null), draft.rows.map { it.ingredientId })
         assertEquals("Saus", draft.addingTo)
+        // Renamed to nothing it is removed: its row goes up, before the first heading, and new rows go under "Main", where they show.
         val renamed = draft.renaming("Saus", " ")
-        assertEquals(listOf("Main", null), renamed.rows.map { it.group })
-        assertNull(renamed.addingTo)
+        assertEquals(listOf(null, "Main"), renamed.rows.map { it.group })
+        assertEquals(draft.ungrouping("Saus"), renamed)
+        assertEquals("Main", renamed.addingTo)
+    }
+
+    @Test
+    fun anEmptyGroupRemovedIsGone() {
+        val draft = RecipeDraft().startingGroup("Main").typing("200 g kip", chicken).startingGroup("Sauce").startingGroup("To serve")
+        val removed = draft.ungrouping("Sauce")
+        assertEquals(listOf("Main", "To serve"), removed.groups)
+        assertEquals(listOf("To serve"), removed.emptyGroups)
+        assertEquals(draft.rows, removed.rows)
+        assertEquals("To serve", removed.addingTo, "new rows still go where they went")
+        val last = removed.ungrouping("To serve")
+        assertEquals(emptyList(), last.emptyGroups)
+        assertEquals("Main", last.addingTo, "new rows go under the last row's heading, where they show")
+    }
+
+    @Test
+    fun aGroupWithIngredientsRemovedLeavesThemWithoutAGroupInTheirOrderAboveTheFirstHeading() {
+        val draft = RecipeDraft().typing("1 tbsp olive oil", oil)
+            .startingGroup("Stew").typing("200 g kip", chicken).typing("100 ml coconut milk", milk)
+            .startingGroup("Sauce").typing("2 tbsp olive oil", oil).typing("50 ml coconut milk", milk)
+        val removed = draft.ungrouping("Sauce")
+        assertEquals(listOf(0L, 3L, 4L, 1L, 2L), removed.rows.map { it.key })
+        assertEquals(listOf(null, null, null, "Stew", "Stew"), removed.rows.map { it.group })
+        assertEquals(draft.rows.filter { it.group == "Sauce" }.map { it.copy(group = null) }, removed.rows.slice(1..2), "as they were, in their order")
+        assertEquals(listOf("Stew", "Sauce"), draft.groups)
+        assertEquals(listOf("Stew"), removed.groups)
+        assertEquals("Stew", removed.addingTo)
+        // The first group removed: its rows stay where they are, after the row that had none.
+        assertEquals(listOf(null, null, null, "Sauce", "Sauce"), draft.ungrouping("Stew").rows.map { it.group })
+        assertEquals(draft.rows.map { it.key }, draft.ungrouping("Stew").rows.map { it.key })
     }
 
     @Test
