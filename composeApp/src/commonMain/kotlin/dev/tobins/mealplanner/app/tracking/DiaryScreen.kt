@@ -72,6 +72,8 @@ import dev.tobins.mealplanner.app.ingredients.NewFoodScreen
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.rememberFrontReturns
 import dev.tobins.mealplanner.app.rememberScreenMemory
+import dev.tobins.mealplanner.app.ClockCheck
+import dev.tobins.mealplanner.app.rememberAppFront
 import dev.tobins.mealplanner.app.rememberToday
 import dev.tobins.mealplanner.app.ui.AppCard
 import dev.tobins.mealplanner.app.ui.AppIcons
@@ -162,7 +164,11 @@ internal fun DiaryScreen(api: ApiClient, onOpenRecipe: (Long) -> Unit, onOpenRec
     LaunchedEffect(state, state.loaded, state.reloads, frontReturns) { state.refresh() }
     LaunchedEffect(state, state.week, state.reloads, frontReturns) { state.refreshWeek() }
     LaunchedEffect(state, state.picksLoaded, state.reloads, frontReturns) { state.refreshPicks() }
-    LaunchedEffect(state, state.date, state.today, state.reloads, frontReturns) { state.refreshUsual() }
+    LaunchedEffect(state, state.date, state.today, state.hour, state.reloads, frontReturns) { state.refreshUsual() }
+    // The turn of an hour while the diary stays open: the clock is read every ClockCheck while the app is in front (nothing
+    // is sent), and only a new hour asks the server again, through the key above.
+    val front = rememberAppFront()
+    LaunchedEffect(state, front) { front.whileInFront(ClockCheck) { state.followHour() } }
 
     // The account's foods, for the amount sheet an entry opens at its first press and for "Edit food".
     // The ingredients only when something needs them: a pressed entry asks for them itself, and so does the form of a food
