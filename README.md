@@ -349,8 +349,9 @@ offers at the account's stores on foods my recipes use, those that save a servin
 once with the choice, as both lists are loaded with the screen. The choice is kept on the device, as the theme is (it is
 no data of the account): "Foods I use" until another is chosen.
 
-When the app reads the clipboard by itself: only on Android, only while this screen is open after "Share" or "Copy the
-request", for at most an hour after the last of them, and then once each time the app comes back to the front (Android shows
+When the app reads the clipboard by itself: only on Android, only while this screen is open after "Copy the
+request" or after "Share" with an app chosen (a share sheet closed without a choice starts nothing: Android tells the app of a
+choice, not of a closing), for at most an hour after the last of them, and then once each time the app comes back to the front (Android shows
 its notice that the app read the clipboard). A text there with a recipe in the fixed form, with or without other text around
 it, opens the editor as a new recipe, filled in and not saved, as "Read it" does; that ends the watch, and so does closing the
 screen. The request itself is no answer (its form has `<placeholders>`), a text not in the form does nothing, a clipboard

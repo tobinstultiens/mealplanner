@@ -125,8 +125,12 @@ class ScreensKeepPlaceTest {
         override val readsClipboardByItself = true
         override val canShare = true
 
-        override fun share(text: String) {
+        /** Whether the person picks an app in the share sheet; false is closing it. */
+        var choosesAnApp = true
+
+        override fun share(text: String, onChosen: () -> Unit) {
             shared += text
+            if (choosesAnApp) onChosen()
         }
 
         override suspend fun copy(text: String): Boolean {
@@ -574,6 +578,20 @@ class ScreensKeepPlaceTest {
         await("the second read") { sharing.reads == 2 }
         compose.waitForIdle()
         assertEquals("#/recipes/ask", bar.address, "opened before: not again")
+    }
+
+    /** Issue 576: a share sheet closed without a choice hands the request to nobody, so the return does not read the clipboard. */
+    @Test
+    fun aShareSheetClosedWithoutAChoiceDoesNotMakeTheAppReadTheClipboard() {
+        val bar = AddressBar("#/recipes/mine")
+        startApp(bar)
+        openTheRequest(bar)
+        sharing.choosesAnApp = false
+        compose.onNodeWithText("Share").performClick()
+        awayAndBack(answer)
+        compose.waitForIdle()
+        assertEquals(0, sharing.reads, "nothing was handed on: the phone shows no notice")
+        assertEquals("#/recipes/ask", bar.address)
     }
 
     @Test

@@ -65,7 +65,7 @@ import kotlin.time.ExperimentalTime
  * it will leave the app, and "Copy the request" and "Share" side by side ("Copy the request" alone in a browser without a
  * share). The request can be selected, so that a part of it can be copied too.
  *
- * After a share or a copy, and while this screen is open, the app looks at the clipboard once each time it comes back to
+ * After a copy, or a share in which an app was chosen (not one closed without a choice), and while this screen is open, the app looks at the clipboard once each time it comes back to
  * the front ([AskAssistantState.lookAtClipboard]) and hands a recipe it finds to [onFound], which opens the editor filled in
  * and not saved. A browser never looks: the line says to paste the answer with "Paste a recipe". The cross and Back are
  * [onClose], which ends the watch. [opened] are the answers opened before, which outlive this screen.
@@ -142,7 +142,7 @@ internal fun AskAssistantScreen(
                     }
                     if (sharing.canShare) {
                         SecondaryButton(copy, big) { ButtonText(t(RecipesMsg.ASK_COPY), FontWeight.SemiBold) }
-                        PrimaryButton({ sharing.share(request); state.sent(appClock.now()) }, big) { ButtonText(t(RecipesMsg.ASK_SHARE), FontWeight.Bold) }
+                        PrimaryButton({ sharing.share(request) { state.sent(appClock.now()) } }, big) { ButtonText(t(RecipesMsg.ASK_SHARE), FontWeight.Bold) }
                     } else {
                         PrimaryButton(copy, big) { ButtonText(t(RecipesMsg.ASK_COPY), FontWeight.Bold) }
                     }
