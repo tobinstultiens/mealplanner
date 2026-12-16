@@ -46,7 +46,7 @@ import dev.tobins.mealplanner.app.ui.appColors
 import dev.tobins.mealplanner.app.ui.formatEuro
 
 /**
- * The Recipes tab's part "My recipes" (issue 533): the search over the name and the tags, the filters "All", "On offer",
+ * The Recipes tab's part "My recipes" (issue 533): the tab's search over the name, the tags and the ingredients, the filters "All", "On offer",
  * "Meals" and "To check", and a row for each recipe they leave, under the tab's [header]. A row opens the recipe ([onOpen]);
  * holding it starts selecting several ([selection]), to put back in the bank in one step. With none of my recipes yet it
  * says so, with the way to the bank (of [bankCount] recipes, when there is one: [onBank]) and to a new recipe ([onNew]).
@@ -101,16 +101,7 @@ internal fun MinePart(
                     )
                 }
             } else {
-                item(key = "search") {
-                    AppTextField(
-                        value = query,
-                        onValueChange = onQuery,
-                        description = t(RecipesMsg.SEARCH_MINE),
-                        placeholder = { Text(t(RecipesMsg.SEARCH_MINE)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+                item(key = "search") { RecipeSearchField(query, onQuery) }
                 item(key = "filters") {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Related), verticalArrangement = Arrangement.spacedBy(Spacing.Related)) {
                         MineFilter.entries.forEach { entry ->
@@ -136,6 +127,23 @@ internal fun MinePart(
             }
         }
     }
+}
+
+/**
+ * The tab's search: one text for "My recipes" and the bank (issue 581), which each part shows above its filter, matched against
+ * a recipe's name, its tags and its ingredients.
+ */
+@Composable
+internal fun RecipeSearchField(query: String, onQuery: (String) -> Unit) {
+    val t = LocalStrings.current
+    AppTextField(
+        value = query,
+        onValueChange = onQuery,
+        description = t(RecipesMsg.SEARCH_MINE),
+        placeholder = { Text(t(RecipesMsg.SEARCH_MINE)) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 /** The filter's chip: its name, with how many recipes it leaves for the two that are about a number ([count]). */

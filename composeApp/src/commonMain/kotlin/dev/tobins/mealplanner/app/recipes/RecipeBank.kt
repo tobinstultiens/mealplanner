@@ -48,6 +48,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.tobins.mealplanner.api.CookingRepoSetting
 import dev.tobins.mealplanner.api.CookingSyncStatus
@@ -240,9 +242,10 @@ internal fun CookingSiteChoices(
 }
 
 /**
- * The Recipes tab's part "Bank" (issue 533): where its recipes come from with "Sync", the sections of the cooking site to
- * look at one of ([section], empty for all), and a row per recipe with "Add", which becomes "Added", under the tab's
- * [header]. A row opens the recipe read-only ([onOpen]); holding it starts selecting several ([selection]) to add in one step.
+ * The Recipes tab's part "Bank" (issue 533): where its recipes come from with "Sync", the tab's search ([query], issue 581),
+ * the sections of the cooking site to look at one of ([section], empty for all), and a row per recipe in that section that
+ * matches the search, with "Add", which becomes "Added", under the tab's [header]. A row opens the recipe read-only ([onOpen]);
+ * holding it starts selecting several ([selection]) to add in one step.
  */
 @Composable
 internal fun BankPart(
@@ -250,6 +253,8 @@ internal fun BankPart(
     listState: LazyListState,
     selection: Selection,
     header: @Composable () -> Unit,
+    query: String,
+    onQuery: (String) -> Unit,
     section: String,
     onSection: (String) -> Unit,
     onOpen: (Long) -> Unit,
@@ -287,11 +292,16 @@ internal fun BankPart(
             is Load.Ready -> if (current.value.isEmpty()) {
                 item(key = "empty") { Notice(t(RecipesMsg.BANK_EMPTY)) }
             } else {
+                item(key = "search") { RecipeSearchField(query, onQuery) }
                 val sections = bankSections(current.value)
                 if (sections.size > 1) {
                     item(key = "sections") {
-                        // One row to slide sideways: sixteen sections wrapped would be half the screen.
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.Related)) {
+                        // One row to slide sideways: sixteen sections wrapped would be half the screen. It runs to the screen's
+                        // edges, so that a chip is cut by the edge of the screen, which says there is more, and not short of it.
+                        Row(
+                            Modifier.bleed(Spacing.ScreenEdge).horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.ScreenEdge),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.Related),
+                        ) {
                             FilterChip(selected = section.isEmpty(), onClick = { onSection("") }, label = { Text(t(RecipesMsg.BANK_ALL_SECTIONS)) })
                             sections.forEach { name ->
                                 FilterChip(selected = section == name, onClick = { onSection(name) }, label = { Text(name) })
@@ -300,8 +310,8 @@ internal fun BankPart(
                     }
                 }
                 item(key = "rows") {
-                    val shown = state.shown(section.ifEmpty { null })
-                    RowsCard(footer = t(if (shown.isEmpty()) RecipesMsg.NO_RECIPES_MATCH else RecipesMsg.PRESS_TO_READ)) {
+                    val shown = state.shown(section.ifEmpty { null }, query)
+                    RowsCard(footer = state.footer(section.ifEmpty { null }, query)) {
                         shown.forEach { recipe ->
                             val selecting = selection.selecting
                             val added = state.isAdded(recipe)
@@ -321,6 +331,13 @@ internal fun BankPart(
             }
         }
     }
+}
+
+/** Widens what it modifies by [edge] on both sides: a row that slides sideways under the list's padding to the screen's edges. */
+private fun Modifier.bleed(edge: Dp): Modifier = layout { measurable, constraints ->
+    val extra = edge.roundToPx() * 2
+    val placeable = measurable.measure(constraints.copy(minWidth = constraints.minWidth + extra, maxWidth = constraints.maxWidth + extra))
+    layout(placeable.width - extra, placeable.height) { placeable.place(-extra / 2, 0) }
 }
 
 /**

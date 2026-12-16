@@ -6,6 +6,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -176,8 +180,32 @@ class RecipesTabScreensTest {
 
         compose.onNodeWithText("Jumbo").performClick()
         compose.waitUntil(timeoutMillis = 10_000) { "SAVING AH,LIDL" in backend.rankingsAsked }
+        // The order is one word beside the chips (issue 581), which opens the three.
+        compose.onNodeWithText("Biggest saving").performClick()
+        waitFor("Most fibre")
         compose.onNodeWithText("Most fibre").performClick()
         compose.waitUntil(timeoutMillis = 10_000) { "FIBRE AH,LIDL" in backend.rankingsAsked }
+        waitFor("Most fibre")
+        assertTrue(compose.onAllNodesWithText("Biggest saving").fetchSemanticsNodes().isEmpty(), "the menu closed and the word says the new order")
+    }
+
+    @Test
+    fun theTabsSearchFindsABankRecipeAndStaysTypedAcrossTheParts() {
+        part = RecipesPart.MINE
+        tab()
+        waitFor("Tuna pasta salad")
+        compose.onNode(hasContentDescription("Search a name, an ingredient or a tag") and hasSetTextAction()).performTextInput("chickpea")
+        waitFor("Chickpea salad with feta and roasted peppers")
+
+        compose.onNodeWithText("Bank\u00A0·\u00A05").performClick()
+        waitFor("Harissa chickpea stew")
+        assertTrue(compose.onAllNodesWithText("Greek yoghurt pancakes").fetchSemanticsNodes().isEmpty(), "a bank recipe that does not match is left out")
+        compose.onNode(hasText("chickpea") and hasSetTextAction()).assertExists()
+
+        compose.onNodeWithText("Breakfast").performClick()
+        waitFor("No match for “chickpea” in Breakfast; 1 in another section.")
+        compose.onNode(hasContentDescription("Search a name, an ingredient or a tag") and hasSetTextAction()).performTextReplacement("")
+        waitFor("Greek yoghurt pancakes")
     }
 
     @Test

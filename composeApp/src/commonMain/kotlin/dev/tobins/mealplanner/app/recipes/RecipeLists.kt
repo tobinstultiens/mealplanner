@@ -97,9 +97,12 @@ internal fun RecipeSummary.bankFacts(t: Strings): String {
 internal fun bankSections(bank: List<RecipeSummary>): List<String> =
     bank.map { it.section }.filter { it.isNotBlank() }.distinct().sortedBy { it.lowercase() }
 
-/** The bank's recipes in [section] (all when null). */
-internal fun bankShown(bank: List<RecipeSummary>, section: String?): List<RecipeSummary> =
-    bank.filter { section == null || it.section == section }
+/**
+ * The bank's recipes in [section] (all when null) that match [query]: by the name, a tag or an ingredient, as "My recipes" is
+ * searched, since the bank's list carries the same names of ingredients (issue 581).
+ */
+internal fun bankShown(bank: List<RecipeSummary>, section: String?, query: String = ""): List<RecipeSummary> =
+    bank.filter { (section == null || it.section == section) && it.matches(query) }
 
 /**
  * What "Remove from my recipes" does with a selection: only recipes that have a bank to go back to ([hasBank]) are

@@ -56,6 +56,22 @@ class RecipeListsTest {
         assertEquals(listOf("Breakfast", "Dinner", "Lunch"), bankSections(bank))
         assertEquals(listOf(11L, 13L), bankShown(bank, "Dinner").map { it.id })
         assertEquals(5, bankShown(bank, null).size)
+        // The tab's search (issue 581) within the section chosen, or over every section.
+        assertEquals(listOf(13L), bankShown(bank, "Dinner", "spicy").map { it.id })
+        assertEquals(listOf(10L), bankShown(bank, null, "pancakes").map { it.id })
+        assertEquals(emptyList(), bankShown(bank, "Lunch", "spicy"))
+    }
+
+    @Test
+    fun theSegmentsAreEquallyWideWhileEveryLabelFitsElseTheLongOneTakesRoomFromTheShortOnes() {
+        assertEquals(listOf(100, 100, 100), segmentWidths(300, least = listOf(40, 50, 30), most = listOf(80, 90, 60)))
+        // "Mijn recepten · 7" does not fit a third, all three fit side by side: each its width, the rest shared.
+        assertEquals(listOf(82, 152, 66), segmentWidths(300, least = listOf(40, 95, 35), most = listOf(80, 150, 64)))
+        // Not side by side: each at least its longest word, the rest to those that want more.
+        assertEquals(listOf(60, 140, 50), segmentWidths(250, least = listOf(40, 100, 35), most = listOf(80, 180, 65)))
+        // Not even the longest words fit: in their measure, filling the room.
+        assertEquals(listOf(25, 50, 25), segmentWidths(100, least = listOf(40, 80, 40), most = listOf(80, 160, 80)))
+        assertEquals(emptyList(), segmentWidths(100, emptyList(), emptyList()))
     }
 
     @Test

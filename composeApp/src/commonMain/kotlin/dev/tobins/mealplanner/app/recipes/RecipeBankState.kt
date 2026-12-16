@@ -67,11 +67,29 @@ internal class RecipeBankState(
 
     fun isAdded(recipe: RecipeSummary): Boolean = recipe.id in added
 
-    /** The bank's recipes in [section] (all when null), as the list shows them, "Added" ones among them. */
-    fun shown(section: String?): List<RecipeSummary> = bankShown((bank as? Load.Ready)?.value.orEmpty(), section)
+    /**
+     * The bank's recipes in [section] (all when null) that match what is typed in the tab's search ([query], issue 581), as the
+     * list shows them, "Added" ones among them.
+     */
+    fun shown(section: String?, query: String = ""): List<RecipeSummary> = bankShown((bank as? Load.Ready)?.value.orEmpty(), section, query)
 
     /** The recipes of [shown] that can still be added: what "Select all" ticks. */
-    fun toAdd(section: String?): List<RecipeSummary> = shown(section).filterNot(::isAdded)
+    fun toAdd(section: String?, query: String = ""): List<RecipeSummary> = shown(section, query).filterNot(::isAdded)
+
+    /**
+     * The small print under the bank's rows: how to read a recipe while some are shown; with none, that nothing matches what
+     * is typed, and when a [section] is chosen, how many match in the other sections, which "All sections" shows.
+     */
+    fun footer(section: String?, query: String): String {
+        val t = strings()
+        val needle = query.trim()
+        return when {
+            shown(section, needle).isNotEmpty() -> t(RecipesMsg.PRESS_TO_READ)
+            needle.isEmpty() -> t(RecipesMsg.NO_RECIPES_MATCH)
+            section != null && shown(null, needle).isNotEmpty() -> t.plural(RecipesPlural.BANK_NO_MATCH_IN_SECTION, shown(null, needle).size, needle, section)
+            else -> t(RecipesMsg.BANK_NO_MATCH, needle)
+        }
+    }
 
     /** True while an adding is on its way. */
     var acting: Boolean by mutableStateOf(false)
