@@ -1,4 +1,4 @@
-// Frozen from v0.1.17 (00a6fdd20aed3f6f2a208998606a90b23c2eee2e) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
+// Frozen from v0.1.18 (f35009e587c334c55b87e7344ee0a2003e723c4f) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
 package dev.tobins.mealplanner.released.api
 
 import kotlinx.serialization.EncodeDefault
@@ -60,6 +60,11 @@ data class RecipeSummary(
      * from a server before it.
      */
     val edited: Boolean = false,
+    /**
+     * The names of what the recipe has, for a search by ingredient: each line's own text and the name of the food it is linked to,
+     * each once, without amounts. Empty from a server before it.
+     */
+    val ingredientNames: List<String> = emptyList(),
 )
 
 /**
@@ -203,6 +208,18 @@ data class RecipeDetail(
     val problems: List<String>,
     /** The account's optional toppings of the recipe ([RecipeTopping]), in their order; empty from a server from before them. */
     val toppings: List<RecipeTopping> = emptyList(),
+)
+
+/**
+ * Answer of `POST /api/recipes/{id}/delete` (issue 535): the recipe [recipeId] named [title] is deleted, and
+ * `POST /api/recipes/{id}/restore` brings it back as it was for a few minutes. [toBank]: it was taken from the cooking site
+ * and not changed in the app, so it is in the bank again now.
+ */
+@Serializable
+data class DeletedRecipe(
+    val recipeId: Long,
+    val title: String,
+    val toBank: Boolean,
 )
 
 /** When the server last read the cooking site, from `GET /api/sync/cooking`. */

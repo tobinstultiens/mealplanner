@@ -1,4 +1,4 @@
-// Frozen from v0.1.17 (00a6fdd20aed3f6f2a208998606a90b23c2eee2e) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
+// Frozen from v0.1.18 (f35009e587c334c55b87e7344ee0a2003e723c4f) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
 package dev.tobins.mealplanner.released.api
 
 import dev.tobins.mealplanner.released.recipes.IngredientLine
@@ -83,6 +83,13 @@ data class IngredientInput(
     val label: LabelNutrition? = null,
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val portions: List<Portion>? = null,
+    /**
+     * The barcode the food was scanned or typed with (issue 523), 8 to 14 digits, so that the next scan of it finds it among
+     * the account's foods; it becomes this food's barcode in the account, whichever food had it before. Null: the barcodes
+     * it has stay. Not sent when null, as [label] is.
+     */
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val barcode: String? = null,
 )
 
 /**

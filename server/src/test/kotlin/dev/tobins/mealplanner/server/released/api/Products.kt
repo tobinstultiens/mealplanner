@@ -1,4 +1,4 @@
-// Frozen from v0.1.17 (00a6fdd20aed3f6f2a208998606a90b23c2eee2e) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
+// Frozen from v0.1.18 (f35009e587c334c55b87e7344ee0a2003e723c4f) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
 package dev.tobins.mealplanner.released.api
 
 import kotlinx.serialization.Serializable
@@ -65,6 +65,21 @@ data class FoundProduct(
 /** Whether the source gave any of the eight values. */
 val FoundProduct.hasValues: Boolean
     get() = with(per100) { listOf(kcal, proteinG, fatG, saturatedFatG, carbsG, sugarG, fibreG, sodiumMg).any { it != null } }
+
+/**
+ * `GET /api/diary/barcode/{code}` (issue 523): the account's own food of a barcode, for the scanner to log at once. Found
+ * among the account's foods before any store is asked: one saved with the barcode, or whose label came from Open Food Facts
+ * for it; else, when AH knows the barcode, one whose label came from that AH product. [food] is null when the account has
+ * none: the app then looks the barcode up as a new food (`GET /api/products/barcode/{code}`). [timesLogged] is how many
+ * entries of the account are of it, and [lastAmount] in [lastUnit] the amount it was logged in last (both null when never).
+ */
+@Serializable
+data class ScannedFood(
+    val food: Ingredient? = null,
+    val timesLogged: Int = 0,
+    val lastAmount: Double? = null,
+    val lastUnit: String? = null,
+)
 
 /** A pack's net content: [grams] or [ml]; [single] when it is one item of a multi-pack ("6 x 250 ml" is 250 ml). */
 @Serializable
