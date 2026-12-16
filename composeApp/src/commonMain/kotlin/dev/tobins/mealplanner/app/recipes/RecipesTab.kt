@@ -154,7 +154,9 @@ fun RecipesTab(
     val selection = rememberSaveable(saver = Selection.Saver) { Selection(initiallySelected) }
     // What each part loads, sends and shows is its state's; the composables draw it. All three load with the tab, as the
     // control above the parts counts my recipes and the bank.
-    val weekState = remember(api, memory) { RecipesTabState(api.recipesTabServer(), scope, memory, TabVoice(snackbar), week) { latestShops } }
+    fun newWeekState(order: RecipeOrder?, off: Set<Store>?) =
+        RecipesTabState(api.recipesTabServer(), scope, memory, TabVoice(snackbar), week, order, off) { latestShops }
+    val weekState = rememberSaveable(api, memory, saver = RecipesTabState.saver(::newWeekState)) { newWeekState(null, null) }
     // One rule for all three parts: whatever changes the account's recipes in one part (Remove, Add, the Undo of either, a
     // sync, an import) ends selecting and loads the other two again; the part it happened in shows the answer already. A
     // recipe saved or deleted in the editor or on its page shows when the tab is in front again ([frontReturns]), as every

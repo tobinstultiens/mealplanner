@@ -5,6 +5,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -187,6 +189,42 @@ class RecipesTabScreensTest {
         compose.waitUntil(timeoutMillis = 10_000) { "FIBRE AH,LIDL" in backend.rankingsAsked }
         waitFor("Most fibre")
         assertTrue(compose.onAllNodesWithText("Biggest saving").fetchSemanticsNodes().isEmpty(), "the menu closed and the word says the new order")
+    }
+
+    @Test
+    fun aRecreatedTabKeepsTheStoresSwitchedOffTheOrderTheSearchAndThePart() {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            CompositionLocalProvider(LocalStrings provides Strings.English) {
+                // The part is the app's to keep over a re-created activity, as App does.
+                var shown by rememberSaveable(stateSaver = RecipesPart.Saver) { mutableStateOf(RecipesPart.WEEK) }
+                RecipesTab(
+                    api, Store.entries.toSet(), shown, onPart = { shown = it }, onOpen = {}, onOpenFromBank = {},
+                    onNewRecipe = {}, onPasteRecipe = {}, onOpenShopping = {},
+                )
+            }
+        }
+        waitFor("Slow-cooked chicken thighs with coconut, lemon and spinach")
+        compose.onNodeWithText("Jumbo").performClick()
+        compose.onNodeWithText("Biggest saving").performClick()
+        waitFor("Most fibre")
+        compose.onNodeWithText("Most fibre").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) { "FIBRE AH,LIDL" in backend.rankingsAsked }
+        compose.onNodeWithText("My recipes", substring = true).performClick()
+        waitFor("Tuna pasta salad")
+        compose.onNode(hasContentDescription("Search a name, an ingredient or a tag") and hasSetTextAction()).performTextInput("chickpea")
+        waitFor("Chickpea salad with feta and roasted peppers")
+
+        backend.rankingsAsked.clear()
+        restoration.emulateSavedInstanceStateRestore()
+        waitFor("Chickpea salad with feta and roasted peppers")
+        compose.onNode(hasText("My recipes", substring = true) and isSelected()).assertExists()
+        compose.onNode(hasText("chickpea") and hasSetTextAction()).assertExists()
+
+        compose.onNodeWithText("This week").performClick()
+        waitFor("Most fibre")
+        compose.waitUntil(timeoutMillis = 10_000) { backend.rankingsAsked.isNotEmpty() }
+        assertEquals(listOf("FIBRE AH,LIDL"), backend.rankingsAsked.distinct(), "the ranking is asked for with Jumbo off and the order chosen")
     }
 
     @Test
