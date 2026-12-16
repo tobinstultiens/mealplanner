@@ -224,7 +224,7 @@ private fun WeightCard(
                         singleLine = true,
                         onCard = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.height(48.dp),
+                        modifier = Modifier.heightIn(min = 48.dp),
                     )
                 }
                 PrimaryButton(enabled = value != null, onClick = { onSave(value!!) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(t(CommonMsg.SAVE)) }
