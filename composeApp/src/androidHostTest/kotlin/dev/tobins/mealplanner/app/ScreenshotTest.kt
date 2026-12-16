@@ -854,6 +854,7 @@ class ScreenshotTest(private val shot: Shot, private val look: Look) {
                 activity.setContent { Frame { shot.content(api, backend.settings) } }
             }
             compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText(if (shot.dutch) "Laden…" else "Loading…").fetchSemanticsNodes().isEmpty() }
+            waitForWeekOfDiaryDays()
             // Some screens load a second thing after the first; give it a moment, then let the UI settle.
             Thread.sleep(300)
             compose.waitForIdle()
@@ -900,6 +901,16 @@ class ScreenshotTest(private val shot: Shot, private val look: Look) {
                 roborazziOptions = options(),
             )
         }
+    }
+
+    /**
+     * The diary asks for the other six days of the week one after the other, behind the shown one, for the bars of its strip.
+     * A picture taken before the last answer has a bar that is a few pixels short, so the diary's pictures wait for all seven.
+     */
+    private fun waitForWeekOfDiaryDays() {
+        if (!shot.diary) return
+        val day = Regex("""GET /api/diary/\d{4}-\d{2}-\d{2}""")
+        compose.waitUntil(timeoutMillis = 10_000) { backend.answered.filter(day::matches).toSet().size == 7 }
     }
 
     /** Waits until a node shows [text] (in part). */
