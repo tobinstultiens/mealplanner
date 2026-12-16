@@ -896,7 +896,9 @@ Routes:
   first and at most 30 (`RankedOffers.MAX`), with the `total` there are. The saving is the part of the regular price the deal
   takes off, read from the offer alone (`DealTerms.paidShare`: "1+1 gratis" before "35% korting"); of two that take the same
   part off, the one that takes more euros off a pack comes first, and one whose deal cannot be read comes last. A product a
-  store offers twice in the week is listed once, with its bigger saving. Only reads; the offers are everyone's, the choice
+  store offers twice in the week is listed once, with its bigger saving. Only offers on food and drink are listed and counted
+  (issue 593): the store's own category decides (`FoodOffers`: cleaning, personal care, baby, pet and household categories are
+  out), and an offer stored without a category counts as food until the next fetch gives it one. Only reads; the offers are everyone's, the choice
   of stores is the account's.
 
 The picks are `weekPick`, and the log's `pickId` (version 32 of the database, `31.sqm`). The migration adds the table and

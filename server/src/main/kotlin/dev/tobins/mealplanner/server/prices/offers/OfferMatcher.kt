@@ -59,7 +59,7 @@ class OfferMatcher(terms: Map<Long, List<String>>, excluded: Set<ExcludedMatch> 
      *   is not that ingredient, unless the ingredient is known by that name.
      */
     fun match(title: String, category: String?, checkCategory: Boolean = true, store: Store? = null): Long? {
-        if (checkCategory && category in notIngredients) return null
+        if (checkCategory && store != Store.JUMBO && category in notIngredients) return null
         val all = words(title)
         val cut = all.indexOfFirst { it in sideWords }.takeIf { it > 0 } ?: all.size
         val head = all.subList(0, cut)
@@ -131,7 +131,7 @@ class OfferMatcher(terms: Map<Long, List<String>>, excluded: Set<ExcludedMatch> 
         /**
          * Store categories of ready meals, cold cuts, snacks, pastry and drinks (AH and
          * Lidl names): a match there would be a false hint, such as "leverworst met augurk"
-         * for gherkins. Jumbo gives no categories, so its offers are not filtered this way.
+         * for gherkins. Jumbo's aisles are named otherwise (and kept only for [FoodOffers]), so its offers are not filtered this way.
          */
         private val notIngredients = setOf(
             "Maaltijden, salades", "Diepvries", "Borrel, chips, snacks", "Koek, snoep, chocolade", "Vleeswaren",
