@@ -553,6 +553,49 @@ class RecipeEditorStateTest {
         assertEquals(2, screen.server.sent.single().servings)
     }
 
+    /**
+     * Issue 539: the answer of a chat assistant to the app's request, as its own "copy" or a long press copies it: a
+     * sentence, the fixed form in a code fence with bold labels, and a sentence after it.
+     */
+    @Test
+    fun anAnswerInTheFixedFormWithTextBeforeAndAfterItIsReadIntoTheDraft() = runTest {
+        val answer = """
+            Sure! Here's a recipe that uses the leek on offer:
+
+            ```
+            MEAL PLANNER RECIPE
+            **Name:** Leek and potato soup
+            **Serves:** 4
+            **Time:** 35 min
+
+            **Ingredients:**
+            - 2 leek
+            - 600 g potatoes
+            - 1 l vegetable stock
+
+            **Steps:**
+            1. Slice the leeks and dice the potatoes.
+            2. Simmer in the stock for 25 minutes, then blend.
+            ```
+
+            Each serving is about 250 kcal. Let me know if you want it creamier!
+        """.trimIndent()
+        val server = FakeServer(null, listOf(rice)).apply { read = listOf(null, null, null) }
+        val screen = pasted(answer, server)
+
+        screen.state.load()
+
+        assertEquals(listOf("ingredients", "readLines 3"), server.asked)
+        val draft = screen.state.draft
+        assertEquals("Leek and potato soup", draft.title)
+        assertEquals("4", draft.servings)
+        assertEquals(35, draft.minutes)
+        assertEquals(listOf("2 leek", "600 g potatoes", "1 l vegetable stock"), draft.rows.map { "${it.amount} ${it.unit} ${it.text}".replace(" piece ", " ") })
+        assertEquals("1. Slice the leeks and dice the potatoes.\n2. Simmer in the stock for 25 minutes, then blend.", draft.instructions)
+        assertTrue("kcal" !in draft.instructions, "the text after the form, with its kcal, is not read")
+        assertTrue(draft != screen.state.baseline, "unsaved")
+    }
+
     @Test
     fun typeItInsteadOpensTheEmptyEditor() = runTest {
         val screen = screen(FakeServer(null, listOf(rice)), place = RecipeEditorState.Place.newRecipe(null))

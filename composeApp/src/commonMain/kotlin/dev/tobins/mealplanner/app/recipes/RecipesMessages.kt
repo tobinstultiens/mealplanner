@@ -323,6 +323,66 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
         "Could not read the link: {0}. Paste the recipe's text instead.",
         "De link lezen is niet gelukt: {0}. Plak in plaats daarvan de tekst van het recept.",
     ),
+
+    // --- Ask Claude or ChatGPT (issue 539): the sheet's row, the screen with the request, and the request itself
+    ASK_ASSISTANT("Ask Claude or ChatGPT", "Vraag het Claude of ChatGPT"),
+    ASK_ASSISTANT_DETAIL(
+        "Share a request with your chat app. The recipe you copy from its answer opens here.",
+        "Deel een vraag met je chat-app. Het recept dat je uit het antwoord kopieert, opent hier.",
+    ),
+    ASK_ASSISTANT_DETAIL_BROWSER(
+        "Copy a request into your chat app, then paste the recipe from its answer.",
+        "Kopieer een vraag naar je chat-app en plak daarna het recept uit het antwoord.",
+    ),
+    ASK_INTRO(
+        "Share this with Claude or ChatGPT and add what you feel like eating. Copy the recipe from the answer and come back: it opens here, not saved yet.",
+        "Deel dit met Claude of ChatGPT en vul aan waar je zin in hebt. Kopieer het recept uit het antwoord en kom terug: het opent hier, nog niet bewaard.",
+    ),
+    ASK_INTRO_BROWSER(
+        "Share or copy this to Claude or ChatGPT and add what you feel like eating. Copy the recipe from the answer and paste it with “Paste a recipe”.",
+        "Deel of kopieer dit naar Claude of ChatGPT en vul aan waar je zin in hebt. Kopieer het recept uit het antwoord en plak het met “Recept plakken”.",
+    ),
+    ASK_COPY("Copy the request", "Vraag kopiëren"),
+    ASK_SHARE("Share", "Delen"),
+    ASK_COPIED("The request is copied.", "De vraag is gekopieerd."),
+    ASK_COPY_FAILED(
+        "The request could not be copied: select the text and copy it.",
+        "De vraag kon niet worden gekopieerd: selecteer de tekst en kopieer die.",
+    ),
+    ASK_LOAD_FAILED("Could not load what the request needs", "Kon niet laden wat de vraag nodig heeft"),
+    ASK_OPENING(
+        "Please suggest a recipe for me. Below I say what I feel like eating; ask me if something is unclear.",
+        "Stel een recept voor me voor. Hieronder zeg ik waar ik zin in heb; vraag het als iets niet duidelijk is.",
+    ),
+    ASK_TARGETS(
+        "- My targets per day are {0}. A serving should fit in them as one of the day's meals.",
+        "- Mijn doelen per dag zijn {0}. Een portie moet daarin passen als een van de maaltijden van de dag.",
+    ),
+    ASK_TARGET_PROTEIN("{0} g protein", "{0} g eiwit"),
+    ASK_TARGET_FIBRE("{0} g fibre", "{0} g vezels"),
+    ASK_TARGET_CARBS("{0} g carbs", "{0} g koolhydraten"),
+    ASK_TARGET_FAT("{0} g fat", "{0} g vet"),
+    ASK_OFFERS(
+        "- Use some of this week's offers at my stores where they suit the dish:",
+        "- Gebruik waar het bij het gerecht past iets van de aanbiedingen van deze week bij mijn winkels:",
+    ),
+    ASK_FORM(
+        "- Give the recipe in a code block, in exactly this form, so that I can copy it into my meal planner app:",
+        "- Geef het recept in een codeblok, precies in deze vorm, zodat ik het in mijn maaltijdplanner-app kan kopiëren:",
+    ),
+    ASK_FORM_NAME("<the dish's name>", "<de naam van het gerecht>"),
+    ASK_FORM_MINUTES("<minutes>", "<minuten>"),
+    ASK_FORM_INGREDIENT("<amount> <unit> <food>", "<hoeveelheid> <eenheid> <voedingsmiddel>"),
+    ASK_FORM_STEP("<a step>", "<een stap>"),
+    ASK_LINES(
+        "- One ingredient a line: an amount, a unit and the food's plain name, such as “400 ml coconut milk”. No brands, and no kcal or other numbers: the app counts them itself.",
+        "- Eén ingrediënt per regel: een hoeveelheid, een eenheid en de gewone naam van het voedingsmiddel, zoals “400 ml kokosmelk”. Geen merken, en geen kcal of andere getallen: die telt de app zelf.",
+    ),
+    ASK_LABELS(
+        "- Keep the words MEAL PLANNER RECIPE, Name, Serves, Time, Ingredients and Steps as they are, whatever language you answer in.",
+        "- Houd de woorden MEAL PLANNER RECIPE, Name, Serves, Time, Ingredients en Steps zoals ze zijn, in welke taal je ook antwoordt.",
+    ),
+    ASK_WISH("What I feel like eating:", "Waar ik zin in heb:"),
     ;
 }
 
@@ -362,6 +422,7 @@ enum class RecipesPlural(
         "{0} line is not counted yet", "{0} lines are not counted yet",
         "{0} regel telt nog niet mee", "{0} regels tellen nog niet mee",
     ),
+    ASK_SERVINGS("- It is for {0} serving.", "- It is for {0} servings.", "- Het is voor {0} portie.", "- Het is voor {0} porties."),
     DINNERS_PICKED(
         "{0} dinner picked, no days attached", "{0} dinners picked, no days attached",
         "{0} diner gekozen, zonder dag", "{0} diners gekozen, zonder dag",

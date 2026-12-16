@@ -11,7 +11,7 @@ class RoutesTest {
 
     private val allRoutes = Tab.bar.map { Route.TabRoute(it) } + listOf(
         Route.Recipe(12), Route.RecipeEditor(12), Route.RecipeEditor(null), Route.MyRecipes, Route.Bank, Route.Profile, Route.Settings,
-        Route.PasteRecipe,
+        Route.PasteRecipe, Route.AskAssistant,
     )
 
     @Test
@@ -55,6 +55,17 @@ class RoutesTest {
         assertEquals("#/recipes/paste", addressFor(pasting.copy(recipesPart = RecipesPart.MINE), loggedIn = true))
         assertEquals(Route.RecipeEditor(null), pasting.copy(editing = -1).route)
         assertEquals(today, parseRoute("#/recipes/paste/extra"))
+    }
+
+    /** Issue 539: the request to a chat assistant has an address of its own in front of the Recipes tab; the editor a found answer opens goes before it. */
+    @Test
+    fun theRequestToAChatAssistantHasAnAddressInFrontOfTheRecipesTab() {
+        val asking = OpenScreens(tab = Tab.RECIPES, asking = true)
+        assertEquals("#/recipes/ask", Route.AskAssistant.hash)
+        assertEquals(asking, parseRoute("#/recipes/ask").openScreens())
+        assertEquals("#/recipes/ask", addressFor(asking.copy(recipesPart = RecipesPart.MINE), loggedIn = true))
+        assertEquals(Route.RecipeEditor(null), asking.copy(editing = -1).route)
+        assertEquals(today, parseRoute("#/recipes/ask/extra"))
     }
 
     @Test
@@ -156,5 +167,6 @@ class RoutesTest {
         assertEquals(OpenScreens(tab = Tab.TODAY, recipeId = 7, profile = true), profile.opening(Route.Recipe(7).openScreens().copy(tab = Tab.TODAY)))
         val pasting = OpenScreens(tab = Tab.RECIPES, pasting = true)
         assertEquals(Route.PasteRecipe, pasting.opening(shopping).route, "the paste screen's text stays in front")
+        assertEquals(shopping, OpenScreens(tab = Tab.RECIPES, asking = true).opening(shopping), "the request holds nothing typed and closes")
     }
 }

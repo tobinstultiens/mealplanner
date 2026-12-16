@@ -43,6 +43,8 @@ import dev.tobins.mealplanner.app.accounts.session
 import dev.tobins.mealplanner.app.recipes.LocalRecipeImages
 import dev.tobins.mealplanner.app.recipes.RecipeDetailScreen
 import dev.tobins.mealplanner.app.recipes.PasteRecipeScreen
+import dev.tobins.mealplanner.app.recipes.AnswersOpened
+import dev.tobins.mealplanner.app.recipes.AskAssistantScreen
 import dev.tobins.mealplanner.app.recipes.RecipeEditorScreen
 import dev.tobins.mealplanner.app.recipes.RecipeImages
 import dev.tobins.mealplanner.app.recipes.RecipePageScreen
@@ -201,6 +203,10 @@ fun App(
     var editing by rememberSaveable { mutableStateOf(start.editing) }
     // "Paste a recipe" (issue 536) is open, in front of the Recipes tab.
     var pasting by rememberSaveable { mutableStateOf(start.pasting) }
+    // "Ask Claude or ChatGPT" (issue 539) is open, in front of the Recipes tab; and the answers it opened, by their hashes, so
+    // that a copied answer opens once also over a later request.
+    var asking by rememberSaveable { mutableStateOf(start.asking) }
+    val answersOpened = rememberSaveable(saver = AnswersOpened.Saver) { AnswersOpened() }
     // The recipe a new editor starts filled with (openPasted); only read when the editor is made, which then keeps it itself,
     // so it need not outlive the activity.
     var pastedRecipe by remember { mutableStateOf<PastedRecipe?>(null) }
@@ -229,6 +235,7 @@ fun App(
     val openKeys = buildSet {
         editing?.let { add("editor:$it") }
         if (pasting) add("paste")
+        if (asking) add("ask")
         openRecipeId?.let { add("recipe:$it") }
         if (profileOpen) add("profile")
     }
@@ -251,15 +258,16 @@ fun App(
         wasLoggedIn = loggedIn
     }
     // The address follows the open screen, so that a reload comes back to it.
-    val open = OpenScreens(tab, openRecipeId, editing, profileOpen, serverOpen, recipesPart, pasting)
+    val open = OpenScreens(tab, openRecipeId, editing, profileOpen, serverOpen, recipesPart, pasting, asking)
 
     /**
      * Opens the editor on a new recipe filled from [recipe] and not saved (issue 536), in place of the paste screen: what
-     * "Read it" does, and the way in for any other place a recipe is read from.
+     * "Read it" does, and the way in for any other place a recipe is read from (an answer found on the clipboard, issue 539).
      */
     fun openPasted(recipe: PastedRecipe) {
         pastedRecipe = recipe
         pasting = false
+        asking = false
         editing = -1
     }
 
@@ -283,6 +291,7 @@ fun App(
         openRecipeId = now.recipeId
         editing = now.editing
         pasting = now.pasting
+        asking = now.asking
         profileOpen = now.profile
         serverOpen = now.settings
         recipesPart = now.recipesPart
@@ -463,6 +472,9 @@ fun App(
                     pasting -> screenStates.SaveableStateProvider("paste") {
                         PasteRecipeScreen(api, onRead = ::openPasted, onTypeInstead = ::openEmptyEditor, onClose = { pasting = false })
                     }
+                    asking -> screenStates.SaveableStateProvider("ask") {
+                        AskAssistantScreen(api, answersOpened, onFound = ::openPasted, onClose = { asking = false })
+                    }
                     profileOpen -> screenStates.SaveableStateProvider("profile") {
                         ProfileScreen(api, onBack = { profileOpen = false })
                     }
@@ -521,6 +533,7 @@ fun App(
                                     onNewRecipe = ::openEmptyEditor,
                                     onPasteRecipe = { pasting = true },
                                     onOpenShopping = { tab = Tab.SHOPPING },
+                                    onAskAssistant = { asking = true },
                                 )
                                 Tab.PROGRESS -> ProgressScreen(
                                     api,

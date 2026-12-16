@@ -97,6 +97,8 @@ import dev.tobins.mealplanner.app.recipes.NewRecipeWays
 import dev.tobins.mealplanner.app.recipes.RecipesPart
 import dev.tobins.mealplanner.app.recipes.newRecipeWays
 import dev.tobins.mealplanner.app.recipes.PasteRecipeScreen
+import dev.tobins.mealplanner.app.recipes.AnswersOpened
+import dev.tobins.mealplanner.app.recipes.AskAssistantScreen
 import dev.tobins.mealplanner.recipes.pasted.RecipeReader
 import dev.tobins.mealplanner.app.recipes.RecipePageScreen
 import dev.tobins.mealplanner.app.recipes.RecipesTab
@@ -459,8 +461,8 @@ enum class Shot(
     RECIPES_BANK_NL(dutch = true, heightDp = 1200, shows = "Mijn recepten\u00A0·\u00A07", content = { api, _ -> recipesTab(api, RecipesPart.BANK) }),
     RECIPES_BANK_SHORT_NL(dutch = true, heightDp = 360, shows = "Mijn recepten\u00A0·\u00A07", content = { api, _ -> recipesTab(api, RecipesPart.BANK) }),
     // The sheet "New recipe" opens: the ways to start one that the app has.
-    NEW_RECIPE_SHEET(heightDp = 340, content = { _, _ -> newRecipeSheet() }),
-    NEW_RECIPE_SHEET_NL(dutch = true, heightDp = 340, content = { _, _ -> newRecipeSheet() }),
+    NEW_RECIPE_SHEET(heightDp = 440, content = { _, _ -> newRecipeSheet() }),
+    NEW_RECIPE_SHEET_NL(dutch = true, heightDp = 440, content = { _, _ -> newRecipeSheet() }),
     // A recipe of the bank opened: read-only, with the way to add it.
     BANK_RECIPE(heightDp = 1700, content = { api, _ -> RecipeDetailScreen(api, 9, "NEVO online version 2025/9.0, RIVM, Bilthoven", {}, {}) }),
     // One of my recipes taken from the cooking site, and one whose file has left it.
@@ -496,6 +498,12 @@ enum class Shot(
     RECIPE_EDITOR_FOOD_SHEET_NL(writing = true, dutch = true, heightDp = 640, shows = "Koriander vers", content = { api, _ -> foodSheet(api) }),
     // "Paste a recipe" (issue 536): the paste screen empty, with the design's sample text in both languages, and the editor
     // "Read it" opens with it: filled in, one food to choose; and with a text in which no ingredient was found.
+    // "Ask Claude or ChatGPT" (issue 539): the request with the servings my recipes usually make, the targets of the sample
+    // profile and the week's offers, as a phone shows it; as tall as the whole request, in English and Dutch; at twice the font.
+    ASK_ASSISTANT(heightDp = 760, profile = sampleProfile, shows = "What I feel like eating:", content = { api, _ -> askAssistant(api) }),
+    ASK_ASSISTANT_WHOLE(heightDp = 1800, profile = sampleProfile, shows = "What I feel like eating:", content = { api, _ -> askAssistant(api) }),
+    ASK_ASSISTANT_WHOLE_NL(dutch = true, heightDp = 1950, profile = sampleProfile, shows = "Waar ik zin in heb:", content = { api, _ -> askAssistant(api) }),
+    ASK_ASSISTANT_X2(fontScale = 2.0f, heightDp = 1000, profile = sampleProfile, shows = "What I feel like eating:", content = { api, _ -> askAssistant(api) }),
     PASTE_RECIPE_EMPTY(heightDp = 640, content = { api, _ -> PasteRecipeScreen(api, {}, {}, {}) }),
     PASTE_RECIPE(heightDp = 640, fills = listOf("The recipe's text" to pastedSample), content = { api, _ -> PasteRecipeScreen(api, {}, {}, {}) }),
     PASTE_RECIPE_NL(dutch = true, heightDp = 640, fills = listOf("De tekst van het recept" to pastedSample), content = { api, _ -> PasteRecipeScreen(api, {}, {}, {}) }),
@@ -969,6 +977,10 @@ class ScreenshotTest(private val shot: Shot, private val look: Look) {
 /** The stores of the Recipes tab's pictures: every one the app knows. */
 private val allStores = Store.entries.toSet()
 
+/** The screen of "Ask Claude or ChatGPT", with no answer opened before. */
+@Composable
+private fun askAssistant(api: ApiClient) = AskAssistantScreen(api, remember { AnswersOpened() }, {}, {})
+
 /** The sample text of the paste screen in `docs/design/recipes-ux/New.dc.html`. */
 private val pastedSample = """
     Coconut chicken with spinach
@@ -994,7 +1006,7 @@ private fun recipesTab(api: ApiClient, part: RecipesPart, selected: Set<Long>? =
 @Composable
 private fun newRecipeSheet() {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-        Surface(color = MaterialTheme.colorScheme.surfaceContainer) { NewRecipeWays(newRecipeWays(onPaste = {}, onTypeIt = {}), onCancel = {}) }
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer) { NewRecipeWays(newRecipeWays(onPaste = {}, onTypeIt = {}, onAsk = {}), onCancel = {}) }
     }
 }
 

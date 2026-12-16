@@ -345,6 +345,26 @@ version and nothing else (`MealPlanner/<version> (recipe reader)`). Every way a 
 account may ask for 10 links in any 10 minutes (counted in memory; 429 with `Retry-After` beyond), so the server is not
 a tool for hammering a site; only a logged-in account can ask.
 
+**Asking Claude or ChatGPT for a recipe** (issue 539). "Ask Claude or ChatGPT", last in the New recipe sheet, opens the
+screen of the request (`AskAssistantScreen.kt`, `#/recipes/ask`): the servings (those most of my recipes make, with "−" and
+"+"), and the request as it will leave the app, which can be selected, with "Copy the request" and "Share" (Android's share
+sheet; in the browser its share where it has one, else only the copy). The request is one text the app writes in its
+language (`AssistantRequest` in `AskAssistantState.kt`): what is asked, the servings, the targets per day of the profile,
+at most 15 of this week's offers at the account's stores that my recipes use (from `GET /api/recipes/ranked`), and the
+fixed form above with placeholders, asked for in a code block, one ingredient a line and no kcal; it ends with "What I feel
+like eating:", for the person to go on in the chat. Nothing else of the account is in it (no name, e-mail address, weight,
+diary or server address), the server sends nothing, and the app talks to no language model.
+
+When the app reads the clipboard by itself: only on Android, only while this screen is open after "Share" or "Copy the
+request", for at most an hour after the last of them, and then once each time the app comes back to the front (Android shows
+its notice that the app read the clipboard). A text there with a recipe in the fixed form, with or without other text around
+it, opens the editor as a new recipe, filled in and not saved, as "Read it" does; that ends the watch, and so does closing the
+screen. The request itself is no answer (its form has `<placeholders>`), a text not in the form does nothing, a clipboard
+that cannot be read says nothing, and a text opened once is not opened again (the app keeps a hash of it in memory and with
+the activity's saved state, never the text and never on the server). Without a request before it the app never reads the
+clipboard by itself. The browser never does: a page cannot read it without a press, so its screen says to paste the answer
+with "Paste a recipe". Platform code: `TextSharing.kt` and its `actual`s.
+
 **Writing a recipe in the app** (issues 342 and 534). "New recipe" on the Recipes tab, and Edit on any of my recipes,
 also one taken from the cooking site, open the editor (`RecipeEditorScreen.kt`, the same on Android and the web), as
 `docs/design/recipes-ux/New.dc.html` draws it: the name, the servings with "−" and "+" (1 to 100), the ingredients as one
@@ -959,7 +979,8 @@ The app shows these in the Recipes tab (issue 472, `docs/design/redesign/Recipes
 - The tab is titled "Recipes" and has three parts (issue 533, `docs/design/recipes-ux/`): "This week" (the ranking above, where
   it opens), "My recipes" and "Bank", each with its count; each part has its address (`#/recipes`, `#/recipes/mine`,
   `#/recipes/bank`) and the tab keeps the part it was left on. "New recipe" in the header opens a sheet with the ways to start
-  one; "Paste a recipe" opens the paste screen (see "Pasting a recipe") and "Type it" the empty editor. A recipe opened from "This week" or "My recipes" shows as the recipe's page.
+  one; "Paste a recipe" opens the paste screen (see "Pasting a recipe"), "Type it" the empty editor and "Ask Claude or
+  ChatGPT" the request to a chat assistant (see "Asking Claude or ChatGPT for a recipe"). A recipe opened from "This week" or "My recipes" shows as the recipe's page.
 - The page shows a serving's kcal, protein, fibre, carbs and fat, what this week's offers save, what eating it today leaves
   of the day's kcal and what protein and fibre the day would reach (from today's diary and the targets; nothing without
   targets), and "Ingredients for N" with a stepper that starts at what the recipe makes and scales the amounts. Each
@@ -1185,7 +1206,7 @@ wallpaper's (not yet decided, issue 464); the other roles, the type and the corn
 ## Screenshot tests
 
 Layout is checked without an emulator: `ScreenshotTest` (`composeApp/src/androidHostTest`) renders the
-the diary (a day of three groups, also in Dutch, an empty day, and the sheet of an entry with "Edit food"), the log-food screen on each of its three lists with something picked (Recent also in Dutch and at font scale 2, and a search with the pencil of "Edit food") and its amount sheet (also in Dutch and at font scale 2), Shopping (the short list with suggestions and a card per store, also in Dutch and at font scale 2, and with nothing picked), Recipes (on each choice, selecting several, and in Dutch), the recipe bank, a recipe from it and the cooking-site dialog's choices, recipe detail (also in Dutch; out of the rotation, no longer on the site), cook mode (also in Dutch, and with rows ticked), the recipe editor (a recipe taken from the cooking site with a row that is not counted, also in Dutch and at font scale 2; empty, for a new recipe; and the sheet "Which food is …?" of that row, also in Dutch), the new-food form (a barcode found at AH with the fibre to check, one nobody knows, the label typed also in Dutch, a photo of the label before, read (also in Dutch) and with nothing read, what keeps saving off, its two buttons with only a name and the kcal typed (also in Dutch, and at font scale 2 in English and Dutch), the amount sheet "Save and log" opens on Log food (also in Dutch), and a saved food being edited, also in Dutch), the product form (also in Dutch and at font scale 2, and new with what keeps Save off; and its lookup at AH, what it found and the form filled with the one picked, each also in Dutch and at font scale 2), Progress, the profile (in English and Dutch),
+the diary (a day of three groups, also in Dutch, an empty day, and the sheet of an entry with "Edit food"), the log-food screen on each of its three lists with something picked (Recent also in Dutch and at font scale 2, and a search with the pencil of "Edit food") and its amount sheet (also in Dutch and at font scale 2), Shopping (the short list with suggestions and a card per store, also in Dutch and at font scale 2, and with nothing picked), Recipes (on each choice, selecting several, and in Dutch), the recipe bank, a recipe from it and the cooking-site dialog's choices, recipe detail (also in Dutch; out of the rotation, no longer on the site), cook mode (also in Dutch, and with rows ticked), the request to Claude or ChatGPT (as a phone shows it, whole in English and Dutch, and at font scale 2), the recipe editor (a recipe taken from the cooking site with a row that is not counted, also in Dutch and at font scale 2; empty, for a new recipe; and the sheet "Which food is …?" of that row, also in Dutch), the new-food form (a barcode found at AH with the fibre to check, one nobody knows, the label typed also in Dutch, a photo of the label before, read (also in Dutch) and with nothing read, what keeps saving off, its two buttons with only a name and the kcal typed (also in Dutch, and at font scale 2 in English and Dutch), the amount sheet "Save and log" opens on Log food (also in Dutch), and a saved food being edited, also in Dutch), the product form (also in Dutch and at font scale 2, and new with what keeps Save off; and its lookup at AH, what it found and the form filled with the one picked, each also in Dutch and at font scale 2), Progress, the profile (in English and Dutch),
 the Recipes tab (also in Dutch, without a store chosen, and with no recipes) and a recipe's page (also picked, and in Dutch),
 Settings and login screens (the login with a known server and with the address asked for, and saying a request waits for approval, also in Dutch), the "Not this ingredient" list of Settings (also in Dutch and at font scale 2), the Notifications card (in English and Dutch, with notifications refused by Android, at font scale 2 in both languages), the empty state of Recipes, and the whole app shell (with the bottom bar, logged in
 with a fake session) on the JVM with Robolectric and Roborazzi, and compares each with its picture in

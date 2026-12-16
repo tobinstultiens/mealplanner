@@ -66,8 +66,10 @@ Dark is not drawn: every other value is a role of the redesign's table and takes
 
 ## Approved in words, not drawn
 
-- "Ask Claude or ChatGPT" in the New recipe sheet: the app shares a request with the form above, and the answer comes back
-  by "Paste a recipe" (issue 539, which waits for the owner's word to build it).
+- "Ask Claude or ChatGPT", last in the New recipe sheet (issue 539): the app shows and shares a request with the form above,
+  and a recipe in the form copied from the answer opens in the editor, not saved, when the app comes back to the front after
+  the request (on Android; in the browser by "Paste a recipe"). The screen of the request is the paste screen's kind: the
+  title with the cross, a line of what to do, the servings, the request, and "Copy the request" and "Share".
 
 ## Left as it is
 

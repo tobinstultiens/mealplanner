@@ -306,9 +306,9 @@ internal fun EditorHeader(title: String, onClose: () -> Unit) {
     }
 }
 
-/** The servings, with a button for one fewer and one more: from 1 to [MAX_SERVINGS]. */
+/** The servings, with a button for one fewer and one more: from 1 to [MAX_SERVINGS]; the request to a chat assistant has it too. */
 @Composable
-private fun Servings(count: Int, enabled: Boolean, onStep: (Int) -> Unit) {
+internal fun Servings(count: Int, enabled: Boolean, onStep: (Int) -> Unit) {
     val t = LocalStrings.current
     val shape = MaterialTheme.shapes.small
     Row(

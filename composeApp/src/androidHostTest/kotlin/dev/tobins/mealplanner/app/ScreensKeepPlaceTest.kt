@@ -32,6 +32,11 @@ import dev.tobins.mealplanner.app.accounts.LoginLauncher
 import dev.tobins.mealplanner.app.accounts.Session
 import dev.tobins.mealplanner.app.accounts.saveSession
 import dev.tobins.mealplanner.app.ui.appClock
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.MainScope
 import org.junit.After
 import org.junit.Before
@@ -105,7 +110,53 @@ class ScreensKeepPlaceTest {
             override fun open(url: String) = Unit
         }
         val logins = LoginExchange(storage, MainScope())
-        restoration.setContent { App(backend.settings, storage, launcher, logins, routes = routes) }
+        restoration.setContent {
+            CompositionLocalProvider(LocalTextSharing provides sharing, LocalLifecycleOwner provides lifecycle) {
+                App(backend.settings, storage, launcher, logins, routes = routes)
+            }
+        }
+    }
+
+    /** The phone's clipboard and share sheet: what was copied or shared, and how often the app read the clipboard. */
+    private class FakeSharing : TextSharing {
+        var clipboard: String? = null
+        var reads = 0
+        val shared = mutableListOf<String>()
+        override val readsClipboardByItself = true
+        override val canShare = true
+
+        override fun share(text: String) {
+            shared += text
+        }
+
+        override suspend fun copy(text: String): Boolean {
+            clipboard = text
+            return true
+        }
+
+        override suspend fun read(): String? {
+            reads++
+            return clipboard
+        }
+    }
+
+    private val sharing = FakeSharing()
+
+    /** The activity's lifecycle as the app sees it, so that a test sends the app behind another app and back. */
+    private class FakeLifecycle : LifecycleOwner {
+        val registry: LifecycleRegistry = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+        override val lifecycle: Lifecycle get() = registry
+    }
+
+    private val lifecycle = FakeLifecycle()
+
+    /** The app goes behind another app (the chat app) and comes back to the front, with [clipboard] copied meanwhile. */
+    private fun awayAndBack(clipboard: String?) {
+        compose.runOnIdle { lifecycle.registry.currentState = Lifecycle.State.CREATED }
+        compose.waitForIdle()
+        sharing.clipboard = clipboard
+        compose.runOnIdle { lifecycle.registry.currentState = Lifecycle.State.RESUMED }
+        compose.waitForIdle()
     }
 
     /**
@@ -447,6 +498,92 @@ class ScreensKeepPlaceTest {
         waitFor("Paste the text of a recipe, or a link to it.")
         await("the address") { bar.address == "#/recipes/paste" }
         compose.onAllNodesWithText("This week").assertCountEquals(0)
+    }
+
+    /** Issue 539: from "My recipes" through "New recipe" and "Ask Claude or ChatGPT" to the request, once it is made. */
+    private fun openTheRequest(bar: AddressBar) {
+        waitFor("Tuna pasta salad")
+        compose.onNodeWithText("New recipe").performClick()
+        waitFor("Ask Claude or ChatGPT")
+        compose.onNodeWithText("Ask Claude or ChatGPT").performClick()
+        await("the request's address") { bar.address == "#/recipes/ask" }
+        waitFor("What I feel like eating:")
+    }
+
+    /** An answer of a chat assistant as its "copy" gives it: a sentence, the form in a code fence, a sentence after it. */
+    private val answer = "Here you go:\n\n```\nMEAL PLANNER RECIPE\nName: Leek and egg skillet\nServes: 2\nTime: 20 min\n\n" +
+        "Ingredients:\n2 leek\n4 eggs\n\nSteps:\n1. Soften the leek.\n2. Crack in the eggs and cover.\n```\n\nEnjoy!"
+
+    /**
+     * Issue 539: the app reads the clipboard only after the request was copied, once a return; the request itself is no
+     * answer; an answer opens the editor filled in and not saved, and "My recipes" has it only after Save.
+     */
+    @Test
+    fun afterTheRequestIsCopiedAnAnswerOnTheClipboardOpensTheEditorUnsaved() {
+        val bar = AddressBar("#/recipes/mine")
+        startApp(bar)
+        openTheRequest(bar)
+
+        awayAndBack(answer)
+        assertEquals(0, sharing.reads, "no request has left the app: the clipboard is not read")
+
+        compose.onNodeWithText("Copy the request").performClick()
+        await("the request on the clipboard") { sharing.clipboard?.contains("MEAL PLANNER RECIPE") == true }
+        waitFor("The request is copied.")
+        // The bar stands above the buttons, not over "Share" (seen at font scale 2 on the emulator).
+        val copied = compose.onNodeWithText("The request is copied.").getUnclippedBoundsInRoot()
+        val share = compose.onNode(hasText("Share") and hasClickAction()).getUnclippedBoundsInRoot()
+        assertTrue(copied.bottom <= share.top, "the bar ends at ${copied.bottom}, Share starts at ${share.top}")
+        awayAndBack(sharing.clipboard)
+        await("one read") { sharing.reads == 1 }
+        assertEquals("#/recipes/ask", bar.address, "the request itself is no answer")
+
+        awayAndBack(answer)
+        await("the editor's address") { bar.address == "#/recipes/new" }
+        waitFor("Soften the leek.")
+        compose.onNode(hasText("Leek and egg skillet") and hasSetTextAction()).assertExists()
+        assertEquals(2, sharing.reads)
+        assertTrue(backend.changes.none { it.startsWith("POST /api/recipes ") }, "nothing is saved before Save")
+
+        // The editor holds unsaved typing: leaving it asks, and leads back to the part, not to the request.
+        compose.onNodeWithContentDescription("Cancel").performClick()
+        waitFor("Discard your changes?")
+        compose.onNodeWithText("Discard").performClick()
+        await("the part's address") { bar.address == "#/recipes/mine" }
+        compose.onAllNodesWithText("Leek and egg skillet").assertCountEquals(0)
+    }
+
+    /** Issue 539: "Share" hands the request to the share sheet, and the same answer opens once, not again over a later request. */
+    @Test
+    fun shareHandsTheRequestOnAndTheSameAnswerOpensOnce() {
+        val bar = AddressBar("#/recipes/mine")
+        startApp(bar)
+        openTheRequest(bar)
+        compose.onNodeWithText("Share").performClick()
+        assertTrue(sharing.shared.single().endsWith("What I feel like eating:"))
+        awayAndBack(answer)
+        await("the editor's address") { bar.address == "#/recipes/new" }
+        compose.onNodeWithContentDescription("Cancel").performClick()
+        waitFor("Discard your changes?")
+        compose.onNodeWithText("Discard").performClick()
+        await("the part's address") { bar.address == "#/recipes/mine" }
+
+        openTheRequest(bar)
+        compose.onNodeWithText("Share").performClick()
+        awayAndBack(answer)
+        await("the second read") { sharing.reads == 2 }
+        compose.waitForIdle()
+        assertEquals("#/recipes/ask", bar.address, "opened before: not again")
+    }
+
+    @Test
+    fun theAddressOfTheRequestOpensIt() {
+        val bar = AddressBar("#/recipes/ask")
+        startApp(bar)
+        waitFor("What I feel like eating:")
+        await("the address") { bar.address == "#/recipes/ask" }
+        compose.onNodeWithContentDescription("Cancel").performClick()
+        await("the tab's address") { bar.address == "#/recipes" }
     }
 
     @Test
