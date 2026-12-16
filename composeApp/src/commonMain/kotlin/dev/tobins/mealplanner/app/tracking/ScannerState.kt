@@ -255,17 +255,22 @@ internal class ScannerState(
 
     /**
      * Puts [food] with the foods waiting: a food scanned again is one food, its amounts added up, in its unit when both are
-     * in the same one, else in its base unit (grams, millilitres for a drink) by what they weigh.
+     * in the same one, else in its base unit (grams, millilitres for a drink) by what they weigh. Amounts that cannot be
+     * added (a unit whose weight is not known) wait beside each other, one for each unit, and are all logged.
      */
     private fun add(food: Waiting) {
-        val at = waiting.indexOfFirst { it.food.id == food.food.id }
-        val before = waiting.getOrNull(at)
-        val merged = when {
-            before == null -> null
-            before.unit == food.unit -> before.copy(amount = before.amount + food.amount)
-            else -> inBaseUnit(before, food)
+        val ofFood = waiting.indices.filter { waiting[it].food.id == food.food.id }
+        val sameUnit = ofFood.firstOrNull { waiting[it].unit == food.unit }
+        if (sameUnit != null) {
+            waiting[sameUnit] = waiting[sameUnit].let { it.copy(amount = it.amount + food.amount) }
+            return
         }
-        if (merged != null) waiting[at] = merged else waiting += food
+        for (at in ofFood) {
+            val merged = inBaseUnit(waiting[at], food) ?: continue
+            waiting[at] = merged
+            return
+        }
+        waiting += food
     }
 
     /** [a] and [b] of one food together in its base unit, whole; null when what either weighs is not known. */
@@ -276,7 +281,7 @@ internal class ScannerState(
     }
 
     /** The foods waiting as Log food picks them, for the caller that opens it with them (closing the scanner, a new food). */
-    val picks: List<Pick.OfFood> get() = waiting.map { Pick.OfFood(it.food.id, it.amount, it.unit) }.distinctBy { it.key }
+    val picks: List<Pick.OfFood> get() = waiting.map { Pick.OfFood(it.food.id, it.amount, it.unit) }
 
     /**
      * "Log at" on the sheet: its food with the foods waiting, as one group; [onLogged] once it went through. Opened from

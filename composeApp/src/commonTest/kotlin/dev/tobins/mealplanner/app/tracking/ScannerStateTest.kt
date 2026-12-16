@@ -42,7 +42,15 @@ class ScannerStateTest {
         label = LabelNutrition(FoodBasis.PER_100_G, Nutrition(60.0, 11.0, 0.2, null, 4.0, 4.0, 0.0, null)),
     )
 
+    /** A protein shake of 90 kcal in 100 g: a bottle of 330 g and a scoop whose weight nobody knows. */
+    private val shake = Ingredient(
+        14, "Protein shake", null, null, null, null, null, false,
+        label = LabelNutrition(FoodBasis.PER_100_G, Nutrition(90.0, 10.0, 3.0, null, 5.0, 2.0, 0.0, null)),
+        portions = listOf(Portion("bottle", grams = 330.0), Portion("scoop")),
+    )
+
     private val barCode = "8710000123456"
+    private val shakeCode = "8710000777777"
     private val skyrCode = "8710000654321"
     private val newCode = "8710000999999"
 
@@ -82,6 +90,7 @@ class ScannerStateTest {
             mapOf(
                 barCode to ScannedFood(bar, timesLogged = 6, lastAmount = 1.0, lastUnit = "bar"),
                 skyrCode to ScannedFood(skyr),
+                shakeCode to ScannedFood(shake),
             ),
         )
         val said = mutableListOf<String>()
@@ -365,5 +374,45 @@ class ScannerStateTest {
 
         assertEquals(listOf(listOf(Pick.OfFood(12, 2.0, "bar"))), screen.handedBack)
         assertEquals(emptyList(), screen.server.logged)
+    }
+
+    /** Scans the shake, which opens in a bottle, and adds it in [unit] with [more] steps more than the unit starts at; then waits for the camera to read again. */
+    private suspend fun TestScope.addShake(screen: Screen, unit: String, more: Int = 0) {
+        screen.read(shakeCode)
+        advanceUntilIdle()
+        screen.state.sheet!!.choose(unit)
+        repeat(more) { screen.state.sheet!!.more() }
+        screen.state.addAndScanNext()
+        advanceTimeBy(ScannerState.IGNORE_MILLIS + 1)
+    }
+
+    @Test
+    fun aFoodScannedInTwoUnitsThatCannotBeAddedKeepsBothAmountsAndHandsBothBackToLogFood() = runTest {
+        val screen = fromLogFood()
+        addShake(screen, "bottle")
+        addShake(screen, "scoop", more = 1)
+        addShake(screen, "scoop")
+
+        assertEquals(
+            listOf(ScannerState.Waiting(skyr, 200.0, "g"), ScannerState.Waiting(shake, 1.0, "bottle"), ScannerState.Waiting(shake, 3.0, "scoop")),
+            screen.state.waiting.toList(),
+            "the scoops add up with the scoops; the bottle stays beside them",
+        )
+        assertEquals(120 + 276 + 297, screen.state.waitingKcal)
+
+        screen.logWaiting()
+
+        val expected = listOf(Pick.OfFood(13, 200.0, "g"), Pick.OfFood(14, 1.0, "bottle"), Pick.OfFood(14, 3.0, "scoop"))
+        assertEquals(listOf(expected), screen.handedBack)
+        assertEquals(expected, screen.state.picks)
+    }
+
+    @Test
+    fun aFoodScannedInTwoUnitsThatCanBeAddedIsOneAmountInItsBaseUnit() = runTest {
+        val screen = fromLogFood()
+        addShake(screen, "bottle")
+        addShake(screen, "g")
+
+        assertEquals(listOf(Pick.OfFood(13, 200.0, "g"), Pick.OfFood(14, 660.0, "g")), screen.state.picks, "a bottle and 330 g are 660 g")
     }
 }

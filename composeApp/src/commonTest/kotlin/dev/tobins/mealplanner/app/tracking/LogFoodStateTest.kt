@@ -1014,6 +1014,44 @@ class LogFoodStateTest {
         assertEquals(listOf(Pick.OfCombo(4), Pick.OfFood(2, 2.0, "piece"), Pick.OfFood(1, 150.0, "g")), screen.state.picks.toList())
     }
 
+    @Test
+    fun aFoodTheScannerHoldsInTwoUnitsThatCannotBeAddedIsPickedInBothCountedAndLoggedAsTwoEntries() = runTest {
+        val scooped = skyr.copy(portions = listOf(Portion("scoop")))
+        val screen = screen(FakeServer(listOf(scooped, apple), recent = listOf(RecentFood(1, "Skyr, plain", 300.0, "g"))))
+        screen.state.loadAll()
+
+        screen.state.fromScanner(listOf(Pick.OfFood(1, 200.0, "g"), Pick.OfFood(1, 2.0, "scoop"), Pick.OfFood(2, 1.0, "piece")), back = false)
+
+        assertEquals(listOf("Skyr, plain", "Skyr, plain", "Apple"), screen.state.pickedNames)
+        assertEquals(126 + 78, screen.state.pickedKcal, "the scoops weigh nothing known and count no kcal")
+        assertTrue(screen.state.isPicked(screen.state.food("Skyr, plain")))
+
+        screen.state.log {}
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(MealFoodInput(1, 200.0, "g"), MealFoodInput(1, 2.0, "scoop"), MealFoodInput(2, 1.0, "piece")),
+            screen.server.foodsLogged.single().foods,
+        )
+    }
+
+    @Test
+    fun aFoodPickedInTwoUnitsIsTakenOutAndReplacedInBothWhenItsRowIsToggledOrItsSheetAddsIt() = runTest {
+        val scooped = skyr.copy(portions = listOf(Portion("scoop")))
+        val screen = screen(FakeServer(listOf(scooped), recent = listOf(RecentFood(1, "Skyr, plain", 300.0, "g"))))
+        screen.state.loadAll()
+        screen.state.fromScanner(listOf(Pick.OfFood(1, 200.0, "g"), Pick.OfFood(1, 2.0, "scoop")), back = false)
+
+        screen.state.amountOnSheet(screen.state.food("Skyr, plain"), "150")
+
+        assertEquals(listOf(Pick.OfFood(1, 150.0, "g")), screen.state.picks.toList(), "the sheet's amount is in place of both")
+
+        screen.state.fromScanner(listOf(Pick.OfFood(1, 200.0, "g"), Pick.OfFood(1, 2.0, "scoop")), back = false)
+        screen.state.toggle(screen.state.food("Skyr, plain"))
+
+        assertEquals(emptyList(), screen.state.picks.toList(), "unpicking the row takes both out")
+    }
+
     // --- Usual around the hour (issue 527)
 
     @Test

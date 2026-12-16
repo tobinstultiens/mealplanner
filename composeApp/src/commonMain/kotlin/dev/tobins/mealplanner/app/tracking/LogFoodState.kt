@@ -45,7 +45,8 @@ enum class LogTab { RECENT, COMBOS, RECIPES }
 
 /**
  * Something picked to be logged: a food in an amount of one of its units, a combo, or a serving of one of my recipes. A
- * pick is kept by its [key], so a food, a combo or a recipe is picked once.
+ * pick is kept by its [key], so a food, a combo or a recipe is picked once; only the scanner hands back a food in two units
+ * that cannot be added, which are then two picks of one key.
  */
 @Serializable
 sealed interface Pick {
@@ -407,10 +408,15 @@ internal class LogFoodState(
         }
     }
 
-    /** [pick] in place of what was picked of its food, or added after what is picked. */
+    /** [pick] in place of what was picked of its food (in whatever units), or added after what is picked. */
     private fun pick(pick: Pick.OfFood) {
         val at = picks.indexOfFirst { it.key == pick.key }
-        if (at >= 0) picks[at] = pick else picks += pick
+        if (at < 0) {
+            picks += pick
+            return
+        }
+        picks[at] = pick
+        picks.removeAll { it.key == pick.key && it !== pick }
     }
 
     /** After a food was added: the search is empty and has the focus again. */
@@ -450,11 +456,13 @@ internal class LogFoodState(
 
     /**
      * The scanner was left: its foods waiting ([foods]; those it was handed among them) are picked again, each in its amount.
+     * A food the scanner holds in two units that cannot be added is picked in both, and logged as two entries.
      * Closed onto Log food ([back]), the search asks the focus back, which the scanner took; not when Log food is left at
      * once (logged) or the new-food form opens.
      */
     fun fromScanner(foods: List<Pick.OfFood>, back: Boolean = true) {
-        foods.forEach(::pick)
+        picks.removeAll { it is Pick.OfFood && foods.any { food -> food.ingredientId == it.ingredientId } }
+        picks += foods
         if (back) searchFocus++
     }
 
