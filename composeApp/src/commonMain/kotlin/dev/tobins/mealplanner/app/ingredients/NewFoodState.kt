@@ -479,7 +479,7 @@ internal class NewFoodState(
                     Load.Loading -> return@launch
                 }
             }
-            send(log)
+            send(log, barcode)
         }
     }
 
@@ -488,7 +488,7 @@ internal class NewFoodState(
         val asked = barcodeTaken ?: return
         barcodeTaken = null
         saving = true
-        scope.launch { send(asked.log) }
+        scope.launch { send(asked.log, toKeep.takeIf { editing == null }) }
     }
 
     /** The answer "Open that food": nothing is saved, and the food that has the barcode is handed to [onOpen]. */
@@ -503,9 +503,12 @@ internal class NewFoodState(
         barcodeTaken = null
     }
 
-    /** Sends the food as it is now, new with the barcode in the field or the one being edited. */
-    private suspend fun send(log: Boolean) {
-        when (val result = load { editing?.let { server.updateIngredient(it.id, toSave.input()) } ?: server.createIngredient(toSave.input().copy(barcode = toKeep)) }) {
+    /**
+     * Sends the food as it is now, new with [barcode]: the one [save] asked about, not the field as it is when the answer
+     * comes, so that a barcode typed or scanned meanwhile is never saved unasked (issue 634).
+     */
+    private suspend fun send(log: Boolean, barcode: String?) {
+        when (val result = load { editing?.let { server.updateIngredient(it.id, toSave.input()) } ?: server.createIngredient(toSave.input().copy(barcode = barcode)) }) {
             is Load.Ready -> onSaved(result.value, log)
             is Load.Failed -> {
                 saving = false
