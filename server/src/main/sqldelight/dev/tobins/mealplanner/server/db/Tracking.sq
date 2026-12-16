@@ -218,3 +218,37 @@ SELECT amount, unit FROM foodLog
 WHERE userId = :userId AND ingredientId = :ingredientId AND amount IS NOT NULL AND unit IS NOT NULL
 ORDER BY julianday(pickedAt) DESC, id DESC
 LIMIT 1;
+
+-- An entry of the account copied (issue 524): the same food, amount, numbers and description, on :date at :time in the
+-- account's group :groupId, picked :pickedAt. A serving of a pick is copied as a serving of its recipe, of no pick.
+copyLog:
+INSERT INTO foodLog (userId, date, time, groupId, description, kcal, proteinG, carbsG, fatG, fibreG, ingredientId, foodName, amount, unit, counted, pickedAt)
+SELECT userId, :date, :time, :groupId, description, kcal, proteinG, carbsG, fatG, fibreG, ingredientId, foodName, amount, unit, counted, :pickedAt
+FROM foodLog WHERE userId = :userId AND id = :id;
+
+-- An entry at another date and time of day, in the group it is then in.
+updateLogPlace:
+UPDATE foodLog SET date = :date, time = :time, groupId = :groupId WHERE userId = :userId AND id = :id;
+
+-- The account's group :id with its name; nothing when it has none such.
+selectLogGroup:
+SELECT id, name FROM foodLogGroup WHERE userId = :userId AND id = :id;
+
+-- A group of the account removed lately brought back with its own id and name (the id is the server's own, kept in
+-- memory for "Undo", never one a client sent); nothing when that id is taken.
+restoreLogGroup:
+INSERT OR IGNORE INTO foodLogGroup (id, userId, name) VALUES (:id, :userId, :name);
+
+-- An entry of the account removed lately brought back with its own id, as it was (the row is the server's own, kept in
+-- memory for "Undo", never one a client sent); nothing when that id is taken. Its group, food
+-- and pick are kept only while they are the account's: one gone since is none, as it would have been for the entry kept.
+restoreLog:
+INSERT OR IGNORE INTO foodLog (id, userId, date, time, groupId, description, kcal, proteinG, carbsG, fatG, fibreG, ingredientId, foodName, amount, unit, counted, pickedAt, pickId)
+VALUES (
+    :id, :userId, :date, :time,
+    (SELECT g.id FROM foodLogGroup g WHERE g.userId = :userId AND g.id = :groupId),
+    :description, :kcal, :proteinG, :carbsG, :fatG, :fibreG,
+    (SELECT i.id FROM ingredient i WHERE i.userId = :userId AND i.id = :ingredientId),
+    :foodName, :amount, :unit, :counted, :pickedAt,
+    (SELECT p.id FROM weekPick p WHERE p.userId = :userId AND p.id = :pickId)
+);

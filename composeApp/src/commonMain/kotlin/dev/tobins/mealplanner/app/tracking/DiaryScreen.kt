@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -138,9 +139,13 @@ internal fun DiaryScreen(api: ApiClient, onOpenRecipe: (Long) -> Unit, onOpenRec
         logStart = start?.let { Json.encodeToString(LogFoodState.Place.serializer(), it) }
         logging = true
     }
-    var editing by remember { mutableStateOf<DiaryEntry?>(null) }
     // The food whose form is open to change it ("Edit food" in an entry's sheet): kept over a re-created activity.
     var editFood by rememberSaveable { mutableStateOf<Long?>(null) }
+    // The meal whose menu is open, the entry or meal being moved or copied, and the meal being saved as a combo (issue 524).
+    var menuFor by remember { mutableStateOf<DiaryGroup?>(null) }
+    var movingEntry by remember { mutableStateOf<DiaryEntry?>(null) }
+    var copyingMeal by remember { mutableStateOf<DiaryGroup?>(null) }
+    var naming by remember { mutableStateOf<DiaryGroup?>(null) }
 
     LaunchedEffect(now) {
         if (state.followToday(now)) scroll.scrollTo(0)
@@ -150,7 +155,10 @@ internal fun DiaryScreen(api: ApiClient, onOpenRecipe: (Long) -> Unit, onOpenRec
     LaunchedEffect(state, state.picksLoaded, state.reloads, frontReturns) { state.refreshPicks() }
     LaunchedEffect(state, state.date, state.today, state.reloads, frontReturns) { state.refreshUsual() }
 
-    LaunchedEffect(state, editing, editFood) { if (editing != null || editFood != null) state.loadFoods() }
+    // The account's foods, for the amount sheet an entry opens at its first press and for "Edit food".
+    // The ingredients only when something needs them: a pressed entry asks for them itself, and so does the form of a food
+    // being edited when the screen is made again with it open.
+    LaunchedEffect(state, editFood) { if (editFood != null) state.needFoods() }
     editFood?.let { id -> state.foodOf(id) }?.let { food ->
         NewFoodScreen(api, FoodSource.TYPED, onSaved = { made, _ -> editFood = null; state.foodChanged(made) }, onCancel = { editFood = null }, edit = food, catalogue = state.foods.let { (it as? Load.Ready)?.value.orEmpty() })
         return
@@ -160,7 +168,7 @@ internal fun DiaryScreen(api: ApiClient, onOpenRecipe: (Long) -> Unit, onOpenRec
         // Back asks for the day again: a food saved there without an answer in time may be logged all the same (issue 437).
         BackHandler(enabled = true) { logging = false; state.reload() }
         val start = logStart?.let { Json.decodeFromString(LogFoodState.Place.serializer(), it) }
-        LogFoodScreen(api, state.date, onBack = { logging = false; state.reload() }, onDone = { logging = false; state.reload() }, scanner, start)
+        LogFoodScreen(api, state.date, onBack = { logging = false; state.foodsMayHaveChanged(); state.reload() }, onDone = { logging = false; state.foodsMayHaveChanged(); state.reload() }, scanner, start)
         return
     }
 
@@ -170,7 +178,7 @@ internal fun DiaryScreen(api: ApiClient, onOpenRecipe: (Long) -> Unit, onOpenRec
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                state.justLogged?.let { UndoBar(t(TrackingMsg.USUAL_LOGGED, it.name, it.kcal), onUndo = { state.undo() }) }
+                state.bar?.let { UndoBar(barText(it, t), onUndo = { state.undo() }) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     LogFoodButton(onClick = { logFrom(null) })
                     if (scanner != null) ScanButton(onClick = { scanning = true })
@@ -189,7 +197,7 @@ internal fun DiaryScreen(api: ApiClient, onOpenRecipe: (Long) -> Unit, onOpenRec
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     SummaryCard(current.value, state.numbers!!)
                     state.usual?.let { UsualBlock(it, onLog = state::logUsual) }
-                    Timeline(current.value, onOpen = { editing = it })
+                    Timeline(current.value, onOpen = state::press, onMenu = { menuFor = it })
                     PicksBlock(state, onOpenRecipe, onPickMore = onOpenRecipes)
                 }
             }
@@ -211,15 +219,44 @@ internal fun DiaryScreen(api: ApiClient, onOpenRecipe: (Long) -> Unit, onOpenRec
         )
     }
 
-    editing?.let { entry ->
+    EntrySheet(state, onMoveCopy = { movingEntry = it }, onEditFood = { editFood = it })
+    state.inDialog?.let { entry ->
         EntryDialog(
             entry,
             editableFood = state.editableFood(entry),
-            onEditFood = { id -> editing = null; editFood = id },
-            onDismiss = { editing = null },
-            onSave = { time, amount -> editing = null; state.edit(entry, time, amount) },
-            onRemove = { editing = null; state.remove(entry) },
+            onEditFood = { id -> state.close(); editFood = id },
+            onDismiss = state::close,
+            onSave = { time, amount -> state.close(); state.edit(entry, time, amount) },
+            onRemove = state::removeOpened,
         )
+    }
+    menuFor?.let { group ->
+        MealMenu(group, state.date, state.now(), onCancel = { menuFor = null }) { action ->
+            menuFor = null
+            when (action) {
+                MealAction.LOG_AGAIN -> state.logAgain(group)
+                MealAction.COPY_TOMORROW -> state.copyToTomorrow(group)
+                MealAction.COPY_DAY -> copyingMeal = group
+                MealAction.SAVE_COMBO -> naming = group
+                MealAction.REMOVE -> state.removeMeal(group)
+            }
+        }
+    }
+    movingEntry?.let { entry ->
+        MoveOrCopy(
+            moveTitle(entry, t), entry.date, entry.time.orEmpty(), onDismiss = { movingEntry = null },
+            onCopy = { movingEntry = null; state.copyEntry(entry, it.date, it.time) },
+            onMove = { movingEntry = null; state.moveEntry(entry, it.date, it.time) },
+        )
+    }
+    copyingMeal?.let { group ->
+        MoveOrCopy(
+            t(TrackingMsg.MEAL_COPY_DAY), state.date, group.time, onDismiss = { copyingMeal = null },
+            onCopy = { copyingMeal = null; state.copyMeal(group, it.date, it.time) }, onMove = null,
+        )
+    }
+    naming?.let { group ->
+        ComboNameDialog(onDismiss = { naming = null }, onSave = { name -> naming = null; state.saveAsCombo(group, name) })
     }
 }
 
@@ -384,14 +421,15 @@ private fun Bar(bar: NutrientBar, t: Strings) {
  * saying the day is empty.
  */
 @Composable
-private fun Timeline(day: DiaryDay, onOpen: (DiaryEntry) -> Unit) {
+private fun Timeline(day: DiaryDay, onOpen: (DiaryEntry) -> Unit, onMenu: (DiaryGroup) -> Unit) {
     val t = LocalStrings.current
     val line = MaterialTheme.appColors.line
     if (day.untimed.isEmpty() && day.groups.isEmpty()) {
         Text(t(TrackingMsg.EMPTY_DAY), style = diaryText(13), color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
     }
-    if (day.untimed.isNotEmpty()) GroupCard(t(TrackingMsg.NO_TIME_GROUP), false, day.untimed, onOpen, Modifier.fillMaxWidth())
+    // The entries from before times are no meal: they have no menu.
+    if (day.untimed.isNotEmpty()) GroupCard(t(TrackingMsg.NO_TIME_GROUP), false, day.untimed, onOpen, null, Modifier.fillMaxWidth())
     if (day.groups.isEmpty()) return
     Column(
         Modifier.drawBehind {
@@ -400,13 +438,13 @@ private fun Timeline(day: DiaryDay, onOpen: (DiaryEntry) -> Unit) {
         },
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        for (group in day.groups) GroupRow(group, onOpen)
+        for (group in day.groups) GroupRow(group, onOpen, onMenu = { onMenu(group) })
     }
 }
 
 /** A group on the timeline: its time in a column of its own (on the ground, so that the line passes behind it) and its card. */
 @Composable
-private fun GroupRow(group: DiaryGroup, onOpen: (DiaryEntry) -> Unit) {
+private fun GroupRow(group: DiaryGroup, onOpen: (DiaryEntry) -> Unit, onMenu: () -> Unit) {
     val t = LocalStrings.current
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
         Text(
@@ -418,15 +456,13 @@ private fun GroupRow(group: DiaryGroup, onOpen: (DiaryEntry) -> Unit) {
             modifier = Modifier.padding(top = 14.dp).width(44.dp).background(MaterialTheme.colorScheme.background).padding(vertical = 3.dp),
         )
         // A combo or a recipe logged names its group; any other reads as how many foods it holds.
-        val count = group.entries.size
-        val label = group.name ?: if (count == 1) t(TrackingMsg.GROUP_ONE_FOOD) else t(TrackingMsg.GROUP_FOODS, count)
-        GroupCard(label, group.name != null, group.entries, onOpen, Modifier.weight(1f))
+        GroupCard(mealName(group, t), group.name != null, group.entries, onOpen, { MealMenuButton(group, onMenu) }, Modifier.weight(1f))
     }
 }
 
-/** A card of entries under [label] with what they add up to, each entry a row to tap. */
+/** A card of entries under [label] with what they add up to and the [menu] of a meal, each entry a row to tap. */
 @Composable
-private fun GroupCard(label: String, named: Boolean, entries: List<DiaryEntry>, onOpen: (DiaryEntry) -> Unit, modifier: Modifier) {
+private fun GroupCard(label: String, named: Boolean, entries: List<DiaryEntry>, onOpen: (DiaryEntry) -> Unit, menu: (@Composable () -> Unit)?, modifier: Modifier) {
     val t = LocalStrings.current
     val shape = RoundedCornerShape(20.dp)
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -436,7 +472,9 @@ private fun GroupCard(label: String, named: Boolean, entries: List<DiaryEntry>, 
         // The label stays whole; what the group adds up to takes the rest of the line, and wraps when the screen is narrow.
         Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(label, style = diaryText(13, FontWeight.Bold), color = if (named) MaterialTheme.appColors.greenText else muted, maxLines = 1, softWrap = false, modifier = Modifier.padding(end = 8.dp))
-            Text(t(TrackingMsg.GROUP_NUMBERS, entries.kcalSum(), entries.proteinSum()), style = diaryText(13), color = muted, textAlign = TextAlign.End, modifier = Modifier.weight(1f, fill = false))
+            Text(t(TrackingMsg.GROUP_NUMBERS, entries.kcalSum(), entries.proteinSum()), style = diaryText(13), color = muted, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+            // The dots reach into the card's margin, as the design has them, so the numbers keep their room.
+            menu?.let { Box(Modifier.padding(start = 4.dp).offset(x = 10.dp)) { it() } }
         }
         for (entry in entries) EntryRow(entry, onClick = { onOpen(entry) })
     }

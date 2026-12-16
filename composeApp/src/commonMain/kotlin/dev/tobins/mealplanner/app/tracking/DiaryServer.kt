@@ -1,6 +1,14 @@
 package dev.tobins.mealplanner.app.tracking
 
+import dev.tobins.mealplanner.api.Combo
+import dev.tobins.mealplanner.api.ComboFromGroupInput
+import dev.tobins.mealplanner.api.DiaryCopied
+import dev.tobins.mealplanner.api.DiaryCopyInput
 import dev.tobins.mealplanner.api.DiaryDay
+import dev.tobins.mealplanner.api.DiaryRemoveInput
+import dev.tobins.mealplanner.api.DiaryRemoved
+import dev.tobins.mealplanner.api.DiaryRestoreInput
+import dev.tobins.mealplanner.api.EntryPlaceInput
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.LogUsualInput
 import dev.tobins.mealplanner.api.MealFoodInput
@@ -41,6 +49,27 @@ internal interface DiaryServer {
 
     /** The foods of [input] logged as one group; answers that day and the ids of the entries it created. */
     suspend fun logUsual(input: LogUsualInput): UsualLogged
+
+    /** The meal [groupId] copied to a day and time (issue 524); answers that day and the copy's entries. */
+    suspend fun copyMeal(groupId: Long, input: DiaryCopyInput): DiaryCopied
+
+    /** Entry [id] copied to a day and time; answers that day and the copy. */
+    suspend fun copyEntry(id: Long, input: DiaryCopyInput): DiaryCopied
+
+    /** Entry [id] moved to a day and time; answers that day. */
+    suspend fun placeEntry(id: Long, input: EntryPlaceInput): DiaryDay
+
+    /** Entries removed, those not there left alone; answers the day asked for, the ids removed and the key "Undo" sends. */
+    suspend fun removeEntries(input: DiaryRemoveInput): DiaryRemoved
+
+    /** What the removal of a key took, put back by the server; answers the day it is on. */
+    suspend fun restoreEntries(input: DiaryRestoreInput): DiaryDay
+
+    /** A new combo of a group's foods. */
+    suspend fun comboFromGroup(input: ComboFromGroupInput): Combo
+
+    /** The combo [id] deleted. */
+    suspend fun deleteCombo(id: Long)
 }
 
 /** The diary's server: the calls of `DiaryCalls.kt` on this client. */
@@ -56,5 +85,12 @@ internal fun ApiClient.diaryServer(): DiaryServer {
         override suspend fun logPick(date: String, pickId: Long) = api.logPickServing(date, pickId)
         override suspend fun usual(date: String, time: String) = api.usualAround(date, time)
         override suspend fun logUsual(input: LogUsualInput) = api.logUsual(input)
+        override suspend fun copyMeal(groupId: Long, input: DiaryCopyInput) = api.copyMeal(groupId, input)
+        override suspend fun copyEntry(id: Long, input: DiaryCopyInput) = api.copyEntry(id, input)
+        override suspend fun placeEntry(id: Long, input: EntryPlaceInput) = api.placeEntry(id, input)
+        override suspend fun removeEntries(input: DiaryRemoveInput) = api.removeEntries(input)
+        override suspend fun restoreEntries(input: DiaryRestoreInput) = api.restoreEntries(input)
+        override suspend fun comboFromGroup(input: ComboFromGroupInput) = api.comboFromGroup(input)
+        override suspend fun deleteCombo(id: Long) = api.deleteCombo(id)
     }
 }

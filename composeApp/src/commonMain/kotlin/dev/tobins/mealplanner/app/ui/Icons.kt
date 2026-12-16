@@ -46,6 +46,14 @@ object AppIcons {
         )
     }
 
+    /** Material Symbol `more_horiz`: the three dots of a meal's menu (issue 524). */
+    val MoreHoriz: ImageVector by lazy {
+        symbol(
+            "MoreHoriz",
+            "M240-400q-33 0-56.5-23.5T160-480q0-33 23.5-56.5T240-560q33 0 56.5 23.5T320-480q0 33-23.5 56.5T240-400Zm240 0q-33 0-56.5-23.5T400-480q0-33 23.5-56.5T480-560q33 0 56.5 23.5T560-480q0 33-23.5 56.5T480-400Zm240 0q-33 0-56.5-23.5T640-480q0-33 23.5-56.5T720-560q33 0 56.5 23.5T800-480q0 33-23.5 56.5T720-400Z",
+        )
+    }
+
     /** Material Symbol `close`. */
     val Close: ImageVector by lazy {
         symbol(

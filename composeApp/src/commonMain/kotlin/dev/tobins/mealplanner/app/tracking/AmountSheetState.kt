@@ -21,8 +21,8 @@ import kotlin.math.roundToInt
  * key replaces it and a later key adds to it. The units are grams (millilitres for a drink) and the food's portion; choosing
  * one puts in that unit's usual amount, selected again. The kcal follow every key.
  *
- * The sheet is the same wherever an amount of a food is asked (Log food, and later an entry of the diary, a scanned product
- * and a new food); what its two buttons do is the caller's, which reads [amount] and [unit].
+ * The sheet is the same wherever an amount of a food is asked (Log food, an entry of the diary, a scanned product and a new
+ * food); what its buttons do is the caller's, which reads [amount] and [unit].
  */
 class AmountSheetState(place: Place, private val decimal: Char = FormatLocale.English.decimalSeparator) {
     /** What the sheet keeps for a re-created activity: the food, what it opened with, and what is typed now. */
@@ -43,6 +43,8 @@ class AmountSheetState(place: Place, private val decimal: Char = FormatLocale.En
          * first and grams after it, and the amount goes by [less] and [more] instead of the keys.
          */
         val everyPortion: Boolean = false,
+        /** The ISO date of the entry of the diary whose amount the sheet changes (issue 524), which the sheet then says; null for a new one. */
+        val loggedOn: String? = null,
     )
 
     val food: Ingredient = place.food
@@ -50,6 +52,7 @@ class AmountSheetState(place: Place, private val decimal: Char = FormatLocale.En
     val startUnit: String = place.startUnit
     val lastTime: Boolean = place.lastTime
     private val everyPortion: Boolean = place.everyPortion
+    val loggedOn: String? = place.loggedOn
 
     /** What is typed, with a point as the decimal separator, as the keys made it. */
     private var typed: String by mutableStateOf(place.typed ?: plain(place.startAmount))
@@ -62,7 +65,7 @@ class AmountSheetState(place: Place, private val decimal: Char = FormatLocale.En
     var selected: Boolean by mutableStateOf(place.selected)
         private set
 
-    val place: Place get() = Place(food, startAmount, startUnit, lastTime, typed, unit, selected, everyPortion)
+    val place: Place get() = Place(food, startAmount, startUnit, lastTime, typed, unit, selected, everyPortion, loggedOn)
 
     /** The number as the sheet shows it, with the language's decimal separator; `0` while nothing is typed. */
     val text: String get() = typed.ifEmpty { "0" }.replace('.', decimal)

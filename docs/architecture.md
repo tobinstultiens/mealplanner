@@ -232,6 +232,8 @@ The tracking (`tracking`), as its classes came out of `TrackingRepository`:
 | `Diary` | The diary's day: the log by time of day in the groups it was logged in, with their names and the five numbers eaten and the targets; the foods logged most recently; on how many days each food was logged |
 | `Combos` | The account's combos: makes one by hand or from a group of the day, renames, changes and deletes one, and reads them for listing and logging |
 | `EatenServings` | A serving of a recipe eaten, of a pick of the week or not: one entry in a group named after the recipe, counted against the pick |
+| `DiaryChanges` | The diary's changes that can be undone: copies a meal or an entry to a day and time, moves an entry into a meal or a group of its own (or without a time, in none), removes entries keeping them for Undo, and puts back what a removal's key kept, with its own ids |
+| `RemovedEntries` | The entries removed in the last five minutes, of every account, kept in the server's memory under a random key for Undo; built once for the server, each account reaching only its own |
 | `DiaryWeeks` | A week of the diary for the Progress tab: each day's totals and how many entries it has |
 | `Scanning` | The account's own food of a scanned barcode, with how often and in what amount it was logged, for the diary's scanner: the account's foods first, AH only for a food saved from AH before its barcode was kept |
 | `Weights` | What was weighed: the weighings with their trend and the targets they suggest, and the profile's weight, which follows the newest weighing in the transaction that records or removes it |

@@ -21,6 +21,8 @@ class TrackingScope(
     /** A serving of a recipe, and of a pick of the week, as the diary logs it eaten (issue 471). */
     servings: RecipeServings,
     picks: Picks,
+    /** The entries the account removed lately, which "Undo" brings back ([RemovedEntries]). */
+    removed: RemovedEntries.Of,
 ) {
     val store = TrackingStore(db, userId)
     val diary = Diary(store, profiles)
@@ -31,4 +33,5 @@ class TrackingScope(
     val weights = Weights(store, profiles)
     val eaten = EatenServings(store, diary, servings, picks)
     val scanning = Scanning(store, ingredients)
+    val changes = DiaryChanges(store, diary, removed)
 }

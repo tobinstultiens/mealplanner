@@ -562,7 +562,7 @@ private fun Footer(state: LogFoodState, onLog: () -> Unit) {
 
 /** The name of the combo the picked foods are saved as. */
 @Composable
-private fun ComboNameDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
+internal fun ComboNameDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
     val t = LocalStrings.current
     var name by rememberSaveable { mutableStateOf("") }
     AlertDialog(

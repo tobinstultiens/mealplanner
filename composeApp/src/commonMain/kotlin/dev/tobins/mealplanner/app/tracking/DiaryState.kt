@@ -7,8 +7,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
+import dev.tobins.mealplanner.api.ComboFromGroupInput
+import dev.tobins.mealplanner.api.DiaryCopied
+import dev.tobins.mealplanner.api.DiaryCopyInput
 import dev.tobins.mealplanner.api.DiaryDay
 import dev.tobins.mealplanner.api.DiaryEntry
+import dev.tobins.mealplanner.api.DiaryGroup
+import dev.tobins.mealplanner.api.DiaryRemoveInput
+import dev.tobins.mealplanner.api.DiaryRestoreInput
+import dev.tobins.mealplanner.api.EntryPlaceInput
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.LogUsualInput
 import dev.tobins.mealplanner.api.MealFoodInput
@@ -18,6 +25,7 @@ import dev.tobins.mealplanner.api.UsualFood
 import dev.tobins.mealplanner.api.WeekPicks
 import dev.tobins.mealplanner.app.LoadState
 import dev.tobins.mealplanner.app.ScreenMemory
+import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.followedDate
 import dev.tobins.mealplanner.app.ui.ChangeQueue
 import dev.tobins.mealplanner.app.ui.Load
@@ -129,6 +137,8 @@ internal class DiaryState(
     place: Place,
     /** The present time of day, `HH:mm`: the hour the usual foods are around and the time they are logged at. */
     private val clock: () -> String = ::timeNow,
+    /** The decimal separator of the language shown, for the amount sheet's keys. */
+    private val decimal: () -> Char = { Strings.current.locale.decimalSeparator },
 ) {
     /** What the screen keeps for a re-created activity: the day that was today when it last looked and the day shown. */
     data class Place(val today: String, val date: String)
@@ -184,9 +194,15 @@ internal class DiaryState(
     /** The names of the foods being logged from [usual], so that a second press on one does not log it twice. */
     private val usualOnItsWay = mutableSetOf<String>()
 
-    /** What was just logged from [usual], which the bar names for a few seconds and "Undo" takes out again; null when there is none. */
-    var justLogged: JustLogged? by mutableStateOf(null)
+    /**
+     * What was just done that the bar names for a few seconds with "Undo" (issue 524): logged from [usual] or the scanner, an
+     * entry or a meal removed, copied or moved, a meal saved as a combo; null when there is none.
+     */
+    var bar: Undoable? by mutableStateOf(null)
         private set
+
+    /** What was just logged from [usual] or the scanner, while the bar names it. */
+    val justLogged: JustLogged? get() = bar as? JustLogged
 
     /** The picks being logged, so that a second tap on the same one does not log a second serving. */
     private val logging = mutableStateMapOf<Long, Boolean>()
@@ -224,8 +240,7 @@ internal class DiaryState(
         if (other == date) return
         (day as? Load.Ready)?.let { otherDays[date] = it.value.eaten.kcal.roundToInt() }
         val previous = date
-        // The bar's "Undo" answers with the day it logged on, which is no longer the one shown.
-        justLogged = null
+        // The bar stays for its time: its "Undo" works from any day (issue 524), the day after a move being the next press.
         date = other
         loaded = LoadState(memory, dayKey(other))
         if (mondayOf(other) != mondayOf(previous)) picksLoaded = LoadState(memory, picksKey(other))
@@ -285,25 +300,174 @@ internal class DiaryState(
      * [UNDO_MILLIS], as after [logUsual], when that day is the one shown.
      */
     fun scanned(on: String, logged: JustLogged) {
+        foodsMayHaveChanged()
         reload()
         if (date == on) showBar(logged)
     }
 
-    /** Takes out what the bar names, and the bar with it. */
+    /**
+     * Undoes what the bar names, and the bar goes: what was logged or copied is removed (only the entries it made), what was
+     * removed is put back as it was, a moved entry goes back into its meal, a combo saved is deleted. The bar is gone before
+     * the call is sent, so a second press sends nothing; an entry already gone is left alone by the server.
+     *
+     * It works from whichever day is shown, which stays shown: each day the undo changed is answered, the one shown is shown
+     * as it is now, another is kept for when it is shown and its bar in the strip follows ([answered]).
+     */
     fun undo() {
-        val logged = justLogged ?: return
-        justLogged = null
-        if (logged.entryIds.isEmpty()) return
-        change({ logged.entryIds.map { server.remove(it) }.last() })
+        val done = bar ?: return
+        bar = null
+        when (done) {
+            is JustLogged -> if (done.entryIds.isNotEmpty()) undoing { listOf(done.entryIds.map { server.remove(it) }.last()) }
+            is Removed -> undoing { listOf(server.restoreEntries(DiaryRestoreInput(done.key))) }
+            is Copied -> undoing { listOf(server.removeEntries(DiaryRemoveInput(done.to, done.entryIds)).day) }
+            // The entry goes back to its day, which answers; the day it had moved to is asked for after it.
+            is Moved -> undoing { server.placeEntry(done.entryId, done.back).let { back -> if (back.date == done.to) listOf(back) else listOf(back, server.day(done.to)) } }
+            is ComboSaved -> undoing { server.deleteCombo(done.comboId); emptyList() }
+        }
     }
 
-    /** Shows [logged] on the bar for [UNDO_MILLIS], or until another replaces it. */
-    private fun showBar(logged: JustLogged) {
-        justLogged = logged
+    /**
+     * Runs an undo at once, as [change] runs a change, and takes each day it answers with [answered], whichever day is
+     * shown by then. A failure is said and the day shown is asked for again.
+     */
+    private fun undoing(action: suspend () -> List<DiaryDay>) {
+        changes.alongside {
+            val result = load(action)
+            val failed = (result as? Load.Failed)?.let { changeFailure(it) { showSaved() } }
+            if (scope.isActive) {
+                scope.launch {
+                    (result as? Load.Ready)?.value?.forEach(::answered)
+                    failed?.let { say(it) }
+                    if (failed != null) reload()
+                }
+            }
+        }
+    }
+
+    /**
+     * Takes [answer], a day as the server has it after a change: shown when it is the day shown, else kept for when it is
+     * shown and counted for its bar in the strip.
+     */
+    private fun answered(answer: DiaryDay) {
+        if (answer.date == date) {
+            loaded.value = Load.Ready(answer)
+        } else {
+            memory.keep(dayKey(answer.date), answer)
+            known(answer)
+        }
+    }
+
+    /** Shows [done] on the bar for [UNDO_MILLIS], or until another replaces it. */
+    private fun showBar(done: Undoable) {
+        bar = done
         scope.launch {
             delay(UNDO_MILLIS)
-            if (justLogged === logged) justLogged = null
+            if (bar === done) bar = null
         }
+    }
+
+    // --- An entry and a meal (issue 524)
+
+    /**
+     * Saves [amount] of [unit] for the food of [entry], which the server recounts; nothing is sent when it is as the entry
+     * has it, or the entry has no food to recount (typed, or its food gone). No bar: the amount can be changed again.
+     */
+    fun saveAmount(entry: DiaryEntry, amount: Double, unit: String) {
+        val food = entry.food ?: return
+        val id = food.ingredientId ?: return
+        if (amount == food.amount && unit == food.unit) return
+        change({ server.changeAmount(entry.id, MealFoodInput(id, amount, unit)) })
+    }
+
+    /** Takes [entry] out of the diary, and the bar offers to put it back. */
+    fun remove(entry: DiaryEntry) = removeAll(listOf(entry), What(entryName(entry), 1))
+
+    /** Takes the meal [group] out of the diary, all its entries as the day shows them, and the bar offers to put it back. */
+    fun removeMeal(group: DiaryGroup) = removeAll(group.entries, What.of(group))
+
+    private fun removeAll(entries: List<DiaryEntry>, what: What) {
+        val on = date
+        var key: String? = null
+        change(
+            action = { server.removeEntries(DiaryRemoveInput(on, entries.map { it.id })).also { key = it.undoKey }.day },
+            afterwards = { saved -> key?.takeIf { saved }?.let { showBar(Removed(what, it)) } },
+        )
+    }
+
+    /** The meal [group] logged again today at the present time, the same foods in the same amounts. */
+    fun logAgain(group: DiaryGroup) = copyMeal(group, today, clock(), again = true)
+
+    /** The meal [group] copied to the day after the one shown, at its own time. */
+    fun copyToTomorrow(group: DiaryGroup) = copyMeal(group, plusDays(date, 1), group.time)
+
+    /**
+     * The meal [group] copied to [to] at [time]. The bar names it with "Undo", which removes exactly the copy's entries;
+     * [again] when it is the meal logged again now, which the bar says so.
+     */
+    fun copyMeal(group: DiaryGroup, to: String, time: String, again: Boolean = false) =
+        copy(What.of(group), to, time, again, withTime = time != group.time) { server.copyMeal(group.id, it) }
+
+    /** [entry] copied to [to] at [time], a food of its own there; the bar offers to remove the copy. */
+    fun copyEntry(entry: DiaryEntry, to: String, time: String) =
+        copy(What(entryName(entry), 1), to, time, again = false, withTime = time != entry.time) { server.copyEntry(entry.id, it) }
+
+    private fun copy(what: What, to: String, time: String, again: Boolean, withTime: Boolean, send: suspend (DiaryCopyInput) -> DiaryCopied) {
+        val on = date
+        var made: DiaryCopied? = null
+        change(
+            action = { send(DiaryCopyInput(to, time)).also { made = it }.day.takeIf { to == on } },
+            afterwards = { saved ->
+                val copied = made
+                if (saved && copied != null) {
+                    if (to != on) answered(copied.day)
+                    showBar(Copied(what, to, time, again, withTime, copied.entryIds))
+                }
+            },
+        )
+    }
+
+    /**
+     * [entry] moved to [to] at [time]. The bar offers to move it back: to its day and time, into the meal it was in. Nothing
+     * is sent when it is there already.
+     */
+    fun moveEntry(entry: DiaryEntry, to: String, time: String) {
+        if (to == entry.date && time == entry.time) return
+        val on = date
+        // Back as it was: an entry without a time goes back without one, and so in no group.
+        val back = EntryPlaceInput(entry.date, entry.time, entry.time?.let { groupOf(entry) })
+        var moved: DiaryDay? = null
+        change(
+            action = { server.placeEntry(entry.id, EntryPlaceInput(to, time)).also { moved = it }.takeIf { to == on } ?: server.day(on) },
+            afterwards = { saved ->
+                if (saved) {
+                    moved?.takeIf { to != on }?.let(::answered)
+                    showBar(Moved(entryName(entry), entry.id, to, time, withTime = time != entry.time, back))
+                }
+            },
+        )
+    }
+
+    /**
+     * The meal [group] saved as a combo named [name] (the combos of Log food, issue 467): its foods in their amounts. The
+     * diary stays as it is; the bar offers to delete the combo again.
+     */
+    fun saveAsCombo(group: DiaryGroup, name: String) {
+        var made: Long? = null
+        change(
+            action = { made = server.comboFromGroup(ComboFromGroupInput(group.id, name.trim())).id; null },
+            afterwards = { saved -> made?.takeIf { saved }?.let { showBar(ComboSaved(name.trim(), it)) } },
+        )
+    }
+
+    /** The present time of day, `HH:mm`, at which "Log again now" logs. */
+    fun now(): String = clock()
+
+    /** The group of the shown day that [entry] is in; null when it is in none (an entry from before times). */
+    private fun groupOf(entry: DiaryEntry): Long? = (day as? Load.Ready)?.value?.groups?.firstOrNull { g -> g.entries.any { it.id == entry.id } }?.id
+
+    /** What [day] adds up to, for its bar in the strip when it is another day of the week shown. */
+    private fun known(day: DiaryDay) {
+        if (day.date != date && day.date in week) otherDays[day.date] = day.eaten.kcal.roundToInt()
     }
 
     /** Asks for the week's picks again behind what is shown; a failure keeps them. */
@@ -353,9 +517,110 @@ internal class DiaryState(
         )
     }
 
-    /** Loads the account's ingredients, for [editableFood]; a failure leaves the entry without "Edit food". */
+    /**
+     * Loads the account's ingredients: the food of an entry pressed, for its amount sheet, and [editableFood]. A failure
+     * leaves an entry with the dialog of a typed one. An entry pressed while they load opens once they are there.
+     */
     suspend fun loadFoods() {
+        foodsAsked = true
         foods = load { server.ingredients() }
+        waiting?.let { press(it) }
+    }
+
+    /**
+     * The food last asked for again because a pressed entry's food was not in the list held: asked once, so that a food
+     * that is gone opens the dialog after one ask and does not ask again and again.
+     */
+    private var askedAgainFor: Long? = null
+
+    /**
+     * Forgets that the list held may be complete: the person was on Log food or in the scanner, where a food can be made
+     * (a first NEVO pick, a typed new food, a scanned product). The next entry pressed whose food is not in the list asks again.
+     */
+    fun foodsMayHaveChanged() {
+        askedAgainFor = null
+    }
+
+    /** Whether the ingredients were asked for: once, when something needs them ([needFoods]), not with the day. */
+    private var foodsAsked = false
+
+    /**
+     * Asks for the account's ingredients when they were not asked for yet: an entry of a food pressed, or the form of a
+     * food being edited shown again. The diary itself does not need them, so they are not loaded with the day.
+     */
+    fun needFoods() {
+        if (foodsAsked) return
+        foodsAsked = true
+        scope.launch { loadFoods() }
+    }
+
+    /** The entry whose amount sheet is open (issue 524), and that sheet; both null when none is. */
+    var opened: DiaryEntry? by mutableStateOf(null)
+        private set
+    var sheet: AmountSheetState? by mutableStateOf(null)
+        private set
+
+    /** The entry pressed that has no amount sheet (typed, its food gone, or the foods could not be loaded): the screen's dialog shows it. */
+    var inDialog: DiaryEntry? by mutableStateOf(null)
+        private set
+
+    /** An entry pressed while the foods load, opened once they are there. */
+    private var waiting: DiaryEntry? = null
+
+    /**
+     * What a press on [entry] opens: for a food still in the account's catalogue the amount sheet of `Entry.dc.html`, with its
+     * amount selected in the unit it was logged in, so that typing a number and "Save" change it; else the dialog of a typed
+     * entry. While the foods load, it waits for them.
+     */
+    fun press(entry: DiaryEntry) {
+        waiting = null
+        val id = entry.food?.ingredientId
+        val food = id?.let(::foodOf)
+        val logged = entry.food
+        when {
+            food != null && logged != null -> {
+                if (askedAgainFor == id) askedAgainFor = null
+                opened = entry
+                sheet = AmountSheetState(AmountSheetState.Place(food, logged.amount, logged.unit, loggedOn = entry.date), decimal())
+            }
+            id != null && foods is Load.Loading -> {
+                waiting = entry
+                needFoods()
+            }
+            // A food made since the list was loaded (on Log food, in the scanner): the list is asked for again, once, and the
+            // sheet opens when it has the food; a food that is still not there is gone, and the entry opens the dialog.
+            id != null && id != askedAgainFor -> {
+                askedAgainFor = id
+                waiting = entry
+                foodsAsked = true
+                scope.launch { loadFoods() }
+            }
+            else -> inDialog = entry
+        }
+    }
+
+    /** Closes the amount sheet or the dialog without a change. */
+    fun close() {
+        waiting = null
+        opened = null
+        sheet = null
+        inDialog = null
+    }
+
+    /** "Save" of the amount sheet: the amount typed in its unit, when it is one the server takes ([saveAmount]). */
+    fun saveSheet() {
+        val entry = opened ?: return
+        val typed = sheet ?: return
+        val amount = typed.amount?.takeIf { typed.ready } ?: return
+        close()
+        saveAmount(entry, amount, typed.unit)
+    }
+
+    /** "Remove" of the amount sheet or the dialog: the entry goes, and the bar offers to put it back. */
+    fun removeOpened() {
+        val entry = opened ?: inDialog ?: return
+        close()
+        remove(entry)
     }
 
     /**
@@ -379,15 +644,12 @@ internal class DiaryState(
         reload()
     }
 
-    /** Takes [entry] out of the diary. */
-    fun remove(entry: DiaryEntry) = change({ server.remove(entry.id) })
-
     /**
      * Runs a change at once and shows the day it answers, saying a failure and then asking for the day again. The change
      * outlives the screen; what follows it is the screen's, and is left once the person has left it. One that got no
      * answer in time may have been made all the same (issue 437): the day is asked for before that is said.
      */
-    private fun change(action: suspend () -> DiaryDay, afterwards: (saved: Boolean) -> Unit = {}) {
+    private fun change(action: suspend () -> DiaryDay?, afterwards: (saved: Boolean) -> Unit = {}) {
         // The answer is of the day shown now: it goes to that day's load, not to whichever day is shown when it arrives.
         val ofThisDay = loaded
         changes.alongside {
@@ -395,7 +657,7 @@ internal class DiaryState(
             val failed = (result as? Load.Failed)?.let { changeFailure(it) { showSaved() } }
             if (scope.isActive) {
                 scope.launch {
-                    (result as? Load.Ready)?.let { ofThisDay.value = it }
+                    (result as? Load.Ready)?.value?.let { ofThisDay.value = Load.Ready(it) }
                     afterwards(result is Load.Ready)
                     failed?.let { say(it) }
                     if (failed != null) reload()
@@ -410,8 +672,36 @@ internal class DiaryState(
         return loaded.refresh { server.day(shown) }
     }
 
+    /** What the bar names, which "Undo" undoes. */
+    sealed interface Undoable
+
     /** What the bar says was logged: the food's [name] and its [kcal], and the ids of the [entryIds] it added to the day. */
-    class JustLogged(val name: String, val kcal: Int, val entryIds: List<Long>)
+    class JustLogged(val name: String, val kcal: Int, val entryIds: List<Long>) : Undoable
+
+    /**
+     * An entry or a meal [what] removed, which "Undo" puts back: the server keeps what it took under [key], and only that key
+     * brings it back, once and for a few minutes.
+     */
+    class Removed(val what: What, val key: String) : Undoable
+
+    /**
+     * [what] copied to [to] at [time] ([again]: the meal logged again now; [withTime]: at another time than its own, which the
+     * bar then says), with the ids of the copy's [entryIds], which "Undo" removes.
+     */
+    class Copied(val what: What, val to: String, val time: String, val again: Boolean, val withTime: Boolean, val entryIds: List<Long>) : Undoable
+
+    /** The entry [name] moved to [to] at [time] ([withTime] as for [Copied]), which "Undo" moves [back]. */
+    class Moved(val name: String, val entryId: Long, val to: String, val time: String, val withTime: Boolean, val back: EntryPlaceInput) : Undoable
+
+    /** A meal saved as the combo [name], which "Undo" deletes. */
+    class ComboSaved(val name: String, val comboId: Long) : Undoable
+
+    /** An entry or a meal as the bar names it: by its [name] when it has one (a food, a combo, a recipe), else by how many [foods] it holds. */
+    data class What(val name: String?, val foods: Int) {
+        companion object {
+            fun of(group: DiaryGroup) = What(group.name, group.entries.size)
+        }
+    }
 
     companion object {
         /** How long the bar offers "Undo". */
@@ -425,6 +715,9 @@ internal class DiaryState(
             save = { listOf(it.place.today, it.place.date) },
             restore = { saved -> create(Place(saved[0], saved[1])) },
         )
+
+        /** What an entry is called: its food's name, or what was typed. */
+        fun entryName(entry: DiaryEntry): String = entry.food?.name ?: entry.description
 
         private fun dayKey(date: String) = "diary:$date"
 
