@@ -3,6 +3,7 @@ package dev.tobins.mealplanner.app.recipes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import dev.tobins.mealplanner.api.PickInput
 import dev.tobins.mealplanner.api.RankedRecipes
@@ -32,7 +33,8 @@ internal interface PicksVoice {
  * The tab shows my recipes as a serving of each is in the week starting on Monday [week] with the offers of the
  * [selected] stores: the stores the account shops at ([shops], read when asked, as the account may change them) except
  * those switched [off] here, in the [order] chosen. The order and the stores switched off are what the person is doing and
- * are kept in the [memory] too, so the tab comes back as it was left. The week's picks are asked for with the ranking.
+ * are kept in the [memory] too, so the tab comes back as it was left, and over a re-created activity by [saver] (the memory
+ * is gone then); a cold start begins with every store on and the biggest saving. [startOrder] and [startOff] are what [saver] restores. The week's picks are asked for with the ranking.
  * Picking and unpicking take one recipe at a time ([isBusy]); the answer is the week's picks, and a failure is said.
  */
 internal class RecipesTabState(
@@ -42,6 +44,8 @@ internal class RecipesTabState(
     private val voice: PicksVoice,
     /** The Monday of the week the tab is for. */
     val week: String,
+    startOrder: RecipeOrder? = null,
+    startOff: Set<Store>? = null,
     private val shops: () -> Set<Store>,
 ) {
     /** The ranking as it was loaded, for [RefreshNotice][dev.tobins.mealplanner.app.RefreshNotice]. */
@@ -51,11 +55,11 @@ internal class RecipesTabState(
     val ranking: Load<RankedRecipes> get() = loaded.value
 
     /** What the ranking is ordered by. */
-    var order: RecipeOrder by mutableStateOf(memory.recall<RecipeOrder>(ORDER_KEY) ?: RecipeOrder.SAVING)
+    var order: RecipeOrder by mutableStateOf(startOrder ?: memory.recall<RecipeOrder>(ORDER_KEY) ?: RecipeOrder.SAVING)
         private set
 
     /** The stores the person switched off on this tab; the account's own choice is not changed. */
-    var off: Set<Store> by mutableStateOf(memory.recall<Set<Store>>(OFF_KEY).orEmpty())
+    var off: Set<Store> by mutableStateOf(startOff ?: memory.recall<Set<Store>>(OFF_KEY).orEmpty())
         private set
 
     /** The week's picks; none known until they are loaded. */
@@ -142,9 +146,23 @@ internal class RecipesTabState(
         memory.keep("picks:${week.weekStart}", week)
     }
 
-    private companion object {
-        const val ORDER_KEY = "ranked-order"
-        const val OFF_KEY = "ranked-stores-off"
+    companion object {
+        /**
+         * Keeps the [order] and the stores [off] when Android re-creates the activity and makes a new state with them by
+         * [create]; what the state loaded is not kept, it is asked for again.
+         */
+        fun saver(create: (RecipeOrder, Set<Store>) -> RecipesTabState) = listSaver<RecipesTabState, String>(
+            save = { listOf(it.order.name) + it.off.map { store -> store.name } },
+            restore = { saved ->
+                create(
+                    RecipeOrder.entries.firstOrNull { it.name == saved[0] } ?: RecipeOrder.SAVING,
+                    saved.drop(1).mapNotNull { name -> Store.entries.firstOrNull { it.name == name } }.toSet(),
+                )
+            },
+        )
+
+        private const val ORDER_KEY = "ranked-order"
+        private const val OFF_KEY = "ranked-stores-off"
     }
 }
 
