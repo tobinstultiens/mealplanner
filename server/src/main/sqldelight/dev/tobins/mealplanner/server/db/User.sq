@@ -56,7 +56,3 @@ INSERT OR REPLACE INTO userMeta (userId, key, value) VALUES (?, ?, ?);
 
 deleteUserMeta:
 DELETE FROM userMeta WHERE userId = ? AND key = ?;
-
--- Every user that has a value for one key, e.g. the users with a cooking-site repo.
-selectMetaForAll:
-SELECT userId, value FROM userMeta WHERE key = ?;
