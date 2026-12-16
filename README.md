@@ -679,7 +679,8 @@ An entry and a meal are changed from where they are (issue 524, drawn from `docs
   meal". A copy has the same foods in the same amounts and numbers; a serving of a pick is copied without counting against it.
 - Each of these, apart from a changed amount, shows the bar with "Undo" for five seconds, which puts the diary back as it was:
   a removal comes back with the same entries, ids and meal, a copy is removed again, a moved entry returns to its meal and a
-  saved combo is deleted.
+  saved combo is deleted. The bar stays its five seconds whatever day is shown meanwhile (the day a move or a copy went to is
+  the natural next press), and "Undo" works from there, leaving the day shown as it is.
 
 Under the timeline the diary lists the week's dinner picks that still have a serving to eat (`GET /api/picks/{weekStart}`, issue 473;
 `tracking/DiaryPicks.kt`): each with its kcal, protein and fibre per serving, the kcal the shown day would have left after one serving
