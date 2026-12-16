@@ -120,6 +120,12 @@ data class RecipeDraft(
     val canSave: Boolean
         get() = title.isNotBlank() && servingCount != null && rows.isNotEmpty() && rows.all { it.amountValid && it.line() != null }
 
+    /**
+     * The headings that no row sits under: "New group" made them and nothing was added, or their rows were removed. The
+     * server keeps a group only through its lines, so a save drops them.
+     */
+    val emptyGroups: List<String> get() = listOfNotNull(addingTo).filter { name -> rows.none { it.group == name } }
+
     /** The body that saves it; only when [canSave]. Instructions and title are trimmed, as the server stores them. */
     fun input(): RecipeInput = RecipeInput(
         title = title.trim(),

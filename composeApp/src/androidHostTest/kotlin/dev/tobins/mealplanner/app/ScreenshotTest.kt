@@ -96,6 +96,7 @@ import dev.tobins.mealplanner.app.recipes.RecipeMenu
 import dev.tobins.mealplanner.app.recipes.RecipeMenuActions
 import dev.tobins.mealplanner.app.recipes.RecipeUndo
 import dev.tobins.mealplanner.app.recipes.RecipeUndoOffer
+import dev.tobins.mealplanner.app.recipes.EmptyGroupQuestion
 import dev.tobins.mealplanner.app.recipes.RecipeEditorScreen
 import dev.tobins.mealplanner.app.recipes.RecipeImages
 import dev.tobins.mealplanner.app.recipes.NewRecipeWays
@@ -700,6 +701,9 @@ enum class Shot(
     // Going back from the profile or the recipe editor with unsaved changes: the dialog's body, as a dialog is a window of its own.
     DISCARD_QUESTION(heightDp = 260, content = { _, _ -> DiscardQuestion({}, {}) }),
     DISCARD_QUESTION_NL(dutch = true, heightDp = 260, content = { _, _ -> DiscardQuestion({}, {}) }),
+    // Save in the recipe editor with a group that has no ingredient: the question, with one empty group and with two.
+    EMPTY_GROUP_QUESTION(heightDp = 300, content = { _, _ -> EmptyGroupQuestion(listOf("Sauce")) }),
+    EMPTY_GROUP_QUESTION_NL(dutch = true, heightDp = 320, content = { _, _ -> EmptyGroupQuestion(listOf("Saus", "Om te serveren")) }),
     // A screen's load error: the plain sentence, with the exception's own text behind "Details".
     LOAD_FAILED(content = { _, _ ->
         ErrorMessage(

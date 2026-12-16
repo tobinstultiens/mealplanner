@@ -97,6 +97,8 @@ import dev.tobins.mealplanner.app.ui.PrimaryButton
 import dev.tobins.mealplanner.app.ui.SecondaryButton
 import dev.tobins.mealplanner.app.ui.SectionHeader
 import dev.tobins.mealplanner.app.ui.Spacing
+import dev.tobins.mealplanner.app.ui.ConfirmDialog
+import dev.tobins.mealplanner.app.ui.ConfirmQuestion
 import dev.tobins.mealplanner.app.ui.UnsavedChangesGuard
 import dev.tobins.mealplanner.app.ui.appColors
 import dev.tobins.mealplanner.app.ui.formatGrams
@@ -276,12 +278,28 @@ fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit,
             renaming = null
         }
     }
+    if (state.askingAbout.isNotEmpty()) {
+        val (title, text) = emptyGroupSentences(t, state.askingAbout)
+        ConfirmDialog(title, text, t(CommonMsg.KEEP_EDITING), t(RecipesMsg.EMPTY_GROUP_SAVE), onKeep = state::keepEditing, onAction = state::saveWithoutThem)
+    }
     if (newGroup) {
         GroupDialog(t(RecipesMsg.EDITOR_NEW_GROUP), "", onDismiss = { newGroup = false }) {
             state.draft = state.draft.copy(addingTo = it?.oneLine()?.ifEmpty { null })
             newGroup = false
         }
     }
+}
+
+/** The title and the sentence of the question Save asks about the [groups] that have no ingredient. */
+internal fun emptyGroupSentences(t: Strings, groups: List<String>): Pair<String, String> =
+    t.plural(RecipesPlural.EMPTY_GROUP_TITLE, groups.size) to t.plural(RecipesPlural.EMPTY_GROUP_TEXT, groups.size, groups.joinToString(", "))
+
+/** The question's content, which the screenshot test draws as a dialog is a window of its own (see `Shot`). */
+@Composable
+internal fun EmptyGroupQuestion(groups: List<String>) {
+    val t = LocalStrings.current
+    val (title, text) = emptyGroupSentences(t, groups)
+    ConfirmQuestion(title, text, t(CommonMsg.KEEP_EDITING), t(RecipesMsg.EMPTY_GROUP_SAVE), {}, {})
 }
 
 /** The text style of [size] sp and [weight], with figures of one width as the design has them. */

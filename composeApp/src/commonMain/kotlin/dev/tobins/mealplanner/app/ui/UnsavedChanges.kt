@@ -77,12 +77,22 @@ fun UnsavedChangesGuard(dirty: Boolean, onLeave: () -> Unit): () -> Unit {
     return ::back
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DiscardDialog(onKeep: () -> Unit, onDiscard: () -> Unit) {
+    val t = LocalStrings.current
+    ConfirmDialog(t(CommonMsg.DISCARD_CHANGES_TITLE), t(CommonMsg.DISCARD_CHANGES_TEXT), t(CommonMsg.KEEP_EDITING), t(CommonMsg.DISCARD), onKeep, onDiscard)
+}
+
+/**
+ * The app's confirm dialog: a [title], one sentence ([text]) and two buttons, [keepLabel] (which also dismisses) and
+ * [actionLabel]. "Discard your changes?" and the recipe editor's question about an empty group are both this.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ConfirmDialog(title: String, text: String, keepLabel: String, actionLabel: String, onKeep: () -> Unit, onAction: () -> Unit) {
     BasicAlertDialog(onDismissRequest = onKeep) {
         Surface(shape = AlertDialogDefaults.shape, color = AlertDialogDefaults.containerColor, tonalElevation = AlertDialogDefaults.TonalElevation) {
-            DiscardQuestion(onKeep, onDiscard)
+            ConfirmQuestion(title, text, keepLabel, actionLabel, onKeep, onAction)
         }
     }
 }
@@ -91,12 +101,18 @@ private fun DiscardDialog(onKeep: () -> Unit, onDiscard: () -> Unit) {
 @Composable
 internal fun DiscardQuestion(onKeep: () -> Unit, onDiscard: () -> Unit) {
     val t = LocalStrings.current
+    ConfirmQuestion(t(CommonMsg.DISCARD_CHANGES_TITLE), t(CommonMsg.DISCARD_CHANGES_TEXT), t(CommonMsg.KEEP_EDITING), t(CommonMsg.DISCARD), onKeep, onDiscard)
+}
+
+/** What [ConfirmDialog] shows inside its window. */
+@Composable
+internal fun ConfirmQuestion(title: String, text: String, keepLabel: String, actionLabel: String, onKeep: () -> Unit, onAction: () -> Unit) {
     Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(t(CommonMsg.DISCARD_CHANGES_TITLE), style = MaterialTheme.typography.headlineSmall)
-        Text(t(CommonMsg.DISCARD_CHANGES_TEXT), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(title, style = MaterialTheme.typography.headlineSmall)
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, androidx.compose.ui.Alignment.End)) {
-            TextButton(onClick = onKeep) { Text(t(CommonMsg.KEEP_EDITING)) }
-            TextButton(onClick = onDiscard) { Text(t(CommonMsg.DISCARD)) }
+            TextButton(onClick = onKeep) { Text(keepLabel) }
+            TextButton(onClick = onAction) { Text(actionLabel) }
         }
     }
 }
