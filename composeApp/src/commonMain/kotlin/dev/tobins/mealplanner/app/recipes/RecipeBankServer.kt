@@ -5,8 +5,7 @@ import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.app.ApiClient
 
 /**
- * What the bank asks of the server, so that [RecipeBankState] and [BankOfferedState] are tested with a server that answers
- * what a test says. Like the [ApiClient] calls they stand for, they throw when the call fails; the states turn that into what
+ * What the bank asks of the server, so that [RecipeBankState] is tested with a server that answers what a test says. Like the [ApiClient] calls they stand for, they throw when the call fails; the states turn that into what
  * the screen shows. The cooking site's sync and settings are [CookingSiteServer]'s.
  */
 internal interface RecipeBankServer : CookingSiteServer {

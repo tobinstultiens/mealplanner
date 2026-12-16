@@ -8,7 +8,6 @@ import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.hasScrollAction
-import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -21,7 +20,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -86,14 +84,23 @@ class ScreensKeepPlaceTest {
         }
     }
 
-    private fun startApp() {
+    /** The browser's address bar: what the page was opened with, and every address the app shows since. */
+    private class AddressBar(var address: String = "") : RouteStore {
+        override fun read(): String = address
+
+        override fun write(hash: String) {
+            address = hash
+        }
+    }
+
+    private fun startApp(routes: RouteStore = NoRoutes) {
         storage.saveSession(Session("anna-token", expiresAt = Long.MAX_VALUE))
         val launcher = object : LoginLauncher {
             override fun redirectUri(serverUrl: String) = "$serverUrl/app/login"
             override fun open(url: String) = Unit
         }
         val logins = LoginExchange(storage, MainScope())
-        restoration.setContent { App(backend.settings, storage, launcher, logins) }
+        restoration.setContent { App(backend.settings, storage, launcher, logins, routes = routes) }
     }
 
     /**
@@ -142,7 +149,7 @@ class ScreensKeepPlaceTest {
     fun theFourTabsTitlesSitAtTheSameHeight() {
         startApp()
         // Each tab's title, after the tab it is on; "Shopping" and "Progress" are in the bottom bar too, below the title.
-        val titles = listOf("Diary" to "Today", "Recipes" to "Cook this week", "Shopping" to "Shopping", "Progress" to "Progress")
+        val titles = listOf("Diary" to "Today", "Recipes" to "Recipes", "Shopping" to "Shopping", "Progress" to "Progress")
         val tops = titles.map { (tab, title) ->
             openTab(tab)
             await("the title \"$title\"") { compose.onAllNodesWithText(title, useUnmergedTree = true).fetchSemanticsNodes().size == if (tab == title) 2 else 1 }
@@ -171,27 +178,30 @@ class ScreensKeepPlaceTest {
     }
 
     /**
-     * From the Recipes tab to the list of every recipe, which has the search, the choice and the bank. The title is there
-     * at once, but the ranking comes with a later answer and replaces the spinner with the cards, which moves "All my
-     * recipes" far down; a scroll and a tap before that land on a layout that is gone (issue 496). So it waits for a card.
+     * From the Recipes tab to its part "My recipes" (issue 533). The control above the parts says how many recipes there are
+     * once they are loaded, which is when the press lands on the layout that stays.
      */
-    private fun openAllRecipes() {
-        waitFor("Cook this week")
-        waitFor("Pick for this week")
-        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("All my recipes"))
-        compose.onNodeWithText("All my recipes").performClick()
+    private fun openMyRecipes() {
+        waitFor("My recipes\u00A0·\u00A07")
+        compose.onNodeWithText("My recipes\u00A0·\u00A07").performClick()
+    }
+
+    /** From the Recipes tab to its part "Bank", once the bank's number is there. */
+    private fun openBank() {
+        waitFor("Bank\u00A0·\u00A05")
+        compose.onNodeWithText("Bank\u00A0·\u00A05").performClick()
     }
 
     @Test
-    fun theSearchOfTheRecipeListSurvivesOpeningARecipe() {
+    fun theSearchOfMyRecipesSurvivesOpeningARecipe() {
         // Tall enough for every row of the list, so that "Shakshuka" being gone is the search's doing.
         RuntimeEnvironment.setQualifiers("en-rGB-w411dp-h1200dp")
         startApp()
         waitFor("Today")
         openTab("Recipes")
-        openAllRecipes()
+        openMyRecipes()
         waitFor("Shakshuka")
-        compose.onNodeWithText("Search title or tag").performTextInput("lentil")
+        compose.onNodeWithContentDescription("Search a name or a tag").performTextInput("lentil")
         waitFor("Lentil soup")
         compose.onAllNodesWithText("Shakshuka").assertCountEquals(0)
 
@@ -204,39 +214,42 @@ class ScreensKeepPlaceTest {
     }
 
     @Test
-    fun theMealsOnlyChoiceOfTheRecipeListSurvivesOpeningARecipeAndARecreatedActivity() {
+    fun thePartAndTheFilterOfMyRecipesSurviveOpeningARecipeAndARecreatedActivity() {
+        RuntimeEnvironment.setQualifiers("en-rGB-w411dp-h1200dp")
         startApp()
         waitFor("Today")
         openTab("Recipes")
-        openAllRecipes()
-        waitFor("Lentil soup")
-        compose.onAllNodesWithText("Peanut sauce").assertCountEquals(0)
-        compose.onNodeWithText("Meals only").performClick()
+        openMyRecipes()
         waitFor("Peanut sauce")
+        compose.onNodeWithText("Meals").performClick()
+        await("the sauce to go") { compose.onAllNodesWithText("Peanut sauce").fetchSemanticsNodes().isEmpty() }
 
         compose.onNodeWithText("Lentil soup").performClick()
         goBack()
         waitFor("Lentil soup")
-        waitFor("Peanut sauce")
+        compose.onAllNodesWithText("Peanut sauce").assertCountEquals(0)
 
-        // Android re-creates the activity: still without "Meals only", so the sauce is still there.
+        // Android re-creates the activity: still on "My recipes" with "Meals", so the sauce is still not there.
         restoration.emulateSavedInstanceStateRestore()
         waitFor("Lentil soup")
-        waitFor("Peanut sauce")
+        compose.onAllNodesWithText("Peanut sauce").assertCountEquals(0)
+
+        // Another tab and back: the Recipes tab comes back on the part it was left on.
+        openTab("Shopping")
+        openTab("Recipes")
+        waitFor("Lentil soup")
     }
 
     @Test
-    fun theSearchOfTheBankSurvivesOpeningARecipeAndARecreatedActivity() {
+    fun theSectionOfTheBankSurvivesOpeningARecipeAndARecreatedActivity() {
         startApp()
         waitFor("Today")
         openTab("Recipes")
-        openAllRecipes()
-        waitFor("Browse the bank")
-        compose.onNodeWithText("Browse the bank").performClick()
+        openBank()
         waitFor("Greek yoghurt pancakes")
-        compose.onNodeWithText("Search title or tag").performTextInput("quick")
-        waitFor("Greek yoghurt pancakes")
-        compose.onAllNodesWithText("Soba noodle salad").assertCountEquals(0)
+        waitFor("cooking site")
+        compose.onNodeWithText("Breakfast").performClick()
+        await("the soba to go") { compose.onAllNodesWithText("Soba noodle salad").fetchSemanticsNodes().isEmpty() }
 
         // A bank recipe opens read-only; back from it the bank is as it was.
         compose.onNodeWithText("Greek yoghurt pancakes").performClick()
@@ -248,7 +261,6 @@ class ScreensKeepPlaceTest {
         restoration.emulateSavedInstanceStateRestore()
         waitFor("Greek yoghurt pancakes")
         compose.onAllNodesWithText("Soba noodle salad").assertCountEquals(0)
-        compose.onNodeWithText("quick").assertExists()
     }
 
     @Test
@@ -258,12 +270,10 @@ class ScreensKeepPlaceTest {
         startApp()
         waitFor("Today")
         openTab("Recipes")
-        openAllRecipes()
-        waitFor("Browse the bank")
-        compose.onNodeWithText("Browse the bank").performClick()
+        openBank()
         waitFor("Miso aubergine with sesame rice")
-        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(5)
-        waitFor("Banana oat cookies")
+        waitFor("cooking site")
+        compose.onNodeWithText("Press a recipe to read it before adding.").performScrollTo()
         compose.onNodeWithText("Banana oat cookies").assertIsDisplayed()
 
         compose.onNodeWithText("Banana oat cookies").performClick()
@@ -275,6 +285,59 @@ class ScreensKeepPlaceTest {
         restoration.emulateSavedInstanceStateRestore()
         waitFor("Banana oat cookies")
         compose.onNodeWithText("Banana oat cookies").assertIsDisplayed()
+    }
+
+    /**
+     * Issue 533: the browser's address of "My recipes", the bank and a new recipe opens that part or the editor, and the
+     * address the app shows for it is that same one, so that a reload comes back to it.
+     */
+    @Test
+    fun theAddressOfMyRecipesOpensItAndStaysForAReload() {
+        val bar = AddressBar("#/recipes/mine")
+        startApp(bar)
+        waitFor("Tuna pasta salad")
+        waitFor("Hold a recipe to select several.")
+        compose.onNode(hasText("My recipes", substring = true) and isSelected()).assertExists()
+        await("the address") { bar.address == "#/recipes/mine" }
+
+        // A part chosen by hand shows its own address, which a reload opens.
+        openBank()
+        await("the bank's address") { bar.address == "#/recipes/bank" }
+    }
+
+    @Test
+    fun theAddressOfTheBankOpensItAndStaysForAReload() {
+        val bar = AddressBar("#/recipes/bank")
+        startApp(bar)
+        waitFor("Greek yoghurt pancakes")
+        waitFor("Press a recipe to read it before adding.")
+        await("the address") { bar.address == "#/recipes/bank" }
+
+        // Back from a recipe of the bank is the bank, with its address again.
+        compose.onNodeWithText("Greek yoghurt pancakes").performClick()
+        await("the recipe's address") { bar.address == "#/recipes/9" }
+        goBack()
+        await("the bank's address") { bar.address == "#/recipes/bank" }
+    }
+
+    @Test
+    fun theAddressOfANewRecipeOpensTheEditorAndNewRecipeOnTheTabGivesThatAddress() {
+        val bar = AddressBar("#/recipes/new")
+        startApp(bar)
+        waitFor("New recipe")
+        await("the address") { bar.address == "#/recipes/new" }
+        compose.onAllNodesWithText("This week").assertCountEquals(0)
+    }
+
+    @Test
+    fun newRecipeIsOnePressFromTheTabAndTypeItOpensTheEditor() {
+        val bar = AddressBar("#/recipes")
+        startApp(bar)
+        waitFor("Pick for this week")
+        compose.onNodeWithText("New recipe").performClick()
+        waitFor("Type it")
+        compose.onNodeWithText("Type it").performClick()
+        await("the editor's address") { bar.address == "#/recipes/new" }
     }
 
     @Test

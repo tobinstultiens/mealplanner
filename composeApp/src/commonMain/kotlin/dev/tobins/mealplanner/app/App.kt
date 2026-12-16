@@ -40,12 +40,11 @@ import dev.tobins.mealplanner.app.accounts.ServerSettingsScreen
 import dev.tobins.mealplanner.app.accounts.loggedOut
 import dev.tobins.mealplanner.app.accounts.session
 import dev.tobins.mealplanner.app.recipes.LocalRecipeImages
-import dev.tobins.mealplanner.app.recipes.RecipeBankScreen
 import dev.tobins.mealplanner.app.recipes.RecipeDetailScreen
 import dev.tobins.mealplanner.app.recipes.RecipeEditorScreen
 import dev.tobins.mealplanner.app.recipes.RecipeImages
-import dev.tobins.mealplanner.app.recipes.RecipeListScreen
 import dev.tobins.mealplanner.app.recipes.RecipePageScreen
+import dev.tobins.mealplanner.app.recipes.RecipesPart
 import dev.tobins.mealplanner.app.recipes.RecipesTab
 import dev.tobins.mealplanner.app.recipes.RecipesMsg
 import dev.tobins.mealplanner.app.shopping.ShoppingCache
@@ -198,9 +197,8 @@ fun App(
     var openRecipeId by rememberSaveable { mutableStateOf(start.recipeId) }
     // Null: no editor open. -1: a new recipe. Otherwise the id of the recipe being edited.
     var editing by rememberSaveable { mutableStateOf(start.editing) }
-    var bankOpen by rememberSaveable { mutableStateOf(start.bank) }
-    // The list of every recipe, opened from the Recipes tab; a recipe or the bank opened from it is in front of it.
-    var allRecipesOpen by rememberSaveable { mutableStateOf(false) }
+    // The part of the Recipes tab shown (issue 533), saved by its name as the tab is.
+    var recipesPart by rememberSaveable(stateSaver = RecipesPart.Saver) { mutableStateOf(start.recipesPart) }
     // Whether the open recipe shows as its page (issue 472) or as the recipe screen of before, which has its other settings and
     // is what a recipe of the bank and "Recipe settings" open.
     var recipePage by rememberSaveable { mutableStateOf(true) }
@@ -224,7 +222,6 @@ fun App(
     val openKeys = buildSet {
         editing?.let { add("editor:$it") }
         openRecipeId?.let { add("recipe:$it") }
-        if (bankOpen) add("bank")
         if (profileOpen) add("profile")
     }
     var previousKeys by remember { mutableStateOf(openKeys) }
@@ -241,11 +238,12 @@ fun App(
             (Tab.entries.map { "tab:${it.slug}" } + openKeys).forEach(screenStates::removeState)
             // The next account starts on the first tab, not on the one the last left.
             tab = Tab.entries.first()
+            recipesPart = RecipesPart.WEEK
         }
         wasLoggedIn = loggedIn
     }
     // The address follows the open screen, so that a reload comes back to it.
-    val open = OpenScreens(tab, openRecipeId, editing, profileOpen, serverOpen, bankOpen)
+    val open = OpenScreens(tab, openRecipeId, editing, profileOpen, serverOpen, recipesPart)
 
     /** Opens what an address typed into the open page asks for, keeping what holds unsaved typing (see [OpenScreens.opening]). */
     fun openFromOutside(route: Route): OpenScreens {
@@ -255,7 +253,7 @@ fun App(
         editing = now.editing
         profileOpen = now.profile
         serverOpen = now.settings
-        bankOpen = now.bank
+        recipesPart = now.recipesPart
         return now
     }
     LaunchedEffect(openings) {
@@ -450,24 +448,6 @@ fun App(
                             )
                         }
                     }
-                    bankOpen -> screenStates.SaveableStateProvider("bank") {
-                        BackHandler(enabled = true) { bankOpen = false }
-                        RecipeBankScreen(
-                            api,
-                            onBack = { bankOpen = false },
-                            onOpen = { openRecipeId = it; recipePage = false },
-                        )
-                    }
-                    allRecipesOpen -> screenStates.SaveableStateProvider("all-recipes") {
-                        BackHandler(enabled = true) { allRecipesOpen = false }
-                        RecipeListScreen(
-                            api,
-                            onOpen = { openRecipeId = it; recipePage = true },
-                            onOpenBank = { bankOpen = true },
-                            onNewRecipe = { editing = -1 },
-                            onBack = { allRecipesOpen = false },
-                        )
-                    }
                     else -> Scaffold(
                         bottomBar = {
                             AppNavigationBar {
@@ -492,14 +472,17 @@ fun App(
                                 Tab.TODAY -> DiaryScreen(
                                     api,
                                     onOpenRecipe = { openRecipeId = it; recipePage = true },
-                                    onOpenRecipes = { tab = Tab.RECIPES },
+                                    onOpenRecipes = { tab = Tab.RECIPES; recipesPart = RecipesPart.WEEK },
                                 )
                                 Tab.SHOPPING -> ShoppingScreen(shopping)
                                 Tab.RECIPES -> RecipesTab(
                                     api,
                                     shops = accountShops.stores,
+                                    part = recipesPart,
+                                    onPart = { recipesPart = it },
                                     onOpen = { openRecipeId = it; recipePage = true },
-                                    onOpenAll = { allRecipesOpen = true },
+                                    onOpenFromBank = { openRecipeId = it; recipePage = false },
+                                    onNewRecipe = { editing = -1 },
                                     onOpenShopping = { tab = Tab.SHOPPING },
                                 )
                                 Tab.PROGRESS -> ProgressScreen(

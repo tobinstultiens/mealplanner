@@ -88,11 +88,12 @@ import dev.tobins.mealplanner.app.recipes.CookProgress
 import dev.tobins.mealplanner.app.recipes.CookingSiteChoices
 import dev.tobins.mealplanner.app.recipes.IngredientSearch
 import dev.tobins.mealplanner.app.recipes.LocalRecipeImages
-import dev.tobins.mealplanner.app.recipes.RecipeBankScreen
 import dev.tobins.mealplanner.app.recipes.RecipeDetailScreen
 import dev.tobins.mealplanner.app.recipes.RecipeEditorScreen
 import dev.tobins.mealplanner.app.recipes.RecipeImages
-import dev.tobins.mealplanner.app.recipes.RecipeListScreen
+import dev.tobins.mealplanner.app.recipes.NewRecipeWays
+import dev.tobins.mealplanner.app.recipes.RecipesPart
+import dev.tobins.mealplanner.app.recipes.newRecipeWays
 import dev.tobins.mealplanner.app.recipes.RecipePageScreen
 import dev.tobins.mealplanner.app.recipes.RecipesTab
 import dev.tobins.mealplanner.app.recipes.withUnlinkedLine
@@ -400,36 +401,42 @@ enum class Shot(
     SHOPPING_NL(dutch = true, heightDp = 1500, content = { api, _ -> shopping(api) }),
     SHOPPING_X2(fontScale = 2.0f, heightDp = 3000, content = { api, _ -> shopping(api) }),
     SHOPPING_EMPTY(emptyWeek = true, content = { api, _ -> shopping(api) }),
-    RECIPES(heightDp = 1100, content = { api, _ -> RecipeListScreen(api, {}, {}, {}) }),
-    // Two recipes ticked: the bar has the count, "Select all" and the three buttons.
-    RECIPES_SELECTING(heightDp = 1100, content = { api, _ -> RecipeListScreen(api, {}, {}, {}, initiallySelected = setOf(3L, 6L)) }),
-    // In Dutch at 360 dp with the larger font, where the choices and the bar's buttons are longest (#190).
-    RECIPES_NL(dutch = true, heightDp = 1100, content = { api, _ -> RecipeListScreen(api, {}, {}, {}) }),
-    RECIPES_SELECTING_NL(dutch = true, heightDp = 1100, content = { api, _ -> RecipeListScreen(api, {}, {}, {}, initiallySelected = setOf(3L, 6L)) }),
-    BANK(heightDp = 1100, content = { api, _ -> RecipeBankScreen(api, {}, {}) }),
-    BANK_NL(dutch = true, heightDp = 1100, content = { api, _ -> RecipeBankScreen(api, {}, {}) }),
-    // A short screen, as in landscape, in Dutch with the larger font: the header scrolls away with the rows and the sections slide sideways.
-    BANK_SHORT_NL(dutch = true, heightDp = 360, content = { api, _ -> RecipeBankScreen(api, {}, {}) }),
+    // The Recipes tab's part "My recipes" (issue 533): the search, the filters with their counts, and a row per recipe with its
+    // photo or the picture's ground, its numbers or why it is not ranked, and this week's saving. In both languages, with two
+    // recipes ticked, and with "To check" chosen.
+    RECIPES_MINE(heightDp = 1300, shows = "Bank\u00A0·\u00A05", content = { api, _ -> recipesTab(api, RecipesPart.MINE) }),
+    RECIPES_MINE_NL(dutch = true, heightDp = 1400, shows = "Bank\u00A0·\u00A05", content = { api, _ -> recipesTab(api, RecipesPart.MINE) }),
+    RECIPES_MINE_SELECTING(heightDp = 1300, shows = "Bank\u00A0·\u00A05", content = { api, _ -> recipesTab(api, RecipesPart.MINE, selected = setOf(3L, 6L)) }),
+    RECIPES_MINE_SELECTING_NL(dutch = true, heightDp = 1400, shows = "Bank\u00A0·\u00A05", content = { api, _ -> recipesTab(api, RecipesPart.MINE, selected = setOf(3L, 6L)) }),
+    RECIPES_MINE_TO_CHECK(heightDp = 700, shows = "Bank\u00A0·\u00A05", taps = listOf("To check\u00A0·\u00A01" to "1 ingredient is not counted"), content = { api, _ -> recipesTab(api, RecipesPart.MINE) }),
+    // The part "Bank": where its recipes come from with Sync, the sections, and Add on every row; in both languages, and short,
+    // as in landscape, in Dutch with the larger font: the header scrolls away with the rows and the sections slide sideways.
+    RECIPES_BANK(heightDp = 1100, shows = "My recipes\u00A0·\u00A07", content = { api, _ -> recipesTab(api, RecipesPart.BANK) }),
+    RECIPES_BANK_NL(dutch = true, heightDp = 1200, shows = "Mijn recepten\u00A0·\u00A07", content = { api, _ -> recipesTab(api, RecipesPart.BANK) }),
+    RECIPES_BANK_SHORT_NL(dutch = true, heightDp = 360, shows = "Mijn recepten\u00A0·\u00A07", content = { api, _ -> recipesTab(api, RecipesPart.BANK) }),
+    // The sheet "New recipe" opens: the ways to start one that the app has.
+    NEW_RECIPE_SHEET(heightDp = 260, content = { _, _ -> newRecipeSheet() }),
+    NEW_RECIPE_SHEET_NL(dutch = true, heightDp = 260, content = { _, _ -> newRecipeSheet() }),
     // A recipe of the bank opened: read-only, with the way to add it.
     BANK_RECIPE(heightDp = 1700, content = { api, _ -> RecipeDetailScreen(api, 9, "NEVO online version 2025/9.0, RIVM, Bilthoven", {}, {}) }),
     // One of my recipes taken from the cooking site, and one whose file has left it.
     RECIPE_ADDED(heightDp = 1700, content = { api, _ -> RecipeDetailScreen(api, 3, "NEVO online version 2025/9.0, RIVM, Bilthoven", {}, {}) }),
     RECIPE_REMOVED_FROM_SITE(heightDp = 1700, content = { api, _ -> RecipeDetailScreen(api, 6, "NEVO online version 2025/9.0, RIVM, Bilthoven", {}, {}) }),
-    // The list was loaded, then the server could not be reached on a refresh: the list stays, with the line and its Retry below.
-    RECIPES_REFRESH_FAILED(heightDp = 1100, content = { api, _ -> recipesRefreshFailed(api) }),
+    // My recipes were loaded, then the server could not be reached on a refresh: the list stays, with the line and its Retry below.
+    RECIPES_REFRESH_FAILED(heightDp = 1300, content = { api, _ -> recipesRefreshFailed(api) }),
     // The Recipes tab (issue 472): my recipes ranked by the week's offers with one picked, in Dutch, with every store switched off,
     // and with no recipe to rank; and the recipe's page, with a line the app could not count, picked, in Dutch.
-    RECIPES_TAB(heightDp = 2200, setup = { it.pickedRecipes += 4L to 2 }, shows = "Biggest saving", content = { api, _ -> RecipesTab(api, allStores, {}, {}, {}) }),
-    RECIPES_TAB_NL(dutch = true, heightDp = 2300, setup = { it.pickedRecipes += 4L to 2 }, shows = "Grootste besparing", content = { api, _ -> RecipesTab(api, allStores, {}, {}, {}) }),
+    RECIPES_TAB(heightDp = 2200, setup = { it.pickedRecipes += 4L to 2 }, shows = "Bank\u00A0·\u00A05", content = { api, _ -> recipesTab(api, RecipesPart.WEEK) }),
+    RECIPES_TAB_NL(dutch = true, heightDp = 2300, setup = { it.pickedRecipes += 4L to 2 }, shows = "Bank\u00A0·\u00A05", content = { api, _ -> recipesTab(api, RecipesPart.WEEK) }),
     RECIPES_TAB_NO_STORE(
-        heightDp = 700, shows = "Biggest saving", taps = listOf("AH" to "Jumbo", "Jumbo" to "Lidl", "Lidl" to "Pick at least one store"),
-        content = { api, _ -> RecipesTab(api, allStores, {}, {}, {}) },
+        heightDp = 700, shows = "Bank\u00A0·\u00A05", taps = listOf("AH" to "Jumbo", "Jumbo" to "Lidl", "Lidl" to "Pick at least one store"),
+        content = { api, _ -> recipesTab(api, RecipesPart.WEEK) },
     ),
-    RECIPES_TAB_EMPTY(emptyRecipes = true, heightDp = 800, shows = "None of your recipes", content = { api, _ -> RecipesTab(api, allStores, {}, {}, {}) }),
+    RECIPES_TAB_EMPTY(emptyRecipes = true, heightDp = 800, shows = "None of your recipes", content = { api, _ -> recipesTab(api, RecipesPart.WEEK) }),
     RECIPE_PAGE(heightDp = 1500, setup = { it.withUnlinkedLine(4) }, shows = "If you eat it today", content = { api, _ -> RecipePageScreen(api, 4, {}, {}, {}, {}) }),
     RECIPE_PAGE_PICKED(heightDp = 1500, setup = { it.withUnlinkedLine(4); it.pickedRecipes += 4L to 2 }, shows = "Picked for this week", content = { api, _ -> RecipePageScreen(api, 4, {}, {}, {}, {}) }),
     RECIPE_PAGE_NL(dutch = true, heightDp = 1600, setup = { it.withUnlinkedLine(4) }, shows = "Als je het vandaag eet", content = { api, _ -> RecipePageScreen(api, 4, {}, {}, {}, {}) }),
-    RECIPES_EMPTY(emptyRecipes = true, content = { api, _ -> RecipeListScreen(api, {}, {}, {}) }),
+    RECIPES_EMPTY(emptyRecipes = true, heightDp = 800, shows = "Bank\u00A0·\u00A05", content = { api, _ -> recipesTab(api, RecipesPart.MINE) }),
     // One of my recipes, in both languages.
     RECIPE_DETAIL(heightDp = 1900, content = { api, _ -> RecipeDetailScreen(api, 4, "NEVO online version 2025/9.0, RIVM, Bilthoven", {}, {}) }),
     RECIPE_DETAIL_NL(dutch = true, heightDp = 1900, content = { api, _ -> RecipeDetailScreen(api, 4, "NEVO online version 2025/9.0, RIVM, Bilthoven", {}, {}) }),
@@ -852,6 +859,19 @@ class ScreenshotTest(private val shot: Shot, private val look: Look) {
 /** The stores of the Recipes tab's pictures: every one the app knows. */
 private val allStores = Store.entries.toSet()
 
+/** The Recipes tab on [part], with the recipes [selected] ticked. */
+@Composable
+private fun recipesTab(api: ApiClient, part: RecipesPart, selected: Set<Long>? = null) =
+    RecipesTab(api, allStores, part, {}, {}, {}, {}, {}, initiallySelected = selected)
+
+/** The body of the sheet "New recipe" opens; the sheet around it is drawn by Material and not pictured. */
+@Composable
+private fun newRecipeSheet() {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer) { NewRecipeWays(newRecipeWays {}, onCancel = {}) }
+    }
+}
+
 /** Cook mode of the fake backend's recipe 4 with [ingredients] and [steps] ticked, as it is while cooking. */
 @Composable
 private fun cookModeTicked(api: ApiClient, ingredients: Set<Int>, steps: Set<Int>) {
@@ -867,7 +887,7 @@ private fun recipesRefreshFailed(api: ApiClient) {
     val unreachable = remember {
         ApiClient(ServerSettings("http://localhost"), engine = MockEngine { respond("""{"error":"down"}""", HttpStatusCode.InternalServerError) })
     }
-    CompositionLocalProvider(LocalScreenMemory provides memory) { RecipeListScreen(unreachable, {}, {}, {}) }
+    CompositionLocalProvider(LocalScreenMemory provides memory) { recipesTab(unreachable, RecipesPart.MINE) }
 }
 
 /** The table of the design's photo state: five values, the fibre read with doubt. */

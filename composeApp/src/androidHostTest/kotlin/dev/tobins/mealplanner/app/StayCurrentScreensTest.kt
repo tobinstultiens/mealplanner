@@ -6,7 +6,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import dev.tobins.mealplanner.api.RecipeSummary
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,10 +17,13 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performScrollToNode
-import dev.tobins.mealplanner.app.recipes.BANK_KEY
-import dev.tobins.mealplanner.app.recipes.RecipeBankScreen
-import dev.tobins.mealplanner.app.recipes.RecipeListScreen
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.runtime.Composable
+import dev.tobins.mealplanner.api.Store
+import dev.tobins.mealplanner.app.recipes.RecipeDetailScreen
+import dev.tobins.mealplanner.app.recipes.RecipesPart
+import dev.tobins.mealplanner.app.recipes.RecipesTab
+import dev.tobins.mealplanner.app.recipes.detailOf
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
@@ -62,6 +64,10 @@ class StayCurrentScreensTest {
         otherBackend.close()
     }
 
+    /** The Recipes tab on [part], as App shows it. */
+    @Composable
+    private fun recipes(api: ApiClient, part: RecipesPart) = RecipesTab(api, Store.entries.toSet(), part, {}, {}, {}, {}, {})
+
     private fun waitFor(text: String) =
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
 
@@ -72,7 +78,7 @@ class StayCurrentScreensTest {
             // As App does: a new client comes with a new memory, and the open screen stays where it is.
             val memory = remember(current) { ScreenMemory() }
             CompositionLocalProvider(LocalStrings provides Strings.English, LocalScreenMemory provides memory) {
-                RecipeListScreen(current, onOpen = {}, onOpenBank = {}, onNewRecipe = {})
+                recipes(current, RecipesPart.MINE)
             }
         }
         waitFor("Overnight oats")
@@ -86,16 +92,17 @@ class StayCurrentScreensTest {
     fun aFailedRefreshBehindKeptContentIsShownWithARetry() {
         compose.setContent {
             CompositionLocalProvider(LocalStrings provides Strings.English) {
-                RecipeListScreen(api, onOpen = {}, onOpenBank = {}, onNewRecipe = {})
+                recipes(api, RecipesPart.BANK)
             }
         }
-        waitFor("Overnight oats")
+        waitFor("Greek yoghurt pancakes")
+        waitFor("cooking site")
 
-        // The server goes away; syncing fails and the list is fetched again, which fails too.
+        // The server goes away; syncing fails and the bank is fetched again, which fails too.
         backend.close()
         compose.onNodeWithContentDescription("Sync the cooking site").performClick()
         waitFor("Could not refresh. Showing what was loaded before.")
-        compose.onNodeWithText("Overnight oats", substring = true).assertExists()
+        compose.onNodeWithText("Greek yoghurt pancakes", substring = true).assertExists()
         compose.onNodeWithText("Retry").assertExists()
     }
 
@@ -103,27 +110,28 @@ class StayCurrentScreensTest {
     fun theLineHasRoomOfItsOwnBelowTheEndOfTheList() {
         compose.setContent {
             CompositionLocalProvider(LocalStrings provides Strings.English) {
-                RecipeListScreen(api, onOpen = {}, onOpenBank = {}, onNewRecipe = {})
+                recipes(api, RecipesPart.BANK)
             }
         }
-        waitFor("Overnight oats")
+        waitFor("Banana oat cookies")
+        waitFor("cooking site")
         backend.close()
         compose.onNodeWithContentDescription("Sync the cooking site").performClick()
         waitFor("Could not refresh")
 
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Shakshuka", substring = true))
-        val lastRow = compose.onNode(hasClickAction() and hasText("Shakshuka", substring = true)).getBoundsInRoot()
+        compose.onNodeWithText("Press a recipe to read it before adding.").performScrollTo()
+        val lastRow = compose.onNode(hasText("Press a recipe to read it before adding.")).getBoundsInRoot()
         val notice = compose.onNodeWithTag(RefreshNoticeTag).getBoundsInRoot()
         assertTrue(lastRow.bottom <= notice.top, "the last row (ends at ${lastRow.bottom}) must end above the line (starts at ${notice.top})")
     }
 
-    /** A server that answers with an empty recipe list while [up], and with an error when it is not. */
+    /** A server that answers with an empty bank while [up], and with an error when it is not. */
     private class Flaky {
         var up = true
         val api = ApiClient(
             ServerSettings("http://localhost"),
             engine = MockEngine { request ->
-                if (up && request.url.encodedPath == "/api/recipes") {
+                if (up && request.url.encodedPath == "/api/recipes/bank") {
                     respond("[]", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
                 } else {
                     respond("""{"error":"down"}""", HttpStatusCode.InternalServerError, headersOf(HttpHeaders.ContentType, "application/json"))
@@ -137,10 +145,10 @@ class StayCurrentScreensTest {
         val server = Flaky()
         compose.setContent {
             CompositionLocalProvider(LocalStrings provides Strings.English) {
-                RecipeListScreen(server.api, onOpen = {}, onOpenBank = {}, onNewRecipe = {})
+                recipes(server.api, RecipesPart.BANK)
             }
         }
-        waitFor("No recipes yet")
+        waitFor("The bank is empty")
         server.up = false
         compose.onNodeWithContentDescription("Sync the cooking site").performClick()
         waitFor("Could not refresh")
@@ -152,18 +160,18 @@ class StayCurrentScreensTest {
         server.up = true
         compose.onNodeWithText("Retry").performClick()
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithTag(RefreshNoticeTag).fetchSemanticsNodes().isEmpty() }
-        compose.onNodeWithText("No recipes yet", substring = true).assertExists()
+        compose.onNodeWithText("The bank is empty", substring = true).assertExists()
     }
 
     @Test
     fun theLineOnAScreenWithoutNavigationBarClearsTheSystemBar() {
         val server = Flaky().apply { up = false }
-        val memory = ScreenMemory().apply { keep(BANK_KEY, emptyList<RecipeSummary>()) }
+        val memory = ScreenMemory().apply { keep("recipe:4", backend.detailOf(4)) }
         lateinit var window: View
         compose.setContent {
             window = LocalView.current
             CompositionLocalProvider(LocalStrings provides Strings.English, LocalScreenMemory provides memory) {
-                RecipeBankScreen(server.api, onBack = {}, onOpen = {})
+                RecipeDetailScreen(server.api, 4, null, onBack = {}, onEdit = {})
             }
         }
         waitFor("Could not refresh")

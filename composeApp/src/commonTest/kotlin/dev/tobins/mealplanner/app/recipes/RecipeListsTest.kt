@@ -38,25 +38,14 @@ class RecipeListsTest {
     )
 
     @Test
-    fun mealsOnlyAndTheSearchNarrowTheRecipes() {
-        assertEquals(listOf(1L, 2L, 3L), searched(mine, mealsOnly = true, query = "").map { it.id })
-        // Without "Meals only" the sauce and the draft show too.
-        assertEquals(listOf(1L, 2L, 3L, 4L, 5L), searched(mine, mealsOnly = false, query = "").map { it.id })
-        // A search matches the title or a tag.
-        assertEquals(listOf(1L), searched(mine, true, " QUICK ").map { it.id })
-        assertEquals(listOf(3L), searched(mine, true, "tuna").map { it.id })
+    fun theSearchMatchesTheTitleOrATag() {
+        assertEquals(listOf(1L), mineShown(mine, MineFilter.ALL, " QUICK ").map { it.id })
+        assertEquals(listOf(3L), mineShown(mine, MineFilter.ALL, "tuna").map { it.id })
+        assertEquals(listOf(1L, 2L, 3L), mineShown(mine, MineFilter.MEALS, "").map { it.id })
     }
 
     @Test
-    fun whatMealsOnlyLeavesOutIsCountedAlongWithTheSearch() {
-        // The sauce and the draft are no meals; a search narrows what is counted as hidden.
-        assertEquals(2, notMealsHidden(mine, ""))
-        assertEquals(1, notMealsHidden(mine, "sauce"))
-        assertEquals(0, notMealsHidden(mine, "stew"))
-    }
-
-    @Test
-    fun theBankIsFilteredBySectionAndSearch() {
+    fun theBankIsFilteredBySection() {
         val bank = listOf(
             recipe(10, "Pancakes", section = "Breakfast", tags = listOf("quick")),
             recipe(11, "Miso aubergine", section = "Dinner"),
@@ -65,10 +54,8 @@ class RecipeListsTest {
             recipe(14, "Unsorted", section = ""),
         )
         assertEquals(listOf("Breakfast", "Dinner", "Lunch"), bankSections(bank))
-        assertEquals(listOf(11L, 13L), bankShown(bank, "Dinner", "").map { it.id })
-        assertEquals(listOf(13L), bankShown(bank, "Dinner", "SPICY").map { it.id })
-        assertEquals(listOf(10L), bankShown(bank, null, "quick").map { it.id })
-        assertEquals(5, bankShown(bank, null, " ").size)
+        assertEquals(listOf(11L, 13L), bankShown(bank, "Dinner").map { it.id })
+        assertEquals(5, bankShown(bank, null).size)
     }
 
     @Test

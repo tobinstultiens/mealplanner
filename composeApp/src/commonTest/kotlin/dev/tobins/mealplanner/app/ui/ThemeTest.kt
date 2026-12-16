@@ -51,6 +51,7 @@ class ThemeTest {
         "offer/card" to (app.offer to card),
         "offer/surface" to (app.offer to c.surface),
         "offer/offerTag" to (app.offer to app.offerTag),
+        "checkText/card" to (app.checkText to card),
         "protein/card" to (app.protein to card),
         "carbs/card" to (app.carbs to card),
         "fat/card" to (app.fat to card),

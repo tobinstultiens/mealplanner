@@ -1,6 +1,7 @@
 package dev.tobins.mealplanner.app
 
 import androidx.compose.runtime.saveable.SaverScope
+import dev.tobins.mealplanner.app.recipes.RecipesPart
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -9,7 +10,7 @@ class RoutesTest {
     private val today = Route.TabRoute(Tab.TODAY)
 
     private val allRoutes = Tab.bar.map { Route.TabRoute(it) } + listOf(
-        Route.Recipe(12), Route.RecipeEditor(12), Route.RecipeEditor(null), Route.Bank, Route.Profile, Route.Settings,
+        Route.Recipe(12), Route.RecipeEditor(12), Route.RecipeEditor(null), Route.MyRecipes, Route.Bank, Route.Profile, Route.Settings,
     )
 
     @Test
@@ -20,15 +21,36 @@ class RoutesTest {
         assertEquals("#/today", today.hash, "the diary keeps the address links to it were made with")
     }
 
+    /** Issue 533: the list of my recipes and the bank are parts of the Recipes tab, each with an address that survives a reload. */
     @Test
-    fun theBankIsOpenedOverTheRecipesTabAndARecipeOpenedFromItIsInFrontOfIt() {
-        assertEquals(OpenScreens(tab = Tab.RECIPES, bank = true), Route.Bank.openScreens())
-        assertEquals(Route.Recipe(8), OpenScreens(tab = Tab.RECIPES, recipeId = 8, bank = true).route)
-        assertEquals(Route.Bank, OpenScreens(tab = Tab.RECIPES, bank = true).route)
-        assertEquals("#/recipes/bank", addressFor(OpenScreens(tab = Tab.RECIPES, bank = true), loggedIn = true))
-        // `bank` is no recipe number, and a recipe number is no bank.
+    fun myRecipesAndTheBankArePartsOfTheRecipesTabWithAnAddressEach() {
+        val mine = OpenScreens(tab = Tab.RECIPES, recipesPart = RecipesPart.MINE)
+        val bank = OpenScreens(tab = Tab.RECIPES, recipesPart = RecipesPart.BANK)
+        assertEquals("#/recipes/mine", Route.MyRecipes.hash)
+        assertEquals(mine, parseRoute("#/recipes/mine").openScreens())
+        assertEquals(bank, parseRoute("#/recipes/bank").openScreens())
+        assertEquals(OpenScreens(tab = Tab.RECIPES), parseRoute("#/recipes").openScreens(), "the tab's own address is this week")
+        assertEquals("#/recipes/mine", addressFor(mine, loggedIn = true))
+        assertEquals("#/recipes/bank", addressFor(bank, loggedIn = true))
+        assertEquals("#/recipes", addressFor(OpenScreens(tab = Tab.RECIPES, recipesPart = RecipesPart.WEEK), loggedIn = true))
+        // A recipe opened from a part is in front of it, and going back finds the part.
+        assertEquals(Route.Recipe(8), bank.copy(recipeId = 8).route)
+        assertEquals(Route.Recipe(8), mine.copy(recipeId = 8).route)
+        // The part shown stays while another tab is open, which has its own address.
+        assertEquals("#/shopping", addressFor(mine.copy(tab = Tab.SHOPPING), loggedIn = true))
+        // `bank` and `mine` are no recipe numbers, and a recipe number is no part.
         assertEquals(Route.Recipe(7), parseRoute("#/recipes/7"))
         assertEquals(today, parseRoute("#/recipes/bank/extra"))
+        assertEquals(today, parseRoute("#/recipes/mine/extra"))
+    }
+
+    @Test
+    fun aSavedPartReadsBackByItsName() {
+        RecipesPart.entries.forEach { assertEquals(it, RecipesPart.of(it.slug), it.slug) }
+        assertEquals(RecipesPart.WEEK, RecipesPart.of("gone"))
+        val saving = SaverScope { true }
+        assertEquals("bank", with(RecipesPart.Saver) { saving.save(RecipesPart.BANK) })
+        assertEquals(RecipesPart.MINE, RecipesPart.Saver.restore("mine"))
     }
 
     @Test
@@ -113,7 +135,7 @@ class RoutesTest {
     @Test
     fun anAddressTypedIntoThePageKeepsWhatHoldsUnsavedTypingInFront() {
         val shopping = Route.TabRoute(Tab.SHOPPING).openScreens()
-        assertEquals(shopping, OpenScreens(tab = Tab.RECIPES, recipeId = 4, bank = true, settings = true).opening(shopping), "the rest closes")
+        assertEquals(shopping, OpenScreens(tab = Tab.RECIPES, recipeId = 4, recipesPart = RecipesPart.BANK, settings = true).opening(shopping), "the rest closes")
         val editing = OpenScreens(tab = Tab.RECIPES, recipeId = 4, editing = 4)
         assertEquals(OpenScreens(tab = Tab.SHOPPING, editing = 4), editing.opening(shopping))
         assertEquals(Route.RecipeEditor(4), editing.opening(shopping).route, "the editor stays in front")

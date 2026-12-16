@@ -1,5 +1,6 @@
 package dev.tobins.mealplanner.app
 
+import dev.tobins.mealplanner.app.recipes.RecipesPart
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -18,7 +19,10 @@ sealed interface Route {
     /** The recipe editor: [id] is the recipe being edited, null a new recipe. */
     data class RecipeEditor(val id: Long?) : Route
 
-    /** The recipe bank: the cooking-site recipes to add to my recipes from. */
+    /** The Recipes tab's part "My recipes": the list of every recipe of the account (issue 533). */
+    data object MyRecipes : Route
+
+    /** The Recipes tab's part "Bank": the cooking-site recipes to add to my recipes from. */
     data object Bank : Route
 
     data object Profile : Route
@@ -30,6 +34,7 @@ sealed interface Route {
             is TabRoute -> tab.slug
             is Recipe -> "recipes/$id"
             is RecipeEditor -> if (id == null) "recipes/new" else "recipes/$id/edit"
+            MyRecipes -> "recipes/mine"
             Bank -> "recipes/bank"
             Profile -> "profile"
             Settings -> "settings"
@@ -52,6 +57,7 @@ fun parseRoute(hash: String): Route {
                 else -> null
             }
         parts[0] == "recipes" && parts.size == 2 && parts[1] == "new" -> Route.RecipeEditor(null)
+        parts == listOf("recipes", "mine") -> Route.MyRecipes
         parts == listOf("recipes", "bank") -> Route.Bank
         parts[0] == "recipes" && parts.size == 2 && id != null -> Route.Recipe(id)
         parts[0] == "recipes" && parts.size == 3 && parts[2] == "edit" && id != null -> Route.RecipeEditor(id)
@@ -72,8 +78,11 @@ data class OpenScreens(
     val editing: Long? = null,
     val profile: Boolean = false,
     val settings: Boolean = false,
-    /** The recipe bank, opened from the Recipes tab; a recipe opened from it is in front of it. */
-    val bank: Boolean = false,
+    /**
+     * The part of the Recipes tab shown: this week's offers, my recipes or the bank (issue 533). It stays when another tab
+     * is open, so that the Recipes tab comes back on it; a recipe opened from a part is in front of it.
+     */
+    val recipesPart: RecipesPart = RecipesPart.WEEK,
 ) {
     /** The route of what is on screen: the same order of precedence as the screens are drawn in. */
     val route: Route
@@ -82,7 +91,8 @@ data class OpenScreens(
             editing != null -> Route.RecipeEditor(editing.takeIf { it >= 0 })
             profile -> Route.Profile
             recipeId != null -> Route.Recipe(recipeId)
-            bank -> Route.Bank
+            tab == Tab.RECIPES && recipesPart == RecipesPart.MINE -> Route.MyRecipes
+            tab == Tab.RECIPES && recipesPart == RecipesPart.BANK -> Route.Bank
             else -> Route.TabRoute(tab)
         }
 }
@@ -92,7 +102,8 @@ fun Route.openScreens(): OpenScreens = when (this) {
     is Route.TabRoute -> OpenScreens(tab = tab)
     is Route.Recipe -> OpenScreens(tab = Tab.RECIPES, recipeId = id)
     is Route.RecipeEditor -> OpenScreens(tab = Tab.RECIPES, recipeId = id, editing = id ?: -1)
-    Route.Bank -> OpenScreens(tab = Tab.RECIPES, bank = true)
+    Route.MyRecipes -> OpenScreens(tab = Tab.RECIPES, recipesPart = RecipesPart.MINE)
+    Route.Bank -> OpenScreens(tab = Tab.RECIPES, recipesPart = RecipesPart.BANK)
     Route.Profile -> OpenScreens(tab = Tab.PROGRESS, profile = true)
     Route.Settings -> OpenScreens(settings = true)
 }

@@ -3,10 +3,14 @@ package dev.tobins.mealplanner.app.recipes
 import dev.tobins.mealplanner.api.RecipeKind
 import dev.tobins.mealplanner.api.RecipeSource
 import dev.tobins.mealplanner.api.RecipeSummary
+import dev.tobins.mealplanner.app.Strings
+import dev.tobins.mealplanner.app.ui.CommonMsg
+import dev.tobins.mealplanner.app.ui.formatEuro
+import kotlin.math.roundToInt
 
 /*
- * What the Recipes tab and the bank show of the recipes the server sent: which rows a choice, a
- * search and a section leave, and what a bulk action does with a selection. Kept apart from the
+ * What "My recipes" and the bank show of the recipes the server sent: which rows a filter, a
+ * search and a section leave, what a row says, and what a bulk action does with a selection. Kept apart from the
  * screens so that it is tested without drawing them.
  */
 
@@ -16,21 +20,86 @@ internal fun RecipeSummary.matches(query: String): Boolean {
     return needle.isEmpty() || title.contains(needle, ignoreCase = true) || tags.any { it.contains(needle, ignoreCase = true) }
 }
 
-/** The recipes "Meals only" and the search leave, before a choice picks among them. */
-internal fun searched(recipes: List<RecipeSummary>, mealsOnly: Boolean, query: String): List<RecipeSummary> =
-    recipes.filter { (!mealsOnly || it.kind == RecipeKind.MEAL) && it.matches(query) }
+/** The filters of "My recipes" (issue 533): every recipe, those with an offer this week, the meals, and those to check. */
+enum class MineFilter { ALL, ON_OFFER, MEALS, TO_CHECK }
 
-/** How many of [mine] that match [query] "Meals only" leaves out, so that a recipe just added does not seem to have vanished. */
-internal fun notMealsHidden(mine: List<RecipeSummary>, query: String): Int =
-    mine.count { it.kind != RecipeKind.MEAL && it.matches(query) }
+/** Whether [this] is among the recipes [filter] leaves. */
+internal fun RecipeSummary.passes(filter: MineFilter): Boolean = when (filter) {
+    MineFilter.ALL -> true
+    MineFilter.ON_OFFER -> savingThisWeek() != null
+    MineFilter.MEALS -> kind == RecipeKind.MEAL
+    MineFilter.TO_CHECK -> check() != null
+}
+
+/** The recipes of [mine] that [filter] leaves and that match [query], in the order the server sent them. */
+internal fun mineShown(mine: List<RecipeSummary>, filter: MineFilter, query: String): List<RecipeSummary> =
+    mine.filter { it.passes(filter) && it.matches(query) }
+
+/** What this week's offers take off a serving, as the ranking counts it (cost without offers less cost with them); null under a cent. */
+internal fun RecipeSummary.savingThisWeek(): Double? = cost?.let { it.perServing - it.perServingWithOffers }?.takeIf { it >= 0.005 }
+
+/**
+ * Why a recipe is not ranked on "This week" and so is "To check": no number of servings (the ranking skips it), no amounts to
+ * count, or ingredients that are not counted. Null for a recipe with none of these.
+ */
+internal sealed interface RecipeCheck {
+    data object NoServings : RecipeCheck
+    data object NoAmounts : RecipeCheck
+    data class Uncounted(val count: Int) : RecipeCheck
+}
+
+internal fun RecipeSummary.check(): RecipeCheck? {
+    val nutrition = nutrition
+    return when {
+        servings == null -> RecipeCheck.NoServings
+        !plannable || nutrition == null -> RecipeCheck.NoAmounts
+        !nutrition.complete -> RecipeCheck.Uncounted(nutrition.uncounted.size.coerceAtLeast(1))
+        else -> null
+    }
+}
+
+/** The sentence of [this] check, as the row says it in place of the recipe's numbers. */
+internal fun RecipeCheck.text(t: Strings): String = when (this) {
+    RecipeCheck.NoServings -> t(RecipesMsg.NO_SERVINGS)
+    RecipeCheck.NoAmounts -> t(CommonMsg.NO_AMOUNTS_YET)
+    is RecipeCheck.Uncounted -> t.plural(RecipesPlural.NOT_COUNTED_INGREDIENTS, count)
+}
+
+/**
+ * The line under a recipe's name in "My recipes": kcal, protein and cost of a serving, and "not a meal" for a recipe that is
+ * not; for a recipe to check its reason instead.
+ */
+internal fun RecipeSummary.mineFacts(t: Strings): String {
+    check()?.let { return it.text(t) }
+    val perServing = nutrition?.perServing
+    return listOfNotNull(
+        perServing?.let { t(RecipesMsg.ROW_FACTS, it.kcal.whole(), it.proteinG.whole()) },
+        cost?.let { formatEuro(it.perServingWithOffers, t.locale) },
+        t(RecipesMsg.ROW_NOT_A_MEAL).takeIf { kind != RecipeKind.MEAL },
+    ).joinToString(" · ")
+}
+
+/** A number of a serving rounded to a whole one, or a dash where it is not known. */
+private fun Double?.whole(): String = this?.roundToInt()?.toString() ?: "–"
+
+/** The line under a recipe's name in the bank: its numbers and cost, or how many of its ingredients are to link once it is added. */
+internal fun RecipeSummary.bankFacts(t: Strings): String {
+    val nutrition = nutrition
+    if (nutrition != null && !nutrition.complete) return t.plural(RecipesPlural.TO_LINK_AFTER_ADDING, nutrition.uncounted.size.coerceAtLeast(1))
+    if (!plannable || nutrition == null) return t(CommonMsg.NO_AMOUNTS_YET)
+    return listOfNotNull(
+        t(RecipesMsg.ROW_FACTS, nutrition.perServing.kcal.whole(), nutrition.perServing.proteinG.whole()),
+        cost?.let { formatEuro(it.perServingWithOffers, t.locale) },
+    ).joinToString(" · ")
+}
 
 /** The sections of the cooking site that the bank's recipes are in, for its filter. */
 internal fun bankSections(bank: List<RecipeSummary>): List<String> =
     bank.map { it.section }.filter { it.isNotBlank() }.distinct().sortedBy { it.lowercase() }
 
-/** The bank's recipes in [section] (all when null) that match [query]. */
-internal fun bankShown(bank: List<RecipeSummary>, section: String?, query: String): List<RecipeSummary> =
-    bank.filter { (section == null || it.section == section) && it.matches(query) }
+/** The bank's recipes in [section] (all when null). */
+internal fun bankShown(bank: List<RecipeSummary>, section: String?): List<RecipeSummary> =
+    bank.filter { section == null || it.section == section }
 
 /**
  * What "Remove from my recipes" does with a selection: only recipes that have a bank to go back to ([hasBank]) are

@@ -105,7 +105,7 @@ class RecipeBankStateTest {
 
     private fun TestScope.screen(server: FakeServer, memory: ScreenMemory = ScreenMemory(), voice: FakeBankVoice = FakeBankVoice()): Screen {
         var told = 0
-        val state = RecipeBankState(server, this, memory, { Strings.English }, voice, onAdded = { told++ })
+        val state = RecipeBankState(server, this, memory, { Strings.English }, voice, onChanged = { told++ })
         return Screen(state, voice) { told }
     }
 
@@ -163,10 +163,12 @@ class RecipeBankStateTest {
     }
 
     @Test
-    fun addingOneRecipeTakesItOutOfTheBankAndTellsSo() = runTest {
+    fun addingOneRecipeShowsItAsAddedNoLongerCountsItAndTellsSo() = runTest {
         val server = FakeServer(listOf(soup, stew))
         val screen = screen(server)
+        assertNull(screen.state.count, "the part shows no number before the bank is known")
         screen.state.refresh()
+        assertEquals(2, screen.state.count)
         server.asked.clear()
 
         screen.state.add(listOf(stew))
@@ -174,10 +176,35 @@ class RecipeBankStateTest {
         advanceTimeBy(150)
 
         assertEquals(listOf("added 2 true"), server.asked, "one recipe goes through its own route")
-        assertEquals(Load.Ready(listOf(soup)), screen.state.bank)
+        // Issue 533: the row stays, its "Add" become "Added", until the bank is loaded again.
+        assertEquals(Load.Ready(listOf(soup, stew)), screen.state.bank)
+        assertTrue(screen.state.isAdded(stew))
+        assertFalse(screen.state.isAdded(soup))
+        assertEquals(1, screen.state.count)
+        assertEquals(listOf(soup), screen.state.toAdd(null), "select all leaves out what is added")
         assertEquals(1, screen.addedTold())
         assertFalse(screen.state.acting)
         assertEquals(listOf("“Stew” added" to 2), screen.voice.announced, "with how many of its ingredients are not linked")
+    }
+
+    @Test
+    fun aRecipeAddedHereAndTakenOutOfMyRecipesIsInTheBankAndCountedWhenItLoadsAgain() = runTest {
+        val server = FakeServer(listOf(soup, stew))
+        val screen = screen(server)
+        screen.state.refresh()
+        screen.state.add(listOf(stew))
+        advanceTimeBy(150)
+        assertTrue(screen.state.isAdded(stew))
+
+        // "My recipes" puts it back in the bank and the tab loads the bank again (issue 533): no sync.
+        server.bank = listOf(soup, stew)
+        server.asked.clear()
+        screen.state.refresh()
+
+        assertFalse(screen.state.isAdded(stew), "the bank lists it, so it is not added")
+        assertEquals(2, screen.state.count)
+        assertEquals(listOf(soup, stew), screen.state.toAdd(null))
+        assertFalse(server.asked.contains("sync"))
     }
 
     @Test
@@ -191,8 +218,24 @@ class RecipeBankStateTest {
         advanceUntilIdle()
 
         assertEquals(listOf("added [1, 3] true"), server.asked)
-        assertEquals(Load.Ready(listOf(stew)), screen.state.bank)
+        assertEquals(setOf(1L, 3L), screen.state.added)
+        assertEquals(1, screen.state.count)
         assertEquals(listOf("2 recipes added" to 1), screen.voice.announced)
+    }
+
+    @Test
+    fun aRecipeAddedAlreadyIsNotSentAgain() = runTest {
+        val server = FakeServer(listOf(soup, stew))
+        val screen = screen(server)
+        screen.state.refresh()
+        screen.state.add(listOf(soup))
+        advanceUntilIdle()
+        server.asked.clear()
+
+        screen.state.add(listOf(soup))
+        advanceUntilIdle()
+
+        assertTrue(server.asked.isEmpty())
     }
 
     @Test
@@ -208,7 +251,7 @@ class RecipeBankStateTest {
         advanceUntilIdle()
 
         assertEquals(listOf("added 1 true"), server.asked)
-        assertEquals(Load.Ready(listOf(stew)), screen.state.bank)
+        assertEquals(setOf(1L), screen.state.added)
     }
 
     @Test
@@ -241,6 +284,8 @@ class RecipeBankStateTest {
 
         assertEquals(listOf("bank", "status", "added 1 true", "added 1 false"), server.asked)
         assertEquals(before + 1, screen.state.reloads)
+        assertFalse(screen.state.isAdded(soup), "it is Add again")
+        assertEquals(2, screen.addedTold(), "my recipes changed back")
         assertTrue(screen.voice.said.isEmpty())
     }
 

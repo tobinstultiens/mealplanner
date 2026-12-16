@@ -15,23 +15,20 @@ import dev.tobins.mealplanner.app.ui.load
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/** How the Recipes tab tells the person something; the screen shows it as a snackbar. */
+/** How "My recipes" tells the person something; the tab shows it as a snackbar. */
 internal interface RecipeListVoice {
     /** Says [sentence]; returns when it is gone. */
     suspend fun say(sentence: String)
-
-    /** Says [message], with an action [actionLabel] when that is not null; true when the person tapped it. Returns when the snackbar is gone. */
-    suspend fun offer(message: String, actionLabel: String?): Boolean
 }
 
 /**
- * What the Recipes tab loads, sends and shows while that runs or fails; the composable draws what is here and tells it what
- * the person did. A plain class in the screen's own [scope], as [PlanState][dev.tobins.mealplanner.app.plan.PlanState] is;
- * what it loaded stays in the [memory]. What is typed, the selection and the open dialog stay
- * with the composable; [onChanged] tells it that a change of the selected recipes went through, which ends selecting.
+ * What the Recipes tab's part "My recipes" (issue 533) loads, sends and shows while that runs or fails; the composable draws
+ * what is here and tells it what the person did. A plain class in the screen's own [scope], as
+ * [RecipesTabState] is; what it loaded stays in the [memory]. What is typed, the filter chosen and the selection stay
+ * with the composable, which asks [shown] for the rows they leave; [onChanged] tells it that a change of the selected recipes
+ * went through, which ends selecting.
  *
- * My recipes are [loaded] (kept under `recipes`) and asked for again after a sync; a failed refresh
- * keeps what was shown. Changes of the
+ * My recipes are [loaded] (kept under `recipes`); a failed refresh keeps what was shown. Changes of the
  * selected recipes take one at a time ([acting]): a second tap meanwhile does nothing. A change that got no answer in time
  * may have been made all the same, so my recipes are asked for again before that is said (issue 437).
  */
@@ -53,21 +50,29 @@ internal class RecipeListState(
     var acting: Boolean by mutableStateOf(false)
         private set
 
-    /** True while the cooking site is being synced. */
-    var syncing: Boolean by mutableStateOf(false)
-        private set
-
-    /** How often the lists are to be asked for again: after a sync or a retry; a key of the screen's loads. */
+    /** How often my recipes are to be asked for again: after a retry or an adding in the bank; a key of the screen's load. */
     var reloads: Int by mutableIntStateOf(0)
         private set
 
-    /** Asks for my recipes (and the bank on offer) again. */
+    /** Asks for my recipes again. */
     fun reload() {
         reloads++
     }
 
     /** Loads my recipes; whether they were answered. */
     suspend fun refresh(): Boolean = loaded.refresh { server.recipes() }
+
+    /** My recipes, none while they are not loaded. */
+    private val mine: List<RecipeSummary> get() = (recipes as? Load.Ready)?.value.orEmpty()
+
+    /** How many of my recipes there are; null while they are not known, so that the tab shows no number yet. */
+    val count: Int? get() = (recipes as? Load.Ready)?.value?.size
+
+    /** How many of my recipes [filter] leaves, whatever is typed in the search. */
+    fun count(filter: MineFilter): Int = mine.count { it.passes(filter) }
+
+    /** My recipes that [filter] leaves and that match [query] (the name or a tag), as the list shows them. */
+    fun shown(filter: MineFilter, query: String): List<RecipeSummary> = mineShown(mine, filter, query)
 
     /**
      * Puts the selected recipes back in the bank. Only recipes of the cooking site not changed in the app go back; the rest
@@ -106,20 +111,5 @@ internal class RecipeListState(
     /** Shows [recipes] as my recipes now, after a change that answered them. */
     private fun show(recipes: List<RecipeSummary>) {
         loaded.value = Load.Ready(recipes)
-    }
-
-    /**
-     * Syncs the cooking site and says what came of it; with new recipes in the bank (when the server has one, [bank]) the
-     * snackbar offers to show them, and [onShow] opens the bank when the person takes it up.
-     */
-    fun sync(bank: Boolean, onShow: () -> Unit) {
-        syncing = true
-        scope.launch {
-            val t = strings()
-            val outcome = syncCookingSite(server, t, bank) { refresh() }
-            syncing = false
-            reload()
-            if (voice.offer(outcome.message, if (outcome.newInBank > 0) t(RecipesMsg.SHOW) else null)) onShow()
-        }
     }
 }
