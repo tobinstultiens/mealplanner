@@ -157,16 +157,24 @@ class RoutesTest {
     }
 
     @Test
-    fun anAddressTypedIntoThePageKeepsWhatHoldsUnsavedTypingInFront() {
+    fun somethingAskedForFromOutsideKeepsWhatHoldsUnsavedTypingInFront() {
         val shopping = Route.TabRoute(Tab.SHOPPING).openScreens()
-        assertEquals(shopping, OpenScreens(tab = Tab.RECIPES, recipeId = 4, recipesPart = RecipesPart.BANK, settings = true).opening(shopping), "the rest closes")
+        assertEquals(shopping, OpenScreens(tab = Tab.RECIPES, recipeId = 4, recipesPart = RecipesPart.BANK, settings = true).opening(shopping, keepTyping = true), "the rest closes")
         val editing = OpenScreens(tab = Tab.RECIPES, recipeId = 4, editing = 4)
-        assertEquals(OpenScreens(tab = Tab.SHOPPING, editing = 4), editing.opening(shopping))
-        assertEquals(Route.RecipeEditor(4), editing.opening(shopping).route, "the editor stays in front")
+        assertEquals(OpenScreens(tab = Tab.SHOPPING, editing = 4), editing.opening(shopping, keepTyping = true))
+        assertEquals(Route.RecipeEditor(4), editing.opening(shopping, keepTyping = true).route, "the editor stays in front")
         val profile = OpenScreens(tab = Tab.PROGRESS, profile = true)
-        assertEquals(OpenScreens(tab = Tab.TODAY, recipeId = 7, profile = true), profile.opening(Route.Recipe(7).openScreens().copy(tab = Tab.TODAY)))
+        assertEquals(OpenScreens(tab = Tab.TODAY, recipeId = 7, profile = true), profile.opening(Route.Recipe(7).openScreens().copy(tab = Tab.TODAY), keepTyping = true))
         val pasting = OpenScreens(tab = Tab.RECIPES, pasting = true)
-        assertEquals(Route.PasteRecipe, pasting.opening(shopping).route, "the paste screen's text stays in front")
-        assertEquals(shopping, OpenScreens(tab = Tab.RECIPES, asking = true).opening(shopping), "the request holds nothing typed and closes")
+        assertEquals(Route.PasteRecipe, pasting.opening(shopping, keepTyping = true).route, "the paste screen's text stays in front")
+        assertEquals(shopping, OpenScreens(tab = Tab.RECIPES, asking = true).opening(shopping, keepTyping = true), "the request holds nothing typed and closes")
+    }
+
+    @Test
+    fun aFormWithNothingUnsavedIsLeftLikeAnyScreen() {
+        val progress = Route.TabRoute(Tab.PROGRESS).openScreens()
+        assertEquals(progress, OpenScreens(tab = Tab.RECIPES, editing = 4).opening(progress, keepTyping = false))
+        assertEquals(progress, OpenScreens(tab = Tab.PROGRESS, profile = true).opening(progress, keepTyping = false))
+        assertEquals(Route.PasteRecipe, OpenScreens(tab = Tab.RECIPES, pasting = true).opening(progress, keepTyping = false).route, "the paste screen has no guard and stays")
     }
 }

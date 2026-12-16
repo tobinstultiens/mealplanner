@@ -28,7 +28,7 @@ import dev.tobins.mealplanner.app.LocalStrings
 
 /**
  * Whether the screen in front holds changes not saved yet, as its [UnsavedChangesGuard] reports it: the app reads it before
- * it opens something over that screen on its own (a shortcut on the icon), to keep what was typed.
+ * it opens something over that screen on its own (a shortcut on the icon, a tapped notification, an address), to keep what was typed.
  */
 class UnsavedWork {
     private val unsaved = mutableSetOf<Any>()

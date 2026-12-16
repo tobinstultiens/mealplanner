@@ -323,8 +323,14 @@ fun App(
         if (now.editing == null) { pastedRecipe = null; copiedRecipe = null }
     }
 
-    /** Opens what an address typed into the open page asks for, keeping what holds unsaved typing (see [OpenScreens.opening]). */
-    fun openFromOutside(route: Route): OpenScreens = open.opening(route.openScreens()).also(::show)
+    /**
+     * Opens what an address typed into the open page or a tapped notification asks for, keeping what holds unsaved typing
+     * (see [OpenScreens.opening]). The collectors below run on from the composition that started them, so this reads what
+     * is open when it is called, not the [open] of that composition (a form opened after the start would not be there).
+     */
+    fun openFromOutside(route: Route): OpenScreens =
+        OpenScreens(tab, openRecipeId, editing, profileOpen, serverOpen, recipesPart, pasting, asking)
+            .opening(route.openScreens(), keepTyping = unsaved.dirty).also(::show)
 
     LaunchedEffect(openings) {
         // The one taken at the start is applied once more: where Android restored the screens' saved state (its process was
