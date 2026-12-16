@@ -4,6 +4,7 @@ import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.RankedOffers
 import dev.tobins.mealplanner.api.ShopsSetting
 import dev.tobins.mealplanner.api.Store
+import dev.tobins.mealplanner.pricing.DealTerms
 import dev.tobins.mealplanner.server.ServerConfig
 import dev.tobins.mealplanner.server.TestTokens
 import dev.tobins.mealplanner.server.module
@@ -117,6 +118,43 @@ class RankedOffersApiTest {
         assertEquals(listOf("Jumbo Prei", "AH Kipdijfilet"), http.ranked("2026-12-20").offers.map { it.title })
         assertEquals("2026-12-14", http.ranked().weekStart)
         assertEquals(listOf("AH Next week", "Jumbo Prei"), http.ranked("2026-12-21").offers.map { it.title }, "the leek runs into next week")
+    }
+
+    @Test
+    fun ofEqualSavingsTheStoresTakeTurnsAndABiggerSavingStillComesFirst() = testApplication {
+        // Jumbo has four "1+1 gratis" that sort first by name, AH two and Lidl one; Lidl has the one bigger saving, AH a smaller one.
+        val http = start(
+            Source(Store.AH, listOf(offer(Store.AH, "AH Appel", "1+1 gratis"), offer(Store.AH, "AH Brood", "1+1 gratis"), offer(Store.AH, "AH Kaas", "10% korting"))),
+            Source(Store.JUMBO, listOf("Jumbo A", "Jumbo B", "Jumbo C", "Jumbo D").map { offer(Store.JUMBO, it, "1+1 gratis") }),
+            Source(Store.LIDL, listOf(offer(Store.LIDL, "Lidl Zout", "1+1 gratis"), offer(Store.LIDL, "Lidl Rijst", "60% korting"))),
+        )
+        http.post("/api/offers/refresh")
+
+        val titles = http.ranked(monday.toString()).offers.map { it.title }
+
+        assertEquals(
+            listOf("Lidl Rijst", "AH Appel", "Jumbo A", "Lidl Zout", "AH Brood", "Jumbo B", "Jumbo C", "Jumbo D", "AH Kaas"),
+            titles,
+            "60% off first; then AH, Jumbo and Lidl in turns at half off; the rest of Jumbo's after theirs; 10% last",
+        )
+        assertEquals(titles, http.ranked(monday.toString()).offers.map { it.title }, "the same every time")
+    }
+
+    @Test
+    fun aRealWeeksSmallestSavingShownHasEveryStoreThatOffersIt() = testApplication {
+        val week = Json.decodeFromString<List<Offer>>(
+            checkNotNull(RankedOffersApiTest::class.java.getResource("/offers/week-2026-12-14.json")).readText(),
+        )
+        val http = start(*Store.entries.map { store -> Source(store, week.filter { it.store == store }) }.toTypedArray())
+        http.post("/api/offers/refresh")
+
+        val shown = http.ranked(monday.toString()).offers
+        fun partOff(offer: Offer) = DealTerms.of(offer).paidShare?.let { Math.round((1 - it) * 10_000) }
+        val smallest = shown.mapNotNull { partOff(it) }.min()
+        val storesAtSmallest = week.filter { FoodOffers.isFood(it) && partOff(it) == smallest }.map { it.store }.toSet()
+
+        assertTrue(storesAtSmallest.size > 1, "the week has more than one store at the smallest saving shown")
+        assertEquals(storesAtSmallest, shown.filter { partOff(it) == smallest }.map { it.store }.toSet(), "each of them has a line")
     }
 
     @Test

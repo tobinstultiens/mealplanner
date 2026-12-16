@@ -937,8 +937,9 @@ Routes:
 - `GET /api/offers/ranked?week=2026-12-14` (issue 573): the `RankedOffers`, the offers of the week of that day (Monday to
   Sunday; this week without `week`, a text that is no date is a 400) at the stores the account shops at, the biggest saving
   first and at most 30 (`RankedOffers.MAX`), with the `total` there are. The saving is the part of the regular price the deal
-  takes off, read from the offer alone (`DealTerms.paidShare`: "1+1 gratis" before "35% korting"); of two that take the same
-  part off, the one that takes more euros off a pack comes first, and one whose deal cannot be read comes last. A product a
+  takes off, read from the offer alone (`DealTerms.paidShare`: "1+1 gratis" before "35% korting"); of offers that take the same
+  part off (compared to a hundredth of a percent, issue 620) the account's stores take turns, so one store's "1+1 gratis" does not fill the list,
+  and within a store the one that takes more euros off a pack comes first; one whose deal cannot be read comes last. A product a
   store offers twice in the week is listed once, with its bigger saving. Only offers on food and drink are listed and counted
   (issue 593): the store's own category decides (`FoodOffers`: cleaning, personal care, baby, pet and household categories are
   out), and an offer stored without a category counts as food until the next fetch gives it one. Only reads; the offers are everyone's, the choice
