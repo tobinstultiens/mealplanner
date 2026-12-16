@@ -92,6 +92,34 @@ class NewFoodStateTest {
         setPortionSize("55")
     }
 
+    // --- The barcode a food is saved with (issue 523)
+
+    @Test
+    fun aNewFoodIsSavedWithTheBarcodeItWasLookedUpBySoThatTheNextScanFindsIt() = runTest {
+        val server = FakeServer(ProductLookup(bar))
+        val screen = screen(server, FoodSource.BARCODE)
+
+        screen.state.lookUp("8712800035626")
+        advanceUntilIdle()
+        screen.state.save(logPortion = false)
+        advanceUntilIdle()
+
+        assertEquals("8712800035626", server.sent.single().barcode)
+    }
+
+    @Test
+    fun aFoodTypedWithoutALookupIsSavedWithoutABarcode() = runTest {
+        val server = FakeServer(ProductLookup(bar))
+        val screen = screen(server)
+
+        screen.state.typeBar()
+        screen.state.typeBarcode("8712800035626")
+        screen.state.save(logPortion = false)
+        advanceUntilIdle()
+
+        assertEquals(null, server.sent.single().barcode, "a barcode typed and never looked up was not checked")
+    }
+
     // --- A saved food (issue 501)
 
     /** The protein bar as the account has it: 360 kcal per 100 g, a bar of 55 g, and a pack of 220 g the form does not show. */

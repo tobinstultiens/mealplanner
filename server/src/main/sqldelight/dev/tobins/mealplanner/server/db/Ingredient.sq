@@ -40,6 +40,18 @@ CREATE TABLE ingredientPortion (
     PRIMARY KEY (ingredientId, nameKey)
 );
 
+-- The barcodes of the account's products (issue 523): a barcode scanned or typed for a food the account saved, so that the
+-- next scan finds the food without asking a store. One food per barcode in an account; a food may have several (a single
+-- bar and its multi-pack). The barcode is kept as the lookup reads it (ProductFinder.barcodeOf: 8, 13 or 14 digits).
+CREATE TABLE ingredientBarcode (
+    userId INTEGER NOT NULL REFERENCES appUser(id) ON DELETE CASCADE,
+    barcode TEXT NOT NULL,
+    ingredientId INTEGER NOT NULL REFERENCES ingredient(id) ON DELETE CASCADE,
+    PRIMARY KEY (userId, barcode)
+);
+
+CREATE INDEX ingredientBarcode_ingredient ON ingredientBarcode(ingredientId);
+
 -- Remembers which ingredient a recipe line's text means. Keyed by the normalised
 -- text, so one confirmation covers every recipe of the account and survives re-syncs.
 CREATE TABLE ingredientAlias (
@@ -160,3 +172,17 @@ SELECT * FROM ingredient ORDER BY id;
 
 selectEveryAlias:
 SELECT * FROM ingredientAlias;
+
+-- The account's food with this barcode, by the barcodes it was saved with (issue 523).
+selectIngredientByBarcode:
+SELECT i.* FROM ingredientBarcode b JOIN ingredient i ON i.id = b.ingredientId AND i.userId = b.userId
+WHERE b.userId = ? AND b.barcode = ?;
+
+-- The account's first food whose label's values came from this source, as LabelSource writes it, changed by hand or not.
+selectIngredientByLabelSource:
+SELECT * FROM ingredient WHERE userId = :userId AND (labelSource = :source OR labelSource = :source || ';changed') ORDER BY id LIMIT 1;
+
+-- A barcode for an ingredient of the account, in place of the food it was the barcode of before.
+setBarcode:
+INSERT OR REPLACE INTO ingredientBarcode (userId, barcode, ingredientId)
+SELECT userId, ?, id FROM ingredient WHERE userId = ? AND id = ?;

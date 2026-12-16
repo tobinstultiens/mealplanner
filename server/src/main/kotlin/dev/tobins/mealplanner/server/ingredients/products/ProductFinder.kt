@@ -52,6 +52,13 @@ class ProductFinder(private val ah: AhProducts, private val off: OpenFoodFacts?)
         return ProductLookup(offProduct?.takeIf { it.hasValues || ahProduct == null } ?: ahProduct, problems)
     }
 
+    /**
+     * AH's id of the product of [barcode] (as [barcodeOf] gives it), whose label a food saved from AH says it came from
+     * (`ah:<id>`); null when AH does not have it or could not be asked, which is logged and not said: the barcode then goes
+     * on as a new food, whose lookup says it.
+     */
+    suspend fun ahIdOf(barcode: String): Long? = attempt("AH barcode") { ah.barcode(barcode)?.id }
+
     /** Open Food Facts' product of [barcode], or none; and what kept it from answering, if anything did. */
     private suspend fun openFoodFacts(barcode: String): Pair<FoundProduct?, String?> {
         val source = off ?: return null to LookupProblem.OFF_NOT_CONFIGURED

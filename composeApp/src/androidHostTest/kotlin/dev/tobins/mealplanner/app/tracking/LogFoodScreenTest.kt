@@ -1,5 +1,7 @@
 package dev.tobins.mealplanner.app.tracking
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -307,6 +309,9 @@ class LogFoodScreenTest {
         }
 
         override fun openSettings() = Unit
+
+        @Composable
+        override fun Picture(modifier: Modifier, reading: Boolean, torch: Boolean, onRead: (String) -> Unit, onTorch: (Boolean) -> Unit, onUnavailable: () -> Unit) = Unit
     }
 
     private fun showWith(scanner: BarcodeScanner) {

@@ -1,6 +1,7 @@
 package dev.tobins.mealplanner.app.ingredients
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import kotlinx.serialization.Serializable
 
 /** What a scan came to (issue 356); kept for a re-created activity by the screen that started the scan (Log food, issue 521). */
@@ -41,6 +42,21 @@ interface BarcodeScanner {
 
     /** Opens this app's page in the system's settings, where the camera can be allowed after a refusal. */
     fun openSettings()
+
+    /**
+     * Asks for the camera's permission when it is not given yet, for the diary's scanner (issue 523), which shows the camera
+     * itself ([Picture]); [onAnswer] with whether it may be used. A scanner that asks nothing answers [cameraAllowed].
+     */
+    fun askCamera(onAnswer: (Boolean) -> Unit) = onAnswer(cameraAllowed)
+
+    /**
+     * The camera's live picture filling [modifier], for the diary's scanner (issue 523), once the camera is allowed: while
+     * [reading], each barcode it reads goes to [onRead] (again and again while one stays in view); [torch] lights the torch,
+     * and [onTorch] says whether the phone has one once the camera is open; [onUnavailable] when it could not be opened. A
+     * scanner without a camera to show (a test, a picture) draws nothing.
+     */
+    @Composable
+    fun Picture(modifier: Modifier, reading: Boolean, torch: Boolean, onRead: (String) -> Unit, onTorch: (Boolean) -> Unit, onUnavailable: () -> Unit)
 }
 
 /**

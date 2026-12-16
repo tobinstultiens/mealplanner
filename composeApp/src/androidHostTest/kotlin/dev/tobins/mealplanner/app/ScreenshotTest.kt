@@ -316,6 +316,8 @@ enum class Shot(
     val taps: List<Pair<String, String>> = emptyList(),
     /** Descriptions of buttons that carry no text (a plus), pressed in turn once each is shown, each with a text to wait for after it. */
     val presses: List<Pair<String, String>> = emptyList(),
+    /** Texts to tap in turn after the [presses], as [taps]: what a press opened (the scanner's sheet). */
+    val tapsAfter: List<Pair<String, String>> = emptyList(),
     /** A text the picture must show, waited for before it is taken: one that comes from the last answer the screen needs. */
     val shows: String? = null,
     /**
@@ -342,6 +344,26 @@ enum class Shot(
         content = { api, _ -> DiaryScreen(api, {}, {}) },
     ),
     DIARY_EMPTY(heightDp = 700, content = { api, _ -> DiaryScreen(api, {}, {}) }),
+    // The diary's scanner (issue 523): the round scan button beside "Log food"; the scanner with the sheet of a product the
+    // account has, which the fake camera reads at once, in English, Dutch and at twice the font; the foods waiting after "Add, scan next".
+    DIARY_SCAN_BUTTON(diary = true, heightDp = 700, content = { api, _ -> DiaryScreen(api, {}, {}, remember { SeeingScanner(sees = false) }) }),
+    SCAN_SHEET(
+        diary = true, writing = true, inApp = true, heightDp = 760, presses = listOf("Scan a barcode" to "Add, scan next"),
+        content = { api, _ -> DiaryScreen(api, {}, {}, remember { SeeingScanner() }) },
+    ),
+    SCAN_SHEET_NL(
+        diary = true, writing = true, inApp = true, dutch = true, heightDp = 760, presses = listOf("Streepjescode scannen" to "Toevoegen, volgende scannen"),
+        content = { api, _ -> DiaryScreen(api, {}, {}, remember { SeeingScanner() }) },
+    ),
+    SCAN_SHEET_X2(
+        diary = true, writing = true, inApp = true, fontScale = 2.0f, heightDp = 1100, presses = listOf("Scan a barcode" to "Add, scan next"),
+        content = { api, _ -> DiaryScreen(api, {}, {}, remember { SeeingScanner() }) },
+    ),
+    SCAN_WAITING(
+        diary = true, writing = true, inApp = true, heightDp = 760,
+        presses = listOf("Scan a barcode" to "Add, scan next"), tapsAfter = listOf("Add, scan next" to "Scan the next one, or log these"),
+        content = { api, _ -> DiaryScreen(api, {}, {}, remember { SeeingScanner() }) },
+    ),
     // A tap on an entry of a food of the account's own offers "Edit food" in its sheet (issue 501).
     DIARY_ENTRY_EDIT(heightDp = 330, content = { _, _ -> entrySheet() }),
     DIARY_ENTRY_EDIT_NL(dutch = true, heightDp = 330, content = { _, _ -> entrySheet() }),
@@ -811,6 +833,12 @@ class ScreenshotTest(private val shot: Shot, private val look: Look) {
                 waitForText(shown)
                 compose.waitForIdle()
             }
+            shot.tapsAfter.forEach { (target, shown) ->
+                waitForText(target)
+                compose.onNodeWithText(target).performClick()
+                waitForText(shown)
+                compose.waitForIdle()
+            }
             compose.onNodeWithTag(FRAME).captureRoboImage(
                 filePath = "src/androidHostTest/screenshots/${shot.name.lowercase()}_${look.name}.png",
                 roborazziOptions = options(),
@@ -922,6 +950,31 @@ private fun photographing(reading: LabelReading) = object : LabelPhotoReader {
     override fun openSettings() = Unit
 }
 
+/**
+ * A camera that is allowed and has a torch, and that reads the barcode of the diary's protein bar once while it reads (with
+ * [sees]), for the pictures of the diary's scanner (issue 523). It draws no picture: the frame shows the scanner's ground.
+ */
+private class SeeingScanner(private val sees: Boolean = true) : BarcodeScanner {
+    override var onResult: ((ScanResult) -> Unit)? = null
+    override val cameraAllowed = true
+    private var seen = false
+
+    override fun scan() = Unit
+
+    override fun openSettings() = Unit
+
+    @Composable
+    override fun Picture(modifier: Modifier, reading: Boolean, torch: Boolean, onRead: (String) -> Unit, onTorch: (Boolean) -> Unit, onUnavailable: () -> Unit) {
+        LaunchedEffect(Unit) { onTorch(true) }
+        LaunchedEffect(reading) {
+            if (sees && reading && !seen) {
+                seen = true
+                onRead("8710000123456")
+            }
+        }
+    }
+}
+
 /** A scanner whose camera permission is refused, for the pictures of the form's scan button. */
 private val refusingScanner = object : BarcodeScanner {
     override var onResult: ((ScanResult) -> Unit)? = null
@@ -932,4 +985,7 @@ private val refusingScanner = object : BarcodeScanner {
     }
 
     override fun openSettings() = Unit
+
+    @Composable
+    override fun Picture(modifier: Modifier, reading: Boolean, torch: Boolean, onRead: (String) -> Unit, onTorch: (Boolean) -> Unit, onUnavailable: () -> Unit) = Unit
 }

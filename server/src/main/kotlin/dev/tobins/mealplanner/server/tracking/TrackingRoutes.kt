@@ -15,6 +15,7 @@ import dev.tobins.mealplanner.api.LogUsualInput
 import dev.tobins.mealplanner.api.LogTypedInput
 import dev.tobins.mealplanner.api.MealFoodInput
 import dev.tobins.mealplanner.api.TypedEntry
+import dev.tobins.mealplanner.server.ingredients.products.ProductFinder
 import dev.tobins.mealplanner.server.user
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
@@ -27,7 +28,7 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 
 /** What was eaten and weighed: a day with its totals, the log of extras, the diary with its combos and servings of recipes, and the weights. */
-fun Route.trackingRoutes() {
+fun Route.trackingRoutes(products: ProductFinder) {
     // One day: planned meals with their status, extras, and totals against the targets.
     get("/api/days/{date}") { call.respond(call.user.tracking.foodLog.day(call.parameters["date"]!!)) }
 
@@ -75,6 +76,9 @@ fun Route.trackingRoutes() {
     }
 
     post("/api/diary/usual") { call.respond(HttpStatusCode.Created, call.user.tracking.foodLog.logUsual(call.receive<LogUsualInput>())) }
+
+    // The account's own food of a scanned barcode, for the scanner to log at once (issue 523); a store only when needed.
+    get("/api/diary/barcode/{code}") { call.respond(call.user.tracking.scanning.food(call.parameters["code"], products)) }
 
     // A serving of a recipe eaten, of a pick of the week or not (issue 471), answering the day.
     post("/api/diary/picks") { call.respond(HttpStatusCode.Created, call.user.tracking.eaten.logPick(call.receive<LogPickInput>())) }

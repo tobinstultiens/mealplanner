@@ -189,10 +189,10 @@ private fun oneOrMore(unit: String, more: Boolean, t: Strings): String =
 private fun withWeight(name: String, weight: Double?, base: String, t: Strings): String =
     weight?.let { "$name · ${formatAmount(it.roundToInt().toDouble(), t.locale)} ${unitLabel(base, t)}" } ?: name
 
-/** The units to choose from: `gram` and the portion with what one weighs, `bar · 55 g`; the chosen one filled. */
+/** The units to choose from: `gram` and the portion with what one weighs, `bar · 55 g`; the chosen one filled. The scanner's sheet has them too. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Units(state: AmountSheetState) {
+internal fun Units(state: AmountSheetState) {
     val t = LocalStrings.current
     val colors = MaterialTheme.colorScheme
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -65,6 +65,21 @@ data class FoundProduct(
 val FoundProduct.hasValues: Boolean
     get() = with(per100) { listOf(kcal, proteinG, fatG, saturatedFatG, carbsG, sugarG, fibreG, sodiumMg).any { it != null } }
 
+/**
+ * `GET /api/diary/barcode/{code}` (issue 523): the account's own food of a barcode, for the scanner to log at once. Found
+ * among the account's foods before any store is asked: one saved with the barcode, or whose label came from Open Food Facts
+ * for it; else, when AH knows the barcode, one whose label came from that AH product. [food] is null when the account has
+ * none: the app then looks the barcode up as a new food (`GET /api/products/barcode/{code}`). [timesLogged] is how many
+ * entries of the account are of it, and [lastAmount] in [lastUnit] the amount it was logged in last (both null when never).
+ */
+@Serializable
+data class ScannedFood(
+    val food: Ingredient? = null,
+    val timesLogged: Int = 0,
+    val lastAmount: Double? = null,
+    val lastUnit: String? = null,
+)
+
 /** A pack's net content: [grams] or [ml]; [single] when it is one item of a multi-pack ("6 x 250 ml" is 250 ml). */
 @Serializable
 data class PackSize(

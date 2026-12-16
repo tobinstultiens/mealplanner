@@ -4,6 +4,7 @@ import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.db.FoodLog
 import dev.tobins.mealplanner.server.db.SelectComboFoods
 import dev.tobins.mealplanner.server.db.SelectDaysLoggedByFood
+import dev.tobins.mealplanner.server.db.SelectLastOfFood
 import dev.tobins.mealplanner.server.db.SelectRecentFoods
 import dev.tobins.mealplanner.server.db.SelectUsualCandidates
 import dev.tobins.mealplanner.server.db.Weight
@@ -47,6 +48,12 @@ class TrackingStore(private val db: Database, private val userId: Long) {
 
     /** The account's [limit] foods logged most recently, each once, in the amount and unit picked last. */
     fun recentFoods(limit: Long): List<SelectRecentFoods> = q.selectRecentFoods(userId, limit).executeAsList()
+
+    /** How many entries of the account are of its food [ingredientId]. */
+    fun timesLogged(ingredientId: Long): Long = q.countFoodLogged(userId = userId, ingredientId = ingredientId).executeAsOne()
+
+    /** The amount and unit the account logged its food [ingredientId] in last; null when it never did. */
+    fun lastOf(ingredientId: Long): SelectLastOfFood? = q.selectLastOfFood(userId = userId, ingredientId = ingredientId).executeAsOneOrNull()
 
     /** The account's foods logged from [from] to [until] (ISO dates, both included), each with on how many days it was. */
     fun daysLoggedByFood(from: String, until: String): List<SelectDaysLoggedByFood> =

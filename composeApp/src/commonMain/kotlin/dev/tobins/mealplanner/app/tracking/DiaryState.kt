@@ -280,6 +280,15 @@ internal class DiaryState(
         )
     }
 
+    /**
+     * What the scanner logged on [on] (issue 523): the day is asked again, and the bar names [logged] with "Undo" for
+     * [UNDO_MILLIS], as after [logUsual], when that day is the one shown.
+     */
+    fun scanned(on: String, logged: JustLogged) {
+        reload()
+        if (date == on) showBar(logged)
+    }
+
     /** Takes out what the bar names, and the bar with it. */
     fun undo() {
         val logged = justLogged ?: return

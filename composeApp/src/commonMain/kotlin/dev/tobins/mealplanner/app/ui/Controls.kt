@@ -89,6 +89,20 @@ fun Modifier.tableOutline(shape: Shape, kind: Outline): Modifier {
     return border(1.dp, color, shape)
 }
 
+/**
+ * The aiming frame of the diary's scanner (issue 523, `docs/design/log-ux/Scan.dc.html`): a 2 dp line in lime around
+ * [shape], the one accent on the camera's dark ground.
+ */
+@Composable
+fun Modifier.aimingFrame(shape: Shape): Modifier = border(2.dp, MaterialTheme.appColors.lime, shape)
+
+/**
+ * The 1 dp outline of a quiet button on the scanner's dark ground ("Type the number instead", `Scan.dc.html`), in the
+ * theme's outline, where a filled button would weigh as much as the camera's frame.
+ */
+@Composable
+fun Modifier.quietOutline(shape: Shape): Modifier = border(1.dp, MaterialTheme.colorScheme.outline, shape)
+
 /** A card: the theme's medium corners (22), the surface colour and the hairline shadow, no border. */
 @Composable
 fun AppCard(

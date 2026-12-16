@@ -239,6 +239,10 @@ class FakeBackend(
         if (parts.getOrNull(1) == "diary" && parts.getOrNull(2) == "usual") {
             return if (method == "POST") logUsual(sent) else json.encodeToString(diaryUsual(query.getValue("time")))
         }
+        // Every barcode is the diary's protein bar (issue 523), logged 6 times, last as one bar.
+        if (parts.getOrNull(1) == "diary" && parts.getOrNull(2) == "barcode") {
+            return json.encodeToString(dev.tobins.mealplanner.api.ScannedFood(proteinBar, timesLogged = 6, lastAmount = 1.0, lastUnit = "bar"))
+        }
         if (parts.getOrNull(1) == "diary" && parts.getOrNull(2) == "week") return diaryWeekRoute(parts[3])
         return when {
             path == "/api/me" -> json.encodeToString(Me("anna", "Anna"))

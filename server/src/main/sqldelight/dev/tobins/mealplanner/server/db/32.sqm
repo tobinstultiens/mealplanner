@@ -1,0 +1,10 @@
+-- Version 32 -> 33: the barcodes of the account's products (issue 523). A new table; no row of another table changes.
+
+CREATE TABLE ingredientBarcode (
+    userId INTEGER NOT NULL REFERENCES appUser(id) ON DELETE CASCADE,
+    barcode TEXT NOT NULL,
+    ingredientId INTEGER NOT NULL REFERENCES ingredient(id) ON DELETE CASCADE,
+    PRIMARY KEY (userId, barcode)
+);
+
+CREATE INDEX ingredientBarcode_ingredient ON ingredientBarcode(ingredientId);

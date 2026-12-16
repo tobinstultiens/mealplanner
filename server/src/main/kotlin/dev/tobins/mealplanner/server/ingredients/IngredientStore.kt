@@ -45,6 +45,15 @@ class IngredientStore(private val db: Database, private val userId: Long) {
     /** The account's ingredient named exactly [name]; null when it has none. */
     fun byName(name: String): IngredientRow? = q.selectIngredientByName(userId, name).executeAsOneOrNull()
 
+    /** The account's food saved with [barcode] (issue 523); null when it has none. */
+    fun byBarcode(barcode: String): IngredientRow? = q.selectIngredientByBarcode(userId, barcode).executeAsOneOrNull()
+
+    /** The account's first food whose label came from [source] (`off:<barcode>`, `ah:<id>`), changed by hand or not; null for none. */
+    fun byLabelSource(source: String): IngredientRow? = q.selectIngredientByLabelSource(userId, source).executeAsOneOrNull()
+
+    /** Makes [barcode] the account's barcode of ingredient [id], whichever food had it before. */
+    fun setBarcode(id: Long, barcode: String) = q.setBarcode(barcode, userId, id)
+
     /** Writes a new ingredient with these values, without its label or portions, and gives its id. */
     fun insert(
         name: String,

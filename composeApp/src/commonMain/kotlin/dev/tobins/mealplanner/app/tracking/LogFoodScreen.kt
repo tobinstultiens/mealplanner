@@ -115,9 +115,12 @@ internal fun timeNow(): String =
 fun LogFoodScreen(api: ApiClient, date: String, onBack: () -> Unit, onDone: () -> Unit) =
     LogFoodScreen(api, date, onBack, onDone, rememberBarcodeScanner())
 
-/** [LogFoodScreen] with the [scanner] given, which a test gives as a fake camera. */
+/**
+ * [LogFoodScreen] with the [scanner] given, which a test gives as a fake camera, opening at [start] when it is given: the
+ * diary's scanner hands on the foods waiting picked, and a barcode the account has no food of in the new-food form (issue 523).
+ */
 @Composable
-internal fun LogFoodScreen(api: ApiClient, date: String, onBack: () -> Unit, onDone: () -> Unit, scanner: BarcodeScanner?) {
+internal fun LogFoodScreen(api: ApiClient, date: String, onBack: () -> Unit, onDone: () -> Unit, scanner: BarcodeScanner?, start: LogFoodState.Place? = null) {
     val t = LocalStrings.current
     val latest = rememberUpdatedState(t)
     val snackbar = remember { SnackbarHostState() }
@@ -126,7 +129,7 @@ internal fun LogFoodScreen(api: ApiClient, date: String, onBack: () -> Unit, onD
     // What it loads, sends and shows while that runs or fails is the state's; the composable draws it. The state keeps the
     // time, the search and what is picked for a re-created activity.
     fun newState(place: LogFoodState.Place) = LogFoodState(server, scope, { latest.value }, { snackbar.showSnackbar(it) }, place)
-    val state = rememberSaveable(server, date, saver = LogFoodState.saver(::newState)) { newState(LogFoodState.start(date, timeNow())) }
+    val state = rememberSaveable(server, date, saver = LogFoodState.saver(::newState)) { newState(start ?: LogFoodState.start(date, timeNow())) }
     // Photographing a label is offered where the phone has a camera to do it with; the browser has none.
     val photos = rememberLabelPhotoReader() != null
     // "Scan" opens the camera at once where the phone has one (issue 521); what it reads goes on to the new-food form.

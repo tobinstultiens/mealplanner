@@ -391,12 +391,21 @@ internal class NewFoodState(
     /** Whether one portion can be logged too: it needs a portion. */
     val canSaveAndLog: Boolean get() = canSave && portionTyped
 
-    /** Makes the food, or changes the one being edited; [onSaved] gets it with [logPortion]. A failure is said and saving can be tried again. */
+    /**
+     * The barcode a new food is saved with (issue 523), so that the next scan of it finds it among the account's foods: the
+     * one the sources answered for, found or not; null when none was looked up.
+     */
+    private val lookedUp: String? get() = barcodeIn(barcode)?.takeIf { lookup is BarcodeLookup.Answered }
+
+    /**
+     * Makes the food, with the barcode it was looked up by, or changes the one being edited; [onSaved] gets it with
+     * [logPortion]. A failure is said and saving can be tried again.
+     */
     fun save(logPortion: Boolean) {
         if (if (logPortion) !canSaveAndLog else !canSave) return
         saving = true
         scope.launch {
-            when (val result = load { editing?.let { server.updateIngredient(it.id, toSave.input()) } ?: server.createIngredient(toSave.input()) }) {
+            when (val result = load { editing?.let { server.updateIngredient(it.id, toSave.input()) } ?: server.createIngredient(toSave.input().copy(barcode = lookedUp)) }) {
                 is Load.Ready -> onSaved(result.value, logPortion)
                 is Load.Failed -> {
                     saving = false

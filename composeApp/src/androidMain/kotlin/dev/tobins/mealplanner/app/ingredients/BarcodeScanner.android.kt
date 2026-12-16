@@ -102,8 +102,16 @@ actual fun rememberBarcodeScanner(): BarcodeScanner? {
         onDispose { lifecycle.lifecycle.removeObserver(observer) }
     }
     // The permission is asked at the first scan, not before; a refusal is said, and the next tap asks again where Android lets it.
+    // The diary's scanner (issue 523) asks it for itself and gets the answer instead ([CameraScanner.askCamera]).
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) open = true else scanner.onResult?.invoke(ScanResult.Refused)
+        scanner.readPermission()
+        val asking = scanner.answer
+        scanner.answer = null
+        when {
+            asking != null -> asking(granted)
+            granted -> open = true
+            else -> scanner.onResult?.invoke(ScanResult.Refused)
+        }
     }
     SideEffect {
         scanner.start = {
@@ -111,6 +119,15 @@ actual fun rememberBarcodeScanner(): BarcodeScanner? {
             scanner.readPermission()
             if (scanner.cameraAllowed) open = true
             else permission.launch(Manifest.permission.CAMERA)
+        }
+        scanner.ask = { onAnswer ->
+            scanner.readPermission()
+            if (scanner.cameraAllowed) {
+                onAnswer(true)
+            } else {
+                scanner.answer = onAnswer
+                permission.launch(Manifest.permission.CAMERA)
+            }
         }
     }
     if (open) {
@@ -131,8 +148,18 @@ private class CameraScanner(private val context: Context) : BarcodeScanner {
     override var cameraAllowed by mutableStateOf(allowed())
         private set
     var start: () -> Unit = {}
+    var ask: ((Boolean) -> Unit) -> Unit = { it(cameraAllowed) }
+
+    /** Who waits for the answer to the permission asked by [askCamera]; null when it was asked by [scan]. */
+    var answer: ((Boolean) -> Unit)? = null
 
     override fun scan() = start()
+
+    override fun askCamera(onAnswer: (Boolean) -> Unit) = ask(onAnswer)
+
+    @Composable
+    override fun Picture(modifier: Modifier, reading: Boolean, torch: Boolean, onRead: (String) -> Unit, onTorch: (Boolean) -> Unit, onUnavailable: () -> Unit) =
+        CameraPicture(modifier, reading, torch, onRead, onTorch, onUnavailable)
 
     private fun allowed() = context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
@@ -147,23 +174,26 @@ private class CameraScanner(private val context: Context) : BarcodeScanner {
 }
 
 /**
- * The scanner: the camera's preview over the whole screen, a frame to aim at, a line of help, a way back and, where the
- * phone has one, the torch. It reports the first barcode read and then closes: [onResult] once; [onClose] for the way back.
+ * The camera's preview filling [modifier], reading every frame it hands over while [reading]: each barcode read goes to
+ * [onRead] on the main thread. [torch] lights the torch; [onTorch] says whether the camera has one once it is open, and
+ * [onUnavailable] that it could not be opened. Neither the preview nor a frame is kept: a frame is read and dropped.
  */
 @Composable
-private fun ScanScreen(onResult: (ScanResult) -> Unit, onClose: () -> Unit) {
-    val t = LocalStrings.current
+internal fun CameraPicture(modifier: Modifier, reading: Boolean, torch: Boolean, onRead: (String) -> Unit, onTorch: (Boolean) -> Unit, onUnavailable: () -> Unit) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current
-    val report = rememberUpdatedState(onResult)
+    val read = rememberUpdatedState(onRead)
+    val hasTorch = rememberUpdatedState(onTorch)
+    val failed = rememberUpdatedState(onUnavailable)
+    val reads = remember { AtomicBoolean(reading) }
+    reads.set(reading)
     val preview = remember { PreviewView(context).apply { implementationMode = PreviewView.ImplementationMode.COMPATIBLE } }
     var camera by remember { mutableStateOf<Camera?>(null) }
-    var torch by rememberSaveable { mutableStateOf(false) }
 
     DisposableEffect(lifecycle) {
         val executor = Executors.newSingleThreadExecutor()
         val main = ContextCompat.getMainExecutor(context)
-        val done = AtomicBoolean(false)
+        val closed = AtomicBoolean(false)
         var provider: ProcessCameraProvider? = null
         val picture = Preview.Builder().build().apply { setSurfaceProvider(preview.surfaceProvider) }
         val frames = ImageAnalysis.Builder()
@@ -176,23 +206,26 @@ private fun ScanScreen(onResult: (ScanResult) -> Unit, onClose: () -> Unit) {
             .build()
             .apply {
                 setAnalyzer(executor) { frame ->
-                    // A frame is read and dropped; the first barcode ends the scan.
-                    val digits = frame.use { BarcodeReader.read(it.luminance()) }
-                    if (digits != null && done.compareAndSet(false, true)) main.execute { report.value(ScanResult.Read(digits)) }
+                    // A frame is read and dropped; while not reading it is dropped unread.
+                    val digits = frame.use { if (reads.get()) BarcodeReader.read(it.luminance()) else null }
+                    if (digits != null) main.execute { if (!closed.get() && reads.get()) read.value(digits) }
                 }
             }
         val ready = ProcessCameraProvider.getInstance(context)
         ready.addListener({
+            if (closed.get()) return@addListener
             try {
                 provider = ready.get().also {
-                    camera = it.bindToLifecycle(lifecycle, CameraSelector.DEFAULT_BACK_CAMERA, picture, frames)
+                    camera = it.bindToLifecycle(lifecycle, CameraSelector.DEFAULT_BACK_CAMERA, picture, frames).also { bound ->
+                        hasTorch.value(bound.cameraInfo.hasFlashUnit())
+                    }
                 }
             } catch (_: Exception) {
-                if (done.compareAndSet(false, true)) report.value(ScanResult.Unavailable)
+                failed.value()
             }
         }, main)
         onDispose {
-            done.set(true)
+            closed.set(true)
             frames.clearAnalyzer()
             provider?.unbind(picture, frames)
             executor.shutdown()
@@ -203,10 +236,32 @@ private fun ScanScreen(onResult: (ScanResult) -> Unit, onClose: () -> Unit) {
         camera?.cameraControl?.enableTorch(torch)
         onDispose {}
     }
+    AndroidView({ preview }, modifier)
+}
+
+/**
+ * The scanner: the camera's preview over the whole screen, a frame to aim at, a line of help, a way back and, where the
+ * phone has one, the torch. It reports the first barcode read and then closes: [onResult] once; [onClose] for the way back.
+ */
+@Composable
+private fun ScanScreen(onResult: (ScanResult) -> Unit, onClose: () -> Unit) {
+    val t = LocalStrings.current
+    var torch by rememberSaveable { mutableStateOf(false) }
+    var hasTorch by remember { mutableStateOf(false) }
+    // The first barcode ends the scan; one read after it, before the screen is gone, is not reported again.
+    var done by remember { mutableStateOf(false) }
+    fun report(result: ScanResult) {
+        if (done) return
+        done = true
+        onResult(result)
+    }
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
-            AndroidView({ preview }, Modifier.fillMaxSize())
+            CameraPicture(
+                Modifier.fillMaxSize(), reading = !done, torch = torch,
+                onRead = { report(ScanResult.Read(it)) }, onTorch = { hasTorch = it }, onUnavailable = { report(ScanResult.Unavailable) },
+            )
             // The frame is centred in what the help line leaves, so the two cannot overlap whatever the text's height.
             Column(Modifier.fillMaxSize().navigationBarsPadding()) {
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -228,7 +283,7 @@ private fun ScanScreen(onResult: (ScanResult) -> Unit, onClose: () -> Unit) {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 ScanControl(t(IngredientsMsg.SCAN_CLOSE), AppIcons.Close, lit = false, onClick = onClose)
                 Box(Modifier.weight(1f))
-                if (camera?.cameraInfo?.hasFlashUnit() == true) {
+                if (hasTorch) {
                     // On is told from off by the bolt struck through when off, an amber disc with a black ring instead of a dark one, and by what a screen reader says.
                     val state = t(if (torch) IngredientsMsg.SCAN_TORCH_ON else IngredientsMsg.SCAN_TORCH_OFF)
                     ScanControl(

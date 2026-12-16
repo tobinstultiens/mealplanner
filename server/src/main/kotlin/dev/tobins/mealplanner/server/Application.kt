@@ -273,7 +273,7 @@ fun Application.module(
             planRoutes()
             shoppingRoutes()
             weekShoppingRoutes()
-            trackingRoutes()
+            trackingRoutes(products)
             notificationRoutes { account -> registrations?.takeIf { approves(account) }?.waiting().orEmpty().map { it.username } }
             offerRoutes(offers, prices, priceScope.lookup)
             productRoutes(products)

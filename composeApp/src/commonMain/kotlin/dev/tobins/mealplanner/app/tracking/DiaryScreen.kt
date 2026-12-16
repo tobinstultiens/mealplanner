@@ -87,6 +87,13 @@ import dev.tobins.mealplanner.app.ui.hairlineShadow
 import dev.tobins.mealplanner.app.ui.numeric
 import dev.tobins.mealplanner.app.ui.rememberChangeQueue
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import dev.tobins.mealplanner.app.ingredients.BarcodeScanner
+import dev.tobins.mealplanner.app.ingredients.ScanResult
+import dev.tobins.mealplanner.app.ingredients.rememberBarcodeScanner
+import kotlinx.serialization.json.Json
 
 /**
  * The app's home (issue 466): what is left of the day's kcal and how far its bars have come, and what was eaten when,
@@ -96,7 +103,17 @@ import kotlinx.coroutines.launch
  * [onOpenRecipe] opens the recipe of one, [onOpenRecipes] the Recipes tab.
  */
 @Composable
-fun DiaryScreen(api: ApiClient, onOpenRecipe: (Long) -> Unit, onOpenRecipes: () -> Unit) {
+fun DiaryScreen(api: ApiClient, onOpenRecipe: (Long) -> Unit, onOpenRecipes: () -> Unit) =
+    DiaryScreen(api, onOpenRecipe, onOpenRecipes, rememberBarcodeScanner())
+
+/**
+ * [DiaryScreen] with the [scanner] given, which a test gives as a fake camera. Where there is one, a round button beside
+ * "Log food" opens the scanner in one press (issue 523, [ScannerScreen]): what it logs shows on the day with "Undo"; closed
+ * with foods waiting, or for a barcode the account has no food of, it opens Log food with them picked, in the new-food form
+ * for that barcode.
+ */
+@Composable
+internal fun DiaryScreen(api: ApiClient, onOpenRecipe: (Long) -> Unit, onOpenRecipes: () -> Unit, scanner: BarcodeScanner?) {
     val t = LocalStrings.current
     val now = rememberToday()
     val frontReturns = rememberFrontReturns()
@@ -111,8 +128,16 @@ fun DiaryScreen(api: ApiClient, onOpenRecipe: (Long) -> Unit, onOpenRecipes: () 
     val changes = rememberChangeQueue("diary")
     fun newState(place: DiaryState.Place) = DiaryState(server, scope, changes, memory, { snackbar.showSnackbar(it) }, place)
     val state = rememberSaveable(server, changes, memory, saver = DiaryState.saver(::newState)) { newState(DiaryState.start(now)) }
-    // The log-food screen, open over the day: kept over a re-created activity.
+    // The log-food screen, open over the day: kept over a re-created activity, with what the scanner handed on to it.
     var logging by rememberSaveable { mutableStateOf(false) }
+    var logStart by rememberSaveable { mutableStateOf<String?>(null) }
+    // The scanner, open over the day (issue 523).
+    var scanning by rememberSaveable { mutableStateOf(false) }
+    fun logFrom(start: LogFoodState.Place?) {
+        scanning = false
+        logStart = start?.let { Json.encodeToString(LogFoodState.Place.serializer(), it) }
+        logging = true
+    }
     var editing by remember { mutableStateOf<DiaryEntry?>(null) }
     // The food whose form is open to change it ("Edit food" in an entry's sheet): kept over a re-created activity.
     var editFood by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -134,7 +159,8 @@ fun DiaryScreen(api: ApiClient, onOpenRecipe: (Long) -> Unit, onOpenRecipes: () 
     if (logging) {
         // Back asks for the day again: a food saved there without an answer in time may be logged all the same (issue 437).
         BackHandler(enabled = true) { logging = false; state.reload() }
-        LogFoodScreen(api, state.date, onBack = { logging = false; state.reload() }) { logging = false; state.reload() }
+        val start = logStart?.let { Json.decodeFromString(LogFoodState.Place.serializer(), it) }
+        LogFoodScreen(api, state.date, onBack = { logging = false; state.reload() }, onDone = { logging = false; state.reload() }, scanner, start)
         return
     }
 
@@ -145,7 +171,10 @@ fun DiaryScreen(api: ApiClient, onOpenRecipe: (Long) -> Unit, onOpenRecipes: () 
         floatingActionButton = {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 state.justLogged?.let { UndoBar(t(TrackingMsg.USUAL_LOGGED, it.name, it.kcal), onUndo = { state.undo() }) }
-                LogFoodButton(onClick = { logging = true })
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    LogFoodButton(onClick = { logFrom(null) })
+                    if (scanner != null) ScanButton(onClick = { scanning = true })
+                }
             }
         },
         floatingActionButtonPosition = FabPosition.Center,
@@ -165,6 +194,20 @@ fun DiaryScreen(api: ApiClient, onOpenRecipe: (Long) -> Unit, onOpenRecipes: () 
                 }
             }
         }
+    }
+
+    if (scanning) {
+        DiaryScanner(
+            api, state.date, scanner,
+            onClose = { picks, date, time -> if (picks.isEmpty()) scanning = false else logFrom(LogFoodState.Place(date, time, picks = picks)) },
+            onNew = { picks, date, time, barcode ->
+                logFrom(LogFoodState.Place(date, time, picks = picks, newFood = FoodSource.BARCODE, scanned = ScanResult.Read(barcode)))
+            },
+            onLogged = { logged ->
+                scanning = false
+                state.scanned(logged.date, DiaryState.JustLogged(logged.label, logged.kcal, logged.entryIds))
+            },
+        )
     }
 
     editing?.let { entry ->
@@ -414,6 +457,49 @@ private fun EntryRow(entry: DiaryEntry, onClick: () -> Unit) {
         }
         entry.shownKcal()?.let { Text(t(TrackingMsg.ENTRY_KCAL, it), style = diaryText(14, FontWeight.SemiBold), maxLines = 1) }
     }
+}
+
+/**
+ * The scanner over the day (issue 523), logging on [date] at the present time; its state is its own. [onClose] and [onNew]
+ * get the foods waiting, as Log food picks them, with the day and time they were to be logged at.
+ */
+@Composable
+private fun DiaryScanner(
+    api: ApiClient,
+    date: String,
+    scanner: BarcodeScanner?,
+    onClose: (List<Pick>, String, String) -> Unit,
+    onNew: (List<Pick>, String, String, String) -> Unit,
+    onLogged: (ScannerState.Logged) -> Unit,
+) {
+    val latest = rememberUpdatedState(LocalStrings.current)
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val server = remember(api) { api.scannerServer() }
+    fun newState(place: ScannerState.Place) = ScannerState(server, scope, { latest.value }, { snackbar.showSnackbar(it) }, place)
+    val state = rememberSaveable(server, date, saver = ScannerState.saver(::newState)) { newState(ScannerState.start(date, timeNow())) }
+    ScannerScreen(
+        state, scanner, snackbar,
+        onClose = { onClose(state.picks, state.date, state.time) },
+        onNew = { barcode -> onNew(state.picks, state.date, state.time, barcode) },
+        onLogged = onLogged,
+    )
+}
+
+/**
+ * The scanner's button beside "Log food" (issue 523): round, forest with a lime barcode, the one button of the diary with an
+ * icon only (`docs/design/log-ux/README.md`), so it has a spoken name.
+ */
+@Composable
+private fun ScanButton(onClick: () -> Unit) {
+    val t = LocalStrings.current
+    val app = MaterialTheme.appColors
+    Box(
+        Modifier.shadow(10.dp, CircleShape).clip(CircleShape).background(app.forest)
+            .clickable(role = Role.Button, onClick = onClick).size(52.dp)
+            .semantics { contentDescription = t(TrackingMsg.SCAN_OPEN) },
+        contentAlignment = Alignment.Center,
+    ) { Icon(AppIcons.Barcode, contentDescription = null, tint = app.lime, modifier = Modifier.size(22.dp)) }
 }
 
 /** "Log food": a pill in green that floats above the bottom bar, so that it is in reach wherever the day is scrolled to. */
