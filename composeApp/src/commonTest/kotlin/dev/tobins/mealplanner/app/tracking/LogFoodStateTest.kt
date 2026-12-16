@@ -584,6 +584,7 @@ class LogFoodStateTest {
     /** The new-food form's server for a food being changed: it changes what the log-food server holds, as the real one does. */
     private class ChangingServer(val logServer: FakeServer) : dev.tobins.mealplanner.app.ingredients.NewFoodServer {
         override suspend fun productByBarcode(barcode: String) = error("no lookup of a saved food")
+        override suspend fun ownFood(barcode: String) = error("a saved food has no barcode field")
         override suspend fun createIngredient(input: IngredientInput) = error("a saved food is not made again")
         override suspend fun updateIngredient(id: Long, input: IngredientInput): Ingredient {
             val old = logServer.catalogue.first { it.id == id }
@@ -716,6 +717,28 @@ class LogFoodStateTest {
     }
 
     @Test
+    fun theFoodNewFoodFoundTheBarcodeOnOpensInItsEditFormWithNothingSavedAndThePicksKept() = runTest {
+        val screen = screen(lately())
+        screen.state.loadAll()
+        screen.state.toggle(screen.state.food("Apple"))
+        screen.state.scanned(ScanResult.Read("8712800035626"))
+        val picked = screen.state.picks.toList()
+        val oatBar = product(9, "Oat bar", label(400.0, 10.0)).copy(portions = listOf(Portion("bar", grams = 40.0)))
+
+        screen.state.editTaken(oatBar)
+
+        assertNull(screen.state.newFood, "the new-food form is closed")
+        assertNull(screen.state.scanned)
+        assertEquals(oatBar, screen.state.editing, "the oat bar's edit form is open")
+        assertNull(screen.state.sheet)
+        assertEquals(picked, screen.state.picks.toList(), "what was picked stays")
+
+        screen.state.changed(oatBar.copy(name = "Oat bar, honey"))
+        assertNull(screen.state.editing, "saved, it comes back to the list")
+        assertEquals(picked, screen.state.picks.toList())
+    }
+
+    @Test
     fun savedToBeLoggedAFoodWithAPortionOpensItsSheetAtOnePortion() = runTest {
         val screen = screen(lately())
         screen.state.loadAll()
@@ -814,6 +837,7 @@ class LogFoodStateTest {
         val made = mutableListOf<IngredientInput>()
         val server = object : dev.tobins.mealplanner.app.ingredients.NewFoodServer {
             override suspend fun productByBarcode(barcode: String) = error("nothing is looked up")
+            override suspend fun ownFood(barcode: String) = error("a food without a barcode asks nothing")
             override suspend fun createIngredient(input: IngredientInput): Ingredient {
                 made += input
                 return Ingredient(70, input.name, null, null, null, null, null, false, label = input.label, portions = input.portions.orEmpty())

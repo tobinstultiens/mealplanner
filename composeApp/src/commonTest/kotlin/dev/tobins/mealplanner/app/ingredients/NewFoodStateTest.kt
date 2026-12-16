@@ -9,6 +9,7 @@ import dev.tobins.mealplanner.api.Portion
 import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.api.PackSize
 import dev.tobins.mealplanner.api.ProductLookup
+import dev.tobins.mealplanner.api.ScannedFood
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.AppError
 import dev.tobins.mealplanner.nutrition.LabelNutrient
@@ -45,6 +46,18 @@ class NewFoodStateTest {
         val changed = mutableListOf<Pair<Long, IngredientInput>>()
         var failing: Exception? = null
 
+        /** The account's foods by barcode, as a scan of one finds them; [owners] is what the form asked about. */
+        val own = mutableMapOf<String, ScannedFood>()
+        val owners = mutableListOf<String>()
+        var ownFailing: Exception? = null
+
+        override suspend fun ownFood(barcode: String): ScannedFood {
+            owners += barcode
+            delay(100)
+            ownFailing?.let { throw it }
+            return own[barcode] ?: ScannedFood()
+        }
+
         override suspend fun productByBarcode(barcode: String): ProductLookup {
             asked += barcode
             delay(100)
@@ -56,6 +69,8 @@ class NewFoodStateTest {
             delay(100)
             failing?.let { throw it }
             sent += input
+            // The server moves a barcode to the food it is saved with.
+            input.barcode?.let { own[it] = ScannedFood(Ingredient(70, input.name, null, null, null, null, null, false)) }
             return Ingredient(70, input.name, null, null, null, null, null, false)
         }
 
@@ -67,7 +82,12 @@ class NewFoodStateTest {
         }
     }
 
-    private class Screen(val state: NewFoodState, val saved: MutableList<Pair<Ingredient, Boolean>>, val said: MutableList<String>)
+    private class Screen(
+        val state: NewFoodState,
+        val saved: MutableList<Pair<Ingredient, Boolean>>,
+        val said: MutableList<String>,
+        val opened: MutableList<Ingredient> = mutableListOf(),
+    )
 
     private fun TestScope.screen(
         server: FakeServer = FakeServer(ProductLookup(bar)),
@@ -76,8 +96,9 @@ class NewFoodStateTest {
     ): Screen {
         val saved = mutableListOf<Pair<Ingredient, Boolean>>()
         val said = mutableListOf<String>()
-        val state = NewFoodState(server, this, { Strings.English }, catalogue, { made, log -> saved += made to log }, { said += it }, NewFoodState.start(source))
-        return Screen(state, saved, said)
+        val opened = mutableListOf<Ingredient>()
+        val state = NewFoodState(server, this, { Strings.English }, catalogue, { made, log -> saved += made to log }, { said += it }, NewFoodState.start(source), { opened += it })
+        return Screen(state, saved, said, opened)
     }
 
     /** The form typed as the design shows it: a bar of 55 g with 360 kcal per 100 g. */
@@ -241,6 +262,145 @@ class NewFoodStateTest {
         advanceUntilIdle()
 
         assertEquals(looked.sent.single().barcode, typed.sent.single().barcode)
+    }
+
+    // --- A barcode another food of the account has (issue 621)
+
+    /** The account's oat bar, which a scan of [oatCode] finds: logged twice, the last time as 2 bars. */
+    private val oatCode = "8712800035626"
+    private val oatBar = ScannedFood(
+        Ingredient(9, "Oat bar", null, null, null, null, null, false, portions = listOf(Portion("bar", grams = 40.0))),
+        timesLogged = 2, lastAmount = 2.0, lastUnit = "bar",
+    )
+
+    /** A form with the bar typed and [oatCode] in the barcode field, on a server where the oat bar has it, pressed [log] or not. */
+    private fun TestScope.savingOverTheOatBar(log: Boolean): Pair<FakeServer, Screen> {
+        val server = FakeServer(ProductLookup(bar)).apply { own[oatCode] = oatBar }
+        val screen = screen(server, FoodSource.BARCODE)
+        screen.state.typeBar()
+        screen.state.typeBarcode(oatCode)
+        screen.state.save(log)
+        advanceUntilIdle()
+        return server to screen
+    }
+
+    @Test
+    fun saveWithABarcodeAnotherFoodHasAsksWithThatFoodsNameAndSavesNothingYet() = runTest {
+        val (server, screen) = savingOverTheOatBar(log = true)
+
+        assertEquals(listOf(oatCode), server.owners)
+        assertEquals("Oat bar", screen.state.barcodeTaken?.name)
+        assertEquals(true, screen.state.barcodeTaken?.log)
+        assertTrue(screen.state.unsaved, "with the question open the typing is not saved yet")
+        assertEquals(emptyList(), server.sent)
+        assertEquals(emptyList(), screen.saved)
+        assertFalse(screen.state.saving)
+        // A second press while the question is open asks nothing more.
+        screen.state.save(log = false)
+        advanceUntilIdle()
+        assertEquals(listOf(oatCode), server.owners)
+        assertEquals(true, screen.state.barcodeTaken?.log)
+    }
+
+    @Test
+    fun moveSavesTheFoodWithTheBarcodeAndGoesOnAsItsSaveWould() = runTest {
+        for (log in listOf(false, true)) {
+            val (server, screen) = savingOverTheOatBar(log)
+            screen.state.moveBarcode()
+            advanceUntilIdle()
+
+            assertNull(screen.state.barcodeTaken)
+            assertEquals(oatCode, server.sent.single().barcode)
+            assertEquals(listOf("Protein bar, caramel" to log), screen.saved.map { it.first.name to it.second })
+            assertEquals(70, server.own.getValue(oatCode).food?.id, "a scan now finds the new food")
+            assertEquals(emptyList(), screen.opened)
+        }
+    }
+
+    @Test
+    fun openingThatFoodSavesNothingAndHandsItOn() = runTest {
+        val (server, screen) = savingOverTheOatBar(log = false)
+        screen.state.openTaken()
+        advanceUntilIdle()
+
+        assertEquals(listOf(oatBar.food), screen.opened)
+        assertNull(screen.state.barcodeTaken)
+        assertEquals(emptyList(), server.sent)
+        assertEquals(emptyList(), screen.saved)
+        assertEquals(9, server.own.getValue(oatCode).food?.id)
+    }
+
+    @Test
+    fun keepEditingSavesNothingAndLeavesTheFormAsItWas() = runTest {
+        val (server, screen) = savingOverTheOatBar(log = true)
+        val form = screen.state.draft
+        screen.state.keepEditing()
+        advanceUntilIdle()
+
+        assertNull(screen.state.barcodeTaken)
+        assertEquals(form, screen.state.draft)
+        assertEquals(oatCode, screen.state.barcode)
+        assertTrue(screen.state.unsaved, "the typing is still there, so back still asks")
+        assertEquals(emptyList(), server.sent)
+        assertEquals(emptyList(), screen.saved)
+        assertEquals(emptyList(), screen.opened)
+        assertTrue(screen.state.canSave, "Save can be pressed again, and asks again")
+        screen.state.save(log = false)
+        advanceUntilIdle()
+        assertEquals(false, screen.state.barcodeTaken?.log)
+    }
+
+    @Test
+    fun aBarcodeNoOtherFoodHasIsSavedWithoutAQuestion() = runTest {
+        val server = FakeServer(ProductLookup(bar))
+        val screen = screen(server, FoodSource.BARCODE)
+        screen.state.typeBar()
+        screen.state.typeBarcode(oatCode)
+        screen.state.save(log = false)
+        advanceUntilIdle()
+
+        assertEquals(listOf(oatCode), server.owners)
+        assertNull(screen.state.barcodeTaken)
+        assertEquals(oatCode, server.sent.single().barcode)
+        assertEquals(1, screen.saved.size)
+    }
+
+    @Test
+    fun aFoodWithoutABarcodeAsksNothing() = runTest {
+        val server = FakeServer(ProductLookup(bar))
+        val screen = screen(server)
+        screen.state.typeBar()
+        screen.state.save(log = false)
+        advanceUntilIdle()
+
+        assertEquals(emptyList(), server.owners)
+        assertEquals(1, server.sent.size)
+    }
+
+    @Test
+    fun whenTheBarcodeCannotBeCheckedNothingIsSavedAndTheFailureIsSaid() = runTest {
+        val server = FakeServer(ProductLookup(bar)).apply { ownFailing = AppError("The server is down") }
+        val screen = screen(server, FoodSource.BARCODE)
+        screen.state.typeBar()
+        screen.state.typeBarcode(oatCode)
+        screen.state.save(log = false)
+        advanceUntilIdle()
+
+        assertEquals(emptyList(), server.sent)
+        assertNull(screen.state.barcodeTaken)
+        assertFalse(screen.state.saving)
+        assertEquals(listOf("Could not save: The server is down."), screen.said)
+        server.ownFailing = null
+        screen.state.save(log = false)
+        advanceUntilIdle()
+        assertEquals(1, server.sent.size)
+    }
+
+    @Test
+    fun theQuestionIsKeptInThePlace() = runTest {
+        val (server, screen) = savingOverTheOatBar(log = true)
+        val again = NewFoodState(server, this, { Strings.English }, emptyList(), { _, _ -> }, {}, Json.decodeFromString(NewFoodState.Place.serializer(), Json.encodeToString(NewFoodState.Place.serializer(), screen.state.place)))
+        assertEquals(screen.state.barcodeTaken, again.barcodeTaken)
     }
 
     // --- A saved food (issue 501)

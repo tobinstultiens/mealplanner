@@ -82,6 +82,9 @@ import dev.tobins.mealplanner.app.ui.AppIcons
 import dev.tobins.mealplanner.app.ui.AppSnackbarHost
 import dev.tobins.mealplanner.app.ui.AppTextField
 import dev.tobins.mealplanner.app.ui.CommonMsg
+import dev.tobins.mealplanner.app.ui.ConfirmAnswer
+import dev.tobins.mealplanner.app.ui.ConfirmDialog
+import dev.tobins.mealplanner.app.ui.ConfirmQuestion
 import dev.tobins.mealplanner.app.ui.Outline
 import dev.tobins.mealplanner.app.recipes.Segments
 import dev.tobins.mealplanner.app.ui.PrimaryButton
@@ -115,6 +118,10 @@ import dev.tobins.mealplanner.nutrition.LabelReading
  *
  * [scanned] is what a scan started on the screen before came to (Log food's "Scan", issue 521): the form takes it once, as it
  * takes a scan of its own, so that a barcode read there leads where one read here does.
+ *
+ * Saving a new food with a barcode that a scan finds another of the account's foods by asks first (issue 621): "Move
+ * barcode" saves as the button pressed would have, "Open that food" leaves the form unsaved and hands that food to [onOpenFood] (which opens its edit form),
+ * and "Keep editing" goes back to the form.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -129,15 +136,17 @@ fun NewFoodScreen(
     scanner: BarcodeScanner? = rememberBarcodeScanner(),
     photos: LabelPhotoReader? = rememberLabelPhotoReader(),
     scanned: ScanResult? = null,
+    onOpenFood: (Ingredient) -> Unit = {},
 ) {
     val t = LocalStrings.current
     val latest = rememberUpdatedState(t)
     val latestSaved by rememberUpdatedState(onSaved)
+    val latestOpen by rememberUpdatedState(onOpenFood)
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val server = remember(api) { api.newFoodServer() }
     // What it loads, sends and shows while that runs or fails is the state's; the composable draws it.
-    fun newState(place: NewFoodState.Place) = NewFoodState(server, scope, { latest.value }, catalogue, { made, log -> latestSaved(made, log) }, { snackbar.showSnackbar(it) }, place)
+    fun newState(place: NewFoodState.Place) = NewFoodState(server, scope, { latest.value }, catalogue, { made, log -> latestSaved(made, log) }, { snackbar.showSnackbar(it) }, place, { latestOpen(it) })
     val state = rememberSaveable(server, saver = NewFoodState.saver(::newState)) { newState(edit?.let { NewFoodState.start(it, t.locale) } ?: NewFoodState.start(source, name)) }
     // Why the last scan gave no barcode, or the last photo no reading, said in the panel until the next lookup, scan or photo.
     var scanProblem by remember { mutableStateOf<ScanResult?>(null) }
@@ -209,6 +218,26 @@ fun NewFoodScreen(
             }
         }
     }
+    state.barcodeTaken?.let { asked ->
+        val t = LocalStrings.current
+        ConfirmDialog(
+            t(IngredientsMsg.NEW_FOOD_BARCODE_TAKEN_TITLE), t(IngredientsMsg.NEW_FOOD_BARCODE_TAKEN_TEXT, asked.name),
+            t(CommonMsg.KEEP_EDITING), t(IngredientsMsg.NEW_FOOD_MOVE_BARCODE),
+            onKeep = state::keepEditing, onAction = state::moveBarcode,
+            other = ConfirmAnswer(t(IngredientsMsg.NEW_FOOD_OPEN_TAKEN), state::openTaken),
+        )
+    }
+}
+
+/** The question about a barcode another food has, without its window, which the screenshot test draws (see `Shot`). */
+@Composable
+internal fun BarcodeTakenQuestion(name: String) {
+    val t = LocalStrings.current
+    ConfirmQuestion(
+        t(IngredientsMsg.NEW_FOOD_BARCODE_TAKEN_TITLE), t(IngredientsMsg.NEW_FOOD_BARCODE_TAKEN_TEXT, name),
+        t(CommonMsg.KEEP_EDITING), t(IngredientsMsg.NEW_FOOD_MOVE_BARCODE), {}, {},
+        other = ConfirmAnswer(t(IngredientsMsg.NEW_FOOD_OPEN_TAKEN)) {},
+    )
 }
 
 /** The text style of [size] sp and [weight], with figures of one width as the design has them. */

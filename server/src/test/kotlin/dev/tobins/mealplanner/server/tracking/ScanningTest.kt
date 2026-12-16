@@ -108,6 +108,22 @@ class ScanningTest {
     }
 
     @Test
+    fun ownOnlyAnswersFromTheAccountsOwnFoodsAndNeverAsksAStore() = testApplication {
+        start()
+        val anna = clientFor("anna")
+        val annasBar = anna.food(IngredientInput("Protein bar", label = label(360.0), barcode = bar))
+        anna.food(IngredientInput("Drink yoghurt", label = label(60.0, "ah:61758")))
+        clientFor("bob").food(IngredientInput("Bob's yoghurt", label = label(70.0), barcode = yoghurt))
+        sources.requests.clear()
+
+        assertEquals(annasBar.id, anna.scan("$bar?ownOnly=true").food?.id)
+        // AH knows the yoghurt, and Anna's food came from there, but the stores are left out; Bob's food is not Anna's.
+        assertNull(anna.scan("$yoghurt?ownOnly=true").food)
+        assertNull(clientFor("carol").scan("$bar?ownOnly=true").food)
+        assertEquals(emptyList(), sources.requests, "no store is asked with ownOnly")
+    }
+
+    @Test
     fun aBarcodeSavedAgainMovesToTheFoodItWasSavedWithAndATypoIsRefused() = testApplication {
         start()
         val anna = clientFor("anna")

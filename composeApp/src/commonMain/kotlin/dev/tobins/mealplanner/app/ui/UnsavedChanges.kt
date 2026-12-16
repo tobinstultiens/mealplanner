@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.tobins.mealplanner.app.BackHandler
 import dev.tobins.mealplanner.app.LocalStrings
@@ -83,16 +84,21 @@ private fun DiscardDialog(onKeep: () -> Unit, onDiscard: () -> Unit) {
     ConfirmDialog(t(CommonMsg.DISCARD_CHANGES_TITLE), t(CommonMsg.DISCARD_CHANGES_TEXT), t(CommonMsg.KEEP_EDITING), t(CommonMsg.DISCARD), onKeep, onDiscard)
 }
 
+/** A further answer of a [ConfirmDialog] besides keeping and its action: [label] on the button, [onClick] when it is pressed. */
+class ConfirmAnswer(val label: String, val onClick: () -> Unit)
+
 /**
  * The app's confirm dialog: a [title], one sentence ([text]) and two buttons, [keepLabel] (which also dismisses) and
- * [actionLabel]. "Discard your changes?" and the recipe editor's question about an empty group are both this.
+ * [actionLabel]. "Discard your changes?" and the recipe editor's question about an empty group are both this. With an
+ * [other] answer (New food's question about a barcode another food has, issue 621) the three buttons are stacked at the
+ * end, the action on top and keeping at the bottom, as three side by side do not fit a narrow phone.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ConfirmDialog(title: String, text: String, keepLabel: String, actionLabel: String, onKeep: () -> Unit, onAction: () -> Unit) {
+fun ConfirmDialog(title: String, text: String, keepLabel: String, actionLabel: String, onKeep: () -> Unit, onAction: () -> Unit, other: ConfirmAnswer? = null) {
     BasicAlertDialog(onDismissRequest = onKeep) {
         Surface(shape = AlertDialogDefaults.shape, color = AlertDialogDefaults.containerColor, tonalElevation = AlertDialogDefaults.TonalElevation) {
-            ConfirmQuestion(title, text, keepLabel, actionLabel, onKeep, onAction)
+            ConfirmQuestion(title, text, keepLabel, actionLabel, onKeep, onAction, other)
         }
     }
 }
@@ -106,10 +112,18 @@ internal fun DiscardQuestion(onKeep: () -> Unit, onDiscard: () -> Unit) {
 
 /** What [ConfirmDialog] shows inside its window. */
 @Composable
-internal fun ConfirmQuestion(title: String, text: String, keepLabel: String, actionLabel: String, onKeep: () -> Unit, onAction: () -> Unit) {
+internal fun ConfirmQuestion(title: String, text: String, keepLabel: String, actionLabel: String, onKeep: () -> Unit, onAction: () -> Unit, other: ConfirmAnswer? = null) {
     Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(title, style = MaterialTheme.typography.headlineSmall)
         Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (other != null) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = androidx.compose.ui.Alignment.End) {
+                TextButton(onClick = onAction) { Text(actionLabel, textAlign = TextAlign.End) }
+                TextButton(onClick = other.onClick) { Text(other.label, textAlign = TextAlign.End) }
+                TextButton(onClick = onKeep) { Text(keepLabel, textAlign = TextAlign.End) }
+            }
+            return@Column
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, androidx.compose.ui.Alignment.End)) {
             TextButton(onClick = onKeep) { Text(keepLabel) }
             TextButton(onClick = onAction) { Text(actionLabel) }
