@@ -31,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.BackHandler
 import dev.tobins.mealplanner.app.LocalStrings
+import dev.tobins.mealplanner.app.SettingsStorage
 import dev.tobins.mealplanner.app.rememberFrontReturns
 import dev.tobins.mealplanner.app.rememberTextSharing
 import dev.tobins.mealplanner.app.ui.AppSnackbarHost
@@ -57,8 +59,9 @@ import kotlin.time.ExperimentalTime
 
 /**
  * "Ask Claude or ChatGPT" (issue 539), in the family of the paste screen: the title with the cross, a line that says what to
- * do, the servings, the request as it will leave the app, and "Copy the request" and "Share" side by side ("Copy the
- * request" alone in a browser without a share). The request can be selected, so that a part of it can be copied too.
+ * do, the servings, which of the week's offers the request lists (issue 573: the choice is kept in [storage]), the request as
+ * it will leave the app, and "Copy the request" and "Share" side by side ("Copy the request" alone in a browser without a
+ * share). The request can be selected, so that a part of it can be copied too.
  *
  * After a share or a copy, and while this screen is open, the app looks at the clipboard once each time it comes back to
  * the front ([AskAssistantState.lookAtClipboard]) and hands a recipe it finds to [onFound], which opens the editor filled in
@@ -67,11 +70,17 @@ import kotlin.time.ExperimentalTime
  */
 @OptIn(ExperimentalTime::class)
 @Composable
-internal fun AskAssistantScreen(api: ApiClient, opened: AnswersOpened, onFound: (PastedRecipe) -> Unit, onClose: () -> Unit) {
+internal fun AskAssistantScreen(
+    api: ApiClient,
+    opened: AnswersOpened,
+    storage: SettingsStorage,
+    onFound: (PastedRecipe) -> Unit,
+    onClose: () -> Unit,
+) {
     val t = LocalStrings.current
     val server = remember(api) { api.askAssistantServer() }
     val week = remember { mondayOf(todayIso()) }
-    val state = rememberSaveable(saver = AskAssistantState.saver(server, week, opened)) { AskAssistantState(server, week, opened) }
+    val state = rememberSaveable(saver = AskAssistantState.saver(server, week, opened, storage)) { AskAssistantState(server, week, opened, storage) }
     val sharing = rememberTextSharing()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -112,6 +121,7 @@ internal fun AskAssistantScreen(api: ApiClient, opened: AnswersOpened, onFound: 
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Servings(state.servings ?: AskAssistantState.DEFAULT_SERVINGS, enabled = true, onStep = state::stepServings)
+                state.offersLine(t)?.let { line -> OffersChoice(state.offersChoice, line, state::chooseOffers) }
                 RequestText(request, Modifier.weight(1f).fillMaxWidth())
                 Row(Modifier.fillMaxWidth().onSizeChanged { buttonsHeight = it.height }, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     val big = Modifier.weight(1f).heightIn(min = 48.dp)
@@ -135,6 +145,32 @@ internal fun AskAssistantScreen(api: ApiClient, opened: AnswersOpened, onFound: 
                 }
             }
         }
+    }
+}
+
+/**
+ * The card under the servings (issue 573): which of the week's offers the request lists, three choices in one row, and the
+ * [line] that says what the [chosen] one gives and how many.
+ */
+@Composable
+private fun OffersChoice(chosen: OffersInRequest, line: String, onChoose: (OffersInRequest) -> Unit) {
+    val t = LocalStrings.current
+    val shape = MaterialTheme.shapes.small
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        Modifier.fillMaxWidth().hairlineShadow(shape).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(t(RecipesMsg.ASK_OFFERS_TITLE), style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp), color = muted)
+        val choices = listOf(
+            OffersInRequest.MINE to t(RecipesMsg.ASK_OFFERS_MINE),
+            OffersInRequest.ALL to t(RecipesMsg.ASK_OFFERS_ALL),
+            OffersInRequest.NONE to t(RecipesMsg.ASK_OFFERS_NONE),
+        )
+        val label = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)
+        Segments(choices, chosen, onChoose, label, chosenStyle = label.copy(fontWeight = FontWeight.Bold), role = Role.RadioButton)
+        Text(line, style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 17.sp), color = muted)
     }
 }
 

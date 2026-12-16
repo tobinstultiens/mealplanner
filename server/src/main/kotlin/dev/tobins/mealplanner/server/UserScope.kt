@@ -10,6 +10,7 @@ import dev.tobins.mealplanner.server.prices.DealVerdictRepository
 import dev.tobins.mealplanner.server.prices.ExcludedOffers
 import dev.tobins.mealplanner.server.prices.IngredientPrices
 import dev.tobins.mealplanner.server.prices.OfferExclusionStore
+import dev.tobins.mealplanner.server.prices.OffersBySaving
 import dev.tobins.mealplanner.server.prices.PriceStore
 import dev.tobins.mealplanner.server.prices.WeeklyOffers
 import dev.tobins.mealplanner.server.recipes.DeletedRecipes
@@ -73,6 +74,8 @@ class UserScope(
     val pictures = RecipePictures(recipes.store, imageDir, accountId)
     val sections = ShopSections(ingredients, prices)
     val dealVerdicts = DealVerdictRepository(PriceStore(db), offers, ingredients, shops::inUse)
+    /** The week's offers at the stores the account shops at, the biggest saving first ([OffersBySaving]). */
+    val offersBySaving = OffersBySaving(offers, shops::inUse, today)
     val offerExclusions = ExcludedOffers(OfferExclusionStore(db, accountId), ingredients)
     /** The classes with the shopping list's rules, on its store ([ShoppingScope]). */
     val shopping by lazy {

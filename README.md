@@ -313,13 +313,21 @@ a tool for hammering a site; only a logged-in account can ask.
 
 **Asking Claude or ChatGPT for a recipe** (issue 539). "Ask Claude or ChatGPT", last in the New recipe sheet, opens the
 screen of the request (`AskAssistantScreen.kt`, `#/recipes/ask`): the servings (those most of my recipes make, with "−" and
-"+"), and the request as it will leave the app, which can be selected, with "Copy the request" and "Share" (Android's share
-sheet; in the browser its share where it has one, else only the copy). The request is one text the app writes in its
-language (`AssistantRequest` in `AskAssistantState.kt`): what is asked, the servings, the targets per day of the profile,
-at most 15 of this week's offers at the account's stores that my recipes use (from `GET /api/recipes/ranked`), and the
-fixed form above with placeholders, asked for in a code block, one ingredient a line and no kcal; it ends with "What I feel
-like eating:", for the person to go on in the chat. Nothing else of the account is in it (no name, e-mail address, weight,
-diary or server address), the server sends nothing, and the app talks to no language model.
+"+"), which of this week's offers the request lists, and the request as it will leave the app, which can be selected, with
+"Copy the request" and "Share" (Android's share sheet; in the browser its share where it has one, else only the copy). The
+request is one text the app writes in its language (`AssistantRequest` in `AskAssistantState.kt`): what is asked, the
+servings, the targets per day of the profile, the offers chosen, and the fixed form above with placeholders, asked for in a
+code block, one ingredient a line and no kcal; it ends with "What I feel like eating:", for the person to go on in the chat.
+Nothing else of the account is in it (no name, e-mail address, weight, diary or server address), the server sends nothing,
+and the app talks to no language model.
+
+The offers (issue 573, `docs/design/recipes-ux/Ask.dc.html`) are a choice of three in the card "This week's offers in the
+request", with a line under it that says what the chosen one gives and how many: "Foods I use", at most 15 of this week's
+offers at the account's stores on foods my recipes use, those that save a serving the most first (from `GET
+/api/recipes/ranked`); "All offers", every offer at the account's stores, the biggest saving first, at most 30 (from `GET
+/api/offers/ranked`, see "Picks and recipes on offer"); and "None", no line of offers. The request changes at
+once with the choice, as both lists are loaded with the screen. The choice is kept on the device, as the theme is (it is
+no data of the account): "Foods I use" until another is chosen.
 
 When the app reads the clipboard by itself: only on Android, only while this screen is open after "Share" or "Copy the
 request", for at most an hour after the last of them, and then once each time the app comes back to the front (Android shows
@@ -857,6 +865,13 @@ Routes:
 - `GET /api/recipes/ranked?week=2026-11-16&order=PROTEIN&stores=AH,LIDL`: the `RankedRecipes`, a `RecipeServing` per
   recipe. Without `week` this week, without `order` by saving (`SAVING`, `PROTEIN` or `FIBRE`, in any case), without
   `stores` every store the account shops at; a store asked for that it does not shop at is left out, and none left is a 400.
+- `GET /api/offers/ranked?week=2026-12-14` (issue 573): the `RankedOffers`, the offers of the week of that day (Monday to
+  Sunday; this week without `week`, a text that is no date is a 400) at the stores the account shops at, the biggest saving
+  first and at most 30 (`RankedOffers.MAX`), with the `total` there are. The saving is the part of the regular price the deal
+  takes off, read from the offer alone (`DealTerms.paidShare`: "1+1 gratis" before "35% korting"); of two that take the same
+  part off, the one that takes more euros off a pack comes first, and one whose deal cannot be read comes last. A product a
+  store offers twice in the week is listed once, with its bigger saving. Only reads; the offers are everyone's, the choice
+  of stores is the account's.
 
 The picks are `weekPick`, and the log's `pickId` (version 32 of the database, `31.sqm`). The migration adds the table and
 the column, NULL for every entry there is, and changes no row.
@@ -1195,7 +1210,7 @@ wallpaper's (not yet decided, issue 464); the other roles, the type and the corn
 
 Layout is checked without an emulator: `ScreenshotTest` (`composeApp/src/androidHostTest`) renders the
 the diary (a day of three groups, also in Dutch, an empty day, the sheet of an entry with "Edit food", the sheet of an entry
-also in Dutch and at font scale 2, a meal's menu also in Dutch, and the bar after a copy), the log-food screen on each of its three lists with something picked (Recent also in Dutch and at font scale 2, and a search with the pencil of "Edit food") and its amount sheet (also in Dutch and at font scale 2), Shopping (the short list with suggestions and a card per store, also in Dutch and at font scale 2, and with nothing picked), Recipes (on each choice, selecting several, and in Dutch), the recipe bank, a recipe's page from it (also in Dutch) and the cooking-site dialog's choices, a recipe's page (also in Dutch, and picked), its menu (also in Dutch, and of a recipe that is not a meal), the bar with "Undo" after "Duplicate" and after "Delete" (each also in Dutch), "Copy one of mine" (also in Dutch), cook mode (also in Dutch, and with rows ticked), the request to Claude or ChatGPT (as a phone shows it, whole in English and Dutch, and at font scale 2), the recipe editor (a recipe taken from the cooking site with a row that is not counted, also in Dutch and at font scale 2; empty, for a new recipe; and the sheet "Which food is …?" of that row, also in Dutch), the new-food form (a barcode found at AH with the fibre to check, one nobody knows, the label typed also in Dutch, a photo of the label before, read (also in Dutch) and with nothing read, what keeps saving off, its two buttons with only a name and the kcal typed (also in Dutch, and at font scale 2 in English and Dutch), the amount sheet "Save and log" opens on Log food (also in Dutch), and a saved food being edited, also in Dutch), the product form (also in Dutch and at font scale 2, and new with what keeps Save off; and its lookup at AH, what it found and the form filled with the one picked, each also in Dutch and at font scale 2), Progress, the profile (in English and Dutch),
+also in Dutch and at font scale 2, a meal's menu also in Dutch, and the bar after a copy), the log-food screen on each of its three lists with something picked (Recent also in Dutch and at font scale 2, and a search with the pencil of "Edit food") and its amount sheet (also in Dutch and at font scale 2), Shopping (the short list with suggestions and a card per store, also in Dutch and at font scale 2, and with nothing picked), Recipes (on each choice, selecting several, and in Dutch), the recipe bank, a recipe's page from it (also in Dutch) and the cooking-site dialog's choices, a recipe's page (also in Dutch, and picked), its menu (also in Dutch, and of a recipe that is not a meal), the bar with "Undo" after "Duplicate" and after "Delete" (each also in Dutch), "Copy one of mine" (also in Dutch), cook mode (also in Dutch, and with rows ticked), the request to Claude or ChatGPT (as a phone shows it, whole in English and Dutch, and at font scale 2, with the offers of the foods I use; and with "All offers" and with "None", each in English and Dutch), the recipe editor (a recipe taken from the cooking site with a row that is not counted, also in Dutch and at font scale 2; empty, for a new recipe; and the sheet "Which food is …?" of that row, also in Dutch), the new-food form (a barcode found at AH with the fibre to check, one nobody knows, the label typed also in Dutch, a photo of the label before, read (also in Dutch) and with nothing read, what keeps saving off, its two buttons with only a name and the kcal typed (also in Dutch, and at font scale 2 in English and Dutch), the amount sheet "Save and log" opens on Log food (also in Dutch), and a saved food being edited, also in Dutch), the product form (also in Dutch and at font scale 2, and new with what keeps Save off; and its lookup at AH, what it found and the form filled with the one picked, each also in Dutch and at font scale 2), Progress, the profile (in English and Dutch),
 the Recipes tab (also in Dutch, without a store chosen, and with no recipes) and a recipe's page (also picked, and in Dutch),
 Settings and login screens (the login with a known server and with the address asked for, and saying a request waits for approval, also in Dutch), the "Not this ingredient" list of Settings (also in Dutch and at font scale 2), the Notifications card (in English and Dutch, with notifications refused by Android, at font scale 2 in both languages), the empty state of Recipes, and the whole app shell (with the bottom bar, logged in
 with a fake session) on the JVM with Robolectric and Roborazzi, and compares each with its picture in

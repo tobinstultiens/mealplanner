@@ -5,6 +5,7 @@ import dev.tobins.mealplanner.api.LogPickInput
 import dev.tobins.mealplanner.api.LogRecipeInput
 import dev.tobins.mealplanner.api.OfferExclusionRequest
 import dev.tobins.mealplanner.api.PickInput
+import dev.tobins.mealplanner.api.RankedOffers
 import dev.tobins.mealplanner.api.RankedRecipes
 import dev.tobins.mealplanner.api.RecipeOrder
 import dev.tobins.mealplanner.api.Store
@@ -22,8 +23,9 @@ import io.ktor.http.contentType
 
 /*
  * The calls of the Recipes tab and the recipe's page (issue 472): my recipes ranked by the week's offers, the week's picks,
- * a serving logged in the diary, and an offer said not to be an ingredient. Extensions of [ApiClient], which keeps the
- * address, the login, the errors and the retries for all of them.
+ * a serving logged in the diary, and an offer said not to be an ingredient; and the week's offers at the account's stores,
+ * for the request to a chat assistant (issue 573). Extensions of [ApiClient], which keeps the address, the login, the
+ * errors and the retries for all of them.
  */
 
 /**
@@ -36,6 +38,9 @@ suspend fun ApiClient.rankedRecipes(week: String, order: RecipeOrder, stores: Se
         parameter("order", order.name)
         stores?.let { parameter("stores", it.joinToString(",") { store -> store.name }) }
     }.body()
+
+/** The offers at the account's own stores in the week starting on Monday [week], the biggest saving first and cut short. */
+suspend fun ApiClient.rankedOffers(week: String): RankedOffers = http.get("api/offers/ranked") { parameter("week", week) }.body()
 
 /** The recipes picked for the week starting on Monday [week]. */
 suspend fun ApiClient.weekPicks(week: String): WeekPicks = http.get("api/picks/$week").body()

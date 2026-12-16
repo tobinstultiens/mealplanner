@@ -32,6 +32,7 @@ import dev.tobins.mealplanner.api.LogComboInput
 import dev.tobins.mealplanner.api.LogPickInput
 import dev.tobins.mealplanner.api.LogRecipeInput
 import dev.tobins.mealplanner.api.PickInput
+import dev.tobins.mealplanner.api.RankedOffers
 import dev.tobins.mealplanner.api.RankedRecipes
 import dev.tobins.mealplanner.api.WeekPicks
 import dev.tobins.mealplanner.api.WeekShopping
@@ -663,6 +664,48 @@ class AccountsTest {
         // Her own choice of stores is what limits hers.
         alice.put("/api/shops") { setBody(ShopsSetting(listOf(Store.LIDL))) }
         assertEquals(emptyList(), alice.verdicts())
+    }
+
+    /**
+     * "All offers" of the request to a chat assistant (issue 573): the week's offers at the account's own stores, the
+     * biggest saving first and cut to the limit; another account's choice of stores reaches it neither way, and the route
+     * only reads.
+     */
+    @Test
+    fun theRankedOffersAreThoseOfTheAccountsOwnStores() = testApplication {
+        fun offer(store: Store, title: String, deal: String) = Offer(store, title, deal, validFrom = today.toString(), validUntil = today.plusDays(6).toString())
+        // More at each store than the limit, the deepest last by title, so that the order is the ranking's.
+        fun many(store: Store) = (1..RankedOffers.MAX + 5).map { offer(store, "${store.label} %02d".format(it), "$it% korting") }
+        val sources = Store.entries.map { store ->
+            object : OfferSource {
+                override val store = store
+                override suspend fun fetch() = many(store)
+            }
+        }
+        val config = ServerConfig(port = 0, databaseUrl = "jdbc:sqlite::memory:", cookingRepo = null)
+        application { module(config, openDatabase(config.databaseUrl).second, offerSources = sources, priceSource = null, verifier = TestTokens, today = { today }) }
+        val alice = clientFor("alice")
+        val bob = clientFor("bob")
+        suspend fun HttpClient.ranked() = get("/api/offers/ranked").body<RankedOffers>()
+        alice.post("/api/offers/refresh")
+
+        alice.put("/api/shops") { setBody(ShopsSetting(listOf(Store.AH))) }
+        bob.put("/api/shops") { setBody(ShopsSetting(listOf(Store.LIDL, Store.JUMBO))) }
+
+        val hers = alice.ranked()
+        assertEquals(setOf(Store.AH), hers.offers.map { it.store }.toSet(), "none of Bob's stores")
+        assertEquals(RankedOffers.MAX, hers.offers.size)
+        assertEquals(RankedOffers.MAX + 5, hers.total)
+        assertEquals((RankedOffers.MAX + 5 downTo 6).map { "$it% korting" }, hers.offers.map { it.deal }, "the biggest saving first, cut to the limit")
+        assertEquals(setOf(Store.LIDL, Store.JUMBO), bob.ranked().offers.map { it.store }.toSet(), "none of Alice's")
+        assertEquals(2 * (RankedOffers.MAX + 5), bob.ranked().total)
+
+        // What Bob chooses or calls changes nothing of Alice's.
+        assertFalse(bob.post("/api/offers/ranked").status.isSuccess())
+        bob.put("/api/shops") { setBody(ShopsSetting(listOf(Store.AH))) }
+        bob.put("/api/shops") { setBody(ShopsSetting(null)) }
+        assertEquals(hers, alice.ranked())
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/offers/ranked").status)
     }
 
     /**

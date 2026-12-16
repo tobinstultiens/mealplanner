@@ -1,0 +1,47 @@
+package dev.tobins.mealplanner.server.prices
+
+import dev.tobins.mealplanner.api.Offer
+import dev.tobins.mealplanner.api.RankedOffers
+import dev.tobins.mealplanner.api.Store
+import dev.tobins.mealplanner.pricing.DealTerms
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
+
+/**
+ * A week's offers at the account's own stores, the biggest saving first (issue 573): what "All offers" of the app's request
+ * to a chat assistant lists. The offers are everyone's; only the choice of [stores] is the account's, read with every call.
+ *
+ * The saving is the part of the regular price the deal takes off ([DealTerms.paidShare], read from the offer alone): an offer
+ * on something the account never cooks has no ingredient whose price it could be compared with. Of two that take the same
+ * part off, the one that takes more euros off a pack comes first; one whose saving cannot be read comes last. A product a
+ * store offers twice in the week (one offer ending, the next starting) is listed once, with the bigger saving.
+ */
+class OffersBySaving(private val offers: WeeklyOffers, private val stores: () -> Set<Store>, private val today: () -> LocalDate) {
+    /** The offers of the week of [day] (today when null), Monday to Sunday, as "Foods I use" counts the week too. */
+    fun week(day: LocalDate?): RankedOffers {
+        val start = (day ?: today()).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val shops = stores()
+        val ranked = offers.overlapping(start, start.plusDays(DAYS - 1))
+            .filter { it.store in shops }
+            .map { Ranked(it) }
+            .sortedWith(BIGGEST_FIRST)
+            .distinctBy { it.offer.store to it.offer.title }
+        return RankedOffers(start.toString(), ranked.take(RankedOffers.MAX).map { it.offer }, total = ranked.size)
+    }
+
+    /** An offer with what it takes off: the part of the regular price, and the euros off one pack; null where unknown. */
+    private class Ranked(val offer: Offer) {
+        private val terms = DealTerms.of(offer)
+        val partOff: Double? = terms.paidShare?.let { 1 - it }
+        val eurosOffPack: Double? = terms.eurosPerPack?.let { paid -> offer.originalPrice?.minus(paid) }?.takeIf { it > 0 }
+    }
+
+    private companion object {
+        const val DAYS = 7L
+
+        /** The biggest part off first, then the most euros off a pack; the unknown last, the rest as stored (by store and title). */
+        val BIGGEST_FIRST: Comparator<Ranked> = compareBy<Ranked, Double?>(nullsLast(reverseOrder())) { it.partOff }
+            .thenBy(nullsLast(reverseOrder())) { it.eurosOffPack }
+    }
+}

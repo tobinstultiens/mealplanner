@@ -523,14 +523,31 @@ enum class Shot(
     RECIPE_EDITOR_EMPTY(writing = true, heightDp = 800, shows = "None yet", content = { api, _ -> RecipeEditorScreen(api, null, {}, {}) }),
     RECIPE_EDITOR_FOOD_SHEET(writing = true, heightDp = 640, shows = "Coriander fresh", content = { api, _ -> foodSheet(api) }),
     RECIPE_EDITOR_FOOD_SHEET_NL(writing = true, dutch = true, heightDp = 640, shows = "Koriander vers", content = { api, _ -> foodSheet(api) }),
+    // "Ask Claude or ChatGPT" (issue 539): the request with the servings my recipes usually make, the targets of the sample
+    // profile and the week's offers on foods my recipes use, as a phone shows it; as tall as the whole request, in English
+    // and Dutch; at twice the font. With each other choice of offers (issue 573), "All offers" and "None", in both languages.
+    ASK_ASSISTANT(heightDp = 760, profile = sampleProfile, shows = "What I feel like eating:", content = { api, _ -> askAssistant(api) }),
+    ASK_ASSISTANT_WHOLE(heightDp = 1950, profile = sampleProfile, shows = "What I feel like eating:", content = { api, _ -> askAssistant(api) }),
+    ASK_ASSISTANT_WHOLE_NL(dutch = true, heightDp = 2100, profile = sampleProfile, shows = "Waar ik zin in heb:", content = { api, _ -> askAssistant(api) }),
+    ASK_ASSISTANT_X2(fontScale = 2.0f, heightDp = 1000, profile = sampleProfile, shows = "What I feel like eating:", content = { api, _ -> askAssistant(api) }),
+    ASK_ASSISTANT_ALL(
+        heightDp = 2150, profile = sampleProfile, shows = "What I feel like eating:",
+        taps = listOf("All offers" to "Every offer at your stores"), content = { api, _ -> askAssistant(api) },
+    ),
+    ASK_ASSISTANT_ALL_NL(
+        dutch = true, heightDp = 2400, profile = sampleProfile, shows = "Waar ik zin in heb:",
+        taps = listOf("Alles" to "Alle aanbiedingen bij je winkels"), content = { api, _ -> askAssistant(api) },
+    ),
+    ASK_ASSISTANT_NONE(
+        heightDp = 1650, profile = sampleProfile, shows = "What I feel like eating:",
+        taps = listOf("None" to "No offers: the request"), content = { api, _ -> askAssistant(api) },
+    ),
+    ASK_ASSISTANT_NONE_NL(
+        dutch = true, heightDp = 1800, profile = sampleProfile, shows = "Waar ik zin in heb:",
+        taps = listOf("Geen" to "Geen aanbiedingen: de vraag"), content = { api, _ -> askAssistant(api) },
+    ),
     // "Paste a recipe" (issue 536): the paste screen empty, with the design's sample text in both languages, and the editor
     // "Read it" opens with it: filled in, one food to choose; and with a text in which no ingredient was found.
-    // "Ask Claude or ChatGPT" (issue 539): the request with the servings my recipes usually make, the targets of the sample
-    // profile and the week's offers, as a phone shows it; as tall as the whole request, in English and Dutch; at twice the font.
-    ASK_ASSISTANT(heightDp = 760, profile = sampleProfile, shows = "What I feel like eating:", content = { api, _ -> askAssistant(api) }),
-    ASK_ASSISTANT_WHOLE(heightDp = 1800, profile = sampleProfile, shows = "What I feel like eating:", content = { api, _ -> askAssistant(api) }),
-    ASK_ASSISTANT_WHOLE_NL(dutch = true, heightDp = 1950, profile = sampleProfile, shows = "Waar ik zin in heb:", content = { api, _ -> askAssistant(api) }),
-    ASK_ASSISTANT_X2(fontScale = 2.0f, heightDp = 1000, profile = sampleProfile, shows = "What I feel like eating:", content = { api, _ -> askAssistant(api) }),
     PASTE_RECIPE_EMPTY(heightDp = 640, content = { api, _ -> PasteRecipeScreen(api, {}, {}, {}) }),
     PASTE_RECIPE(heightDp = 640, fills = listOf("The recipe's text" to pastedSample), content = { api, _ -> PasteRecipeScreen(api, {}, {}, {}) }),
     PASTE_RECIPE_NL(dutch = true, heightDp = 640, fills = listOf("De tekst van het recept" to pastedSample), content = { api, _ -> PasteRecipeScreen(api, {}, {}, {}) }),
@@ -1004,9 +1021,9 @@ class ScreenshotTest(private val shot: Shot, private val look: Look) {
 /** The stores of the Recipes tab's pictures: every one the app knows. */
 private val allStores = Store.entries.toSet()
 
-/** The screen of "Ask Claude or ChatGPT", with no answer opened before. */
+/** The screen of "Ask Claude or ChatGPT", with no answer opened before and no choice of offers made on the device. */
 @Composable
-private fun askAssistant(api: ApiClient) = AskAssistantScreen(api, remember { AnswersOpened() }, {}, {})
+private fun askAssistant(api: ApiClient) = AskAssistantScreen(api, remember { AnswersOpened() }, remember { MemorySettingsStorage() }, {}, {})
 
 /** The sample text of the paste screen in `docs/design/recipes-ux/New.dc.html`. */
 private val pastedSample = """

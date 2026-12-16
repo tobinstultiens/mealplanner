@@ -22,14 +22,16 @@ import kotlinx.coroutines.launch
 /** Store offers and regular prices, and fetching them now. */
 fun Route.offerRoutes(offers: WeeklyOffers, prices: IngredientPrices, lookup: PriceLookup) {
     get("/api/offers") {
-        val date = call.request.queryParameters["date"]?.let {
-            runCatching { LocalDate.parse(it) }.getOrElse { throw IllegalArgumentException("date must be an ISO date") }
-        } ?: serverToday()
+        val date = call.isoDate("date") ?: serverToday()
         val state = call.user.ingredients.let { offers.state(date, it.matchTerms(), it.list().associate { i -> i.id to i.name }) }
         // A verdict is about today: the offers of another day go without.
         val now = Instant.now()
         call.respond(if (date == serverDay(now)) call.user.dealVerdicts.on(state, now) else state)
     }
+
+    // The offers at the account's stores in the week of ?week=2026-12-14 (any day of it; this week when left out), the
+    // biggest saving first and cut to RankedOffers.MAX (issue 573): the request to a chat assistant lists them.
+    get("/api/offers/ranked") { call.respond(call.user.offersBySaving.week(call.isoDate("week"))) }
 
     // Whether each of the account's offers is a good deal, by its price history, with what it rests on: for reading
     // the verdicts; the app gets them with the offers and the shopping list (Offer.verdict).
@@ -51,6 +53,11 @@ fun Route.offerRoutes(offers: WeeklyOffers, prices: IngredientPrices, lookup: Pr
         call.application.launch { logged("Price lookup") { lookup.refresh() } }
         call.respond(prices.state(call.user.ingredients).copy(refreshing = true))
     }
+}
+
+/** The query parameter [name] as an ISO date, null when left out; any other text is a 400. */
+private fun ApplicationCall.isoDate(name: String): LocalDate? = request.queryParameters[name]?.let {
+    runCatching { LocalDate.parse(it) }.getOrElse { throw IllegalArgumentException("$name must be an ISO date") }
 }
 
 /** An exclusion named by the query parameters `store`, `title` and `ingredientId`, as `DELETE /api/offers/exclusions` takes it. */
