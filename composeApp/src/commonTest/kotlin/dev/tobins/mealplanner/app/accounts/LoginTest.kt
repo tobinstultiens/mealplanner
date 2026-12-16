@@ -1138,7 +1138,7 @@ class LoginTest {
             val forms = mutableListOf<Map<String, String>>()
             val logins = exchange(storage, fakeProvider(forms))
             var ended = false
-            val api = ApiClient(server, storage.session(), refusing(reason), loginRefused = { token, r, detail -> ended = logins.loginRefused(token, r, detail) }) {
+            val api = ApiClient(server, storage.session(), refusing(reason), loginRefused = { token, r -> ended = logins.loginRefused(token, r) }) {
                 logins.renew(server.url, it)
             }
 
@@ -1154,26 +1154,25 @@ class LoginTest {
     }
 
     @Test
-    fun aLoginWhoseRequestForAnAccountWaitsEndsTheSessionSayingSo() = runTest {
-        // Issue 314: the server refuses a waiting person as anyone outside the group, and says why in the detail.
+    fun aRefusalOfAWaitingRequestIsThePlainRefusal() = runTest {
+        // Servers before issue 479 sent this detail for a request for an account that waited (issue 314): no server sends
+        // it any more, and the app no longer tells it apart.
         val storage = MemorySettingsStorage().apply { saveSession(Session("zoe", "good", Long.MAX_VALUE)) }
         val logins = exchange(storage, fakeProvider(mutableListOf()))
-        val api = ApiClient(
-            server, storage.session(), refusing(LoginRefusal.NOT_IN_GROUP, detail = LoginRefusal.WAITING_FOR_APPROVAL), loginRefused = logins::loginRefused,
-        ) { logins.renew(server.url, it) }
+        val api = ApiClient(server, storage.session(), refusing(LoginRefusal.NOT_IN_GROUP, detail = "waiting_for_approval"), loginRefused = logins::loginRefused)
 
         assertEquals(403, (load { api.me() } as Load.Failed).status)
         assertEquals(null, storage.session())
-        assertEquals(LoggedOut.WAITING_FOR_APPROVAL, storage.loggedOut())
-        assertFalse(logins.claimAutoOpen(serverKnown = true), "the login screen says it waits, under no login page")
-        api.close()
-
-        // A detail this app does not know is the plain refusal.
-        storage.saveSession(Session("max", "good", Long.MAX_VALUE))
-        val other = ApiClient(server, storage.session(), refusing(LoginRefusal.NOT_IN_GROUP, detail = "something_new"), loginRefused = logins::loginRefused)
-        load { other.me() }
         assertEquals(LoggedOut.NOT_ALLOWED, storage.loggedOut())
-        other.close()
+        api.close()
+    }
+
+    @Test
+    fun aWaitingRequestStoredByAnOlderAppReadsAsNoReason() {
+        // An app before issue 518 kept this reason after such a refusal: this one reads it as none, as any reason it does not
+        // know, and shows the login screen without a sentence.
+        val storage = MemorySettingsStorage().apply { set("auth.loggedOut", "WAITING_FOR_APPROVAL") }
+        assertEquals(null, storage.loggedOut())
     }
 
     @Test

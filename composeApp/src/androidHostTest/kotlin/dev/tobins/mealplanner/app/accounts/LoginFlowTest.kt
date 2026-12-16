@@ -111,7 +111,7 @@ class LoginFlowTest {
                 )
                 // The server's own login (issue 578), for an access token the server lets in; refused as the server refuses the others.
                 "/api/auth/login" -> {
-                    val refused = request.headers[HttpHeaders.Authorization] in listOf(FakeBackend.NOT_IN_GROUP_TOKEN, FakeBackend.WAITING_TOKEN).map { "Bearer $it" }
+                    val refused = request.headers[HttpHeaders.Authorization] == "Bearer ${FakeBackend.NOT_IN_GROUP_TOKEN}"
                     if (refused) respond("""{"error":"no","reason":"not_in_group"}""", HttpStatusCode.Forbidden, json)
                     else respond("""{"token":"$SERVER_LOGIN","days":90}""", headers = json)
                 }

@@ -25,17 +25,17 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.serialization.json.Json
 
 /** A 403 the server answered to the login itself, not to what was asked: the access token it was sent with, and why. */
-private class LoginRefused(val token: String?, val reason: String, val detail: String?)
+private class LoginRefused(val token: String?, val reason: String)
 
 /**
  * The [LoginRefused] of [cause]; null for any other failure. The reason is in the body, as
- * `{"error": "...", "reason": "not_in_group"}`, with an optional `detail` ([LoginRefusal.WAITING_FOR_APPROVAL]).
+ * `{"error": "...", "reason": "not_in_group"}`.
  */
 private suspend fun loginRefusal(cause: Throwable): LoginRefused? {
     if (cause !is ClientRequestException || cause.response.status != HttpStatusCode.Forbidden) return null
     val failed = failedFrom(cause)
     val reason = failed.reason?.takeIf { it == LoginRefusal.NOT_IN_GROUP || it == LoginRefusal.NO_GROUPS } ?: return null
-    return LoginRefused(cause.response.call.request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer "), reason, failed.detail)
+    return LoginRefused(cause.response.call.request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer "), reason)
 }
 
 /** Gives this request [ApiClient.LONG_ANSWER_LIMIT] in place of the usual one: a call whose job takes a minute or two before it answers. */
@@ -72,13 +72,13 @@ private val lenientJson = Json {
  * IOException on every platform), on no answer within [ANSWER_LIMIT] and on non-2xx responses. An expired access token is renewed with
  * [refresh], which is told the access token the server refused, and the call retried. A login the
  * server refuses as such ([LoginRefusal], a 403) is told to [loginRefused], with the access token it
- * was refused for, the reason and its detail, if any; the call fails all the same.
+ * was refused for and the reason; the call fails all the same.
  */
 class ApiClient(
     settings: ServerSettings,
     session: Session? = null,
     engine: HttpClientEngine? = null,
-    loginRefused: suspend (refused: String?, reason: String, detail: String?) -> Unit = { _, _, _ -> },
+    loginRefused: suspend (refused: String?, reason: String) -> Unit = { _, _ -> },
     refresh: suspend (refused: String?) -> Session? = { null },
 ) {
     private val setUp: HttpClientConfig<*>.() -> Unit = {
@@ -89,7 +89,7 @@ class ApiClient(
                 // lost connection the screens catch; the login's renewal fails through here too (connectionFailure).
                 connectionFailure(cause)?.let { throw it }
                 // Told with the token the request was sent with, which a renewal meanwhile may have replaced.
-                loginRefusal(cause)?.let { loginRefused(it.token, it.reason, it.detail) }
+                loginRefusal(cause)?.let { loginRefused(it.token, it.reason) }
             }
         }
         install(ContentNegotiation) { json(lenientJson) }

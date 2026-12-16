@@ -43,15 +43,6 @@ data class RecipeSummary(
     val inRotation: Boolean = true,
     /** Its file has left the cooking site; an added recipe stays one of my recipes all the same. */
     val removedFromSite: Boolean = false,
-    /** Days it keeps once made in a normal box (issue 234); null: not for prepping that way, and from a server before preps. */
-    val keepsDays: Int? = null,
-    /** Days it keeps once made and vacuum sealed; null as [keepsDays]. */
-    val keepsVacuumDays: Int? = null,
-    /**
-     * A standard meal (issue 265): one of my meals I can always make from what is at home, offered in one tap where a
-     * meal of one of its [mealSlots] falls away. The planner picks it as any other recipe. False from a server before them.
-     */
-    val standardMeal: Boolean = false,
     /**
      * Saved with a change in the app (issue 342; a save that changes nothing does not count). A recipe taken from the
      * cooking site that was has no bank to go back to: putting it back is refused (409), it is deleted instead. False
@@ -66,19 +57,6 @@ data class RecipeSummary(
     /** How long it takes to make, in minutes (issue 538); null when that is not said, and from a server before it. */
     val minutes: Int? = null,
 )
-
-/**
- * Body of `PUT /api/recipes/{id}/keeps`: how many days the recipe keeps once made, in a normal box and
- * vacuum sealed, each 1 to [MAX_DAYS]; null for a way it is not prepped. Its own route, so that released
- * apps saving [RecipeSettings] leave it alone.
- */
-@Serializable
-data class RecipeKeeps(val days: Int? = null, val vacuumDays: Int? = null) {
-    companion object {
-        /** A cooked meal keeps a week at most, also vacuum sealed: so a batch reaches into the next plan week, never further. */
-        const val MAX_DAYS = 7
-    }
-}
 
 /** Body of `PUT /api/recipes/{id}/added`: adds a bank recipe to my recipes, or puts it back in the bank. */
 @Serializable
@@ -121,6 +99,10 @@ data class RecipeCost(
 @Serializable
 data class RatingInput(val rating: Int?)
 
+/**
+ * How a recipe was to be generated, a request of the generation that issue 479 removed. It stays while a release whose
+ * frozen types have it is supported: `ReleasedAppTest` checks every frozen enum against this module's.
+ */
 enum class GenerationMode {
     /** A recipe that fits the slot and the wish. */
     PREFERENCE,
@@ -128,19 +110,6 @@ enum class GenerationMode {
     /** Something different from what was eaten lately, built from what is at home and on offer. */
     TASTE_BREAKER,
 }
-
-/** Body of `POST /api/recipes/generate`. */
-@Serializable
-data class GenerateRequest(
-    val mode: GenerationMode = GenerationMode.PREFERENCE,
-    val slot: MealSlot = MealSlot.DINNER,
-    /** Free text, e.g. "Korean, spicy, under 30 minutes". */
-    val wish: String = "",
-)
-
-/** Recipes eaten every day in a slot, chosen by the user instead of the planner. */
-@Serializable
-data class Routines(val breakfast: Long? = null, val snack: Long? = null)
 
 /**
  * Body for creating (`POST /api/recipes`) or replacing (`PUT /api/recipes/{id}`) a recipe of mine: one made in the app,
@@ -218,8 +187,6 @@ data class RecipeDetail(
     /** Markdown. */
     val instructions: String,
     val problems: List<String>,
-    /** The account's optional toppings of the recipe ([RecipeTopping]), in their order; empty from a server from before them. */
-    val toppings: List<RecipeTopping> = emptyList(),
 )
 
 /**

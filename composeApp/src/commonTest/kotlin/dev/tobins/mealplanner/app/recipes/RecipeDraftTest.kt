@@ -36,7 +36,7 @@ class RecipeDraftTest {
     private val stew = RecipeDetail(
         RecipeSummary(
             9, "Stew", "dinner", listOf("winter", "slow"), 4, RecipeSource.COOKING_SITE, RecipeKind.MEAL, plannable = true,
-            mealSlots = listOf(MealSlot.LUNCH, MealSlot.DINNER), keepsDays = 3,
+            mealSlots = listOf(MealSlot.LUNCH, MealSlot.DINNER),
         ),
         HugoRecipeParser().parse("x.md", "```ingredients\n# Stew\n700 | g | chicken thighs\n1/3 | l | coconut milk\n1 | lemon | juiced\n# To serve\n| | salt to taste\n```")
             .ingredients.zip(listOf(chicken, milk, lemon, null)).map { (line, meant) -> MappedLine(line, meant?.id, meant?.name, null) },

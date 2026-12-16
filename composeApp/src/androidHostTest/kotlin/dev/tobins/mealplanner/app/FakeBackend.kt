@@ -2,7 +2,6 @@ package dev.tobins.mealplanner.app
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
-import dev.tobins.mealplanner.api.LoginRefusal
 import dev.tobins.mealplanner.api.Combo
 import dev.tobins.mealplanner.api.CookingSyncStatus
 import dev.tobins.mealplanner.api.DailyTargets
@@ -177,11 +176,9 @@ class FakeBackend(
             close()
             return
         }
-        // A login the server refuses on every request, as one with MEALPLANNER_OIDC_GROUP answers an account outside it, and
-        // one whose request for an account waits (issue 314).
+        // A login the server refuses on every request, as one with MEALPLANNER_OIDC_GROUP answers an account outside it.
         val outside = when (requestHeaders.getFirst("Authorization")) {
             "Bearer $NOT_IN_GROUP_TOKEN" -> """{"error":"This account may not use the meal planner yet. Ask the person who runs this server.","reason":"not_in_group"}"""
-            "Bearer $WAITING_TOKEN" -> """{"error":"Your request is waiting for approval.","reason":"not_in_group","detail":"${LoginRefusal.WAITING_FOR_APPROVAL}"}"""
             else -> null
         }
         if (outside != null) {
@@ -458,9 +455,6 @@ class FakeBackend(
 
         /** An access token of an account outside the server's group: every call answers 403 `not_in_group` to it. */
         const val NOT_IN_GROUP_TOKEN = "not-in-group-token"
-
-        /** An access token of a person whose request for an account waits (issue 314): refused as [NOT_IN_GROUP_TOKEN], saying so. */
-        const val WAITING_TOKEN = "waiting-token"
 
         /** Two "Not this ingredient" made on another device before the screens open (issue 316), the newest first. */
         private val madeBefore = listOf(

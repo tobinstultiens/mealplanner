@@ -43,7 +43,6 @@ enum class AccountsMsg(override val english: String, override val dutch: String)
     ),
 
     // Asked for an account on the login screen, and the owner has not decided yet (issue 314).
-    LOGGED_OUT_WAITING("Your request is waiting for approval.", "Je aanvraag wacht op goedkeuring."),
     LOGGING_IN("Logging in…", "Inloggen…"),
     LOGIN_AT("Logs in at {0}", "Logt in bij {0}"),
     CHANGE_SERVER("Change server", "Andere server"),

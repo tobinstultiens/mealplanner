@@ -156,8 +156,7 @@ offers, regular prices, their history and the NEVO data are shared.
 - **Registration** (issue 314), where a person asked for an account and the owner approved it, is gone: the apps no
   longer offer it since issue 478, and the server no longer has it since issue 479 (`/api/registration` and
   `/api/registrations` answer 404; `docs/deploy.md`, "Registration (removed)"). The owner adds a person to the group in
-  LLDAP. The apps still know the refusal `"detail": "waiting_for_approval"`, which the server no longer sends, and
-  `GET /api/me` says `"approvesRequests": false` for every account.
+  LLDAP.
 - The server's cooking site (`COOKING_REPO_URL`, or the checkout at `COOKING_REPO_PATH`) is the bank of every
   account that has not chosen otherwise (issue 208); with `COOKING_REPO_SHARED=0` it is the owner's alone, as
   before. On the recipe bank screen an account chooses where its bank comes from (`PUT /api/sync/cooking/repo`):
@@ -573,7 +572,11 @@ its meal prep, the foods of a slot, the pantry and the stock, the old shopping l
 meals, the routines, recipe generation and registration (404); the README of release v0.1.15 (`git show
 v0.1.15:README.md`) describes them. The routes the installed app v0.1.16 calls stay: the offers and prices, the
 mappings, the old log (`/api/days`, `/api/log`; a day has no planned meals, and what it expects is what was logged),
-the rotation and `/api/notifications`, which tells of the weigh-in alone (see "API compatibility").
+the rotation and `/api/notifications`, which tells of the weigh-in alone (see "API compatibility"). Issue 518 removed
+what they left behind: their types in `shared` (the enums a frozen release has stay), and what the database kept of
+them, a recipe's keeping days and standard-meal mark, an ingredient's keeping and the routines and shopping advice of
+an account (database version 37). A recipe still knows whether it holds the old foods of a slot, which keeps those out
+of the recipes.
 
 ## Fibre
 
@@ -946,7 +949,7 @@ the column, NULL for every entry there is, and changes no row.
 ### The shopping list of the picks
 
 The week's shopping list holds what the picks need (issue 474). It took the place of the list of the plan's days
-(`/api/plans/{weekStart}/shopping`, `ShoppingList`), which issue 479 removed with the plan.
+(`/api/plans/{weekStart}/shopping`), which issue 479 removed with the plan.
 
 - What the picks need for all their servings, those already eaten too (they were bought with the rest, so eating does not
   change the list), added up per ingredient: one row per ingredient, staples only named, seasoning "to taste" named apart, a line without an amount a row without one. Plus the account's own items.
@@ -1245,6 +1248,10 @@ they were at the latest release (read the tag in the header of the files under
 `server/src/test/kotlin/dev/tobins/mealplanner/server/released/`, where they are frozen), and
 checks that no enum has a value the frozen one lacks. A pull request that breaks the rule fails `:server:test`.
 
+A field of a response may go once the server no longer fills it and every supported release reads it with a default,
+which then stands in for it; issue 518 did so for the fields of the features issue 479 removed. An enum stays as long as
+a frozen release has it, whether or not the server still sends it: `ReleasedAppTest` fails on a frozen enum that is gone.
+
 When the owner drops support for installs from before a named release, the pull request that removes their routes also
 removes the `ReleasedAppTest` checks that call them, and `released/` stays as frozen. Issue 479 did so for the routes of
 the features the app lost in issue 478, which only installs before v0.1.16 called; every route v0.1.16 calls stays, and
@@ -1280,7 +1287,7 @@ Layout is checked without an emulator: `ScreenshotTest` (`composeApp/src/android
 the diary (a day of three groups, also in Dutch, an empty day, the sheet of an entry with "Edit food", the sheet of an entry
 also in Dutch and at font scale 2, a meal's menu also in Dutch, and the bar after a copy), the log-food screen on each of its three lists with something picked (Recent also in Dutch and at font scale 2, and a search with the pencil of "Edit food") and its amount sheet (also in Dutch and at font scale 2), Shopping (the short list with suggestions and a card per store, also in Dutch and at font scale 2, and with nothing picked), Recipes (on each choice, selecting several, and in Dutch), the recipe bank, a recipe's page from it (also in Dutch) and the cooking-site dialog's choices, a recipe's page (also in Dutch, and picked; and one of mine without a photo, with "Add a photo", also in Dutch), its menu (also in Dutch, and of a recipe that is not a meal), the choices of its photo (also in Dutch), the bar with "Undo" after "Duplicate" and after "Delete" (each also in Dutch), "Copy one of mine" (also in Dutch), cook mode (also in Dutch, and with rows ticked), the request to Claude or ChatGPT (as a phone shows it, whole in English and Dutch, and at font scale 2, with the offers of the foods I use; and with "All offers" and with "None", each in English and Dutch), the recipe editor (a recipe taken from the cooking site with a row that is not counted, also in Dutch and at font scale 2; empty, for a new recipe; and the sheet "Which food is …?" of that row, also in Dutch), the new-food form (a barcode found at AH with the fibre to check, one nobody knows, the label typed also in Dutch, a photo of the label before, read (also in Dutch) and with nothing read, what keeps saving off, its two buttons with only a name and the kcal typed (also in Dutch, and at font scale 2 in English and Dutch), the amount sheet "Save and log" opens on Log food (also in Dutch), and a saved food being edited, also in Dutch), the product form (also in Dutch and at font scale 2, and new with what keeps Save off; and its lookup at AH, what it found and the form filled with the one picked, each also in Dutch and at font scale 2), Progress, the profile (in English and Dutch),
 the Recipes tab (also in Dutch, without a store chosen, and with no recipes) and a recipe's page (also picked, and in Dutch),
-Settings and login screens (the login with a known server and with the address asked for, and saying a request waits for approval, also in Dutch), the "Not this ingredient" list of Settings (also in Dutch and at font scale 2), the Notifications card (in English and Dutch, with notifications refused by Android, at font scale 2 in both languages), the empty state of Recipes, and the whole app shell (with the bottom bar, logged in
+Settings and login screens (the login with a known server, refused as outside the group (also in Dutch), and with the address asked for), the "Not this ingredient" list of Settings (also in Dutch and at font scale 2), the Notifications card (in English and Dutch, with notifications refused by Android, at font scale 2 in both languages), the empty state of Recipes, and the whole app shell (with the bottom bar, logged in
 with a fake session) on the JVM with Robolectric and Roborazzi, and compares each with its picture in
 `composeApp/src/androidHostTest/screenshots`. The screens talk to `FakeBackend`, a local server with fixed
 sample data, with the date, time zone and locale (English, UK) fixed, so a picture only changes when the
@@ -1323,6 +1330,11 @@ The schema lives in `server/src/main/sqldelight/.../db/*.sq` and always describe
 version. Every change also needs a migration file `N.sqm` (version N to N+1) next to it; the server
 applies pending migrations on start. `MigrationTest` builds a version 1 database from
 `server/src/test/resources/schema/v1.sql` and checks it ends up identical to a fresh one.
+
+The files are read with SQLite 3.35's grammar (the SQLDelight dialect in `server/build.gradle.kts`; the server runs the
+newer SQLite its driver brings), so a migration drops a column in place with `ALTER TABLE ... DROP COLUMN` (`36.sqm`,
+issue 518) when the column is in no key, index, constraint, view or trigger. A table that changes otherwise is rebuilt,
+and only one that no other table refers to: dropping a table another refers to would cascade.
 
 ## Working on issues with Claude Code
 

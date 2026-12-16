@@ -328,9 +328,27 @@ class MigrationTest {
 
     /** Version 36 added a recipe's time and the account's own photos (35.sqm, issue 538): a column and a table. */
     private fun dropRecipeTimesAndPhotos(statement: Statement) {
+        bringBackUnreadColumns(statement)
         statement.execute("DROP TABLE recipePhoto")
         statement.execute("ALTER TABLE recipe DROP COLUMN minutes")
     }
+
+    /**
+     * Version 37 dropped the columns the removed features left in the recipes and the ingredients (36.sqm, issue 518): taken
+     * back, they are as version 36 had them, empty, but at the end of their tables, where a column added later would be.
+     */
+    private fun bringBackUnreadColumns(statement: Statement) {
+        statement.execute("ALTER TABLE recipe ADD COLUMN keepsDays INTEGER")
+        statement.execute("ALTER TABLE recipe ADD COLUMN keepsVacuumDays INTEGER")
+        statement.execute("ALTER TABLE recipe ADD COLUMN standardMeal INTEGER NOT NULL DEFAULT 0")
+        statement.execute("ALTER TABLE ingredient ADD COLUMN keeps INTEGER")
+    }
+
+    /** The columns 36.sqm drops, by table. */
+    private val unreadColumns = mapOf("recipe" to listOf("keepsDays", "keepsVacuumDays", "standardMeal"), "ingredient" to listOf("keeps"))
+
+    /** The columns of [table] in the file at [url] but those 36.sqm drops: what a row of an older version keeps of itself. */
+    private fun keptColumns(url: String, table: String): List<String> = columns(url, table) - unreadColumns[table].orEmpty().toSet()
 
     /** The names of the tables 33.sqm drops. */
     private val removedTableNames = setOf(
@@ -1097,7 +1115,7 @@ class MigrationTest {
                     "INSERT INTO planMeal (userId, weekStart, day, slot, recipeId, title, portions, kcal, proteinG, leftover, locked) " +
                         "VALUES (1, '2026-11-16', 0, 'DINNER', 1, 'Stew', 1.0, 600.0, 40.0, 0, 0)",
                 )
-                statement.execute("INSERT INTO userMeta (userId, key, value) VALUES (1, 'routines', '{\"breakfast\":4}')")
+                statement.execute("INSERT INTO userMeta (userId, key, value) VALUES (1, 'shops', '[\"AH\"]')")
                 statement.execute("PRAGMA user_version = 16")
             }
         }
@@ -1290,7 +1308,7 @@ class MigrationTest {
         assertEquals(shapes(fresh), shapes(url), "every table as a fresh database has it")
         assertEquals("ok" to "", single(url, "PRAGMA integrity_check") to single(url, "PRAGMA foreign_key_check"))
         assertEquals(before, counts(), "every row as it was, in every table it keeps")
-        assertEquals("0", single(url, "SELECT count(*) FROM recipe WHERE keepsDays IS NOT NULL OR keepsVacuumDays IS NOT NULL"), "no recipe keeps")
+        assertEquals(listOf(), columns(url, "recipe").filter { it.startsWith("keeps") }, "no recipe keeps: the columns went with 36.sqm")
         driver.close()
     }
 
@@ -1392,7 +1410,8 @@ class MigrationTest {
         }
         val tables = keptTables(url)
         fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
-        val columns = listOf("id", "userId", "title", "kind", "mealSlotsJson", "addedAt", "inRotation", "keepsDays")
+        // What a recipe keeps went with 36.sqm, which its own test compares.
+        val columns = listOf("id", "userId", "title", "kind", "mealSlotsJson", "addedAt", "inRotation")
         fun recipes() = single(url, "SELECT ${columns.joinToString(" || '|' || ") { "coalesce($it, 'NULL')" }} FROM recipe ORDER BY id")
         // The lines gain a column in a later version: compared by those they had.
         val lineColumns = columns(url, "recipeIngredient")
@@ -1408,7 +1427,7 @@ class MigrationTest {
         assertEquals("ok" to "", single(url, "PRAGMA integrity_check") to single(url, "PRAGMA foreign_key_check"))
         assertEquals(before, Triple(counts(), recipes(), everythingBut(url, "recipe", "recipeIngredient", "planPick", "offerExclusion", "accountRequest", "ingredientPortion", "foodLogGroup", "combo", "comboFood", "weekPick", "ingredientBarcode", "serverLogin", "recipePhoto")), "every row as it was, in every table")
         assertEquals(lines, rowsOf(url, "recipeIngredient", lineColumns))
-        assertEquals("0", single(url, "SELECT group_concat(DISTINCT standardMeal) FROM recipe"), "no recipe is a standard meal")
+        assertFalse("standardMeal" in columns(url, "recipe"), "no recipe is a standard meal: the column went with 36.sqm")
         driver.close()
     }
 
@@ -1443,7 +1462,7 @@ class MigrationTest {
         val tables = keptTables(url)
         fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
         // The recipes and their lines gain a column in a later version: compared by those they had.
-        val recipeColumns = columns(url, "recipe") to columns(url, "recipeIngredient")
+        val recipeColumns = keptColumns(url, "recipe") to columns(url, "recipeIngredient")
         fun recipes() = rowsOf(url, "recipe", recipeColumns.first) to rowsOf(url, "recipeIngredient", recipeColumns.second)
         val before = Triple(counts(), recipes(), everythingBut(url, "planPick", "recipe", "recipeIngredient"))
 
@@ -1581,13 +1600,13 @@ class MigrationTest {
                 statement.execute("INSERT INTO prepPortion (userId, weekStart, day, slot, role, prepId, portions) VALUES (1, '$week', 1, 'DINNER', 'MEAL', 1, NULL), (1, '$week', 2, 'LUNCH', 'MEAL', 1, NULL)")
                 statement.execute("INSERT INTO recipeTopping (userId, recipeId, ingredientId, position, grams) VALUES (1, 1, 2, 0, 60.0)")
                 statement.execute("INSERT INTO planPick (userId, weekStart, recipeId, refused, position) VALUES (1, '2026-11-23', 1, 0, 0)")
-                statement.execute("INSERT INTO userMeta (userId, key, value) VALUES (1, 'routines', '{\"breakfast\":5}')")
+                statement.execute("INSERT INTO userMeta (userId, key, value) VALUES (1, 'shops', '[\"LIDL\"]')")
                 statement.execute("PRAGMA user_version = 25")
             }
         }
         val tables = keptTables(url)
         fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
-        val recipeColumns = columns(url, "recipe") - "removedAt"
+        val recipeColumns = keptColumns(url, "recipe") - "removedAt"
         val lineColumns = columns(url, "recipeIngredient")
         fun rows() = listOf(rowsOf(url, "recipe", recipeColumns), rowsOf(url, "recipeIngredient", lineColumns))
         fun removed() = single(url, "SELECT id || ':' || (removedAt IS NOT NULL) FROM recipe ORDER BY id")
@@ -1689,7 +1708,7 @@ class MigrationTest {
         }
         val tables = keptTables(url)
         fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
-        val ingredientColumns = columns(url, "ingredient")
+        val ingredientColumns = keptColumns(url, "ingredient")
         val before = listOf(counts(), rowsOf(url, "ingredient", ingredientColumns), everythingBut(url, "ingredient", "ingredientPortion"))
 
         val (driver, db) = openDatabase(url)
@@ -1761,7 +1780,7 @@ class MigrationTest {
         }
         val tables = keptTables(url)
         fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
-        val recipeColumns = columns(url, "recipe")
+        val recipeColumns = keptColumns(url, "recipe")
         fun rows() = listOf(counts(), rowsOf(url, "recipe", recipeColumns), everythingBut(url, "recipe", "foodLogGroup", "combo", "comboFood", "weekPick", "ingredientBarcode", "serverLogin", "recipePhoto"))
         val before = rows()
 
@@ -2176,11 +2195,13 @@ class MigrationTest {
         val tables = single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(",")
         assertTrue(tables.containsAll(removed))
         val kept = tables - removed.toSet()
-        fun counts() = kept.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
-        // A recipe's time, which 35.sqm adds, is compared by its own test.
+        // A recipe's time, which 35.sqm adds, and what 36.sqm drops (columns of the recipes and the ingredients, and the
+        // settings of the routines and the shopping advice) are compared by their own tests.
+        fun from(table: String) = if (table == "userMeta") "\"$table\" WHERE key NOT IN ('routines', 'shoppingAdvice')" else "\"$table\""
+        fun counts() = kept.associateWith { single(url, "SELECT count(*) FROM ${from(it)}") }
         fun rows() = kept.associateWith { table ->
-            val compared = columns(url, table).filterNot { table == "recipe" && it == "minutes" }
-            single(url, "SELECT ${compared.joinToString(" || '|' || ") { "coalesce(\"$it\", 'NULL')" }} FROM \"$table\" ORDER BY rowid")
+            val compared = keptColumns(url, table).filterNot { table == "recipe" && it == "minutes" }
+            single(url, "SELECT ${compared.joinToString(" || '|' || ") { "coalesce(\"$it\", 'NULL')" }} FROM ${from(table)} ORDER BY rowid")
         }
         val before = counts() to rows()
         assertTrue(before.first.filterKeys { it in fixtureTables }.values.none { it == "0" }, "the fixture has rows in every kept table it is about: ${before.first}")
@@ -2195,6 +2216,7 @@ class MigrationTest {
         assertEquals(shapes(fresh), shapes(url), "every table as a fresh database has it")
         assertEquals("ok" to "", single(url, "PRAGMA integrity_check") to single(url, "PRAGMA foreign_key_check"))
         assertEquals(before, counts() to rows(), "every row of every other table as it was")
+        assertEquals("2|shops", single(url, "SELECT userId || '|' || key FROM userMeta"), "of the settings, only the routines' and the advice's went")
 
         val foods = NevoFoods(FoodStore(db))
         val priceScope = PriceScope(db, emptyList(), null, foods)
@@ -2287,7 +2309,7 @@ class MigrationTest {
         }
         val tables = keptTables(url)
         fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
-        val recipeColumns = columns(url, "recipe")
+        val recipeColumns = keptColumns(url, "recipe")
         fun rows() = listOf(counts(), rowsOf(url, "recipe", recipeColumns), everythingBut(url, "recipe", "recipePhoto"))
         val before = rows()
         val pictures = createTempDirectory("pictures").toFile()
@@ -2317,6 +2339,123 @@ class MigrationTest {
         driver.close()
     }
 
+    /**
+     * Issue 518: a version 36 database whose recipes and ingredients have values in the columns 36.sqm drops, and two
+     * accounts with the settings of the routines and the shopping advice next to settings that stay, loses exactly those:
+     * every recipe and ingredient keeps every other column, every row that refers to one stays, the ids AUTOINCREMENT
+     * hands out go on where they were, and of the settings only the two keys go, for both accounts. The database is made
+     * up here; no account's database was used.
+     */
+    @Test
+    fun aVersionThirtySixDatabaseLosesTheUnreadColumnsAndSettingsAndKeepsEveryOtherValue() {
+        val file = createTempFile("v36", ".db").toFile().apply { delete() }
+        val url = "jdbc:sqlite:${file.path}"
+        openDatabase(url).first.close()
+        val week = "2026-12-14"
+        val date = "2026-12-15"
+        DriverManager.getConnection(url).use { connection ->
+            connection.createStatement().use { statement ->
+                bringBackUnreadColumns(statement)
+                statement.execute("INSERT INTO appUser (id, subject, createdAt) VALUES (1, 'alice', '2026-01-01T00:00:00Z'), (2, 'bob', '2026-01-01T00:00:00Z')")
+                statement.execute(
+                    "INSERT INTO userMeta (userId, key, value) VALUES (1, 'shops', '[\"AH\"]'), (1, 'routines', '{\"breakfast\":4}'), " +
+                        "(1, 'shoppingAdvice', '{\"buyAhead\":false}'), (2, 'cookingSyncedAt', '2026-12-01T00:00:00Z'), " +
+                        "(2, 'routines', '{\"lunch\":7}'), (2, 'shoppingAdvice', '{\"stockUp\":false}')",
+                )
+                statement.execute(
+                    "INSERT INTO ingredient (id, userId, name, isStaple, negligible, section, keeps, labelBasis, labelKcal, labelProteinG, labelSource) VALUES " +
+                        "(1, 1, 'Beef', 0, 0, 'MEAT', 1, NULL, NULL, NULL, NULL), (2, 1, 'Oats', 1, 0, NULL, 0, 'PER_100_G', 380, 13, 'off:8710000000005'), " +
+                        "(3, 2, 'Rice', 0, 0, NULL, NULL, NULL, NULL, NULL, NULL)",
+                )
+                statement.execute("INSERT INTO ingredientPortion (ingredientId, nameKey, name, grams, ml, position, removed) VALUES (2, 'bowl', 'bowl', 60, NULL, 0, 0)")
+                statement.execute("INSERT INTO ingredientBarcode (userId, barcode, ingredientId) VALUES (1, '8710000000005', 2)")
+                statement.execute("INSERT INTO ingredientAlias (userId, text, ingredientId) VALUES (1, 'beef', 1), (2, 'rice', 3)")
+                // Alice: a stew of her own that kept and was a standard meal, with a time, a rating and a photo; a curry in her
+                // bank; the foods of one of her slots; and a recipe deleted since, whose id is not handed out again. Bob: a bowl.
+                val recipe = "INSERT INTO recipe (id, userId, source, sourcePath, contentHash, section, title, tagsJson, servings, instructions, " +
+                    "hasIngredientsBlock, problemsJson, kind, mealSlotsJson, rating, imageSourceHash, imageVersion, addedAt, inRotation, editedAt, " +
+                    "slotFoods, minutes, keepsDays, keepsVacuumDays, standardMeal) VALUES "
+                statement.execute(
+                    recipe + listOf(
+                        "(1, 1, 'MANUAL', NULL, NULL, 'own', 'Stew', '[\"winter\"]', 4, 'Brown it.', 1, '[]', 'MEAL', '[\"DINNER\"]', 4, NULL, 'ph1', '2026-11-01T10:00:00Z', 1, '2026-11-02T10:00:00Z', 0, 90, 3, 10, 1)",
+                        "(2, 1, 'COOKING_SITE', 'recipes/curry.md', 'h2', 'recipes', 'Curry', '[]', 2, 'Stir.', 1, '[]', 'MEAL', NULL, NULL, 'src2', 'v2', NULL, 0, NULL, 0, NULL, NULL, NULL, 0)",
+                        "(3, 1, 'MANUAL', NULL, NULL, 'own', 'Oats + 1 more', '[]', 1, '', 1, '[]', 'MEAL', NULL, NULL, NULL, NULL, NULL, 0, NULL, 1, NULL, NULL, NULL, 0)",
+                        "(4, 2, 'MANUAL', NULL, NULL, 'own', 'Rice bowl', '[]', 1, '', 1, '[]', 'COMPONENT', NULL, NULL, NULL, NULL, '2026-11-04T10:00:00Z', 1, NULL, 0, 15, 2, NULL, 1)",
+                        "(5, 1, 'MANUAL', NULL, NULL, 'own', 'Gone', '[]', 1, '', 1, '[]', 'MEAL', NULL, NULL, NULL, NULL, '2026-11-05T10:00:00Z', 1, NULL, 0, NULL, 1, 1, 0)",
+                    ).joinToString(),
+                )
+                statement.execute("DELETE FROM recipe WHERE id = 5")
+                statement.execute(
+                    "INSERT INTO recipeIngredient (recipeId, position, amount, unit, dimension, baseAmount, item, groupName, ingredientId) VALUES " +
+                        "(1, 0, 400, 'g', 'WEIGHT', 400, 'beef', 'Stew', 1), (2, 0, 1, 'tbsp', 'VOLUME', 15, 'curry paste', NULL, NULL), " +
+                        "(3, 0, 1, 'bowl', 'COUNT', NULL, 'oats', NULL, 2), (4, 0, 100, 'g', 'WEIGHT', 100, 'rice', NULL, 3)",
+                )
+                statement.execute("INSERT INTO recipePhoto (recipeId, jpeg) VALUES (1, X'FFD8FF01')")
+                statement.execute("INSERT INTO weekPick (id, userId, weekStart, recipeId, servings) VALUES (1, 1, '$week', 1, 2), (2, 2, '$week', 4, 1)")
+                statement.execute("INSERT INTO foodLogGroup (id, userId, name) VALUES (1, 1, NULL), (2, 2, 'Lunch')")
+                statement.execute(
+                    "INSERT INTO foodLog (id, userId, date, time, groupId, description, kcal, proteinG, carbsG, fatG, fibreG, ingredientId, foodName, amount, unit, counted, pickedAt, pickId) VALUES " +
+                        "(1, 1, '$date', '19:00', 1, '1 serving Stew', 500.0, 40.0, 10.0, 20.0, 2.0, NULL, NULL, NULL, NULL, 1, NULL, 1), " +
+                        "(2, 1, '$date', '08:00', 1, '1 bowl Oats', 228.0, 7.8, NULL, NULL, NULL, 2, 'Oats', 1.0, 'bowl', 1, '2026-12-15T08:00:00Z', NULL), " +
+                        "(3, 2, '$date', '12:00', 2, '1 serving Rice bowl', 300.0, 6.0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1, NULL, 2)",
+                )
+                statement.execute("INSERT INTO combo (id, userId, name) VALUES (1, 1, 'Breakfast')")
+                statement.execute("INSERT INTO comboFood (id, comboId, position, ingredientId, foodName, amount, unit) VALUES (1, 1, 0, 2, 'Oats', 1.0, 'bowl')")
+                statement.execute("INSERT INTO offerExclusion (userId, store, titleKey, ingredientId, title, excludedAt) VALUES (1, 'AH', 'rundergehakt', 1, 'AH Rundergehakt', '2026-12-01T00:00:00Z')")
+                statement.execute("INSERT INTO weight (userId, date, kg) VALUES (1, '2026-12-10', 70.0), (2, '2026-12-11', 80.0)")
+                statement.execute("PRAGMA user_version = 36")
+            }
+        }
+        val touched = setOf("recipe", "ingredient", "userMeta")
+        val others = keptTables(url) - touched
+        val recipeColumns = keptColumns(url, "recipe")
+        val ingredientColumns = keptColumns(url, "ingredient")
+        fun counts() = others.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
+        fun rows() = listOf(
+            counts(), rowsOf(url, "recipe", recipeColumns), rowsOf(url, "ingredient", ingredientColumns),
+            single(url, "SELECT name || '=' || seq FROM sqlite_sequence ORDER BY name"),
+        ) + others.map { single(url, "SELECT * FROM \"$it\" ORDER BY rowid") }
+        fun settings() = single(url, "SELECT userId || '|' || key || '|' || value FROM userMeta ORDER BY userId, key")
+        val before = rows()
+        val referring = single(
+            url,
+            "SELECT DISTINCT m.name FROM sqlite_master m JOIN pragma_foreign_key_list(m.name) f " +
+                "WHERE m.type = 'table' AND f.\"table\" IN ('recipe', 'ingredient') ORDER BY m.name",
+        ).split(",")
+        assertEquals(
+            listOf("comboFood", "foodLog", "ingredientAlias", "ingredientBarcode", "ingredientPortion", "offerExclusion", "recipeIngredient", "recipePhoto", "weekPick"),
+            referring, "the tables that refer to a recipe or an ingredient",
+        )
+        assertTrue(counts().filterKeys { it in referring }.values.none { it == "0" }, "the fixture has rows in every table that refers to them: ${counts()}")
+        assertEquals("recipe=5", single(url, "SELECT name || '=' || seq FROM sqlite_sequence WHERE name = 'recipe'"), "the deleted recipe's id is spent")
+
+        val (driver, db) = openDatabase(url)
+
+        assertEquals(Database.Schema.version.toInt(), version(url))
+        val fresh = "jdbc:sqlite:${createTempFile("fresh", ".db").toFile().apply { delete() }.path}"
+        openDatabase(fresh).first.close()
+        assertEquals(shapes(fresh), shapes(url), "every table as a fresh database has it")
+        assertEquals("ok" to "", single(url, "PRAGMA integrity_check") to single(url, "PRAGMA foreign_key_check"))
+        assertEquals(listOf(), unreadColumns.flatMap { (table, dropped) -> dropped.filter { it in columns(url, table) } }, "the columns are gone")
+        assertEquals(before, rows(), "every other column of every recipe and ingredient, and every row of every other table, as it was")
+        assertEquals(
+            "1|shops|[\"AH\"],2|cookingSyncedAt|2026-12-01T00:00:00Z", settings(),
+            "of the settings, the routines' and the shopping advice's went, for both accounts; every other stays",
+        )
+
+        val foods = NevoFoods(FoodStore(db))
+        val priceScope = PriceScope(db, emptyList(), null, foods)
+        fun scope(id: Long) = UserScope(id, db, foods, priceScope.offers, priceScope.prices, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(date) })
+        val alice = scope(1).recipes
+        assertEquals(listOf(Triple("Stew", 4, 90)), alice.view.list().map { Triple(it.title, it.rating, it.minutes) })
+        assertEquals(listOf("Curry"), alice.view.bank().map { it.title }, "the slot's foods are still no recipe of the bank")
+        assertEquals(listOf(0xFF, 0xD8, 0xFF, 0x01).map { it.toByte() }, alice.photos.find(1)?.toList(), "the photo stays")
+        assertEquals(listOf(1L to 2), alice.picks.week(week).picks.map { it.recipe.recipeId to it.servings })
+        assertEquals(listOf("Beef", "Oats"), scope(1).ingredients.list().map { it.name })
+        assertEquals(listOf("Rice bowl"), scope(2).recipes.view.list().map { it.title })
+        driver.close()
+    }
+
     /** The rows of [table] in [columns] only, by id: a table compared by the columns it had before a migration added one. */
     private fun rowsOf(url: String, table: String, columns: List<String>): String =
         single(url, "SELECT ${columns.joinToString(" || '|' || ") { "coalesce($it, 'NULL')" }} FROM \"$table\" ORDER BY id")
@@ -2326,7 +2465,8 @@ class MigrationTest {
      * of them; a table a later migration adds is one of them too. The ingredients' label columns, which 26.sqm adds, the
      * columns of slots' foods, which 27.sqm adds, and those of logged foods, of the diary and of the picks, which 28.sqm,
      * 29.sqm and 31.sqm add, and a recipe's time, which 35.sqm adds, are left out, so that a migration before them is
-     * compared by what it changed. The tables 33.sqm drops are left out too ([keptTables]).
+     * compared by what it changed. The tables 33.sqm drops are left out too ([keptTables]), and so are the columns 36.sqm
+     * drops ([unreadColumns]).
      */
     private fun everythingBut(url: String, vararg tables: String): List<String> = DriverManager.getConnection(url).use { connection ->
         fun query(sql: String): List<String> = connection.createStatement().executeQuery(sql).use { rows ->
@@ -2338,6 +2478,7 @@ class MigrationTest {
             .flatMap { name ->
                 val columns = columns(url, name).filterNot {
                     name == "ingredient" && it in labelColumns || slotFoodsColumns[name] == it || name == "recipe" && it == "minutes" ||
+                        it in unreadColumns[name].orEmpty() ||
                         name == "foodLog" && (it in loggedFoodColumns || it in diaryColumns || it == "pickId")
                 }
                 listOf(name) + query("SELECT ${columns.joinToString { "\"$it\"" }} FROM \"$name\"")

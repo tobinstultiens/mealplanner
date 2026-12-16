@@ -149,9 +149,8 @@ class RecipeStore(private val db: Database, private val userId: Long) {
             section = row.section, title = row.title, tagsJson = row.tagsJson, servings = row.servings, instructions = row.instructions,
             hasIngredientsBlock = row.hasIngredientsBlock, problemsJson = row.problemsJson, kind = row.kind,
             mealSlotsJson = row.mealSlotsJson, removedAt = row.removedAt, rating = row.rating, imageSourceHash = row.imageSourceHash,
-            imageVersion = row.imageVersion, addedAt = row.addedAt, inRotation = row.inRotation, keepsDays = row.keepsDays,
-            keepsVacuumDays = row.keepsVacuumDays, standardMeal = row.standardMeal, editedAt = row.editedAt, slotFoods = row.slotFoods,
-            minutes = row.minutes,
+            imageVersion = row.imageVersion, addedAt = row.addedAt, inRotation = row.inRotation, editedAt = row.editedAt,
+            slotFoods = row.slotFoods, minutes = row.minutes,
         )
     }
 

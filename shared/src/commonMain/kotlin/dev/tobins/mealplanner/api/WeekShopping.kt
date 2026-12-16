@@ -17,9 +17,8 @@ import kotlinx.serialization.Serializable
  * as an own item (`PUT .../stock-up/{ingredientId}`) or dismissed for the week (`DELETE .../stock-up/{ingredientId}`),
  * each answering the list.
  *
- * New routes and types next to the list of the plan's days ([ShoppingList]), which the installed app keeps reading
- * until that list goes (issue 479). Both lists keep their ticks and own items in the same place, so a row ticked on one
- * is ticked on the other for the same week.
+ * It took the place of the list of the plan's days, which issue 479 removed. Its ticks and own items are kept where that
+ * list kept them, so a row ticked there was still ticked here for the same week.
  */
 @Serializable
 data class WeekShopping(
