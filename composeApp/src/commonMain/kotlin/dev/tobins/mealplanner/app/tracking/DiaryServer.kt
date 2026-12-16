@@ -59,11 +59,11 @@ internal interface DiaryServer {
     /** Entry [id] moved to a day and time; answers that day. */
     suspend fun placeEntry(id: Long, input: EntryPlaceInput): DiaryDay
 
-    /** Entries removed, those not there left alone; answers the day asked for and what was removed, for "Undo". */
+    /** Entries removed, those not there left alone; answers the day asked for, the ids removed and the key "Undo" sends. */
     suspend fun removeEntries(input: DiaryRemoveInput): DiaryRemoved
 
-    /** What a removal answered, put back; answers the day asked for. */
-    suspend fun restoreEntries(input: DiaryRestoreInput): DiaryCopied
+    /** What the removal of a key took, put back by the server; answers the day it is on. */
+    suspend fun restoreEntries(input: DiaryRestoreInput): DiaryDay
 
     /** A new combo of a group's foods. */
     suspend fun comboFromGroup(input: ComboFromGroupInput): Combo

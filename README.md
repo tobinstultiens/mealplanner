@@ -704,13 +704,17 @@ and the totals `eaten`):
   amount, as `PUT /api/log/{id}/food`; `PUT /api/diary/entries/{id}/typed` with an `entry` as above, which types any entry
   over; `DELETE /api/diary/entries/{id}`.
 - `PUT /api/diary/entries/{id}/place` with `{"date", "time", "groupId"}` moves an entry: into the group named when it is the
-  account's at that day and time, else with its group when it was alone in it, else into a new group; it answers the day moved to.
+  account's at that day and time, else with its group when it was alone in it, else into a new group; without a `time` it has
+  none and is in no group, as an entry from before the diary. It answers the day moved to.
 - `POST /api/diary/groups/{id}/copy` and `POST /api/diary/entries/{id}/copy` with `{"date", "time"}` (201) copy a meal or an
   entry as a new group, answering `DiaryCopied`: the day copied to and the ids of the new entries.
 - `POST /api/diary/remove` with `{"date", "entryIds"}` removes up to 200 entries (ids that are not the account's are left
-  alone) and answers `DiaryRemoved`: the day asked for and every removed entry as it was, group and name included.
-  `POST /api/diary/restore` with `{"date", "entries"}` puts such entries back with their own ids and group; one already back
-  is left as it is, so a second Undo changes nothing. These are what Undo calls (`tracking/DiaryChanges.kt`).
+  alone) and answers `DiaryRemoved`: the day asked for, the ids removed and an `undoKey`. The server keeps what it removed in
+  memory for five minutes under that key (`tracking/RemovedEntries.kt`): random, made by the server, no id of a row.
+  `POST /api/diary/restore` with `{"key"}` puts exactly that back, with the same ids, group and numbers, for the account that
+  removed it and once, and answers the day it is on. A key that is unknown, another account's, used or too old answers 404 and
+  writes nothing; an entry whose id was taken meanwhile, 409. The client never says what is written. A restart of the server
+  forgets the keys, as an Undo too late. These are what Undo calls (`tracking/DiaryChanges.kt`).
 
 - `GET /api/diary/week/{date}` (issue 477) answers a `DiaryWeek`: the seven days, Monday to Sunday, of the week that holds
   the date, each with its `eaten` totals and how many `entries` it has, and the targets. The Progress tab reads its week

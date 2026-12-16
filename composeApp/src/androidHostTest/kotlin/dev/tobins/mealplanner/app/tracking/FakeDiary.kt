@@ -11,7 +11,6 @@ import dev.tobins.mealplanner.api.DiaryRestoreInput
 import dev.tobins.mealplanner.api.EntryPlaceInput
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.Portion
-import dev.tobins.mealplanner.api.RemovedEntry
 import dev.tobins.mealplanner.app.ingredients.nevo
 import dev.tobins.mealplanner.api.DiaryDay
 import dev.tobins.mealplanner.api.DiaryEntry
@@ -193,25 +192,18 @@ internal fun FakeBackend.diaryChangeRoute(method: String, parts: List<String>, s
                 val date = diaryEntries.entries.firstOrNull { (_, entries) -> entries.any { it.id == id } }?.key ?: return@mapNotNull null
                 val entry = diaryEntriesOf(date).single { it.id == id }
                 diaryEntries[date] = diaryEntriesOf(date).filterNot { it.id == id }
-                RemovedEntry(
-                    entry.id, entry.date, entry.time, null, entry.time?.let { groupNames["$date $it"] }, entry.description,
-                    entry.kcal, entry.proteinG, entry.carbsG, entry.fatG, entry.fibreG,
-                    entry.food?.ingredientId, entry.food?.name, entry.food?.amount, entry.food?.unit, entry.food?.counted ?: true,
-                )
+                entry
             }
-            json.encodeToString(DiaryRemoved(diaryDay(input.date), removed))
+            // As the server: what it took is kept under a key of its own, which brings it back once.
+            val key = removed.takeIf { it.isNotEmpty() }?.let { "removal-${removedForUndo.size + 1}".also { k -> removedForUndo[k] = it } }
+            json.encodeToString(DiaryRemoved(diaryDay(input.date), removed.map { it.id }, key))
         }
         method == "POST" && path == "/api/diary/restore" -> {
             changes += "POST $path $sent"
             val input = json.decodeFromString<DiaryRestoreInput>(sent)
-            input.entries.forEach { e ->
-                if (diaryEntriesOf(e.date).none { it.id == e.id }) {
-                    val food = e.foodName?.let { LoggedFood(e.ingredientId, it, e.amount ?: 0.0, e.unit.orEmpty(), e.counted) }
-                    diaryEntries[e.date] = diaryEntriesOf(e.date) + DiaryEntry(e.id, e.date, e.time, e.description, e.kcal, e.proteinG, e.carbsG, e.fatG, e.fibreG, food)
-                }
-            }
-            diaryEntries[input.date] = diaryEntriesOf(input.date).sortedBy { it.id }
-            json.encodeToString(DiaryCopied(diaryDay(input.date), input.entries.map { it.id }))
+            val entries = removedForUndo.remove(input.key) ?: return null // answered 404, as a key the server does not keep
+            entries.forEach { e -> diaryEntries[e.date] = (diaryEntriesOf(e.date) + e).sortedBy { it.id } }
+            json.encodeToString(diaryDay(entries.first().date))
         }
         method == "POST" && path == "/api/combos/from-group" -> {
             changes += "POST $path $sent"

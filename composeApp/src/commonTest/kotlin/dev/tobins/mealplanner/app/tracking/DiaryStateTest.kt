@@ -10,7 +10,6 @@ import dev.tobins.mealplanner.api.DiaryRemoved
 import dev.tobins.mealplanner.api.DiaryRestoreInput
 import dev.tobins.mealplanner.api.EntryPlaceInput
 import dev.tobins.mealplanner.api.Portion
-import dev.tobins.mealplanner.api.RemovedEntry
 import dev.tobins.mealplanner.api.DiaryDay
 import dev.tobins.mealplanner.api.DiaryEntry
 import dev.tobins.mealplanner.api.DiaryGroup
@@ -209,21 +208,23 @@ class DiaryStateTest {
             val all = (listOf("2026-11-18") + otherDays.keys).flatMap { on(it) }
             val removed = all.filter { it.id in input.entryIds }
             (listOf("2026-11-18") + otherDays.keys).forEach { d -> set(d, on(d).filterNot { it.id in input.entryIds }) }
-            return DiaryRemoved(
-                build(input.date, on(input.date)),
-                removed.map { RemovedEntry(it.id, it.date, it.time, description = it.description, kcal = it.kcal, proteinG = it.proteinG, carbsG = it.carbsG, fatG = it.fatG, fibreG = it.fibreG, ingredientId = it.food?.ingredientId, foodName = it.food?.name, amount = it.food?.amount, unit = it.food?.unit) },
-            )
+            // As the server: what it took is kept under a key of its own, which brings it back once.
+            val key = removed.takeIf { it.isNotEmpty() }?.let { "key${kept.size + used.size}".also { k -> kept[k] = it } }
+            return DiaryRemoved(build(input.date, on(input.date)), removed.map { it.id }, key)
         }
 
-        override suspend fun restoreEntries(input: DiaryRestoreInput): DiaryCopied {
-            call("restore ${input.entries.joinToString(",") { it.id.toString() }}")
-            input.entries.forEach { e ->
-                if (on(e.date).none { it.id == e.id }) {
-                    val food = e.foodName?.let { LoggedFood(e.ingredientId, it, e.amount!!, e.unit!!) }
-                    set(e.date, (on(e.date) + DiaryEntry(e.id, e.date, e.time, e.description, e.kcal, e.proteinG, e.carbsG, e.fatG, e.fibreG, food)).sortedBy { it.id })
-                }
-            }
-            return DiaryCopied(build(input.date, on(input.date)), input.entries.map { it.id })
+        /** What each removal took, by its key, until it is brought back; and the keys used. */
+        val kept = mutableMapOf<String, List<DiaryEntry>>()
+        private val used = mutableSetOf<String>()
+
+        override suspend fun restoreEntries(input: DiaryRestoreInput): DiaryDay {
+            val entries = kept.remove(input.key)
+            call("restore ${entries.orEmpty().joinToString(",") { it.id.toString() }}")
+            if (entries == null) throw AppError("Nothing to bring back: it was not removed just now")
+            used += input.key
+            entries.forEach { e -> set(e.date, (on(e.date) + e).sortedBy { it.id }) }
+            val date = entries.first().date
+            return build(date, on(date))
         }
 
         override suspend fun comboFromGroup(input: ComboFromGroupInput): Combo {
@@ -883,8 +884,8 @@ class DiaryStateTest {
         screen.state.press(skyr)
         assertNull(screen.state.sheet, "the foods are still loading")
         assertNull(screen.state.inDialog)
-        screen.state.loadFoods()
-        assertEquals(skyr, screen.state.opened, "it opens once they are there")
+        settle()
+        assertEquals(skyr, screen.state.opened, "the press asked for them, and it opens once they are there")
         screen.state.close()
 
         screen.state.press(typed)
@@ -893,6 +894,62 @@ class DiaryStateTest {
         screen.state.press(bread)
         assertEquals(bread, screen.state.inDialog, "its food is gone from the catalogue")
         assertNull(screen.state.sheet)
+    }
+
+    @Test
+    fun theDiaryOpenedAndReloadedAsksForNoFoodsAndAPressedEntryForThemOnce() = runTest {
+        val server = server(skyr, oats, bread).apply { catalogue = listOf(skyrWithPot) }
+        val screen = screen(server)
+        screen.state.refresh()
+        screen.state.reload()
+        screen.state.refresh()
+        screen.state.show(thursday)
+        screen.state.refresh()
+        settle()
+        assertEquals(0, server.asked.count { it == "ingredients" }, "the day needs no list of foods")
+
+        screen.state.show(wednesday)
+        screen.state.press(skyr)
+        settle()
+        screen.state.close()
+        screen.state.press(oats)
+        screen.state.close()
+        screen.state.reload()
+        screen.state.refresh()
+        settle()
+        assertEquals(1, server.asked.count { it == "ingredients" }, "asked for once, by the first entry pressed")
+    }
+
+    @Test
+    fun anEntryWithoutATimeMovedAndUndoneHasNoTimeAndNoGroupAgain() = runTest {
+        val screen = screen(server(skyr, oldEntry))
+        screen.state.refresh()
+        val before = screen.state.shown()
+
+        screen.state.moveEntry(oldEntry, thursday, "08:00")
+        settle()
+        screen.state.undo()
+        settle()
+
+        assertEquals("place 5 $wednesday null null", screen.server.asked.last { it.startsWith("place") }, "back without a time, so in no group")
+        assertEquals(before, screen.state.shown())
+    }
+
+    @Test
+    fun anUndoTheServerNoLongerHasSaysSoAndChangesNothing() = runTest {
+        val screen = entryScreen()
+        screen.state.remove(oats)
+        settle()
+        val key = (screen.state.bar as DiaryState.Removed).key
+        screen.server.kept.remove(key)
+        val before = screen.state.shown()
+
+        screen.state.undo()
+        settle()
+
+        assertEquals(listOf("Nothing to bring back: it was not removed just now."), screen.said)
+        assertEquals(before, screen.state.shown())
+        assertNull(screen.state.bar)
     }
 
     @Test

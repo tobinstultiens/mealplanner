@@ -26,6 +26,7 @@ import dev.tobins.mealplanner.server.shopping.ShopChoice
 import dev.tobins.mealplanner.server.shopping.ShopSections
 import dev.tobins.mealplanner.server.shopping.ShoppingScope
 import dev.tobins.mealplanner.server.shopping.ShoppingStore
+import dev.tobins.mealplanner.server.tracking.RemovedEntries
 import dev.tobins.mealplanner.server.tracking.TrackingScope
 import java.io.File
 import java.time.Instant
@@ -33,7 +34,8 @@ import java.time.LocalDate
 
 /**
  * The stores of one account and the classes with their rules. Built per request; they hold no state of their own (the
- * recipes deleted lately are kept by the server and handed in), so this is cheap. Everything a route reads or writes for a user goes through here,
+ * recipes deleted lately and the diary's entries removed lately are kept by the server and handed in), so this is cheap.
+ * Everything a route reads or writes for a user goes through here,
  * which is what keeps one account's data away from another's.
  */
 class UserScope(
@@ -49,6 +51,8 @@ class UserScope(
     today: () -> LocalDate = ::serverToday,
     /** The recipes deleted lately, which Undo brings back: the server's one keeper of them for every account ([DeletedRecipes]). */
     deletedRecipes: DeletedRecipes = DeletedRecipes(),
+    /** The diary's entries removed lately, which "Undo" brings back: the server's one keeper of them for every account ([RemovedEntries]). */
+    removedEntries: RemovedEntries = RemovedEntries(),
 ) {
     /** The ingredients' and the stock's stores and the classes with their rules ([IngredientScope]). */
     private val ingredientScope = IngredientScope(db, foods, accountId)
@@ -104,7 +108,7 @@ class UserScope(
         )
     }
     /** The tracking's store and the classes with its rules ([TrackingScope]). */
-    val tracking by lazy { TrackingScope(db, accountId, plan.weekMeals, profiles, ingredients, recipes.servings, recipes.picks) }
+    val tracking by lazy { TrackingScope(db, accountId, plan.weekMeals, profiles, ingredients, recipes.servings, recipes.picks, removedEntries.of(accountId)) }
     val notifications by lazy { DueNotifications(shopping.view, plan.weekMeals, plan.spares, tracking.weights::lastWeighed, tracking.weights::weighedOn, profiles, shops::inUse, today) }
     val generation by lazy { generator?.let { GenerationService(it, recipes.edits, recipes.view, recipes.mine, ingredients, stock, profiles, plan.weekMeals, offers, shops::inUse) } }
 }

@@ -16,7 +16,6 @@ import dev.tobins.mealplanner.api.DiaryGroup
 import dev.tobins.mealplanner.api.DiaryRemoveInput
 import dev.tobins.mealplanner.api.DiaryRestoreInput
 import dev.tobins.mealplanner.api.EntryPlaceInput
-import dev.tobins.mealplanner.api.RemovedEntry
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.LogUsualInput
 import dev.tobins.mealplanner.api.MealFoodInput
@@ -318,7 +317,7 @@ internal class DiaryState(
         bar = null
         when (done) {
             is JustLogged -> if (done.entryIds.isNotEmpty()) undoing { listOf(done.entryIds.map { server.remove(it) }.last()) }
-            is Removed -> undoing { listOf(server.restoreEntries(DiaryRestoreInput(done.entries.first().date, done.entries)).day) }
+            is Removed -> undoing { listOf(server.restoreEntries(DiaryRestoreInput(done.key))) }
             is Copied -> undoing { listOf(server.removeEntries(DiaryRemoveInput(done.to, done.entryIds)).day) }
             // The entry goes back to its day, which answers; the day it had moved to is asked for after it.
             is Moved -> undoing { server.placeEntry(done.entryId, done.back).let { back -> if (back.date == done.to) listOf(back) else listOf(back, server.day(done.to)) } }
@@ -387,10 +386,10 @@ internal class DiaryState(
 
     private fun removeAll(entries: List<DiaryEntry>, what: What) {
         val on = date
-        var removed = emptyList<RemovedEntry>()
+        var key: String? = null
         change(
-            action = { server.removeEntries(DiaryRemoveInput(on, entries.map { it.id })).also { removed = it.removed }.day },
-            afterwards = { saved -> if (saved && date == on && removed.isNotEmpty()) showBar(Removed(what, removed)) },
+            action = { server.removeEntries(DiaryRemoveInput(on, entries.map { it.id })).also { key = it.undoKey }.day },
+            afterwards = { saved -> key?.takeIf { saved && date == on }?.let { showBar(Removed(what, it)) } },
         )
     }
 
@@ -433,7 +432,8 @@ internal class DiaryState(
     fun moveEntry(entry: DiaryEntry, to: String, time: String) {
         if (to == entry.date && time == entry.time) return
         val on = date
-        val back = EntryPlaceInput(entry.date, entry.time ?: time, groupOf(entry))
+        // Back as it was: an entry without a time goes back without one, and so in no group.
+        val back = EntryPlaceInput(entry.date, entry.time, entry.time?.let { groupOf(entry) })
         var moved: DiaryDay? = null
         change(
             action = { server.placeEntry(entry.id, EntryPlaceInput(to, time)).also { moved = it }.takeIf { to == on } ?: server.day(on) },
@@ -522,8 +522,22 @@ internal class DiaryState(
      * leaves an entry with the dialog of a typed one. An entry pressed while they load opens once they are there.
      */
     suspend fun loadFoods() {
+        foodsAsked = true
         foods = load { server.ingredients() }
         waiting?.let { press(it) }
+    }
+
+    /** Whether the ingredients were asked for: once, when something needs them ([needFoods]), not with the day. */
+    private var foodsAsked = false
+
+    /**
+     * Asks for the account's ingredients when they were not asked for yet: an entry of a food pressed, or the form of a
+     * food being edited shown again. The diary itself does not need them, so they are not loaded with the day.
+     */
+    fun needFoods() {
+        if (foodsAsked) return
+        foodsAsked = true
+        scope.launch { loadFoods() }
     }
 
     /** The entry whose amount sheet is open (issue 524), and that sheet; both null when none is. */
@@ -554,7 +568,10 @@ internal class DiaryState(
                 opened = entry
                 sheet = AmountSheetState(AmountSheetState.Place(food, logged.amount, logged.unit, loggedOn = entry.date), decimal())
             }
-            id != null && foods is Load.Loading -> waiting = entry
+            id != null && foods is Load.Loading -> {
+                waiting = entry
+                needFoods()
+            }
             else -> inDialog = entry
         }
     }
@@ -638,8 +655,11 @@ internal class DiaryState(
     /** What the bar says was logged: the food's [name] and its [kcal], and the ids of the [entryIds] it added to the day. */
     class JustLogged(val name: String, val kcal: Int, val entryIds: List<Long>) : Undoable
 
-    /** An entry or a meal [what] removed, with its [entries] as they were, which "Undo" puts back. */
-    class Removed(val what: What, val entries: List<RemovedEntry>) : Undoable
+    /**
+     * An entry or a meal [what] removed, which "Undo" puts back: the server keeps what it took under [key], and only that key
+     * brings it back, once and for a few minutes.
+     */
+    class Removed(val what: What, val key: String) : Undoable
 
     /**
      * [what] copied to [to] at [time] ([again]: the meal logged again now; [withTime]: at another time than its own, which the

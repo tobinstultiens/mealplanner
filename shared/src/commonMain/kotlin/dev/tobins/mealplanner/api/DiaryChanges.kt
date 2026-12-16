@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 /*
  * An entry or a meal of the diary changed as a whole (issue 524): copied to a day and a time, moved there, removed, and
  * brought back by "Undo". Each change answers what "Undo" needs to put the diary back as it was: the ids of what it made,
- * or what it removed.
+ * or the key the server keeps what it removed under.
  */
 
 /**
@@ -25,10 +25,11 @@ data class DiaryCopied(val day: DiaryDay, val entryIds: List<Long>)
 /**
  * Body of `PUT /api/diary/entries/{id}/place`: the entry eaten on [date] (ISO) at [time] (`HH:mm`) instead. With [groupId]
  * it joins that group of the account when the group is still there at that date and time, which is how "Undo" puts an
- * entry back into the meal it was moved out of; else it takes a group of its own. The answer is the [DiaryDay] of [date].
+ * entry back into the meal it was moved out of; else it takes a group of its own. A [time] of null puts it without a time
+ * and in no group, as an entry from before times is: how "Undo" puts such an entry back. The answer is the [DiaryDay] of [date].
  */
 @Serializable
-data class EntryPlaceInput(val date: String, val time: String, val groupId: Long? = null)
+data class EntryPlaceInput(val date: String, val time: String? = null, val groupId: Long? = null)
 
 /**
  * Body of `POST /api/diary/remove`: the account's entries [entryIds] removed, an entry already gone (or never the
@@ -37,44 +38,18 @@ data class EntryPlaceInput(val date: String, val time: String, val groupId: Long
 @Serializable
 data class DiaryRemoveInput(val date: String, val entryIds: List<Long>)
 
-/** The answer of `POST /api/diary/remove`: the [day] asked for as it is then, and each entry [removed] as it was, for "Undo". */
-@Serializable
-data class DiaryRemoved(val day: DiaryDay, val removed: List<RemovedEntry>)
-
 /**
- * An entry as it was before it was removed, every field the server keeps of it, which `POST /api/diary/restore` puts back
- * as it was: with its own id, in its own group (carrying [groupName]), with the numbers it was counted with.
+ * The answer of `POST /api/diary/remove`: the [day] asked for as it is then, the ids of the [entryIds] removed, and the
+ * [undoKey] the server keeps them under for a few minutes, which "Undo" sends to `POST /api/diary/restore`; null when
+ * nothing was removed.
  */
 @Serializable
-data class RemovedEntry(
-    val id: Long,
-    /** ISO date. */
-    val date: String,
-    /** `HH:mm`; null for an entry logged before entries had a time. */
-    val time: String? = null,
-    val groupId: Long? = null,
-    val groupName: String? = null,
-    val description: String,
-    val kcal: Double? = null,
-    val proteinG: Double? = null,
-    val carbsG: Double? = null,
-    val fatG: Double? = null,
-    val fibreG: Double? = null,
-    /** The food as picked; all null for a typed entry. */
-    val ingredientId: Long? = null,
-    val foodName: String? = null,
-    val amount: Double? = null,
-    val unit: String? = null,
-    val counted: Boolean = true,
-    /** When the food was picked or its amount changed (an instant). */
-    val pickedAt: String? = null,
-    /** The pick of the week this entry is a serving of (issue 471). */
-    val pickId: Long? = null,
-)
+data class DiaryRemoved(val day: DiaryDay, val entryIds: List<Long>, val undoKey: String? = null)
 
 /**
- * Body of `POST /api/diary/restore`: the [entries] a removal answered, put back, and the day [date] answered. An entry that
- * is back already is left as it is, so a second "Undo" changes nothing. The answer is a [DiaryCopied] with the ids put back.
+ * Body of `POST /api/diary/restore`: the [key] a removal answered. What that removal took is put back as it was, with the
+ * same ids, for the account that removed it and once; a key that is unknown, another account's, used or too old brings
+ * nothing back (404), nor does an entry whose id was taken meanwhile (409). The answer is the [DiaryDay] the entries are on.
  */
 @Serializable
-data class DiaryRestoreInput(val date: String, val entries: List<RemovedEntry>)
+data class DiaryRestoreInput(val key: String)

@@ -156,7 +156,9 @@ internal fun DiaryScreen(api: ApiClient, onOpenRecipe: (Long) -> Unit, onOpenRec
     LaunchedEffect(state, state.date, state.today, state.reloads, frontReturns) { state.refreshUsual() }
 
     // The account's foods, for the amount sheet an entry opens at its first press and for "Edit food".
-    LaunchedEffect(state, state.reloads, editFood) { state.loadFoods() }
+    // The ingredients only when something needs them: a pressed entry asks for them itself, and so does the form of a food
+    // being edited when the screen is made again with it open.
+    LaunchedEffect(state, editFood) { if (editFood != null) state.needFoods() }
     editFood?.let { id -> state.foodOf(id) }?.let { food ->
         NewFoodScreen(api, FoodSource.TYPED, onSaved = { made, _ -> editFood = null; state.foodChanged(made) }, onCancel = { editFood = null }, edit = food, catalogue = state.foods.let { (it as? Load.Ready)?.value.orEmpty() })
         return

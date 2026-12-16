@@ -1,6 +1,5 @@
 package dev.tobins.mealplanner.server.tracking
 
-import dev.tobins.mealplanner.api.RemovedEntry
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.db.FoodLog
 import dev.tobins.mealplanner.server.db.SelectComboFoods
@@ -104,8 +103,8 @@ class TrackingStore(private val db: Database, private val userId: Long) {
         return q.lastInsertedId().executeAsOne()
     }
 
-    /** Entry [id] on [date] at [time], in the account's group [groupId]. */
-    fun updatePlace(id: Long, date: String, time: String, groupId: Long) =
+    /** Entry [id] on [date] at [time], in the account's group [groupId]; without a time, in none. */
+    fun updatePlace(id: Long, date: String, time: String?, groupId: Long?) =
         q.updateLogPlace(date = date, time = time, groupId = groupId, userId = userId, id = id)
 
     /** Whether the account has the group [id]. */
@@ -118,14 +117,14 @@ class TrackingStore(private val db: Database, private val userId: Long) {
     fun restoreGroup(id: Long, name: String?) = q.restoreLogGroup(id = id, userId = userId, name = name)
 
     /**
-     * [entry] brought back with its own id as the account's; nothing when that id is taken. Its group, food and pick are
-     * kept while they are the account's, else none.
+     * [entry], a row of this table removed lately, brought back with its own id as the account's, in the account's group
+     * [groupId]; nothing when that id is taken. Its group, food and pick are kept while they are the account's, else none.
      */
-    fun restoreEntry(entry: RemovedEntry) = q.restoreLog(
-        id = entry.id, userId = userId, date = entry.date, time = entry.time, groupId = entry.groupId, description = entry.description,
+    fun restoreEntry(entry: FoodLog, groupId: Long?) = q.restoreLog(
+        id = entry.id, userId = userId, date = entry.date, time = entry.time, groupId = groupId, description = entry.description,
         kcal = entry.kcal, proteinG = entry.proteinG, carbsG = entry.carbsG, fatG = entry.fatG, fibreG = entry.fibreG,
         ingredientId = entry.ingredientId, foodName = entry.foodName, amount = entry.amount, unit = entry.unit,
-        counted = if (entry.counted) 1 else 0, pickedAt = entry.pickedAt, pickId = entry.pickId,
+        counted = entry.counted, pickedAt = entry.pickedAt, pickId = entry.pickId,
     )
 
     /** The account's weighings, oldest first. */

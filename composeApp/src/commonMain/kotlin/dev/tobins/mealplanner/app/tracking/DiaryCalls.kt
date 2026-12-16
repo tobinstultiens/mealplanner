@@ -86,8 +86,8 @@ suspend fun ApiClient.removeEntries(input: DiaryRemoveInput): DiaryRemoved = htt
     setBody(input)
 }.body()
 
-/** The entries a removal answered put back as they were; answers [input]'s day and their ids. */
-suspend fun ApiClient.restoreEntries(input: DiaryRestoreInput): DiaryCopied = http.post("api/diary/restore") {
+/** What the removal of key [DiaryRestoreInput.key] took, put back as it was by the server; answers the day it is on. */
+suspend fun ApiClient.restoreEntries(input: DiaryRestoreInput): DiaryDay = http.post("api/diary/restore") {
     contentType(ContentType.Application.Json)
     setBody(input)
 }.body()

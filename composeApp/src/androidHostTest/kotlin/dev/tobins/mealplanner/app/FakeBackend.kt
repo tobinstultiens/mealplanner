@@ -340,6 +340,9 @@ class FakeBackend(
     /** The account's combos (issue 468); one made on the log-food screen stays. */
     internal val combos: MutableList<Combo> = CopyOnWriteArrayList(startingCombos())
 
+    /** What each removal of the diary took, by the key it answered, until "Undo" brings it back (issue 524). */
+    internal val removedForUndo: MutableMap<String, List<DiaryEntry>> = java.util.concurrent.ConcurrentHashMap()
+
     /** Every day of the diary, by date, once it is asked for; see [diaryEntriesOf]. */
     internal val diaryEntries: MutableMap<String, List<DiaryEntry>> = java.util.concurrent.ConcurrentHashMap()
 

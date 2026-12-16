@@ -44,6 +44,7 @@ import dev.tobins.mealplanner.server.recipes.recipeRoutes
 import dev.tobins.mealplanner.server.accounts.registrationRoutes
 import dev.tobins.mealplanner.server.shopping.shoppingRoutes
 import dev.tobins.mealplanner.server.shopping.weekShoppingRoutes
+import dev.tobins.mealplanner.server.tracking.RemovedEntries
 import dev.tobins.mealplanner.server.tracking.trackingRoutes
 import io.ktor.server.plugins.compression.Compression
 import io.ktor.server.plugins.compression.gzip
@@ -212,9 +213,12 @@ fun Application.module(
     val users = AccountStore(database)
     val logins = Logins(users)
     // Everything else belongs to one account and is reached through its scope. The recipes deleted lately are kept for Undo
-    // in one place for the server, as a scope is built for each request; each account reaches only its own.
+    // in one place for the server, as a scope is built for each request; each account reaches only its own. So are the
+    // diary's entries removed lately (issue 524).
     val deletedRecipes = DeletedRecipes()
-    fun scope(accountId: Long) = UserScope(accountId, database, foods, offers, prices, generator, config.imageDir, today, deletedRecipes)
+    val removedEntries = RemovedEntries()
+    fun scope(accountId: Long) =
+        UserScope(accountId, database, foods, offers, prices, generator, config.imageDir, today, deletedRecipes, removedEntries)
     val serverSite = CookingSync.serverSite(config.cookingRepo, config.cookingRepoUrl, config.dataDir)
     val cooking = CookingSync(users, config.dataDir, serverSite, config.cookingRepoShared, ::scope, config.cookingFetchInterval)
 

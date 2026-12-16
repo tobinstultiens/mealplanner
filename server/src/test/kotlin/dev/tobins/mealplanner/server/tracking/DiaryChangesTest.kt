@@ -10,10 +10,21 @@ import dev.tobins.mealplanner.api.DiaryRestoreInput
 import dev.tobins.mealplanner.api.EntryPlaceInput
 import dev.tobins.mealplanner.api.LogFoodsInput
 import dev.tobins.mealplanner.api.LogPickInput
+import dev.tobins.mealplanner.api.LogTypedInput
 import dev.tobins.mealplanner.api.LogUsualInput
 import dev.tobins.mealplanner.api.MealFoodInput
+import dev.tobins.mealplanner.api.TypedEntry
 import dev.tobins.mealplanner.api.UsualLogged
 import dev.tobins.mealplanner.api.WeekPicks
+import dev.tobins.mealplanner.server.NotFoundException
+import dev.tobins.mealplanner.server.UserScope
+import dev.tobins.mealplanner.server.accounts.AccountStore
+import dev.tobins.mealplanner.server.accounts.Identity
+import dev.tobins.mealplanner.server.accounts.Logins
+import dev.tobins.mealplanner.server.ingredients.FoodStore
+import dev.tobins.mealplanner.server.ingredients.NevoFoods
+import dev.tobins.mealplanner.server.openDatabase
+import dev.tobins.mealplanner.server.prices.PriceScope
 import dev.tobins.mealplanner.server.recipes.PICK_WEEK
 import dev.tobins.mealplanner.server.recipes.PickKitchen
 import dev.tobins.mealplanner.server.recipes.answer
@@ -28,10 +39,16 @@ import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
 import io.ktor.server.testing.testApplication
+import java.time.Duration
+import java.time.Instant
+import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -61,6 +78,8 @@ class DiaryChangesTest {
     private suspend fun HttpClient.remove(date: String, ids: List<Long>): DiaryRemoved =
         answer(post("/api/diary/remove") { setBody(DiaryRemoveInput(date, ids)) }, HttpStatusCode.OK).body()
 
+    private suspend fun HttpClient.restore(key: String?) = post("/api/diary/restore") { setBody(DiaryRestoreInput(key!!)) }
+
     /** What an entry is, apart from its id: its day, time, food, amount, unit and numbers. */
     private fun DiaryEntry.what() = listOf(date, time, description, food?.ingredientId, food?.name, food?.amount, food?.unit, kcal, proteinG, carbsG, fatG, fibreG)
 
@@ -85,10 +104,11 @@ class DiaryChangesTest {
         // Undo: the ids the copy answered are removed, and Thursday is empty again; a second Undo answers cleanly.
         val undone = http.remove(thursday, copied.entryIds)
         assertEquals(emptyList(), undone.day.groups)
-        assertEquals(copied.entryIds, undone.removed.map { it.id })
+        assertEquals(copied.entryIds, undone.entryIds)
         assertEquals(emptyList(), http.day(thursday).groups)
         val again = http.remove(thursday, copied.entryIds)
-        assertEquals(emptyList(), again.removed)
+        assertEquals(emptyList(), again.entryIds)
+        assertNull(again.undoKey, "nothing removed, nothing to bring back")
         assertEquals(meal, http.day(wednesday).groups.single())
     }
 
@@ -134,14 +154,13 @@ class DiaryChangesTest {
 
         val removed = http.remove(wednesday, meal.entries.map { it.id })
         assertEquals(emptyList(), removed.day.groups)
-        assertEquals(listOf("Beef bowl", "Beef bowl"), removed.removed.map { it.groupName })
+        assertEquals(meal.entries.map { it.id }, removed.entryIds)
 
-        val back = answer(http.post("/api/diary/restore") { setBody(DiaryRestoreInput(wednesday, removed.removed)) }, HttpStatusCode.OK).body<DiaryCopied>()
-        assertEquals(before, back.day, "the day is as it was: the same ids, group, name, time and numbers")
-        assertEquals(meal.entries.map { it.id }, back.entryIds)
+        val back = answer(http.restore(removed.undoKey), HttpStatusCode.OK).body<DiaryDay>()
+        assertEquals(before, back, "the day is as it was: the same ids, group, name, time and numbers")
 
-        val twice = answer(http.post("/api/diary/restore") { setBody(DiaryRestoreInput(wednesday, removed.removed)) }, HttpStatusCode.OK).body<DiaryCopied>()
-        assertEquals(before, twice.day, "a second Undo puts nothing back twice")
+        answer(http.restore(removed.undoKey), HttpStatusCode.NotFound)
+        assertEquals(before, http.day(wednesday), "a key works once: a second Undo puts nothing back twice")
     }
 
     @Test
@@ -154,9 +173,9 @@ class DiaryChangesTest {
 
         val removed = http.remove(wednesday, listOf(lentils.id))
         assertEquals(1, removed.day.groups.single().entries.size)
-        val back = answer(http.post("/api/diary/restore") { setBody(DiaryRestoreInput(wednesday, removed.removed)) }, HttpStatusCode.OK).body<DiaryCopied>()
+        val back = answer(http.restore(removed.undoKey), HttpStatusCode.OK).body<DiaryDay>()
 
-        assertEquals(before, back.day)
+        assertEquals(before, back)
     }
 
     @Test
@@ -228,12 +247,13 @@ class DiaryChangesTest {
         answer(bob.copyGroup(meal.id, thursday, "12:30"), HttpStatusCode.NotFound)
         answer(bob.post("/api/diary/entries/${beef.id}/copy") { setBody(DiaryCopyInput(thursday, "12:30")) }, HttpStatusCode.NotFound)
         answer(bob.put("/api/diary/entries/${beef.id}/place") { setBody(EntryPlaceInput(thursday, "12:30")) }, HttpStatusCode.NotFound)
-        assertEquals(emptyList(), bob.remove(wednesday, listOf(beef.id)).removed, "not bob's to remove")
+        assertEquals(emptyList(), bob.remove(wednesday, listOf(beef.id)).entryIds, "not bob's to remove")
 
-        // Alice removes her meal and puts it back; bob cannot bring her entries back as his, nor the meal she has again.
+        // Alice removes her meal; her key brings nothing back for bob, and still brings it back for her.
         val removed = alice.remove(wednesday, meal.entries.map { it.id })
-        alice.post("/api/diary/restore") { setBody(DiaryRestoreInput(wednesday, removed.removed)) }
-        answer(bob.post("/api/diary/restore") { setBody(DiaryRestoreInput(wednesday, removed.removed)) }, HttpStatusCode.NotFound)
+        answer(bob.restore(removed.undoKey), HttpStatusCode.NotFound)
+        assertEquals(emptyList(), bob.day(wednesday).groups)
+        answer(alice.restore(removed.undoKey), HttpStatusCode.OK)
 
         assertEquals(emptyList(), bob.day(wednesday).groups)
         assertEquals(emptyList(), bob.day(thursday).groups)
@@ -242,20 +262,86 @@ class DiaryChangesTest {
     }
 
     @Test
-    fun aRestoredEntryWhoseFoodIsAnotherAccountsKeepsNoFood() = testApplication {
+    fun aRestoreThatNamesTheEntriesItselfIsRefusedAndWritesNothingAndFoodCanStillBeLogged() = testApplication {
         pickServer()
         val alice = pickClient("alice")
         val bob = pickClient("bob")
         val k = alice.pickKitchen()
-        val bobs = bob.pickKitchen()
+        val bobsKitchen = bob.pickKitchen()
         val beef = alice.lunch(k).groups.single().entries[0]
-        val removed = alice.remove(wednesday, listOf(beef.id)).removed.single()
+        val removed = alice.remove(wednesday, listOf(beef.id))
 
-        // A removal sent back with bob's food in it: the entry is alice's again, without a food that is not hers.
-        val back = answer(alice.post("/api/diary/restore") { setBody(DiaryRestoreInput(wednesday, listOf(removed.copy(ingredientId = bobs.beef.id)))) }, HttpStatusCode.OK)
-            .body<DiaryCopied>()
-        val entry = back.day.groups.single().entries.first { it.id == beef.id }
-        assertNull(entry.food?.ingredientId)
-        assertTrue(entry.food?.name == beef.food?.name)
+        // The shape of before: the entries with ids the client chose, the largest one too, and a group id of its own.
+        for (id in listOf(Long.MAX_VALUE, beef.id, beef.id + 1000)) {
+            val body = """{"date":"$wednesday","entries":[{"id":$id,"date":"$wednesday","time":"12:30","groupId":$id,"description":"Beef","kcal":100.0}]}"""
+            val answer = alice.post("/api/diary/restore") { contentType(ContentType.Application.Json); setBody(body) }
+            assertEquals(HttpStatusCode.BadRequest, answer.status, "id $id")
+        }
+        answer(alice.restore("not-a-key-the-server-made"), HttpStatusCode.NotFound)
+        val withKey = """{"key":"${removed.undoKey}","entries":[{"id":${Long.MAX_VALUE},"date":"$wednesday","description":"Beef"}]}"""
+        val bobs = bob.post("/api/diary/restore") { contentType(ContentType.Application.Json); setBody(withKey) }
+        assertTrue(bobs.status.value in 400..499, "alice's key with entries of bob's own choosing: ${bobs.status}")
+
+        assertEquals(1, alice.day(wednesday).groups.single().entries.size, "nothing was written")
+        // Both accounts log on: the ids' counter was not pushed.
+        assertEquals(3, alice.lunch(k).groups.sumOf { it.entries.size }, "the lentils left, and beef and lentils logged again")
+        val bobsDay = answer(bob.post("/api/diary/foods") { setBody(LogFoodsInput(wednesday, "13:00", listOf(MealFoodInput(bobsKitchen.beef.id, 100.0, "g")))) }, HttpStatusCode.Created)
+            .body<DiaryDay>()
+        assertEquals(1, bobsDay.groups.single().entries.size)
+        assertTrue(bobsDay.groups.single().entries.single().id < Long.MAX_VALUE / 2)
+        // And alice's own key still brings her beef back, once.
+        answer(alice.restore(removed.undoKey), HttpStatusCode.OK)
+        assertTrue(alice.day(wednesday).groups.flatMap { it.entries }.any { it.id == beef.id })
+    }
+
+    @Test
+    fun aRemovalIsBroughtBackOnlyWithinTheWindow() {
+        var now = Instant.parse("2026-11-18T12:00:00Z")
+        val alice = scope(RemovedEntries(Duration.ofMinutes(5)) { now })
+        val log = { time: String -> alice.tracking.foodLog.logTyped(LogTypedInput(wednesday, time, TypedEntry("Yoghurt", 150.0))).groups.single { it.time == time }.entries.single().id }
+        val first = log("08:00")
+        val second = log("09:00")
+
+        val early = alice.tracking.changes.remove(DiaryRemoveInput(wednesday, listOf(first))).undoKey!!
+        now += Duration.ofMinutes(4)
+        val late = alice.tracking.changes.remove(DiaryRemoveInput(wednesday, listOf(second))).undoKey!!
+        assertEquals(listOf(first), alice.tracking.changes.restore(DiaryRestoreInput(early)).groups.flatMap { g -> g.entries.map { it.id } }, "four minutes on")
+        now += Duration.ofMinutes(5).plusSeconds(1)
+
+        assertFailsWith<NotFoundException>("five minutes and a second on") { alice.tracking.changes.restore(DiaryRestoreInput(late)) }
+        assertEquals(listOf(first), alice.tracking.diary.day(wednesday).groups.flatMap { g -> g.entries.map { it.id } })
+    }
+
+    @Test
+    fun anEntryWithoutATimeMovedAndPutBackHasNoTimeAndNoGroupAgain() = testApplication {
+        pickServer()
+        val http = pickClient("alice")
+        http.pickKitchen()
+        // An entry without a time, as every entry from before the diary is: placed so, it has no group either.
+        val logged = answer(http.post("/api/diary/typed") { setBody(LogTypedInput(wednesday, "08:00", TypedEntry("Old soup", 200.0))) }, HttpStatusCode.Created)
+            .body<DiaryDay>().groups.single()
+        val before = answer(http.put("/api/diary/entries/${logged.entries.single().id}/place") { setBody(EntryPlaceInput(wednesday, null)) }, HttpStatusCode.OK)
+            .body<DiaryDay>()
+        assertEquals(emptyList(), before.groups, "its group went with its time")
+        val soup = before.untimed.single()
+        assertNull(soup.time)
+
+        val moved = answer(http.put("/api/diary/entries/${soup.id}/place") { setBody(EntryPlaceInput(thursday, "12:00")) }, HttpStatusCode.OK).body<DiaryDay>()
+        assertEquals(listOf(soup.id), moved.groups.single().entries.map { it.id })
+
+        val undone = answer(http.put("/api/diary/entries/${soup.id}/place") { setBody(EntryPlaceInput(wednesday, null)) }, HttpStatusCode.OK).body<DiaryDay>()
+        assertEquals(before, undone, "without a time and in no group, as it was")
+        assertEquals(emptyList(), http.day(thursday).groups, "the group it had there went with it")
+    }
+
+    /** Alice's scope on a database of her own, keeping her removed entries in [removed]. */
+    private fun scope(removed: RemovedEntries): UserScope {
+        val db = openDatabase("jdbc:sqlite::memory:").second
+        val foods = NevoFoods(FoodStore(db))
+        val prices = PriceScope(db, emptyList(), null, foods)
+        return UserScope(
+            Logins(AccountStore(db)).resolve(Identity("alice", "alice")).id, db, foods, prices.offers, prices.prices, null,
+            createTempDirectory("pictures").toFile(), removedEntries = removed,
+        )
     }
 }

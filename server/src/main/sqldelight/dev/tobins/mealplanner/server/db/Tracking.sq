@@ -234,11 +234,13 @@ UPDATE foodLog SET date = :date, time = :time, groupId = :groupId WHERE userId =
 selectLogGroup:
 SELECT id, name FROM foodLogGroup WHERE userId = :userId AND id = :id;
 
--- A removed group of the account brought back with its own id and name; nothing when that id is taken.
+-- A group of the account removed lately brought back with its own id and name (the id is the server's own, kept in
+-- memory for "Undo", never one a client sent); nothing when that id is taken.
 restoreLogGroup:
 INSERT OR IGNORE INTO foodLogGroup (id, userId, name) VALUES (:id, :userId, :name);
 
--- A removed entry of the account brought back with its own id, as it was; nothing when that id is taken. Its group, food
+-- An entry of the account removed lately brought back with its own id, as it was (the row is the server's own, kept in
+-- memory for "Undo", never one a client sent); nothing when that id is taken. Its group, food
 -- and pick are kept only while they are the account's: one gone since is none, as it would have been for the entry kept.
 restoreLog:
 INSERT OR IGNORE INTO foodLog (id, userId, date, time, groupId, description, kcal, proteinG, carbsG, fatG, fibreG, ingredientId, foodName, amount, unit, counted, pickedAt, pickId)
