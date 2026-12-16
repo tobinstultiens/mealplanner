@@ -84,13 +84,17 @@ class LogFoodStateTest {
             return answer()
         }
 
-        /** The day as the server answers it: what was logged before this test, and a group more for each logging, as the server numbers them. */
-        private var groups = listOf(DiaryGroup(1, "08:00", listOf(DiaryEntry(1, "2026-11-18", "08:00", "1 piece Toast", kcal = 100.0))))
+        /** The day as the server answers it: what was logged before this test, at the time the tests log at, and a group more for each logging. */
+        private var groups = listOf(DiaryGroup(1, "16:20", listOf(DiaryEntry(1, "2026-11-18", "16:20", "1 piece Toast", kcal = 100.0))))
         private var nextId = 2L
+
+        /** A server from before the routes named the entries they added. */
+        var namesNoEntries = false
 
         private fun answer(vararg kcal: Double): DiaryDay {
             groups = groups + DiaryGroup(nextId, "16:20", kcal.map { DiaryEntry(nextId++, "2026-11-18", "16:20", "food", kcal = it) })
-            return DiaryDay("2026-11-18", null, emptyList(), groups, DiaryTotals())
+            val added = groups.last().entries.map { it.id }.takeUnless { namesNoEntries }.orEmpty()
+            return DiaryDay("2026-11-18", null, emptyList(), groups, DiaryTotals(), added)
         }
 
         override suspend fun ingredients() = call("ingredients") { catalogue }
@@ -416,6 +420,33 @@ class LogFoodStateTest {
         assertEquals("2 foods", logged?.label)
         assertEquals(120, logged?.kcal)
         assertEquals("2026-11-18", logged?.date)
+    }
+
+    @Test
+    fun aLogAtTheTimeOfAGroupThatIsThereHandsBackOnlyTheNewEntries() = runTest {
+        val screen = screen(lately())
+        screen.state.loadAll()
+        screen.state.toggle(screen.state.food("Skyr, plain"))
+        var logged: ScannerState.Logged? = null
+
+        // The fake day has an entry at 16:20 already, the time logged at: it is not in what comes back.
+        screen.state.log { logged = it }
+        advanceUntilIdle()
+
+        assertEquals(listOf(2L), logged?.entryIds)
+    }
+
+    @Test
+    fun aServerThatNamesNoEntriesGivesALogWithNoIdsForTheDiaryToShowNoBarFor() = runTest {
+        val screen = screen(lately().apply { namesNoEntries = true })
+        screen.state.loadAll()
+        screen.state.toggle(screen.state.food("Skyr, plain"))
+        var logged: ScannerState.Logged? = null
+
+        screen.state.log { logged = it }
+        advanceUntilIdle()
+
+        assertEquals(emptyList(), logged?.entryIds)
     }
 
     @Test

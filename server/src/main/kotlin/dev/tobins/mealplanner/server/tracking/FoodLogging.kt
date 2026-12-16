@@ -94,7 +94,11 @@ class FoodLogging(
         day(insertFoods(input.date, null, listOf(MealFoodInput(input.ingredientId, input.amount, input.unit))).date)
 
     /** [input]'s foods eaten together: one group of the day, each counted as [logFood] counts one. Nothing is logged if one fails. */
-    fun logFoods(input: LogFoodsInput): DiaryDay = diary.day(insertFoods(input.date, input.time, input.foods).date)
+    fun logFoods(input: LogFoodsInput): DiaryDay = answered(insertFoods(input.date, input.time, input.foods))
+
+    /** The day [logged] was written on, with the ids of exactly the entries of its group, which no earlier or concurrent logging shares. */
+    private fun answered(logged: Inserted): DiaryDay =
+        diary.day(logged.date).copy(addedEntryIds = store.groupEntries(logged.groupId).map { it.id })
 
     /**
      * Logs the account's combo [LogComboInput.comboId] (another's is not there, 404): its foods as one group of the day that
@@ -103,13 +107,13 @@ class FoodLogging(
      * there is nothing to log (409).
      */
     fun logCombo(input: LogComboInput): DiaryDay {
-        val date = store.writing {
+        val logged = store.writing {
             val combo = combos.find(input.comboId)
             val foods = combo.foods.mapNotNull { food -> food.ingredientId?.let { MealFoodInput(it, food.amount, food.unit) } }
             if (foods.isEmpty()) throw ConflictException("None of the foods of ${combo.name} is among your foods any more")
-            insertFoods(input.date, input.time, foods, combo.name).date
+            insertFoods(input.date, input.time, foods, combo.name)
         }
-        return diary.day(date)
+        return answered(logged)
     }
 
     /**

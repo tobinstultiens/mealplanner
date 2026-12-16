@@ -493,6 +493,16 @@ class DiaryStateTest {
     }
 
     @Test
+    fun aLogThatNamesNoEntriesShowsNoBarAsThereIsNothingToUndo() = runTest {
+        val screen = screen(usualServer())
+        screen.state.refresh()
+
+        screen.state.scanned(wednesday, DiaryState.JustLogged("Skyr", 60, emptyList()))
+
+        assertNull(screen.state.justLogged)
+    }
+
+    @Test
     fun aLogThatAnswersAfterAnotherDayWasShownShowsNoBar() = runTest {
         val server = usualServer()
         val screen = screen(server)

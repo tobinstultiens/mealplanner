@@ -308,12 +308,13 @@ internal class DiaryState(
 
     /**
      * What the scanner logged on [on] (issue 523): the day is asked again, and the bar names [logged] with "Undo" for
-     * [UNDO_MILLIS], as after [logUsual], when that day is the one shown.
+     * [UNDO_MILLIS], as after [logUsual], when that day is the one shown. A log that names no entries (a server from before
+     * it answered them) has nothing "Undo" could take out: no bar.
      */
     fun scanned(on: String, logged: JustLogged) {
         foodsMayHaveChanged()
         reload()
-        if (date == on) showBar(logged)
+        if (date == on && logged.entryIds.isNotEmpty()) showBar(logged)
     }
 
     /**

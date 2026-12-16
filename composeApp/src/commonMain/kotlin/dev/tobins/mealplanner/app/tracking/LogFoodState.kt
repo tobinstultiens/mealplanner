@@ -555,9 +555,9 @@ internal class LogFoodState(
     }
 
     /**
-     * Sends the foods, then the combos, then the recipes picked; what they added, or null when one failed. Each sending adds
-     * one group to the day it answers: the one holding the newest entry (ids only grow), and its entries are what "Undo"
-     * takes out: the routes answer the day only, and nothing logged before is in that group.
+     * Sends the foods, then the combos, then the recipes picked; what they added, or null when one failed. Each answer names
+     * the ids of exactly the entries that call inserted ([DiaryDay.addedEntryIds]), which "Undo" removes. A server from before
+     * it answers none: the log then has no ids and the diary shows no bar for it, as nothing is guessed.
      */
     private suspend fun sendPicks(): ScannerState.Logged? {
         val sent = picks.toList()
@@ -565,21 +565,25 @@ internal class LogFoodState(
         val foods = pickedFoods
         if (foods.isNotEmpty()) {
             val input = LogFoodsInput(date, time, foods.map { MealFoodInput(it.ingredientId, it.amount, it.unit) })
-            added += newestGroup(went { server.logFoods(input) } ?: return null)
+            added += addedBy(went { server.logFoods(input) } ?: return null)
             picks.removeAll(foods)
         }
         for (pick in picks.filterIsInstance<Pick.OfCombo>()) {
-            added += newestGroup(went { server.logCombo(LogComboInput(date, time, pick.comboId)) } ?: return null)
+            added += addedBy(went { server.logCombo(LogComboInput(date, time, pick.comboId)) } ?: return null)
             picks.remove(pick)
         }
         for (pick in picks.filterIsInstance<Pick.OfRecipe>()) {
-            added += newestGroup(went { server.logRecipe(LogRecipeInput(date, time, pick.recipeId)) } ?: return null)
+            added += addedBy(went { server.logRecipe(LogRecipeInput(date, time, pick.recipeId)) } ?: return null)
             picks.remove(pick)
         }
         return ScannerState.Logged(date, labelOf(sent, added.size), added.sumOf { it.kcal ?: 0.0 }.roundToInt(), added.map { it.id })
     }
 
-    private fun newestGroup(day: DiaryDay): List<DiaryEntry> = day.groups.maxByOrNull { group -> group.entries.maxOfOrNull { it.id } ?: 0L }?.entries.orEmpty()
+    /** The entries of [day] that the call it answered added. */
+    private fun addedBy(day: DiaryDay): List<DiaryEntry> {
+        val ids = day.addedEntryIds.toSet()
+        return (day.untimed + day.groups.flatMap { it.entries }).filter { it.id in ids }
+    }
 
     /** What the bar calls what was logged: the name of the one food, combo or recipe, else how many foods [entries] were. */
     private fun labelOf(sent: List<Pick>, entries: Int): String =

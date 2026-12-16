@@ -30,17 +30,18 @@ class EatenServings(
     fun logRecipe(input: LogRecipeInput): DiaryDay = log(input.date, input.time, pickId = null) { servings.eaten(input.recipeId) }
 
     /**
-     * Writes the [serving] on [date] at [time] or now, of [pickId] when it is a pick's, and answers its day. The serving is
+     * Writes the [serving] on [date] at [time] or now, of [pickId] when it is a pick's, and answers its day with the id of the entry it added. The serving is
      * read in the transaction that writes it: the last serving of a pick is taken once.
      */
     private fun log(date: String, time: String?, pickId: Long?, serving: () -> ServingEaten): DiaryDay {
         val day = parseDate(date).toString()
         val at = time?.let(::parseTime) ?: now().format(TIME)
-        store.writing {
+        val group = store.writing {
             val eaten = serving()
             val numbers = eaten.perServing.let { Numbers(it?.kcal, it?.proteinG, it?.carbsG, it?.fatG, it?.fibreG) }
-            store.insertServing(day, at, store.newGroup(eaten.title), "1 serving ${eaten.title}", numbers, pickId)
+            store.newGroup(eaten.title).also { store.insertServing(day, at, it, "1 serving ${eaten.title}", numbers, pickId) }
         }
-        return diary.day(day)
+        // The group is new with this call, so its entry is the one inserted and no other.
+        return diary.day(day).copy(addedEntryIds = store.groupEntries(group).map { it.id })
     }
 }

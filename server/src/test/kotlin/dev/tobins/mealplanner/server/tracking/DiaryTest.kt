@@ -161,7 +161,7 @@ class DiaryTest {
         assertEquals(listOf("08:00" to listOf("1 bar Protein bar"), "15:30" to listOf("1 piece Banana")), timeline(day))
         assertEquals(listOf(180.0, 13.5, null, null, 2.25), numbers(day.groups.first().entries.single()))
         assertEquals(listOf(288.0, 14.7, 24.0, 0.0, 4.65), numbers(day.eaten))
-        assertEquals(day, http.diary(), "the day reads back as logged")
+        assertEquals(day.copy(addedEntryIds = emptyList()), http.diary(), "the day reads back as logged")
         assertEquals(emptyList(), day.untimed)
         assertEquals(2000, day.targets?.kcal)
 
@@ -194,7 +194,7 @@ class DiaryTest {
         }
         answer(refused, HttpStatusCode.BadRequest)
         answer(http.post("/api/diary/foods") { setBody(LogFoodsInput(date, "13:00", emptyList())) }, HttpStatusCode.BadRequest)
-        assertEquals(day, http.diary())
+        assertEquals(day.copy(addedEntryIds = emptyList()), http.diary())
     }
 
     @Test

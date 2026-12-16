@@ -226,7 +226,7 @@ class FoodLogTest {
         val k = http.kitchen()
 
         val day = ok(http.post("/api/diary/foods") { setBody(LogFoodsInput(week, "16:00", listOf(MealFoodInput(k.bar.id, 150.0, "g")))) }, HttpStatusCode.Created).body<DiaryDay>()
-        assertEquals(day, http.get("/api/diary/$week").body<DiaryDay>())
+        assertEquals(day.copy(addedEntryIds = emptyList()), http.get("/api/diary/$week").body<DiaryDay>())
 
         val entry = day.groups.single().entries.single()
         assertEquals(LoggedFood(k.bar.id, "Protein bar", 150.0, "g"), entry.food, "150 g, not bars")

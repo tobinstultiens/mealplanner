@@ -56,12 +56,12 @@ class EatenServingsTest {
         val entry = group.entries.single()
         assertEquals(listOf(420.0, 49.0, 17.0, 8.0, 9.0), numbers(entry))
         assertEquals(listOf(420.0, 49.0, 17.0, 8.0, 9.0), day.eaten.let { listOf(it.kcal, it.proteinG, it.carbsG, it.fatG, it.fibreG) }.map(::rounded))
-        assertEquals(day, http.get("/api/diary/$date").body<DiaryDay>())
+        assertEquals(day.copy(addedEntryIds = emptyList()), http.get("/api/diary/$date").body<DiaryDay>())
         assertEquals(listOf(1, 1, 0), http.picks().picks.single().let { listOf(it.servings, it.servingsEaten, it.servingsLeft) })
 
         // Its one serving is eaten: there is none left to log, until the entry is removed from the diary.
         answer(http.post("/api/diary/picks") { setBody(LogPickInput(date, "20:00", pick.id)) }, HttpStatusCode.Conflict)
-        assertEquals(day, http.get("/api/diary/$date").body<DiaryDay>())
+        assertEquals(day.copy(addedEntryIds = emptyList()), http.get("/api/diary/$date").body<DiaryDay>())
         answer(http.delete("/api/diary/entries/${entry.id}"), HttpStatusCode.OK)
         assertEquals(listOf(1, 0, 1), http.picks().picks.single().let { listOf(it.servings, it.servingsEaten, it.servingsLeft) })
     }
@@ -139,9 +139,9 @@ class EatenServingsTest {
         val day = answer(http.post("/api/diary/picks") { setBody(LogPickInput(date, "19:00", pick.id)) }, HttpStatusCode.Created).body<DiaryDay>()
 
         answer(http.delete("/api/picks/$PICK_WEEK/${stew.id}"), HttpStatusCode.OK)
-        assertEquals(day, http.get("/api/diary/$date").body<DiaryDay>())
+        assertEquals(day.copy(addedEntryIds = emptyList()), http.get("/api/diary/$date").body<DiaryDay>())
         answer(http.delete("/api/recipes/${stew.id}"), HttpStatusCode.NoContent)
-        assertEquals(day, http.get("/api/diary/$date").body<DiaryDay>())
+        assertEquals(day.copy(addedEntryIds = emptyList()), http.get("/api/diary/$date").body<DiaryDay>())
 
         // Picked again, the new pick has every serving still to eat: the entry was the old pick's.
         val again = http.newRecipe("Stew", 2, "400 | g | Beef")
