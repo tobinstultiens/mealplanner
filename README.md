@@ -670,6 +670,11 @@ opens the same scanner (see "Logging food").
   becomes an ingredient of the account first, as in a recipe.
 - The lists Recent (the foods logged lately, in the amount last used), Combos and Recipes (one serving of each of my recipes,
   ranked as on the Recipes tab). Each row has its kcal, and a plus that picks it; a pick can come from any list.
+- The first list starts with "Usual around 16:00" (issue 527), in a card of its own: the foods and combos that are usual around
+  the hour logged at, by the rule of the diary (`GET /api/diary/usual` asked for the day and the hour of the header, so the
+  list changes with the hour). A usual food is in the amount of last time and shows only there, not again below; a combo is
+  the account's combo of that name, and one that is gone is left out. The foods logged lately follow by when they were last
+  logged. With nothing usual around the hour there is no section, and the other lists and the search have none.
 - A picked food starts in the amount used last (a food found by the search in the amount it starts in in a recipe). A tap on a
   food's name opens the amount sheet (`tracking/AmountSheet.kt`, `AmountSheetState.kt`): the amount it shows, selected so that
   the first key replaces it, typed on the sheet's own number keys; grams (millilitres for a drink) or the food's portion (or a

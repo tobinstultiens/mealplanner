@@ -19,6 +19,8 @@ import dev.tobins.mealplanner.api.RecentFood
 import dev.tobins.mealplanner.api.RecipeOrder
 import dev.tobins.mealplanner.api.RecipeLineInput
 import dev.tobins.mealplanner.api.RecipeServing
+import dev.tobins.mealplanner.api.UsualFood
+import dev.tobins.mealplanner.api.UsualItem
 import dev.tobins.mealplanner.app.FakeBackend
 import dev.tobins.mealplanner.app.FakeBackend.Refusal
 import dev.tobins.mealplanner.app.ui.formatAmount
@@ -55,6 +57,12 @@ internal val recentFoods = listOf(
     RecentFood(304, "Rice cakes", 2.0, "piece"),
     RecentFood(305, "Banana", 1.0, "piece"),
     RecentFood(306, "Cottage cheese", 200.0, "g"),
+)
+
+/** What the account usually eats around the hour on the log-food screen (issue 527): a food that was also logged lately and a combo. */
+internal val logFoodUsual = listOf(
+    UsualFood("Skyr, plain", false, listOf(UsualItem(303, "Skyr, plain", 200.0, "g")), 126.0),
+    UsualFood("Afternoon snack", true, listOf(UsualItem(302, "Apple", 1.0, "piece"), UsualItem(301, "Protein bar, caramel", 1.0, "bar")), 276.0),
 )
 
 /** The account's combos before a test makes one. */

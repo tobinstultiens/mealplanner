@@ -145,6 +145,7 @@ internal fun LogFoodScreen(api: ApiClient, date: String, onBack: () -> Unit, onD
     }
     var namingCombo by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state, state.reloads) { state.loadAll() }
+    LaunchedEffect(state, state.usualHour) { state.loadUsual() }
     LaunchedEffect(state, state.query) { state.searchFoods() }
     // The keyboard makes room below the column instead of sliding the window up under the status bar.
     KeyboardMakesRoom()
@@ -405,25 +406,49 @@ private fun ListCard(state: LogFoodState, onToggle: (LogRow) -> Unit, onEdit: (L
             TextButton(onClick = state::reload) { Text(t(CommonMsg.TRY_AGAIN)) }
         }
         is Load.Ready -> {
-            val shape = MaterialTheme.shapes.medium
-            Column(
-                Modifier.fillMaxWidth().hairlineShadow(shape).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 14.dp, vertical = 4.dp),
-            ) {
-                if (rows.value.isEmpty()) {
-                    Text(emptyText(state), Modifier.padding(vertical = 16.dp), style = text(14), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                rows.value.forEach { row -> ItemRow(row, state.isPicked(row), onToggle = { onToggle(row) }, onEdit = { onEdit(row) }, onAmount = onAmount, enabled = !state.busy) }
-                if (state.tab == LogTab.COMBOS && !state.searching) {
-                    val canSave = state.pickedFoods.isNotEmpty() && !state.busy
-                    Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(enabled = canSave, role = Role.Button, onClick = onSaveCombo), contentAlignment = Alignment.CenterStart) {
-                        Text(
-                            t(TrackingMsg.LOG_SAVE_COMBO), style = text(14, FontWeight.SemiBold),
-                            color = if (canSave) MaterialTheme.appColors.greenText else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+            // The usual foods of the hour come first under their own heading, in a card of their own; the rest follow by when they were last logged.
+            val usual = rows.value.take(state.usualCount)
+            val rest = rows.value.drop(state.usualCount)
+            if (usual.isNotEmpty()) {
+                Text(t(TrackingMsg.USUAL_AROUND, state.usualHour), style = text(13, FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                RowsCard(state, usual, onToggle, onEdit, onAmount)
+            }
+            if (rest.isNotEmpty() || usual.isEmpty()) {
+                RowsCard(state, rest, onToggle, onEdit, onAmount) {
+                    if (state.tab == LogTab.COMBOS && !state.searching) {
+                        val canSave = state.pickedFoods.isNotEmpty() && !state.busy
+                        Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(enabled = canSave, role = Role.Button, onClick = onSaveCombo), contentAlignment = Alignment.CenterStart) {
+                            Text(
+                                t(TrackingMsg.LOG_SAVE_COMBO), style = text(14, FontWeight.SemiBold),
+                                color = if (canSave) MaterialTheme.appColors.greenText else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+/** [rows] in a card, or what the list says when there are none; [footer] is whatever stands under the last row. */
+@Composable
+private fun RowsCard(
+    state: LogFoodState,
+    rows: List<LogRow>,
+    onToggle: (LogRow) -> Unit,
+    onEdit: (LogRow) -> Unit,
+    onAmount: (LogRow.OfFood) -> Unit,
+    footer: @Composable () -> Unit = {},
+) {
+    val shape = MaterialTheme.shapes.medium
+    Column(
+        Modifier.fillMaxWidth().hairlineShadow(shape).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 14.dp, vertical = 4.dp),
+    ) {
+        if (rows.isEmpty()) {
+            Text(emptyText(state), Modifier.padding(vertical = 16.dp), style = text(14), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        rows.forEach { row -> ItemRow(row, state.isPicked(row), onToggle = { onToggle(row) }, onEdit = { onEdit(row) }, onAmount = onAmount, enabled = !state.busy) }
+        footer()
     }
 }
 

@@ -124,6 +124,17 @@ class LogFoodScreenTest {
     }
 
     @Test
+    fun theUsualFoodsOfTheHourStandFirstUnderTheirHeadingAndLogWithTheirAmount() {
+        backend.usual = logFoodUsual
+        show()
+
+        waitFor("Usual around 10:00")
+        waitFor("200 g · 22 g protein")
+        press("Add Skyr, plain")
+        waitFor("126 kcal picked")
+    }
+
+    @Test
     fun twoRecentFoodsAreLoggedTogetherAtTheTimeMovedToAnHourBefore() {
         show()
         waitFor("10:30")

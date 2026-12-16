@@ -18,6 +18,8 @@ import dev.tobins.mealplanner.api.LogRecipeInput
 import dev.tobins.mealplanner.api.MealFoodInput
 import dev.tobins.mealplanner.api.RecentFood
 import dev.tobins.mealplanner.api.RecipeServing
+import dev.tobins.mealplanner.api.UsualAround
+import dev.tobins.mealplanner.api.UsualFood
 import dev.tobins.mealplanner.app.Language
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ingredients.FoodSource
@@ -235,6 +237,9 @@ internal class LogFoodState(
     private var recent: Load<List<RecentFood>> by mutableStateOf(Load.Loading)
     private var combos: Load<List<Combo>> by mutableStateOf(Load.Loading)
     private var recipes: Load<List<RecipeServing>> by mutableStateOf(Load.Loading)
+
+    /** What the server last said is usual around an hour, which [usualRows] uses only while it is the hour logged at; null until it is there or when it could not be had. */
+    private var usualAround: UsualAround? by mutableStateOf(null)
     private val search = FoodSearchState(server)
 
     /** The account's ingredients once loaded. */
@@ -253,10 +258,19 @@ internal class LogFoodState(
 
     /** The rows of the list shown: what the search found while one is typed, else the open tab's. */
     val rows: Load<List<LogRow>> get() = if (searching) results() else when (tab) {
-        LogTab.RECENT -> both(catalogue, recent) { all, lately -> recentRows(all, lately) }
+        LogTab.RECENT -> both(catalogue, recent) { all, lately -> usualRows(all).let { usual -> usual + recentRows(all, lately).filter { row -> usual.none { it.key == row.key } } } }
         LogTab.COMBOS -> both(catalogue, combos) { all, saved -> saved.map { comboRow(it, all) } }
         LogTab.RECIPES -> recipes.map { list -> list.map(::recipeRow) }
     }
+
+    /** The hour the usual foods are around: the hour logged at, `16:00`. */
+    val usualHour: String get() = clock(hourAndMinute(time).first, 0)
+
+    /**
+     * How many rows at the start of [rows] are the usual ones, under "Usual around [usualHour]" (issue 527); the rest follow
+     * by when they were last logged. None on the other tabs, in a search, or while nothing is usual around the hour.
+     */
+    val usualCount: Int get() = ingredients?.takeIf { tab == LogTab.RECENT && !searching }?.let { usualRows(it).size } ?: 0
 
     /** The kcal of everything picked, as the rows say it: the sum of their whole numbers. */
     val pickedKcal: Int get() = picks.sumOf { kcalOf(it) ?: 0 }
@@ -280,6 +294,15 @@ internal class LogFoodState(
         launch { recent = load { server.recentFoods() } }
         launch { combos = load { server.combos() } }
         launch { recipes = load { server.recipes() } }
+    }
+
+    /**
+     * Asks what is usual around [usualHour] on [date], by the rule of the diary; the screen runs it in an effect keyed by the
+     * hour. A failure leaves the list without the section: the foods are all still there below.
+     */
+    suspend fun loadUsual() {
+        val asked = usualHour
+        (load { server.usual(date, asked) } as? Load.Ready)?.let { usualAround = it.value }
     }
 
     /** The search for NEVO foods, after a pause in typing; the screen runs it in an effect keyed by [query]. */
@@ -595,6 +618,23 @@ internal class LogFoodState(
     private fun recentRows(all: List<Ingredient>, lately: List<RecentFood>): List<LogRow> {
         val byId = all.associateBy { it.id }
         return lately.mapNotNull { food -> byId[food.ingredientId]?.let { foodRow(it, food.amount, food.unit) } }
+    }
+
+    /**
+     * The rows of what is usual around the hour logged at: a food in the amount of last time, a combo as the account's combo
+     * of that name now. A food gone from the catalogue and a combo gone or renamed are left out; an answer for another hour is not used.
+     */
+    private fun usualRows(all: List<Ingredient>): List<LogRow> {
+        val usual = usualAround?.takeIf { it.hour == usualHour } ?: return emptyList()
+        val byId = all.associateBy { it.id }
+        val saved = (combos as? Load.Ready)?.value.orEmpty()
+        return usual.usual.mapNotNull { food -> usualRow(food, byId, saved, all) }
+    }
+
+    private fun usualRow(food: UsualFood, byId: Map<Long, Ingredient>, saved: List<Combo>, all: List<Ingredient>): LogRow? {
+        if (food.combo) return saved.firstOrNull { it.name == food.name }?.let { comboRow(it, all) }
+        val item = food.items.singleOrNull() ?: return null
+        return byId[item.ingredientId]?.let { foodRow(it, item.amount, item.unit) }
     }
 
     /** [ingredient]'s row: in the amount picked of it, else in [amount] of [unit]. */
