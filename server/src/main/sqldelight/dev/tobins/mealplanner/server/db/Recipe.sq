@@ -22,7 +22,9 @@ CREATE TABLE recipe (
     removedAt TEXT,                    -- set when the file disappears from the cooking repo
     rating INTEGER,                    -- App-owned: 1 to 5, NULL when not rated
     imageSourceHash TEXT,              -- SHA-256 of the picture file the page shows, as last read; NULL when none
-    imageVersion TEXT,                 -- version of the web-sized copy kept for it; NULL when there is none
+    -- Version of the picture shown, which its address carries: of the web-sized copy of the site's picture in the account's
+    -- folder, or of the account's own photo (recipePhoto) when it has one; NULL when there is neither.
+    imageVersion TEXT,
     addedAt TEXT,                      -- App-owned: when it became one of my recipes; NULL while only in the bank
     inRotation INTEGER NOT NULL DEFAULT 0,  -- App-owned: 1 when it is in the rotation (README, "the rotation")
     -- What a prep kept (issue 234) and whether it was a standard meal (issue 265), features issue 479 removed: no longer
@@ -35,7 +37,15 @@ CREATE TABLE recipe (
     -- list of mine and no rotation, and left out of the bank (selectBank); its lines are the foods, whose units the catalogue
     -- still reads (Ingredient.sq, selectLinkedUnits), so these rows stay.
     slotFoods INTEGER NOT NULL DEFAULT 0,
+    minutes INTEGER,                   -- App-owned: how long it takes, 1 to 9999 minutes (issue 538); NULL: not said
     UNIQUE (userId, sourcePath)
+);
+
+-- The account's own photo of one of its recipes (issue 538), as the server reduced it: a JPEG of at most 800 pixels on its
+-- longest side, some 100 KB. It goes with its recipe. Read and written through the recipe, by the recipe's account.
+CREATE TABLE recipePhoto (
+    recipeId INTEGER PRIMARY KEY REFERENCES recipe(id) ON DELETE CASCADE,
+    jpeg BLOB NOT NULL
 );
 
 CREATE TABLE recipeIngredient (
@@ -71,8 +81,8 @@ selectSynced:
 SELECT id, sourcePath, contentHash, removedAt, addedAt FROM recipe WHERE userId = ? AND source = 'COOKING_SITE';
 
 insertRecipe:
-INSERT INTO recipe (userId, source, sourcePath, contentHash, section, title, tagsJson, servings, instructions, hasIngredientsBlock, problemsJson, kind, addedAt, inRotation)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO recipe (userId, source, sourcePath, contentHash, section, title, tagsJson, servings, instructions, hasIngredientsBlock, problemsJson, kind, addedAt, inRotation, minutes)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 lastInsertId:
 SELECT last_insert_rowid();
@@ -90,7 +100,7 @@ UPDATE recipe SET kind = :kind, mealSlotsJson = :mealSlotsJson WHERE userId = :u
 -- saved with, so a site recipe without an ingredients block has one from then on, and the site's problems are gone.
 updateMine:
 UPDATE recipe SET title = :title, tagsJson = :tagsJson, servings = :servings, instructions = :instructions,
-    hasIngredientsBlock = 1, problemsJson = '[]', editedAt = :editedAt
+    hasIngredientsBlock = 1, problemsJson = '[]', editedAt = :editedAt, minutes = :minutes
 WHERE userId = :userId AND id = :id AND addedAt IS NOT NULL;
 
 deleteMine:
@@ -109,18 +119,19 @@ SELECT * FROM recipe WHERE userId = ? AND sourcePath = ?;
 restoreRecipe:
 INSERT INTO recipe (id, userId, source, sourcePath, contentHash, section, title, tagsJson, servings, instructions,
     hasIngredientsBlock, problemsJson, kind, mealSlotsJson, removedAt, rating, imageSourceHash, imageVersion, addedAt,
-    inRotation, keepsDays, keepsVacuumDays, standardMeal, editedAt, slotFoods)
+    inRotation, keepsDays, keepsVacuumDays, standardMeal, editedAt, slotFoods, minutes)
 VALUES (:id, :userId, :source, :sourcePath, :contentHash, :section, :title, :tagsJson, :servings, :instructions,
     :hasIngredientsBlock, :problemsJson, :kind, :mealSlotsJson, :removedAt, :rating, :imageSourceHash, :imageVersion, :addedAt,
-    :inRotation, :keepsDays, :keepsVacuumDays, :standardMeal, :editedAt, :slotFoods);
+    :inRotation, :keepsDays, :keepsVacuumDays, :standardMeal, :editedAt, :slotFoods, :minutes);
 
 -- A copy of one of the account's recipes (issue 535): made in the app and one of mine in the rotation, as a new recipe is,
--- with the original's section, tags, servings, steps, kind and slots. Its lines are copied after it.
+-- with the original's section, tags, servings, steps, kind, slots and time (issue 538); not its picture. Its lines are
+-- copied after it.
 copyRecipe:
 INSERT INTO recipe (userId, source, section, title, tagsJson, servings, instructions, hasIngredientsBlock, problemsJson, kind,
-    mealSlotsJson, addedAt, inRotation)
+    mealSlotsJson, addedAt, inRotation, minutes)
 SELECT userId, 'MANUAL', section, :title, tagsJson, servings, instructions, hasIngredientsBlock, problemsJson, kind,
-    mealSlotsJson, :addedAt, 1
+    mealSlotsJson, :addedAt, 1, minutes
 FROM recipe WHERE userId = :userId AND id = :id;
 
 -- Adding one that is added already keeps when it was first added.
@@ -147,9 +158,10 @@ selectBankPictures:
 SELECT id, sourcePath, imageSourceHash, imageVersion FROM recipe
 WHERE userId = ? AND source = 'COOKING_SITE' AND addedAt IS NULL AND removedAt IS NULL;
 
--- The recipes of the account with a copy of a picture: the files to keep.
+-- The recipes of the account with a copy of a picture in its folder: the files to keep. One with a photo of the account's
+-- own shows that, from the database; the copy of the site's picture it had is a file no longer kept.
 selectKeptPictures:
-SELECT id FROM recipe WHERE userId = ? AND imageVersion IS NOT NULL;
+SELECT id FROM recipe WHERE userId = ? AND imageVersion IS NOT NULL AND id NOT IN (SELECT recipeId FROM recipePhoto);
 
 setPicture:
 UPDATE recipe SET imageSourceHash = ?, imageVersion = ? WHERE userId = ? AND id = ?;
@@ -166,3 +178,25 @@ DELETE FROM recipeIngredient WHERE recipeId = ?;
 insertIngredient:
 INSERT INTO recipeIngredient (recipeId, position, amount, unit, dimension, baseAmount, item, groupName, ingredientId)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- The account's own photo of its recipe; none for a recipe of another account.
+selectPhoto:
+SELECT p.jpeg FROM recipePhoto p JOIN recipe r ON r.id = p.recipeId WHERE r.userId = ? AND p.recipeId = ?;
+
+-- What the account's photos take, but that of one recipe, which a new photo replaces.
+selectPhotoBytes:
+SELECT coalesce(sum(length(p.jpeg)), 0) FROM recipePhoto p JOIN recipe r ON r.id = p.recipeId
+WHERE r.userId = :userId AND p.recipeId != :besides;
+
+-- A photo of the account's own recipe, in place of the one it had; nothing for a recipe of another account.
+upsertPhoto:
+INSERT OR REPLACE INTO recipePhoto (recipeId, jpeg) SELECT id, :jpeg FROM recipe WHERE userId = :userId AND id = :id;
+
+deletePhoto:
+DELETE FROM recipePhoto WHERE recipeId IN (SELECT id FROM recipe WHERE userId = ? AND id = ?);
+
+-- One of mine shows the account's own photo of [version], or none, from now on; the site's picture it had is forgotten,
+-- and it was changed in the app, so it no longer goes back to the bank (issue 340).
+setOwnPicture:
+UPDATE recipe SET imageSourceHash = NULL, imageVersion = :version, editedAt = :editedAt
+WHERE userId = :userId AND id = :id AND addedAt IS NOT NULL;

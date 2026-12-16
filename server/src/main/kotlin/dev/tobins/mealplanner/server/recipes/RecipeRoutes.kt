@@ -8,17 +8,22 @@ import dev.tobins.mealplanner.api.RatingInput
 import dev.tobins.mealplanner.api.RecipeInput
 import dev.tobins.mealplanner.api.RecipeLineInput
 import dev.tobins.mealplanner.api.RecipeOrder
+import dev.tobins.mealplanner.api.RecipePhotoReason
 import dev.tobins.mealplanner.api.RecipeSettings
 import dev.tobins.mealplanner.api.RotationInput
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.server.NotFoundException
 import dev.tobins.mealplanner.server.accountId
 import dev.tobins.mealplanner.server.user
+import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.request.contentLength
 import io.ktor.server.request.receive
+import io.ktor.server.request.receiveChannel
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondFile
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.RoutingCall
@@ -27,6 +32,8 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.ktor.server.routing.route
+import io.ktor.utils.io.readRemaining
+import kotlinx.io.readByteArray
 
 /**
  * Recipes: my recipes and the bank, adding and the rotation, reading and writing them, a recipe's settings, rating and
@@ -90,11 +97,22 @@ fun Route.recipeRoutes(cooking: CookingSync) {
         put("/rating") { call.respond(call.user.recipes.edits.setRating(call.id(), call.receive<RatingInput>().rating)) }
         put("/added") { call.respond(call.user.recipes.mine.setAdded(call.id(), call.receive<AddedInput>())) }
         put("/rotation") { call.respond(call.user.recipes.mine.setRotation(call.id(), call.receive<RotationInput>())) }
-        // The recipe's picture, at the URL in its summary. That URL changes with the picture, so
-        // clients may keep it for good; private, since it is this account's.
+        // The account's own photo of one of its recipes (issue 538): the picture's bytes as the body, a JPEG or a PNG, which
+        // the server reduces; answers the recipe with its new picture's address. DELETE takes the picture off.
+        put("/photo") { call.respond(call.user.recipes.photos.set(call.id(), call.receivePhoto())) }
+        delete("/photo") { call.respond(call.user.recipes.photos.remove(call.id())) }
+        // The recipe's picture, at the URL in its summary: the account's own photo, else the copy of the site's. That URL
+        // changes with the picture, so clients may keep it for good; private, since it is this account's.
         get("/image") {
+            // Only a picture found may be kept for good: a 404 is not.
+            fun keepForGood() = call.response.header(HttpHeaders.CacheControl, "private, max-age=31536000, immutable")
+            val photo = call.user.recipes.photos.find(call.id())
+            if (photo != null) {
+                keepForGood()
+                return@get call.respondBytes(photo, ContentType.Image.JPEG)
+            }
             val picture = call.user.pictures.find(call.id()) ?: throw NotFoundException("Recipe ${call.id()} has no picture")
-            call.response.header(HttpHeaders.CacheControl, "private, max-age=31536000, immutable")
+            keepForGood()
             call.respondFile(picture)
         }
     }
@@ -120,6 +138,19 @@ fun Route.recipeRoutes(cooking: CookingSync) {
             call.respond(result)
         }
     }
+}
+
+/**
+ * The body of a photo sent, read into memory only up to [RecipePhotoReason.MAX_UPLOAD_BYTES]: one that says it is larger
+ * is refused before a byte is read, and one that turns out larger (sent in chunks, without a length) once the limit is
+ * passed. What the bytes are is for [WebPicture] to find out; a name or a type the request gives is not read.
+ */
+private suspend fun RoutingCall.receivePhoto(): ByteArray {
+    val limit = RecipePhotoReason.MAX_UPLOAD_BYTES.toLong()
+    if ((request.contentLength() ?: 0) > limit) throw PhotoRefused.tooLarge()
+    val bytes = receiveChannel().readRemaining(limit + 1).readByteArray()
+    if (bytes.size > limit) throw PhotoRefused.tooLarge()
+    return bytes
 }
 
 /** The order a ranking is asked for in, in any case; saving when none is asked for, and a 400 for one there is not. */

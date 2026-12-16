@@ -72,6 +72,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 @Composable
 actual fun rememberLabelPhotoReader(): LabelPhotoReader? {
     val context = LocalContext.current
+    val t = LocalStrings.current
     if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) return null
     // Saved, so that the camera open when the phone is turned stays open: it is bound again, and a permission once given is not asked again.
     var open by rememberSaveable { mutableStateOf(false) }
@@ -97,6 +98,7 @@ actual fun rememberLabelPhotoReader(): LabelPhotoReader? {
     }
     if (open) {
         PhotoScreen(
+            help = t(IngredientsMsg.PHOTO_HELP),
             onTaken = { photo ->
                 open = false
                 reader.onResult?.invoke(PhotoResult.Reading)
@@ -145,12 +147,13 @@ private class CameraLabelReader(private val context: Context) : LabelPhotoReader
 }
 
 /**
- * The camera: its preview over the whole screen, a line of help, a way back, the torch where the phone has one, and the
- * button that takes the photo. [onTaken] gets the one picture, upright and in memory; [onUnavailable] when the camera
- * cannot be opened or the picture not taken; [onClose] for the way back.
+ * The camera: its preview over the whole screen, a way back, the torch where the phone has one, and the button that takes
+ * the photo; with [help], a frame to hold the subject in and that line of help over it (a nutrition table's), without, the
+ * preview alone (a recipe's photo, issue 538). [onTaken] gets the one picture, upright and in memory; [onUnavailable] when
+ * the camera cannot be opened or the picture not taken; [onClose] for the way back.
  */
 @Composable
-private fun PhotoScreen(onTaken: (Bitmap) -> Unit, onUnavailable: () -> Unit, onClose: () -> Unit) {
+internal fun PhotoScreen(help: String?, onTaken: (Bitmap) -> Unit, onUnavailable: () -> Unit, onClose: () -> Unit) {
     val t = LocalStrings.current
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current
@@ -226,17 +229,21 @@ private fun PhotoScreen(onTaken: (Bitmap) -> Unit, onUnavailable: () -> Unit, on
                 // A frame to hold the table in, over the preview; the whole picture is read, so a table that reaches past it is read too.
                 Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp)) {
                     // A dark ring around a white one, as the barcode scanner's: the frame shows on a white pack as well as on a black one.
-                    Box(
-                        Modifier.fillMaxSize()
-                            .border(7.dp, Color.Black.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
-                            .padding(2.dp).border(3.dp, Color.White, RoundedCornerShape(12.dp)),
+                    if (help != null) {
+                        Box(
+                            Modifier.fillMaxSize()
+                                .border(7.dp, Color.Black.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                                .padding(2.dp).border(3.dp, Color.White, RoundedCornerShape(12.dp)),
+                        )
+                    }
+                }
+                help?.let {
+                    Text(
+                        it,
+                        Modifier.padding(horizontal = 32.dp, vertical = 8.dp).background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(8.dp)).padding(12.dp),
+                        color = Color.White,
                     )
                 }
-                Text(
-                    t(IngredientsMsg.PHOTO_HELP),
-                    Modifier.padding(horizontal = 32.dp, vertical = 8.dp).background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(8.dp)).padding(12.dp),
-                    color = Color.White,
-                )
                 // On a dark disc and enabled from the first frame on, so that it is seen on any picture and before the camera has one.
                 Box(Modifier.padding(bottom = 16.dp).background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(16.dp)).padding(8.dp)) {
                     PrimaryButton(::shoot, enabled = !shooting) { Text(t(IngredientsMsg.PHOTO_SHOOT)) }

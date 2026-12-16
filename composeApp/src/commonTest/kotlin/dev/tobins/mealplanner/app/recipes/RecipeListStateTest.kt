@@ -288,6 +288,15 @@ class RecipeListStateTest {
         assertNull(lentils.savingThisWeek())
     }
 
+    /** Issue 538: the time a recipe takes stands after its cost, in minutes or in hours from an hour on. */
+    @Test
+    fun aRecipesTimeStandsAfterItsCost() {
+        // A number and its unit are joined by a space that does not break.
+        assertEquals("500 kcal · 30 g protein · €2.10 · 45\u00A0min", traybake.copy(minutes = 45).mineFacts(Strings.English))
+        assertEquals("500 kcal · 30 g eiwit · €1,10 · 1\u00A0u 30\u00A0min · geen maaltijd", oats.copy(minutes = 90).mineFacts(Strings.Dutch))
+        assertEquals(listOf("59 min", "1 h", "2 h 5 min", "166 h 39 min"), listOf(59, 60, 125, 9999).map { timeText(Strings.English, it).replace('\u00A0', ' ') })
+    }
+
     @Test
     fun aRemovalTheServerMadeWithoutAnAnswerInTimeIsNotSaidToHaveFailedAndMyRecipesAreAskedForAgain() = runTest {
         val server = FakeServer(listOf(soup, stew))

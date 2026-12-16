@@ -1,6 +1,7 @@
 package dev.tobins.mealplanner.server
 
 import dev.tobins.mealplanner.server.accounts.LoginRefusedException
+import dev.tobins.mealplanner.server.recipes.PhotoRefused
 import dev.tobins.mealplanner.server.recipes.links.RecipeLinkRefused
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -30,6 +31,10 @@ fun StatusPagesConfig.errorMapping() {
     // nothing of the server's network or of the page is in the answer.
     exception<RecipeLinkRefused> { call, cause ->
         cause.retryAfter?.let { call.response.header(HttpHeaders.RetryAfter, maxOf(1, it.toSeconds()).toString()) }
+        call.respond(cause.status, mapOf("error" to cause.message, "reason" to cause.reason))
+    }
+    // A recipe's photo not taken (issue 538): too large, no picture, or no room left for the account's photos.
+    exception<PhotoRefused> { call, cause ->
         call.respond(cause.status, mapOf("error" to cause.message, "reason" to cause.reason))
     }
     exception<ConflictException> { call, cause ->

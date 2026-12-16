@@ -66,8 +66,8 @@ internal fun RecipeCheck.text(t: Strings): String = when (this) {
 }
 
 /**
- * The line under a recipe's name in "My recipes": kcal, protein and cost of a serving, and "not a meal" for a recipe that is
- * not; for a recipe to check its reason instead.
+ * The line under a recipe's name in "My recipes": kcal, protein and cost of a serving, the time it takes after the cost, and
+ * "not a meal" for a recipe that is not; for a recipe to check its reason instead.
  */
 internal fun RecipeSummary.mineFacts(t: Strings): String {
     check()?.let { return it.text(t) }
@@ -75,8 +75,20 @@ internal fun RecipeSummary.mineFacts(t: Strings): String {
     return listOfNotNull(
         perServing?.let { t(RecipesMsg.ROW_FACTS, it.kcal.whole(), it.proteinG.whole()) },
         cost?.let { formatEuro(it.perServingWithOffers, t.locale) },
+        minutes?.let { timeText(t, it) },
         t(RecipesMsg.ROW_NOT_A_MEAL).takeIf { kind != RecipeKind.MEAL },
     ).joinToString(" · ")
+}
+
+/** How long a recipe takes ([minutes]), as "45 min", "1 h 30 min" or "2 h" ("u" in Dutch): an hour or more reads easier in hours. */
+internal fun timeText(t: Strings, minutes: Int): String {
+    val hours = minutes / 60
+    val rest = minutes % 60
+    return when {
+        hours == 0 -> t(RecipesMsg.TIME_MINUTES, minutes)
+        rest == 0 -> t(RecipesMsg.TIME_HOURS, hours)
+        else -> t(RecipesMsg.TIME_HOURS_MINUTES, hours, rest)
+    }
 }
 
 /** A number of a serving rounded to a whole one, or a dash where it is not known. */

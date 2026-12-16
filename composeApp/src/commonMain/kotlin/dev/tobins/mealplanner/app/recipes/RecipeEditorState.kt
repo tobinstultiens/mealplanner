@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.MappingRequest
+import dev.tobins.mealplanner.api.RecipeInput
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.Load
@@ -72,7 +73,7 @@ internal class RecipeEditorState(
                     title = recipe.name,
                     servings = (recipe.servings?.coerceIn(1, MAX_SERVINGS) ?: 1).toString(),
                     instructions = recipe.steps,
-                    minutes = recipe.minutes,
+                    time = recipe.minutes?.takeIf { it in 1..RecipeInput.MAX_MINUTES }?.toString().orEmpty(),
                 ),
                 baseline = RecipeDraft(),
                 savedId = null,

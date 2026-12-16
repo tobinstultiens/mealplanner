@@ -62,6 +62,7 @@ internal fun FakeBackend.summary(
     uncounted: List<String> = emptyList(),
     source: RecipeSource = RecipeSource.COOKING_SITE,
     kind: RecipeKind = RecipeKind.MEAL,
+    minutes: Int? = null,
 ) = RecipeSummary(
     id = id,
     title = title,
@@ -82,6 +83,7 @@ internal fun FakeBackend.summary(
     added = added,
     inRotation = inRotation,
     removedFromSite = removedFromSite,
+    minutes = minutes,
 )
 
 internal fun FakeBackend.mine() = rows.filter { it.added }
@@ -141,6 +143,8 @@ internal fun FakeBackend.save(id: Long?, input: RecipeInput): RecipeDetail {
     val summary = base.copy(
         title = input.title, tags = input.tags, servings = input.servings, mealSlots = input.mealSlots, nutrition = nutrition,
         edited = base.edited || !unchanged,
+        // As the server: no time sent keeps the one there was, 0 takes it away.
+        minutes = input.minutes?.takeIf { it > 0 } ?: base.minutes.takeIf { input.minutes == null },
     )
     if (id == null) rows += summary else rows.replaceAll { if (it.id == id) summary else it }
     // The unit each ingredient was last saved in, as the server lists it (issue 346).
@@ -150,11 +154,12 @@ internal fun FakeBackend.save(id: Long?, input: RecipeInput): RecipeDetail {
     return RecipeDetail(summary, lines.map(::mapped), input.instructions, emptyList()).also { saved[newId] = it }
 }
 
-/** [recipe] as the body that saves it again: each line's own fields, its own ingredient among them. */
+/** [recipe] as the body that saves it again: each line's own fields, its own ingredient among them, and its time, 0 for none. */
 internal fun FakeBackend.asInput(recipe: RecipeDetail) = RecipeInput(
     recipe.summary.title, recipe.summary.servings ?: 1, instructions = recipe.instructions, tags = recipe.summary.tags,
     mealSlots = recipe.summary.mealSlots,
     lines = recipe.ingredients.map { RecipeLineInput(it.line.amount, it.line.unit, it.line.item, it.line.ingredientId, it.line.group) },
+    minutes = recipe.summary.minutes ?: 0,
 )
 
 /**

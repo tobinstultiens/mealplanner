@@ -100,15 +100,16 @@ The recipes (`recipes`), as their classes came out of `RecipeRepository` and `Re
 
 | Class | What it does |
 |---|---|
-| `RecipeStore` | The store: reads and writes the recipes, their lines and what is stored of their pictures for one account, and opens their transactions |
+| `RecipeStore` | The store: reads and writes the recipes, their lines, their own photos and what is stored of their pictures for one account, and opens their transactions |
 | `RecipeView` | The recipes as the app shows them: my recipes, the bank, one recipe with its lines, nutrition and this week's cost, which every change answers |
 | `MyRecipes` | Which recipes are mine: adds them from the bank and puts them back, the rotation, deleting one; a recipe of another account or only in the bank is refused here (404, 409) |
 | `RecipeEdits` | Writes a recipe: a new one, an edit, a copy of one of mine ("<name> (copy)"), the lines of one being edited as they would be saved, its rating, kind and slots |
-| `RecipeDeletions` | Deletes one of my recipes so that it can be brought back (issue 535): keeps what the deletion takes (the row, lines, picks with the servings eaten) in `DeletedRecipes` for five minutes, puts a cooking-site recipe not changed in the app back in the bank, and brings a recipe back as it was, once, for the account that deleted it |
+| `RecipeDeletions` | Deletes one of my recipes so that it can be brought back (issue 535): keeps what the deletion takes (the row, lines, own photo, picks with the servings eaten) in `DeletedRecipes` for five minutes, puts a cooking-site recipe not changed in the app back in the bank, and brings a recipe back as it was, once, for the account that deleted it |
 | `DeletedRecipes` | What the recipes deleted in the last five minutes took, by account, in the server's memory: made once by `Application` and handed to every account's scope, so that "Undo" works across requests; a restart forgets it |
 | `RecipeCandidates` | The recipes as the list of the week's picks reads them: their lines with the ingredient each one means |
 | `BankSync` | Brings the account's bank in line with its cooking site as `CookingSync` read it: new, changed and removed recipes |
 | `RecipePictures` | The web-sized copies of the bank's pictures in the account's folder: brings them in line with the cooking site, finds one, forgets the bank's or a deleted recipe's |
+| `RecipePhotos` | The photo an account gives one of its recipes (issue 538): takes only a picture it can read, keeps the reduced copy in the database within the account's room, replaces and removes it; `WebPicture` reduces it as it does the site's |
 | `WeekOffers` | A week's prices with the offers of some stores and the best offer per ingredient: what a recipe costs that week and the offers it uses, each with what it alone saves, which the picks, their list and the ranking name alike |
 | `RecipeServings` | A serving of the account's recipes in a week: its five numbers, cost, saving and offers; my meals ranked by saving, protein or fibre; a serving eaten, as the diary logs it |
 | `PickStore` | The picks' store: reads and writes the recipes picked for a week (`weekPick`, `WeekPick.sq`) with the servings the log has eaten of each, for one account, and writes back those of a recipe brought back |
@@ -401,7 +402,8 @@ site's calls (`CookingSiteServer`: sync, status, repository), which `syncCooking
 functions (`RecipeLists.kt`). The part shown, the selection, what is typed and the open dialogs stay in the composable
 (`RecipesTab.kt`). Their changes are not queued: a tap while one runs is ignored (`acting`), a change of the selected recipes
 answers my recipes.
-`RecipePictures.kt` makes no calls.
+`RecipePictures.kt` makes no calls. A recipe's photo is taken or chosen through `RecipePhotoPicker` (an `expect`, null in the
+browser), which hands the page's state a JPEG; the state sends it (`setPhoto`, `removePhoto`).
 
 The product's form (`ingredients/ProductScreen.kt`, `ProductState.kt`, `ProductServer`) keeps the product being typed
 (`ProductDraft`) in the composable; its state looks a product up by name or barcode (the server asks AH and Open Food Facts),

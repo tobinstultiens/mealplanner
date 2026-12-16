@@ -28,6 +28,7 @@ import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.ByteArrayContent
 import io.ktor.http.contentType
 
 /*
@@ -131,6 +132,18 @@ suspend fun ApiClient.deleteRecipeForUndo(id: Long): DeletedRecipe = http.post("
 
 /** Brings back what [deleteRecipeForUndo] deleted, as it was; the server answers 404 when that is too late. */
 suspend fun ApiClient.restoreRecipe(id: Long): RecipeDetail = http.post("api/recipes/$id/restore").body()
+
+/**
+ * Makes [jpeg] the photo of one of my recipes (issue 538), which the server reduces and answers the recipe with. A photo
+ * goes up on a phone's connection, so it has the time of a long job.
+ */
+suspend fun ApiClient.setRecipePhoto(id: Long, jpeg: ByteArray): RecipeDetail = http.put("api/recipes/$id/photo") {
+    longJob()
+    setBody(ByteArrayContent(jpeg, ContentType.Image.JPEG))
+}.body()
+
+/** Takes the picture off one of my recipes: its own photo, or the cooking site's it was taken with. */
+suspend fun ApiClient.removeRecipePhoto(id: Long): RecipeDetail = http.delete("api/recipes/$id/photo").body()
 
 /** Whether the recipe is a meal, which "This week" ranks, or something else (a sauce, a side); its slots as they are. */
 suspend fun ApiClient.setRecipeSettings(id: Long, settings: RecipeSettings): RecipeDetail = http.put("api/recipes/$id/settings") {

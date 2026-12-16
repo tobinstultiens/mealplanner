@@ -11,6 +11,7 @@ import dev.tobins.mealplanner.api.RankedRecipes
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeOffer
 import dev.tobins.mealplanner.api.RecipeOrder
+import dev.tobins.mealplanner.api.RecipePhotoReason
 import dev.tobins.mealplanner.api.RecipePick
 import dev.tobins.mealplanner.api.RecipeServing
 import dev.tobins.mealplanner.api.RecipeSettings
@@ -18,7 +19,9 @@ import dev.tobins.mealplanner.api.RecipeSource
 import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.WeekPicks
+import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.ScreenMemory
+import dev.tobins.mealplanner.app.ServerSettings
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.AppError
 import dev.tobins.mealplanner.app.ui.ChangeQueue
@@ -27,6 +30,7 @@ import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.units.Dimension
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -41,6 +45,14 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.IOException
+import kotlinx.serialization.json.Json
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.ResponseException
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.ByteArrayContent
+import io.ktor.http.headersOf
 
 private fun weighed(amount: Double, item: String, ingredient: String?, id: Long? = null, group: String? = null) = MappedLine(
     IngredientLine(amount, "g", Dimension.WEIGHT, amount, item, group),
@@ -160,6 +172,11 @@ class RecipePageStateTest {
         override suspend fun delete(id: Long) = change("delete $id") { DeletedRecipe(id, detail.summary.title, toBank = false) }
 
         override suspend fun deleteForGood(id: Long) = change("delete for good $id") {}
+
+        override suspend fun setPhoto(id: Long, jpeg: ByteArray) =
+            change("photo $id ${jpeg.size} bytes") { summary { it.copy(imageUrl = "/api/recipes/$id/image?v=${jpeg.size}") } }
+
+        override suspend fun removePhoto(id: Long) = change("remove photo $id") { summary { it.copy(imageUrl = null) } }
     }
 
     private class FakeVoice : PicksVoice {
@@ -408,6 +425,98 @@ class RecipePageStateTest {
         state.rate(null)
         advanceUntilIdle()
         assertNull(state.stars)
+    }
+
+    /** Issue 538: a photo given to one of my recipes shows once the server has it; one at a time, and a spinner meanwhile. */
+    @Test
+    fun aPhotoIsSentShownWhenTheServerHasItAndReplacedAndRemoved() = runTest {
+        val server = myServer()
+        val state = page(server)
+        state.refresh()
+        assertFalse(state.hasPicture)
+
+        state.setPhoto(ByteArray(3))
+        runCurrent()
+        assertTrue(state.sendingPhoto)
+        state.setPhoto(ByteArray(4))
+        advanceUntilIdle()
+        assertFalse(state.sendingPhoto)
+        assertEquals(listOf("photo 7 3 bytes"), server.calls, "a second photo while one is on its way is not sent")
+        assertEquals("/api/recipes/7/image?v=3", state.shown.imageUrl)
+        assertTrue(state.hasPicture)
+
+        state.setPhoto(ByteArray(5))
+        advanceUntilIdle()
+        assertEquals("/api/recipes/7/image?v=5", state.shown.imageUrl, "replaced, at an address of its own")
+
+        state.removePhoto()
+        advanceUntilIdle()
+        assertNull(state.shown.imageUrl)
+        state.removePhoto()
+        advanceUntilIdle()
+        assertEquals(listOf("photo 7 3 bytes", "photo 7 5 bytes", "remove photo 7"), server.calls, "nothing to remove the second time")
+    }
+
+    @Test
+    fun aRecipeOfTheBankTakesNoPhoto() = runTest {
+        val server = server().apply { detail = detail.copy(summary = detail.summary.copy(added = false)) }
+        val state = page(server)
+        state.refresh()
+
+        state.setPhoto(ByteArray(3))
+        advanceUntilIdle()
+        assertEquals(emptyList(), server.calls)
+    }
+
+    /** A client whose server answers [status] and [body] to everything, and remembers what it was sent. */
+    private fun client(status: HttpStatusCode, body: String, asked: MutableList<String> = mutableListOf()) = ApiClient(
+        ServerSettings("http://localhost"),
+        engine = MockEngine { request ->
+            val sent = request.body as? ByteArrayContent
+            asked += "${request.method.value} ${request.url.encodedPath} ${sent?.contentType} ${sent?.bytes()?.size}"
+            respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
+        },
+    )
+
+    @Test
+    fun aPhotoIsPutAsAJpegAndRemovedWithADelete() = runTest {
+        val asked = mutableListOf<String>()
+        val server = client(HttpStatusCode.OK, Json.encodeToString(detail), asked).recipePageServer()
+
+        assertEquals(detail, server.setPhoto(7, ByteArray(12)))
+        assertEquals(detail, server.removePhoto(7))
+        assertEquals(listOf("PUT /api/recipes/7/photo image/jpeg 12", "DELETE /api/recipes/7/photo null null"), asked)
+    }
+
+    @Test
+    fun aPhotoTheServerHasNoRoomForOrCannotReadIsSaidInTheAppsWordsAndTheRecipeKeepsItsPicture() = runTest {
+        val server = myServer().apply { detail = detail.copy(summary = detail.summary.copy(imageUrl = "/api/recipes/7/image?v=1")) }
+        val voice = FakeVoice()
+        val state = page(server, voice)
+        state.refresh()
+        suspend fun refused(status: HttpStatusCode, reason: String) = assertFailsWith<ResponseException> {
+            client(status, """{"error":"The server's own words","reason":"$reason"}""").recipePageServer().setPhoto(7, ByteArray(3))
+        }
+        server.failing["photo 7 3 bytes"] = refused(HttpStatusCode.Conflict, RecipePhotoReason.FULL)
+        state.setPhoto(ByteArray(3))
+        advanceUntilIdle()
+        server.failing["photo 7 3 bytes"] = refused(HttpStatusCode.UnsupportedMediaType, RecipePhotoReason.NOT_A_PICTURE)
+        state.setPhoto(ByteArray(3))
+        advanceUntilIdle()
+        server.failing["photo 7 3 bytes"] = AppError("The server refused.")
+        state.setPhoto(ByteArray(3))
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(
+                Strings.English(RecipesMsg.PHOTOS_FULL),
+                Strings.English(RecipesMsg.PHOTO_UNREADABLE),
+                "Could not save the photo: The server refused.",
+            ),
+            voice.said,
+        )
+        assertEquals("/api/recipes/7/image?v=1", state.shown.imageUrl)
+        assertFalse(state.sendingPhoto, "another can be tried")
     }
 
     @Test

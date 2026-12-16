@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -24,6 +25,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.HorizontalDivider
@@ -44,6 +46,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -77,6 +80,7 @@ import dev.tobins.mealplanner.app.ui.AppIcons
 import dev.tobins.mealplanner.app.ui.AppSnackbarHost
 import dev.tobins.mealplanner.app.ui.BarAction
 import dev.tobins.mealplanner.app.ui.CommonMsg
+import dev.tobins.mealplanner.app.ui.ConfirmDialog
 import dev.tobins.mealplanner.app.ui.ErrorMessage
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.LoadingState
@@ -135,6 +139,12 @@ fun RecipePageScreen(
     var cooking by rememberSaveable(recipeId) { mutableStateOf(initiallyCooking) }
     var progress by rememberSaveable(recipeId, stateSaver = CookProgress.Saver) { mutableStateOf(CookProgress()) }
     var menuOpen by rememberSaveable(recipeId) { mutableStateOf(false) }
+    var photoMenuOpen by rememberSaveable(recipeId) { mutableStateOf(false) }
+    var removingPhoto by rememberSaveable(recipeId) { mutableStateOf(false) }
+    val picker = rememberRecipePhotoPicker(
+        onPicked = state::setPhoto,
+        onProblem = { problem -> scope.launch { snackbar.showSnackbar(latestStrings(problem.message())) } },
+    )
     BackHandler(enabled = cooking) { cooking = false }
     KeepScreenOn(cooking)
 
@@ -191,7 +201,11 @@ fun RecipePageScreen(
             when (current) {
                 Load.Loading -> LoadingState()
                 is Load.Failed -> ErrorMessage(t(RecipesMsg.RECIPE_LOAD_FAILED), current) { scope.launch { state.refresh() } }
-                is Load.Ready -> Body(state, current.value, nutritionSource) { cooking = true }
+                is Load.Ready -> {
+                    // A photo is taken or chosen on the phone; where it cannot be ([picker] null, the browser), the page shows the picture alone.
+                    val onPhoto = { photoMenuOpen = true }.takeIf { picker != null && state.mine }
+                    Body(state, current.value, nutritionSource, onPhoto) { cooking = true }
+                }
             }
         }
     }
@@ -210,6 +224,29 @@ fun RecipePageScreen(
             onDismiss = { menuOpen = false },
         )
     }
+    if (photoMenuOpen && picker != null && summary != null) {
+        PhotoMenuSheet(
+            summary.title,
+            canPhotograph = picker.canPhotograph,
+            canRemove = state.hasPicture,
+            actions = PhotoMenuActions(onTake = picker::photograph, onChoose = picker::choose, onRemove = { removingPhoto = true }),
+            onDismiss = { photoMenuOpen = false },
+        )
+    }
+    if (removingPhoto) {
+        ConfirmDialog(
+            t(RecipesMsg.PHOTO_REMOVE_TITLE), t(RecipesMsg.PHOTO_REMOVE_TEXT), t(RecipesMsg.PHOTO_KEEP), t(RecipesMsg.PHOTO_REMOVE_ACTION),
+            onKeep = { removingPhoto = false },
+            onAction = { removingPhoto = false; state.removePhoto() },
+        )
+    }
+}
+
+/** What the app says when no photo came from the camera or the phone's pictures. */
+private fun PhotoProblem.message(): RecipesMsg = when (this) {
+    PhotoProblem.CAMERA_REFUSED -> RecipesMsg.PHOTO_CAMERA_REFUSED
+    PhotoProblem.CAMERA_UNAVAILABLE -> RecipesMsg.PHOTO_CAMERA_UNAVAILABLE
+    PhotoProblem.UNREADABLE -> RecipesMsg.PHOTO_UNREADABLE
 }
 
 /** Whether the recipe has something cook mode can show: ingredients or steps. */
@@ -274,18 +311,22 @@ private fun ButtonLabel(label: String) {
 
 private val ButtonShape = RoundedCornerShape(14.dp)
 
-/** What is below the header: the photo, the numbers, what today leaves, the rating, the ingredients and the steps. */
+/**
+ * What is below the header: the photo, the numbers, what today leaves, the rating, the ingredients and the steps. With
+ * [onPhoto] (one of my recipes, on a phone) the photo opens the choices of a photo, and a recipe without one has the place
+ * of it saying "Add a photo".
+ */
 @Composable
-private fun Body(state: RecipePageState, data: RecipePageData, nutritionSource: String?, onCook: () -> Unit) {
+private fun Body(state: RecipePageState, data: RecipePageData, nutritionSource: String?, onPhoto: (() -> Unit)?, onCook: () -> Unit) {
     val t = LocalStrings.current
     val serving = state.oneServing
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        recipePicture(data.detail.summary.imageUrl)?.let { RecipePhoto(it, Modifier.fillMaxWidth().aspectRatio(16f / 9f), corner = 16.dp) }
+        PhotoPlace(recipePicture(data.detail.summary.imageUrl), state.sendingPhoto, onPhoto)
         if (state.hasServings && serving != null) {
-            SavingAndCost(serving)
+            SavingAndCost(serving, data.detail.summary.minutes)
             OneServingCard(serving)
             state.leftToday?.let { TodayCard(it) }
         } else if (!state.hasServings) {
@@ -368,16 +409,55 @@ private fun StepsCard(instructions: String, onCook: () -> Unit) {
     }
 }
 
-/** What the week's offers save on a serving and where, and what a serving costs with them. */
+/**
+ * The recipe's picture, 16:9 as wide as the page. With [onPhoto] it is pressed to change it, and without a picture the place
+ * of one says "Add a photo" (`docs/design/recipes-ux/New.dc.html`); while a photo is [sending] a spinner stands over it.
+ * Without [onPhoto], exactly the page there was before: the picture, or nothing.
+ */
 @Composable
-private fun SavingAndCost(serving: RecipeServing) {
+private fun PhotoPlace(picture: RecipePicture?, sending: Boolean, onPhoto: (() -> Unit)?) {
+    if (onPhoto == null) {
+        picture?.let { RecipePhoto(it, Modifier.fillMaxWidth().aspectRatio(16f / 9f), corner = 16.dp) }
+        return
+    }
     val t = LocalStrings.current
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) {
-            serving.biggestSaving()?.let { (saving, store) -> SavingTag(t(RecipesMsg.SAVE_AT_THIS_WEEK, formatEuro(saving, t.locale), store.shortName())) }
+    val shape = RoundedCornerShape(16.dp)
+    val label = t(if (picture == null) RecipesMsg.ADD_A_PHOTO else RecipesMsg.CHANGE_PHOTO)
+    Box(
+        Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(shape).background(MaterialTheme.appColors.picture)
+            .clickable(enabled = !sending, onClickLabel = label, role = Role.Button, onClick = onPhoto)
+            .semantics { contentDescription = if (sending) t(RecipesMsg.PHOTO_SENDING) else label },
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            picture != null -> RecipePhoto(picture, Modifier.fillMaxSize(), corner = 16.dp)
+            !sending -> Text(label, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        serving.costPerServing?.let {
-            Text(t(RecipesMsg.COST_EACH, formatEuro(it, t.locale)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (sending) CircularProgressIndicator()
+    }
+}
+
+/**
+ * What the week's offers save on a serving and where, and what a serving costs with them and how long the recipe takes
+ * ([minutes]), as `docs/design/recipes-ux/Recipe.dc.html` has it: "€2.10 per serving · 45 min".
+ */
+@Composable
+private fun SavingAndCost(serving: RecipeServing, minutes: Int?) {
+    val t = LocalStrings.current
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // At most half the line, as the saving's tag beside it has the rest: on a narrow phone at a large font both break onto a second line.
+        val half = maxWidth / 2
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                serving.biggestSaving()?.let { (saving, store) -> SavingTag(t(RecipesMsg.SAVE_AT_THIS_WEEK, formatEuro(saving, t.locale), store.shortName())) }
+            }
+            val facts = listOfNotNull(serving.costPerServing?.let { t(RecipesMsg.COST_EACH, formatEuro(it, t.locale)) }, minutes?.let { timeText(t, it) })
+            if (facts.isNotEmpty()) {
+                Text(
+                    facts.joinToString(" · "), Modifier.widthIn(max = half),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

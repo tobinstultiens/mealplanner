@@ -171,6 +171,13 @@ pictures exist. With `MEALPLANNER_DB_URL=jdbc:sqlite:/data/mealplanner.db` and `
 nothing needs setting. Lost pictures come back at the next cooking-site sync. A copy is about 130 KB
 (the one photo on the site today, 800 × 600).
 
+The photos an account gives its own recipes (issue 538) are not in that folder: no sync could bring one back, so they
+are kept in the database itself (table `recipePhoto`), which every backup below already holds. Each is reduced by the
+server to at most 800 pixels on its longest side, about 100 KB; an account may keep 50 MB of them (some 500 photos), so
+the database grows by about 100 KB a photo and by at most 50 MB an account. A deleted recipe or account takes its photos
+with it; SQLite reuses the room they leave rather than shrinking the file (`VACUUM`, with the container stopped,
+shrinks it). Nothing needs setting.
+
 ## How long a login lasts, and ending one
 
 Since issue 578 the app logs in once through Authelia and then holds a login of the server for that device. It lasts
@@ -243,7 +250,8 @@ nightly pull, and delete the copies older than a week
 (`find <docker_config_dir>/mealplanner/backup -name 'mealplanner-*.db' -mtime +7 -delete`). Or stop the
 container first (`docker stop mealplanner`) and copy `mealplanner.db` together with `mealplanner.db-wal`
 and `mealplanner.db-shm`, if there are any. A copy on the same disk does not guard against the disk:
-keep one on another machine as well. The pictures need none (see above).
+keep one on another machine as well. The cooking site's pictures need none (see above); the photos of the
+account's own recipes are in the database, so its backup holds them.
 
 **Which user.** The Dockerfile creates `mealplanner` with uid **10001** and runs the container as it; the
 compose file or playbook is in the Ansible repo, not here. This document used to say 1000:1000, which is

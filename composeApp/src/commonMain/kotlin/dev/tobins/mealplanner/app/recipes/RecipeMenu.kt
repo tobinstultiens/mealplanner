@@ -73,6 +73,36 @@ internal fun RecipeMenu(title: String, isMeal: Boolean, canCook: Boolean, action
     }
 }
 
+/** What the choices of a recipe's photo do; the page says what each runs. */
+internal class PhotoMenuActions(val onTake: () -> Unit, val onChoose: () -> Unit, val onRemove: () -> Unit)
+
+/**
+ * The choices of a recipe's photo (issue 538), as a sheet from the bottom like the recipe's menu: "Take a photo" where the
+ * phone has a camera ([canPhotograph]), "Choose a photo", and "Remove the photo" where the recipe has a picture
+ * ([canRemove]). Choosing one closes the sheet.
+ */
+@Composable
+internal fun PhotoMenuSheet(title: String, canPhotograph: Boolean, canRemove: Boolean, actions: PhotoMenuActions, onDismiss: () -> Unit) {
+    ChoiceSheet(onDismiss) {
+        PhotoMenu(title, canPhotograph, canRemove, actions, onDismiss)
+    }
+}
+
+/** The photo's choices apart from their sheet, so that a picture shows them on their own. */
+@Composable
+internal fun PhotoMenu(title: String, canPhotograph: Boolean, canRemove: Boolean, actions: PhotoMenuActions, onDismiss: () -> Unit) {
+    val t = LocalStrings.current
+    fun choose(action: () -> Unit) = { onDismiss(); action() }
+    SheetColumn {
+        SheetHeader(title, onDismiss, MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold))
+        if (canPhotograph) SheetRow(t(RecipesMsg.PHOTO_TAKE), t(RecipesMsg.PHOTO_TAKE_DETAIL), onClick = choose(actions.onTake))
+        SheetRow(t(RecipesMsg.PHOTO_CHOOSE), t(RecipesMsg.PHOTO_CHOOSE_DETAIL), onClick = choose(actions.onChoose))
+        if (canRemove) {
+            SheetRow(t(RecipesMsg.PHOTO_REMOVE), t(RecipesMsg.PHOTO_REMOVE_DETAIL), color = MaterialTheme.colorScheme.error, onClick = choose(actions.onRemove))
+        }
+    }
+}
+
 /** A sheet from the bottom on the card colour, with the rounded top of the design's sheets and no handle. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -1,0 +1,13 @@
+-- Version 35 -> 36: a recipe's time and an account's own photo of it (issue 538). A column that every recipe has empty and
+-- a new table that starts empty; no row of any table changes.
+--
+-- The photo is kept in the database rather than in the folder of the cooking site's pictures: those come back with the next
+-- sync, a photo the account took does not, and the database is what the backup copies (docs/deploy.md, "Backing up the
+-- database"). It goes with its recipe (ON DELETE CASCADE), and with it the account.
+
+ALTER TABLE recipe ADD COLUMN minutes INTEGER;
+
+CREATE TABLE recipePhoto (
+    recipeId INTEGER PRIMARY KEY REFERENCES recipe(id) ON DELETE CASCADE,
+    jpeg BLOB NOT NULL
+);
