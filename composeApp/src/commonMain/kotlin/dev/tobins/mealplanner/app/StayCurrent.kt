@@ -23,8 +23,8 @@ import kotlin.time.Duration.Companion.seconds
  */
 internal fun followedDate(oldNow: String, shown: String, newNow: String): String = if (shown == oldNow) newNow else shown
 
-/** How often the clock is read while the app is in front, to notice midnight with the app open. It only reads the clock and sends nothing. */
-private val ClockCheck = 30.seconds
+/** How often the clock is read while the app is in front, to notice midnight, or the turn of an hour, with the app open. It only reads the clock and sends nothing. */
+internal val ClockCheck = 30.seconds
 
 /**
  * Whether the app is in front, as the platform reports it ([rememberAppFront]), held outside the

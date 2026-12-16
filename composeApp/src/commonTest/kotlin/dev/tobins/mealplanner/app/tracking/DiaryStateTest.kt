@@ -252,9 +252,9 @@ class DiaryStateTest {
 
     private class Screen(val server: FakeServer, val state: DiaryState, val said: List<String>, val memory: ScreenMemory)
 
-    private fun TestScope.screen(server: FakeServer, memory: ScreenMemory = ScreenMemory(), place: DiaryState.Place = DiaryState.start(wednesday)): Screen {
+    private fun TestScope.screen(server: FakeServer, memory: ScreenMemory = ScreenMemory(), place: DiaryState.Place = DiaryState.start(wednesday), clock: () -> String = { "16:20" }): Screen {
         val said = mutableListOf<String>()
-        return Screen(server, DiaryState(server, this, ChangeQueue(this), memory, { said += it; delay(4000) }, place, clock = { "16:20" }), said, memory)
+        return Screen(server, DiaryState(server, this, ChangeQueue(this), memory, { said += it; delay(4000) }, place, clock = clock), said, memory)
     }
 
     private fun server(vararg entries: DiaryEntry) = FakeServer(entries.toList(), ::dayOf)
@@ -321,6 +321,42 @@ class DiaryStateTest {
 
         assertEquals(listOf("2026-11-18 16:20"), server.usualAsked)
         assertEquals(listOf("Apple", "Afternoon snack"), screen.state.usual?.usual?.map { it.name })
+    }
+
+    @Test
+    fun whenTheHourTurnsWhileTheDiaryIsShownTheUsualFoodsOfTheNewHourAreAsked() = runTest {
+        var now = "16:59"
+        val server = usualServer()
+        val screen = screen(server, clock = { now })
+        screen.state.refreshUsual()
+        assertFalse(screen.state.followHour(), "the same hour")
+
+        now = "17:00"
+        server.usual = UsualAround("17:00", listOf(usualApple))
+        assertTrue(screen.state.followHour(), "the hour turned")
+        screen.state.refreshUsual()
+
+        assertEquals(listOf("2026-11-18 16:59", "2026-11-18 17:00"), server.usualAsked)
+        assertEquals("17:00", screen.state.usual?.hour)
+        assertEquals("17", screen.state.hour)
+    }
+
+    @Test
+    fun nothingIsAskedForTheUsualFoodsWhenTheHourHasNotTurnedOrAnotherDayIsShown() = runTest {
+        var now = "16:20"
+        val server = usualServer()
+        val screen = screen(server, clock = { now })
+        screen.state.refreshUsual()
+
+        now = "16:59"
+        assertFalse(screen.state.followHour(), "the minutes alone are no new hour")
+        assertEquals(1, server.usualAsked.size)
+
+        screen.state.show(monday)
+        now = "18:00"
+        assertTrue(screen.state.followHour())
+        screen.state.refreshUsual()
+        assertEquals(1, server.usualAsked.size, "another day than today asks nothing, whatever the hour")
     }
 
     @Test

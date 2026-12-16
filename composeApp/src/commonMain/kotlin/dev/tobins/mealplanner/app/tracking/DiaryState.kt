@@ -274,6 +274,21 @@ internal class DiaryState(
     }
 
     /**
+     * The hour of the day (`HH`) as the screen last looked at the clock: what [usual] is asked for again when it changes, so
+     * that a diary left open past the turn of an hour shows the new hour's foods.
+     */
+    var hour: String by mutableStateOf(clock().take(2))
+        private set
+
+    /** Reads the clock: true when the hour has turned since the last look. It reads the clock only and asks nothing itself. */
+    fun followHour(): Boolean {
+        val now = clock().take(2)
+        if (now == hour) return false
+        hour = now
+        return true
+    }
+
+    /**
      * Asks for what is usual around the present hour, on today; on another day there is none. A failure keeps what was
      * there: the section is a shortcut and the diary works without it.
      */
