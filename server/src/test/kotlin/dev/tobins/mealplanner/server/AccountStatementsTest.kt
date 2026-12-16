@@ -144,6 +144,11 @@ private val ALLOWED = mapOf(
         "the shared price lookup and price history read every account's ingredient names on purpose",
     ("Ingredient.sq" to "selectEveryAlias") to
         "the shared price lookup and price history read every account's ingredient names on purpose",
+    ("ServerLogin.sq" to "selectBySelector") to
+        "ServerLogins.account finds the login a token names before any account is known: the account is what the token is " +
+            "asked for, and the secret's hash must match too",
+    ("ServerLogin.sq" to "deleteUnusedSince") to
+        "ServerLogins.expire deletes every account's logins that have run out, on purpose",
 )
 
 /** A labelled statement of a `.sq` file, without its comments. */

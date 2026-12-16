@@ -18,6 +18,14 @@ data class AuthConfig(
 )
 
 /**
+ * The server's own login of one device (issue 578), from `POST /api/auth/login`: [token] is sent as the bearer token
+ * from then on instead of the provider's access token, and lasts [days] since it was last used, renewed by every use.
+ * It has no refresh token; once the server answers it 401, it has ended. `DELETE /api/auth/login` ends it.
+ */
+@Serializable
+data class LoginToken(val token: String, val days: Int)
+
+/**
  * The machine-readable `reason` next to the `error` sentence of the 403 a server answers to a valid login that may
  * not use it (`MEALPLANNER_OIDC_GROUP`), on every route. The app tells them apart by these, not by the wording.
  */

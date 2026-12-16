@@ -52,11 +52,15 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 
+/** The server's own login (issue 578) every login gets for an access token the server lets in, which the app sends from then on. */
+private const val SERVER_LOGIN = "mpl.anna-login"
+
 /**
  * The whole app logged out, on a fake server and a fake login provider: it opens the login page by
  * itself once, shows its login screen when that page is closed, survives a re-created screen in the
  * middle of the token exchange, drops that exchange when another server is saved during it, ends on the
- * login screen, saying why, when a session is over, and reaches the settings while it asks for the address.
+ * login screen, saying why, when a session is over (the provider's or the server's own login), and reaches
+ * the settings while it asks for the address.
  */
 @OptIn(ExperimentalTime::class)
 @RunWith(RobolectricTestRunner::class)
@@ -105,6 +109,12 @@ class LoginFlowTest {
                     """{"issuer":"https://auth.example.org","clientId":"mealplanner","authorizationEndpoint":"https://auth.example.org/api/oidc/authorization","tokenEndpoint":"https://auth.example.org/api/oidc/token","scopes":["openid","offline_access"]}""",
                     headers = json,
                 )
+                // The server's own login (issue 578), for an access token the server lets in; refused as the server refuses the others.
+                "/api/auth/login" -> {
+                    val refused = request.headers[HttpHeaders.Authorization] in listOf(FakeBackend.NOT_IN_GROUP_TOKEN, FakeBackend.WAITING_TOKEN).map { "Bearer $it" }
+                    if (refused) respond("""{"error":"no","reason":"not_in_group"}""", HttpStatusCode.Forbidden, json)
+                    else respond("""{"token":"$SERVER_LOGIN","days":90}""", headers = json)
+                }
                 "/api/oidc/token" -> {
                     val grant = (request.body as FormDataContent).formData["grant_type"]!!
                     tokenRequests += grant
@@ -198,7 +208,7 @@ class LoginFlowTest {
 
         waitForTabs()
         assertEquals(listOf("authorization_code"), tokenRequests.toList())
-        assertEquals("anna-token", storage.session()?.accessToken)
+        assertEquals(SERVER_LOGIN, storage.session()?.accessToken, "the provider's token was traded for the server's own login")
         assertEquals(LoginProgress.Idle, logins.progress.value, "the new screen took the login")
     }
 
@@ -230,6 +240,29 @@ class LoginFlowTest {
         assertTrue(opened.isEmpty(), "the reason is shown, not covered by the login page")
         assertEquals(null, storage.session())
         assertTrue("refresh_token" in tokenRequests)
+    }
+
+    @Test
+    fun aLoginOfTheServerThatEndedLeadsToTheLoginScreenOnceAndLoggingInAgainGetsANewOne() {
+        // Ninety days unused, or ended by the owner: the server answers the app's own login 401 (issue 578).
+        storage.saveSession(Session(FakeBackend.REFUSED_TOKEN, expiresAt = Long.MAX_VALUE, loginServer = backend.settings.url))
+        startApp()
+
+        waitFor("your login ran out or was ended")
+        compose.onNodeWithText("Log in").assertIsDisplayed()
+        settle()
+        assertTrue(opened.isEmpty(), "the reason is shown, not covered by the login page")
+        assertTrue(tokenRequests.isEmpty(), "the provider is not asked: the login was the server's")
+        assertEquals(null, storage.session())
+
+        // Logging in again from there gets a new login of the server, and the app's tabs.
+        compose.onNodeWithText("Log in").performClick()
+        waitUntil { opened.size == 1 }
+        gate.complete(Unit)
+        logins.deliver("${backend.settings.url}/app/login?code=the-code&state=${Url(opened.single()).parameters["state"]}")
+        waitForTabs()
+        assertEquals(SERVER_LOGIN, storage.session()?.accessToken)
+        assertEquals(1, opened.size, "opened once, by the tap")
     }
 
     @Test

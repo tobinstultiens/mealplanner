@@ -2,6 +2,7 @@ package dev.tobins.mealplanner.app.accounts
 
 import dev.tobins.mealplanner.api.AuthConfig
 import dev.tobins.mealplanner.api.LoginRefusal
+import dev.tobins.mealplanner.api.LoginToken
 import dev.tobins.mealplanner.app.SettingsStorage
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.logOut
@@ -12,8 +13,11 @@ import dev.tobins.mealplanner.app.ui.sentence
 import io.ktor.client.HttpClient
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.delete
 import io.ktor.client.request.forms.submitForm
 import io.ktor.client.request.get
+import io.ktor.client.request.post
 import io.ktor.http.URLBuilder
 import io.ktor.http.Url
 import io.ktor.http.isSuccess
@@ -34,6 +38,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.time.Clock
@@ -56,18 +61,34 @@ interface LoginLauncher {
     fun open(url: String)
 }
 
-/** A logged-in session: the tokens from Authelia. */
+/**
+ * A logged-in session: the server's own login of this device (issue 578), or the tokens from Authelia where the server
+ * makes none (one from before it) and in a session an older app stored.
+ */
 @Serializable
 data class Session(
     val accessToken: String,
     val refreshToken: String? = null,
     /** Epoch seconds when [accessToken] stops working. */
     val expiresAt: Long = 0,
+    /**
+     * The server whose own login [accessToken] is, which "Log out" ends there; null for the provider's tokens. Such a
+     * login has no refresh token and runs out by no clock of the device: the server renews it on use, and once it
+     * answers 401 the login has ended.
+     */
+    val loginServer: String? = null,
 )
 
-/** What is kept between starting a login and coming back from it. */
+/** What is kept between starting a login and coming back from it; [serverUrl] is the server that trades the tokens for its own login (none in a login an older app started). */
 @Serializable
-private data class PendingLogin(val state: String, val verifier: String, val tokenEndpoint: String, val clientId: String, val redirectUri: String)
+private data class PendingLogin(
+    val state: String,
+    val verifier: String,
+    val tokenEndpoint: String,
+    val clientId: String,
+    val redirectUri: String,
+    val serverUrl: String? = null,
+)
 
 @Serializable
 private data class TokenResponse(
@@ -159,8 +180,11 @@ private fun SettingsStorage.saveLoggedOut(reason: LoggedOut?) = set(LOGGED_OUT_K
 
 /**
  * Logging in with the server's OpenID Connect provider (Authelia): the authorization code
- * flow with PKCE, as a public client, so the app holds no secret. The access token goes
- * with every API call; the refresh token gets a new one when it runs out.
+ * flow with PKCE, as a public client, so the app holds no secret. The provider's access token is
+ * traded at once for the server's own login of this device ([serverLogin], issue 578), which goes with
+ * every API call and lasts as long as the server says, however briefly the provider's refresh token
+ * lasts. Where the server makes none, the access token goes with every call and the refresh token gets a
+ * new one when it runs out; a renewal that works is traded in turn.
  */
 @OptIn(ExperimentalEncodingApi::class, ExperimentalTime::class)
 class Login(
@@ -180,7 +204,7 @@ class Login(
         if (!wanted()) return null
         val verifier = randomToken(48)
         val state = randomToken(16)
-        storage.set(PENDING_KEY, json.encodeToString(PendingLogin(state, verifier, config.tokenEndpoint, config.clientId, redirectUri)))
+        storage.set(PENDING_KEY, json.encodeToString(PendingLogin(state, verifier, config.tokenEndpoint, config.clientId, redirectUri, serverUrl)))
         return URLBuilder(config.authorizationEndpoint).apply {
             parameters.append("response_type", "code")
             parameters.append("client_id", config.clientId)
@@ -233,17 +257,22 @@ class Login(
         val tokens = json.decodeFromString<TokenResponse>(response.bodyAsText())
         // Called off while the provider answered (a log-out, another server: LoginExchange.logOut): nothing is kept.
         currentCoroutineContext().ensureActive()
-        return toSession(tokens, previousRefresh = null).also { storage.saveSession(it) }
+        val provided = toSession(tokens, previousRefresh = null)
+        val session = pending.serverUrl?.let { serverLogin(it, provided) } ?: provided
+        // Or while the server answered.
+        currentCoroutineContext().ensureActive()
+        return session.also { storage.saveSession(it) }
     }
 
     /** Forgets the login waiting for its answer, so that an answer that still comes is let pass ([isAwaitedAnswer]). */
     fun abandon() = storage.set(PENDING_KEY, "")
 
     /**
-     * A new access token from the refresh token, saved. Asked for when the server refused the access
-     * token, so null means the request fails; whether the session is over too depends on why:
+     * A new access token from the refresh token, saved, and traded for the server's own login ([serverLogin]) when the
+     * server makes one. Asked for when the server refused the access token, so null means the request fails; whether
+     * the session is over too depends on why:
      * - the provider refused the refresh token or the client (400, 401; RFC 6749, 5.2), or there is
-     *   none: over at once, [LoggedOut.EXPIRED];
+     *   none, as a login of the server has none (the server refused it, so it has ended): over at once, [LoggedOut.EXPIRED];
      * - the token endpoint answered with another error: over only when that went on, on the third
      *   ([FAILED_RENEWALS_TO_END]) failed renewal in a row, when the first failure of the run was at least
      *   24 hours ([IN_TROUBLE_FOR]) earlier if any failure of the run came from a provider in trouble (5xx,
@@ -282,7 +311,44 @@ class Login(
             if (!quietly) renewalFailed(response.status.value)
             return null
         }
-        return toSession(json.decodeFromString(body), refreshToken).also { storage.saveSession(it) }
+        val renewed = toSession(json.decodeFromString(body), refreshToken)
+        val traded = serverLogin(serverUrl, renewed) ?: renewed
+        // Logged out or in again while the server answered: the answer belongs to no session there is.
+        if (storage.session() != session) return null
+        return traded.also { storage.saveSession(it) }
+    }
+
+    /**
+     * The server's own login of this device (issue 578), traded for [provided]'s access token just after the provider
+     * issued it; null when the server makes none: a server from before it (404), one that refuses (a login outside its
+     * group is told so by the next request, as before), or no answer. The provider's tokens then go on as before.
+     */
+    private suspend fun serverLogin(serverUrl: String, provided: Session): Session? {
+        val answer = try {
+            val response = http.post(serverUrl.trimEnd('/') + "/api/auth/login") { bearerAuth(provided.accessToken) }
+            if (response.status.isSuccess()) json.decodeFromString<LoginToken>(response.bodyAsText()) else null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        return answer?.let { Session(it.token, expiresAt = Long.MAX_VALUE, loginServer = serverUrl) }
+    }
+
+    /**
+     * Ends [session]'s login on the server it is of, on "Log out" (issue 578); nothing for the provider's tokens. The
+     * session is gone from the device already, whatever the server answers: without an answer the login is left to run
+     * out there, and nothing on the device holds it any more.
+     */
+    suspend fun endServerLogin(session: Session) {
+        val server = session.loginServer ?: return
+        try {
+            http.delete(server.trimEnd('/') + "/api/auth/login") { bearerAuth(session.accessToken) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // No answer: see above.
+        }
     }
 
     /**
@@ -366,7 +432,7 @@ sealed interface LoginProgress {
  */
 class LoginExchange(
     private val storage: SettingsStorage,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
     val login: Login = Login(storage),
 ) {
     private val answers = Channel<String>(Channel.UNLIMITED)
@@ -494,13 +560,15 @@ class LoginExchange(
      * A login under way is called off with it, as it may belong to the old server. The login screen says
      * "You are logged out." when there was a session to end; without one (an install that never logged
      * in, or whose session had ended already) it says nothing, as a reason given before was about the old
-     * server. Either way it opens nothing by itself.
+     * server. Either way it opens nothing by itself. A login of the server is ended there as well, in the
+     * background ([Login.endServerLogin]); the device forgets it at once.
      */
     fun logOut() {
         callOff()
-        val ended = storage.session() != null
+        val ended = storage.session()
         storage.logOut()
-        storage.saveLoggedOut(if (ended) LoggedOut.BY_USER else LoggedOut.LOGIN_OPENED)
+        storage.saveLoggedOut(if (ended != null) LoggedOut.BY_USER else LoggedOut.LOGIN_OPENED)
+        if (ended?.loginServer != null) scope.launch { login.endServerLogin(ended) }
         // A login nobody took before the log-out was ended with it.
         state.value = LoginProgress.Idle
     }

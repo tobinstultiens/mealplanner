@@ -1,0 +1,13 @@
+-- Version 34 -> 35: the server's own logins (issue 578). A new table; no row of another table changes.
+
+CREATE TABLE serverLogin (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    userId INTEGER NOT NULL REFERENCES appUser(id) ON DELETE CASCADE,
+    selector TEXT NOT NULL UNIQUE,
+    secretHash BLOB NOT NULL,
+    oidcGroup TEXT,
+    createdAt INTEGER NOT NULL,
+    lastUsedAt INTEGER NOT NULL
+);
+
+CREATE INDEX serverLogin_user ON serverLogin(userId);

@@ -5,6 +5,9 @@ import dev.tobins.mealplanner.server.accounts.AccountStore
 import dev.tobins.mealplanner.server.accounts.Logins
 import dev.tobins.mealplanner.server.accounts.NoLogin
 import dev.tobins.mealplanner.server.accounts.OidcVerifier
+import dev.tobins.mealplanner.server.accounts.ServerLoginStore
+import dev.tobins.mealplanner.server.accounts.ServerLogins
+import dev.tobins.mealplanner.server.accounts.serverLoginRoutes
 import dev.tobins.mealplanner.server.accounts.TokenVerifier
 import dev.tobins.mealplanner.server.accounts.requireMember
 import dev.tobins.mealplanner.server.db.Database
@@ -60,6 +63,7 @@ import io.ktor.client.plugins.HttpTimeout
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import kotlin.time.Duration.Companion.hours
 
@@ -89,6 +93,11 @@ data class ServerConfig(
      * every account the issuer knows, as before the setting. See [requireMember].
      */
     val oidcGroup: String? = null,
+    /**
+     * How long the server's own login of a device lasts since it was last used (`MEALPLANNER_LOGIN_DAYS`, issue 578): 90
+     * days unless set. See [ServerLogins].
+     */
+    val loginLifetime: Duration = ServerLogins.LIFETIME,
     /** Username that takes over the data from before accounts; unset: the first account to log in. */
     val owner: String? = null,
     /** Where per-account files (cooking repo clones) go. */
@@ -134,6 +143,7 @@ data class ServerConfig(
                 oidcIssuer = env["MEALPLANNER_OIDC_ISSUER"]?.takeIf { it.isNotBlank() },
                 oidcClientId = env["MEALPLANNER_OIDC_CLIENT_ID"]?.takeIf { it.isNotBlank() } ?: "mealplanner",
                 oidcGroup = env["MEALPLANNER_OIDC_GROUP"]?.trim()?.takeIf { it.isNotEmpty() },
+                loginLifetime = env["MEALPLANNER_LOGIN_DAYS"]?.takeIf { it.isNotBlank() }?.let(::days) ?: ServerLogins.LIFETIME,
                 owner = env["MEALPLANNER_OWNER"]?.takeIf { it.isNotBlank() },
                 androidCertificates = env["MEALPLANNER_ANDROID_CERTS"].orEmpty().split(',', ' ').map { it.trim() }.filter { it.isNotEmpty() },
                 dataDir = dataDir,
@@ -142,6 +152,12 @@ data class ServerConfig(
                 openFoodFactsContact = env["MEALPLANNER_OPENFOODFACTS_CONTACT"]?.trim()?.takeIf { it.isNotEmpty() },
                 readLinks = env["MEALPLANNER_READ_LINKS"]?.trim()?.lowercase() !in setOf("false", "off", "0"),
             )
+        }
+
+        /** A whole number of days, 1 or more; anything else stops the start rather than being guessed at. */
+        private fun days(text: String): Duration {
+            val days = requireNotNull(text.trim().toLongOrNull()?.takeIf { it >= 1 }) { "Not a number of days: '$text'" }
+            return Duration.ofDays(days)
         }
 
         /** A whole number of minutes, 0 or more; anything else stops the start rather than being guessed at. */
@@ -170,6 +186,8 @@ fun Application.module(
     products: ProductFinder = defaultProductFinder(config),
     /** Reads the recipe of a linked page (issue 537); null when links are not read. A test gives one on pages it writes. */
     links: RecipeLinks? = RecipeLinks.ofSetting(config.readLinks),
+    /** The time, for the server's own logins (issue 578); a test moves it to see one run out. */
+    now: () -> Instant = Instant::now,
 ) {
     if (config.oidcIssuer == null && verifier === NoLogin) log.error("MEALPLANNER_OIDC_ISSUER is not set: nobody can log in")
     if (config.openFoodFactsContact == null) log.info("MEALPLANNER_OPENFOODFACTS_CONTACT is not set: a barcode is looked up at AH only")
@@ -182,6 +200,7 @@ fun Application.module(
     // The accounts, which belong to none, and logging in.
     val users = AccountStore(database)
     val logins = Logins(users)
+    val serverLogins = ServerLogins(ServerLoginStore(database), users, config.loginLifetime, config.oidcGroup, now)
     // Everything else belongs to one account and is reached through its scope. The recipes deleted lately are kept for Undo
     // in one place for the server, as a scope is built for each request; each account reaches only its own. So are the
     // diary's entries removed lately (issue 524).
@@ -193,6 +212,8 @@ fun Application.module(
 
     // Cooking sites the server fetches itself: synced a few times a day.
     launch { repeatEvery(CookingSync.EVERY_HOURS.hours, "Cooking site sync") { cooking.syncScheduled() } }
+    // The server's own logins no device used for their whole length log in no more: they go.
+    launch { repeatEvery(1.hours, "Expiry of logins") { serverLogins.expire() } }
     if (config.fetchOffers) {
         // Stores publish their offers weekly; checking every six hours and fetching
         // what is older than a day keeps up without hammering them. Each job is logged
@@ -231,11 +252,18 @@ fun Application.module(
         // whose data a call sees.
         bearer("api") {
             authenticate { credential ->
+                // The server's own login of a device (issue 578): the provider is not asked, and the group was checked when it was made.
+                if (ServerLogins.isServerLogin(credential.token)) return@authenticate serverLogins.account(credential.token)
                 val identity = verifier.verify(credential.token) ?: return@authenticate null
                 requireMember(identity, config.oidcGroup)
-                // Access tokens may not carry names; ask once, when the account is new.
+                // Access tokens may not carry names; ask once, when the account is new. Only the names are taken from the
+                // answer: who it is, the groups and when the token was issued are as the signed token says.
                 val known = logins.isKnown(identity)
-                val named = if (identity.username == null && !known) verifier.userinfo(credential.token) ?: identity else identity
+                val named = if (identity.username == null && !known) {
+                    verifier.userinfo(credential.token)?.let { identity.copy(username = it.username, displayName = it.displayName) } ?: identity
+                } else {
+                    identity
+                }
                 logins.resolve(named, config.owner) { accountId -> scope(accountId).ingredients.applySeed() }
             }
         }
@@ -246,6 +274,7 @@ fun Application.module(
     routing {
         publicRoutes(config, verifier, offers, priceScope.lookup)
         authenticate("api") {
+            serverLoginRoutes(serverLogins)
             accountRoutes()
             recipeRoutes(cooking)
             recipeLinkRoutes(links)

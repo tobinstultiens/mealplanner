@@ -1,0 +1,33 @@
+-- The server's own logins (issue 578): one device of one account, made from an access token of the provider and kept
+-- for MEALPLANNER_LOGIN_DAYS since it was last used. The token is `mpl.<selector>.<secret>`; only the selector, which
+-- finds the row, and a hash of the secret are kept, so that nothing read from here or from a backup logs in.
+CREATE TABLE serverLogin (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    userId INTEGER NOT NULL REFERENCES appUser(id) ON DELETE CASCADE,
+    selector TEXT NOT NULL UNIQUE,
+    secretHash BLOB NOT NULL,             -- SHA-256 of the secret
+    oidcGroup TEXT,                       -- MEALPLANNER_OIDC_GROUP when the login was made; NULL when none was set
+    createdAt INTEGER NOT NULL,           -- epoch seconds
+    lastUsedAt INTEGER NOT NULL           -- epoch seconds; renewed on use, at most once an hour
+);
+
+CREATE INDEX serverLogin_user ON serverLogin(userId);
+
+-- The login a token names, of whichever account: the account is what the token is asked for.
+selectBySelector:
+SELECT * FROM serverLogin WHERE selector = ?;
+
+insertLogin:
+INSERT INTO serverLogin (userId, selector, secretHash, oidcGroup, createdAt, lastUsedAt) VALUES (?, ?, ?, ?, ?, ?);
+
+-- Renews a login used now, unless it ran out or was ended meanwhile: an update never brings back a row deleted by
+-- "Log out" in a request at the same moment.
+renewLogin:
+UPDATE serverLogin SET lastUsedAt = :now WHERE id = :id AND userId = :userId AND lastUsedAt < :now AND lastUsedAt >= :unusedSince;
+
+deleteLogin:
+DELETE FROM serverLogin WHERE id = ? AND userId = ?;
+
+-- The logins of every account not used since the given time: they have run out.
+deleteUnusedSince:
+DELETE FROM serverLogin WHERE lastUsedAt < ?;

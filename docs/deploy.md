@@ -15,8 +15,10 @@ Gatus checks `/health`.
    `https://mealplanner.<DOMAIN>/app/login` (Android) and `https://mealplanner.<DOMAIN>/` (web), and
    CORS for the web client's token requests. Deploy it with `ansible-playbook -Kk docker/authelia.yml`.
    The app's login in a Custom Tab (since #184) uses the same redirects, so the client needs no change.
-   How long a login lasts is the refresh token's lifespan there: when Authelia refuses to renew it, the
-   app ends on its login screen saying the login ran out.
+   How long a login lasts is the server's to say since issue 578 (see "How long a login lasts, and ending one"):
+   the app trades Authelia's access token for a login of the server right after logging in. The refresh token's
+   lifespan there still decides for installed apps up to v0.1.18, which keep Authelia's tokens: when Authelia
+   refuses to renew one, that app ends on its login screen saying the login ran out.
 3. **Vault keys** in the Ansible repo's `vars/vault.yml`:
    - `mealplanner_owner`: your LLDAP username, so your existing data goes to your account. Empty:
      whoever logs in first gets it.
@@ -89,7 +91,8 @@ token it issues, a renewal too.
    an account outside the group, if you have one to test with (refused by Authelia).
 4. **The server.** Add `MEALPLANNER_OIDC_GROUP: mealplanner` to the container's `env` in `docker/mealplanner.yml`;
    deploy (`ansible-playbook -Kk docker/mealplanner.yml`). Every session from before ends once: its tokens were made
-   without the `groups` scope, so the server answers them `no_groups`. The app (from the release after this change)
+   without the `groups` scope, so the server answers them `no_groups`, and a login of the server made without the
+   setting ends at its next use (401: the app says the login ran out or was ended). The app (from the release after this change)
    ends the session and asks to log in again; an installed v0.1.9 shows the server's sentence ("This login does not
    say which groups the account is in. Log out and log in again; ...") where a screen fails to load, until the user
    chooses Settings, Log out, then Log in. Logging in again works: every app asks for the scopes the server names.
@@ -104,9 +107,11 @@ to everyone at Authelia too, remove `authorization_policy: 'mealplanner'` from t
 and deploy Authelia. The scope and the claims policy can stay; they change nothing without the server setting.
 
 **Adding and removing a person**: add them to `mealplanner` in LLDAP;
-they can log in at once. Taking them out of the group stops them at their next renewal, at most an access token's life
-later (Authelia's `lifespans.access_token`, an hour by default); they then see "This account may not use the meal
-planner yet." Their data stays, and is theirs again if they are put back. Deleting the LLDAP account ends their
+they can log in at once. Taking them out of the group stops an installed app up to v0.1.18 at its next renewal, at most an
+access token's life later (Authelia's `lifespans.access_token`, an hour by default); it then shows "This account may
+not use the meal planner yet." A newer app has a login of the server, which the group no longer decides once it is made:
+end the person's logins as well ("How long a login lasts, and ending one", below); logging in again is then refused.
+Their data stays, and is theirs again if they are put back. Deleting the LLDAP account ends their
 renewals as well. Do not give a deleted person's user name to someone else: Authelia keeps one `sub` per user name (its
 table of opaque identifiers), and the meal planner knows an account by its `sub`, so the new person would log in to
 the old one's data, which stays (not checked against the running Authelia).
@@ -165,6 +170,34 @@ folder must be on the same persistent volume as the database, since the database
 pictures exist. With `MEALPLANNER_DB_URL=jdbc:sqlite:/data/mealplanner.db` and `/data` mounted, as now,
 nothing needs setting. Lost pictures come back at the next cooking-site sync. A copy is about 130 KB
 (the one photo on the site today, 800 × 600).
+
+## How long a login lasts, and ending one
+
+Since issue 578 the app logs in once through Authelia and then holds a login of the server for that device. It lasts
+90 days since the device last used it, and every use renews it (the server writes the last use at most once an hour,
+so it may last up to an hour longer); a device unused for that long asks to log in again. `MEALPLANNER_LOGIN_DAYS` in
+the container's `env` (in `docker/mealplanner.yml` of the Ansible repo) sets another number of whole days; a value
+that is not one stops the server at start. Shortening it ends, at their next use, the logins unused for longer. "Log out" in the app ends that
+device's login; the account's other devices stay logged in.
+
+The database keeps no token: only a part that finds the login's row and a hash of its secret (`serverLogin`), so
+neither the file nor a backup can be used to log in. Putting back a backup ends the logins made after it was taken.
+
+**Ending all logins of an account**, for someone taken out of the group, a lost phone, or to make every device log in
+again: delete them on the host, as the database's owner (see "Which user" under "Backing up the database"). The server
+reads the login on every request and keeps nothing of it in memory, so the account's next request is refused (401), and
+the app says the login ran out or was ended. With `<name>` the account's user name:
+
+    sudo -u '#<uid>' sqlite3 -cmd '.timeout 10000' <docker_config_dir>/mealplanner/mealplanner.db \
+      "DELETE FROM serverLogin WHERE userId = (SELECT id FROM appUser WHERE username = '<name>')"
+
+`DELETE FROM serverLogin` ends every account's. Which accounts have logins, and when each was last used:
+
+    sudo -u '#<uid>' sqlite3 -readonly <docker_config_dir>/mealplanner/mealplanner.db \
+      "SELECT u.username, count(*), datetime(max(l.lastUsedAt), 'unixepoch') FROM serverLogin l JOIN appUser u ON u.id = l.userId GROUP BY u.id"
+
+Ending the logins does not stop someone logging in again through Authelia: to keep a person out, take them out of
+the group `mealplanner` (or delete their LLDAP account) first, as "Adding and removing a person" says.
 
 ## Updating
 

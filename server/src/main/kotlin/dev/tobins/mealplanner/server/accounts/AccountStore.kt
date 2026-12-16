@@ -19,6 +19,9 @@ class AccountStore(private val db: Database) {
      */
     fun <T> writing(body: () -> T): T = db.writing(body)
 
+    /** Account [id]; null when there is none. */
+    fun byId(id: Long): AppUser? = q.selectUser(id).executeAsOneOrNull()
+
     /** The account of the token subject [subject]; null when there is none yet. */
     fun bySubject(subject: String): AppUser? = q.selectBySubject(subject).executeAsOneOrNull()
 
