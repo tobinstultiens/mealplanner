@@ -300,6 +300,7 @@ internal class DiaryState(
      * [UNDO_MILLIS], as after [logUsual], when that day is the one shown.
      */
     fun scanned(on: String, logged: JustLogged) {
+        foodsMayHaveChanged()
         reload()
         if (date == on) showBar(logged)
     }
@@ -389,7 +390,7 @@ internal class DiaryState(
         var key: String? = null
         change(
             action = { server.removeEntries(DiaryRemoveInput(on, entries.map { it.id })).also { key = it.undoKey }.day },
-            afterwards = { saved -> key?.takeIf { saved && date == on }?.let { showBar(Removed(what, it)) } },
+            afterwards = { saved -> key?.takeIf { saved }?.let { showBar(Removed(what, it)) } },
         )
     }
 
@@ -419,7 +420,7 @@ internal class DiaryState(
                 val copied = made
                 if (saved && copied != null) {
                     if (to != on) answered(copied.day)
-                    if (date == on) showBar(Copied(what, to, time, again, withTime, copied.entryIds))
+                    showBar(Copied(what, to, time, again, withTime, copied.entryIds))
                 }
             },
         )
@@ -440,7 +441,7 @@ internal class DiaryState(
             afterwards = { saved ->
                 if (saved) {
                     moved?.takeIf { to != on }?.let(::answered)
-                    if (date == on) showBar(Moved(entryName(entry), entry.id, to, time, withTime = time != entry.time, back))
+                    showBar(Moved(entryName(entry), entry.id, to, time, withTime = time != entry.time, back))
                 }
             },
         )
@@ -451,11 +452,10 @@ internal class DiaryState(
      * diary stays as it is; the bar offers to delete the combo again.
      */
     fun saveAsCombo(group: DiaryGroup, name: String) {
-        val on = date
         var made: Long? = null
         change(
             action = { made = server.comboFromGroup(ComboFromGroupInput(group.id, name.trim())).id; null },
-            afterwards = { saved -> made?.takeIf { saved && date == on }?.let { showBar(ComboSaved(name.trim(), it)) } },
+            afterwards = { saved -> made?.takeIf { saved }?.let { showBar(ComboSaved(name.trim(), it)) } },
         )
     }
 
@@ -527,6 +527,20 @@ internal class DiaryState(
         waiting?.let { press(it) }
     }
 
+    /**
+     * The food last asked for again because a pressed entry's food was not in the list held: asked once, so that a food
+     * that is gone opens the dialog after one ask and does not ask again and again.
+     */
+    private var askedAgainFor: Long? = null
+
+    /**
+     * Forgets that the list held may be complete: the person was on Log food or in the scanner, where a food can be made
+     * (a first NEVO pick, a typed new food, a scanned product). The next entry pressed whose food is not in the list asks again.
+     */
+    fun foodsMayHaveChanged() {
+        askedAgainFor = null
+    }
+
     /** Whether the ingredients were asked for: once, when something needs them ([needFoods]), not with the day. */
     private var foodsAsked = false
 
@@ -565,12 +579,21 @@ internal class DiaryState(
         val logged = entry.food
         when {
             food != null && logged != null -> {
+                if (askedAgainFor == id) askedAgainFor = null
                 opened = entry
                 sheet = AmountSheetState(AmountSheetState.Place(food, logged.amount, logged.unit, loggedOn = entry.date), decimal())
             }
             id != null && foods is Load.Loading -> {
                 waiting = entry
                 needFoods()
+            }
+            // A food made since the list was loaded (on Log food, in the scanner): the list is asked for again, once, and the
+            // sheet opens when it has the food; a food that is still not there is gone, and the entry opens the dialog.
+            id != null && id != askedAgainFor -> {
+                askedAgainFor = id
+                waiting = entry
+                foodsAsked = true
+                scope.launch { loadFoods() }
             }
             else -> inDialog = entry
         }

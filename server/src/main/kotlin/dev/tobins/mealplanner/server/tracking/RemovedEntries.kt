@@ -39,8 +39,16 @@ class RemovedEntries(
             return key
         }
 
-        /** Takes away what the removal [key] kept, so that only one "Undo" gets it; null when there is none, or it is too late. */
-        internal fun take(key: String): List<KeptEntry>? = kept.remove(userId to key)?.takeIf { (_, at) -> at >= now() - window }?.first
+        /**
+         * Takes away what the removal [key] kept, with when it was removed, so that only one "Undo" at a time gets it; null when
+         * there is none, or it is too late. One that cannot be written back is given back ([giveBack]).
+         */
+        internal fun take(key: String): Pair<List<KeptEntry>, Instant>? = kept.remove(userId to key)?.takeIf { (_, at) -> at >= now() - window }
+
+        /** Gives back what [take] took under [key] and could not be written back, for the rest of its window. */
+        internal fun giveBack(key: String, taken: Pair<List<KeptEntry>, Instant>) {
+            kept[userId to key] = taken
+        }
     }
 
     /** 128 random bits, as URL-safe text. */

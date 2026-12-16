@@ -892,7 +892,8 @@ class DiaryStateTest {
         assertEquals(typed, screen.state.inDialog)
         screen.state.close()
         screen.state.press(bread)
-        assertEquals(bread, screen.state.inDialog, "its food is gone from the catalogue")
+        settle()
+        assertEquals(bread, screen.state.inDialog, "its food is gone from the catalogue: after one more ask")
         assertNull(screen.state.sheet)
     }
 
@@ -917,7 +918,84 @@ class DiaryStateTest {
         screen.state.reload()
         screen.state.refresh()
         settle()
-        assertEquals(1, server.asked.count { it == "ingredients" }, "asked for once, by the first entry pressed")
+        assertEquals(
+            2, server.asked.count { it == "ingredients" },
+            "asked for by the first entry pressed, and once more for the oats, whose food the list did not have",
+        )
+    }
+
+    @Test
+    fun anEntryOfAFoodMadeSinceTheListWasLoadedAsksForItAgainAndOpensTheSheet() = runTest {
+        val server = server(skyr).apply { catalogue = listOf(skyrWithPot) }
+        val screen = screen(server)
+        screen.state.refresh()
+        screen.state.press(skyr)
+        settle()
+        screen.state.close()
+
+        // On Log food the person picks a food for the first time (it becomes an ingredient of the account) and logs it.
+        val lentils = Ingredient(150, "Lentils", null, null, null, null, null, false, label = LabelNutrition(FoodBasis.PER_100_G, Nutrition(116.0, null, null, null, null, null, null, null)))
+        val logged = food(50, "12:00", "Lentils", 100.0, 116.0)
+        server.catalogue = server.catalogue + lentils
+        server.entries = server.entries + logged
+        screen.state.foodsMayHaveChanged()
+        screen.state.reload()
+        screen.state.refresh()
+
+        screen.state.press(logged)
+        assertNull(screen.state.inDialog)
+        settle()
+
+        assertEquals(logged, screen.state.opened, "the sheet, once the list has the new food")
+        assertEquals("100" to "g", screen.state.sheet!!.text to screen.state.sheet!!.unit)
+        assertEquals(2, server.asked.count { it == "ingredients" })
+    }
+
+    @Test
+    fun anEntryWhoseFoodIsGoneOpensTheDialogAfterOneAskAndAsksNoMore() = runTest {
+        val server = server(skyr, bread).apply { catalogue = listOf(skyrWithPot) }
+        val screen = screen(server)
+        screen.state.refresh()
+        screen.state.press(skyr)
+        settle()
+        screen.state.close()
+
+        screen.state.press(bread)
+        settle()
+        assertEquals(bread, screen.state.inDialog, "the bread's food is not in the list asked for again: it is gone")
+        assertEquals(2, server.asked.count { it == "ingredients" })
+        screen.state.close()
+
+        screen.state.press(bread)
+        assertEquals(bread, screen.state.inDialog, "at once, the second time")
+        settle()
+        assertEquals(2, server.asked.count { it == "ingredients" }, "no ask again and again")
+    }
+
+    @Test
+    fun theBarShowsWhenTheAnswerComesAfterAnotherDayWasShown() = runTest {
+        val screen = entryScreen()
+        val breakfast = screen.state.meal("07:30")
+        screen.server.latency = 1500
+
+        screen.state.remove(oats)
+        screen.state.show(thursday)
+        settle()
+        settle()
+        assertTrue(screen.state.bar is DiaryState.Removed, "the removal's bar, with its Undo, on Thursday")
+
+        screen.state.copyToTomorrow(breakfast)
+        screen.state.show(wednesday)
+        settle()
+        settle()
+        assertTrue(screen.state.bar is DiaryState.Copied, "the copy's bar, on Wednesday shown again")
+
+        screen.state.moveEntry(skyr, "2026-11-20", "09:00")
+        screen.state.show(monday)
+        settle()
+        settle()
+        settle()
+        assertTrue(screen.state.bar is DiaryState.Moved, "the move's bar, on Monday")
     }
 
     @Test
@@ -958,6 +1036,7 @@ class DiaryStateTest {
         val before = screen.state.shown()
 
         screen.state.press(oats)
+        settle()
         screen.state.removeOpened()
         settle()
 

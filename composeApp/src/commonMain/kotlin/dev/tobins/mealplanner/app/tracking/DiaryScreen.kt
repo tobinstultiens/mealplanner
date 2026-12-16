@@ -168,7 +168,7 @@ internal fun DiaryScreen(api: ApiClient, onOpenRecipe: (Long) -> Unit, onOpenRec
         // Back asks for the day again: a food saved there without an answer in time may be logged all the same (issue 437).
         BackHandler(enabled = true) { logging = false; state.reload() }
         val start = logStart?.let { Json.decodeFromString(LogFoodState.Place.serializer(), it) }
-        LogFoodScreen(api, state.date, onBack = { logging = false; state.reload() }, onDone = { logging = false; state.reload() }, scanner, start)
+        LogFoodScreen(api, state.date, onBack = { logging = false; state.foodsMayHaveChanged(); state.reload() }, onDone = { logging = false; state.foodsMayHaveChanged(); state.reload() }, scanner, start)
         return
     }
 

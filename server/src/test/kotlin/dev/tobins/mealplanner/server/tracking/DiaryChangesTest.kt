@@ -16,11 +16,13 @@ import dev.tobins.mealplanner.api.MealFoodInput
 import dev.tobins.mealplanner.api.TypedEntry
 import dev.tobins.mealplanner.api.UsualLogged
 import dev.tobins.mealplanner.api.WeekPicks
+import dev.tobins.mealplanner.server.ConflictException
 import dev.tobins.mealplanner.server.NotFoundException
 import dev.tobins.mealplanner.server.UserScope
 import dev.tobins.mealplanner.server.accounts.AccountStore
 import dev.tobins.mealplanner.server.accounts.Identity
 import dev.tobins.mealplanner.server.accounts.Logins
+import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.openDatabase
@@ -334,13 +336,44 @@ class DiaryChangesTest {
         assertEquals(emptyList(), http.day(thursday).groups, "the group it had there went with it")
     }
 
-    /** Alice's scope on a database of her own, keeping her removed entries in [removed]. */
-    private fun scope(removed: RemovedEntries): UserScope {
+    @Test
+    fun aRestoreThatCouldNotWriteKeepsItsKeyForAnotherTryAndTwoAtOnceWriteOnce() {
+        val removed = RemovedEntries()
         val db = openDatabase("jdbc:sqlite::memory:").second
+        val alice = scope(removed, db, "alice")
+        val bob = scope(removed, db, "bob")
+        val id = alice.tracking.foodLog.logTyped(LogTypedInput(wednesday, "08:00", TypedEntry("Yoghurt", 150.0))).groups.single().entries.single().id
+        val row = alice.tracking.store.entry(id)!!
+        val key = alice.tracking.changes.remove(DiaryRemoveInput(wednesday, listOf(id))).undoKey!!
+
+        // The id taken in the meantime (it cannot be, through the routes: here bob's row is written under it by hand).
+        bob.tracking.store.writing { bob.tracking.store.restoreEntry(row, null) }
+        assertFailsWith<ConflictException> { alice.tracking.changes.restore(DiaryRestoreInput(key)) }
+        assertEquals(emptyList(), alice.tracking.diary.day(wednesday).groups, "nothing was written")
+
+        bob.tracking.store.writing { bob.tracking.store.deleteEntry(id) }
+        val results = java.util.concurrent.ConcurrentLinkedQueue<Result<Any>>()
+        val start = java.util.concurrent.CountDownLatch(1)
+        val threads = List(4) {
+            Thread {
+                start.await()
+                results += runCatching { alice.tracking.changes.restore(DiaryRestoreInput(key)) }
+            }.apply { start() }
+        }
+        start.countDown()
+        threads.forEach { it.join() }
+
+        assertEquals(1, results.count { it.isSuccess }, "the key kept after the 409 brings it back, once")
+        assertTrue(results.filter { it.isFailure }.all { it.exceptionOrNull() is NotFoundException })
+        assertEquals(listOf(id), alice.tracking.diary.day(wednesday).groups.flatMap { g -> g.entries.map { it.id } })
+    }
+
+    /** The scope of the account [name] on [db] (a database of its own by default), keeping its removed entries in [removed]. */
+    private fun scope(removed: RemovedEntries, db: Database = openDatabase("jdbc:sqlite::memory:").second, name: String = "alice"): UserScope {
         val foods = NevoFoods(FoodStore(db))
         val prices = PriceScope(db, emptyList(), null, foods)
         return UserScope(
-            Logins(AccountStore(db)).resolve(Identity("alice", "alice")).id, db, foods, prices.offers, prices.prices, null,
+            Logins(AccountStore(db)).resolve(Identity(name, name)).id, db, foods, prices.offers, prices.prices, null,
             createTempDirectory("pictures").toFile(), removedEntries = removed,
         )
     }

@@ -897,13 +897,6 @@ class ScreenshotTest(private val shot: Shot, private val look: Look) {
             // Some screens load a second thing after the first; give it a moment, then let the UI settle.
             Thread.sleep(300)
             compose.waitForIdle()
-            if (shot.diary) {
-                // The strip's bars come from the week's other days, asked one by one behind the shown day and the foods:
-                // wait for all seven days, so that a picture never has a bar of one day missing.
-                compose.waitUntil(timeoutMillis = 10_000) { backend.answered.count { it.matches(Regex("GET /api/diary/\\d{4}-\\d{2}-\\d{2}")) } >= 7 }
-                Thread.sleep(100)
-                compose.waitForIdle()
-            }
             if (shot.name.startsWith("FOCUS")) {
                 compose.onNodeWithTag(FOCUSED).requestFocus().assertIsFocused()
                 // The ring shows for a keyboard user only; a key press (a harmless one) says this is one.

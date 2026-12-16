@@ -112,10 +112,24 @@ class DiaryChanges(private val store: TrackingStore, private val diary: Diary, p
      * (brought back with its name when it went with it) while that group is at the entry's day and time, else in a group of
      * its own. Its food or pick, gone since, is none, as it would be had the entry stayed. A key that is not the account's,
      * used already or too old brings nothing back (404). The ids were this table's, so they push no counter; one taken in
-     * the meantime brings nothing back (409). Answers the day the entries are on.
+     * the meantime brings nothing back (409), and the key stays for another try. The key is used up only by a restore that
+     * wrote: taken for the transaction, so that two at the same moment write once, and given back when it fails.
+     * Answers the day the entries are on.
      */
     fun restore(input: DiaryRestoreInput): DiaryDay {
-        val entries = kept.take(input.key) ?: throw NotFoundException("Nothing to bring back: it was not removed just now")
+        val taken = kept.take(input.key) ?: throw NotFoundException("Nothing to bring back: it was not removed just now")
+        val entries = taken.first
+        try {
+            writeBack(entries)
+        } catch (e: Exception) {
+            kept.giveBack(input.key, taken)
+            throw e
+        }
+        return diary.day(entries.first().row.date)
+    }
+
+    /** [entries] written back as they were, all or none. */
+    private fun writeBack(entries: List<KeptEntry>) {
         store.writing {
             for (removed in entries) {
                 val entry = removed.row
@@ -129,7 +143,6 @@ class DiaryChanges(private val store: TrackingStore, private val diary: Diary, p
                 store.entry(entry.id) ?: throw ConflictException("\"${entry.description}\" could not be brought back")
             }
         }
-        return diary.day(entries.first().row.date)
     }
 
     /** A copy of [entry] on [date] at [time] in [group]; a food is picked again now. Its id. */
