@@ -672,15 +672,17 @@ An entry and a meal are changed from where they are (issue 524, drawn from `docs
 - A tap on an entry of a food opens the amount sheet of Log food over it, its amount selected, "Logged on" its day:
   a number typed and "Save" change it, three actions. "Remove" removes it at once; "Move, copy" asks the day (the platform's
   date picker) and then the time, and moves it there or copies it as a food of its own. A food of the account's own also has
-  "Edit food" under its name (issue 501). A typed entry, or one whose food is gone, opens "Change entry" as before: its time,
-  Save and Remove.
+  "Edit food" under its name (issue 501). The account's foods are asked for when the first entry is pressed, not with the
+  day; an entry whose food the list does not have (made since on Log food) asks for them once more. A typed entry, or one
+  whose food is gone, opens "Change entry" as before: its time, Save and Remove.
 - The three dots of a meal's card open its menu: "Log again now" (today, at the time it is), "Copy to tomorrow" (the day after
   the one shown, at the meal's time), "Copy to another day" (the day and time asked as above), "Save as a combo" and "Remove the
   meal". A copy has the same foods in the same amounts and numbers; a serving of a pick is copied without counting against it.
 - Each of these, apart from a changed amount, shows the bar with "Undo" for five seconds, which puts the diary back as it was:
   a removal comes back with the same entries, ids and meal, a copy is removed again, a moved entry returns to its meal and a
   saved combo is deleted. The bar stays its five seconds whatever day is shown meanwhile (the day a move or a copy went to is
-  the natural next press), and "Undo" works from there, leaving the day shown as it is.
+  the natural next press), and "Undo" works from there, leaving the day shown as it is. An answer that comes after another
+  day was opened still shows its bar.
 
 Under the timeline the diary lists the week's dinner picks that still have a serving to eat (`GET /api/picks/{weekStart}`, issue 473;
 `tracking/DiaryPicks.kt`): each with its kcal, protein and fibre per serving, the kcal the shown day would have left after one serving
@@ -713,7 +715,8 @@ and the totals `eaten`):
   memory for five minutes under that key (`tracking/RemovedEntries.kt`): random, made by the server, no id of a row.
   `POST /api/diary/restore` with `{"key"}` puts exactly that back, with the same ids, group and numbers, for the account that
   removed it and once, and answers the day it is on. A key that is unknown, another account's, used or too old answers 404 and
-  writes nothing; an entry whose id was taken meanwhile, 409. The client never says what is written. A restart of the server
+  writes nothing; an entry whose id was taken meanwhile, 409, and the key stays for another try (it is used up only by a
+  restore that wrote, and two at the same moment write once). The client never says what is written. A restart of the server
   forgets the keys, as an Undo too late. These are what Undo calls (`tracking/DiaryChanges.kt`).
 
 - `GET /api/diary/week/{date}` (issue 477) answers a `DiaryWeek`: the seven days, Monday to Sunday, of the week that holds
