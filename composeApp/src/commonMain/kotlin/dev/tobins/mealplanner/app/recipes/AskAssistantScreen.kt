@@ -19,7 +19,12 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -71,6 +76,9 @@ internal fun AskAssistantScreen(api: ApiClient, opened: AnswersOpened, onFound: 
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val found = rememberUpdatedState(onFound)
+    // The height of the buttons' row: the bar that says the request was copied stands above it, not over "Share".
+    var buttonsHeight by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
     BackHandler(enabled = true, onBack = onClose)
     LaunchedEffect(state, state.reloads) { state.load() }
     // Each return to the front, not the first draw: the app was away only after a share or a copy took the person elsewhere.
@@ -79,7 +87,9 @@ internal fun AskAssistantScreen(api: ApiClient, opened: AnswersOpened, onFound: 
         if (returns > 0 && sharing.readsClipboardByItself) state.lookAtClipboard(appClock.now(), sharing::read)?.let { found.value(it) }
     }
 
-    Scaffold(containerColor = MaterialTheme.colorScheme.background, snackbarHost = { AppSnackbarHost(snackbar) }) { padding ->
+    Scaffold(containerColor = MaterialTheme.colorScheme.background, snackbarHost = {
+        Box(Modifier.padding(bottom = with(density) { buttonsHeight.toDp() } + Spacing.ScreenEdge)) { AppSnackbarHost(snackbar) }
+    }) { padding ->
         Column(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize()) {
             EditorHeader(t(RecipesMsg.NEW_RECIPE), onClose = onClose)
             val facts = state.facts
@@ -103,7 +113,7 @@ internal fun AskAssistantScreen(api: ApiClient, opened: AnswersOpened, onFound: 
                 )
                 Servings(state.servings ?: AskAssistantState.DEFAULT_SERVINGS, enabled = true, onStep = state::stepServings)
                 RequestText(request, Modifier.weight(1f).fillMaxWidth())
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().onSizeChanged { buttonsHeight = it.height }, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     val big = Modifier.weight(1f).heightIn(min = 48.dp)
                     val copy = {
                         scope.launch {

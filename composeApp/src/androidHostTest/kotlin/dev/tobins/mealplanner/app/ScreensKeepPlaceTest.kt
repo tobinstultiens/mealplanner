@@ -530,6 +530,10 @@ class ScreensKeepPlaceTest {
         compose.onNodeWithText("Copy the request").performClick()
         await("the request on the clipboard") { sharing.clipboard?.contains("MEAL PLANNER RECIPE") == true }
         waitFor("The request is copied.")
+        // The bar stands above the buttons, not over "Share" (seen at font scale 2 on the emulator).
+        val copied = compose.onNodeWithText("The request is copied.").getUnclippedBoundsInRoot()
+        val share = compose.onNode(hasText("Share") and hasClickAction()).getUnclippedBoundsInRoot()
+        assertTrue(copied.bottom <= share.top, "the bar ends at ${copied.bottom}, Share starts at ${share.top}")
         awayAndBack(sharing.clipboard)
         await("one read") { sharing.reads == 1 }
         assertEquals("#/recipes/ask", bar.address, "the request itself is no answer")
