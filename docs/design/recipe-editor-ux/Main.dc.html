@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Build a recipe: add foods, watch the numbers</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#111312}
+a{color:#1F5C2E}a:hover{color:#123C1D}
+button,input{font-family:inherit}
+button{cursor:pointer}
+@keyframes tapring{0%{box-shadow:0 0 0 0 rgba(232,89,12,.85)}100%{box-shadow:0 0 0 14px rgba(232,89,12,0)}}
+.tap{outline:3px solid #E8590C;outline-offset:2px;animation:tapring 1.1s ease-out infinite}
+@media (prefers-reduced-motion: reduce){.tap{animation:none}}
+</style>
+</helmet>
+<div style="width: 390px; box-sizing: border-box; display: flex; flex-direction: column; font-variant-numeric: tabular-nums">
+
+<div style="height: 88px; overflow: hidden; box-sizing: border-box; padding: 8px 8px 8px 16px; background: #111312; color: #FDFDFD; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px">
+<span style="font-size: 14px; font-weight: 700">Build a recipe: the numbers move as you add</span>
+<span style="font-size: 12px; color: #C9D0CA; line-height: 1.35">{{caption}}</span>
+</div>
+<button type="button" onClick="{{ replay }}" style="min-height: 44px; padding: 0 12px; border: 1px solid #56605A; border-radius: 12px; background: none; color: #CFF57A; font-size: 13px; font-weight: 700">Replay</button>
+</div>
+
+<div style="position: relative; width: 390px; height: 844px; overflow: hidden; background: #F1F5EE; display: flex; flex-direction: column">
+
+<header style="padding: 12px 16px 8px; display: flex; align-items: center; gap: 12px">
+<button type="button" aria-label="Close" style="width: 44px; height: 44px; margin-left: -10px; border: none; background: none; color: #111312; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+</button>
+<h1 style="margin: 0; flex: 1; letter-spacing: -0.025em; font-size: 24px; font-weight: 700">New recipe</h1>
+</header>
+
+<main style="padding: 0 16px 12px; display: flex; flex-direction: column; gap: 10px; flex-grow: 1; min-height: 0; overflow: auto">
+
+<label style="display: flex; flex-direction: column; justify-content: center; gap: 2px; background: #FFFFFF; box-shadow: 0 0 0 1px rgba(17,19,18,0.05), 0 1px 3px rgba(17,19,18,0.06); border-radius: 14px; padding: 6px 14px; min-height: 52px; box-sizing: border-box">
+<span style="font-size: 12px; color: #56605A">Name</span>
+<input type="text" value="{{name}}" onChange="{{ onName }}" placeholder="What is it called?" style="border: none; outline: none; padding: 0; height: 22px; width: 100%; font-size: 16px; font-weight: 600; background: none; color: #111312">
+</label>
+
+<section style="background: #123C1D; color: #FDFDFD; border-radius: 22px; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; gap: 8px">
+<div style="flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; background: rgba(255,255,255,0.10); border-radius: 14px; padding: 4px">
+<button type="button" onClick="{{ toServing }}" style="min-height: 44px; border: none; border-radius: 11px; background: {{servingBg}}; color: {{servingFg}}; font-size: 13px; font-weight: 700">One serving</button>
+<button type="button" class="{{wholeCls}}" onClick="{{ toWhole }}" style="min-height: 44px; border: none; border-radius: 11px; background: {{wholeBg}}; color: {{wholeFg}}; font-size: 13px; font-weight: 700">Whole recipe</button>
+</div>
+</div>
+<div style="display: flex; align-items: baseline; gap: 8px">
+<span style="font-size: 40px; font-weight: 800; letter-spacing: -0.03em; line-height: 1">{{kcal}}</span>
+<span style="flex: 1; font-size: 15px; font-weight: 600; color: #CFF57A">kcal</span>
+<span style="align-self: center; font-size: 12px; color: #C9D0CA">Serves</span>
+<span style="align-self: center; display: flex; align-items: center; background: rgba(255,255,255,0.10); border-radius: 14px">
+<button type="button" aria-label="One serving fewer" onClick="{{ fewer }}" style="width: 44px; height: 44px; border: none; border-radius: 14px; background: none; font-size: 20px; color: #FDFDFD">−</button>
+<span style="min-width: 18px; text-align: center; font-size: 16px; font-weight: 700">{{servings}}</span>
+<button type="button" aria-label="One serving more" class="{{moreCls}}" onClick="{{ more }}" style="width: 44px; height: 44px; border: none; border-radius: 14px; background: none; font-size: 20px; color: #FDFDFD">+</button>
+</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+<sc-for list="{{ macros }}" as="m" hint-placeholder-count="4">
+<div style="background: rgba(255,255,255,0.08); border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 16px; font-weight: 700">{{m.value}}</span>
+<span style="font-size: 12px; color: #C9D0CA">{{m.label}}</span>
+</div>
+</sc-for>
+</div>
+<div style="display: flex; flex-direction: column; gap: 5px">
+<div style="height: 6px; border-radius: 3px; background: rgba(255,255,255,0.16); overflow: hidden"><div style="height: 6px; border-radius: 3px; background: #CFF57A; width: {{dayPct}}"></div></div>
+<span style="font-size: 12px; color: #C9D0CA">{{dayText}}</span>
+</div>
+</section>
+
+<section style="background: #FFFFFF; box-shadow: 0 0 0 1px rgba(17,19,18,0.05), 0 1px 3px rgba(17,19,18,0.06); border-radius: 22px; padding: 6px 14px 12px">
+<div style="min-height: 40px; display: flex; align-items: center; justify-content: space-between">
+<span style="font-size: 13px; font-weight: 600; color: #56605A">Ingredients</span>
+<span style="font-size: 12px; color: #56605A">{{countText}}</span>
+</div>
+<sc-for list="{{ rows }}" as="l" hint-placeholder-count="4">
+<div style="display: flex; align-items: center; gap: 4px; border-top: 1px solid #EEF0EC">
+<button type="button" class="{{l.cls}}" onClick="{{ l.open }}" style="flex: 1; min-width: 0; min-height: 60px; border: none; background: none; padding: 6px 4px; border-radius: 10px; text-align: left; display: flex; flex-direction: column; justify-content: center; gap: 5px; color: #111312">
+<span style="display: flex; align-items: baseline; gap: 8px">
+<span style="flex: 1; min-width: 0; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{l.name}}</span>
+<span style="font-size: 13px; font-weight: 600; color: #1F5C2E">{{l.amount}}</span>
+<span style="min-width: 74px; text-align: right; font-size: 13px; font-weight: 700">{{l.kcal}}</span>
+</span>
+<span style="display: flex; align-items: center; gap: 8px">
+<span style="flex: 1; height: 5px; border-radius: 3px; background: #E6ECE3; overflow: hidden; display: block"><span style="display: block; height: 5px; border-radius: 3px; background: #1B6B3C; width: {{l.sharePct}}"></span></span>
+<span style="min-width: 74px; text-align: right; font-size: 12px; color: #56605A">{{l.shareText}}</span>
+</span>
+</button>
+</div>
+</sc-for>
+<sc-if value="{{ noRows }}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; padding: 12px 4px 14px; border-top: 1px solid #EEF0EC; font-size: 13px; color: #56605A; line-height: 1.45">Nothing in it yet. Add the first food and the card above starts counting.</p>
+</sc-if>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding-top: 10px; border-top: 1px solid #EEF0EC">
+<button type="button" class="{{addCls}}" onClick="{{ openSearch }}" style="min-height: 48px; border: none; border-radius: 14px; background: #1B6B3C; color: #FEFEFE; font-size: 14px; font-weight: 700">Add ingredient</button>
+<button type="button" style="min-height: 48px; border: none; border-radius: 14px; background: #E6ECE3; color: #111312; font-size: 14px; font-weight: 600">Paste a list</button>
+</div>
+</section>
+
+</main>
+
+<div style="padding: 10px 16px 14px; background: #FFFFFF; box-shadow: 0 -1px 0 rgba(17,19,18,0.07); display: flex; align-items: center; gap: 12px">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 15px; font-weight: 700">{{footMain}}</span>
+<a href="Steps.dc.html" class="{{saveCls}}" style="font-size: 12px; font-weight: 600; min-height: 24px; display: flex; align-items: center; border-radius: 6px">Steps, time and photo are further down</a>
+</div>
+<button type="button" style="min-height: 48px; padding: 0 22px; border: none; border-radius: 16px; background: #1B6B3C; color: #FEFEFE; font-size: 15px; font-weight: 700">Save</button>
+</div>
+
+<sc-if value="{{ showSearch }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; background: rgba(17,19,18,0.45); display: flex; flex-direction: column; justify-content: flex-end">
+<div style="background: #FFFFFF; border-radius: 24px 24px 0 0; padding: 16px 16px 20px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 8px">
+<span style="flex: 1; font-size: 19px; font-weight: 700; letter-spacing: -0.015em">Add an ingredient</span>
+<button type="button" onClick="{{ closeSheet }}" style="min-height: 44px; padding: 0 8px; border: none; background: none; color: #1F5C2E; font-size: 14px; font-weight: 600">Cancel</button>
+</div>
+<div style="display: flex; gap: 8px">
+<input type="text" aria-label="Search a food, or type an amount and a food" placeholder="chicken, or 400 ml coconut milk" value="{{q}}" onChange="{{ onQ }}" style="flex: 1; min-width: 0; height: 48px; border: none; border-radius: 14px; background: #F1F5EE; padding: 0 14px; font-size: 15px; box-sizing: border-box; color: #111312">
+<button type="button" aria-label="Scan a barcode" style="width: 48px; height: 48px; border: none; border-radius: 14px; background: #E6ECE3; color: #111312; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7V5h3M17 5h3v2M20 17v2h-3M7 19H4v-2M8 9v6M11 9v6M14 9v6M17 9v6"/></svg>
+</button>
+</div>
+<sc-if value="{{ hasQuick }}" hint-placeholder-val="{{ false }}">
+<div style="background: #EAF3E6; border-radius: 16px; padding: 10px 10px 10px 14px; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 15px; font-weight: 700">{{quickName}}</span>
+<span style="font-size: 12px; color: #3F4A43">{{quickDetail}}</span>
+</div>
+<button type="button" class="{{quickCls}}" onClick="{{ quickAdd }}" style="min-height: 44px; padding: 0 16px; border: none; border-radius: 12px; background: #1B6B3C; color: #FEFEFE; font-size: 14px; font-weight: 700">Add</button>
+</div>
+</sc-if>
+<span style="font-size: 12px; font-weight: 600; color: #56605A; padding-top: 2px">{{resultsLabel}}</span>
+<sc-for list="{{ results }}" as="f" hint-placeholder-count="3">
+<button type="button" class="{{f.cls}}" onClick="{{ f.pick }}" style="min-height: 56px; border: none; border-top: 1px solid #EEF0EC; background: none; padding: 0 4px; border-radius: 10px; text-align: left; display: flex; align-items: center; gap: 8px; color: #111312">
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 15px; font-weight: 600">{{f.name}}</span>
+<span style="font-size: 12px; color: #56605A">{{f.detail}}</span>
+</span>
+<span style="font-size: 12px; font-weight: 600; color: #1F5C2E">{{f.src}}</span>
+</button>
+</sc-for>
+<sc-if value="{{ noResults }}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; padding: 10px 4px; border-top: 1px solid #EEF0EC; font-size: 13px; color: #56605A; line-height: 1.45">No food under that word. Scan its pack, or add it as a new food.</p>
+</sc-if>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ showAmount }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; background: rgba(17,19,18,0.45); display: flex; flex-direction: column; justify-content: flex-end">
+<div style="background: #FFFFFF; border-radius: 24px 24px 0 0; padding: 16px 16px 20px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: flex-start; gap: 8px">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px">
+<span style="font-size: 19px; font-weight: 700; letter-spacing: -0.015em">{{aName}}</span>
+<span style="font-size: 13px; color: #56605A">{{aPer}}</span>
+</div>
+<button type="button" onClick="{{ closeSheet }}" style="min-height: 44px; padding: 0 8px; border: none; background: none; color: #1F5C2E; font-size: 14px; font-weight: 600">Cancel</button>
+</div>
+<div style="display: flex; align-items: center; gap: 10px">
+<button type="button" aria-label="Less" onClick="{{ less }}" style="width: 52px; height: 52px; border: none; border-radius: 16px; background: #E6ECE3; font-size: 22px; color: #111312">−</button>
+<div style="flex: 1; height: 52px; border-radius: 16px; background: #F1F5EE; display: flex; align-items: baseline; justify-content: center; gap: 6px; padding-top: 11px; box-sizing: border-box">
+<span style="font-size: 24px; font-weight: 800; letter-spacing: -0.02em">{{aGrams}}</span>
+<span style="font-size: 15px; font-weight: 600; color: #56605A">{{aUnit}}</span>
+</div>
+<button type="button" aria-label="More" onClick="{{ moreAmt }}" style="width: 52px; height: 52px; border: none; border-radius: 16px; background: #E6ECE3; font-size: 22px; color: #111312">+</button>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<sc-for list="{{ portions }}" as="p" hint-placeholder-count="3">
+<button type="button" onClick="{{ p.set }}" style="min-height: 44px; padding: 0 14px; border: none; border-radius: 22px; background: {{p.bg}}; color: {{p.fg}}; font-size: 13px; font-weight: 600">{{p.label}}</button>
+</sc-for>
+</div>
+<div style="background: #F1F5EE; border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 3px">
+<span style="font-size: 16px; font-weight: 700">{{aAdds}}</span>
+<span style="font-size: 12px; color: #56605A">{{aAfter}}</span>
+</div>
+<sc-if value="{{ editing }}" hint-placeholder-val="{{ false }}">
+<button type="button" onClick="{{ removeLine }}" style="min-height: 48px; border: none; border-radius: 16px; background: #F6E4E0; color: #8C1D18; font-size: 14px; font-weight: 600">Remove from the recipe</button>
+</sc-if>
+<button type="button" class="{{confirmCls}}" onClick="{{ confirm }}" style="min-height: 52px; border: none; border-radius: 16px; background: #1B6B3C; color: #FEFEFE; font-size: 15px; font-weight: 700">{{confirmLabel}}</button>
+</div>
+</div>
+</sc-if>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":932}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { step: 0, auto: true }; }
+  componentDidMount() { this.play(0); }
+  componentWillUnmount() { clearTimeout(this.t); }
+  play(step) {
+    clearTimeout(this.t);
+    const d = [3400, 3400, 3600, 3400, 3800, 4200, 3400, 3800, 3600, 4200];
+    this.t = setTimeout(() => { if (!this.state.auto) return; const n = (step + 1) % d.length; this.setState({ step: n }); this.play(n); }, d[step]);
+  }
+  renderVals() {
+    const F = [
+      { n: 'Chicken thigh fillet', src: 'My foods', u: 'g', k: 180, p: 19, c: 0, f: 11.5, fi: 0, por: [['1 fillet', 150], ['Pack', 700]] },
+      { n: 'Coconut milk', src: 'Food table', u: 'ml', k: 197, p: 2, c: 3, f: 20, fi: 0, por: [['Half a can', 200], ['1 can', 400]] },
+      { n: 'Spinach', src: 'Food table', u: 'g', k: 23, p: 2.9, c: 1.4, f: 0.4, fi: 2.2, por: [['Handful', 50], ['1 bag', 300]] },
+      { n: 'Lemon', src: 'Food table', u: 'g', k: 29, p: 1.1, c: 9, f: 0.3, fi: 2.8, por: [['Half', 50], ['1 lemon', 100]] },
+      { n: 'Basmati rice, dry', src: 'My foods', u: 'g', k: 350, p: 7, c: 78, f: 0.6, fi: 1.3, por: [['1 serving', 75], ['2 servings', 150]] },
+      { n: 'Chickpeas, canned', src: 'Food table', u: 'g', k: 120, p: 7, c: 14, f: 2.5, fi: 5, por: [['1 can, drained', 240]] },
+      { n: 'Olive oil', src: 'Food table', u: 'ml', k: 824, p: 0, c: 0, f: 91.6, fi: 0, por: [['1 tbsp', 15], ['2 tbsp', 30]] },
+    ];
+    const L1 = [[0, 700]], L4 = [[0, 700], [1, 400], [2, 300], [3, 100]], L4b = [[0, 700], [1, 200], [2, 300], [3, 100]];
+    const frames = [
+      { lines: [], ring: 'add', cap: 'Give it a name and say how many it serves. The card is waiting for the first food.' },
+      { lines: [], sheet: 'search', q: 'chick', ring: 'res', cap: 'Add ingredient searches your own foods and the food table, as Log food does. A pack can be scanned.' },
+      { lines: [], sheet: 'amount', pick: 0, grams: 700, ring: 'confirm', cap: 'Set the amount in grams or in the food\'s own portions. You see what it adds before you add it.' },
+      { lines: L1, ring: 'add', cap: 'The card counts at once: calories, protein, carbs, fat and fibre for one serving.' },
+      { lines: L1, sheet: 'search', q: '400 ml coconut milk', ring: 'quick', cap: 'Typing still works. Write the amount and the food, and it is added in one press.' },
+      { lines: L4, ring: 'whole', cap: 'Each row shows its calories and its share of the dish, so you see what makes it heavy.' },
+      { lines: L4, mode: 'whole', ring: 'row', cap: 'One press shows the whole recipe in place of one serving.' },
+      { lines: L4, sheet: 'amount', pick: 1, edit: 1, grams: 200, ring: 'confirm', cap: 'Too heavy? Press a row and change its amount. Half a can saves 197 kcal a serving.' },
+      { lines: L4b, ring: 'more', cap: 'The card follows every change, and says how much of your day one serving is.' },
+      { lines: L4b, servings: 3, ring: 'save', cap: 'Or serve three from the same pan: 584 kcal each. The steps come next, on the board beside this one.' },
+    ];
+    const s = this.state, a = s.auto, fr = frames[s.step] || frames[0];
+    const cur = a ? { lines: fr.lines, sheet: fr.sheet || null, q: fr.q || '', pick: fr.pick === undefined ? null : fr.pick, edit: fr.edit === undefined ? null : fr.edit, grams: fr.grams || 100, mode: fr.mode || 'serving', servings: fr.servings || 2, name: 'Coconut chicken with spinach' }
+      : { lines: s.lines, sheet: s.sheet, q: s.q, pick: s.pick, edit: s.edit, grams: s.grams, mode: s.mode, servings: s.servings, name: s.name };
+    const ring = a ? fr.ring : '';
+    const manual = (patch) => { clearTimeout(this.t); this.setState(Object.assign({ auto: false }, cur, patch)); };
+    const fmt = (n) => Math.round(n).toLocaleString('en-US');
+    const sum = (ls, key) => ls.reduce((x, l) => x + F[l[0]][key] * l[1] / 100, 0);
+    const div = cur.mode === 'whole' ? 1 : cur.servings;
+    const totalK = sum(cur.lines, 'k'), per = totalK / cur.servings;
+    const m = cur.q.match(/^\s*(\d+(?:[.,]\d+)?)\s*(g|ml|kg|l|tbsp)?\s+(.+)$/i);
+    const term = (m ? m[3] : cur.q).trim().toLowerCase();
+    const amt = m ? parseFloat(m[1].replace(',', '.')) * ({ kg: 1000, l: 1000, tbsp: 15 }[(m[2] || '').toLowerCase()] || 1) : null;
+    const found = F.map((f, i) => ({ f, i })).filter((x) => !term || x.f.n.toLowerCase().indexOf(term) >= 0).slice(0, 4);
+    const quick = amt && found.length ? found[0] : null;
+    const pf = cur.pick === null ? F[0] : F[cur.pick];
+    const stepBy = cur.grams < 100 ? 10 : 50;
+    const added = pf.k * cur.grams / 100;
+    const others = cur.lines.filter((l, i) => i !== cur.edit);
+    const afterPer = (sum(others, 'k') + added) / cur.servings;
+    const dayShare = Math.min(100, Math.round(per / 2100 * 100));
+    const sel = (on) => (on ? '#FDFDFD' : 'transparent'), selFg = (on) => (on ? '#123C1D' : '#FDFDFD');
+    return {
+      caption: a ? fr.cap : 'Your turn: add a food, press a row to change or remove it, change the servings.',
+      replay: () => { this.setState({ step: 0, auto: true }); this.play(0); },
+      name: cur.name, onName: (e) => manual({ name: e.target.value }),
+      servings: cur.servings, fewer: () => manual({ servings: Math.max(1, cur.servings - 1) }), more: () => manual({ servings: cur.servings + 1 }),
+      moreCls: ring === 'more' ? 'tap' : '', wholeCls: ring === 'whole' ? 'tap' : '', addCls: ring === 'add' ? 'tap' : '', saveCls: ring === 'save' ? 'tap' : '',
+      toServing: () => manual({ mode: 'serving' }), toWhole: () => manual({ mode: 'whole' }),
+      servingBg: sel(cur.mode !== 'whole'), servingFg: selFg(cur.mode !== 'whole'), wholeBg: sel(cur.mode === 'whole'), wholeFg: selFg(cur.mode === 'whole'),
+      kcal: fmt(totalK / div),
+      macros: [['Protein', 'p'], ['Carbs', 'c'], ['Fat', 'f'], ['Fibre', 'fi']].map((x) => ({ label: x[0], value: fmt(sum(cur.lines, x[1]) / div) + ' g' })),
+      dayPct: dayShare + '%',
+      dayText: cur.lines.length ? 'One serving is ' + dayShare + '% of your 2,100 kcal a day' : 'Shown against your 2,100 kcal a day',
+      footMain: cur.lines.length ? fmt(per) + ' kcal a serving' : 'No ingredients yet',
+      countText: cur.lines.length ? cur.lines.length + (cur.lines.length === 1 ? ' food' : ' foods') + ' · ' + fmt(totalK) + ' kcal' : 'None yet',
+      noRows: cur.lines.length === 0,
+      rows: cur.lines.map((l, i) => { const f = F[l[0]], k = f.k * l[1] / 100, sh = totalK ? Math.round(k / totalK * 100) : 0; return {
+        name: f.n, amount: l[1] + ' ' + f.u, kcal: fmt(k) + ' kcal', sharePct: sh + '%', shareText: sh + '% of it', 
+        cls: ring === 'row' && i === 1 ? 'tap' : '',
+        open: () => manual({ sheet: 'amount', pick: l[0], edit: i, grams: l[1] }) }; }),
+      openSearch: () => manual({ sheet: 'search', q: '', edit: null }),
+      closeSheet: () => manual({ sheet: null, edit: null }),
+      showSearch: cur.sheet === 'search', showAmount: cur.sheet === 'amount',
+      q: cur.q, onQ: (e) => manual({ q: e.target.value }),
+      hasQuick: !!quick,
+      quickName: quick ? quick.f.n + ' · ' + amt + ' ' + quick.f.u : '',
+      quickDetail: quick ? 'Adds ' + fmt(quick.f.k * amt / 100) + ' kcal · ' + fmt(quick.f.p * amt / 100) + ' g protein' : '',
+      quickCls: ring === 'quick' ? 'tap' : '',
+      quickAdd: () => manual({ lines: cur.lines.concat([[quick.i, amt]]), sheet: null, q: '' }),
+      resultsLabel: term ? (quick ? 'Or choose another food' : 'Foods') : 'Used lately',
+      results: found.map((x, j) => ({ name: x.f.n, detail: x.f.k + ' kcal · ' + x.f.p + ' g protein per 100 ' + x.f.u, src: x.f.src,
+        cls: ring === 'res' && j === 0 ? 'tap' : '',
+        pick: () => manual({ sheet: 'amount', pick: x.i, edit: null, grams: amt || x.f.por[x.f.por.length - 1][1] }) })),
+      noResults: found.length === 0,
+      aName: pf.n, aPer: pf.k + ' kcal · ' + pf.p + ' g protein per 100 ' + pf.u + ' · ' + pf.src,
+      aGrams: cur.grams, aUnit: pf.u,
+      less: () => manual({ grams: Math.max(5, cur.grams - stepBy) }), moreAmt: () => manual({ grams: cur.grams + stepBy }),
+      portions: [['100 ' + pf.u, 100]].concat(pf.por.map((p) => [p[0] + ' · ' + p[1] + ' ' + pf.u, p[1]])).map((p) => ({ label: p[0],
+        bg: p[1] === cur.grams ? '#123C1D' : '#E6ECE3', fg: p[1] === cur.grams ? '#FDFDFD' : '#111312', set: () => manual({ grams: p[1] }) })),
+      aAdds: fmt(added) + ' kcal · ' + fmt(pf.p * cur.grams / 100) + ' g protein',
+      aAfter: 'One serving becomes ' + fmt(afterPer) + ' kcal',
+      editing: cur.edit !== null,
+      removeLine: () => manual({ lines: others, sheet: null, edit: null }),
+      confirmLabel: cur.edit === null ? 'Add to the recipe' : 'Change the amount',
+      confirmCls: ring === 'confirm' ? 'tap' : '',
+      confirm: () => manual({ lines: cur.edit === null ? cur.lines.concat([[cur.pick, cur.grams]]) : cur.lines.map((l, i) => (i === cur.edit ? [cur.pick, cur.grams] : l)), sheet: null, edit: null, q: '' }),
+    };
+  }
+}
+</script>
+</body>
+</html>
