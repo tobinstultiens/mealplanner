@@ -2,6 +2,8 @@ package dev.tobins.mealplanner.server.prices.offers
 
 import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.Store
+import dev.tobins.mealplanner.pricing.DealKind
+import dev.tobins.mealplanner.pricing.DealTerms
 import dev.tobins.mealplanner.server.prices.history.ProductKey
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -176,6 +178,59 @@ class OfferParsersTest {
         assertEquals("Hartige hapjes", chips.category)
         assertEquals("2026-11-09" to "2026-11-15", chips.validFrom to chips.validUntil)
         assertEquals("https://www.lidl.nl/p/croky-chips/p11563244", chips.url)
+    }
+
+    /** The fixture is six tiles of the leaflet of 2026-12-14 (public data), trimmed to what the parser reads. */
+    @Test
+    fun lidlOffersATileAtItsLidlPlusPriceComparedWithTheShelfPrice() {
+        val offers = LidlParser.page(fixture("lidl-plus-page.html")).associateBy { it.title }
+
+        // The shelf price is 0.47; the tile says "-38%" in its discount text.
+        val croissant = offers.getValue("Roombotercroissant")
+        assertEquals(0.29, croissant.price)
+        assertEquals(0.47, croissant.originalPrice)
+        assertEquals("38% korting · met Lidl Plus", croissant.deal)
+        assertEquals("60 g", croissant.packSize)
+        // Another tile gives the percentage as a number (13) and no text.
+        assertEquals("13% korting · met Lidl Plus", offers.getValue("BELBAKE Rozijnen").deal)
+        // A tile whose discount text is a pack ("1 kg") gives no percentage: the price is the deal.
+        val dates = offers.getValue("Dadels Medjoul")
+        assertEquals(6.49, dates.price)
+        assertEquals(7.98, dates.originalPrice)
+        assertEquals("voor 6,49 · met Lidl Plus", dates.deal)
+    }
+
+    @Test
+    fun lidlPlusWordsDoNotChangeHowTheDealIsRead() {
+        val offers = LidlParser.page(fixture("lidl-plus-page.html")).associateBy { it.title }
+
+        assertEquals(DealKind.PercentOff(38.0), DealTerms.of(offers.getValue("Roombotercroissant")).kind)
+        assertEquals(DealKind.LowerPrice(6.49), DealTerms.of(offers.getValue("Dadels Medjoul")).kind)
+        assertEquals(0.29 / 0.47, DealTerms.of(offers.getValue("Roombotercroissant")).paidShare)
+    }
+
+    @Test
+    fun lidlTilesWithoutALowerLidlPlusPriceStayAsTheyAre() {
+        val offers = LidlParser.page(fixture("lidl-plus-page.html")).associateBy { it.title }
+
+        val salmon = offers.getValue("NAUTICA Gerookte zalm")
+        assertEquals(3.89, salmon.price)
+        assertNull(salmon.originalPrice)
+        assertNull(salmon.deal)
+        // Shelf and Lidl Plus price are the same (1.79): no price for members only, so nothing is changed.
+        val spread = offers.getValue("HERO Vruchtenspread aardbei")
+        assertEquals(1.79, spread.price)
+        assertNull(spread.deal)
+    }
+
+    @Test
+    fun lidlTileWithoutAShelfPriceIsComparedWithLidlPlusOwnOldPrice() {
+        val quiche = LidlParser.page(fixture("lidl-plus-page.html")).first { it.title == "Chef Select Quiche" }
+
+        assertEquals(2.62, quiche.price)
+        assertEquals(3.49, quiche.originalPrice)
+        assertEquals("25% korting · met Lidl Plus", quiche.deal)
+        assertEquals("350 g", quiche.packSize)
     }
 
     @Test

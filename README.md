@@ -943,7 +943,9 @@ Routes:
   store offers twice in the week is listed once, with its bigger saving. Only offers on food and drink are listed and counted
   (issue 593): the store's own category decides (`FoodOffers`: cleaning, personal care, baby, pet and household categories are
   out), and an offer stored without a category counts as food until the next fetch gives it one. Only reads; the offers are everyone's, the choice
-  of stores is the account's.
+  of stores is the account's. A Lidl offer that has a Lidl Plus price (about half of Lidl's food offers) is offered at that price,
+  with the shelf price as the price it is compared with and the words "met Lidl Plus" in its deal ("38% korting · met Lidl Plus"),
+  so it ranks by its saving here and wherever else an offer's saving counts (issue 632); one without is offered at the shelf price, without a saving.
 
 The picks are `weekPick`, and the log's `pickId` (version 32 of the database, `31.sqm`). The migration adds the table and
 the column, NULL for every entry there is, and changes no row.
