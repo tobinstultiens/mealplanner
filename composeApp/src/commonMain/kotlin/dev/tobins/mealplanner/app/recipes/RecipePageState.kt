@@ -1,6 +1,7 @@
 package dev.tobins.mealplanner.app.recipes
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.tobins.mealplanner.api.DeletedRecipe
@@ -78,9 +79,9 @@ internal val RecipePageData.oneServing: RecipeServing?
  *
  * The page of a recipe of mine has its rating and its menu (issue 535): "Duplicate", "Not a meal" and "Delete" ([acting], one
  * at a time: a tap while one is on its way does nothing). Where they lead the page hands to the app (the copy, "My
- * recipes"), and so the bar with "Undo" there ([RecipeUndo]); "Undo" of a copy is this page's ([undoCopy]). A recipe of the
- * bank has neither, only "Add to my recipes" ([add]). These changes of the recipe go to the server one at a time in the
- * recipe's [changes], which outlive the page ([change]); the pick and the log are the page's own, as they were.
+ * recipes"), and so the bar with "Undo" there ([RecipeUndo]); "Undo" of a copy is this page's ([undoCopy]), and is never
+ * ignored. A recipe of the bank has neither, only "Add to my recipes" ([add]). These changes of the recipe go to the server
+ * one at a time in the recipe's [changes], which outlive the page ([change]); the pick and the log are the page's own.
  */
 internal class RecipePageState(
     private val server: RecipePageServer,
@@ -237,9 +238,11 @@ internal class RecipePageState(
     /** The rating the page shows: the one tapped last while it is on its way, else the recipe's; null when it has none. */
     val stars: Int? get() = tapped.let { if (it != null) it.stars else data?.detail?.summary?.rating }
 
+    /** How many of "Duplicate", "Not a meal", "Delete", "Add to my recipes" and the "Undo" of a copy run or wait their turn. */
+    private var running: Int by mutableIntStateOf(0)
+
     /** True while "Duplicate", "Not a meal", "Delete", "Add to my recipes" or the "Undo" of a copy runs or waits its turn. */
-    var acting: Boolean by mutableStateOf(false)
-        private set
+    val acting: Boolean get() = running > 0
 
     /** Whether the recipe was deleted here: a change made before that was known has nothing left to change. */
     private var gone = false
@@ -296,12 +299,18 @@ internal class RecipePageState(
     /** "Undo" on the bar after "Add to my recipes": the recipe goes back to the bank. */
     fun undoAdd() = change(RecipesMsg.REMOVE_FAILED, { server.setAdded(recipeId, added = false) }) { showDetail(it) }
 
-    /** "Undo" on the bar of [copied], shown on the copy's page: the copy is deleted, and [onUndone] opens the original again. */
-    fun undoCopy(copied: RecipeUndoOffer.Copied, onUndone: (Long) -> Unit) =
-        menuChange(RecipesMsg.DELETE_FAILED, { server.deleteForGood(copied.copyId) }) {
+    /**
+     * "Undo" on the bar of [copied], shown on the copy's page: the copy is deleted, and [onUndone] opens the original again.
+     * The bar is gone once it is tapped, and the copy's id is all it needs, so it is sent whatever the page shows: while the
+     * copy still loads, after its load failed, and behind a change on its way.
+     */
+    fun undoCopy(copied: RecipeUndoOffer.Copied, onUndone: (Long) -> Unit) {
+        running++
+        change(RecipesMsg.DELETE_FAILED, { server.deleteForGood(copied.copyId) }, always = { running-- }) {
             gone = true
             onPage { onUndone(copied.originalId) }
         }
+    }
 
     /**
      * A [change] of the menu or the header: one at a time ([acting]), a tap while one is on its way does nothing. The menu is
@@ -309,12 +318,12 @@ internal class RecipePageState(
      */
     private fun <T> menuChange(failed: RecipesMsg, send: suspend () -> T, ofMine: Boolean = true, done: suspend (T) -> Unit) {
         if (acting || data == null || mine != ofMine) return
-        acting = true
-        change(failed, send, always = { acting = false }, done = done)
+        running++
+        change(failed, send, always = { running-- }, done = done)
     }
 
     /**
-     * Makes a change of the recipe on the server in its turn ([ChangeQueue]), as the recipe's screen always did (issues 399,
+     * Makes a change of the recipe on the server in its turn ([ChangeQueue]), as the recipe's screen before it did (issues 399,
      * 401 and 433): one made while another runs is sent once that one has ended, and one made as the person leaves is sent
      * all the same. [done] gets the answer and [always] runs at the end of the turn. A failure is said beside the line of
      * changes; when no answer came in time the change may have been made all the same, so the page is asked for again in the

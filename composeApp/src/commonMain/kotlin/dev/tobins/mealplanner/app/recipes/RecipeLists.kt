@@ -104,7 +104,7 @@ internal fun bankShown(bank: List<RecipeSummary>, section: String?): List<Recipe
 /**
  * What "Remove from my recipes" does with a selection: only recipes that have a bank to go back to ([hasBank]) are
  * put back, so [ids] leaves out those made or changed in the app, and [kept] counts them for the message. The server
- * refuses to put such a recipe back, and with it the whole selection (it is deleted instead, on its own screen).
+ * refuses to put such a recipe back, and with it the whole selection (it is deleted instead, on its page).
  */
 internal data class Removal(val ids: List<Long>, val kept: Int)
 

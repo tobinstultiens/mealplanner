@@ -128,8 +128,8 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     RATING_FAILED("Could not save the rating: {0}", "De beoordeling opslaan is niet gelukt: {0}"),
     REMOVE_FAILED("Could not remove: {0}", "Uit mijn recepten halen is niet gelukt: {0}"),
     NOTHING_TO_REMOVE(
-        "Nothing was removed: recipes made or changed in the app have no bank to go back to. Delete them from their own screen.",
-        "Er is niets uit je recepten gehaald: recepten die je in de app maakte of aanpaste kunnen niet terug naar de receptenbank. Verwijder ze op hun eigen scherm.",
+        "Nothing was removed: recipes made or changed in the app have no bank to go back to. Delete them from the recipe's page.",
+        "Er is niets uit je recepten gehaald: recepten die je in de app maakte of aanpaste kunnen niet terug naar de receptenbank. Verwijder ze op de pagina van het recept.",
     ),
     SYNC_NONE("No cooking site set. Tap to import recipes from one.", "Geen kookwebsite ingesteld. Tik om recepten te importeren."),
     LAST_SYNC_FAILED("Last sync failed", "Laatste synchronisatie mislukt"),
@@ -400,8 +400,8 @@ enum class RecipesPlural(
         "{0} recept staat weer in de receptenbank", "{0} recepten staan weer in de receptenbank",
     ),
     KEPT_MADE_IN_APP(
-        "{0} recipe made or changed in the app stays: delete it from its own screen.", "{0} recipes made or changed in the app stay: delete them from their own screens.",
-        "{0} recept dat je in de app maakte of aanpaste blijft: verwijder het op zijn eigen scherm.", "{0} recepten die je in de app maakte of aanpaste blijven: verwijder ze op hun eigen scherm.",
+        "{0} recipe made or changed in the app stays: delete it from its page.", "{0} recipes made or changed in the app stay: delete them from their pages.",
+        "{0} recept dat je in de app maakte of aanpaste blijft: verwijder het op de pagina van het recept.", "{0} recepten die je in de app maakte of aanpaste blijven: verwijder ze op de pagina van het recept.",
     ),
     NOT_COUNTED_INGREDIENTS(
         "{0} ingredient is not counted", "{0} ingredients are not counted",

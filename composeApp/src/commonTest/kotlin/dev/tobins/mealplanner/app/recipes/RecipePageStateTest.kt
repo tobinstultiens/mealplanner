@@ -79,7 +79,17 @@ class RecipePageStateTest {
         var failure: Exception? = null
         var rankingFails = false
 
-        override suspend fun recipe(id: Long) = detail
+        /** Holds the recipe's answer until the test completes it; null answers at once. */
+        var recipeHeld: CompletableDeferred<Unit>? = null
+
+        /** What asking for the recipe fails with; null answers it. */
+        var recipeFailure: Exception? = null
+
+        override suspend fun recipe(id: Long): RecipeDetail {
+            recipeHeld?.await()
+            recipeFailure?.let { throw it }
+            return detail
+        }
 
         override suspend fun ranked(week: String, order: RecipeOrder): RankedRecipes {
             if (rankingFails) throw IOException("Unable to resolve host")
@@ -451,6 +461,77 @@ class RecipePageStateTest {
 
         assertEquals(listOf("delete for good 8"), server.calls)
         assertEquals(7, opened)
+    }
+
+    @Test
+    fun undoTappedBeforeTheCopysPageIsLoadedDeletesTheCopyAndOpensTheOriginalAgain() = runTest {
+        val loadHeld = CompletableDeferred<Unit>()
+        val server = myServer().apply { recipeHeld = loadHeld }
+        val state = page(server, id = 8)
+        launch { state.refresh() }
+        runCurrent()
+        assertEquals(Load.Loading, state.page)
+        var opened: Long? = null
+
+        state.undoCopy(RecipeUndoOffer.Copied(copyId = 8, originalId = 7)) { opened = it }
+        advanceUntilIdle()
+
+        assertEquals(listOf("delete for good 8"), server.calls)
+        assertEquals(7, opened)
+        assertFalse(state.acting)
+        loadHeld.complete(Unit)
+    }
+
+    @Test
+    fun undoOnACopysPageThatFailedToLoadDeletesTheCopyAndOpensTheOriginalAgain() = runTest {
+        val server = myServer().apply { recipeFailure = IOException("Unable to resolve host") }
+        val state = page(server, id = 8)
+        state.refresh()
+        assertTrue(state.page is Load.Failed)
+        var opened: Long? = null
+
+        state.undoCopy(RecipeUndoOffer.Copied(copyId = 8, originalId = 7)) { opened = it }
+        advanceUntilIdle()
+
+        assertEquals(listOf("delete for good 8"), server.calls)
+        assertEquals(7, opened)
+    }
+
+    @Test
+    fun anUndoOfACopyTheServerRefusesSaysWhyAndThePageStays() = runTest {
+        val loadHeld = CompletableDeferred<Unit>()
+        val server = myServer().apply { recipeHeld = loadHeld }
+        server.failing["delete for good 8"] = AppError("Recipe 8 is planned on Friday.")
+        val voice = FakeVoice()
+        val state = page(server, voice, id = 8)
+        launch { state.refresh() }
+        runCurrent()
+        var opened = false
+
+        state.undoCopy(RecipeUndoOffer.Copied(copyId = 8, originalId = 7)) { opened = true }
+        advanceUntilIdle()
+
+        assertFalse(opened)
+        assertEquals(listOf("Could not delete: Recipe 8 is planned on Friday."), voice.said)
+        assertFalse(state.acting)
+        loadHeld.complete(Unit)
+    }
+
+    @Test
+    fun anUndoOfACopyTappedWhileAChangeIsOnItsWayIsSentOnceItHasEnded() = runTest {
+        val server = myServer()
+        val state = page(server, id = 8)
+        state.refresh()
+        var opened: Long? = null
+
+        state.setMeal(false)
+        runCurrent()
+        state.undoCopy(RecipeUndoOffer.Copied(copyId = 8, originalId = 7)) { opened = it }
+        advanceUntilIdle()
+
+        assertEquals(listOf("settings 8 COMPONENT [LUNCH, DINNER]", "delete for good 8"), server.calls)
+        assertEquals(7, opened)
+        assertFalse(state.acting)
     }
 
     @Test

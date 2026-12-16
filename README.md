@@ -1087,7 +1087,8 @@ for the server") may still be made by a server that was only slow or stopped for
 the recipe again before the next change is sent. A second "Add to my recipes" before the first is answered sends
 nothing more; what was tapped while the recipe was being deleted is not sent once it is gone. The bar with "Undo" after
 adding a recipe of the bank, duplicating or deleting one stays when the phone turns, for the time it had left of its five
-seconds (issue 535). A change still waiting when the person leaves the recipe (Back right after a tap) is sent
+seconds (issue 535). An "Undo" tapped is never dropped: the copy's is sent while its page is still loading or failed to
+load, and either is sent after a change already on its way. A change still waiting when the person leaves the recipe (Back right after a tap) is sent
 all the same, without leading anywhere, and the recipe opened again asks for itself after it, so a change made
 there builds on it. When the phone turns, the change on its way is still made, and the recipe made again asks for
 itself after it; one still waiting its turn then is lost, as before: the app's connection goes with the turn (issue 457).

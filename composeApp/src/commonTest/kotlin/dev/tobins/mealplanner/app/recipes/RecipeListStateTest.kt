@@ -15,6 +15,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.IOException
 import kotlin.test.Test
@@ -175,7 +176,7 @@ class RecipeListStateTest {
         assertEquals(listOf("recipes", "remove [1]"), server.asked)
         assertEquals(Load.Ready(listOf(stew, mine)), screen.state.recipes)
         assertEquals(1, screen.changed())
-        assertEquals(listOf("1 recipe is back in the bank. 1 recipe made or changed in the app stays: delete it from its own screen."), screen.voice.said)
+        assertEquals(listOf("1 recipe is back in the bank. 1 recipe made or changed in the app stays: delete it from its page."), screen.voice.said)
     }
 
     @Test
@@ -331,6 +332,27 @@ class RecipeListStateTest {
         assertEquals(2L, opened)
         assertEquals(listOf("Soup", "Stew"), (screen.state.recipes as Load.Ready).value.map { it.title })
         assertEquals(1, screen.changed())
+    }
+
+    @Test
+    fun anUndoTappedWhileAnotherChangeIsOnItsWayIsSentOnceThatOneHasEnded() = runTest {
+        val server = FakeServer(listOf(soup)).apply { deleted += stew }
+        val screen = screen(server)
+        screen.state.refresh()
+        server.asked.clear()
+        var opened: Long? = null
+
+        screen.state.removeFromMine(listOf(soup))
+        runCurrent()
+        screen.state.restore(RecipeUndoOffer.Deleted(2, "Stew")) { opened = it }
+        runCurrent()
+        assertEquals(listOf("remove [1]"), server.asked, "the Undo waits for the removal on its way")
+        advanceUntilIdle()
+
+        assertEquals(listOf("remove [1]", "restore 2", "recipes"), server.asked)
+        assertEquals(2L, opened)
+        assertEquals(listOf("Stew"), (screen.state.recipes as Load.Ready).value.map { it.title }, "the removal's answer does not hide it")
+        assertFalse(screen.state.acting)
     }
 
     @Test

@@ -224,7 +224,7 @@ fun App(
     val screenStates = rememberSaveableStateHolder()
     // What the screens loaded last: made with the client, so it never outlives a login.
     val screenMemory = remember(api) { ScreenMemory() }
-    // The changes the diary and the recipe screen send: made with the client, they outlive the screen they were made on, so
+    // The changes the diary and a recipe's page send: made with the client, they outlive the screen they were made on, so
     // leaving it right after a tap drops nothing (issue 433), and end with the client.
     val changeQueues = remember(api) { ChangeQueues(scope) }
     // As Android makes the activity again, the change on its way ends and the screen made again waits for it; otherwise the
