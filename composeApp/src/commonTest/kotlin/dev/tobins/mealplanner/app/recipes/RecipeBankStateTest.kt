@@ -105,7 +105,7 @@ class RecipeBankStateTest {
 
     private fun TestScope.screen(server: FakeServer, memory: ScreenMemory = ScreenMemory(), voice: FakeBankVoice = FakeBankVoice()): Screen {
         var told = 0
-        val state = RecipeBankState(server, this, memory, { Strings.English }, voice, onAdded = { told++ })
+        val state = RecipeBankState(server, this, memory, { Strings.English }, voice, onChanged = { told++ })
         return Screen(state, voice) { told }
     }
 

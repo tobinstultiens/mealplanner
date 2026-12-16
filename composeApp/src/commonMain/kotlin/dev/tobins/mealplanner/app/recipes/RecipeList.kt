@@ -161,7 +161,7 @@ internal fun RowsCard(footer: String, rows: @Composable ColumnScope.() -> Unit) 
 
 /**
  * A recipe in "My recipes": its photo (the picture's ground where it has none), its name, and under it the kcal, protein and
- * cost of a serving, or in the check colour why it is not ranked; and this week's saving where there is one, at the end of
+ * cost of a serving, or in the check colour why it is not ranked, and, muted, when it is no longer on the cooking site; and this week's saving where there is one, at the end of
  * the row, or under the numbers where the row is too narrow for the name beside it (a small phone, a large font). [selected]
  * is a checkbox in front while selecting several, and a long press runs [onLongClick].
  */
@@ -200,6 +200,10 @@ internal fun MineRow(recipe: RecipeSummary, selected: Boolean?, onClick: () -> U
                     style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, fontWeight = if (check != null) FontWeight.SemiBold else FontWeight.Normal),
                     color = if (check != null) colors.checkText else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                // Muted, not in the check colour: the recipe is still mine and counts as it did; there is nothing to do about it.
+                if (recipe.removedFromSite) {
+                    Text(t(RecipesMsg.REMOVED_FROM_SITE), style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 if (narrow) saving?.let { Box(Modifier.padding(top = 2.dp)) { SavingTag(it) } }
             }
             if (!narrow) saving?.let { SavingTag(it) }

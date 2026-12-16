@@ -2,7 +2,6 @@ package dev.tobins.mealplanner.app.ui
 
 import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.RecipeNutrition
-import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.recipes.IngredientLine
@@ -108,30 +107,3 @@ private fun singlePriceDeal(deal: String): Boolean = Regex("(?i)^voor\\s+\\d+[.,
 /** The store as the app names it in short: `AH` rather than `Albert Heijn`. */
 fun Store.shortName(): String = label.substringBefore(' ').let { if (it == "Albert") "AH" else it }
 
-/**
- * The parts of a recipe list row, kept apart so each has a fixed place: [nutrition] left and
- * [cost] right on one line, [details] (servings, rating, tags) below, and a [warning] badge
- * when the recipe can't be fully counted.
- */
-class RecipeRowText(val nutrition: String?, val cost: String?, val details: String?, val warning: String?)
-
-/** Splits a recipe's facts into a [RecipeRowText]. */
-fun RecipeSummary.rowText(strings: Strings): RecipeRowText {
-    val locale = strings.locale
-    val nutrition = nutrition
-    return RecipeRowText(
-        nutrition = nutrition?.takeIf { plannable && it.complete }?.headline(strings, withFibre = true),
-        cost = cost?.let { "≈ ${formatEuro(it.perServingWithOffers, locale)}" },
-        details = listOfNotNull(
-            servings?.let { strings.plural(CommonPlural.SERVINGS, it) },
-            rating?.let { "★".repeat(it) },
-            tags.takeIf { it.isNotEmpty() }?.joinToString(" · "),
-        ).joinToString(" · ").ifEmpty { null },
-        warning = when {
-            !plannable || nutrition == null -> strings(CommonMsg.NO_AMOUNTS_YET)
-            !nutrition.complete -> strings.plural(CommonPlural.INGREDIENTS_TO_LINK, nutrition.uncounted.size)
-            nutrition.unquantified.isNotEmpty() -> strings(CommonMsg.MISSING_AMOUNTS)
-            else -> null
-        },
-    )
-}

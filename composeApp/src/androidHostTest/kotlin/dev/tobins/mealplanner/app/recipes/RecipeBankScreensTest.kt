@@ -271,6 +271,65 @@ class RecipeBankScreensTest {
     }
 
     @Test
+    fun aRecipeAddedInTheBankIsRankedOnThisWeekWithoutASync() {
+        val fake = backend()
+        // A bank recipe with a number of servings, so that the ranking takes it once it is mine.
+        fake.rows.replaceAll { if (it.id == 11L) it.copy(servings = 2) else it }
+        showTab(client(fake), RecipesPart.BANK)
+        waitForBank("Soba noodle salad")
+        compose.onNodeWithContentDescription("Add Soba noodle salad to my recipes").performClick()
+        waitFor("Added")
+
+        part = RecipesPart.WEEK
+        waitFor("Soba noodle salad")
+        assertTrue(fake.changes.none { it.contains("sync") })
+    }
+
+    @Test
+    fun aRecipeRemovedFromMyRecipesIsGoneFromThisWeek() {
+        val fake = backend()
+        showTab(client(fake), RecipesPart.WEEK)
+        waitFor("Shakshuka")
+        part = RecipesPart.MINE
+        waitForList("Shakshuka")
+        compose.onNodeWithText("Shakshuka").performTouchInput { longClick() }
+        waitFor("1 selected")
+        compose.onNodeWithText("Remove from my recipes").performClick()
+        waitFor("1 recipe is back in the bank", substring = true)
+
+        part = RecipesPart.WEEK
+        await("the shakshuka to leave the ranking") { compose.onAllNodesWithText("Shakshuka").fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
+    fun aSyncInTheBankBringsWhatChangedToMyRecipes() {
+        val fake = backend()
+        showTab(client(fake), RecipesPart.BANK)
+        waitForBank("Soba noodle salad")
+        waitFor("My recipes\u00A0·\u00A07")
+
+        // What the sync changes on the server: a recipe of mine renamed on the site.
+        fake.rows.replaceAll { if (it.id == 1L) it.copy(title = "Overnight oats with raspberries") else it }
+        compose.onNodeWithContentDescription("Sync the cooking site").performClick()
+        waitFor("3 new recipes in the bank")
+
+        part = RecipesPart.MINE
+        waitFor("Overnight oats with raspberries")
+        compose.onAllNodesWithText("Overnight oats with blueberries").assertCountEquals(0)
+    }
+
+    @Test
+    fun aRecipeNoLongerOnTheSiteSaysSoOnItsRow() {
+        val fake = backend()
+        showTab(client(fake), RecipesPart.MINE)
+        waitForList("Shakshuka")
+        waitFor("No longer on the cooking site")
+        compose.onAllNodesWithText("No longer on the cooking site").assertCountEquals(1)
+        // The mark is one more line: the row keeps its numbers and its saving.
+        compose.onAllNodesWithText("Save €0.30").assertCountEquals(7)
+    }
+
+    @Test
     fun theRowsOfMyRecipesStayWhereTheyAreWhenTheBanksAnswerComes() {
         val fake = backend()
         val bankComes = CountDownLatch(1).also { fake.bankAnswer = it }

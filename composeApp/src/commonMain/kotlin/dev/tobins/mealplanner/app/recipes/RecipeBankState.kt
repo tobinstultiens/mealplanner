@@ -31,8 +31,9 @@ internal interface BankVoice {
 /**
  * What the Recipes tab's part "Bank" (issue 533) loads, sends and shows while that runs or fails; the composable draws what is
  * here and tells it what the person did. A plain class in the screen's own [scope], as [RecipesTabState] is; what it loaded
- * stays in the [memory]. The section looked at and the selection stay with the composable; [onAdded] tells it that an adding
- * went through or was undone, which ends selecting and changes my recipes.
+ * stays in the [memory]. The section looked at and the selection stay with the composable; [onChanged] tells it that the
+ * account's recipes changed (an adding went through or was undone, a sync or an import ran), which ends selecting and
+ * loads the tab's other parts again.
  *
  * The bank is [loaded] (kept under [BANK_KEY]); a failed refresh keeps what was shown. A recipe added stays in the list as
  * "Added" ([isAdded]) until the bank is loaded again, which leaves it out; it no longer counts. The cooking-site line
@@ -45,7 +46,7 @@ internal class RecipeBankState(
     memory: ScreenMemory,
     private val strings: () -> Strings,
     private val voice: BankVoice,
-    private val onAdded: () -> Unit,
+    private val onChanged: () -> Unit,
 ) {
     /** The bank as it is loaded, for [RefreshNotice][dev.tobins.mealplanner.app.RefreshNotice]. */
     val loaded = LoadState<List<RecipeSummary>>(memory, BANK_KEY)
@@ -120,7 +121,7 @@ internal class RecipeBankState(
             when (result) {
                 is Load.Ready -> {
                     added = added + ids
-                    onAdded()
+                    onChanged()
                     val t = strings()
                     val message = if (ids.size == 1) t(RecipesMsg.ADDED_ONE, recipes.first { it.id == ids.single() }.title) else t.plural(RecipesPlural.ADDED_MANY, ids.size)
                     if (voice.announceAdded(message, unlinkedIngredients(result.value.filter { it.id in ids }))) {
@@ -128,7 +129,7 @@ internal class RecipeBankState(
                             is Load.Failed -> voice.say(changeFailure(undone, RecipesMsg.REMOVE_FAILED) { refreshBank() })
                             else -> added = added - ids
                         }
-                        onAdded()
+                        onChanged()
                         reload()
                     }
                 }
@@ -149,6 +150,7 @@ internal class RecipeBankState(
             val outcome = syncCookingSite(server, strings(), bank = true) { refreshBank() }
             syncing = false
             reload()
+            onChanged()
             voice.say(outcome.message)
         }
     }
@@ -163,6 +165,7 @@ internal class RecipeBankState(
         onSaved()
         // The bank and the line above it show what the import found.
         reload()
+        onChanged()
         outcome?.let { scope.launch { voice.say(it.message) } }
     }
 }

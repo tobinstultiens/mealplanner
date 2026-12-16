@@ -140,21 +140,27 @@ fun RecipesTab(
     // What each part loads, sends and shows is its state's; the composables draw it. All three load with the tab, as the
     // control above the parts counts my recipes and the bank.
     val weekState = remember(api, memory) { RecipesTabState(api.recipesTabServer(), scope, memory, TabVoice(snackbar), week) { latestShops } }
-    // Each part's changes move recipes into the other, which then loads again: what "Remove" takes out of my recipes is in
-    // the bank at once, and what "Add" adds is in my recipes.
-    lateinit var bank: RecipeBankState
+    // One rule for all three parts: whatever changes the account's recipes in one part (Remove, Add, the Undo of either, a
+    // sync, an import) ends selecting and loads the other two again; the part it happened in shows the answer already. A
+    // recipe saved or deleted in the editor or on its page shows when the tab is in front again ([frontReturns]), as every
+    // part loads again then.
+    // Each part's reload, set below once the parts exist (a part's state is made before the others it reloads).
+    val reloads = remember { mutableMapOf<RecipesPart, () -> Unit>() }
+    fun recipesChanged(by: RecipesPart) {
+        selection.stop()
+        reloads.filterKeys { it != by }.values.forEach { it() }
+    }
     val mine = remember(api, memory) {
-        RecipeListState(api.recipeListServer(), scope, memory, { latestStrings }, TabVoice(snackbar)) {
-            selection.stop()
-            bank.reload()
-        }
+        RecipeListState(api.recipeListServer(), scope, memory, { latestStrings }, TabVoice(snackbar)) { recipesChanged(RecipesPart.MINE) }
     }
-    bank = remember(api, memory) {
+    val bank = remember(api, memory) {
         RecipeBankState(api.recipeBankServer(), scope, memory, { latestStrings }, BankSnackbarVoice(snackbar) { latestStrings }) {
-            selection.stop()
-            mine.reload()
+            recipesChanged(RecipesPart.BANK)
         }
     }
+    reloads[RecipesPart.WEEK] = weekState::reload
+    reloads[RecipesPart.MINE] = mine::reload
+    reloads[RecipesPart.BANK] = bank::reload
     // Each part keeps its place while another is shown, and while a recipe opened from it is in front.
     val weekList = rememberLazyListState()
     val mineList = rememberLazyListState()
