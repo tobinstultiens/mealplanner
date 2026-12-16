@@ -331,7 +331,8 @@ private fun BarcodePanel(state: NewFoodState, scanner: BarcodeScanner?, scanProb
             }
             BarcodeLookup.NotABarcode -> Text(t(IngredientsMsg.NEW_FOOD_BARCODE_BAD), style = text(13), color = onForest)
             is BarcodeLookup.Failed -> Text(failureSentence(lookup.failed, IngredientsMsg.LOOKUP_FAILED), style = text(13), color = onForest)
-            BarcodeLookup.Idle, is BarcodeLookup.Answered -> Unit
+            BarcodeLookup.Idle -> if (state.barcodeBad) Text(t(IngredientsMsg.NEW_FOOD_BARCODE_BAD), style = text(13), color = onForest)
+            is BarcodeLookup.Answered -> Unit
         }
     }
 }
