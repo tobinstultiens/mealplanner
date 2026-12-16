@@ -83,6 +83,7 @@ import dev.tobins.mealplanner.app.ui.AppSnackbarHost
 import dev.tobins.mealplanner.app.ui.AppTextField
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.Outline
+import dev.tobins.mealplanner.app.recipes.Segments
 import dev.tobins.mealplanner.app.ui.PrimaryButton
 import dev.tobins.mealplanner.app.ui.SecondaryButton
 import dev.tobins.mealplanner.app.ui.UnsavedChangesGuard
@@ -233,31 +234,23 @@ private fun Header(editing: Boolean, onBack: () -> Unit) {
     }
 }
 
-/** The segmented control of the sources: the one in use on the selected segment over the track; no photo where [photos] is false. */
+/**
+ * The segmented control of the sources, no photo where [photos] is false. It is the recipes tab's [Segments] with fitted labels,
+ * so that a long word ("Streepjescode" at a large font, issue 616) gets the room it needs from the shorter labels.
+ */
 @Composable
 private fun Sources(state: NewFoodState, photos: Boolean) {
     val t = LocalStrings.current
-    val app = MaterialTheme.appColors
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(app.track).padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        FoodSource.entries.filter { it != FoodSource.PHOTO || photos }.forEach { source ->
-            val label = t(
-                when (source) {
-                    FoodSource.BARCODE -> IngredientsMsg.NEW_FOOD_BARCODE
-                    FoodSource.PHOTO -> IngredientsMsg.NEW_FOOD_PHOTO
-                    FoodSource.TYPED -> IngredientsMsg.NEW_FOOD_TYPED
-                },
-            )
-            Box(
-                Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(11.dp))
-                    .background(if (source == state.source) app.selectedSegment else Color.Transparent)
-                    .clickable(role = Role.Tab) { state.choose(source) },
-                contentAlignment = Alignment.Center,
-            ) { Text(label, style = text(14, FontWeight.SemiBold), maxLines = 1) }
-        }
+    val parts = FoodSource.entries.filter { it != FoodSource.PHOTO || photos }.map { source ->
+        source to t(
+            when (source) {
+                FoodSource.BARCODE -> IngredientsMsg.NEW_FOOD_BARCODE
+                FoodSource.PHOTO -> IngredientsMsg.NEW_FOOD_PHOTO
+                FoodSource.TYPED -> IngredientsMsg.NEW_FOOD_TYPED
+            },
+        )
     }
+    Segments(parts, state.source, { state.choose(it) }, textStyle = text(14, FontWeight.SemiBold), fitLabels = true)
 }
 
 /** The dark panel of a source: [content] in a column on the forest colour. */
