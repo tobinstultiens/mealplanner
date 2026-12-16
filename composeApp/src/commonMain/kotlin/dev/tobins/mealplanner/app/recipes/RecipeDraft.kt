@@ -97,8 +97,8 @@ fun amountText(amount: Double?): String = amount?.let { formatAmount(it, FormatL
  * The recipe editor's fields. The defaults are the empty form of a new recipe: one breakfast, as "200 g low-fat quark"
  * is a complete one. [addingTo] is the heading new rows go under: that of the last row, unless "New group" chose another.
  * [unread] are the lines of a recipe of the cooking site that its file had but the site could not read, offered as rows.
- * [minutes] is the time a pasted text gave (issue 536); no screen shows it and a save does not send it until a recipe has a
- * time of its own (issue 538), and it is kept so that it is not lost meanwhile.
+ * [time] is how long it takes in minutes, as typed (issue 538): digits only, empty for no time; a pasted text or a link
+ * fills it with what it says (issue 536).
  */
 @Serializable
 data class RecipeDraft(
@@ -112,9 +112,15 @@ data class RecipeDraft(
     val addingTo: String? = null,
     val unread: List<String> = emptyList(),
     val nextKey: Long = 0,
-    val minutes: Int? = null,
+    val time: String = "",
 ) {
     val servingCount: Int? get() = servings.trim().toIntOrNull()?.takeIf { it in 1..MAX_SERVINGS }
+
+    /** The time in minutes; null for none (an empty field, or 0). */
+    val minutes: Int? get() = time.toIntOrNull()?.takeIf { it in 1..RecipeInput.MAX_MINUTES }
+
+    /** With [typed] as the time: its digits only, at most as many as [RecipeInput.MAX_MINUTES] has, so that it is always one to save. */
+    fun timing(typed: String): RecipeDraft = copy(time = typed.filter { it in '0'..'9' }.take(RecipeInput.MAX_MINUTES.toString().length))
 
     /** Whether the server would take it: a name, 1 to 100 servings, and rows that each read as a line. */
     val canSave: Boolean
@@ -126,7 +132,10 @@ data class RecipeDraft(
      */
     val emptyGroups: List<String> get() = listOfNotNull(addingTo).filter { name -> rows.none { it.group == name } }
 
-    /** The body that saves it; only when [canSave]. Instructions and title are trimmed, as the server stores them. */
+    /**
+     * The body that saves it; only when [canSave]. Instructions and title are trimmed, as the server stores them. The time is
+     * always sent, 0 for none, as the server keeps a recipe's time when a save says nothing of it (a released app's).
+     */
     fun input(): RecipeInput = RecipeInput(
         title = title.trim(),
         servings = servingCount!!,
@@ -134,6 +143,7 @@ data class RecipeDraft(
         tags = tags,
         mealSlots = slots.sortedBy { it.ordinal },
         lines = rows.map { it.input() },
+        minutes = minutes ?: 0,
     )
 
     /**
@@ -198,12 +208,14 @@ fun RecipeDetail.toDraft(): RecipeDraft {
         addingTo = rows.lastOrNull()?.group,
         unread = problems.filter { it.startsWith(UNREADABLE_LINE) }.map { it.removePrefix(UNREADABLE_LINE) },
         nextKey = rows.size.toLong(),
+        time = summary.minutes?.toString().orEmpty(),
     )
 }
 
 /**
  * A new recipe that starts as a copy of this one and is not saved ("Copy one of mine", issue 577): its content as
- * [toDraft] has it, named "<name> (copy)" as the server's copy of a recipe is (the "Duplicate" of a recipe's page).
+ * [toDraft] has it, its time too, named "<name> (copy)" as the server's copy of a recipe is (the "Duplicate" of a recipe's
+ * page). Not its picture: a photo is given to a recipe once it is saved, as the server's copy has none either.
  */
 fun RecipeDetail.copyDraft(): RecipeDraft = toDraft().copy(title = "${summary.title} (copy)")
 

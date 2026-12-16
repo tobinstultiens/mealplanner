@@ -13,6 +13,7 @@ import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeKind
 import dev.tobins.mealplanner.api.RecipeOffer
 import dev.tobins.mealplanner.api.RecipeOrder
+import dev.tobins.mealplanner.api.RecipePhotoReason
 import dev.tobins.mealplanner.api.RecipePick
 import dev.tobins.mealplanner.api.RecipeServing
 import dev.tobins.mealplanner.api.RecipeSettings
@@ -82,6 +83,10 @@ internal val RecipePageData.oneServing: RecipeServing?
  * recipes"), and so the bar with "Undo" there ([RecipeUndo]); "Undo" of a copy is this page's ([undoCopy]), and is never
  * ignored. A recipe of the bank has neither, only "Add to my recipes" ([add]). These changes of the recipe go to the server
  * one at a time in the recipe's [changes], which outlive the page ([change]); the pick and the log are the page's own.
+ *
+ * One of my recipes can be given a photo, taken or chosen on the phone, and have its picture replaced or taken off
+ * ([setPhoto], [removePhoto], issue 538); [sendingPhoto] while one of them is on its way, and a photo the server has no room
+ * for says so in the app's words.
  */
 internal class RecipePageState(
     private val server: RecipePageServer,
@@ -232,6 +237,30 @@ internal class RecipePageState(
     /** Whether the recipe is a meal, which "This week" ranks; false for a sauce or a side ("Not a meal"). */
     val isMeal: Boolean get() = data?.detail?.summary?.kind == RecipeKind.MEAL
 
+    /** Whether the recipe has a picture: its own photo, or the cooking site's. */
+    val hasPicture: Boolean get() = data?.detail?.summary?.imageUrl != null
+
+    /** True while a photo or its removal is on its way: the picture's place shows that, and takes no other. */
+    var sendingPhoto: Boolean by mutableStateOf(false)
+        private set
+
+    /**
+     * Makes [jpeg], a photo taken or chosen on the phone and made smaller there, the photo of one of my recipes, in place of
+     * the picture it had; the page shows it once the server has it. One at a time.
+     */
+    fun setPhoto(jpeg: ByteArray) = photoChange { server.setPhoto(recipeId, jpeg) }
+
+    /** Takes the picture off one of my recipes: its own photo, or the cooking site's. */
+    fun removePhoto() {
+        if (hasPicture) photoChange { server.removePhoto(recipeId) }
+    }
+
+    private fun photoChange(send: suspend () -> RecipeDetail) {
+        if (!mine || sendingPhoto) return
+        sendingPhoto = true
+        change(RecipesMsg.PHOTO_FAILED, send, always = { sendingPhoto = false }, reasons = PHOTO_REASONS) { showDetail(it) }
+    }
+
     /** The rating tapped last while it is on its way; null when none is. */
     private var tapped: Rated? by mutableStateOf(null)
 
@@ -330,7 +359,14 @@ internal class RecipePageState(
      * same turn (issue 437), and a change waiting behind it works from what the server has. Nothing is sent once the recipe
      * was deleted here.
      */
-    private fun <T> change(failed: RecipesMsg, send: suspend () -> T, always: () -> Unit = {}, done: suspend (T) -> Unit) {
+    private fun <T> change(
+        failed: RecipesMsg,
+        send: suspend () -> T,
+        always: () -> Unit = {},
+        /** What the app says, in its own words, for a refusal with one of these reasons of the server's. */
+        reasons: Map<String, RecipesMsg> = emptyMap(),
+        done: suspend (T) -> Unit,
+    ) {
         changes.inTurn {
             // The changes made before this page was opened again have ended by now: a later load need not wait for them.
             behindEarlier = false
@@ -340,7 +376,7 @@ internal class RecipePageState(
                     is Load.Ready -> done(result.value)
                     is Load.Failed -> {
                         // In this change's turn: straight to the server, not through [refresh], which would wait for this turn.
-                        val sentence = changeFailure(result, failed) { loadPage() }
+                        val sentence = reasons[result.reason]?.let { strings()(it) } ?: changeFailure(result, failed) { loadPage() }
                         scope.launch { voice.say(sentence) }
                         if (result.lostConnection && !result.timedOut) loadPage()
                     }
@@ -383,6 +419,13 @@ internal class RecipePageState(
         data?.let { loaded.value = Load.Ready(it.copy(day = day)) }
     }
 }
+
+/** The refusals of a photo the app says in its own words; any other is said as the server words it. */
+private val PHOTO_REASONS = mapOf(
+    RecipePhotoReason.FULL to RecipesMsg.PHOTOS_FULL,
+    RecipePhotoReason.NOT_A_PICTURE to RecipesMsg.PHOTO_UNREADABLE,
+    RecipePhotoReason.TOO_LARGE to RecipesMsg.PHOTO_UNREADABLE,
+)
 
 /** A rating tapped: [stars], or null for none; each tap is its own, so that the last one is known by identity. */
 private class Rated(val stars: Int?)

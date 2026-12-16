@@ -14,15 +14,17 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * What deleting a recipe took away (issue 535), kept so that Undo can put it back as it was: its row with its rating, kind,
- * rotation and picture, its lines, and the week's picks of it with the servings the log has eaten of each. Deleting the
- * recipe takes all of these: the lines and picks go with its row (ON DELETE CASCADE), and the log's servings point at no
- * pick then.
+ * rotation, time and picture, its lines, the account's own photo of it (issue 538), and the week's picks of it with the
+ * servings the log has eaten of each. Deleting the recipe takes all of these: the lines, the photo and the picks go with
+ * its row (ON DELETE CASCADE), and the log's servings point at no pick then.
  */
 internal class KeptRecipe(
     val row: Recipe,
     val lines: List<IngredientLine>,
     /** Each pick with the ids of the log's entries that were servings of it. */
     val picks: List<Pair<SelectWeekPicksOfRecipe, List<Long>>>,
+    /** The account's own photo, as stored; null when it had none. */
+    val photo: ByteArray? = null,
 )
 
 /**
@@ -67,6 +69,10 @@ class DeletedRecipes(
  * the same id, out of the rotation; one changed in the app is deleted, and the site's file is in the bank again after the next
  * sync, as before. Either way what deleting took is [kept] for a few minutes ([DeletedRecipes]), and [restore] writes it back
  * with the recipe's own id. Only the account that deleted can bring it back, only once, and only what that deletion took.
+ *
+ * The account's own photo leaves the database with the recipe at once, and is held in the server's memory with the rest for
+ * those minutes: so a deleted recipe's photo is gone for good when Undo is no longer offered, also after a restart, and Undo
+ * brings the recipe back with it. The site's picture of a recipe stays in the account's folder until the next sync, as before.
  */
 class RecipeDeletions(
     private val store: RecipeStore,
@@ -86,6 +92,7 @@ class RecipeDeletions(
                 row = row,
                 lines = store.linesOf(id),
                 picks = pickStore.picksOf(id).map { it to pickStore.servingsOf(it.id) },
+                photo = store.photoOf(id),
             )
             mine.delete(id)
             if (row.toBank()) write(row.copy(addedAt = null, inRotation = 0L, standardMeal = 0L), recipe)
@@ -108,6 +115,7 @@ class RecipeDeletions(
             store.writing {
                 makeRoom(recipe.row)
                 write(recipe.row, recipe)
+                recipe.photo?.let { store.restorePhoto(id, it) }
                 recipe.picks.forEach { (pick, servings) -> pickStore.restore(id, pick, servings) }
             }
         } catch (e: Exception) {

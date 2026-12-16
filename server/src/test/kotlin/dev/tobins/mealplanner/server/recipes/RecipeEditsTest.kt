@@ -115,4 +115,40 @@ class RecipeEditsTest {
         assertEquals(original, alice.recipes.view.found(bowl), "the original as it was")
         assertFailsWith<NotFoundException> { alice.recipes.edits.copy(bowl + 100) }
     }
+
+    /**
+     * Issue 538: a recipe's time is saved and returned; a save without one (a released app's) keeps it, 0 takes it away, and a
+     * copy has it too. A time out of range is refused and changes nothing.
+     */
+    @Test
+    fun aTimeIsSavedAndReturnedKeptByASaveWithoutOneAndTakenAwayByZero() {
+        val bowl = RecipeInput("Beef bowl", 2, "300 | g | beef", "Cook.", minutes = 45)
+        val id = alice.recipes.edits.create(bowl).summary.id
+
+        assertEquals(45, alice.recipes.view.found(id).summary.minutes)
+        assertEquals(45, alice.recipes.view.list().single().minutes, "in my recipes too")
+        assertEquals(45, alice.recipes.edits.copy(id).summary.minutes, "the copy's")
+        val released = alice.recipes.edits.update(id, bowl.copy(title = "Beef and rice bowl", minutes = null))
+        assertEquals("Beef and rice bowl" to 45, released.summary.title to released.summary.minutes, "a released app's save keeps it")
+        assertEquals(90, alice.recipes.edits.update(id, bowl.copy(minutes = 90)).summary.minutes)
+        for (wrong in listOf(-1, RecipeInput.MAX_MINUTES + 1)) {
+            assertFailsWith<IllegalArgumentException> { alice.recipes.edits.update(id, bowl.copy(minutes = wrong)) }
+            assertFailsWith<IllegalArgumentException> { alice.recipes.edits.create(bowl.copy(minutes = wrong)) }
+        }
+        assertEquals(90, alice.recipes.view.found(id).summary.minutes)
+
+        assertNull(alice.recipes.edits.update(id, bowl.copy(minutes = 0)).summary.minutes, "0 takes it away")
+        assertNull(alice.recipes.edits.create(bowl.copy(title = "Rice", minutes = null)).summary.minutes, "a new one without one has none")
+    }
+
+    /** A save that changes only the time is a change; one that sends the time the recipe has, or none, is not (issue 342). */
+    @Test
+    fun aSaveThatChangesOnlyTheTimeIsAChange() {
+        val bowl = RecipeInput("Beef bowl", 2, "300 | g | beef", "Cook.", minutes = 45)
+        val id = alice.recipes.edits.create(bowl).summary.id
+
+        assertEquals(false, alice.recipes.edits.update(id, bowl).summary.edited)
+        assertEquals(false, alice.recipes.edits.update(id, bowl.copy(minutes = null)).summary.edited)
+        assertEquals(true, alice.recipes.edits.update(id, bowl.copy(minutes = 50)).summary.edited)
+    }
 }

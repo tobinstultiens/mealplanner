@@ -93,6 +93,8 @@ import dev.tobins.mealplanner.app.recipes.toDraft
 import dev.tobins.mealplanner.app.recipes.LocalRecipeImages
 import dev.tobins.mealplanner.app.recipes.CopyOneOfMine
 import dev.tobins.mealplanner.app.recipes.RecipeMenu
+import dev.tobins.mealplanner.app.recipes.PhotoMenu
+import dev.tobins.mealplanner.app.recipes.PhotoMenuActions
 import dev.tobins.mealplanner.app.recipes.RecipeMenuActions
 import dev.tobins.mealplanner.app.recipes.RecipeUndo
 import dev.tobins.mealplanner.app.recipes.RecipeUndoOffer
@@ -525,6 +527,13 @@ enum class Shot(
     RECIPE_PAGE_PICKED(heightDp = 2100, setup = { it.withUnlinkedLine(4); it.pickedRecipes += 4L to 2 }, shows = "Picked for this week", content = { api, _ -> recipePage(api, 4) }),
     RECIPE_PAGE_NL(dutch = true, heightDp = 2200, setup = { it.withUnlinkedLine(4) }, shows = "Als je het vandaag eet", content = { api, _ -> recipePage(api, 4) }),
     RECIPES_EMPTY(emptyRecipes = true, heightDp = 800, shows = "Bank\u00A0·\u00A05", content = { api, _ -> recipesTab(api, RecipesPart.MINE) }),
+    // One of my recipes without a photo (issue 538): the place of one says "Add a photo", which opens the photo's choices;
+    // in both languages. Those choices are a sheet, Material's own window: their body, with "Remove the photo" for a recipe
+    // that has one.
+    RECIPE_PAGE_ADD_PHOTO(heightDp = 900, shows = "Add a photo", content = { api, _ -> recipePage(api, 2) }),
+    RECIPE_PAGE_ADD_PHOTO_NL(dutch = true, heightDp = 900, shows = "Foto toevoegen", content = { api, _ -> recipePage(api, 2) }),
+    RECIPE_PHOTO_MENU(heightDp = 520, content = { _, _ -> photoMenu() }),
+    RECIPE_PHOTO_MENU_NL(dutch = true, heightDp = 560, content = { _, _ -> photoMenu() }),
     // The menu of one of my recipes (issue 535), in both languages, and of a recipe that is not a meal. The sheet is Material's
     // own window, which a picture of the screen does not hold: this is its body, as the sheet shows it.
     RECIPE_MENU(heightDp = 520, content = { _, _ -> recipeMenu(isMeal = true) }),
@@ -1104,6 +1113,16 @@ private fun recipeMenu(isMeal: Boolean) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
             RecipeMenu("Chicken stew with coconut and spinach", isMeal, canCook = true, RecipeMenuActions({}, {}, {}, {}), onDismiss = {})
+        }
+    }
+}
+
+/** The choices of the stew's photo on a phone with a camera, as its sheet shows them. */
+@Composable
+private fun photoMenu() {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+            PhotoMenu("Chicken stew with coconut and spinach", canPhotograph = true, canRemove = true, PhotoMenuActions({}, {}, {}), onDismiss = {})
         }
     }
 }

@@ -317,6 +317,7 @@ class RecipeEditorScreenTest {
         recipe.summary.title, recipe.summary.servings!!, instructions = recipe.instructions, tags = recipe.summary.tags,
         mealSlots = recipe.summary.mealSlots,
         lines = recipe.ingredients.map { RecipeLineInput(it.line.amount, it.line.unit, it.line.item, it.line.ingredientId, it.line.group) },
+        minutes = recipe.summary.minutes ?: 0,
     )
 
     /** The editor of recipe [id], and once it is saved the recipe's page, as the app opens one after the other. */

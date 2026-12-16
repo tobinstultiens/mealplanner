@@ -111,6 +111,7 @@ class RecipeView(
         removedFromSite = removedAt != null,
         edited = editedAt != null,
         ingredientNames = ingredientNames,
+        minutes = minutes?.toInt(),
     )
 }
 

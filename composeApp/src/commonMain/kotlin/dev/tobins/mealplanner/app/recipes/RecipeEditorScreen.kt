@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -13,18 +14,23 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -60,6 +66,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
@@ -223,7 +230,7 @@ fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Servings(state.draft.servingCount ?: 1, enabled) { state.draft = state.draft.stepServings(it) }
+                ServingsAndTime(state.draft, enabled, onStep = { state.draft = state.draft.stepServings(it) }, onTime = { state.draft = state.draft.timing(it) })
                 Ingredients(
                     state, byId, enabled,
                     onOpen = { row ->
@@ -325,20 +332,79 @@ internal fun EditorHeader(title: String, onClose: () -> Unit) {
     }
 }
 
+/**
+ * The servings and the time side by side, as `docs/design/recipes-ux/New.dc.html` draws them (issue 538), each half as wide;
+ * where a card's words and its control do not fit on one line (a narrow phone, a large font) the control goes under them,
+ * and both cards are as tall.
+ */
+@Composable
+private fun ServingsAndTime(draft: RecipeDraft, enabled: Boolean, onStep: (Int) -> Unit, onTime: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Servings(draft.servingCount ?: 1, enabled, Modifier.weight(1f).fillMaxHeight(), onStep)
+        TimeCard(draft.time, enabled, Modifier.weight(1f).fillMaxHeight(), onTime)
+    }
+}
+
 /** The servings, with a button for one fewer and one more: from 1 to [MAX_SERVINGS]; the request to a chat assistant has it too. */
 @Composable
-internal fun Servings(count: Int, enabled: Boolean, onStep: (Int) -> Unit) {
+internal fun Servings(count: Int, enabled: Boolean, modifier: Modifier = Modifier.fillMaxWidth(), onStep: (Int) -> Unit) {
     val t = LocalStrings.current
+    FieldCard(t(RecipesMsg.SERVINGS), modifier.padding(end = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            StepButton("−", t(RecipesMsg.EDITOR_FEWER_SERVINGS), enabled && count > 1) { onStep(-1) }
+            Text(count.toString(), Modifier.defaultMinSize(minWidth = 18.dp), style = text(16, FontWeight.Bold), textAlign = TextAlign.Center)
+            StepButton("+", t(RecipesMsg.EDITOR_MORE_SERVINGS), enabled && count < MAX_SERVINGS) { onStep(1) }
+        }
+    }
+}
+
+/**
+ * How long the recipe takes, typed in minutes into the card's field ([RecipeDraft.timing]), with "min" after it; "Not set"
+ * while it is empty. The keyboard is the one of numbers.
+ */
+@Composable
+private fun TimeCard(time: String, enabled: Boolean, modifier: Modifier, onTime: (String) -> Unit) {
+    val t = LocalStrings.current
+    val label = t(RecipesMsg.EDITOR_TIME)
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    FieldCard(label, modifier.padding(end = 14.dp)) {
+        val style = text(16, FontWeight.Bold)
+        Row(Modifier.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Empty, the field lies over "Not set", as wide as it, so that a tap on the words types the time; else it is as wide as its digits.
+            Box(contentAlignment = Alignment.CenterEnd) {
+                if (time.isEmpty()) Text(t(RecipesMsg.EDITOR_TIME_NOT_SET), style = style, color = muted, maxLines = 1)
+                BasicTextField(
+                    time, onTime,
+                    (if (time.isEmpty()) Modifier.matchParentSize() else Modifier.width(IntrinsicSize.Min)).semantics { contentDescription = label },
+                    enabled = enabled,
+                    singleLine = true,
+                    textStyle = style.copy(color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                )
+            }
+            if (time.isNotEmpty()) Text(" " + t(RecipesMsg.TIME_UNIT), style = style, maxLines = 1)
+        }
+    }
+}
+
+/**
+ * A card of the editor with a [label] in front of what changes it ([control]), on one line where both fit and the control
+ * under the label where they do not, as the rating of a recipe's page has it.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FieldCard(label: String, modifier: Modifier, control: @Composable () -> Unit) {
     val shape = MaterialTheme.shapes.small
-    Row(
-        Modifier.fillMaxWidth().hairlineShadow(shape).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    FlowRow(
+        Modifier.hairlineShadow(shape).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer).then(modifier)
+            .padding(start = 14.dp, top = 4.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.Center,
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(t(RecipesMsg.SERVINGS), Modifier.weight(1f), style = text(13), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        StepButton("−", t(RecipesMsg.EDITOR_FEWER_SERVINGS), enabled && count > 1) { onStep(-1) }
-        Text(count.toString(), Modifier.defaultMinSize(minWidth = 18.dp), style = text(16, FontWeight.Bold), textAlign = TextAlign.Center)
-        StepButton("+", t(RecipesMsg.EDITOR_MORE_SERVINGS), enabled && count < MAX_SERVINGS) { onStep(1) }
+        Text(label, Modifier.padding(end = 8.dp).heightIn(min = 44.dp).wrapContentHeight(), style = text(13), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        control()
     }
 }
 

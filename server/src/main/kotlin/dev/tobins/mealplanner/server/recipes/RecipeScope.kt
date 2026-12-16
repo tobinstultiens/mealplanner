@@ -40,4 +40,5 @@ class RecipeScope(
     private val pickStore = PickStore(db, userId)
     val picks = Picks(pickStore, mine, servings)
     val deletions = RecipeDeletions(store, pickStore, mine, view, deleted.of(userId))
+    val photos = RecipePhotos(store, mine, view)
 }

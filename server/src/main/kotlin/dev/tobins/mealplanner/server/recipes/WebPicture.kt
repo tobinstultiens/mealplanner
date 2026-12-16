@@ -21,7 +21,8 @@ class UnusablePicture(message: String) : Exception(message)
 /**
  * The copy of a recipe picture the apps show: at most [LONGEST_SIDE] pixels on its longest side
  * (smaller pictures keep their size), upright as its EXIF orientation says (phone photos are stored
- * sideways), transparency on white, as a JPEG.
+ * sideways), transparency on white, as a JPEG. The same for a cooking site's picture and for a photo an account
+ * sends ([ofUpload]): either is decoded and drawn anew, so nothing but its pixels reaches the copy.
  *
  * Only the JDK's `javax.imageio` is used: it reads JPEG, PNG, GIF and BMP, which covers what cooking
  * sites hold; WebP, HEIC and CMYK JPEGs are unusable and skipped. It writes no WebP, hence JPEG.
@@ -37,20 +38,36 @@ object WebPicture {
 
     private const val QUALITY = 0.82f
 
+    /** The formats of a photo an account sends, by the names `javax.imageio` reads them under: what a phone or a camera saves. */
+    private val UPLOADED = setOf("jpeg", "png")
+
     /** The web-sized copy of [file], as JPEG bytes. */
     fun of(file: File): ByteArray {
         if (file.length() > MAX_BYTES) throw UnusablePicture("${file.length() / (1024 * 1024)} MB is implausibly large for a picture")
-        val bytes = file.readBytes()
-        return encodeJpeg(orient(scale(decode(bytes)), exifOrientation(bytes)))
+        return copyOf(file.readBytes(), formats = null)
     }
 
     /**
-     * Decodes the picture, skipping rows and columns of large ones while reading: a 12 megapixel photo
-     * then takes a quarter of the memory, and is still at least twice the size it is scaled to.
+     * The web-sized copy of [bytes] an account sent as a photo of its recipe (issue 538), as JPEG bytes: only a JPEG or a
+     * PNG, told by what the bytes are, never by a name or a type the request gives; anything else is an [UnusablePicture].
      */
-    private fun decode(bytes: ByteArray): BufferedImage = MemoryCacheImageInputStream(ByteArrayInputStream(bytes)).use { input ->
+    fun ofUpload(bytes: ByteArray): ByteArray = copyOf(bytes, UPLOADED)
+
+    private fun copyOf(bytes: ByteArray, formats: Set<String>?): ByteArray =
+        encodeJpeg(orient(scale(decode(bytes, formats)), exifOrientation(bytes)))
+
+    /**
+     * Decodes the picture, skipping rows and columns of large ones while reading: a 12 megapixel photo
+     * then takes a quarter of the memory, and is still at least twice the size it is scaled to. With [formats], one of
+     * another format (as the reader `javax.imageio` finds by the bytes names it) is unusable.
+     */
+    private fun decode(bytes: ByteArray, formats: Set<String>?): BufferedImage = MemoryCacheImageInputStream(ByteArrayInputStream(bytes)).use { input ->
         val reader = ImageIO.getImageReaders(input).asSequence().firstOrNull()
             ?: throw UnusablePicture("not a picture format the server can read (JPEG, PNG, GIF or BMP)")
+        if (formats != null && reader.formatName.lowercase() !in formats) {
+            reader.dispose()
+            throw UnusablePicture("a ${reader.formatName} picture, not a JPEG or PNG photo")
+        }
         try {
             reader.setInput(input, true, true)
             val width = reader.getWidth(0)

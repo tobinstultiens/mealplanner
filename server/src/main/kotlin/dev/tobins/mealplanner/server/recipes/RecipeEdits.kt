@@ -31,6 +31,7 @@ class RecipeEdits(
 ) {
     /** Creates a recipe of the user's own: one of mine, in the rotation. */
     fun create(input: RecipeInput): RecipeDetail = store.writing {
+        val minutes = minutesOf(input, before = null)
         val lines = linesFrom(input, before = emptyList())
         val id = store.insert(
             source = RecipeSource.MANUAL,
@@ -46,6 +47,7 @@ class RecipeEdits(
             kind = RecipeKind.MEAL,
             addedAt = Instant.now(),
             inRotation = true,
+            minutes = minutes,
         )
         store.setSettings(id, RecipeKind.MEAL, input.mealSlots)
         store.replaceLines(id, lines)
@@ -55,8 +57,8 @@ class RecipeEdits(
     /**
      * A copy of one of my recipes [id] ([MyRecipes.requireMine]: another account's is not there, a bank recipe is the site's)
      * named "<name> (copy)" (issue 535): a recipe of the account's own made in the app, in the rotation as a new one is, with
-     * the same section, tags, servings, steps, kind and slots, and lines with the ingredients they are linked to. Its
-     * rating, picture and picks are the original's alone.
+     * the same section, tags, servings, steps, kind, slots and time, and lines with the ingredients they are linked to. Its
+     * rating, picture (the site's or its own photo) and picks are the original's alone.
      */
     fun copy(id: Long): RecipeDetail = store.writing {
         val original = mine.requireMine(id)
@@ -69,19 +71,22 @@ class RecipeEdits(
      * Replaces one of my recipes ([MyRecipes.requireMine]): one made in the app, or one taken from the cooking site, which
      * is the account's own copy (issue 340). Its kind, rating, picture and the like stay; a bank recipe is the site's (409).
      * A save that changes nothing ([unchanged]) writes nothing, so a taken recipe opened in the editor and saved as it
-     * was is not changed in the app and can still go back to the bank (issue 342).
+     * was is not changed in the app and can still go back to the bank (issue 342). A save without a time (a released app's)
+     * keeps the time the recipe has.
      */
     fun update(id: Long, input: RecipeInput): RecipeDetail = store.writing {
         val row = mine.requireMine(id)
+        val minutes = minutesOf(input, before = row)
         val before = store.linesOf(id)
         val lines = linesFrom(input, before)
-        if (unchanged(row, before, input, lines)) return@writing view.find(id)!!
+        if (unchanged(row, before, input, lines) && minutes == row.minutes?.toInt()) return@writing view.find(id)!!
         store.updateMine(
             id = id,
             title = input.title.trim(),
             tags = input.tags,
             servings = input.servings,
             instructions = input.instructions.trim(),
+            minutes = minutes,
             editedAt = Instant.now(),
         )
         store.setSettings(id, RecipeKind.valueOf(row.kind), input.mealSlots)
@@ -98,6 +103,16 @@ class RecipeEdits(
     private fun unchanged(row: Recipe, before: List<IngredientLine>, input: RecipeInput, lines: List<IngredientLine>): Boolean =
         input.title.trim() == row.title && input.servings.toLong() == (row.servings ?: 1L) && input.instructions.trim() == row.instructions &&
             input.tags == Json.decodeFromString<List<String>>(row.tagsJson) && input.mealSlots.toSet() == slotsOf(row) && lines == before
+
+    /**
+     * The time [input] gives the recipe [before] it (null for a new one): its own, 0 for none, and without one the time the
+     * recipe had. More than [RecipeInput.MAX_MINUTES] or below 0 is refused (400).
+     */
+    private fun minutesOf(input: RecipeInput, before: Recipe?): Int? {
+        val minutes = input.minutes ?: return before?.minutes?.toInt()
+        require(minutes in 0..RecipeInput.MAX_MINUTES) { "minutes must be 0 (none) to ${RecipeInput.MAX_MINUTES}" }
+        return minutes.takeIf { it > 0 }
+    }
 
     /**
      * [lines] as a recipe saved with them would have them, without saving anything (`POST /api/recipes/lines`, issue 342):

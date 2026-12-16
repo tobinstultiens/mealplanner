@@ -103,6 +103,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import dev.tobins.mealplanner.api.RecipeLinkInput
 import dev.tobins.mealplanner.server.recipes.links.FakePages
+import dev.tobins.mealplanner.server.recipes.putPhoto
 import dev.tobins.mealplanner.server.recipes.links.RecipeLinks
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
@@ -420,6 +421,32 @@ class AccountsTest {
         assertEquals(HttpStatusCode.Created, copy.status)
         assertEquals(HttpStatusCode.NotFound, bob.get("/api/recipes/${copy.body<RecipeDetail>().summary.id}").status, "her copy is hers")
         assertEquals(emptyList(), bob.get("/api/recipes").body<List<RecipeSummary>>())
+    }
+
+    /**
+     * Issue 538: an account's photo of its recipe is its own. Another account gets nothing by the recipe's id or by the
+     * photo's address, and can neither replace nor remove it, nor put one on that recipe; its own photo is its own too.
+     */
+    @Test
+    fun anotherAccountsPhotoCanNeitherBeSeenReplacedNorRemoved() = testApplication {
+        start()
+        val alice = clientFor("alice")
+        val bob = clientFor("bob")
+        val stew = alice.post("/api/recipes") { setBody(recipe) }.body<RecipeDetail>().summary
+        val photo = alice.putPhoto(stew.id, PictureFixtures.jpeg(400, 300)).body<RecipeDetail>().summary
+        val address = assertNotNull(photo.imageUrl)
+        val bytes = alice.get(address).body<ByteArray>()
+
+        assertEquals(HttpStatusCode.NotFound, bob.get(address).status, "by its address")
+        assertEquals(HttpStatusCode.NotFound, bob.get("/api/recipes/${stew.id}/image").status, "by the recipe's id")
+        assertEquals(HttpStatusCode.NotFound, bob.putPhoto(stew.id, PictureFixtures.jpeg(300, 300)).status)
+        assertEquals(HttpStatusCode.NotFound, bob.delete("/api/recipes/${stew.id}/photo").status)
+        val soup = bob.post("/api/recipes") { setBody(recipe.copy(title = "Bob's soup")) }.body<RecipeDetail>().summary
+        val his = bob.putPhoto(soup.id, PictureFixtures.jpeg(200, 200)).body<RecipeDetail>().summary
+        assertEquals(HttpStatusCode.NotFound, alice.get(his.imageUrl!!).status, "his is his")
+
+        assertEquals(photo, alice.get("/api/recipes/${stew.id}").body<RecipeDetail>().summary)
+        assertTrue(bytes.contentEquals(alice.get(address).body<ByteArray>()), "hers as it was")
     }
 
     /**

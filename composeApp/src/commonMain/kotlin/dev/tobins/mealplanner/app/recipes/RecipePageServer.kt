@@ -50,6 +50,12 @@ internal interface RecipePageServer {
 
     /** Deletes a recipe for good: the copy that "Undo" of "Duplicate" takes away. */
     suspend fun deleteForGood(id: Long)
+
+    /** Makes [jpeg] the recipe's photo (issue 538). */
+    suspend fun setPhoto(id: Long, jpeg: ByteArray): RecipeDetail
+
+    /** Takes the recipe's picture off. */
+    suspend fun removePhoto(id: Long): RecipeDetail
 }
 
 /** The recipe page's server: the calls of `PicksCalls.kt` and `RecipesCalls.kt` on this client. */
@@ -71,5 +77,7 @@ internal fun ApiClient.recipePageServer(): RecipePageServer {
         override suspend fun copy(id: Long) = api.copyRecipe(id)
         override suspend fun delete(id: Long) = api.deleteRecipeForUndo(id)
         override suspend fun deleteForGood(id: Long) = api.deleteRecipe(id)
+        override suspend fun setPhoto(id: Long, jpeg: ByteArray) = api.setRecipePhoto(id, jpeg)
+        override suspend fun removePhoto(id: Long) = api.removeRecipePhoto(id)
     }
 }

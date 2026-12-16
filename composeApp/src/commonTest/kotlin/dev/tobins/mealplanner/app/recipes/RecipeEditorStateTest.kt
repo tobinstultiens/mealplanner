@@ -614,7 +614,7 @@ class RecipeEditorStateTest {
         val draft = screen.state.draft
         assertEquals("Coconut chicken with spinach", draft.title)
         assertEquals("2", draft.servings)
-        assertEquals(50, draft.minutes, "kept, though nothing shows it yet")
+        assertEquals("50" to 50, draft.time to draft.minutes, "the time field says it")
         assertEquals(
             "Brown the chicken in a heavy pan.\nAdd the coconut milk and the lemon juice, cover and cook gently for 40 minutes.\nStir in the spinach until it wilts.",
             draft.instructions,
@@ -683,6 +683,41 @@ class RecipeEditorStateTest {
         assertEquals("1. Slice the leeks and dice the potatoes.\n2. Simmer in the stock for 25 minutes, then blend.", draft.instructions)
         assertTrue("kcal" !in draft.instructions, "the text after the form, with its kcal, is not read")
         assertTrue(draft != screen.state.baseline, "unsaved")
+    }
+
+    /** Issue 538: the time is typed in minutes, loaded with the recipe, and sent with every save: 0 when there is none. */
+    @Test
+    fun theTimeIsTypedInMinutesLoadedWithTheRecipeAndSentWithEverySave() = runTest {
+        val screen = screen(FakeServer(stew.copy(summary = stew.summary.copy(minutes = 45)), listOf(rice)), recipeId = 9)
+        screen.state.load()
+        assertEquals("45", screen.state.draft.time)
+
+        screen.state.draft = screen.state.draft.timing("1 h 30")
+        assertEquals("130" to 130, screen.state.draft.time to screen.state.draft.minutes, "digits only")
+        assertTrue(screen.state.draft != screen.state.baseline, "a changed time is unsaved")
+        screen.state.draft = screen.state.draft.timing("123456")
+        assertEquals("1234", screen.state.draft.time, "at most four digits, which the server takes")
+        assertEquals(1234, screen.state.draft.input().minutes)
+
+        screen.state.draft = screen.state.draft.timing("")
+        assertNull(screen.state.draft.minutes)
+        assertTrue(screen.state.draft.canSave, "a recipe needs no time")
+        screen.state.save()
+        advanceUntilIdle()
+        assertEquals(listOf(0), screen.server.sent.map { it.minutes }, "0 takes the time away")
+    }
+
+    @Test
+    fun aTimeOfZeroIsNoTime() {
+        val draft = RecipeDraft().timing("0")
+        assertEquals("0" to null, draft.time to draft.minutes)
+        assertEquals(RecipeDraft().timing("").minutes, draft.minutes)
+    }
+
+    @Test
+    fun aPastedTimeLongerThanARecipeCanSayIsLeftOut() = runTest {
+        val screen = pasted("Bread\nTime: 200 hours\n500 g flour\nBake.")
+        assertEquals("" to null, screen.state.draft.time to screen.state.draft.minutes)
     }
 
     @Test

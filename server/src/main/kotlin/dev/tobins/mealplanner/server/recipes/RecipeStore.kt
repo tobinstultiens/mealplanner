@@ -14,8 +14,8 @@ import kotlinx.serialization.json.Json
 import java.time.Instant
 
 /**
- * What the recipes' rules read and write in the database for one account: the recipes with their lines and what is
- * stored of their pictures (`Recipe.sq`). Rows in, values out, and no rule of what may change. It is built for the
+ * What the recipes' rules read and write in the database for one account: the recipes with their lines, what is
+ * stored of their pictures and the account's own photos of them (`Recipe.sq`). Rows in, values out, and no rule of what may change. It is built for the
  * account [userId], so a caller never names one, and every query it runs is of that account only; a recipe's lines are
  * read and written by the recipe's id, which callers read with the account's id first. The rules ([RecipeView],
  * [MyRecipes], [RecipeEdits], [RecipePictures], ...) call it and no query.
@@ -89,6 +89,7 @@ class RecipeStore(private val db: Database, private val userId: Long) {
         kind: RecipeKind,
         addedAt: Instant?,
         inRotation: Boolean,
+        minutes: Int? = null,
     ): Long {
         q.insertRecipe(
             userId = userId,
@@ -105,18 +106,20 @@ class RecipeStore(private val db: Database, private val userId: Long) {
             kind = kind.name,
             addedAt = addedAt?.toString(),
             inRotation = inRotation.toLong(),
+            minutes = minutes?.toLong(),
         )
         return q.lastInsertId().executeAsOne()
     }
 
     /** One of my recipes [id] gets these values, as saved in the app at [editedAt]; one only in the bank is left as it is. */
-    fun updateMine(id: Long, title: String, tags: List<String>, servings: Int, instructions: String, editedAt: Instant) {
+    fun updateMine(id: Long, title: String, tags: List<String>, servings: Int, instructions: String, minutes: Int?, editedAt: Instant) {
         q.updateMine(
             title = title,
             tagsJson = Json.encodeToString(tags),
             servings = servings.toLong(),
             instructions = instructions,
             editedAt = editedAt.toString(),
+            minutes = minutes?.toLong(),
             userId = userId,
             id = id,
         )
@@ -148,8 +151,30 @@ class RecipeStore(private val db: Database, private val userId: Long) {
             mealSlotsJson = row.mealSlotsJson, removedAt = row.removedAt, rating = row.rating, imageSourceHash = row.imageSourceHash,
             imageVersion = row.imageVersion, addedAt = row.addedAt, inRotation = row.inRotation, keepsDays = row.keepsDays,
             keepsVacuumDays = row.keepsVacuumDays, standardMeal = row.standardMeal, editedAt = row.editedAt, slotFoods = row.slotFoods,
+            minutes = row.minutes,
         )
     }
+
+    /** The account's own photo of its recipe [id], as JPEG bytes; null when it has none, or the recipe is not the account's. */
+    fun photoOf(id: Long): ByteArray? = q.selectPhoto(userId, id).executeAsOneOrNull()
+
+    /** How many bytes the account's own photos take, without that of recipe [besides]. */
+    fun photoBytesBesides(besides: Long): Long = q.selectPhotoBytes(userId, besides).executeAsOne()
+
+    /** Recipe [id], one of mine, shows [jpeg] as its photo, of [version], in place of any picture it had; changed in the app at [at]. */
+    fun setPhoto(id: Long, jpeg: ByteArray, version: String, at: Instant) {
+        q.upsertPhoto(jpeg, userId, id)
+        q.setOwnPicture(version, at.toString(), userId, id)
+    }
+
+    /** Recipe [id], one of mine, shows no picture any more, neither a photo of its own nor the site's; changed in the app at [at]. */
+    fun removePicture(id: Long, at: Instant) {
+        q.deletePhoto(userId, id)
+        q.setOwnPicture(null, at.toString(), userId, id)
+    }
+
+    /** Puts back [jpeg] as the photo of recipe [id], brought back after a deletion with what its row says of it already. */
+    fun restorePhoto(id: Long, jpeg: ByteArray) = q.upsertPhoto(jpeg, userId, id)
 
     /**
      * Writes a copy of recipe [id] named [title], made in the app at [addedAt] and in the rotation, without its lines, and gives

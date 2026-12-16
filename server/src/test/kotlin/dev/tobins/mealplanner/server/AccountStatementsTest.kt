@@ -127,6 +127,7 @@ private val HANGS_OFF = mapOf(
     "recipeIngredient" to "a recipe's lines, of the account through recipe.userId",
     "ingredientPortion" to "an ingredient's named portions (issue 351), of the account through ingredient.userId",
     "comboFood" to "a combo's foods (issue 467), of the account through combo.userId",
+    "recipePhoto" to "a recipe's own photo (issue 538), of the account through recipe.userId",
 )
 
 /**
