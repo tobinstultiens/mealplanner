@@ -14,6 +14,8 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
@@ -111,7 +113,12 @@ class ProductLookupScreenTest {
 
     private fun shown(label: String, index: Int = 0): String = field(label, index).fetchSemanticsNode().config[SemanticsProperties.EditableText].text
 
-    private fun amounts() = compose.onAllNodes(hasText("Amount") and hasSetTextAction())
+    /** Types [line] in the editor's field under the rows and adds it, and waits for its row. */
+    private fun addLine(line: String) {
+        compose.onNode(hasContentDescription("Add an ingredient") and hasSetTextAction()).performScrollTo().performTextReplacement(line)
+        compose.onAllNodes(hasText("Add") and hasClickAction())[0].performScrollTo().performClick()
+        waitFor(line.substringAfter(' ').substringAfter(' '))
+    }
 
     private fun says(text: String) = compose.onNodeWithText(text, useUnmergedTree = true).performScrollTo().assertExists()
 
@@ -281,21 +288,23 @@ class ProductLookupScreenTest {
         }
         showEditor()
         waitFor("Name")
-        compose.onNode(hasText("Add an ingredient") and hasSetTextAction()).performTextReplacement("drink")
-        val found = hasText("Drink yoghurt") and hasText("per 100", substring = true) and hasClickAction()
-        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(found).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNode(found).performScrollTo().performClick()
-        compose.waitUntil(timeoutMillis = 10_000) { amounts().fetchSemanticsNodes().size == 1 }
-        amounts()[0].performTextReplacement("330")
-
-        compose.onAllNodes(hasText("ml") and hasClickAction()).onLast().performScrollTo().performClick()
-        compose.onNode(hasText("pack") and hasAnyAncestor(isPopup())).performClick()
-        compose.waitUntil(timeoutMillis = 10_000) { shown("Amount") == "0.33" }
+        addLine("330 ml drink yoghurt")
         waitFor("Drink yoghurt · 330 ml · 102 kcal")
 
-        compose.onAllNodes(hasText("pack") and hasClickAction()).onLast().performScrollTo().performClick()
+        // In the row's dialog, ml to its pack and back.
+        tap("330 ml drink yoghurt")
+        compose.onNode(hasText("ml") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        compose.onNode(hasText("pack") and hasAnyAncestor(isPopup())).performClick()
+        compose.waitUntil(timeoutMillis = 10_000) { shown("Amount") == "0.33" }
+        compose.onNode(hasText("Save") and hasAnyAncestor(isDialog())).performClick()
+        waitFor("Drink yoghurt · 330 ml · 102 kcal")
+
+        tap("0.33 pack drink yoghurt")
+        compose.onNode(hasText("pack") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
         compose.onNode(hasText("ml") and hasAnyAncestor(isPopup())).performClick()
         compose.waitUntil(timeoutMillis = 10_000) { shown("Amount") == "330" }
+        compose.onNode(hasText("Save") and hasAnyAncestor(isDialog())).performClick()
+        waitFor("330 ml drink yoghurt")
         waitFor("Drink yoghurt · 330 ml · 102 kcal")
     }
 
@@ -316,27 +325,28 @@ class ProductLookupScreenTest {
     }
 
     @Test
-    fun aTextTheEditorsSearchDoesNotFindBecomesANewProductThatIsARowOfTheRecipe() {
+    fun aWordTheFoodSheetDoesNotFindBecomesANewProductThatIsTheRowsFood() {
         showEditor()
         waitFor("Name")
         compose.onNodeWithText("Name").performTextInput("Breakfast")
-        val search = compose.onNode(hasText("Add an ingredient") and hasSetTextAction())
-        // A row there already, picked from the catalogue.
-        search.performTextReplacement("chick")
-        val chicken = hasText("Chicken thigh fillet") and hasText("per 100", substring = true) and hasClickAction()
-        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(chicken).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNode(chicken).performScrollTo().performClick()
-        compose.waitUntil(timeoutMillis = 10_000) { amounts().fetchSemanticsNodes().size == 1 }
-        search.performTextReplacement("skyr")
+        // A row there already, whose food is known.
+        addLine("1 kipdijfilet")
+        addLine("150 g skyr")
+        tap("150 g skyr")
+        waitFor("Which food is “skyr”?")
         waitFor("No ingredient or food found.")
 
         // Cancelled, the editor is as it was.
         tap("New product “skyr”")
         waitFor("Values per")
         compose.onNodeWithContentDescription("Cancel").performClick()
-        waitFor("Add an ingredient")
+        waitFor("150 g skyr")
         assertEquals("Breakfast", shown("Name"))
+        says("Not counted yet: choose the food")
 
+        tap("150 g skyr")
+        waitFor("Which food is “skyr”?")
+        waitFor("No ingredient or food found.")
         tap("New product “skyr”")
         waitFor("Values per")
         assertEquals("skyr" to "skyr", shown("Name") to shown("Name or barcode"))
@@ -344,13 +354,12 @@ class ProductLookupScreenTest {
         type("Energy", "63")
         type("Protein", "11")
         compose.onNodeWithText("Save").performClick()
-        compose.waitUntil(timeoutMillis = 10_000) { amounts().fetchSemanticsNodes().size == 2 }
+        waitFor("Skyr · 150 g · 95 kcal")
         assertEquals("Breakfast", shown("Name"))
-        // As after picking any ingredient, the new row's amount is the one typed in.
-        compose.waitForIdle()
-        amounts()[1].assertIsFocused()
+        val linked = backend.changes.last { it.startsWith("PUT /api/mappings ") }
+        assertTrue("\"text\":\"skyr\"" in linked, linked)
 
-        compose.onNodeWithText("Save").performClick()
+        compose.onNode(hasText("Save") and hasClickAction()).performClick()
         compose.waitUntil(timeoutMillis = 10_000) { saved != null }
         val skyr = runBlocking { api.ingredients() }.single { it.name == "Skyr" }
         val recipe = Json.decodeFromString<RecipeInput>(backend.changes.last { it.startsWith("POST /api/recipes ") }.removePrefix("POST /api/recipes "))

@@ -52,6 +52,8 @@ internal fun rememberFound(api: ApiClient, catalogue: List<Ingredient>, query: S
 /**
  * The search field for an ingredient to add, and under it what it found ([found]), each picked with a tap. With
  * [onNewProduct], the last row makes a new product named as typed (issue 354): what was meant may be found by nothing.
+ * In the sheet that chooses a row's food ([inSheet], issue 534) the field has no label or hint of its own (the sheet's
+ * title asks), and [detail] may say what a found food would count in the row instead of what 100 g of it has.
  */
 @Composable
 internal fun IngredientSearch(
@@ -61,6 +63,8 @@ internal fun IngredientSearch(
     failed: Load.Failed?,
     enabled: Boolean,
     onNewProduct: ((String) -> Unit)? = null,
+    inSheet: Boolean = false,
+    detail: (Found) -> String? = { null },
     onPick: (Found) -> Unit,
 ) {
     val t = LocalStrings.current
@@ -69,8 +73,9 @@ internal fun IngredientSearch(
     Column(Modifier.keptInView(typing && found.isNotEmpty(), found)) {
         AppTextField(
             query, onQuery,
-            label = { Text(t(RecipesMsg.EDITOR_ADD_INGREDIENT)) },
-            supportingText = { Text(t(RecipesMsg.EDITOR_SEARCH_HINT)) },
+            description = if (inSheet) t(RecipesMsg.EDITOR_SEARCH_FOOD) else null,
+            label = if (inSheet) null else ({ Text(t(RecipesMsg.EDITOR_ADD_INGREDIENT)) }),
+            supportingText = if (inSheet) null else ({ Text(t(RecipesMsg.EDITOR_SEARCH_HINT)) }),
             singleLine = true,
             modifier = Modifier.fillMaxWidth().onFocusChanged { typing = it.isFocused },
         )
@@ -78,7 +83,7 @@ internal fun IngredientSearch(
         if (query.trim().length >= 2 && found.isEmpty() && failed == null) {
             Text(t(RecipesMsg.EDITOR_NOTHING_FOUND), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        found.forEach { FoundRow(it, enabled) { onPick(it) } }
+        found.forEach { FoundRow(it, enabled, detail(it)) { onPick(it) } }
         val name = query.trim()
         if (onNewProduct != null && name.length >= 2) {
             Row(
@@ -93,9 +98,12 @@ internal fun IngredientSearch(
     }
 }
 
-/** One thing a search found: its name, and what 100 g or 100 ml of it has; a NEVO food says it is new to the account. */
+/**
+ * One thing a search found: its name, and what 100 g or 100 ml of it has, or the [detail] given; a NEVO food says it is
+ * new to the account.
+ */
 @Composable
-private fun FoundRow(found: Found, enabled: Boolean, onPick: () -> Unit) {
+private fun FoundRow(found: Found, enabled: Boolean, detail: String?, onPick: () -> Unit) {
     val t = LocalStrings.current
     val (name, counted) = when (found) {
         is Found.Mine -> found.ingredient.name to found.ingredient.values
@@ -103,7 +111,7 @@ private fun FoundRow(found: Found, enabled: Boolean, onPick: () -> Unit) {
     }
     // Open Food Facts' values are credited wherever they are shown, as its licence asks.
     val credit = "Open Food Facts".takeIf { found is Found.Mine && fromOpenFoodFacts(found.ingredient.label?.source) }
-    val values = listOfNotNull(counted?.let { per100Text(it, t) } ?: t(CommonMsg.FOUND_NO_NUTRITION), credit).joinToString(" · ")
+    val values = listOfNotNull(detail ?: counted?.let { per100Text(it, t) } ?: t(CommonMsg.FOUND_NO_NUTRITION), credit).joinToString(" · ")
     Row(
         Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onPick).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

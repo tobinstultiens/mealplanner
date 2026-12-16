@@ -13,6 +13,8 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
@@ -129,24 +131,26 @@ class ProductScreenTest {
         editing = true
         waitFor("Name")
         compose.onNodeWithText("Name").performTextInput("Snack")
-        compose.onNode(hasText("Add an ingredient") and hasSetTextAction()).performTextReplacement("protein")
-        val found = hasText("Protein bar") and hasClickAction()
-        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(found).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("400 kcal · 30 g protein per 100 g", substring = true).assertExists()
-        compose.onNode(found).performScrollTo().performClick()
-        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(hasText("Amount") and hasSetTextAction()).fetchSemanticsNodes().size == 1 }
-        compose.onAllNodes(hasText("g") and hasClickAction()).onLast().performScrollTo().performClick()
+        // A line of the product's name, without an amount: its row has the product; its dialog gives it two bars.
+        compose.onNode(hasContentDescription("Add an ingredient") and hasSetTextAction()).performTextReplacement("protein bar")
+        compose.onAllNodes(hasText("Add") and hasClickAction())[0].performClick()
+        val row = hasText("protein bar") and hasClickAction()
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(row).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(row).performScrollTo().performClick()
+        compose.onNode(hasText("Unit") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
         compose.onNode(hasText("bar") and hasAnyAncestor(isPopup())).performClick()
-        field("Amount").performTextReplacement("2")
+        compose.onNode(hasText("Amount") and hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("2")
+        compose.onNode(hasText("Save") and hasAnyAncestor(isDialog())).performClick()
 
+        waitFor("2 bar protein bar")
         compose.onNodeWithText("Protein bar · 90 g · 360 kcal", substring = true, useUnmergedTree = true).assertExists()
-        val totals = compose.onNode(hasText("Per serving:", substring = true)).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString { it.text }
-        assertEquals("Per serving: 360 kcal · 27 g protein", totals.replace(Typography.nbsp, ' '))
-        compose.onNodeWithText("Save").performClick()
+        val totals = compose.onNode(hasText("protein", substring = true) and hasText("kcal", substring = true), useUnmergedTree = true).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString { it.text }
+        assertEquals("360 kcal · 27 g protein", totals.replace(Typography.nbsp, ' '))
+        compose.onNode(hasText("Save") and hasClickAction()).performClick()
         compose.waitUntil(timeoutMillis = 10_000) { saved != null }
         val recipe = Json.decodeFromString<RecipeInput>(backend.changes.last { it.startsWith("POST /api/recipes ") }.removePrefix("POST /api/recipes "))
         val bar = runBlocking { api.ingredients() }.single { it.name == "Protein bar" }
-        assertEquals(listOf(RecipeLineInput(2.0, "bar", "Protein bar", bar.id)), recipe.lines)
+        assertEquals(listOf(RecipeLineInput(2.0, "bar", "protein bar", bar.id)), recipe.lines)
     }
 
     /** The form on a new product. */
@@ -249,7 +253,9 @@ class ProductScreenTest {
         }
         waitFor("Snack")
         compose.onNodeWithText("Protein bar · the portion bar is gone, not counted", substring = true, useUnmergedTree = true).assertExists()
-        compose.onAllNodes(hasText("bar") and hasClickAction()).onLast().performScrollTo().performClick()
+        // The row's dialog offers the portions the product has now.
+        compose.onNode(hasText("2 bar Protein bar") and hasClickAction()).performScrollTo().performClick()
+        compose.onNode(hasText("bar") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(hasText("half") and hasAnyAncestor(isPopup())).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodes(hasText("bar") and hasAnyAncestor(isPopup())).assertCountEquals(0)
     }

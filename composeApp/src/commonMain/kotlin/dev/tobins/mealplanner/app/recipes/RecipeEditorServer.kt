@@ -3,6 +3,7 @@ package dev.tobins.mealplanner.app.recipes
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.MappedLine
+import dev.tobins.mealplanner.api.MappingRequest
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeInput
 import dev.tobins.mealplanner.api.RecipeLineInput
@@ -28,6 +29,9 @@ internal interface RecipeEditorServer {
     /** What each of the pasted [lines] means, in order. */
     suspend fun readLines(lines: List<RecipeLineInput>): List<MappedLine>
 
+    /** Links a word of a line to an ingredient, so later lines with it mean that one; the ingredient (made for a NEVO food when asked). */
+    suspend fun linkText(request: MappingRequest): Ingredient
+
     suspend fun createRecipe(input: RecipeInput): RecipeDetail
 
     suspend fun updateRecipe(id: Long, input: RecipeInput): RecipeDetail
@@ -41,6 +45,7 @@ internal fun ApiClient.recipeEditorServer(): RecipeEditorServer {
         override suspend fun recipe(id: Long) = api.recipe(id)
         override suspend fun createIngredient(input: IngredientInput) = api.createIngredient(input)
         override suspend fun readLines(lines: List<RecipeLineInput>) = api.readLines(lines)
+        override suspend fun linkText(request: MappingRequest) = api.linkText(request)
         override suspend fun createRecipe(input: RecipeInput) = api.createRecipe(input)
         override suspend fun updateRecipe(id: Long, input: RecipeInput) = api.updateRecipe(id, input)
     }

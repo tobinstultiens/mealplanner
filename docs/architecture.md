@@ -422,10 +422,11 @@ bars' numbers (`DayNumbers`) are the state class's, so a test reads them without
 
 The recipe editor (`recipes/RecipeEditorState.kt`, `RecipeEditorServer.kt`) follows it with its `RecipeDraft` inside the
 state: the state holds the draft, what it was loaded as (to tell what is unsaved) and the id a new recipe got once saved
-(`RecipeEditorState.Place`, saved as JSON), and the composable edits the draft through it. Adding an ingredient and looking
-pasted lines up take one turn at a time (`busy`, a second is ignored), a save once; what is typed, the dialogs and the focus
-stay in the composable. The ingredient search (`IngredientSearch.kt`) has `FoodSearchState` and `FoodSearchServer`, because
-the editor's row dialog and the log-food screen search the same way; `rememberFound` makes them from the `api` it is given, so
+(`RecipeEditorState.Place`, saved as JSON), and the composable edits the draft through it. Looking typed or pasted lines up
+and linking a row's word to the food chosen for it take one turn at a time (`busy`, a second is ignored), a save once; what is
+typed, the dialogs, the food sheet and the focus stay in the composable. The ingredient search (`IngredientSearch.kt`) has
+`FoodSearchState` and `FoodSearchServer`, because the editor's food sheet and row dialog and the log-food screen search the
+same way; `rememberFound` makes them from the `api` it is given, so
 its callers did not change.
 
 The bank and the list of my recipes (`recipes/RecipeBankState.kt`, `RecipeListState.kt`), the parts "Bank" and "My recipes" of

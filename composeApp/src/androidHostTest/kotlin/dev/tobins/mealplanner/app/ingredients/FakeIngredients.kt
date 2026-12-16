@@ -7,6 +7,7 @@ import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.LookupProblem
 import dev.tobins.mealplanner.api.MappedLine
+import dev.tobins.mealplanner.api.MappingRequest
 import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.api.PackSize
 import dev.tobins.mealplanner.api.ProductHit
@@ -101,8 +102,26 @@ internal fun FakeBackend.ingredientOf(id: Long, input: IngredientInput) = Ingred
     input.category, input.pricePerKg, input.isStaple, input.negligible, label = input.label, portions = input.portions.orEmpty(),
 )
 
-/** The account's links of texts (`/api/mappings`): the Dutch names it gave its ingredients, and salt in any form. */
-internal val FakeBackend.links get() = mapOf("kipdijfilet" to 1L, "olijfolie" to 5L, "spinazie" to 8L, "kokosmelk" to 10L, "salt and pepper to taste" to 7L, "zout" to 7L)
+/**
+ * The account's links of texts (`/api/mappings`): the Dutch names it gave its ingredients, and salt in any form; and those
+ * linked since ([FakeBackend.linkedTexts]).
+ */
+internal val FakeBackend.links get() =
+    mapOf("kipdijfilet" to 1L, "olijfolie" to 5L, "spinazie" to 8L, "kokosmelk" to 10L, "salt and pepper to taste" to 7L, "zout" to 7L) + linkedTexts
+
+/**
+ * `PUT /api/mappings`, as the server: links the text to the ingredient named, or to the one of the NEVO food named, made for
+ * it when the catalogue has none; the ingredient.
+ */
+internal fun FakeBackend.linkText(sent: String): Ingredient {
+    changes += "PUT /api/mappings $sent"
+    val request = json.decodeFromString<MappingRequest>(sent)
+    val ingredient = request.ingredientId?.let { id -> catalogue.single { it.id == id } }
+        ?: catalogue.firstOrNull { it.food?.nevoCode == request.nevoCode }
+        ?: ingredientOf(catalogue.maxOf { it.id } + 1, IngredientInput(request.name ?: foods.single { it.nevoCode == request.nevoCode }.nameEn, request.nevoCode)).also { catalogue += it }
+    linkedTexts[IngredientLine.coreText(request.text)] = ingredient.id
+    return ingredient
+}
 
 /** The ingredient [line] means: the one it was saved with, else its text's link, else the one of that name. */
 internal fun FakeBackend.resolve(line: IngredientLine): Ingredient? {

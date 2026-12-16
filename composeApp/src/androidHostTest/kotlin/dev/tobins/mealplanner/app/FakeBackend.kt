@@ -36,6 +36,7 @@ import dev.tobins.mealplanner.app.tracking.sampleWeek
 import dev.tobins.mealplanner.app.ingredients.changeIngredient
 import dev.tobins.mealplanner.app.ingredients.createIngredient
 import dev.tobins.mealplanner.app.ingredients.foodsMatching
+import dev.tobins.mealplanner.app.ingredients.linkText
 import dev.tobins.mealplanner.app.ingredients.ingredients
 import dev.tobins.mealplanner.app.ingredients.nevo
 import dev.tobins.mealplanner.app.ingredients.productLookup
@@ -103,6 +104,9 @@ class FakeBackend(
 ) : AutoCloseable {
     /** Every call that changed something, as `PUT /api/recipes/7/rating {"rating":4}`, for a test to read. */
     val changes: MutableList<String> = CopyOnWriteArrayList()
+
+    /** The texts linked to an ingredient by `PUT /api/mappings`, over the fixed links of [links]. */
+    internal val linkedTexts: MutableMap<String, Long> = java.util.concurrent.ConcurrentHashMap()
 
     /** What the shopping list of the picks has since the server started (issue 476): the rows ticked (the chicken's is), the own items and the suggestions put on the list. */
     internal val shoppingChecked: MutableSet<String> = ConcurrentHashMap.newKeySet<String>().apply { add("i1") }
@@ -264,6 +268,7 @@ class FakeBackend(
             (method == "PUT" || method == "DELETE") && path.startsWith("/api/weights/") -> changeWeights(method, path.substringAfterLast('/'), sent)
             path == "/api/weights" -> json.encodeToString(weights)
             method == "POST" && path == "/api/ingredients" -> json.encodeToString(createIngredient(sent))
+            method == "PUT" && path == "/api/mappings" -> json.encodeToString(linkText(sent))
             method == "PUT" && parts.size == 3 && parts[1] == "ingredients" -> json.encodeToString(changeIngredient(parts[2].toLong(), sent))
             path == "/api/ingredients" -> json.encodeToString(if (writing) catalogue else ingredients)
             path == "/api/foods" -> json.encodeToString(foodsMatching(query.getValue("q")))

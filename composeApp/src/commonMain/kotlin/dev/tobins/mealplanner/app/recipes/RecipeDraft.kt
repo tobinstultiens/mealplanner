@@ -111,7 +111,7 @@ data class RecipeDraft(
     val unread: List<String> = emptyList(),
     val nextKey: Long = 0,
 ) {
-    val servingCount: Int? get() = servings.trim().toIntOrNull()?.takeIf { it in 1..100 }
+    val servingCount: Int? get() = servings.trim().toIntOrNull()?.takeIf { it in 1..MAX_SERVINGS }
 
     /** Whether the server would take it: a name, 1 to 100 servings, and rows that each read as a line. */
     val canSave: Boolean
@@ -155,6 +155,19 @@ data class RecipeDraft(
 
     fun changing(key: Long, change: (DraftRow) -> DraftRow): RecipeDraft = copy(rows = rows.map { if (it.key == key) change(it) else it })
 
+    /**
+     * With [ingredientId] as the food of every row that has none and whose [DraftRow.word] is [word] (issue 534): a food
+     * chosen for a word is that word's in the whole recipe, as it is in the next one.
+     */
+    fun choosing(word: String, ingredientId: Long): RecipeDraft =
+        copy(rows = rows.map { if (it.ingredientId == null && sameWord(it.word, word)) it.copy(ingredientId = ingredientId) else it })
+
+    /** With [by] servings more (or fewer, below 0), kept within the 1 to 100 a recipe may make. */
+    fun stepServings(by: Int): RecipeDraft = copy(servings = ((servingCount ?: 1) + by).coerceIn(1, MAX_SERVINGS).toString())
+
+    /** How many rows do not count as they should ([countsAsWritten]), with the ingredients of [catalogue]. */
+    fun notCounted(catalogue: Map<Long, Ingredient>): Int = rows.count { !it.countsAsWritten(it.ingredientId?.let(catalogue::get)) }
+
     fun removing(key: Long): RecipeDraft = copy(rows = rows.filterNot { it.key == key })
 
     /** With the heading [from] called [to] on every row under it (none when blank), and for the rows to come. */
@@ -187,6 +200,30 @@ fun RecipeDetail.toDraft(): RecipeDraft {
 
 /** How the server names a line of a cooking-site file it could not read, in a recipe's problems. */
 private const val UNREADABLE_LINE = "Unreadable ingredient line: "
+
+/** The most servings a recipe may make, as the server takes them. */
+const val MAX_SERVINGS = 100
+
+/**
+ * The word a row's food is chosen by and linked to (issue 534): what its line names as the ingredient (`coriander` in
+ * `1 bunch coriander`, `lemon, juiced` in `1 | lemon | juiced`), as the server looks a line up by.
+ */
+val DraftRow.word: String get() = label()
+
+/** Whether two words are the same to the server's links: without regard to case or to spaces around and between words. */
+private fun sameWord(a: String, b: String): Boolean = normalWord(a) == normalWord(b)
+
+private fun normalWord(word: String) = word.trim().lowercase().replace(Regex("\\s+"), " ")
+
+/**
+ * Whether [this] row counts as it should with [ingredient]: counted, an ingredient that is left out on purpose, or
+ * seasoning without an amount ("salt to taste"). Any other makes the totals too low, which the editor says in the check colour.
+ */
+fun DraftRow.countsAsWritten(ingredient: Ingredient?, count: RowCount = count(ingredient)): Boolean = when (count) {
+    RowCount.COUNTED, RowCount.NEGLIGIBLE -> true
+    RowCount.NO_AMOUNT -> NutritionCalculator.isSeasoning(label(ingredient), ingredient)
+    else -> false
+}
 
 /** A row's unit when it counts pieces: the table's key, which the cooking site's `stuks` means too. */
 const val PIECE = PIECE_UNIT
@@ -340,4 +377,14 @@ private const val MAX_FOUND = 8
 fun nameFor(food: Food, catalogue: List<Ingredient>): String {
     val taken = catalogue.mapTo(HashSet()) { it.name.lowercase() }
     return generateSequence(food.nameEn) { "$it (NEVO)" }.first { it.lowercase() !in taken }
+}
+
+/**
+ * A name for the ingredient that leaves [word] out of the numbers: the word with a capital, as the catalogue's names are,
+ * followed by a number from 2 on as long as another ingredient of [catalogue] has it already (without regard to case).
+ */
+fun leftOutName(word: String, catalogue: List<Ingredient>): String {
+    val name = word.trim().replaceFirstChar { it.uppercaseChar() }
+    val taken = catalogue.mapTo(HashSet()) { it.name.lowercase() }
+    return (sequenceOf(name) + generateSequence(2) { it + 1 }.map { "$name ($it)" }).first { it.lowercase() !in taken }
 }

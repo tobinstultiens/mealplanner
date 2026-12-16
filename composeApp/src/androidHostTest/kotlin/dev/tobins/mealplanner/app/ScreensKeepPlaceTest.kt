@@ -5,6 +5,9 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.hasScrollAction
@@ -34,6 +37,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -338,6 +342,49 @@ class ScreensKeepPlaceTest {
         waitFor("Type it")
         compose.onNodeWithText("Type it").performClick()
         await("the editor's address") { bar.address == "#/recipes/new" }
+    }
+
+    /** From "My recipes" through "New recipe" and "Type it" to the editor. */
+    private fun typeANewRecipe(bar: AddressBar) {
+        waitFor("Tuna pasta salad")
+        compose.onNodeWithText("New recipe").performClick()
+        waitFor("Type it")
+        compose.onNodeWithText("Type it").performClick()
+        await("the editor's address") { bar.address == "#/recipes/new" }
+        waitFor("None yet")
+    }
+
+    /** Issue 534: a recipe typed from the tab is saved to its page, and Back from there is the part it was started in. */
+    @Test
+    fun aRecipeTypedFromTheTabOpensOnItsPageAndBackIsThePartItWasStartedIn() {
+        val bar = AddressBar("#/recipes/mine")
+        startApp(bar)
+        typeANewRecipe(bar)
+        compose.onNodeWithText("Name").performTextInput("Plain toast")
+        compose.onNode(hasContentDescription("Add an ingredient") and hasSetTextAction()).performTextInput("2 slices bread")
+        compose.onAllNodes(hasText("Add") and hasClickAction())[0].performClick()
+        waitFor("2 slices bread")
+        compose.onNode(hasText("Save") and hasClickAction()).performClick()
+
+        // The fake server answers a new recipe with the id of recipe 4, whose page it then serves.
+        await("the new recipe's address") { bar.address == "#/recipes/4" }
+        assertTrue(backend.changes.any { it.startsWith("POST /api/recipes ") && "Plain toast" in it }, backend.changes.toString())
+        goBack()
+        await("the part's address") { bar.address == "#/recipes/mine" }
+        waitFor("Tuna pasta salad")
+        compose.onNode(hasText("My recipes", substring = true) and isSelected()).assertExists()
+    }
+
+    @Test
+    fun theCrossOfANewRecipeIsBackOnThePartItWasStartedIn() {
+        val bar = AddressBar("#/recipes/mine")
+        startApp(bar)
+        typeANewRecipe(bar)
+        compose.onNodeWithContentDescription("Cancel").performClick()
+
+        await("the part's address") { bar.address == "#/recipes/mine" }
+        waitFor("Tuna pasta salad")
+        compose.onNode(hasText("My recipes", substring = true) and isSelected()).assertExists()
     }
 
     @Test
