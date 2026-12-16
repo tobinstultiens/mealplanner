@@ -95,7 +95,7 @@ class RecipeDeletions(
                 photo = store.photoOf(id),
             )
             mine.delete(id)
-            if (row.toBank()) write(row.copy(addedAt = null, inRotation = 0L, standardMeal = 0L), recipe)
+            if (row.toBank()) write(row.copy(addedAt = null, inRotation = 0L), recipe)
             recipe
         }
         // Kept once the deletion is stored: an Undo cannot come before its answer.

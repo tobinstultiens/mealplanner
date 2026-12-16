@@ -13,6 +13,9 @@ sqldelight {
     databases {
         create("Database") {
             packageName = "dev.tobins.mealplanner.server.db"
+            // SQLite 3.35's grammar, for ALTER TABLE ... DROP COLUMN (36.sqm). The server runs the SQLite its driver
+            // brings (sqlite-jdbc, far newer), so this changes what the files may say, not what runs them.
+            dialect(libs.sqldelight.sqlite.dialect)
         }
     }
 }

@@ -27,11 +27,6 @@ CREATE TABLE recipe (
     imageVersion TEXT,
     addedAt TEXT,                      -- App-owned: when it became one of my recipes; NULL while only in the bank
     inRotation INTEGER NOT NULL DEFAULT 0,  -- App-owned: 1 when it is in the rotation (README, "the rotation")
-    -- What a prep kept (issue 234) and whether it was a standard meal (issue 265), features issue 479 removed: no longer
-    -- read or written, and left in place rather than rebuild the table.
-    keepsDays INTEGER,
-    keepsVacuumDays INTEGER,
-    standardMeal INTEGER NOT NULL DEFAULT 0,
     editedAt TEXT,                     -- App-owned: when it was last saved in the app (issue 340); NULL: never
     -- App-owned: 1 for the foods planned in one slot of the plan (issue 358), which issue 479 removed. Never added, so in no
     -- list of mine and no rotation, and left out of the bank (selectBank); its lines are the foods, whose units the catalogue
@@ -119,10 +114,10 @@ SELECT * FROM recipe WHERE userId = ? AND sourcePath = ?;
 restoreRecipe:
 INSERT INTO recipe (id, userId, source, sourcePath, contentHash, section, title, tagsJson, servings, instructions,
     hasIngredientsBlock, problemsJson, kind, mealSlotsJson, removedAt, rating, imageSourceHash, imageVersion, addedAt,
-    inRotation, keepsDays, keepsVacuumDays, standardMeal, editedAt, slotFoods, minutes)
+    inRotation, editedAt, slotFoods, minutes)
 VALUES (:id, :userId, :source, :sourcePath, :contentHash, :section, :title, :tagsJson, :servings, :instructions,
     :hasIngredientsBlock, :problemsJson, :kind, :mealSlotsJson, :removedAt, :rating, :imageSourceHash, :imageVersion, :addedAt,
-    :inRotation, :keepsDays, :keepsVacuumDays, :standardMeal, :editedAt, :slotFoods, :minutes);
+    :inRotation, :editedAt, :slotFoods, :minutes);
 
 -- A copy of one of the account's recipes (issue 535): made in the app and one of mine in the rotation, as a new recipe is,
 -- with the original's section, tags, servings, steps, kind, slots and time (issue 538); not its picture. Its lines are

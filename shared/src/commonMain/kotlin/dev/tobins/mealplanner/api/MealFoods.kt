@@ -31,9 +31,10 @@ data class MealFood(
 data class PlannedSlot(val date: String, val slot: MealSlot)
 
 /**
- * Body of `POST /api/plans/{weekStart}/meals/{day}/{slot}/foods` (a food added to the slot, which an empty slot becomes a
- * slot of foods by) and of `PUT .../foods/{id}` (a food replaced): the account's ingredient [ingredientId] in [amount] of
- * [unit], one of the units it has (`Ingredient.units`). The answer is the week's [WeekPlan].
+ * A food of the account, its ingredient [ingredientId] in [amount] of [unit], one of the units it has (`Ingredient.units`):
+ * what the diary logs ([LogFoodsInput], [LogUsualInput]), what a combo holds ([ComboInput]), and the body of
+ * `PUT /api/log/{id}/food` and `PUT /api/diary/entries/{id}/food`, which change an entry's food. Named after the foods of a
+ * slot of the plan (issue 358), which it was made for and which issue 479 removed.
  */
 @Serializable
 data class MealFoodInput(val ingredientId: Long, val amount: Double, val unit: String) {

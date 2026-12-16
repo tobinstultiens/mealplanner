@@ -12,7 +12,6 @@ CREATE TABLE ingredient (
     isStaple INTEGER NOT NULL DEFAULT 0,
     negligible INTEGER NOT NULL DEFAULT 0,  -- herbs, spices, leaveners: left out of nutrition
     section TEXT,                      -- shop section set by hand (a ShopSection key); NULL: automatic
-    keeps INTEGER,                     -- whether it kept until next week, for buying ahead, which issue 479 removed: no longer used
     labelBasis TEXT,                   -- PER_100_G or PER_100_ML: its label's values count, not the NEVO food's; NULL: none
     labelKcal REAL,                    -- the label's values per 100 of labelBasis; NULL: the label does not give it
     labelProteinG REAL,

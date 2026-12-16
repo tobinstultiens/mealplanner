@@ -208,6 +208,25 @@ class ApplicationTest {
         assertEquals(HttpStatusCode.Unauthorized, client.get("/api/recipes") { bearerAuth("nope") }.status)
     }
 
+    /**
+     * Issue 479 removed the routes of the plan with days, the pantry, meal prep, registration and recipe generation: one of
+     * each family answers 404, also to a login, as any route the server does not have. Registration's were public, so
+     * they answer 404 without one as well.
+     */
+    @Test
+    fun aRouteOfAFeatureThatWasRemovedIsNotThere() = testApplication {
+        val http = start()
+        val removed = listOf(
+            http.get("/api/plans/2026-12-14"),
+            http.get("/api/pantry"),
+            http.get("/api/preps/spare/2026-12-15"),
+            http.get("/api/registration"),
+            http.post("/api/recipes/generate"),
+        )
+        assertEquals(List(removed.size) { HttpStatusCode.NotFound }, removed.map { it.status })
+        assertEquals(HttpStatusCode.NotFound, client.post("/api/registration").status, "without a login")
+    }
+
     @Test
     fun syncImportsRecipesAndServesThem() = testApplication {
         val repo = cookingRepo(

@@ -809,17 +809,6 @@ enum class Shot(
     LOGIN_NOT_ALLOWED_NL(dutch = true, heightDp = 760, content = { _, _ ->
         LoginScreen(ServerSettings("https://mealplanner.example.nl"), serverKnown = true, LoggedOut.NOT_ALLOWED, error = null, busy = false, {}, {})
     }),
-    // A login whose request for an account waits for the owner (issue 314) says so, in Dutch too.
-    LOGIN_WAITING(heightDp = 820, content = { _, _ ->
-        LoginScreen(ServerSettings("https://mealplanner.example.nl"), serverKnown = true, LoggedOut.WAITING_FOR_APPROVAL, error = null, busy = false, {}, {})
-    }),
-    LOGIN_WAITING_NL(dutch = true, heightDp = 820, content = { _, _ ->
-        LoginScreen(ServerSettings("https://mealplanner.example.nl"), serverKnown = true, LoggedOut.WAITING_FOR_APPROVAL, error = null, busy = false, {}, {})
-    }),
-    // The same at the largest font (issue 337).
-    LOGIN_WAITING_X2(heightDp = 1700, fontScale = 2.0f, content = { _, _ ->
-        LoginScreen(ServerSettings("https://mealplanner.example.nl"), serverKnown = true, LoggedOut.WAITING_FOR_APPROVAL, error = null, busy = false, {}, {})
-    }),
     // No server known yet (a debug build): the address is asked for; the last attempt could not reach it.
     LOGIN_ASKS_SERVER(heightDp = 860, content = { _, _ ->
         LoginScreen(

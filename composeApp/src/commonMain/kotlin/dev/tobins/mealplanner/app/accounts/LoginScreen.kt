@@ -120,5 +120,4 @@ private val LoggedOut.message: Msg?
         LoggedOut.NOT_RENEWED -> AccountsMsg.LOGGED_OUT_NOT_RENEWED
         LoggedOut.NOT_ALLOWED -> AccountsMsg.LOGGED_OUT_NOT_ALLOWED
         LoggedOut.NO_GROUPS -> AccountsMsg.LOGGED_OUT_NO_GROUPS
-        LoggedOut.WAITING_FOR_APPROVAL -> AccountsMsg.LOGGED_OUT_WAITING
     }

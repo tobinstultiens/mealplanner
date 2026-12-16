@@ -1,0 +1,23 @@
+-- Version 36 -> 37: what the removed features left in the tables that stay goes (issue 518). Nothing has read or written
+-- these since issue 479: a recipe's days it keeps in a box and vacuum sealed (keepsDays, keepsVacuumDays) and whether it
+-- was a standard meal (standardMeal), an ingredient's mark that it keeps until next week (keeps), and the settings of the
+-- routines and of the old shopping list's advice, kept by account under their keys in userMeta.
+--
+-- The columns are dropped in place (ALTER TABLE ... DROP COLUMN, SQLite 3.35 and later; the server's driver brings its
+-- own): none of them is in a key, an index, a constraint, a view or a trigger, so SQLite rewrites each row without the
+-- column and the table keeps its rowid, its other columns and their values. No table is dropped or rebuilt, so no
+-- foreign key cascades, and the recipes' and ingredients' lines, photos, portions, barcodes, picks and log stay as they
+-- are. Of userMeta only the rows of the two keys go, for every account; every other key keeps its value.
+--
+-- A recipe's slotFoods stays: the recipe bank and a recipe of mine still leave out the foods of a slot by it, and the
+-- catalogue still reads their lines (Recipe.sq, Ingredient.sq).
+
+ALTER TABLE recipe DROP COLUMN keepsDays;
+
+ALTER TABLE recipe DROP COLUMN keepsVacuumDays;
+
+ALTER TABLE recipe DROP COLUMN standardMeal;
+
+ALTER TABLE ingredient DROP COLUMN keeps;
+
+DELETE FROM userMeta WHERE key IN ('routines', 'shoppingAdvice');

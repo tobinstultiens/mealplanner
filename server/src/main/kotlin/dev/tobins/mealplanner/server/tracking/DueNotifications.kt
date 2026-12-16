@@ -11,9 +11,7 @@ import java.time.temporal.ChronoUnit
  * What one account's data says is due on the server's today, for the Android app's notifications
  * (`GET /api/notifications`, issue 225): the weigh-in, and the daily one of the app's own day (issue 513). The conditions
  * are tested here, once, so that every app agrees; the app words the facts in its own language and decides by its
- * switches and the hour whether to tell. The facts of the features issue 479 removed (offers ending on the plan's list,
- * planning next week, tonight's dinner, the meals to mark, prepped batches past their last day, requests for an account)
- * keep their empty values, which apps that know them read as nothing due.
+ * switches and the hour whether to tell. The facts of the features issue 479 removed are not sent ([NotificationFacts]).
  */
 class DueNotifications(
     /** The day of the newest weighing, when there is one. */
