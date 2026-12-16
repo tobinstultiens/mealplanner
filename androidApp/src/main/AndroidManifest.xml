@@ -63,7 +63,17 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="dev.tobins.mealplanner" android:host="login" />
             </intent-filter>
+            <!-- The shortcuts of a long press on the icon (issue 526): two fixed actions, read by Shortcuts.kt. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
+        <!-- Where the shortcuts of a long press on the icon land and are handed on to MainActivity (see its KDoc); a task of its own. -->
+        <activity
+            android:name=".ShortcutActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <!-- Where Health Connect shows why the app reads weight; it refuses to ask for the permission without one. The alias
              is how Android 14+ finds it from the privacy settings. -->
         <activity android:name=".HealthPermissionRationaleActivity" android:exported="true">

@@ -72,7 +72,10 @@ class MainActivity : ComponentActivity() {
         NotificationWorker.schedule(this)
         if (updater != null) askForNotifications()
         intent?.let { started ->
-            if (started.isNew(savedInstanceState)) deliverLogin(started)
+            if (started.isNew(savedInstanceState)) {
+                deliverLogin(started)
+                takeShortcut(started, atStart = true)
+            }
             // Decided by the tap's own id, not by whether there is saved state: see NotificationInbox.
             takeOpening(started)
         }
@@ -87,11 +90,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** The intents that reach the screen while it runs: the login coming back, or a tapped notification. */
+    /** The intents that reach the screen while it runs: the login coming back, a tapped notification, or a shortcut on the icon. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         deliverLogin(intent)
         takeOpening(intent)
+        takeShortcut(intent, atStart = false)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -107,6 +111,12 @@ class MainActivity : ComponentActivity() {
     /** The screen a tapped notification asks for, handed to the app once per tap. */
     private fun takeOpening(intent: Intent) {
         inbox.take(intent)?.let(AppProcess.openings::open)
+    }
+
+    /** The screen a shortcut on the app's icon asks for (issue 526), handed to the app; see [shortcut]. */
+    private fun takeShortcut(intent: Intent, atStart: Boolean) {
+        val shortcut = intent.shortcut() ?: return
+        if (atStart) AppProcess.openings.openAtStart(shortcut) else AppProcess.openings.open(shortcut)
     }
 
     /**
