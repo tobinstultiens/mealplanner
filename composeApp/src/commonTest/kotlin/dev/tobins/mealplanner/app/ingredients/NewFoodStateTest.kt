@@ -92,6 +92,68 @@ class NewFoodStateTest {
         setPortionSize("55")
     }
 
+    // --- What counts as unsaved (issue 617)
+
+    /** The form as Log food opens it after a scan nobody knows the barcode of: [NewFoodState.startWith] looks it up. */
+    private fun TestScope.openedFromTheScanner(barcode: String, answer: ProductLookup = ProductLookup()): NewFoodState =
+        screen(FakeServer(answer), FoodSource.TYPED).state.also { it.startWith(barcode); advanceUntilIdle() }
+
+    @Test
+    fun onlyATypedBarcodeIsUnsavedButDoesNotSayWhatIsMissing() = runTest {
+        val state = screen(source = FoodSource.BARCODE).state
+        assertFalse(state.unsaved)
+
+        state.typeBarcode("87128")
+
+        assertTrue(state.unsaved)
+        assertFalse(state.edited, "the form does not scold the empty name for a barcode alone")
+    }
+
+    @Test
+    fun aFormOpenedFromTheScannerWithABarcodeNobodyKnowsIsNotUnsavedUntilAnotherIsTypedAndKeepsThatOverARecreatedActivity() = runTest {
+        val state = openedFromTheScanner("8712800035626")
+        assertFalse(state.unsaved)
+        assertEquals("8712800035626", state.barcode)
+
+        fun recreated(of: NewFoodState) = NewFoodState(FakeServer(ProductLookup()), this, { Strings.English }, emptyList(), { _, _ -> }, {}, of.place)
+        val again = recreated(state)
+        assertFalse(again.unsaved)
+        again.typeBarcode("1")
+        assertTrue(recreated(again).unsaved)
+        again.typeBarcode("8712800035626")
+        assertFalse(recreated(again).unsaved, "the barcode typed back to the one it opened with is no change")
+    }
+
+    @Test
+    fun aBarcodeScannedOrLookedUpInsideTheFormAfterwardsIsAChange() = runTest {
+        val state = openedFromTheScanner("8712800035626")
+
+        state.lookUp("8712800035633")
+        advanceUntilIdle()
+
+        assertTrue(state.unsaved)
+    }
+
+    @Test
+    fun aFormOpenedFromTheScannerWithAFoundProductIsEditedAsOnMain() = runTest {
+        val state = openedFromTheScanner("8712800035626", ProductLookup(bar))
+
+        assertTrue(state.edited, "the filled form differs from the empty one, so Back asks, as it did before issue 617")
+        assertTrue(state.unsaved)
+    }
+
+    @Test
+    fun aBarcodeTypedAndClearedAgainIsNotUnsavedAndOneOnAFoodBeingEditedIsNotLookedAt() = runTest {
+        val state = screen(source = FoodSource.BARCODE).state
+        state.typeBarcode("87128")
+        state.typeBarcode("")
+        assertFalse(state.unsaved)
+
+        val editing = editing().state
+        editing.typeBarcode("87128")
+        assertFalse(editing.unsaved)
+    }
+
     // --- The barcode a food is saved with (issue 523)
 
     @Test

@@ -144,13 +144,13 @@ fun NewFoodScreen(
     // The scan of the screen before, taken once: not again when the phone is turned, as the form keeps its lookup itself.
     var tookScan by rememberSaveable { mutableStateOf(false) }
     var photoProblem by remember { mutableStateOf<PhotoResult?>(null) }
-    val leave = UnsavedChangesGuard(state.edited && !state.saving, onCancel)
+    val leave = UnsavedChangesGuard(state.unsaved && !state.saving, onCancel)
     KeyboardMakesRoom()
 
-    fun take(result: ScanResult) {
+    fun take(result: ScanResult, opening: Boolean = false) {
         if (result is ScanResult.Read) {
             scanProblem = null
-            state.lookUp(result.digits)
+            if (opening) state.startWith(result.digits) else state.lookUp(result.digits)
         } else {
             scanProblem = result
         }
@@ -162,7 +162,7 @@ fun NewFoodScreen(
     LaunchedEffect(scanned) {
         if (scanned != null && !tookScan) {
             tookScan = true
-            take(scanned)
+            take(scanned, opening = true)
         }
     }
     DisposableEffect(photos) {

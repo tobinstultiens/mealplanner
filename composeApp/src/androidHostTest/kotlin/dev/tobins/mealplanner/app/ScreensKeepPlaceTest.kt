@@ -2,6 +2,7 @@ package dev.tobins.mealplanner.app
 
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -103,6 +104,9 @@ class ScreensKeepPlaceTest {
         }
     }
 
+    /** The activity's back dispatcher, for the system back. */
+    private var dispatcher: androidx.activity.OnBackPressedDispatcher? = null
+
     private fun startApp(routes: RouteStore = NoRoutes) {
         storage.saveSession(Session("anna-token", expiresAt = Long.MAX_VALUE))
         val launcher = object : LoginLauncher {
@@ -111,6 +115,7 @@ class ScreensKeepPlaceTest {
         }
         val logins = LoginExchange(storage, MainScope())
         restoration.setContent {
+            dispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
             CompositionLocalProvider(LocalTextSharing provides sharing, LocalLifecycleOwner provides lifecycle) {
                 App(backend.settings, storage, launcher, logins, routes = routes)
             }
@@ -189,6 +194,25 @@ class ScreensKeepPlaceTest {
 
     private fun openTab(name: String) {
         compose.onAllNodesWithText(name).onFirst().performClick()
+    }
+
+    /** Issue 617: New food, opened from the diary's Log food, still asks "Discard your changes?" after a re-created activity. */
+    @Test
+    fun newFoodOpenedFromTheDiaryAsksAfterARecreatedActivityWithTheTypingKept() {
+        startApp()
+        waitFor("Today")
+        compose.onAllNodesWithText("Log food").onFirst().performClick()
+        waitFor("Type")
+        compose.onNode(hasText("Type") and hasClickAction()).performScrollTo().performClick()
+        val name = hasContentDescription("Name") and hasSetTextAction()
+        await("the Name field") { compose.onAllNodes(name).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(name).performTextInput("Oat bar")
+
+        restoration.emulateSavedInstanceStateRestore()
+        await("the Name field again") { compose.onAllNodes(name).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(name).assertTextContains("Oat bar")
+        compose.runOnUiThread { dispatcher!!.onBackPressed() }
+        waitFor("Discard your changes?")
     }
 
     @Test

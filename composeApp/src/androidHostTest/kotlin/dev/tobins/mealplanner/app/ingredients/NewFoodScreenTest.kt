@@ -46,6 +46,7 @@ class NewFoodScreenTest {
 
     private val backend = FakeBackend(writing = true)
     private val api = ApiClient(backend.settings)
+    private var left = 0
     private val saved = mutableListOf<Pair<Ingredient, Boolean>>()
 
     /** Answers each scan with the next of [answers]; none when it has no more. */
@@ -70,9 +71,9 @@ class NewFoodScreenTest {
         backend.close()
     }
 
-    private fun show(source: FoodSource, scanner: BarcodeScanner? = null, name: String = "", catalogue: List<Ingredient> = emptyList()) = compose.setContent {
+    private fun show(source: FoodSource, scanner: BarcodeScanner? = null, name: String = "", catalogue: List<Ingredient> = emptyList(), scanned: ScanResult? = null) = compose.setContent {
         CompositionLocalProvider(LocalStrings provides Strings.English) {
-            NewFoodScreen(api, source, { made, log -> saved += made to log }, {}, name = name, catalogue = catalogue, scanner = scanner)
+            NewFoodScreen(api, source, { made, log -> saved += made to log }, { left++ }, name = name, catalogue = catalogue, scanner = scanner, scanned = scanned)
         }
     }
 
@@ -89,6 +90,49 @@ class NewFoodScreenTest {
 
     /** The footer's buttons stay in place while the form scrolls. */
     private fun press(text: String) = compose.onNodeWithText(text).performClick()
+
+    @Test
+    fun aBarcodeTypedAndNothingElseIsAskedAboutBeforeBackLeaves() {
+        show(FoodSource.BARCODE)
+        waitFor("Barcode")
+        type("Barcode, 8 to 14 digits", "8712")
+        // Back first hides the keyboard of a field in focus; the test has none up.
+        compose.onNodeWithText("New food").performClick()
+
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        waitFor("Discard your changes?")
+        assertEquals(0, left)
+    }
+
+    private fun systemBack() {
+        // Back first hides the keyboard of a field in focus; the test has none up.
+        compose.onNodeWithText("New food").performClick()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+    }
+
+    @Test
+    fun aFormOpenedFromTheScannersNotFoundAsksNothingUntilAnotherBarcodeIsTyped() {
+        show(FoodSource.BARCODE, scanned = ScanResult.Read("8712345000009"))
+        waitFor("Neither AH nor Open Food Facts has values")
+        compose.waitForIdle()
+
+        systemBack()
+        compose.waitForIdle()
+        assertEquals(1, left)
+        assertTrue(compose.onAllNodesWithText("Discard your changes?").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun aFormOpenedFromTheScannersNotFoundAsksOnceAnotherBarcodeIsTyped() {
+        show(FoodSource.BARCODE, scanned = ScanResult.Read("8712345000009"))
+        waitFor("Neither AH nor Open Food Facts has values")
+        tap("Another barcode")
+        type("Barcode, 8 to 14 digits", "8712")
+
+        systemBack()
+        waitFor("Discard your changes?")
+        assertEquals(0, left)
+    }
 
     @Test
     fun aScannedBarcodeIsLookedUpAndFillsTheFormWithTheFibreMarkedToCheck() {
