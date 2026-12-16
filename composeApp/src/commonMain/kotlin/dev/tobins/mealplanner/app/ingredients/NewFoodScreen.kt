@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -60,6 +61,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
@@ -94,7 +96,8 @@ import dev.tobins.mealplanner.nutrition.LabelReading
 /**
  * The form of a food the app does not know (issue 469), drawn as `docs/design/redesign/Label.dc.html` has it: the source
  * (a barcode, a photo of the label or typing), the name, six values per 100 g or 100 ml, one portion with what it counts, and "Save only" and
- * "Save and log one portion". [onSaved] gets the food as saved and whether one portion of it is to be logged; [onCancel]
+ * "Save and log". [onSaved] gets the food as saved and whether it is to be logged, for which the caller asks the amount
+ * (issue 525); both buttons can be pressed as soon as the food can be saved, with a name and the kcal. [onCancel]
  * leaves, after asking when something was typed. A new food starts as [source] says, with [name] typed in.
  *
  * Only the energy is needed; a value left empty is unknown, not zero. A value a source could not read has the outline of
@@ -689,7 +692,7 @@ private fun Counted(state: NewFoodState) {
 
 private const val DASH = "–"
 
-/** "Save only" and "Save and log one portion", or for a saved food "Save changes", on the surface with a hairline above. */
+/** "Save only" and "Save and log", or for a saved food "Save changes", on the surface with a hairline above. */
 @Composable
 private fun Footer(state: NewFoodState) {
     val t = LocalStrings.current
@@ -701,16 +704,21 @@ private fun Footer(state: NewFoodState) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (state.editing != null) {
-            PrimaryButton({ state.save(logPortion = false) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = state.canSave) {
+            PrimaryButton({ state.save(log = false) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = state.canSave) {
                 Text(t(IngredientsMsg.EDIT_FOOD_SAVE), style = text(15, FontWeight.SemiBold))
             }
             return@Row
         }
-        SecondaryButton({ state.save(logPortion = false) }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = state.canSave) {
-            Text(t(IngredientsMsg.NEW_FOOD_SAVE_ONLY), style = text(15, FontWeight.SemiBold))
-        }
-        PrimaryButton({ state.save(logPortion = true) }, Modifier.weight(2f).heightIn(min = 48.dp), enabled = state.canSaveAndLog) {
-            Text(t(IngredientsMsg.NEW_FOOD_SAVE_AND_LOG), style = text(15, FontWeight.SemiBold))
+        // Half the width each with the amount sheet's narrower padding (issue 525), so that neither word of "Save only" or
+        // "Alleen opslaan" is broken on the narrowest phone at twice the font, as it was at a third of the width; both the same height.
+        val padding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SecondaryButton({ state.save(log = false) }, Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp), enabled = state.canSave, contentPadding = padding) {
+                Text(t(IngredientsMsg.NEW_FOOD_SAVE_ONLY), style = text(15, FontWeight.SemiBold), textAlign = TextAlign.Center)
+            }
+            PrimaryButton({ state.save(log = true) }, Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp), enabled = state.canSave, contentPadding = padding) {
+                Text(t(IngredientsMsg.NEW_FOOD_SAVE_AND_LOG), style = text(15, FontWeight.SemiBold), textAlign = TextAlign.Center)
+            }
         }
     }
 }

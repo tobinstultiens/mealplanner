@@ -529,7 +529,7 @@ class LogFoodStateTest {
         )
         assertEquals("63", form.draft.value(dev.tobins.mealplanner.app.ingredients.LabelValue.ENERGY))
         form.setValue(dev.tobins.mealplanner.app.ingredients.LabelValue.ENERGY, "80")
-        form.save(logPortion = false)
+        form.save(log = false)
         advanceUntilIdle()
 
         assertNull(screen.state.editing, "the form is closed")
@@ -607,47 +607,154 @@ class LogFoodStateTest {
         assertEquals(emptyList(), screen.server.foodsLogged)
     }
 
+    // --- "Save and log" (issue 525)
+
     @Test
-    fun savedAndLoggedItIsLoggedAloneAtTheTimeOfTheScreenAndTheScreenIsLeft() = runTest {
+    fun savedToBeLoggedAFoodWithoutAPortionOpensItsAmountSheetAt100GramsAndLogAtLogsTheAmountTyped() = runTest {
         val screen = screen(lately(), LogFoodState.start("2026-11-18", "13:00"))
         screen.state.loadAll()
+        screen.state.addNew(FoodSource.TYPED)
         var left = false
 
-        screen.state.adopt(product(70, "Protein bar", label(380.0, 35.0)).copy(portions = listOf(Portion("bar", grams = 55.0))), logPortion = true) { left = true }
+        screen.state.adopt(product(70, "Oat bar", label(400.0, 10.0)), log = true)
+
+        assertNull(screen.state.newFood, "the form is closed")
+        val sheet = screen.state.sheet!!
+        assertEquals("Oat bar", sheet.food.name)
+        assertEquals(listOf("100", "g", true, false), listOf(sheet.text, sheet.unit, sheet.selected, sheet.lastTime))
+        assertEquals(400, sheet.kcal)
+        assertEquals(emptyList(), screen.state.picks.toList(), "nothing is picked before the amount is said")
+
+        "60".forEach(sheet::press)
+        screen.state.logFromSheet { left = true }
         advanceUntilIdle()
 
-        assertEquals(listOf(LogFoodsInput("2026-11-18", "13:00", listOf(MealFoodInput(70, 1.0, "bar")))), screen.server.foodsLogged)
+        assertEquals(listOf(LogFoodsInput("2026-11-18", "13:00", listOf(MealFoodInput(70, 60.0, "g")))), screen.server.foodsLogged)
+        assertTrue(left)
+    }
+
+    @Test
+    fun savedToBeLoggedAFoodWithAPortionOpensItsSheetAtOnePortion() = runTest {
+        val screen = screen(lately())
+        screen.state.loadAll()
+
+        screen.state.adopt(product(70, "Protein bar", label(380.0, 35.0)).copy(portions = listOf(Portion("bar", grams = 55.0))), log = true)
+
+        val sheet = screen.state.sheet!!
+        assertEquals(listOf("1", "bar", 209), listOf(sheet.text, sheet.unit, sheet.kcal))
+        assertTrue(sheet.selected)
+    }
+
+    @Test
+    fun logAtOnTheSheetOfASavedFoodLogsItWithWhatWasPickedBefore() = runTest {
+        val screen = screen(lately(), LogFoodState.start("2026-11-18", "13:00"))
+        screen.state.loadAll()
+        screen.state.toggle(screen.state.food("Apple"))
+        var left = false
+
+        screen.state.adopt(product(70, "Oat bar", label(400.0, 10.0)), log = true)
+        screen.state.logFromSheet { left = true }
+        advanceUntilIdle()
+
+        assertEquals(listOf(MealFoodInput(2, 1.0, "piece"), MealFoodInput(70, 100.0, "g")), screen.server.foodsLogged.single().foods)
         assertEquals(emptyList(), screen.state.picks.toList())
         assertTrue(left)
     }
 
     @Test
-    fun savedAndLoggedLeavesWhatWasPickedBeforeToBeLoggedOnItsOwn() = runTest {
+    fun leavingTheSheetOfASavedFoodLogsNothingAndTheFoodStaysInTheCatalogue() = runTest {
         val screen = screen(lately())
         screen.state.loadAll()
-        screen.state.toggle(screen.state.food("Apple"))
-        var left = false
+        screen.state.type("oat bar")
+        screen.state.addNew(FoodSource.TYPED)
 
-        screen.state.adopt(product(70, "Protein bar", label(380.0, 35.0)).copy(portions = listOf(Portion("bar", grams = 55.0))), logPortion = true) { left = true }
+        screen.state.adopt(product(70, "Oat bar", label(400.0, 10.0)), log = true)
+        screen.state.closeAmount()
         advanceUntilIdle()
 
-        assertEquals(listOf(Pick.OfFood(2, 1.0, "piece")), screen.state.picks.toList())
-        assertFalse(left)
-        assertFalse(screen.state.busy)
+        assertNull(screen.state.sheet)
+        assertNull(screen.state.newFood, "back on Log food, not in the form")
+        assertEquals(emptyList(), screen.server.foodsLogged)
+        assertEquals(emptyList(), screen.state.picks.toList())
+        assertTrue(screen.state.ingredients.orEmpty().any { it.id == 70L })
+        assertEquals("oat bar", screen.state.query, "the search stays, so that the list shows the food")
     }
 
     @Test
-    fun whenLoggingFailsTheSavedFoodStaysPickedAndItIsSaid() = runTest {
+    fun addToTheMealOnTheSheetOfASavedFoodPicksItAndLogsNothing() = runTest {
+        val screen = screen(lately())
+        screen.state.loadAll()
+
+        screen.state.adopt(product(70, "Oat bar", label(400.0, 10.0)), log = true)
+        "50".forEach(screen.state.sheet!!::press)
+        screen.state.addFromSheet()
+
+        assertEquals(listOf(Pick.OfFood(70, 50.0, "g")), screen.state.picks.toList())
+        assertEquals(emptyList(), screen.server.foodsLogged)
+    }
+
+    @Test
+    fun whenLoggingFromTheSheetFailsTheSavedFoodStaysPickedAndItIsSaid() = runTest {
         val server = lately().apply { failing["logFoods"] = IllegalStateException("down") }
         val screen = screen(server)
         screen.state.loadAll()
+        var left = false
 
-        screen.state.adopt(product(70, "Protein bar", label(380.0, 35.0)).copy(portions = listOf(Portion("bar", grams = 55.0))), logPortion = true)
+        screen.state.adopt(product(70, "Protein bar", label(380.0, 35.0)).copy(portions = listOf(Portion("bar", grams = 55.0))), log = true)
+        screen.state.logFromSheet { left = true }
         advanceUntilIdle()
 
         assertEquals(listOf(Pick.OfFood(70, 1.0, "bar")), screen.state.picks.toList())
         assertEquals(1, screen.said.size)
         assertFalse(screen.state.busy)
+        assertFalse(left)
+    }
+
+    @Test
+    fun theSheetOfASavedFoodIsKeptForARecreatedActivity() = runTest {
+        val screen = screen(lately())
+        screen.state.loadAll()
+        screen.state.adopt(product(70, "Oat bar", label(400.0, 10.0)), log = true)
+        screen.state.sheet!!.press('7')
+
+        val again = screen(lately(), Json.decodeFromString(LogFoodState.Place.serializer(), Json.encodeToString(LogFoodState.Place.serializer(), screen.state.place)))
+
+        assertEquals(listOf("Oat bar", "7", "g"), again.state.sheet!!.let { listOf(it.food.name, it.text, it.unit) })
+        assertNull(again.state.newFood)
+    }
+
+    @Test
+    fun aFoodTypedInTheFormWithANameAndKcalIsLoggedBySaveAndLogAnAmountAndLogAt() = runTest {
+        val screen = screen(lately(), LogFoodState.start("2026-11-18", "13:00"))
+        screen.state.loadAll()
+        screen.state.addNew(FoodSource.TYPED)
+        var left = false
+        val made = mutableListOf<IngredientInput>()
+        val server = object : dev.tobins.mealplanner.app.ingredients.NewFoodServer {
+            override suspend fun productByBarcode(barcode: String) = error("nothing is looked up")
+            override suspend fun createIngredient(input: IngredientInput): Ingredient {
+                made += input
+                return Ingredient(70, input.name, null, null, null, null, null, false, label = input.label, portions = input.portions.orEmpty())
+            }
+            override suspend fun updateIngredient(id: Long, input: IngredientInput) = error("a new food is not changed")
+        }
+        val form = dev.tobins.mealplanner.app.ingredients.NewFoodState(
+            server, this, { Strings.English }, screen.state.ingredients.orEmpty(),
+            { food, log -> screen.state.adopt(food, log) }, { },
+            dev.tobins.mealplanner.app.ingredients.NewFoodState.start(FoodSource.TYPED),
+        )
+
+        form.setName("Oat bar")
+        form.setValue(dev.tobins.mealplanner.app.ingredients.LabelValue.ENERGY, "400")
+        form.save(log = true)
+        advanceUntilIdle()
+        "45".forEach(screen.state.sheet!!::press)
+        screen.state.logFromSheet { left = true }
+        advanceUntilIdle()
+
+        assertEquals("Oat bar", made.single().name)
+        assertEquals(listOf(LogFoodsInput("2026-11-18", "13:00", listOf(MealFoodInput(70, 45.0, "g")))), screen.server.foodsLogged)
+        assertTrue(left)
     }
 
     @Test

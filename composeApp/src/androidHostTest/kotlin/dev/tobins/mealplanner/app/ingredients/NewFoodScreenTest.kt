@@ -161,19 +161,17 @@ class NewFoodScreenTest {
     }
 
     @Test
-    fun theButtonsWaitForTheKcalAndTheNameAndForAPortionToLogOne() {
+    fun bothButtonsWaitForTheNameAndTheKcalOnly() {
         show(FoodSource.TYPED)
         waitFor("Copy the table on the pack")
         compose.onNodeWithText("Save only").assertIsNotEnabled()
+        compose.onNodeWithText("Save and log").assertIsNotEnabled()
 
         type("Name", "Oat bar")
+        compose.onNodeWithText("Save and log").assertIsNotEnabled()
         type("kcal", "400")
         compose.onNodeWithText("Save only").assertIsEnabled()
-        compose.onNodeWithText("Save and log one portion").assertIsNotEnabled()
-
-        type("Portion name", "bar")
-        type("Portion size in g", "50")
-        compose.onNodeWithText("Save and log one portion").assertIsEnabled()
+        compose.onNodeWithText("Save and log").assertIsEnabled()
     }
 
     @Test

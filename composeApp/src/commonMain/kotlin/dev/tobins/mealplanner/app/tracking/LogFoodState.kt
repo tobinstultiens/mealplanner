@@ -491,27 +491,18 @@ internal class LogFoodState(
     }
 
     /**
-     * Takes the food that was saved in the new-food form into the catalogue and picks it: one of its portion, when it has
-     * one. With [logPortion] that one portion is logged at once, alone, at [time] on [date]; [onLogged] is then called
-     * when nothing else is picked, else the screen stays for the rest. A failure to log is said and the food stays picked.
+     * Takes the food that was saved in the new-food form into the catalogue. Saved only, it is picked: one of its portion,
+     * when it has one. Saved to be logged ([log], "Save and log", issue 525), it is not picked yet: its amount sheet opens,
+     * with one portion selected where it has one, else 100 g (100 ml for a drink). The sheet's buttons then do what they do
+     * for a food of the search: "Log at" logs it with what was picked before and leaves, "Add to the meal" picks it, and
+     * Cancel leaves the food saved and nothing picked, with the search as it was, so that the list shows the food.
      */
-    fun adopt(made: Ingredient, logPortion: Boolean = false, onLogged: () -> Unit = {}) {
+    fun adopt(made: Ingredient, log: Boolean = false) {
         catalogue = Load.Ready(ingredients.orEmpty().filterNot { it.id == made.id } + made)
-        val pick = made.portions.firstOrNull()?.let { Pick.OfFood(made.id, 1.0, it.name) } ?: pickOf(made)
-        picks += pick
+        val (amount, unit) = made.portions.firstOrNull()?.let { 1.0 to it.name } ?: startingAmountOf(made)
         newFood = null
         scanned = null
-        if (logPortion) logOnly(pick, onLogged)
-    }
-
-    private fun logOnly(pick: Pick.OfFood, onLogged: () -> Unit) {
-        busy = true
-        scope.launch {
-            if (!went { server.logFoods(LogFoodsInput(date, time, listOf(MealFoodInput(pick.ingredientId, pick.amount, pick.unit)))) }) return@launch
-            picks.remove(pick)
-            busy = false
-            if (picks.isEmpty()) onLogged()
-        }
+        if (log) sheet = sheetAt(AmountSheetState.Place(made, amount, unit)) else picks += Pick.OfFood(made.id, amount, unit)
     }
 
     /**
