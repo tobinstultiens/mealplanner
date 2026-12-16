@@ -261,9 +261,29 @@ internal class RecipeEditorState(
         Load.Loading -> emptyList()
     }
 
-    /** Saves the draft as it is now: a new recipe is made once, a saved one changed. Calls [onSaved] when it went through. */
+    /** The empty groups a save is waiting to be told about; the screen asks and answers with [saveWithoutThem] or [keepEditing]. */
+    var askingAbout: List<String> by mutableStateOf(emptyList())
+        private set
+
+    /** The answer "keep editing": the question closes and the draft stays as it is. */
+    fun keepEditing() {
+        askingAbout = emptyList()
+    }
+
+    /** The answer "save anyway": the empty groups are dropped from the draft, as the server would, and it is saved. */
+    fun saveWithoutThem() {
+        askingAbout = emptyList()
+        draft = draft.copy(addingTo = null)
+        save()
+    }
+
+    /**
+     * Saves the draft as it is now: a new recipe is made once, a saved one changed. Calls [onSaved] when it went through.
+     * A group without a row is not kept by the server: nothing is saved yet, and [askingAbout] names it (issue 549).
+     */
     fun save() {
         if (!draft.canSave || saving) return
+        draft.emptyGroups.takeIf { it.isNotEmpty() }?.let { askingAbout = it; return }
         saving = true
         val sent = draft
         scope.launch {

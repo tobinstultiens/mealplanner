@@ -405,6 +405,71 @@ class RecipeEditorStateTest {
         assertEquals(30L, screen.state.place.savedId)
     }
 
+    /** [ready] with "New group" pressed and nothing added under it: the heading "Sauce" has no ingredient. */
+    private fun TestScope.withEmptyGroup(): Screen = ready().also { it.state.draft = it.state.draft.copy(addingTo = "Sauce") }
+
+    @Test
+    fun aSaveWithAnEmptyGroupNamesItAndSavesNothingYet() = runTest {
+        val screen = withEmptyGroup()
+
+        screen.state.save()
+        advanceUntilIdle()
+
+        assertEquals(listOf("Sauce"), screen.state.askingAbout)
+        assertEquals(emptyList(), screen.server.asked)
+        assertFalse(screen.state.saving)
+    }
+
+    @Test
+    fun goingBackKeepsTheEmptyGroupAndTheDraftAsTheyWere() = runTest {
+        val screen = withEmptyGroup()
+        val before = screen.state.draft
+        screen.state.save()
+
+        screen.state.keepEditing()
+        advanceUntilIdle()
+
+        assertEquals(emptyList(), screen.state.askingAbout)
+        assertEquals(before, screen.state.draft)
+        assertEquals(emptyList(), screen.server.asked)
+    }
+
+    @Test
+    fun savingAnywaySavesTheRecipeWithoutTheEmptyGroup() = runTest {
+        val screen = withEmptyGroup()
+        screen.state.save()
+
+        screen.state.saveWithoutThem()
+        advanceUntilIdle()
+
+        assertEquals(listOf("createRecipe"), screen.server.asked)
+        assertEquals(listOf<String?>(null), screen.server.sent.single().lines!!.map { it.group })
+        assertEquals(emptyList(), screen.state.askingAbout)
+        assertEquals(listOf<Long?>(30), screen.saved)
+    }
+
+    @Test
+    fun aGroupWithAnIngredientIsNotAskedAbout() = runTest {
+        val screen = ready()
+        screen.state.draft = screen.state.draft.copy(rows = screen.state.draft.rows.map { it.copy(group = "Sauce") }, addingTo = "Sauce")
+
+        screen.state.save()
+        advanceUntilIdle()
+
+        assertEquals(emptyList(), screen.state.askingAbout)
+        assertEquals(listOf("createRecipe"), screen.server.asked)
+    }
+
+    @Test
+    fun aGroupWhoseRowsWereAllRemovedIsEmptyToo() = runTest {
+        val screen = ready()
+        val row = screen.state.draft.rows.single()
+        screen.state.draft = screen.state.draft.copy(rows = listOf(row.copy(group = "Sauce")), addingTo = "Sauce")
+        screen.state.draft = screen.state.draft.changing(row.key) { it.copy(group = "Base") }
+
+        assertEquals(listOf("Sauce"), screen.state.draft.emptyGroups)
+    }
+
     @Test
     fun aDraftThatCannotBeSavedAsksNothing() = runTest {
         val screen = newRecipe()

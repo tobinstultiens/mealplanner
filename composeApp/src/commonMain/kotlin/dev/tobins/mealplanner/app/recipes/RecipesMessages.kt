@@ -58,6 +58,7 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     EDITOR_GROUP_HINT("Empty for none", "Leeg voor geen"),
     EDITOR_NEW_GROUP("New group", "Nieuwe groep"),
     EDITOR_RENAME_GROUP("Rename the group {0}", "De groep {0} hernoemen"),
+    EMPTY_GROUP_SAVE("Save", "Opslaan"),
     EDITOR_NEXT_GROUP("New ingredients go here", "Nieuwe ingrediënten komen hier"),
     EDITOR_PASTE("Paste lines", "Regels plakken"),
     EDITOR_PASTE_TITLE("Paste ingredient lines", "Ingrediëntregels plakken"),
@@ -425,6 +426,11 @@ enum class RecipesPlural(
     EDITOR_NOT_COUNTED(
         "{0} line is not counted yet", "{0} lines are not counted yet",
         "{0} regel telt nog niet mee", "{0} regels tellen nog niet mee",
+    ),
+    EMPTY_GROUP_TITLE("Save without the empty group?", "Save without the empty groups?", "Opslaan zonder de lege groep?", "Opslaan zonder de lege groepen?"),
+    EMPTY_GROUP_TEXT(
+        "The group {1} has no ingredients, so it is not kept.", "The groups {1} have no ingredients, so they are not kept.",
+        "De groep {1} heeft geen ingrediënten en wordt niet bewaard.", "De groepen {1} hebben geen ingrediënten en worden niet bewaard.",
     ),
     ASK_SERVINGS("- It is for {0} serving.", "- It is for {0} servings.", "- Het is voor {0} portie.", "- Het is voor {0} porties."),
     DINNERS_PICKED(
