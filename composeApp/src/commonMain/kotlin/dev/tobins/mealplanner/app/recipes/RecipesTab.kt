@@ -662,7 +662,7 @@ internal fun Notice(text: String) {
     )
 }
 
-/** A recipe of the ranking: its saving and cost, its title, three numbers, the offers on it and the button that picks it. */
+/** A recipe of the ranking: its saving and cost, its title (beside its photo where it has one), three numbers, the offers on it and the button that picks it. */
 @Composable
 private fun RecipeCard(recipe: RecipeServing, picked: Boolean, busy: Boolean, onOpen: () -> Unit, onPick: () -> Unit) {
     val t = LocalStrings.current
@@ -673,13 +673,21 @@ private fun RecipeCard(recipe: RecipeServing, picked: Boolean, busy: Boolean, on
                 Box(Modifier.weight(1f)) { recipe.saveText(t)?.let { SavingTag(it) } }
                 recipe.costPerServing?.let { Text(t(RecipesMsg.COST_EACH, formatEuro(it, t.locale)), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
-            Text(
-                recipe.title,
-                Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, lineHeight = 23.sp),
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
+            val picture = recipePicture(recipe.imageUrl)
+            if (picture == null) {
+                CardTitle(recipe.title, Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen), maxLines = 3)
+            } else {
+                // The photo as in "My recipes", beside the title and opening the recipe with it; a fourth line keeps a long
+                // title whole in the room the photo leaves.
+                Row(
+                    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RecipePhoto(picture, Modifier.size(52.dp), corner = 12.dp)
+                    CardTitle(recipe.title, Modifier.weight(1f), maxLines = 4)
+                }
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Number(Modifier.weight(1f), recipe.kcal.kcalText(), "kcal", MaterialTheme.colorScheme.onSurface)
                 Number(Modifier.weight(1f), recipe.proteinG.gramsText(), t(RecipesMsg.UNIT_PROTEIN), colors.protein)
@@ -704,6 +712,17 @@ private fun RecipeCard(recipe: RecipeServing, picked: Boolean, busy: Boolean, on
             PickButton(picked, enabled = !busy, onClick = onPick, Modifier.fillMaxWidth())
         }
     }
+}
+
+@Composable
+private fun CardTitle(title: String, modifier: Modifier, maxLines: Int) {
+    Text(
+        title,
+        modifier,
+        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, lineHeight = 23.sp),
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 /** "Save €2.40 at AH": what the week's offers take off a serving, on the offer's own ground. */

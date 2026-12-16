@@ -7,6 +7,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.test.hasAnySibling
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -23,6 +25,7 @@ import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.FakeBackend
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.Strings
+import dev.tobins.mealplanner.app.fakeImageLoader
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -159,6 +162,30 @@ class RecipesTabScreensTest {
         compose.onNodeWithText("Picked for this week").performClick()
         waitFor("0 dinners picked, no days attached")
         assertTrue(backend.changes.any { it.startsWith("DELETE /api/picks/") })
+    }
+
+    @Test
+    fun aCardShowsTheRecipesPhotoBesideItsTitleAndACardWithoutOneHasNoPlaceForIt() {
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalStrings provides Strings.English,
+                LocalRecipeImages provides RecipeImages(fakeImageLoader(RuntimeEnvironment.getApplication()), "http://fake", { null }),
+            ) {
+                RecipesTab(
+                    api, Store.entries.toSet(), RecipesPart.WEEK, onPart = {}, onOpen = {}, onOpenFromBank = {},
+                    onNewRecipe = {}, onPasteRecipe = {}, onOpenShopping = {},
+                )
+            }
+        }
+        val withPhoto = "Slow-cooked chicken thighs with coconut, lemon and spinach"
+        val withoutPhoto = "Chickpea salad with feta and roasted peppers"
+        waitFor(withPhoto)
+        waitFor(withoutPhoto)
+
+        compose.onNode(hasTestTag(RecipePhotoTag) and hasAnySibling(hasText(withPhoto)), useUnmergedTree = true).assertExists()
+        compose.onNode(hasTestTag(RecipePhotoTag) and hasAnySibling(hasText(withoutPhoto)), useUnmergedTree = true).assertDoesNotExist()
+        // Two of the ranked recipes have a photo (the chicken thighs and the overnight oats); the other four have none.
+        assertEquals(2, compose.onAllNodes(hasTestTag(RecipePhotoTag), useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 
     @Test

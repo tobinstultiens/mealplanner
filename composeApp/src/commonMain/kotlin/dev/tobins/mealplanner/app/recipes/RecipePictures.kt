@@ -11,6 +11,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
@@ -56,6 +57,9 @@ fun recipePicture(imageUrl: String?): RecipePicture? {
     return recipePictureAddress(images.serverUrl, imageUrl)?.let { RecipePicture(it, images) }
 }
 
+/** The tag of every [RecipePhoto], so that a test finds where a photo is shown. */
+const val RecipePhotoTag = "recipe-photo"
+
 /**
  * The photo, cropped to fill [modifier]'s size with corners of [corner]. Decorative: the title beside it
  * names the recipe. While it loads, or when it fails, the area shows the theme's surface colour.
@@ -70,7 +74,7 @@ fun RecipePhoto(picture: RecipePicture, modifier: Modifier = Modifier, corner: D
             .apply { token?.let { httpHeaders(NetworkHeaders.Builder().set("Authorization", "Bearer $it").build()) } }
             .build()
     }
-    Box(modifier.clip(RoundedCornerShape(corner)).background(MaterialTheme.colorScheme.surfaceVariant)) {
+    Box(modifier.testTag(RecipePhotoTag).clip(RoundedCornerShape(corner)).background(MaterialTheme.colorScheme.surfaceVariant)) {
         AsyncImage(
             model = request,
             contentDescription = null,
