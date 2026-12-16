@@ -341,6 +341,18 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
         "Share or copy this to Claude or ChatGPT and add what you feel like eating. Copy the recipe from the answer and paste it with “Paste a recipe”.",
         "Deel of kopieer dit naar Claude of ChatGPT en vul aan waar je zin in hebt. Kopieer het recept uit het antwoord en plak het met “Recept plakken”.",
     ),
+    // Which of the week's offers the request lists (issue 573): the card's title, its three choices, and the line under them.
+    // The Dutch choices are short words, so that the three fit side by side on a narrow phone with large text.
+    ASK_OFFERS_TITLE("This week's offers in the request", "Aanbiedingen van deze week in de vraag"),
+    ASK_OFFERS_MINE("Foods I use", "Wat ik gebruik"),
+    ASK_OFFERS_ALL("All offers", "Alles"),
+    ASK_OFFERS_NONE("None", "Geen"),
+    ASK_OFFERS_MINE_LINE("Offers on foods your recipes use, at your stores: {0} this week.", "Aanbiedingen op wat je recepten gebruiken, bij je winkels: {0} deze week."),
+    ASK_OFFERS_MINE_NONE("No offers on foods your recipes use at your stores this week.", "Deze week geen aanbiedingen op wat je recepten gebruiken bij je winkels."),
+    ASK_OFFERS_ALL_LINE("Every offer at your stores, the biggest savings first: {0} of {1} this week.", "Alle aanbiedingen bij je winkels, de grootste besparing eerst: {0} van {1} deze week."),
+    ASK_OFFERS_ALL_EVERY("Every offer at your stores, the biggest savings first: {0} this week.", "Alle aanbiedingen bij je winkels, de grootste besparing eerst: {0} deze week."),
+    ASK_OFFERS_ALL_NONE("No offers at your stores this week.", "Deze week geen aanbiedingen bij je winkels."),
+    ASK_OFFERS_NONE_LINE("No offers: the request holds your servings and targets only.", "Geen aanbiedingen: de vraag bevat alleen je porties en doelen."),
     ASK_COPY("Copy the request", "Vraag kopiëren"),
     ASK_SHARE("Share", "Delen"),
     ASK_COPIED("The request is copied.", "De vraag is gekopieerd."),

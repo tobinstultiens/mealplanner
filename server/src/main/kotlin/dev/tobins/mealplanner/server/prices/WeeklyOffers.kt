@@ -33,7 +33,11 @@ class WeeklyOffers(private val stored: PriceStore, private val history: PriceHis
      * ingredient they are for. [terms] are one account's ([Catalogue.matchTerms]).
      */
     fun byIngredient(from: LocalDate, until: LocalDate, terms: OfferTerms): Map<Long, List<Offer>> =
-        OfferMatcher(terms).group(stored.offersOverlapping(until = until.toString(), from = from.toString()).map { it.toOffer() })
+        OfferMatcher(terms).group(overlapping(from, until))
+
+    /** Offers valid at some point between [from] and [until], of every store, by store and title, matched to nothing. */
+    fun overlapping(from: LocalDate, until: LocalDate): List<Offer> =
+        stored.offersOverlapping(until = until.toString(), from = from.toString()).map { it.toOffer() }
 
     /**
      * Offers valid on [date] with the store statuses. With [terms] (see [byIngredient])

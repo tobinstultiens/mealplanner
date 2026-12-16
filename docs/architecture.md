@@ -159,11 +159,12 @@ The prices (`prices`), as their classes came out of `PriceRepository`, `OfferRep
 |---|---|
 | `PriceStore` | The shared prices' store: reads and writes the stores' offers and when each was fetched (`Offer.sq`), the regular prices and when they were last looked up (`Price.sq`) and the price history (`PriceHistory.sq`), reads every account's ingredient names and aliases to match offers and products by, and opens their transactions; shared by every account |
 | `OfferExclusionStore` | The exclusions' store: reads and writes the offers the account said are not one of its ingredients (`OfferExclusion.sq`), for one account |
-| `WeeklyOffers` | The stores' weekly offers: fetches them per store and keeps the latest good result (a result that cannot be the store's real week is refused), the offers of a day or a week matched to an account's ingredients, and what is wrong with them for the health check |
+| `WeeklyOffers` | The stores' weekly offers: fetches them per store and keeps the latest good result (a result that cannot be the store's real week is refused), the offers of a day or a week, matched to an account's ingredients or as stored, and what is wrong with them for the health check |
 | `PriceLookup` | Looks up the regular price of every ingredient name of every account in the store's product search, weekly or when asked, keeping the stored prices when most names find none; whether a lookup runs, and whether the prices have gone stale |
 | `IngredientPrices` | What one account's ingredients cost, given its catalogue: their prices, looked up or set by hand, per kg, the packs of the fresh ones, their aisles and pictures, and the offers on them with the share of the regular price each pays |
 | `PriceHistory` | The price history: records what the stores offered and the regular prices found, as they change, removes what is older than two years, and reads it back for the deal verdicts and a late tick's saving |
 | `ExcludedOffers` | "Not this ingredient": lists, adds and takes back the offers the account said are not one of its ingredients |
+| `OffersBySaving` | The offers of a week at the stores the account shops at, the biggest saving first and cut short, for the request to a chat assistant; built in `UserScope` with the account's choice of stores |
 | `PriceScope` | Builds the shared store and the shared classes once for the server, as they call each other; `Application.kt` builds it |
 
 The prices have two stores, by the rule above. The offers, the regular prices and their history belong to no account

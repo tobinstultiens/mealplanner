@@ -349,10 +349,18 @@ private fun NewRecipeButton(onClick: () -> Unit) {
 
 /**
  * A segmented control: the track with the chosen part raised on it, one part for each of [parts] with its label. Used for the
- * tab's three parts and for the order of "This week".
+ * tab's three parts and for the order of "This week" (each read as a tab), and for the offers in the request to a chat
+ * assistant (read as a choice, [role], with the chosen label in [chosenStyle]).
  */
 @Composable
-private fun <T> Segments(parts: List<Pair<T, String>>, chosen: T, onChoose: (T) -> Unit, textStyle: TextStyle) {
+internal fun <T> Segments(
+    parts: List<Pair<T, String>>,
+    chosen: T,
+    onChoose: (T) -> Unit,
+    textStyle: TextStyle,
+    chosenStyle: TextStyle = textStyle,
+    role: Role = Role.Tab,
+) {
     val colors = MaterialTheme.appColors
     Row(
         Modifier.fillMaxWidth().height(IntrinsicSize.Min).background(colors.track, MaterialTheme.shapes.small).padding(4.dp),
@@ -363,11 +371,11 @@ private fun <T> Segments(parts: List<Pair<T, String>>, chosen: T, onChoose: (T) 
             Box(
                 Modifier.weight(1f).fillMaxHeight().heightIn(min = 40.dp)
                     .background(if (selected) colors.selectedSegment else Color.Transparent, SegmentShape)
-                    .selectable(selected, role = Role.Tab, onClick = { onChoose(entry) })
+                    .selectable(selected, role = role, onClick = { onChoose(entry) })
                     .padding(horizontal = 4.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(label, style = textStyle, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
+                Text(label, style = if (selected) chosenStyle else textStyle, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
             }
         }
     }

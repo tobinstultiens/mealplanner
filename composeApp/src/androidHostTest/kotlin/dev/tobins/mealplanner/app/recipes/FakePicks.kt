@@ -6,7 +6,9 @@ import dev.tobins.mealplanner.api.DiaryTotals
 import dev.tobins.mealplanner.api.LogPickInput
 import dev.tobins.mealplanner.api.LogRecipeInput
 import dev.tobins.mealplanner.api.MappedLine
+import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.PickInput
+import dev.tobins.mealplanner.api.RankedOffers
 import dev.tobins.mealplanner.api.RankedRecipes
 import dev.tobins.mealplanner.api.RecipeKind
 import dev.tobins.mealplanner.api.RecipeOffer
@@ -26,8 +28,9 @@ import kotlinx.serialization.encodeToString
 
 /*
  * The Recipes tab's part of [FakeBackend] (issue 472): my meals ranked by the week's offers, the week's picks, and the
- * servings logged in the diary. The offers are fixed sample data on the recipes of the sample account; the picks and the
- * servings logged are kept as the server keeps them, so that a screen shows what it did.
+ * servings logged in the diary; and the week's offers at the account's stores, the biggest saving first (issue 573). The
+ * offers are fixed sample data on the recipes of the sample account; the picks and the servings logged are kept as the
+ * server keeps them, so that a screen shows what it did.
  */
 
 /** The offers of each recipe of the sample account (the ingredient is the one of the recipe's lines), as the ranking has them. */
@@ -40,6 +43,28 @@ private fun FakeBackend.offersOf(id: Long): List<RecipeOffer> = when (id) {
     1L -> listOf(RecipeOffer("blueberries", Store.LIDL, "Lidl Blauwe bessen 150 g", "25% off", 0.60))
     5L -> listOf(RecipeOffer("lentils", Store.AH, "AH Rode linzen 500 g", "1 + 1 free", 0.55))
     else -> emptyList()
+}
+
+/** The first of the 214 offers of the week starting on Monday [week], the biggest saving first: those of [offersOf] and others. */
+private fun rankedOffers(week: String): RankedOffers {
+    fun offer(store: Store, title: String, deal: String) = Offer(store, title, deal, validFrom = week, validUntil = week)
+    return RankedOffers(
+        week,
+        listOf(
+            offer(Store.AH, "AH Zalmfilet 2 stuks", "1 + 1 free"),
+            offer(Store.AH, "AH Rode linzen 500 g", "1 + 1 free"),
+            offer(Store.AH, "AH Kipdijfilet 1 kg", "35% off"),
+            offer(Store.JUMBO, "Jumbo Spinazie 450 g", "30% off"),
+            offer(Store.JUMBO, "Jumbo Zoete aardappel 1 kg", "30% off"),
+            offer(Store.LIDL, "Runderreepjes 400 g", "30% off"),
+            offer(Store.AH, "AH Kikkererwten 400 g", "2nd half price"),
+            offer(Store.LIDL, "Lidl Blauwe bessen 150 g", "25% off"),
+            offer(Store.JUMBO, "Jumbo Paksoi", "25% off"),
+            offer(Store.JUMBO, "Jumbo Feta 200 g", "2 for €4.00"),
+            offer(Store.LIDL, "Halloumi 225 g", "2 for €4.00"),
+        ),
+        total = 214,
+    )
 }
 
 /** A serving of [recipe] with the offers of [stores] only: its numbers are the recipe's own, its saving what those offers take off its cost. */
@@ -113,7 +138,7 @@ private fun FakeBackend.diaryAfterPick(date: String, time: String, serving: Reci
 
 /**
  * The calls of the Recipes tab and the recipe's page, or null for a path that is not theirs: the ranking
- * (`GET /api/recipes/ranked`), the picks, a serving logged in the diary.
+ * (`GET /api/recipes/ranked`), the picks, a serving logged in the diary; and the week's offers (`GET /api/offers/ranked`).
  */
 internal fun FakeBackend.picksRoute(method: String, parts: List<String>, query: Map<String, String>, sent: String): String? {
     val third = parts.getOrNull(2)
@@ -124,6 +149,7 @@ internal fun FakeBackend.picksRoute(method: String, parts: List<String>, query: 
             rankingsAsked += "$order ${stores.sortedBy { it.ordinal }.joinToString(",")}"
             json.encodeToString(RankedRecipes(query.getValue("week"), order, ranked(order, stores)))
         }
+        method == "GET" && parts.size == 3 && parts[1] == "offers" && third == "ranked" -> json.encodeToString(rankedOffers(query.getValue("week")))
         parts[1] == "picks" && parts.size == 3 && method == "GET" -> json.encodeToString(week(third!!))
         parts[1] == "picks" && parts.size == 4 && method == "PUT" -> {
             val id = parts[3].toLong()

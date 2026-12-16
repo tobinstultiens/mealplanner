@@ -3,8 +3,10 @@ package dev.tobins.mealplanner.app.recipes
 import androidx.compose.runtime.saveable.SaverScope
 import dev.tobins.mealplanner.api.ActivityLevel
 import dev.tobins.mealplanner.api.DailyTargets
+import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.ProfileState
+import dev.tobins.mealplanner.api.RankedOffers
 import dev.tobins.mealplanner.api.RankedRecipes
 import dev.tobins.mealplanner.api.RecipeKind
 import dev.tobins.mealplanner.api.RecipeOffer
@@ -13,6 +15,8 @@ import dev.tobins.mealplanner.api.RecipeSource
 import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.api.Sex
 import dev.tobins.mealplanner.api.Store
+import dev.tobins.mealplanner.app.MemorySettingsStorage
+import dev.tobins.mealplanner.app.SettingsStorage
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.recipes.pasted.RecipeReader
@@ -29,7 +33,10 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 
-/** "Ask Claude or ChatGPT" (issue 539) without drawing it: what the request holds, and the watch on the clipboard after it left. */
+/**
+ * "Ask Claude or ChatGPT" (issue 539) without drawing it: what the request holds with each choice of offers (issue 573), and
+ * the watch on the clipboard after it left.
+ */
 @OptIn(ExperimentalTime::class)
 class AskAssistantStateTest {
     /**
@@ -59,13 +66,27 @@ class AskAssistantStateTest {
         ),
     )
 
+    private fun weekOffer(store: Store, title: String, deal: String) = Offer(store, title, deal, validFrom = "2026-12-14", validUntil = "2026-12-20")
+
+    /** Every offer at the account's stores, as the server ranked and cut them: three of the 214 of the week. */
+    private val allOffers = RankedOffers(
+        "2026-12-14",
+        listOf(
+            weekOffer(Store.AH, "AH Zalmfilet 2 stuks", "1 + 1 gratis"),
+            weekOffer(Store.JUMBO, "Zoete aardappel 1 kg", "30% korting"),
+            weekOffer(Store.LIDL, "Halloumi 225 g", "25% korting"),
+        ),
+        total = 214,
+    )
+
     private fun summary(id: Long, servings: Int?) =
         RecipeSummary(id, "Recipe $id", "dinner", emptyList(), servings, RecipeSource.MANUAL, RecipeKind.MEAL, plannable = true)
 
-    /** A server with [profile], [ranked] and four recipes of which most serve 4; it remembers what it was asked. */
+    /** A server with [profile], [ranked], [allOffers] and four recipes of which most serve 4; it remembers what it was asked. */
     private inner class FakeServer(
         var profileState: ProfileState = profile,
         var failure: Exception? = null,
+        var offers: RankedOffers = allOffers,
     ) : AskAssistantServer {
         val asked = mutableListOf<String>()
 
@@ -84,12 +105,17 @@ class AskAssistantStateTest {
             asked += "recipes"
             return listOf(summary(1, 4), summary(2, 2), summary(3, 4), summary(4, null))
         }
+
+        override suspend fun rankedOffers(week: String): RankedOffers {
+            asked += "offers $week"
+            return offers
+        }
     }
 
     private val now = Instant.parse("2026-12-16T18:00:00Z")
 
-    private fun state(server: AskAssistantServer = FakeServer(), opened: AnswersOpened = AnswersOpened()) =
-        AskAssistantState(server, "2026-12-14", opened)
+    private fun state(server: AskAssistantServer = FakeServer(), opened: AnswersOpened = AnswersOpened(), storage: SettingsStorage = MemorySettingsStorage()) =
+        AskAssistantState(server, "2026-12-14", opened, storage)
 
     /** An answer of a chat assistant: a sentence, the form in a code fence, and a sentence after it. */
     private val answer = """
@@ -121,7 +147,7 @@ class AskAssistantStateTest {
         state.load()
         val request = state.request(Strings.English)!!
 
-        assertEquals(listOf("profile", "ranked 2026-12-14", "recipes"), server.asked, "only what other screens load too; nothing is sent")
+        assertEquals(listOf("profile", "ranked 2026-12-14", "offers 2026-12-14", "recipes"), server.asked, "only what it reads; nothing is sent")
         // The form, as the reader reads it, with its labels in English.
         for (line in listOf("```", "MEAL PLANNER RECIPE", "Name: <the dish's name>", "Serves: 4", "Time: <minutes> min", "Ingredients:", "Steps:")) {
             assertTrue(request.lines().contains(line), "the form's line \"$line\" in:\n$request")
@@ -135,17 +161,90 @@ class AskAssistantStateTest {
         assertEquals(1, Regex("Prei").findAll(request).count())
         assertTrue(request.endsWith("What I feel like eating:"), "the person goes on in the chat")
 
-        // Nothing else of the account: the profile's weight, height, age, goal, likes and dislikes, the suggested targets
-        // and the maintenance level, nor a recipe's name.
-        for (secret in listOf("83.7", "83,7", "181", "41", "0.35", "Korean", "mushroom", "2310", "151", "2687", "Chicken traybake", "Leek soup", "Recipe 1")) {
-            assertFalse(secret in request, "\"$secret\" is in the request:\n$request")
+        for (choice in OffersInRequest.entries) {
+            state.chooseOffers(choice)
+            val asked = state.request(Strings.English)!!
+            assertTrue("- It is for 4 servings." in asked && "Serves: 4" in asked && "2150 kcal" in asked, "with $choice:\n$asked")
+            // Nothing else of the account: the profile's weight, height, age, goal, likes and dislikes, the suggested
+            // targets and the maintenance level, nor a recipe's name.
+            for (secret in listOf("83.7", "83,7", "181", "41", "0.35", "Korean", "mushroom", "2310", "151", "2687", "Chicken traybake", "Leek soup", "Recipe 1")) {
+                assertFalse(secret in asked, "\"$secret\" is in the request with $choice:\n$asked")
+            }
+            // No name, e-mail address or server address can be in it: the state is never given any. Every line is a line
+            // of the request's texts, a target, an offer or the form.
+            val known = Regex("^(?:- |  - (?:Albert Heijn|Jumbo|Lidl): |```|MEAL PLANNER RECIPE|Name: |Serves: |Time: |Ingredients:|Steps:|<amount>|[12]\\. <a step>|Please suggest|What I feel like eating:|$)")
+            assertEquals(emptyList(), asked.lines().filterNot { known.containsMatchIn(it) }, "with $choice")
+            assertFalse("@" in asked)
+            assertFalse("http" in asked)
         }
-        // No name, e-mail address or server address can be in it: the state is never given any. Every line is a line of
-        // the request's texts, a target, an offer or the form.
-        val known = Regex("^(?:- |  - (?:Albert Heijn|Jumbo|Lidl): |```|MEAL PLANNER RECIPE|Name: |Serves: |Time: |Ingredients:|Steps:|<amount>|[12]\\. <a step>|Please suggest|What I feel like eating:|$)")
-        assertEquals(emptyList(), request.lines().filterNot { known.containsMatchIn(it) })
-        assertFalse("@" in request)
-        assertFalse("http" in request)
+    }
+
+    @Test
+    fun eachChoiceOfOffersGivesItsRequestAndItsLineAndNoneHasNoOffersLine() = runTest {
+        val state = state()
+        assertNull(state.offersLine(Strings.English), "nothing to say before the load")
+        state.load()
+        fun offerLines() = state.request(Strings.English)!!.lines().filter { it.startsWith("  - ") }
+
+        assertEquals(OffersInRequest.MINE, state.offersChoice, "Foods I use, until another is chosen")
+        assertEquals(listOf("  - Albert Heijn: Kipdijfilet (25% korting)", "  - Jumbo: Prei (2 voor 2,00)", "  - Lidl: Spinazie"), offerLines())
+        assertEquals("Offers on foods your recipes use, at your stores: 3 this week.", state.offersLine(Strings.English))
+
+        state.chooseOffers(OffersInRequest.ALL)
+        assertEquals(
+            listOf("  - Albert Heijn: AH Zalmfilet 2 stuks (1 + 1 gratis)", "  - Jumbo: Zoete aardappel 1 kg (30% korting)", "  - Lidl: Halloumi 225 g (25% korting)"),
+            offerLines(),
+            "every offer at my stores, in the server's order: the biggest saving first",
+        )
+        assertTrue("- Use some of this week's offers at my stores where they suit the dish:" in state.request(Strings.English)!!)
+        assertEquals("Every offer at your stores, the biggest savings first: 3 of 214 this week.", state.offersLine(Strings.English))
+        assertEquals("Alle aanbiedingen bij je winkels, de grootste besparing eerst: 3 van 214 deze week.", state.offersLine(Strings.Dutch))
+
+        state.chooseOffers(OffersInRequest.NONE)
+        val none = state.request(Strings.English)!!
+        assertEquals(emptyList(), offerLines())
+        assertFalse("offers" in none, "no line for the offers:\n$none")
+        assertFalse("aanbiedingen" in state.request(Strings.Dutch)!!)
+        assertEquals("No offers: the request holds your servings and targets only.", state.offersLine(Strings.English))
+
+        state.chooseOffers(OffersInRequest.MINE)
+        assertEquals(3, offerLines().size, "back to the foods I use")
+    }
+
+    @Test
+    fun theLineSaysWhenEveryOfferIsListedAndWhenThereAreNone() = runTest {
+        val few = allOffers.copy(total = 3)
+        val state = state(FakeServer(offers = few))
+        state.load()
+        state.chooseOffers(OffersInRequest.ALL)
+        assertEquals("Every offer at your stores, the biggest savings first: 3 this week.", state.offersLine(Strings.English))
+
+        val empty = state(FakeServer(offers = RankedOffers("2026-12-14", emptyList(), 0)))
+        empty.load()
+        empty.chooseOffers(OffersInRequest.ALL)
+        assertEquals("No offers at your stores this week.", empty.offersLine(Strings.English))
+        assertFalse("offers" in empty.request(Strings.English)!!, "no offers, no line for them")
+    }
+
+    @Test
+    fun theChoiceOfOffersIsKeptForTheNextTime() = runTest {
+        val storage = MemorySettingsStorage()
+        val first = state(storage = storage)
+        first.load()
+        first.chooseOffers(OffersInRequest.ALL)
+
+        val next = state(storage = storage)
+        assertEquals(OffersInRequest.ALL, next.offersChoice, "the screen opened again")
+        next.load()
+        assertTrue("  - Jumbo: Zoete aardappel 1 kg (30% korting)" in next.request(Strings.English)!!)
+        next.chooseOffers(OffersInRequest.NONE)
+        assertEquals(OffersInRequest.NONE, state(storage = storage).offersChoice)
+
+        // Over a re-created activity too, and a value this version does not know is "Foods I use".
+        val saver = AskAssistantState.saver(FakeServer(), "2026-12-14", AnswersOpened(), storage)
+        assertEquals(OffersInRequest.NONE, saver.restore(with(saver) { SaverScope { true }.save(next) }!!)!!.offersChoice)
+        storage.set("askOffers", "SOME")
+        assertEquals(OffersInRequest.MINE, state(storage = storage).offersChoice)
     }
 
     @Test
@@ -221,7 +320,7 @@ class AskAssistantStateTest {
         assertEquals(4, recipe.servings)
         assertEquals(listOf("800 g chicken thigh fillet", "2 leek", "500 g baby potatoes"), recipe.ingredientLines)
         assertFalse(state.watching(now + 10.minutes), "found: the watch ends")
-        assertEquals(listOf("profile", "ranked 2026-12-14", "recipes"), server.asked, "nothing is saved: the server is asked nothing more")
+        assertEquals(listOf("profile", "ranked 2026-12-14", "offers 2026-12-14", "recipes"), server.asked, "nothing is saved: the server is asked nothing more")
 
         // The same text is not opened again, not on the next return of a later request either.
         state.sent(now + 20.minutes)
@@ -273,7 +372,7 @@ class AskAssistantStateTest {
         state.load()
         state.stepServings(1)
         state.sent(now)
-        val saver = AskAssistantState.saver(FakeServer(), "2026-12-14", opened)
+        val saver = AskAssistantState.saver(FakeServer(), "2026-12-14", opened, MemorySettingsStorage())
         val back = saver.restore(with(saver) { SaverScope { true }.save(state) }!!)!!
         assertEquals(5, back.servings)
         assertTrue(back.watching(now + 5.minutes))

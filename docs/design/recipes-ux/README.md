@@ -12,8 +12,10 @@ README and are not repeated here. The bar with "Undo" and the way a flow is show
 | The tab | `Main.dc.html` | 533 | The title "Recipes" with "New recipe"; the three parts "This week", "My recipes" and "Bank"; the list with its search and filters; the bank with "Add"; the sheet with the ways to start a recipe |
 | A new recipe | `New.dc.html` | 534, 536, 537, 538 | The paste screen; the editor with one row per ingredient, a row that is not counted, the field that adds a line and the footer with the numbers per serving; the sheet "Which food is …?"; the saved recipe |
 | A recipe | `Recipe.dc.html` | 535 | The page with "Edit" and the menu in its header, the rating, the ingredients and the steps; the menu with "Duplicate", "Cook", "Not a meal" and "Delete"; the bar with "Undo"; the list after a delete |
+| Which offers go in the request | `Ask.dc.html` | 573 | The screen of "Ask Claude or ChatGPT" with the card "This week's offers in the request" under the servings: "Foods I use", "All offers" and "None" in one row, the line that says what the chosen one gives and how many, and the request below changing with it; the bar after "Copy the request" |
 
 Each file holds a whole flow: its screens are the parts inside `<sc-if>`, and the script's `step` says which one shows.
+`Ask.dc.html` has one screen, whose choice the script's `step` changes.
 
 ## What is the demonstration and not the app
 
@@ -25,6 +27,8 @@ Each file holds a whole flow: its screens are the parts inside `<sc-if>`, and th
   `docs/design/redesign/Recipes.dc.html` draws it, without that file's title, its line of explanation and its "All my
   recipes".
 - In `Recipe.dc.html`, "Edit" only changes the caption: in the app it opens the editor of `New.dc.html`, filled in.
+- In `Ask.dc.html`, "Share" shows the bar of "Copy the request": in the app it opens the share sheet. The request's offers
+  and the "214" offers of the week are sample data too.
 
 The recipes, foods, prices and numbers are sample data, made up for the mockup.
 
@@ -69,7 +73,9 @@ Dark is not drawn: every other value is a role of the redesign's table and takes
 - "Ask Claude or ChatGPT", last in the New recipe sheet (issue 539): the app shows and shares a request with the form above,
   and a recipe in the form copied from the answer opens in the editor, not saved, when the app comes back to the front after
   the request (on Android; in the browser by "Paste a recipe"). The screen of the request is the paste screen's kind: the
-  title with the cross, a line of what to do, the servings, the request, and "Copy the request" and "Share".
+  title with the cross, a line of what to do, the servings, the request, and "Copy the request" and "Share". Which of the
+  week's offers the request lists (issue 573) is drawn in `Ask.dc.html`, approved on 16 December 2026; the board's wording
+  is the English, and the Dutch, the look in dark mode and the line while there are no offers follow the app's patterns.
 
 ## Left as it is
 

@@ -522,7 +522,7 @@ fun App(
                         PasteRecipeScreen(api, onRead = ::openPasted, onTypeInstead = ::openEmptyEditor, onClose = { pasting = false })
                     }
                     asking -> screenStates.SaveableStateProvider("ask") {
-                        AskAssistantScreen(api, answersOpened, onFound = ::openPasted, onClose = { asking = false })
+                        AskAssistantScreen(api, answersOpened, storage, onFound = ::openPasted, onClose = { asking = false })
                     }
                     profileOpen -> screenStates.SaveableStateProvider("profile") {
                         ProfileScreen(api, onBack = { profileOpen = false })
