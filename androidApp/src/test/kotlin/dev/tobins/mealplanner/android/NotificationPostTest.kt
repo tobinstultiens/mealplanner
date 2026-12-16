@@ -3,6 +3,9 @@ package dev.tobins.mealplanner.android
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.ActivityInfo
 import dev.tobins.mealplanner.app.DueNotification
 import dev.tobins.mealplanner.app.NotificationInbox
 import dev.tobins.mealplanner.app.NotificationKind
@@ -56,6 +59,28 @@ class NotificationPostTest {
         assertEquals("Time for a weigh-in", posted.notification.extras.getCharSequence("android.title").toString())
         val tapped = shadowOf(posted.notification.contentIntent).savedIntent
         assertEquals(Route.TabRoute(Tab.PROGRESS), NotificationInbox(null).take(tapped))
+    }
+
+    /**
+     * Issue 559: a tap with the app in front must reach the running screen, which is so only while the activity is singleTask and
+     * the tap does not clear the task (clear task makes a new activity start before the old one is gone, and the old screen takes the
+     * request and is destroyed with it, as the shortcuts' did in issue 526). Both kinds of notification go through [post].
+     */
+    @Test
+    fun aTapReachesTheRunningActivityAsANewIntentAndNeverMakesItAnew() {
+        shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        post(context, update("1.5.0"), Strings.English)
+        post(context, DueNotification(NotificationKind.WEIGH_IN, "Time for a weigh-in", "No weigh-in yet today.", Route.TabRoute(Tab.PROGRESS), "2026-11-21"), Strings.English)
+
+        val taps = manager.activeNotifications.map { shadowOf(it.notification.contentIntent).savedIntent }
+
+        assertEquals(2, taps.size)
+        taps.forEach { tap ->
+            assertEquals(MainActivity::class.java.name, tap.component?.className)
+            assertEquals(0, tap.flags and Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        }
+        val launchMode = context.packageManager.getActivityInfo(ComponentName(context, MainActivity::class.java), 0).launchMode
+        assertEquals(ActivityInfo.LAUNCH_SINGLE_TASK, launchMode)
     }
 
     @Test
