@@ -291,7 +291,7 @@ fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit,
     }
     if (newGroup) {
         GroupDialog(t(RecipesMsg.EDITOR_NEW_GROUP), "", onDismiss = { newGroup = false }) {
-            state.draft = state.draft.copy(addingTo = it?.oneLine()?.ifEmpty { null })
+            state.draft = state.draft.startingGroup(it?.oneLine()?.ifEmpty { null })
             newGroup = false
         }
     }
@@ -460,9 +460,10 @@ private fun Ingredients(
                     DraftRowItem(row, row.ingredientId?.let(byId::get), enabled, onOpen = { onOpen(row) }, onRemove = { state.draft = state.draft.removing(row.key) })
                 }
             }
-            draft.addingTo?.takeIf { it != draft.rows.lastOrNull()?.group }?.let { next ->
-                GroupHeading(next, enabled) { onRename(next) }
-                Text(t(RecipesMsg.EDITOR_NEXT_GROUP), style = text(12), color = muted)
+            // The groups without a row keep their headings below the rows; the one new rows go under says so.
+            draft.emptyGroups.forEach { empty ->
+                GroupHeading(empty, enabled) { onRename(empty) }
+                if (empty == draft.addingTo) Text(t(RecipesMsg.EDITOR_NEXT_GROUP), style = text(12), color = muted)
             }
             HorizontalDivider(color = MaterialTheme.appColors.rowDivider)
             AddLine(state, enabled)
