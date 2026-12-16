@@ -69,6 +69,7 @@ enum class TrackingMsg(override val english: String, override val dutch: String)
     USUAL_AROUND("Usual around {0}", "Gewoonlijk rond {0}"),
     USUAL_LAST_TIME("amount as last time", "als vorige keer"),
     USUAL_LOG_FOOD("Log {0}", "{0} loggen"),
+    USUAL_DONE("Logged", "Gelogd"),
     USUAL_COMBO("Combo · {0}", "Combo · {0}"),
     USUAL_LOGGED("Logged {0} · {1} kcal", "{0} gelogd · {1} kcal"),
     // --- The scanner (issue 523)
