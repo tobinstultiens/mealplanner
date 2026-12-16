@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -375,6 +376,7 @@ private fun SavingAndCost(serving: RecipeServing) {
 }
 
 /** One serving: its kcal big, and protein, fibre, carbs and fat each under a bar in its own colour. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OneServingCard(serving: RecipeServing) {
     val t = LocalStrings.current
@@ -386,7 +388,14 @@ private fun OneServingCard(serving: RecipeServing) {
                 Text(serving.kcal.kcalText(), style = MaterialTheme.typography.headlineMedium.copy(fontSize = 40.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.025).em).numeric())
                 Text("kcal", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Four across; from a font scale of 1.15 two rows of two, as "koolhydraten" no longer fits a quarter of the width.
+            val perRow = if (LocalDensity.current.fontScale > 1.15f) 2 else 4
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                maxItemsInEachRow = perRow,
+            ) {
                 Macro(Modifier.weight(1f), serving.proteinG.gramsText(), t(RecipesMsg.UNIT_PROTEIN), colors.protein)
                 Macro(Modifier.weight(1f), serving.fibreG.gramsText(), t(RecipesMsg.UNIT_FIBRE), colors.fibre)
                 Macro(Modifier.weight(1f), serving.carbsG.gramsText(), t(RecipesMsg.UNIT_CARBS), colors.carbs)
@@ -519,6 +528,8 @@ private fun Footer(state: RecipePageState) {
             Modifier.weight(1f).heightIn(min = 48.dp),
             enabled = !state.logging,
             shape = FooterShape,
+            // Less padding, so a large font wraps "Nu loggen" between its words and not inside "loggen".
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.appColors.track, contentColor = MaterialTheme.colorScheme.onSurface),
         ) { Text(t(RecipesMsg.LOG_IT_NOW), fontWeight = FontWeight.SemiBold) }
         PickButton(state.picked, enabled = !state.picking, onClick = state::togglePick, Modifier.weight(2f).heightIn(min = 48.dp), shape = FooterShape)
