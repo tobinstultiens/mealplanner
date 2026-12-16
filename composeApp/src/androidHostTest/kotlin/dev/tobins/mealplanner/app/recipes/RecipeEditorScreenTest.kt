@@ -423,6 +423,31 @@ class RecipeEditorScreenTest {
         assertEquals("POST /api/recipes", backend.changes.last().substringBefore(" {"), "the recipe only")
     }
 
+    @Test
+    fun aGroupRemovedInItsDialogKeepsItsIngredientsWithoutAGroupAndNewGroupHasNothingToRemove() {
+        val before = runBlocking { api.recipe(4) }
+        editThenOpen(4)
+        waitForRows(6)
+        compose.onNodeWithContentDescription("Edit the group To serve").performScrollTo().performClick()
+        compose.onNode(hasText("Group To serve") and inDialog).assertExists()
+        compose.onNode(hasText("Remove group") and inDialog).performClick()
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(inDialog).fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithContentDescription("Edit the group To serve").assertDoesNotExist()
+        waitForRows(6)
+
+        compose.onNodeWithText("New group").performScrollTo().performClick()
+        compose.onNode(hasText("Save") and inDialog).assertExists()
+        compose.onNode(hasText("Remove group") and inDialog).assertDoesNotExist()
+        compose.onNode(hasText("Cancel") and inDialog).performClick()
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(inDialog).fetchSemanticsNodes().isEmpty() }
+        save()
+
+        val lines = sent("PUT", "/api/recipes/4").lines!!
+        assertEquals(listOf("Stew"), lines.mapNotNull { it.group }.distinct())
+        assertEquals(before.ingredients.size, lines.size)
+        assertEquals(before.ingredients.map { it.line.item }.toSet(), lines.map { it.text }.toSet())
+    }
+
     /** Whether [node] lies wholly within the part of the editor's scrolling column that shows. */
     private fun whollyShown(node: SemanticsNodeInteraction): Boolean {
         val shown = compose.onNode(hasScrollAction()).fetchSemanticsNode().boundsInRoot

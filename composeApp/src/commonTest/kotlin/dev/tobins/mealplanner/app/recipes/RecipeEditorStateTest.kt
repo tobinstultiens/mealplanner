@@ -524,6 +524,27 @@ class RecipeEditorStateTest {
     }
 
     @Test
+    fun aGroupOfALoadedRecipeRemovedIsAnUnsavedChangeAndSavesItsLinesWithoutAGroup() = runTest {
+        val grouped = stew.copy(
+            ingredients = HugoRecipeParser().parse("x.md", "```ingredients\n# Sauce\n200 | g | rice\n100 | g | rice\n```").ingredients
+                .map { MappedLine(it, rice.id, rice.name, null) },
+        )
+        val screen = screen(FakeServer(grouped, listOf(rice)), recipeId = 9)
+        screen.state.load()
+        assertEquals(listOf("Sauce", "Sauce"), screen.state.draft.rows.map { it.group })
+
+        screen.state.draft = screen.state.draft.ungrouping("Sauce")
+
+        // The leave guard compares the draft with the baseline: "Discard your changes?" asks.
+        assertNotEquals(screen.state.baseline, screen.state.draft)
+        screen.state.save()
+        advanceUntilIdle()
+        assertEquals(listOf("ingredients", "recipe 9", "updateRecipe 9"), screen.server.asked)
+        assertEquals(listOf<String?>(null, null), screen.server.sent.single().lines!!.map { it.group })
+        assertEquals(listOf(200.0, 100.0), screen.server.sent.single().lines!!.map { it.amount })
+    }
+
+    @Test
     fun emptyGroupsSurviveARecreatedActivityAndCountAsAnUnsavedChange() = runTest {
         val screen = withTwoEmptyGroups()
         val before = screen.state.draft.withoutEmptyGroups()

@@ -34,6 +34,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,6 +46,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -280,20 +283,30 @@ fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit,
         }
     }
     renaming?.let { from ->
-        GroupDialog(t(RecipesMsg.EDITOR_RENAME_GROUP, from), from, onDismiss = { renaming = null }) {
-            state.draft = state.draft.renaming(from, it)
-            renaming = null
-        }
+        GroupDialog(
+            t(RecipesMsg.EDITOR_GROUP_TITLE, from), from,
+            onDismiss = { renaming = null },
+            onSave = {
+                state.draft = state.draft.renaming(from, it)
+                renaming = null
+            },
+            // No question first: the group's ingredients stay, and "Discard your changes?" still has the recipe as it was.
+            onRemove = {
+                state.draft = state.draft.ungrouping(from)
+                renaming = null
+            },
+        )
     }
     if (state.askingAbout.isNotEmpty()) {
         val (title, text) = emptyGroupSentences(t, state.askingAbout)
         ConfirmDialog(title, text, t(CommonMsg.KEEP_EDITING), t(RecipesMsg.EMPTY_GROUP_SAVE), onKeep = state::keepEditing, onAction = state::saveWithoutThem)
     }
     if (newGroup) {
-        GroupDialog(t(RecipesMsg.EDITOR_NEW_GROUP), "", onDismiss = { newGroup = false }) {
+        // A group not made yet has nothing to remove.
+        GroupDialog(t(RecipesMsg.EDITOR_NEW_GROUP), "", onDismiss = { newGroup = false }, onSave = {
             state.draft = state.draft.startingGroup(it?.oneLine()?.ifEmpty { null })
             newGroup = false
-        }
+        })
     }
 }
 
@@ -776,13 +789,13 @@ internal fun unitLabel(unit: String, t: Strings): String = when (unit) {
     else -> unit
 }
 
-/** A group's heading, with the pencil that renames it. */
+/** A group's heading, with the pencil that opens its dialog, to rename or remove it. */
 @Composable
 private fun GroupHeading(name: String, enabled: Boolean, onRename: () -> Unit) {
     val t = LocalStrings.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         SectionHeader(name, Modifier.weight(1f))
-        BarAction(AppIcons.Edit, t(RecipesMsg.EDITOR_RENAME_GROUP, name), onRename, enabled = enabled)
+        BarAction(AppIcons.Edit, t(RecipesMsg.EDITOR_EDIT_GROUP, name), onRename, enabled = enabled)
     }
 }
 
@@ -905,29 +918,48 @@ private fun PasteDialog(onDismiss: () -> Unit, onAdd: (String) -> Unit) {
     )
 }
 
-/** Names a group, under [title], starting from [initial]; an empty name is no group. */
+/**
+ * Names a group, under [title], starting from [initial]; an empty name is no group. With [onRemove], for a group that is
+ * there already, "Remove group" removes it (issue 623). Drawn as Material's alert dialog is, in a window of its own whose
+ * content ([GroupNaming]) the screenshot test draws.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun GroupDialog(title: String, initial: String, onDismiss: () -> Unit, onSave: (String?) -> Unit) {
-    val t = LocalStrings.current
+private fun GroupDialog(title: String, initial: String, onDismiss: () -> Unit, onSave: (String?) -> Unit, onRemove: (() -> Unit)? = null) {
     var name by rememberSaveable { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        title = { Text(title) },
-        text = {
-            AppTextField(
-                name, { name = it },
-                label = { Text(t(RecipesMsg.EDITOR_GROUP)) },
-                supportingText = { Text(t(RecipesMsg.EDITOR_GROUP_HINT)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { onSave(name.oneLine().ifEmpty { null }) }),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        },
-        confirmButton = { TextButton(onClick = { onSave(name.oneLine().ifEmpty { null }) }) { Text(t(CommonMsg.SAVE)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(t(CommonMsg.CANCEL)) } },
-    )
+    BasicAlertDialog(onDismissRequest = onDismiss) {
+        Surface(shape = AlertDialogDefaults.shape, color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = AlertDialogDefaults.TonalElevation) {
+            GroupNaming(title, name, { name = it }, onDismiss, { onSave(name.oneLine().ifEmpty { null }) }, onRemove)
+        }
+    }
+}
+
+/**
+ * What [GroupDialog] shows: the [title], the group's [name], and the buttons Cancel, "Remove group" (only with [onRemove],
+ * in the colour of removing, as an entry's "Remove" in the diary) and Save, at the end, wrapped whole onto a next line
+ * where they do not fit side by side.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun GroupNaming(title: String, name: String, onName: (String) -> Unit, onDismiss: () -> Unit, onSave: () -> Unit, onRemove: (() -> Unit)?) {
+    val t = LocalStrings.current
+    Column(Modifier.padding(24.dp)) {
+        Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 16.dp))
+        AppTextField(
+            name, onName,
+            label = { Text(t(RecipesMsg.EDITOR_GROUP)) },
+            supportingText = { Text(t(RecipesMsg.EDITOR_GROUP_HINT)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { onSave() }),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
+        )
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            TextButton(onClick = onDismiss) { Text(t(CommonMsg.CANCEL)) }
+            onRemove?.let { TextButton(onClick = it) { Text(t(RecipesMsg.EDITOR_REMOVE_GROUP), color = MaterialTheme.colorScheme.error) } }
+            TextButton(onClick = onSave) { Text(t(CommonMsg.SAVE)) }
+        }
+    }
 }
 
 /** The recipe's tags, in a card: a tap on one takes it off, and the field adds one with Enter or "Add". */

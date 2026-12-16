@@ -97,7 +97,7 @@ fun amountText(amount: Double?): String = amount?.let { formatAmount(it, FormatL
  * The recipe editor's fields. The defaults are the empty form of a new recipe: one breakfast, as "200 g low-fat quark"
  * is a complete one. [addingTo] is the heading new rows go under: that of the last row, unless "New group" chose another.
  * [groups] are the headings "New group" made, in the order they were made, and those whose rows were all removed: they
- * stay in the editor, with or without a row, until they are renamed to nothing or a save drops the empty ones (issue 596).
+ * stay in the editor, with or without a row, until they are removed ([ungrouping]) or a save drops the empty ones (issue 596).
  * [unread] are the lines of a recipe of the cooking site that its file had but the site could not read, offered as rows.
  * [time] is how long it takes in minutes, as typed (issue 538): digits only, empty for no time; a pasted text or a link
  * fills it with what it says (issue 536).
@@ -198,13 +198,27 @@ data class RecipeDraft(
     }
 
     /**
-     * With the heading [from] called [to] on every row under it (none when blank), and for the rows to come. An empty
-     * group renamed to nothing is gone.
+     * With the heading [from] called [to] on every row under it, and for the rows to come. Renamed to nothing (blank) it is
+     * [ungrouping]: the group is gone and its rows stay, without one.
      */
     fun renaming(from: String?, to: String?): RecipeDraft {
         val name = to?.trim()?.ifEmpty { null }
+        if (name == null && from != null) return ungrouping(from)
         val renamed = groups.map { if (it == from) name else it }.filterNotNull().distinct()
         return copy(rows = rows.map { if (it.group == from) it.copy(group = name) else it }, addingTo = if (addingTo == from) name else addingTo, groups = renamed)
+    }
+
+    /**
+     * Without the heading [name] ("Remove group", issue 623): an empty group is gone, and the rows under it stay, without a
+     * group, in their order. They move up to just before the first heading, after the rows that have no group there: a
+     * heading is drawn where the group changes, so a row without one left below another group would show under that group.
+     * Rows to come go where they then show, under the last row's heading, as for a recipe just opened ([toDraft]).
+     */
+    fun ungrouping(name: String): RecipeDraft {
+        val (freed, others) = rows.partition { it.group == name }
+        val firstHeading = others.indexOfFirst { it.group != null }.takeIf { it >= 0 } ?: others.size
+        val moved = others.take(firstHeading) + freed.map { it.copy(group = null) } + others.drop(firstHeading)
+        return copy(rows = moved, groups = groups - name, addingTo = if (addingTo == name) moved.lastOrNull()?.group else addingTo)
     }
 }
 
