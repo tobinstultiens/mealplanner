@@ -122,7 +122,6 @@ import dev.tobins.mealplanner.app.tracking.KeptWeightNote
 import dev.tobins.mealplanner.app.tracking.DiaryScreen
 import dev.tobins.mealplanner.app.tracking.logFoodUsual
 import dev.tobins.mealplanner.app.tracking.sampleUsual
-import dev.tobins.mealplanner.app.tracking.EntryFields
 import dev.tobins.mealplanner.app.tracking.LogFoodScreen
 import dev.tobins.mealplanner.app.tracking.LogFoodState
 import dev.tobins.mealplanner.app.tracking.Pick
@@ -218,19 +217,6 @@ private val proteinBar = dev.tobins.mealplanner.api.Ingredient(
     ),
     portions = listOf(dev.tobins.mealplanner.api.Portion("bar", grams = 45.0), dev.tobins.mealplanner.api.Portion("half bar", grams = 22.5)),
 )
-
-/** The fields of the sheet of a diary entry of the protein bar, which offers "Edit food" (issue 501); the dialog around them is not pictured. */
-@Composable
-private fun entrySheet() {
-    val entry = dev.tobins.mealplanner.api.DiaryEntry(
-        1, FakeBackend.TODAY, "15:30", "1 bar Protein bar chocolate", 171.0, 14.0, 15.0, 6.0, 3.0,
-        dev.tobins.mealplanner.api.LoggedFood(proteinBar.id, proteinBar.name, 1.0, "bar"),
-    )
-    Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(LocalStrings.current(TrackingMsg.ENTRY_TITLE), style = MaterialTheme.typography.headlineSmall)
-        EntryFields(entry, "15:30", {}, "1", {}, proteinBar, {})
-    }
-}
 
 /** The cooking-site dialog's body on a server that offers its site, with [choice] made and [url] typed. */
 @Composable
@@ -394,8 +380,11 @@ enum class Shot(
         content = { api, _ -> DiaryScreen(api, {}, {}) },
     ),
     // A tap on an entry of a food of the account's own offers "Edit food" in its sheet (issue 501).
-    DIARY_ENTRY_EDIT(heightDp = 330, content = { _, _ -> entrySheet() }),
-    DIARY_ENTRY_EDIT_NL(dutch = true, heightDp = 330, content = { _, _ -> entrySheet() }),
+    DIARY_ENTRY_EDIT(diary = true, writing = true, inApp = true, heightDp = 1500, taps = listOf("Protein bar chocolate" to "Edit food"), content = { api, _ -> DiaryScreen(api, {}, {}) }),
+    DIARY_ENTRY_EDIT_NL(
+        diary = true, writing = true, inApp = true, dutch = true, heightDp = 1500, taps = listOf("Protein bar chocolate" to "Product wijzigen"),
+        content = { api, _ -> DiaryScreen(api, {}, {}) },
+    ),
     // The log-food screen (issue 468): the three lists with something picked from each, in English, in Dutch and at the largest font.
     LOG_FOOD_RECENT(
         writing = true, logFood = true, heightDp = 900,
@@ -908,6 +897,13 @@ class ScreenshotTest(private val shot: Shot, private val look: Look) {
             // Some screens load a second thing after the first; give it a moment, then let the UI settle.
             Thread.sleep(300)
             compose.waitForIdle()
+            if (shot.diary) {
+                // The strip's bars come from the week's other days, asked one by one behind the shown day and the foods:
+                // wait for all seven days, so that a picture never has a bar of one day missing.
+                compose.waitUntil(timeoutMillis = 10_000) { backend.answered.count { it.matches(Regex("GET /api/diary/\\d{4}-\\d{2}-\\d{2}")) } >= 7 }
+                Thread.sleep(100)
+                compose.waitForIdle()
+            }
             if (shot.name.startsWith("FOCUS")) {
                 compose.onNodeWithTag(FOCUSED).requestFocus().assertIsFocused()
                 // The ring shows for a keyboard user only; a key press (a harmless one) says this is one.
