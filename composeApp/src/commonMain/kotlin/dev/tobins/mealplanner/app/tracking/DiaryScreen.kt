@@ -197,11 +197,12 @@ internal fun DiaryScreen(api: ApiClient, onOpenRecipe: (Long) -> Unit, onOpenRec
     }
 
     if (scanning) {
-        DiaryScanner(
-            api, state.date, scanner,
-            onClose = { picks, date, time -> if (picks.isEmpty()) scanning = false else logFrom(LogFoodState.Place(date, time, picks = picks)) },
-            onNew = { picks, date, time, barcode ->
-                logFrom(LogFoodState.Place(date, time, picks = picks, newFood = FoodSource.BARCODE, scanned = ScanResult.Read(barcode)))
+        // It logs on the day shown, at the time it was opened.
+        OpenScanner(
+            api, { ScannerState.start(state.date, timeNow()) }, scanner,
+            onClose = { if (it.picks.isEmpty()) scanning = false else logFrom(LogFoodState.Place(it.date, it.time, picks = it.picks)) },
+            onNew = { it, barcode ->
+                logFrom(LogFoodState.Place(it.date, it.time, picks = it.picks, newFood = FoodSource.BARCODE, scanned = ScanResult.Read(barcode)))
             },
             onLogged = { logged ->
                 scanning = false
@@ -457,33 +458,6 @@ private fun EntryRow(entry: DiaryEntry, onClick: () -> Unit) {
         }
         entry.shownKcal()?.let { Text(t(TrackingMsg.ENTRY_KCAL, it), style = diaryText(14, FontWeight.SemiBold), maxLines = 1) }
     }
-}
-
-/**
- * The scanner over the day (issue 523), logging on [date] at the present time; its state is its own. [onClose] and [onNew]
- * get the foods waiting, as Log food picks them, with the day and time they were to be logged at.
- */
-@Composable
-private fun DiaryScanner(
-    api: ApiClient,
-    date: String,
-    scanner: BarcodeScanner?,
-    onClose: (List<Pick>, String, String) -> Unit,
-    onNew: (List<Pick>, String, String, String) -> Unit,
-    onLogged: (ScannerState.Logged) -> Unit,
-) {
-    val latest = rememberUpdatedState(LocalStrings.current)
-    val scope = rememberCoroutineScope()
-    val snackbar = remember { SnackbarHostState() }
-    val server = remember(api) { api.scannerServer() }
-    fun newState(place: ScannerState.Place) = ScannerState(server, scope, { latest.value }, { snackbar.showSnackbar(it) }, place)
-    val state = rememberSaveable(server, date, saver = ScannerState.saver(::newState)) { newState(ScannerState.start(date, timeNow())) }
-    ScannerScreen(
-        state, scanner, snackbar,
-        onClose = { onClose(state.picks, state.date, state.time) },
-        onNew = { barcode -> onNew(state.picks, state.date, state.time, barcode) },
-        onLogged = onLogged,
-    )
 }
 
 /**

@@ -873,4 +873,26 @@ class LogFoodStateTest {
         assertEquals(screen.state.place, place)
         assertEquals(LogFoodState.Place(date, "17:00", LogTab.COMBOS, "snack", listOf(Pick.OfFood(2, 1.0, "piece")), FoodSource.TYPED), place)
     }
+
+    // --- The scanner (issue 523)
+
+    @Test
+    fun scanHandsTheFoodsPickedToTheScannerAndTakesThemBackWithWhatItScanned() = runTest {
+        val screen = screen(lately())
+        screen.state.loadAll()
+        screen.state.toggle(screen.state.food("Apple"))
+        screen.state.show(LogTab.COMBOS)
+        screen.state.toggle(screen.state.shown().single())
+
+        val start = screen.state.toScanner()!!
+
+        assertEquals(listOf(ScannerState.Waiting(apple, 1.0, "piece")), start.waiting)
+        assertEquals(ScannerState.OnLogFood(1, 78 + 63), start.logFood, "the combo stays on Log food and is counted there")
+        assertEquals("16:20", start.time)
+        assertEquals(listOf(Pick.OfCombo(4)), screen.state.picks.toList(), "the apple is the scanner's while it is open")
+
+        screen.state.fromScanner(listOf(Pick.OfFood(2, 2.0, "piece"), Pick.OfFood(1, 150.0, "g")))
+
+        assertEquals(listOf(Pick.OfCombo(4), Pick.OfFood(2, 2.0, "piece"), Pick.OfFood(1, 150.0, "g")), screen.state.picks.toList())
+    }
 }

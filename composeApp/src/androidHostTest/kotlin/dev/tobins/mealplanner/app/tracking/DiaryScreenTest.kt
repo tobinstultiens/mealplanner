@@ -1,5 +1,9 @@
 package dev.tobins.mealplanner.app.tracking
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import dev.tobins.mealplanner.app.ingredients.BarcodeScanner
+import dev.tobins.mealplanner.app.ingredients.ScanResult
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.runtime.CompositionLocalProvider
@@ -23,6 +27,7 @@ import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.FakeBackend
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.Strings
+import dev.tobins.mealplanner.app.ui.OverlayHost
 import dev.tobins.mealplanner.app.ui.appClock
 import kotlinx.serialization.json.Json
 import org.junit.After
@@ -95,6 +100,41 @@ class DiaryScreenTest {
         // By its action, not a touch: scrolled into view an entry may lie under the floating "Log food", which a touch would hit.
         compose.onNodeWithText(name).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
         waitFor("Change entry")
+    }
+
+    // --- The scanner (issue 523)
+
+    @Test
+    fun theScanButtonOpensTheScannerInOnePressAndClosingItReturnsToTheDiary() {
+        var asked = 0
+        val scanner = object : BarcodeScanner {
+            override var onResult: ((ScanResult) -> Unit)? = null
+            override val cameraAllowed = true
+
+            override fun scan() = Unit
+
+            override fun openSettings() = Unit
+
+            override fun askCamera(onAnswer: (Boolean) -> Unit) {
+                asked++
+                onAnswer(true)
+            }
+
+            @Composable
+            override fun Picture(modifier: Modifier, reading: Boolean, torch: Boolean, onRead: (String) -> Unit, onTorch: (Boolean) -> Unit, onUnavailable: () -> Unit) = Unit
+        }
+        compose.setContent { CompositionLocalProvider(LocalStrings provides Strings.English) { OverlayHost { DiaryScreen(api, {}, {}, scanner) } } }
+        waitFor("Skyr, plain")
+
+        compose.onNodeWithContentDescription("Scan a barcode").performClick()
+
+        waitFor("Type the number instead")
+        waitFor("Logs on Wed 18 Nov at 10:30")
+        assertEquals(1, asked, "one press opens the camera")
+        compose.onNodeWithContentDescription("Close the scanner").performClick()
+        waitGone("Type the number instead")
+        waitFor("Skyr, plain")
+        assertTrue(compose.onAllNodesWithText("Search foods, products and recipes").fetchSemanticsNodes().isEmpty(), "nothing waited: back on the diary")
     }
 
     // --- Edit food (issue 501)

@@ -36,6 +36,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import dev.tobins.mealplanner.app.BackHandler
+import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ingredients.BarcodeScanner
@@ -89,8 +92,9 @@ import kotlin.math.roundToInt
  * the design draws it; the sheet and the bar are in the app's theme.
  *
  * What the scanner loads and sends is [state]'s. [onNew] gets a barcode the account has no food of, [onLogged] what was
- * logged, [onClose] that it was closed (with the foods waiting, if any, which the caller takes on). Back closes what is open
- * over the camera first. [scanner] is the camera, or null where there is none: then only the number can be typed.
+ * logged, [onClose] that it was closed (with the foods waiting, if any, which the caller takes on), [onHandBack] the foods
+ * for Log food to log when it was opened there. Back closes what is open over the camera first. [scanner] is the camera, or
+ * null where there is none: then only the number can be typed.
  */
 @Composable
 internal fun ScannerScreen(
@@ -100,6 +104,7 @@ internal fun ScannerScreen(
     onClose: () -> Unit,
     onNew: (String) -> Unit,
     onLogged: (ScannerState.Logged) -> Unit,
+    onHandBack: (List<Pick.OfFood>) -> Unit = {},
 ) {
     // The permission is asked here, on the first press (the design's caption): the camera is live once it is answered.
     LaunchedEffect(state, scanner) {
@@ -121,13 +126,43 @@ internal fun ScannerScreen(
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
             AppSnackbarHost(snackbar)
             if (sheet != null) {
-                FoundSheet(state, sheet, onAdd = state::addAndScanNext, onLog = { state.logSheet(onLogged) })
-            } else if (state.waiting.isNotEmpty()) {
-                WaitingBar(state, onLog = { state.logWaiting(onLogged) })
+                FoundSheet(state, sheet, onAdd = state::addAndScanNext, onLog = { state.logSheet(onLogged, onHandBack) })
+            } else if (state.waitingCount > 0) {
+                WaitingBar(state, onLog = { state.logWaiting(onLogged, onHandBack) })
             }
         }
         if (state.typing) TypeNumberDialog(onDismiss = state::cancelTyping, onLookUp = { state.typed(it, onNew) })
     }
+}
+
+/**
+ * The scanner over the diary or Log food, its state its own, starting at [start] (kept for a re-created activity, as what it
+ * read and the foods waiting). [onClose] and [onNew] get the state, whose [ScannerState.picks] are the foods waiting as Log
+ * food picks them.
+ */
+@Composable
+internal fun OpenScanner(
+    api: ApiClient,
+    start: () -> ScannerState.Place,
+    scanner: BarcodeScanner?,
+    onClose: (ScannerState) -> Unit,
+    onNew: (ScannerState, String) -> Unit,
+    onLogged: (ScannerState.Logged) -> Unit = {},
+    onHandBack: (List<Pick.OfFood>) -> Unit = {},
+) {
+    val latest = rememberUpdatedState(LocalStrings.current)
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val server = remember(api) { api.scannerServer() }
+    fun newState(place: ScannerState.Place) = ScannerState(server, scope, { latest.value }, { snackbar.showSnackbar(it) }, place)
+    val state = rememberSaveable(server, saver = ScannerState.saver(::newState)) { newState(start()) }
+    ScannerScreen(
+        state, scanner, snackbar,
+        onClose = { onClose(state) },
+        onNew = { barcode -> onNew(state, barcode) },
+        onLogged = onLogged,
+        onHandBack = onHandBack,
+    )
 }
 
 /** The text style of [size] sp and [weight], with figures of one width as the design has them. */
@@ -332,7 +367,7 @@ private fun WaitingBar(state: ScannerState, onLog: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            val count = state.waiting.size
+            val count = state.waitingCount
             Text(
                 if (count == 1) t(TrackingMsg.SCAN_WAITING_ONE, state.waitingKcal) else t(TrackingMsg.SCAN_WAITING_MANY, count, state.waitingKcal),
                 style = text(15, FontWeight.Bold),

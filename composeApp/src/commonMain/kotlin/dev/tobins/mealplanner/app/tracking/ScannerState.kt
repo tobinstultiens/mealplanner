@@ -35,6 +35,9 @@ import kotlin.math.roundToInt
  * reads the next barcode, "Log at" logs it with those at [time] on [date] as one group of the day. A barcode the account has
  * no food of goes to the new-food form, which the caller opens ([read]'s `onNew`). One lookup and one logging at a time; a
  * failure is said with [say] and the scanner stays as it was.
+ *
+ * Opened from Log food ([Place.logFood]), the foods picked there wait in the scanner from the start, and the combos and
+ * recipes picked there are counted with them; "Log at" then hands the foods back to Log food, which logs them with those.
  */
 internal class ScannerState(
     private val server: ScannerServer,
@@ -58,7 +61,13 @@ internal class ScannerState(
         val read: String? = null,
         /** Whether the number is being typed instead. */
         val typing: Boolean = false,
+        /** Opened from Log food: what stays picked there (combos, recipes); null when opened from the diary. */
+        val logFood: OnLogFood? = null,
     )
+
+    /** What stays picked on Log food while the scanner is open over it: [count] combos and recipes of [kcal] kcal. */
+    @Serializable
+    data class OnLogFood(val count: Int = 0, val kcal: Int = 0)
 
     /** A food waiting to be logged, after "Add, scan next": [amount] of [unit] of [food]. */
     @Serializable
@@ -74,6 +83,9 @@ internal class ScannerState(
 
     /** Whether the camera may be used, as far as it is known; [ASKING] until the permission is answered. */
     enum class Camera { ASKING, ON, REFUSED, UNAVAILABLE }
+
+    /** Opened from Log food: what stays picked there, counted with the foods waiting; null from the diary. */
+    val logFood: OnLogFood? = place.logFood
 
     /** The ISO date the foods are logged on: the day the diary showed. */
     val date: String = place.date
@@ -122,13 +134,16 @@ internal class ScannerState(
     /** The barcode just added, which the camera still sees for a moment and is not read again for [IGNORE_MILLIS]. */
     private var ignored: String? = null
 
-    val place: Place get() = Place(date, time, waiting.toList(), sheet?.place, timesLogged, lastRead, typing)
+    val place: Place get() = Place(date, time, waiting.toList(), sheet?.place, timesLogged, lastRead, typing, logFood)
 
     /** Whether the camera reads barcodes now: allowed, and nothing open or on its way over it. */
     val reading: Boolean get() = camera == Camera.ON && sheet == null && !looking && !busy && !typing
 
-    /** The kcal of the foods waiting, as their rows would say them: the sum of their whole numbers. */
-    val waitingKcal: Int get() = waiting.sumOf { it.kcal ?: 0 }
+    /** How many foods wait, with what stays picked on Log food when the scanner was opened there. */
+    val waitingCount: Int get() = waiting.size + (logFood?.count ?: 0)
+
+    /** The kcal of the foods waiting, as their rows would say them: the sum of their whole numbers, with Log food's. */
+    val waitingKcal: Int get() = waiting.sumOf { it.kcal ?: 0 } + (logFood?.kcal ?: 0)
 
     /** The camera's permission was answered: [allowed] or not. */
     fun cameraAnswered(allowed: Boolean) {
@@ -263,17 +278,34 @@ internal class ScannerState(
     /** The foods waiting as Log food picks them, for the caller that opens it with them (closing the scanner, a new food). */
     val picks: List<Pick.OfFood> get() = waiting.map { Pick.OfFood(it.food.id, it.amount, it.unit) }.distinctBy { it.key }
 
-    /** "Log at" on the sheet: its food with the foods waiting, as one group; [onLogged] once it went through. */
-    fun logSheet(onLogged: (Logged) -> Unit) {
+    /**
+     * "Log at" on the sheet: its food with the foods waiting, as one group; [onLogged] once it went through. Opened from
+     * Log food, the sheet's food waits with the others and they all go to [onHandBack], for Log food to log with what it has.
+     */
+    fun logSheet(onLogged: (Logged) -> Unit, onHandBack: (List<Pick.OfFood>) -> Unit) {
         val open = sheet ?: return
         val amount = open.amount?.takeIf { open.ready } ?: return
-        log(waiting.toList() + Waiting(open.food, amount, open.unit), onLogged)
+        if (busy) return
+        if (logFood != null) {
+            add(Waiting(open.food, amount, open.unit))
+            sheet = null
+            lastRead = null
+            handBack(onHandBack)
+        } else {
+            log(waiting.toList() + Waiting(open.food, amount, open.unit), onLogged)
+        }
     }
 
-    /** "Log at" beside the foods waiting: those, as one group; [onLogged] once it went through. */
-    fun logWaiting(onLogged: (Logged) -> Unit) {
-        if (sheet != null) return
-        log(waiting.toList(), onLogged)
+    /** "Log at" beside the foods waiting: those, as one group, or handed back to Log food as [logSheet] does. */
+    fun logWaiting(onLogged: (Logged) -> Unit, onHandBack: (List<Pick.OfFood>) -> Unit) {
+        if (sheet != null || busy) return
+        if (logFood != null) handBack(onHandBack) else log(waiting.toList(), onLogged)
+    }
+
+    /** The foods waiting go to Log food, which logs them; the scanner is left, so nothing is read or sent after. */
+    private fun handBack(onHandBack: (List<Pick.OfFood>) -> Unit) {
+        busy = true
+        onHandBack(picks)
     }
 
     private fun log(foods: List<Waiting>, onLogged: (Logged) -> Unit) {
@@ -305,6 +337,9 @@ internal class ScannerState(
 
         /** The place the scanner starts at: logging on [date] at [time] (`HH:mm`), with nothing waiting. */
         fun start(date: String, time: String) = Place(date, time)
+
+        /** The place the scanner starts at from Log food: its [foods] waiting, and [others] staying picked there. */
+        fun fromLogFood(date: String, time: String, foods: List<Waiting>, others: OnLogFood) = Place(date, time, foods, logFood = others)
 
         private val json = Json
 

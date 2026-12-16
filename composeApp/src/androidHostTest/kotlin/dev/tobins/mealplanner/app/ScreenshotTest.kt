@@ -969,7 +969,7 @@ private class SeeingScanner(private val sees: Boolean = true) : BarcodeScanner {
         LaunchedEffect(reading) {
             if (sees && reading && !seen) {
                 seen = true
-                onRead("8710000123456")
+                onRead(FakeBackend.SCANNED_BAR)
             }
         }
     }

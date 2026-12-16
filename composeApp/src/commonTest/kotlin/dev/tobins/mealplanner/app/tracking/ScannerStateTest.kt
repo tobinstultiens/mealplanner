@@ -70,10 +70,11 @@ class ScannerStateTest {
     private class Screen(val state: ScannerState, val server: FakeServer, val said: MutableList<String>) {
         val new = mutableListOf<String>()
         val logged = mutableListOf<ScannerState.Logged>()
+        val handedBack = mutableListOf<List<Pick.OfFood>>()
 
         fun read(digits: String) = state.read(digits) { new += it }
-        fun logSheet() = state.logSheet { logged += it }
-        fun logWaiting() = state.logWaiting { logged += it }
+        fun logSheet() = state.logSheet({ logged += it }, { handedBack += it })
+        fun logWaiting() = state.logWaiting({ logged += it }, { handedBack += it })
     }
 
     private fun TestScope.screen(place: ScannerState.Place = ScannerState.start("2026-12-09", "16:00")): Screen {
@@ -316,5 +317,53 @@ class ScannerStateTest {
         assertEquals("2" to "bar", again.sheet!!.text to again.sheet!!.unit)
         assertEquals(listOf("bar", "g", "pack"), again.sheet!!.units)
         assertEquals(6, again.timesLogged)
+    }
+
+    // --- Opened from Log food
+
+    /** The scanner opened from Log food with a skyr of 200 g picked there, and a combo of 276 kcal that stays there. */
+    private fun TestScope.fromLogFood() =
+        screen(ScannerState.fromLogFood("2026-12-09", "09:00", listOf(ScannerState.Waiting(skyr, 200.0, "g")), ScannerState.OnLogFood(1, 276)))
+
+    @Test
+    fun fromLogFoodWhatIsPickedThereIsCountedWithTheFoodsWaiting() = runTest {
+        val screen = fromLogFood()
+
+        assertEquals(2, screen.state.waitingCount)
+        assertEquals(120 + 276, screen.state.waitingKcal)
+        assertEquals("09:00", screen.state.time, "it logs at Log food's time")
+    }
+
+    @Test
+    fun fromLogFoodLogAtOnTheSheetHandsEveryFoodBackToLogFoodAndLogsNothingItself() = runTest {
+        val screen = fromLogFood()
+        screen.read(barCode)
+        advanceUntilIdle()
+
+        screen.logSheet()
+        advanceUntilIdle()
+
+        assertEquals(listOf(listOf(Pick.OfFood(13, 200.0, "g"), Pick.OfFood(12, 1.0, "bar"))), screen.handedBack)
+        assertEquals(emptyList(), screen.server.logged, "Log food logs them, with its combo")
+        assertEquals(emptyList(), screen.logged)
+        assertNull(screen.state.sheet)
+        screen.logWaiting()
+        assertEquals(1, screen.handedBack.size, "handed back once: nothing is logged twice")
+    }
+
+    @Test
+    fun fromLogFoodAddScanNextAndLogAtHandTheFoodsWaitingBackAndAFoodPickedThereIsMergedWithItsScan() = runTest {
+        val screen = screen(
+            ScannerState.fromLogFood("2026-12-09", "09:00", listOf(ScannerState.Waiting(bar, 1.0, "bar")), ScannerState.OnLogFood()),
+        )
+        screen.read(barCode)
+        advanceUntilIdle()
+        screen.state.addAndScanNext()
+        assertEquals(listOf(Pick.OfFood(12, 2.0, "bar")), screen.state.picks, "what closing would give Log food back")
+
+        screen.logWaiting()
+
+        assertEquals(listOf(listOf(Pick.OfFood(12, 2.0, "bar"))), screen.handedBack)
+        assertEquals(emptyList(), screen.server.logged)
     }
 }
