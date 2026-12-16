@@ -325,9 +325,10 @@ own). The recipe may be anywhere in the data: in an `@graph`, a list, a page's `
 types. Nothing else of the page is read, no language model is asked, and kcal and the other numbers a page gives are
 not used. HTML in the data is taken out and a Markdown link broken up, so the editor gets plain text
 (`recipes/links/RecipeData.kt`). The answer, a `LinkedRecipe`, opens the editor as a read text does, not saved. A page
-without such data, one that cannot be fetched, and an `http://` link (refused in the app) leave the field as it was and
-say so under it, offering to paste the text instead; so does a server with links switched off (`MEALPLANNER_READ_LINKS`)
-or from before them. A refused link is answered with a `reason` (`RecipeLinkReason`): 422 `no_recipe` or `not_read`,
+without such data and one that cannot be fetched leave the field as it was and say so under it, offering to paste the
+text instead; so does a server with links switched off (`MEALPLANNER_READ_LINKS`) or from before them. An `http://` link
+is not sent: the app says that only links starting with `https://` are read, and offers the text. When the field is
+changed while a link is being read, that reading is given up: its answer opens nothing and says nothing. A refused link is answered with a `reason` (`RecipeLinkReason`): 422 `no_recipe` or `not_read`,
 503 `links_off`, 429 `busy`, which the app says in its own words.
 
 The server fetches only what cannot reach its own network (`PageFetcher`, `PageAddress`, `PublicAddresses`, `OkHttpPages`

@@ -13,6 +13,7 @@ import dev.tobins.mealplanner.app.ui.reasonOf
 import dev.tobins.mealplanner.recipes.pasted.PastedRecipe
 import dev.tobins.mealplanner.recipes.pasted.RecipeReader
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -26,10 +27,20 @@ import kotlinx.coroutines.launch
 internal class PasteRecipeState(private val server: PasteRecipeServer, private val scope: CoroutineScope, text: String = "") {
     private var typed: String by mutableStateOf(text)
 
-    /** What is in the field; changing it takes away what was said about the link it held. */
+    private var readingJob: Job? = null
+
+    /**
+     * What is in the field; changing it takes away what was said about the link it held and gives up reading that link,
+     * so that its answer, which is no longer for what the field says, opens nothing and says nothing.
+     */
     var text: String
         get() = typed
         set(value) {
+            if (value != typed) {
+                readingJob?.cancel()
+                readingJob = null
+                reading = false
+            }
             typed = value
             problem = null
         }
@@ -47,23 +58,24 @@ internal class PasteRecipeState(private val server: PasteRecipeServer, private v
 
     /**
      * Reads the field and hands the recipe to [onRead], which opens the editor: a text at once, a link once the server
-     * has read it. An `http://` link is not asked for: the server reads only `https`, so it is said as any link that
-     * could not be read. Ignored while the field is empty or a link is being read.
+     * has read it. An `http://` link is not asked for: the server reads only `https`, so it is told so (not that the page
+     * could not be read). Ignored while the field is empty or a link is being read.
      */
     fun read(onRead: (PastedRecipe) -> Unit) {
         if (!canRead) return
         val link = linkIn(text)
         when {
             link == null -> onRead(RecipeReader.read(text))
-            !link.startsWith("https://", ignoreCase = true) -> problem = Strings.current(RecipesMsg.LINK_NOT_READ)
+            !link.startsWith("https://", ignoreCase = true) -> problem = Strings.current(RecipesMsg.LINK_NOT_HTTPS)
             else -> readLink(link, onRead)
         }
     }
 
     private fun readLink(link: String, onRead: (PastedRecipe) -> Unit) {
         reading = true
-        scope.launch {
+        readingJob = scope.launch {
             val result = load { server.readLink(link) }
+            readingJob = null
             reading = false
             when (result) {
                 is Load.Ready -> onRead(result.value.toPasted())

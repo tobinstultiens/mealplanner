@@ -490,6 +490,11 @@ enum class Shot(
     PASTE_RECIPE_EMPTY(heightDp = 640, content = { api, _ -> PasteRecipeScreen(api, {}, {}, {}) }),
     PASTE_RECIPE(heightDp = 640, fills = listOf("The recipe's text" to pastedSample), content = { api, _ -> PasteRecipeScreen(api, {}, {}, {}) }),
     PASTE_RECIPE_NL(dutch = true, heightDp = 640, fills = listOf("De tekst van het recept" to pastedSample), content = { api, _ -> PasteRecipeScreen(api, {}, {}, {}) }),
+    // A link that is refused (an http:// one) says so under the field, and keeps what was typed.
+    PASTE_RECIPE_LINK_REFUSED(
+        heightDp = 640, fills = listOf("The recipe's text" to "http://recipes.example.org/pasta"),
+        taps = listOf("Read it" to "Only links starting with https://"), content = { api, _ -> PasteRecipeScreen(api, {}, {}, {}) },
+    ),
     RECIPE_EDITOR_PASTED(
         writing = true, heightDp = 1300, shows = "coriander",
         content = { api, _ -> RecipeEditorScreen(api, null, {}, {}, pasted = RecipeReader.read(pastedSample)) },

@@ -170,9 +170,43 @@ class PasteRecipeStateTest {
         val state = state("http://recipes.example.org/pasta")
         state.read(read::add)
         advanceUntilIdle()
-        assertEquals(Strings.current(RecipesMsg.LINK_NOT_READ), state.problem)
+        assertEquals(Strings.current(RecipesMsg.LINK_NOT_HTTPS), state.problem)
         assertEquals(emptyList(), server.asked)
         assertEquals(emptyList(), read)
+    }
+
+    @Test
+    fun theHttpSentenceSaysWhatIsReadAndOffersTheTextInBothLanguages() {
+        assertEquals("Only links starting with https:// are read. Paste the recipe's text instead.", RecipesMsg.LINK_NOT_HTTPS.english)
+        assertEquals("Alleen links die met https:// beginnen worden gelezen. Plak in plaats daarvan de tekst van het recept.", RecipesMsg.LINK_NOT_HTTPS.dutch)
+    }
+
+    @Test
+    fun aLinkChangedWhileItIsReadOpensNothingAndSaysNothing() = runTest {
+        val read = mutableListOf<PastedRecipe>()
+        val state = state("https://recipes.example.org/pasta")
+        state.read(read::add)
+        runCurrent()
+        assertTrue(state.reading)
+
+        state.text = "https://recipes.example.org/rice"
+        assertFalse(state.reading, "the reading line goes when the text changes")
+        advanceUntilIdle()
+
+        assertEquals(emptyList(), read, "the editor does not open")
+        assertNull(state.problem, "no message shows")
+        assertTrue(state.canRead)
+    }
+
+    @Test
+    fun aRefusalOfALinkChangedWhileItIsReadSaysNothing() = runTest {
+        val failure = refused(HttpStatusCode.UnprocessableEntity, refusal(RecipeLinkReason.NO_RECIPE))
+        val state = state("https://recipes.example.org/pasta", FakeServer { throw failure })
+        state.read {}
+        runCurrent()
+        state.text = "Pasta"
+        advanceUntilIdle()
+        assertNull(state.problem)
     }
 
     @Test
