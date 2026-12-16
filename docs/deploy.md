@@ -143,8 +143,7 @@ go with the table: an LLDAP account of a request still waiting then stays in LLD
 **Afterwards**, in the Ansible repo *(not run)*: remove `MEALPLANNER_REGISTRATION`, `MEALPLANNER_REGISTRATION_HELPER_URL`
 and `MEALPLANNER_REGISTRATION_HELPER_SECRET` from the container's `env` (the server reads them no more), the helper's
 container, network and folder (`mealplanner-registration`), the vault's `mealplanner_registration_secret` and
-`lldap_registration_password`, and the LLDAP user `mealplanner-registration`. The helper's script left this repository
-in issue 518.
+`lldap_registration_password`, and the LLDAP user `mealplanner-registration`.
 
 Recipe generation went in issue 479 too: remove `ANTHROPIC_API_KEY` and `MEALPLANNER_MODEL` from the container's `env`
 as well, and the API key from the vault if it is kept there; the server reads neither any more.
