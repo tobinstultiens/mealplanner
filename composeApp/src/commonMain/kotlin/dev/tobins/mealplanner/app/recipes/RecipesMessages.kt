@@ -307,6 +307,10 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
         "This page could not be read. Paste the recipe's text instead.",
         "Deze pagina kon niet worden gelezen. Plak in plaats daarvan de tekst van het recept.",
     ),
+    LINK_NOT_HTTPS(
+        "Only links starting with https:// are read. Paste the recipe's text instead.",
+        "Alleen links die met https:// beginnen worden gelezen. Plak in plaats daarvan de tekst van het recept.",
+    ),
     LINK_OFF(
         "Links are not read on this server. Paste the recipe's text instead.",
         "Links worden op deze server niet gelezen. Plak in plaats daarvan de tekst van het recept.",
