@@ -97,6 +97,8 @@ fun amountText(amount: Double?): String = amount?.let { formatAmount(it, FormatL
  * The recipe editor's fields. The defaults are the empty form of a new recipe: one breakfast, as "200 g low-fat quark"
  * is a complete one. [addingTo] is the heading new rows go under: that of the last row, unless "New group" chose another.
  * [unread] are the lines of a recipe of the cooking site that its file had but the site could not read, offered as rows.
+ * [minutes] is the time a pasted text gave (issue 536); no screen shows it and a save does not send it until a recipe has a
+ * time of its own (issue 538), and it is kept so that it is not lost meanwhile.
  */
 @Serializable
 data class RecipeDraft(
@@ -110,6 +112,7 @@ data class RecipeDraft(
     val addingTo: String? = null,
     val unread: List<String> = emptyList(),
     val nextKey: Long = 0,
+    val minutes: Int? = null,
 ) {
     val servingCount: Int? get() = servings.trim().toIntOrNull()?.takeIf { it in 1..MAX_SERVINGS }
 
@@ -134,12 +137,6 @@ data class RecipeDraft(
     fun nutrition(catalogue: Map<Long, Ingredient>): RecipeNutrition? {
         val servings = servingCount ?: return null
         return NutritionCalculator.ofLines(rows.filter { it.amountValid }.map { it.input() to it.ingredientId?.let(catalogue::get) }, servings)
-    }
-
-    /** With a row for [ingredient], picked: its name as the text, in a unit it has ([startingAmount]), under [addingTo]. */
-    fun adding(ingredient: Ingredient): RecipeDraft {
-        val (amount, unit) = startingAmount(ingredient)
-        return copy(rows = rows + DraftRow(nextKey, amountText(amount), unit, ingredient.name, ingredient.id, addingTo), nextKey = nextKey + 1)
     }
 
     /**
@@ -242,7 +239,7 @@ fun unitChoices(ingredient: Ingredient?, current: String?): List<String> = build
 }
 
 /**
- * What a picked [ingredient]'s row starts with (issue 346): one piece or one portion, 100 ml or 100 g of the unit the
+ * The amount a picked [ingredient] starts with (issue 346; the log-food screen's amount sheet): one piece or one portion, 100 ml or 100 g of the unit the
  * account last saved it in ([Ingredient.lastUnit]) when the ingredient still has that unit ([unitChoices]; a portion
  * removed since it has not); else, as for one never used, one piece when a piece's weight is known, else 100 ml of a
  * drink or 100 g.

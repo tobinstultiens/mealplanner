@@ -3,7 +3,8 @@ package dev.tobins.mealplanner.recipes.pasted
 /**
  * Any text that is not in the fixed form, read by rules:
  *
- * - The name is the first line with words, unless that line starts with an amount (then the text has no name line).
+ * - The name is the first line with words, unless that line starts with an amount or a heading comes before it (then
+ *   the text has no name line).
  * - A line of only facts gives the servings (`Serves 2`, `4 porties`, `Voor 4 personen`) and the time (`50 min`,
  *   `1 hour 10`, `Bereidingstijd: 30 minuten`); the line is not part of the recipe. Kcal and macros are dropped the same way.
  * - The headings `Ingredients`/`Ingrediënten` and `Method`/`Steps`/`Instructions`/`Bereiding`/`Bereidingswijze` divide the
@@ -37,7 +38,7 @@ internal object LooseText {
             val heading = heading(line)
             val facts = if (section == Section.Steps) null else Facts.of(line)
             when {
-                heading != null -> section = heading
+                heading != null -> { section = heading; named = true }
                 facts != null -> { servings = servings ?: facts.servings; minutes = minutes ?: facts.minutes }
                 !named && hasWords(line) -> {
                     named = true

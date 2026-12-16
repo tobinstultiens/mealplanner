@@ -66,7 +66,7 @@ class StayCurrentScreensTest {
 
     /** The Recipes tab on [part], as App shows it. */
     @Composable
-    private fun recipes(api: ApiClient, part: RecipesPart) = RecipesTab(api, Store.entries.toSet(), part, {}, {}, {}, {}, {})
+    private fun recipes(api: ApiClient, part: RecipesPart) = RecipesTab(api, Store.entries.toSet(), part, {}, {}, {}, {}, {}, {})
 
     private fun waitFor(text: String) =
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }

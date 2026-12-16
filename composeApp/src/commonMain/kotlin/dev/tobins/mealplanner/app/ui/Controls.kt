@@ -180,7 +180,8 @@ fun SoftButton(
  * (not around its [supportingText], which sits below it). Focus shows as a line in the primary colour under
  * the text and an error as one in the error colour, so neither depends on the shadow alone. [onCard]: the field sits
  * inside a card, where the surface colour and its shadow would vanish; it has the quiet fill and no shadow instead.
- * [description] names a field that has no label of its own (its label stands above it) for a screen reader.
+ * [description] names a field that has no label of its own (its label stands above it) for a screen reader. [fillHeight]:
+ * the field is as tall as the height [modifier] gives it (the paste screen's), not as its text.
  */
 @Composable
 fun AppTextField(
@@ -188,6 +189,7 @@ fun AppTextField(
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     onCard: Boolean = false,
+    fillHeight: Boolean = false,
     description: String? = null,
     enabled: Boolean = true,
     label: @Composable (() -> Unit)? = null,
@@ -200,7 +202,7 @@ fun AppTextField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     singleLine: Boolean = false,
     minLines: Int = 1,
-) = FieldWithSupport(modifier, supportingText, isError, onCard) { fieldModifier, shape, colors ->
+) = FieldWithSupport(modifier, supportingText, isError, onCard, fillHeight) { fieldModifier, shape, colors ->
     TextField(
         value, onValueChange, description?.let { fieldModifier.semantics { contentDescription = it } } ?: fieldModifier, enabled = enabled, label = label, placeholder = placeholder, suffix = suffix,
         isError = isError, visualTransformation = visualTransformation, keyboardOptions = keyboardOptions,
@@ -236,6 +238,7 @@ private fun FieldWithSupport(
     supportingText: @Composable (() -> Unit)?,
     isError: Boolean,
     onCard: Boolean = false,
+    fillHeight: Boolean = false,
     field: @Composable (Modifier, Shape, TextFieldColors) -> Unit,
 ) {
     val shape = MaterialTheme.shapes.small
@@ -249,7 +252,7 @@ private fun FieldWithSupport(
         disabledIndicatorColor = Color.Transparent,
     )
     Column(modifier) {
-        val box = Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp)
+        val box = Modifier.fillMaxWidth().let { if (fillHeight) it.weight(1f) else it }.defaultMinSize(minHeight = 44.dp)
         field(if (onCard) box else box.hairlineShadow(shape), shape, colors)
         supportingText?.let { text ->
             val color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant

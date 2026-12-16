@@ -34,10 +34,11 @@ internal class NewRecipeWay(val title: Msg, val detail: Msg, val onChoose: () ->
 
 /**
  * The ways to start a new recipe that the app has, in the order the sheet lists them (`docs/design/recipes-ux/Main.dc.html`):
- * for now "Type it", the empty editor ([onTypeIt]). "Paste a recipe" (issue 536) goes before it and "Copy one of mine"
- * (issue 535) after it, each as one more entry here.
+ * "Paste a recipe", the paste screen ([onPaste], issue 536), and "Type it", the empty editor ([onTypeIt]). "Copy one of
+ * mine" (issue 535) goes after them, as one more entry here.
  */
-internal fun newRecipeWays(onTypeIt: () -> Unit): List<NewRecipeWay> = listOf(
+internal fun newRecipeWays(onPaste: () -> Unit, onTypeIt: () -> Unit): List<NewRecipeWay> = listOf(
+    NewRecipeWay(RecipesMsg.PASTE_RECIPE, RecipesMsg.PASTE_RECIPE_DETAIL, onPaste),
     NewRecipeWay(RecipesMsg.TYPE_IT, RecipesMsg.TYPE_IT_DETAIL, onTypeIt),
 )
 

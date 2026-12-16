@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import coil3.compose.LocalPlatformContext
 import dev.tobins.mealplanner.api.Me
+import dev.tobins.mealplanner.recipes.pasted.PastedRecipe
 import dev.tobins.mealplanner.app.accounts.LoginExchange
 import dev.tobins.mealplanner.app.accounts.LoginLauncher
 import dev.tobins.mealplanner.app.accounts.LoginProgress
@@ -41,6 +42,7 @@ import dev.tobins.mealplanner.app.accounts.loggedOut
 import dev.tobins.mealplanner.app.accounts.session
 import dev.tobins.mealplanner.app.recipes.LocalRecipeImages
 import dev.tobins.mealplanner.app.recipes.RecipeDetailScreen
+import dev.tobins.mealplanner.app.recipes.PasteRecipeScreen
 import dev.tobins.mealplanner.app.recipes.RecipeEditorScreen
 import dev.tobins.mealplanner.app.recipes.RecipeImages
 import dev.tobins.mealplanner.app.recipes.RecipePageScreen
@@ -197,6 +199,11 @@ fun App(
     var openRecipeId by rememberSaveable { mutableStateOf(start.recipeId) }
     // Null: no editor open. -1: a new recipe. Otherwise the id of the recipe being edited.
     var editing by rememberSaveable { mutableStateOf(start.editing) }
+    // "Paste a recipe" (issue 536) is open, in front of the Recipes tab.
+    var pasting by rememberSaveable { mutableStateOf(start.pasting) }
+    // The recipe a new editor starts filled with (openPasted); only read when the editor is made, which then keeps it itself,
+    // so it need not outlive the activity.
+    var pastedRecipe by remember { mutableStateOf<PastedRecipe?>(null) }
     // The part of the Recipes tab shown (issue 533), saved by its name as the tab is.
     var recipesPart by rememberSaveable(stateSaver = RecipesPart.Saver) { mutableStateOf(start.recipesPart) }
     // Whether the open recipe shows as its page (issue 472) or as the recipe screen of before, which has its other settings and
@@ -221,6 +228,7 @@ fun App(
     // A screen that was closed (as opposed to covered) forgets its state: opening it again starts afresh.
     val openKeys = buildSet {
         editing?.let { add("editor:$it") }
+        if (pasting) add("paste")
         openRecipeId?.let { add("recipe:$it") }
         if (profileOpen) add("profile")
     }
@@ -243,7 +251,30 @@ fun App(
         wasLoggedIn = loggedIn
     }
     // The address follows the open screen, so that a reload comes back to it.
-    val open = OpenScreens(tab, openRecipeId, editing, profileOpen, serverOpen, recipesPart)
+    val open = OpenScreens(tab, openRecipeId, editing, profileOpen, serverOpen, recipesPart, pasting)
+
+    /**
+     * Opens the editor on a new recipe filled from [recipe] and not saved (issue 536), in place of the paste screen: what
+     * "Read it" does, and the way in for any other place a recipe is read from.
+     */
+    fun openPasted(recipe: PastedRecipe) {
+        pastedRecipe = recipe
+        pasting = false
+        editing = -1
+    }
+
+    /** Opens the editor on an empty new recipe: "Type it", and "Type it instead" in place of the paste screen. */
+    fun openEmptyEditor() {
+        pastedRecipe = null
+        pasting = false
+        editing = -1
+    }
+
+    /** Closes the editor; a recipe it was filled with is not used again. */
+    fun closeEditor() {
+        pastedRecipe = null
+        editing = null
+    }
 
     /** Opens what an address typed into the open page asks for, keeping what holds unsaved typing (see [OpenScreens.opening]). */
     fun openFromOutside(route: Route): OpenScreens {
@@ -251,6 +282,7 @@ fun App(
         tab = now.tab
         openRecipeId = now.recipeId
         editing = now.editing
+        pasting = now.pasting
         profileOpen = now.profile
         serverOpen = now.settings
         recipesPart = now.recipesPart
@@ -420,12 +452,16 @@ fun App(
                             api = api,
                             recipeId = editingId.takeIf { it >= 0 },
                             onDone = { savedId ->
-                                editing = null
+                                closeEditor()
                                 openRecipeId = savedId
                                 recipePage = true
                             },
-                            onCancel = { editing = null },
+                            onCancel = ::closeEditor,
+                            pasted = pastedRecipe.takeIf { editingId < 0 },
                         )
+                    }
+                    pasting -> screenStates.SaveableStateProvider("paste") {
+                        PasteRecipeScreen(onRead = ::openPasted, onTypeInstead = ::openEmptyEditor, onClose = { pasting = false })
                     }
                     profileOpen -> screenStates.SaveableStateProvider("profile") {
                         ProfileScreen(api, onBack = { profileOpen = false })
@@ -482,7 +518,8 @@ fun App(
                                     onPart = { recipesPart = it },
                                     onOpen = { openRecipeId = it; recipePage = true },
                                     onOpenFromBank = { openRecipeId = it; recipePage = false },
-                                    onNewRecipe = { editing = -1 },
+                                    onNewRecipe = ::openEmptyEditor,
+                                    onPasteRecipe = { pasting = true },
                                     onOpenShopping = { tab = Tab.SHOPPING },
                                 )
                                 Tab.PROGRESS -> ProgressScreen(

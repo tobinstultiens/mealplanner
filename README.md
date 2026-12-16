@@ -303,7 +303,17 @@ is read by that form of `docs/design/recipes-ux/README.md` alone, however much t
 around it. Any other text is read by rules, in English and Dutch, with no language model: headings such as
 `Ingredients`/`Ingrediënten` and `Method`/`Bereidingswijze` divide it, and without them a line that starts with an amount
 is an ingredient and the rest are steps; `Serves 2`, `4 porties` and `50 min` give the servings and the time; kcal and
-macros are never read. A text with no ingredient gives the whole text as the steps. No screen uses it yet.
+macros are never read. A text with no ingredient gives the whole text as the steps; a text that starts with its ingredients
+(an amount or an "Ingredients" heading first) has no name.
+
+**Pasting a recipe** (issue 536). "Paste a recipe" in the New recipe sheet opens the paste screen (`PasteRecipeScreen.kt`,
+`#/recipes/paste`): a field for the text, "Type it instead" (the empty editor) and "Read it", which reads the text in the app
+and opens the editor on a new recipe filled with it and not saved: the name, the servings where given, the steps, and each
+ingredient line as a row looked up as a typed line is (`POST /api/recipes/lines`), so an unknown food is flagged the same way.
+Leaving it asks as for any unsaved change. A text in which no ingredient is found opens the editor with the text as the steps,
+and a snackbar says so. The time a text gives is kept in the draft but not shown or saved yet (issue 538). The text in the
+field survives a re-created activity, not a reload of the web page. The way in, for anything else that reads a recipe, is
+`RecipeEditorScreen(…, pasted = recipe)` (in `App.kt`: `openPasted(recipe)`).
 
 **Writing a recipe in the app** (issues 342 and 534). "New recipe" on the Recipes tab, and Edit on any of my recipes,
 also one taken from the cooking site, open the editor (`RecipeEditorScreen.kt`, the same on Android and the web), as
@@ -912,7 +922,7 @@ The app shows these in the Recipes tab (issue 472, `docs/design/redesign/Recipes
 - The tab is titled "Recipes" and has three parts (issue 533, `docs/design/recipes-ux/`): "This week" (the ranking above, where
   it opens), "My recipes" and "Bank", each with its count; each part has its address (`#/recipes`, `#/recipes/mine`,
   `#/recipes/bank`) and the tab keeps the part it was left on. "New recipe" in the header opens a sheet with the ways to start
-  one; "Type it" opens the empty editor. A recipe opened from "This week" or "My recipes" shows as the recipe's page.
+  one; "Paste a recipe" opens the paste screen (see "Pasting a recipe") and "Type it" the empty editor. A recipe opened from "This week" or "My recipes" shows as the recipe's page.
 - The page shows a serving's kcal, protein, fibre, carbs and fat, what this week's offers save, what eating it today leaves
   of the day's kcal and what protein and fibre the day would reach (from today's diary and the targets; nothing without
   targets), and "Ingredients for N" with a stepper that starts at what the recipe makes and scales the amounts. Each

@@ -94,6 +94,22 @@ class RecipeReaderTest {
     }
 
     @Test
+    fun aTextThatStartsWithTheHeadingIngredientsHasNoNameAndAllItsIngredients() {
+        val recipe = RecipeReader.read("Ingredients\nflour\n2 eggs\nPinch of salt\n\nMethod\nWhisk everything.")
+        assertEquals("", recipe.name)
+        assertEquals(listOf("flour", "2 eggs", "Pinch of salt"), recipe.ingredientLines)
+        assertEquals("Whisk everything.", recipe.steps)
+    }
+
+    @Test
+    fun aTextThatStartsWithItsIngredientsHasNoName() {
+        val recipe = RecipeReader.read("200 g rice\n1 onion\nCook the rice.")
+        assertEquals("", recipe.name)
+        assertEquals(listOf("200 g rice", "1 onion"), recipe.ingredientLines)
+        assertEquals("Cook the rice.", recipe.steps)
+    }
+
+    @Test
     fun groupsUnderIngredientsGetTheirHeadingAsALineTheEditorReadsAsGroup() {
         val recipe = RecipeReader.read("Stew\nIngredients\nFor the sauce:\n2 tbsp oil\n### Meat\n500 g beef\nSteps\nCook.")
         assertEquals(listOf("# For the sauce", "2 tbsp oil", "# Meat", "500 g beef"), recipe.ingredientLines)

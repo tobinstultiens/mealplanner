@@ -13,7 +13,9 @@ import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.changeFailureSentence
 import dev.tobins.mealplanner.app.ui.failureSentence
 import dev.tobins.mealplanner.app.ui.load
+import dev.tobins.mealplanner.api.RecipeLineInput
 import dev.tobins.mealplanner.recipes.PlainLines
+import dev.tobins.mealplanner.recipes.pasted.PastedRecipe
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -39,9 +41,40 @@ internal class RecipeEditorState(
     /**
      * What a re-created activity keeps: the rows as they are, the recipe as it was loaded or last saved (to tell what is
      * unsaved; null before it is loaded) and the id a new recipe got once saved, so that saved again it is changed, not made twice.
+     * A recipe read from a pasted text (issue 536) also has the ingredient lines still to look up ([toRead], until the
+     * server answered) and whether its text had no ingredient, which is said once ([sayNoIngredients]).
      */
     @Serializable
-    data class Place(val draft: RecipeDraft, val baseline: RecipeDraft?, val savedId: Long?)
+    data class Place(
+        val draft: RecipeDraft,
+        val baseline: RecipeDraft?,
+        val savedId: Long?,
+        val toRead: String? = null,
+        val sayNoIngredients: Boolean = false,
+    ) {
+        companion object {
+            /** A new recipe: empty ("Type it", "Type it instead"), or filled from [pasted] when one is given. */
+            fun newRecipe(pasted: PastedRecipe? = null): Place = pasted?.let(::pasted) ?: Place(RecipeDraft(), RecipeDraft(), null)
+
+            /**
+             * A new recipe filled from a read text ([dev.tobins.mealplanner.recipes.pasted.RecipeReader]) and not saved: its
+             * name, its servings where the text gave them, its steps and its time; its ingredient lines become rows as a
+             * typed or pasted line does ([paste]) once the editor loads. Unsaved against the empty form, so leaving asks.
+             */
+            fun pasted(recipe: PastedRecipe): Place = Place(
+                draft = RecipeDraft(
+                    title = recipe.name,
+                    servings = (recipe.servings?.coerceIn(1, MAX_SERVINGS) ?: 1).toString(),
+                    instructions = recipe.steps,
+                    minutes = recipe.minutes,
+                ),
+                baseline = RecipeDraft(),
+                savedId = null,
+                toRead = recipe.ingredientLines.joinToString("\n").ifBlank { null },
+                sayNoIngredients = recipe.ingredientLines.isEmpty(),
+            )
+        }
+    }
 
     /** The rows being edited; the screen changes it as the person types. */
     var draft: RecipeDraft by mutableStateOf(place.draft)
@@ -52,8 +85,13 @@ internal class RecipeEditorState(
 
     private var savedId: Long? = place.savedId
 
+    /** The pasted recipe's ingredient lines while they are not rows yet; the editor shows when they are. */
+    private var toRead: String? by mutableStateOf(place.toRead)
+
+    private var sayNoIngredients: Boolean = place.sayNoIngredients
+
     /** What the screen keeps over a re-created activity. */
-    val place: Place get() = Place(draft, baseline, savedId)
+    val place: Place get() = Place(draft, baseline, savedId, toRead, sayNoIngredients)
 
     /** The account's ingredients: the spinner, the list, or why there is none. */
     var catalogue: Load<List<Ingredient>> by mutableStateOf(Load.Loading)
@@ -81,18 +119,31 @@ internal class RecipeEditorState(
     /** What failed to load, the recipe's or the catalogue's; null when nothing did. */
     val failure: Load.Failed? get() = recipeFailed ?: catalogue as? Load.Failed
 
-    /** Whether the editor can be shown: the ingredients and the recipe are loaded. */
-    val ready: Boolean get() = ingredients != null && baseline != null
+    /** Whether the editor can be shown: the ingredients and the recipe are loaded, and a pasted recipe's lines are rows. */
+    val ready: Boolean get() = ingredients != null && baseline != null && toRead == null
 
     /** Loads everything again: the retry of an error. */
     fun reload() {
         reloads++
     }
 
-    /** Loads the ingredients and, for an existing recipe, the recipe, which becomes the draft unless one was restored. */
+    /**
+     * Loads the ingredients and, for an existing recipe, the recipe, which becomes the draft unless one was restored. A
+     * pasted recipe's lines are looked up and become rows, and a pasted text without an ingredient is said once.
+     */
     suspend fun load() {
         recipeFailed = null
+        if (sayNoIngredients) {
+            sayNoIngredients = false
+            scope.launch { say(strings()(RecipesMsg.PASTE_NO_INGREDIENTS)) }
+        }
         catalogue = load { server.ingredients() }
+        toRead?.let { text ->
+            val lines = PlainLines.read(text)
+            // The editor shows meanwhile: a failure is said beside it, not before it.
+            if (lines.isNotEmpty()) draft = draft.pasting(lines, meaningsOf(lines) { scope.launch { say(it) } })
+            toRead = null
+        }
         // A restored draft is what was typed: the load must not replace it.
         if (recipeId == null || baseline != null) return
         when (val result = load { server.recipe(recipeId) }) {
@@ -187,16 +238,21 @@ internal class RecipeEditorState(
         if (lines.isEmpty() || busy) return false
         busy = true
         scope.launch {
-            // Without an answer every row is one to choose the ingredient of, which each says.
-            val meanings = when (val read = load { server.readLines(lines) }) {
-                is Load.Ready -> read.value.map { it.ingredientId }
-                is Load.Failed -> emptyList<Long?>().also { say(failureSentence(read, RecipesMsg.EDITOR_LOOKUP_FAILED)) }
-                Load.Loading -> emptyList()
-            }
+            val meanings = meaningsOf(lines, say)
             draft = draft.pasting(lines, meanings)
             busy = false
         }
         return true
+    }
+
+    /**
+     * The ingredient the server read in each of [lines] (`POST /api/recipes/lines`), null where none. Without an answer
+     * every row is one to choose the ingredient of, which each says; the failure is told with [tell].
+     */
+    private suspend fun meaningsOf(lines: List<RecipeLineInput>, tell: suspend (String) -> Unit): List<Long?> = when (val read = load { server.readLines(lines) }) {
+        is Load.Ready -> read.value.map { it.ingredientId }
+        is Load.Failed -> emptyList<Long?>().also { tell(failureSentence(read, RecipesMsg.EDITOR_LOOKUP_FAILED)) }
+        Load.Loading -> emptyList()
     }
 
     /** Saves the draft as it is now: a new recipe is made once, a saved one changed. Calls [onSaved] when it went through. */

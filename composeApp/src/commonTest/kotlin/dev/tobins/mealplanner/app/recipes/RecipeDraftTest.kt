@@ -69,14 +69,24 @@ class RecipeDraftTest {
         assertEquals(stew.toDraft().input(), back.input())
     }
 
+    /**
+     * [line] typed into the field under the rows, as the editor makes a row of it ([RecipeEditorState.paste]: read as a plain
+     * line, then the ingredient the server read in it), meaning [ingredient].
+     */
+    private fun RecipeDraft.typing(line: String, ingredient: Ingredient?) = pasting(PlainLines.read(line), listOf(ingredient?.id))
+
     @Test
-    fun aPickedIngredientStartsInAUnitItHas() {
-        val draft = RecipeDraft(addingTo = "Sauce").adding(chicken).adding(milk).adding(oil)
+    fun eachTypedLineIsARowWithItsOwnKeyUnderTheHeadingRowsAreAddedTo() {
+        val draft = RecipeDraft(addingTo = "Sauce").typing("1 chicken thigh fillet", chicken).typing("100 ml coconut milk", milk).typing("2 tbsp olive oil", oil)
         assertEquals(
-            listOf(RecipeLineInput(1.0, PIECE, "Chicken thigh fillet", 1, "Sauce"), RecipeLineInput(100.0, "ml", "Coconut milk", 2, "Sauce"), RecipeLineInput(100.0, "g", "Olive oil", 3, "Sauce")),
+            listOf(RecipeLineInput(1.0, PIECE, "chicken thigh fillet", 1, "Sauce"), RecipeLineInput(100.0, "ml", "coconut milk", 2, "Sauce"), RecipeLineInput(2.0, "tbsp", "olive oil", 3, "Sauce")),
             draft.rows.map { it.input() },
         )
         assertEquals(listOf(0L, 1L, 2L), draft.rows.map { it.key })
+    }
+
+    @Test
+    fun aRowOffersTheUnitsItsIngredientHasAndTheOneItIsIn() {
         assertEquals(listOf("g", "ml", PIECE), unitChoices(chicken.copy(gramsPerMl = 1.03), null))
         assertEquals(listOf("g", "ml"), unitChoices(milk, null))
         assertEquals(listOf("g", "ml", "tbsp"), unitChoices(oil, "tbsp"))
@@ -85,7 +95,7 @@ class RecipeDraftTest {
 
     @Test
     fun aPickedIngredientStartsInTheUnitLastSavedForItWhenItStillHasThatUnit() {
-        val row = { ingredient: Ingredient -> RecipeDraft().adding(ingredient).rows.single().input().let { it.amount to it.unit } }
+        val row = ::startingAmount
         assertEquals(100.0 to "g", row(chicken.copy(lastUnit = "g")))
         assertEquals(1.0 to PIECE, row(chicken.copy(lastUnit = PIECE)))
         assertEquals(100.0 to "ml", row(oil.copy(lastUnit = "ml")))
@@ -116,7 +126,7 @@ class RecipeDraftTest {
 
     @Test
     fun aProductStartsInThePortionLastSavedForItWhileItHasIt() {
-        val row = { ingredient: Ingredient -> RecipeDraft().adding(ingredient).rows.single().input().let { it.amount to it.unit } }
+        val row = ::startingAmount
         assertEquals(1.0 to "half", row(bar.copy(lastUnit = "half")))
         assertEquals(1.0 to "bar", row(bar.copy(lastUnit = "BAR")))
         assertEquals(100.0 to "g", row(bar.copy(lastUnit = "scoop")), "a portion that is gone is as no history")
@@ -125,10 +135,10 @@ class RecipeDraftTest {
 
     @Test
     fun aRowInAPortionCountsItsWeightAndOneWhosePortionIsGoneIsNotCounted() {
-        val draft = RecipeDraft().adding(bar).let { it.changing(0) { row -> row.inUnit("bar", bar) } }.changing(0) { it.copy(amount = "2") }
+        val draft = RecipeDraft().typing("100 g protein bar", bar).let { it.changing(0) { row -> row.inUnit("bar", bar) } }.changing(0) { it.copy(amount = "2") }
         assertEquals(RowCount.COUNTED, draft.rows.single().count(bar))
         assertEquals(listOf(360.0, 27.0), draft.nutrition(mapOf(bar.id to bar))!!.perServing.let { listOf(it.kcal, it.proteinG) })
-        assertEquals("2.222", RecipeDraft().adding(bar).rows.single().inUnit("bar", bar).amount, "100 g is 2.222 bars, to a thousandth")
+        assertEquals("2.222", RecipeDraft().typing("100 g protein bar", bar).rows.single().inUnit("bar", bar).amount, "100 g is 2.222 bars, to a thousandth")
         val gone = bar.copy(portions = emptyList(), removedPortions = listOf("bar"), gramsPerPiece = 40.0)
         assertEquals(RowCount.PORTION_GONE, draft.rows.single().count(gone))
         assertFalse(draft.nutrition(mapOf(bar.id to gone))!!.complete)
@@ -137,7 +147,7 @@ class RecipeDraftTest {
 
     @Test
     fun anotherUnitKeepsTheQuantityWhereItIsKnown() {
-        val oneThigh = RecipeDraft().adding(chicken).rows.single()
+        val oneThigh = RecipeDraft().typing("1 chicken thigh fillet", chicken).rows.single()
         assertEquals("110", oneThigh.inUnit("g", chicken).amount)
         assertEquals("1.636", oneThigh.copy(amount = "180", unit = "g").inUnit(PIECE, chicken).amount, "to a thousandth")
         assertEquals("29.6", oneThigh.copy(amount = "2", unit = "tbsp").inUnit("ml", oil).amount, "a volume to a volume, to a tenth")
@@ -220,7 +230,7 @@ class RecipeDraftTest {
 
     @Test
     fun aPortionNamesASizeAndChangingUnitsLeavesTheRowsTextAsItWas() {
-        val picked = RecipeDraft().adding(drink.copy(lastUnit = "pack")).rows.single()
+        val picked = RecipeDraft().typing("1 pack Drink yoghurt", drink).rows.single()
         assertEquals("pack" to "Drink yoghurt", picked.unit to picked.label(drink))
         val roundTrip = picked.inUnit("ml", drink).inUnit("pack", drink).inUnit("glass", drink).inUnit("pack", drink)
         assertEquals("Drink yoghurt", roundTrip.text)
@@ -240,7 +250,7 @@ class RecipeDraftTest {
 
     @Test
     fun theTotalsAreThoseOfTheLinesSavedAndSayWhatIsNotCounted() {
-        val draft = RecipeDraft(servings = "2").adding(chicken).pasting(PlainLines.read("200 ml coconut milk\nras el hanout"), listOf(milk.id, null))
+        val draft = RecipeDraft(servings = "2").typing("1 chicken thigh fillet", chicken).pasting(PlainLines.read("200 ml coconut milk\nras el hanout"), listOf(milk.id, null))
         val nutrition = draft.nutrition(catalogue.associateBy { it.id })!!
         assertEquals((180.0 * 1.1 + 400.0) / 2, nutrition.perServing.kcal!!, 1e-9)
         assertEquals(emptyList(), nutrition.uncounted, "a row without an amount is not missing a weight")
@@ -263,7 +273,7 @@ class RecipeDraftTest {
 
     @Test
     fun aRecipeIsSavedOnlyWithANameServingsAndRowsThatRead() {
-        val good = RecipeDraft(title = "Bowl", servings = "2").adding(chicken)
+        val good = RecipeDraft(title = "Bowl", servings = "2").typing("1 chicken thigh fillet", chicken)
         assertTrue(good.canSave)
         assertFalse(good.copy(title = " ").canSave)
         assertFalse(good.copy(servings = "101").canSave)

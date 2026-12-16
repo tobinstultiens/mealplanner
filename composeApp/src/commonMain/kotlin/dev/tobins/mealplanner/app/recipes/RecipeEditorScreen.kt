@@ -109,6 +109,7 @@ import dev.tobins.mealplanner.nutrition.NutritionCalculator
 import dev.tobins.mealplanner.nutrition.inPortionOf
 import dev.tobins.mealplanner.nutrition.measured
 import dev.tobins.mealplanner.recipes.oneLine
+import dev.tobins.mealplanner.recipes.pasted.PastedRecipe
 import dev.tobins.mealplanner.units.Dimension
 import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.nullable
@@ -122,10 +123,14 @@ import kotlin.math.roundToLong
  * sheet "Which food is …?" ([FoodSheet]), and any other opens what changes its amount, unit, food, text and group
  * ([RowDialog]). Groups, "Paste lines" and the tags sit below the rows and the steps, as before the redesign; what is
  * not changed (the meal types, which no screen shows) is saved as it was ([DraftRow.input]).
+ *
+ * A new recipe starts empty, or with [pasted], a recipe read from a text (issue 536): filled in and not saved, its
+ * ingredient lines read as typed ones are ([RecipeEditorState.Place.pasted]). [pasted] counts only when the editor is made,
+ * not when it is made again after Android re-created the activity, which restores what it had.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit, onCancel: () -> Unit) {
+fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit, onCancel: () -> Unit, pasted: PastedRecipe? = null) {
     val t = LocalStrings.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -140,7 +145,7 @@ fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit,
     val state = rememberSaveable(
         server,
         saver = Saver<RecipeEditorState, String>(save = { with(places) { save(it.place) } }, restore = { places.restore(it)?.let(::newState) }),
-    ) { newState(RecipeEditorState.Place(RecipeDraft(), if (recipeId == null) RecipeDraft() else null, recipeId)) }
+    ) { newState(if (recipeId == null) RecipeEditorState.Place.newRecipe(pasted) else RecipeEditorState.Place(RecipeDraft(), null, recipeId)) }
     // The row whose dialog is open, the row whose food is being chosen, and the dialogs of pasting and of groups.
     var openRow by rememberSaveable { mutableStateOf<Long?>(null) }
     var foodFor by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -191,7 +196,7 @@ fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit,
         bottomBar = { if (ready) Footer(state.draft, byId, enabled = state.draft.canSave && !state.saving && !state.busy, onSave = state::save) },
     ) { padding ->
         Column(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize()) {
-            Header(t(if (recipeId == null) RecipesMsg.NEW_RECIPE else RecipesMsg.EDIT_RECIPE), onClose = leave)
+            EditorHeader(t(if (recipeId == null) RecipesMsg.NEW_RECIPE else RecipesMsg.EDIT_RECIPE), onClose = leave)
             val failed = state.failure
             if (failed != null) {
                 ErrorMessage(t(if (state.recipeFailed != null) RecipesMsg.RECIPE_LOAD_FAILED else CommonMsg.INGREDIENTS_LOAD_FAILED), failed) { state.reload() }
@@ -283,9 +288,9 @@ fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit,
 private fun text(size: Int, weight: FontWeight = FontWeight.Normal): TextStyle =
     MaterialTheme.typography.bodyMedium.numeric().copy(fontSize = size.sp, fontWeight = weight, lineHeight = (size * 1.3f).sp)
 
-/** The way out (a bare cross, which asks first when something is unsaved) and the title. */
+/** The way out (a bare cross, which asks first when something is unsaved) and the title; the paste screen has it too. */
 @Composable
-private fun Header(title: String, onClose: () -> Unit) {
+internal fun EditorHeader(title: String, onClose: () -> Unit) {
     val t = LocalStrings.current
     // The cross sits 10 closer to the edge than the 16 of the rest, so that its drawing, not its touch area, is in line with it.
     Row(

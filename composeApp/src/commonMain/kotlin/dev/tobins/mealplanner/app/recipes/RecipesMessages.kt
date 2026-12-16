@@ -278,6 +278,24 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
         "Start empty. One line per ingredient, such as “400 ml coconut milk”.",
         "Begin leeg. Eén regel per ingrediënt, zoals “400 ml kokosmelk”.",
     ),
+
+    // --- Paste a recipe (issue 536)
+    PASTE_RECIPE("Paste a recipe", "Recept plakken"),
+    PASTE_RECIPE_DETAIL(
+        "Text from anywhere. The name, servings, ingredients and steps are read from it.",
+        "Tekst van waar dan ook. De naam, porties, ingrediënten en stappen worden eruit gelezen.",
+    ),
+    PASTE_INTRO(
+        "Paste the text of a recipe. Nothing is saved until you have checked it.",
+        "Plak de tekst van een recept. Er wordt niets bewaard tot je het hebt nagekeken.",
+    ),
+    PASTE_FIELD("The recipe's text", "De tekst van het recept"),
+    TYPE_IT_INSTEAD("Type it instead", "Liever zelf typen"),
+    READ_IT("Read it", "Inlezen"),
+    PASTE_NO_INGREDIENTS(
+        "No ingredients were found in the text: all of it is in the steps.",
+        "Er zijn geen ingrediënten in de tekst gevonden: alles staat bij de stappen.",
+    ),
     ;
 }
 
