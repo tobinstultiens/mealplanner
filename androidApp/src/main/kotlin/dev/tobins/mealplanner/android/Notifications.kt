@@ -146,6 +146,9 @@ internal fun post(context: Context, due: DueNotification, strings: Strings): Boo
     if (!notificationsAllowed(context)) return false
     val manager = context.getSystemService(NotificationManager::class.java)
     manager.createNotificationChannel(NotificationChannel(due.kind.channel, strings(due.kind.title), NotificationManager.IMPORTANCE_DEFAULT))
+    // Why a tap with the app in front cannot be lost (issue 559): the activity is singleTask and the flags have no clear task, so
+    // the running one gets the tap in onNewIntent and is not made anew. Clear task, which the launcher puts on a shortcut, would
+    // make a new one start while the old screen still collects [Openings.requests] and takes the tap to lose it with itself.
     val intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     due.opening?.let(intent::putOpening)
     // One request code per kind: Android would otherwise hand every notification the extras of the last one.
