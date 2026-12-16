@@ -13,6 +13,8 @@ import dev.tobins.mealplanner.app.accounts.session
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.headersOf
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -203,6 +205,24 @@ class NotificationsServerTest {
         })
 
         assertEquals(listOf(NotificationKind.WEIGH_IN), posted(weighInOn(), ask(failing, server)()))
+    }
+
+    @Test
+    fun healthConnectIsNotMadeReadyWhileNoReminderIsWanted() = runTest {
+        val storage = storageWith(Session("a", "r", Long.MAX_VALUE))
+        val planner = NotificationPlanner(storage, object : Clock {
+            override fun now() = Instant.parse("2026-11-21T09:00:00Z")
+        }, TimeZone.UTC)
+        val engine = MockEngine { respond("""{"date":"2026-11-21"}""", headers = headersOf(HttpHeaders.ContentType, "application/json")) }
+        var made = 0
+        val health: suspend () -> HealthWeightSettings? = { made++; healthConnect(HealthBackground.Given) }
+
+        assertNull(askWhatIsDueIfWanted(planner, storage, logins(storage), ServerSettings(url), engine, health))
+        assertEquals(0, made, "the reminder is off: Health Connect is not asked")
+
+        storage.saveNotificationOn(NotificationKind.WEIGH_IN, true)
+        askWhatIsDueIfWanted(planner, storage, logins(storage), ServerSettings(url), engine, health)
+        assertEquals(1, made, "the reminder is on: brought in before the server is asked")
     }
 
     private fun weighInOn() = MemorySettingsStorage().also { it.saveNotificationOn(NotificationKind.WEIGH_IN, true) }
