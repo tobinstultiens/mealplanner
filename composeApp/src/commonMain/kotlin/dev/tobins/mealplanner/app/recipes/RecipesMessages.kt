@@ -117,6 +117,8 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
         "De receptenbank is leeg. Stel je kookwebsite in om hem te vullen.",
     ),
     BANK_ALL_SECTIONS("All sections", "Alle rubrieken"),
+    BANK_NO_MATCH("No match for “{0}” in the bank.", "Niets gevonden voor “{0}” in de receptenbank."),
+    ORDER_CHOOSE("Order: {0}", "Volgorde: {0}"),
     ADD_TO_MY_RECIPES("Add to my recipes", "Aan mijn recepten toevoegen"),
     ADD_RECIPE("Add {0} to my recipes", "Voeg {0} toe aan mijn recepten"),
     ADDED_ONE("“{0}” added", "“{0}” toegevoegd"),
@@ -422,6 +424,10 @@ enum class RecipesPlural(
     TO_LINK_AFTER_ADDING(
         "{0} ingredient to link after adding", "{0} ingredients to link after adding",
         "{0} ingrediënt om te koppelen na het toevoegen", "{0} ingrediënten om te koppelen na het toevoegen",
+    ),
+    BANK_NO_MATCH_IN_SECTION(
+        "No match for “{1}” in {2}; {0} in another section.", "No match for “{1}” in {2}; {0} in other sections.",
+        "Niets gevonden voor “{1}” in {2}; {0} in een andere rubriek.", "Niets gevonden voor “{1}” in {2}; {0} in andere rubrieken.",
     ),
     EDITOR_ALL_COUNTED("{0} counted", "All {0} counted", "{0} meegeteld", "Alle {0} meegeteld"),
     EDITOR_NOT_COUNTED(

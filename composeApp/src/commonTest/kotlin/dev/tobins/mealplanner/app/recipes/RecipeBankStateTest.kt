@@ -417,4 +417,46 @@ class RecipeBankStateTest {
         assertEquals(Load.Ready(listOf(soup, stew)), screen.state.bank)
         assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.voice.said)
     }
+
+    /** The bank of the search's tests: two sections, tags and the names of ingredients, as the server lists them (issue 581). */
+    private val pancakes = bankRecipe(20, "Greek yoghurt pancakes").copy(section = "Breakfast", tags = listOf("quick"), ingredientNames = listOf("Greek yoghurt", "oats"))
+    private val miso = bankRecipe(21, "Miso aubergine").copy(section = "Dinner", tags = listOf("vegan"), ingredientNames = listOf("aubergine", "white miso"))
+    private val harissa = bankRecipe(22, "Harissa chickpea stew").copy(section = "Dinner", tags = listOf("vegan", "spicy"), ingredientNames = listOf("chickpeas", "oats"))
+
+    @Test
+    fun theTabsSearchFindsABankRecipeByItsNameATagOrAnIngredient() = runTest {
+        val screen = screen(FakeServer(listOf(pancakes, miso, harissa)))
+        screen.state.refresh()
+
+        assertEquals(listOf(harissa), screen.state.shown(null, "CHICKPEA "), "by its name, without regard to case or spaces")
+        assertEquals(listOf(miso, harissa), screen.state.shown(null, "vegan"), "by a tag")
+        assertEquals(listOf(miso), screen.state.shown(null, "miso"))
+        assertEquals(listOf(pancakes, harissa), screen.state.shown(null, "oats"), "by an ingredient")
+        assertEquals(listOf(pancakes, miso, harissa), screen.state.shown(null, ""), "nothing typed shows the whole bank")
+        assertEquals("Press a recipe to read it before adding.", screen.state.footer(null, "chickpea"))
+    }
+
+    @Test
+    fun withASectionChosenTheSearchFindsOnlyWithinIt() = runTest {
+        val screen = screen(FakeServer(listOf(pancakes, miso, harissa)))
+        screen.state.refresh()
+
+        assertEquals(listOf(harissa), screen.state.shown("Dinner", "oats"), "the pancakes have oats too, but are breakfast")
+        assertEquals(listOf(pancakes), screen.state.shown("Breakfast", "oats"))
+        assertEquals(listOf(miso, harissa), screen.state.shown("Dinner", ""))
+        assertEquals(listOf(harissa), screen.state.toAdd("Dinner", "oats"), "select all ticks what is shown")
+    }
+
+    @Test
+    fun aSearchThatMatchesNothingSaysSoAndWhereASectionHidesMatchesHowMany() = runTest {
+        val screen = screen(FakeServer(listOf(pancakes, miso, harissa)))
+        screen.state.refresh()
+
+        assertEquals(emptyList(), screen.state.shown(null, "pizza"))
+        assertEquals("No match for “pizza” in the bank.", screen.state.footer(null, " pizza "))
+        assertEquals(emptyList(), screen.state.shown("Breakfast", "vegan"))
+        assertEquals("No match for “vegan” in Breakfast; 2 in other sections.", screen.state.footer("Breakfast", "vegan"))
+        assertEquals("No match for “miso” in Breakfast; 1 in another section.", screen.state.footer("Breakfast", "miso"))
+        assertEquals("No match for “pizza” in the bank.", screen.state.footer("Breakfast", "pizza"), "none in any section")
+    }
 }

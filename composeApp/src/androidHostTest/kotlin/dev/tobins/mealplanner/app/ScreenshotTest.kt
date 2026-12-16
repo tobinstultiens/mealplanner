@@ -486,6 +486,24 @@ enum class Shot(
     RECIPES_BANK(heightDp = 1100, shows = "My recipes\u00A0·\u00A07", content = { api, _ -> recipesTab(api, RecipesPart.BANK) }),
     RECIPES_BANK_NL(dutch = true, heightDp = 1200, shows = "Mijn recepten\u00A0·\u00A07", content = { api, _ -> recipesTab(api, RecipesPart.BANK) }),
     RECIPES_BANK_SHORT_NL(dutch = true, heightDp = 360, shows = "Mijn recepten\u00A0·\u00A07", content = { api, _ -> recipesTab(api, RecipesPart.BANK) }),
+    // The tab's search in the bank (issue 581): a word that matches a bank recipe, in both languages; and one that matches none
+    // in the section chosen, which says how many it matches in the others.
+    RECIPES_BANK_SEARCH(
+        heightDp = 900, fills = listOf("Search a name, an ingredient or a tag" to "chickpea"), shows = "Harissa chickpea stew",
+        content = { api, _ -> recipesTab(api, RecipesPart.BANK) },
+    ),
+    RECIPES_BANK_SEARCH_NL(
+        dutch = true, heightDp = 900, fills = listOf("Zoek op naam, ingrediënt of label" to "chickpea"), shows = "Harissa chickpea stew",
+        content = { api, _ -> recipesTab(api, RecipesPart.BANK) },
+    ),
+    RECIPES_BANK_SEARCH_NONE(
+        heightDp = 800, fills = listOf("Search a name, an ingredient or a tag" to "vegan"), taps = listOf("Breakfast" to "No match for “vegan” in Breakfast"),
+        content = { api, _ -> recipesTab(api, RecipesPart.BANK) },
+    ),
+    RECIPES_BANK_SEARCH_NONE_NL(
+        dutch = true, heightDp = 800, fills = listOf("Zoek op naam, ingrediënt of label" to "vegan"), taps = listOf("Breakfast" to "Niets gevonden voor “vegan” in Breakfast"),
+        content = { api, _ -> recipesTab(api, RecipesPart.BANK) },
+    ),
     // The sheet "New recipe" opens: the ways to start one that the app has.
     NEW_RECIPE_SHEET(heightDp = 580, content = { _, _ -> newRecipeSheet() }),
     NEW_RECIPE_SHEET_NL(dutch = true, heightDp = 620, content = { _, _ -> newRecipeSheet() }),

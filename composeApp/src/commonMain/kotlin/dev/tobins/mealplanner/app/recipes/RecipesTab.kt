@@ -15,6 +15,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import dev.tobins.mealplanner.app.BackHandler
@@ -111,8 +116,8 @@ enum class RecipesPart(val slug: String) {
  * The Recipes tab (issue 533, `docs/design/recipes-ux/Main.dc.html`): the title with "New recipe", which opens the sheet of the
  * ways to start one ([onPasteRecipe] is "Paste a recipe", the paste screen, and [onNewRecipe] "Type it", the empty editor), and the three parts, of which [part] is shown and
  * [onPart] changes it. "This week" is the ranking of issue 472 (`docs/design/redesign/Recipes.dc.html`): my recipes ranked by
- * this week's offers at the [shops], a bar with the picks that leads to the shopping list ([onOpenShopping]), the stores' chips,
- * the order and "Pick for this week" on every card. "My recipes" is every recipe of mine with a search and filters, and "Bank"
+ * this week's offers at the [shops], a bar with the picks that leads to the shopping list ([onOpenShopping]), the stores' chips
+ * with the order beside them, and "Pick for this week" on every card. "My recipes" is every recipe of mine with a search and filters, and "Bank"
  * the recipes of the cooking site to add. [onOpen] opens one of my recipes on its page, and [onOpenFromBank] a recipe of the
  * bank, on the same page. Holding a row of "My recipes" or the bank selects several; [initiallySelected] only says where a new
  * screen starts (pictures and tests start it with a selection).
@@ -177,7 +182,8 @@ fun RecipesTab(
     val bankList = rememberLazyListState()
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
     var choosingCopy by rememberSaveable { mutableStateOf(false) }
-    // What the person is doing in "My recipes" and the bank: what is typed, the filter and the section chosen.
+    // What the person is doing in "My recipes" and the bank: what is typed in the search, which is one for both (issue 581), the
+    // filter of "My recipes" and the section of the bank chosen.
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(MineFilter.ALL) }
     var section by rememberSaveable { mutableStateOf("") }
@@ -223,7 +229,7 @@ fun RecipesTab(
                                 mine.removeFromMine(mine.shown(MineFilter.ALL, "").filter { it.id in chosen })
                             }
                         }
-                        RecipesPart.BANK -> SelectionBar(chosen.size, onSelectAll = { selection.selectAll(bank.toAdd(section.ifEmpty { null }).map { it.id }) }, aboveSystemBar = false) {
+                        RecipesPart.BANK -> SelectionBar(chosen.size, onSelectAll = { selection.selectAll(bank.toAdd(section.ifEmpty { null }, query).map { it.id }) }, aboveSystemBar = false) {
                             SelectionAction(t(RecipesMsg.ADD_TO_MY_RECIPES), chosen.isNotEmpty() && !bank.acting) {
                                 bank.add(bank.toAdd(null).filter { it.id in chosen })
                             }
@@ -247,7 +253,10 @@ fun RecipesTab(
                     query = query, onQuery = { query = it }, filter = filter, onFilter = { filter = it },
                     bankCount = bank.count, onOpen = onOpen, onBank = { onPart(RecipesPart.BANK) }, onNew = { sheetOpen = true },
                 )
-                RecipesPart.BANK -> BankPart(bank, bankList, selection, header, section = section, onSection = { section = it }, onOpen = onOpenFromBank)
+                RecipesPart.BANK -> BankPart(
+                    bank, bankList, selection, header,
+                    query = query, onQuery = { query = it }, section = section, onSection = { section = it }, onOpen = onOpenFromBank,
+                )
             }
         }
     }
@@ -305,7 +314,7 @@ private fun TabHeader(
             mineCount?.let { t(RecipesMsg.PART_MINE_COUNT, it) } ?: t(RecipesMsg.PART_MINE),
             bankCount?.let { t(RecipesMsg.PART_BANK_COUNT, it) } ?: t(RecipesMsg.PART_BANK),
         )
-        Segments(RecipesPart.entries.zip(labels), part, onPart, textStyle = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold))
+        Segments(RecipesPart.entries.zip(labels), part, onPart, textStyle = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), fitLabels = true)
     }
 }
 
@@ -349,8 +358,11 @@ private fun NewRecipeButton(onClick: () -> Unit) {
 
 /**
  * A segmented control: the track with the chosen part raised on it, one part for each of [parts] with its label. Used for the
- * tab's three parts and for the order of "This week" (each read as a tab), and for the offers in the request to a chat
- * assistant (read as a choice, [role], with the chosen label in [chosenStyle]).
+ * tab's three parts (each read as a tab), and for the offers in the request to a chat assistant (read as a choice, [role],
+ * with the chosen label in [chosenStyle]).
+ *
+ * The parts are equally wide. With [fitLabels], a label that does not fit its share on one line (the Dutch "Mijn recepten · 7"
+ * on a small phone with a large font, issue 581) takes room from the labels that need less, as [segmentWidths] shares it.
  */
 @Composable
 internal fun <T> Segments(
@@ -360,25 +372,68 @@ internal fun <T> Segments(
     textStyle: TextStyle,
     chosenStyle: TextStyle = textStyle,
     role: Role = Role.Tab,
+    fitLabels: Boolean = false,
 ) {
     val colors = MaterialTheme.appColors
-    Row(
-        Modifier.fillMaxWidth().height(IntrinsicSize.Min).background(colors.track, MaterialTheme.shapes.small).padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        parts.forEach { (entry, label) ->
-            val selected = entry == chosen
-            Box(
-                Modifier.weight(1f).fillMaxHeight().heightIn(min = 40.dp)
-                    .background(if (selected) colors.selectedSegment else Color.Transparent, SegmentShape)
-                    .selectable(selected, role = role, onClick = { onChoose(entry) })
-                    .padding(horizontal = 4.dp, vertical = 6.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(label, style = if (selected) chosenStyle else textStyle, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
-            }
+    val segment: @Composable (Modifier, T, String) -> Unit = { modifier, entry, label ->
+        val selected = entry == chosen
+        Box(
+            modifier.heightIn(min = 40.dp)
+                .background(if (selected) colors.selectedSegment else Color.Transparent, SegmentShape)
+                .selectable(selected, role = role, onClick = { onChoose(entry) })
+                // Fitted, a part can be as wide as its label: a little more room keeps the label off the raised part's edges.
+                .padding(horizontal = if (fitLabels) 8.dp else 4.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(label, style = if (selected) chosenStyle else textStyle, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
         }
     }
+    val track = Modifier.fillMaxWidth().background(colors.track, MaterialTheme.shapes.small).padding(4.dp)
+    if (!fitLabels) {
+        Row(track.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            parts.forEach { (entry, label) -> segment(Modifier.weight(1f).fillMaxHeight(), entry, label) }
+        }
+        return
+    }
+    Layout(content = { parts.forEach { (entry, label) -> segment(Modifier, entry, label) } }, modifier = track) { measurables, constraints ->
+        val gap = 4.dp.roundToPx()
+        val room = (constraints.maxWidth - gap * (measurables.size - 1)).coerceAtLeast(0)
+        val widths = segmentWidths(
+            room,
+            least = measurables.map { it.minIntrinsicWidth(Int.MAX_VALUE) },
+            most = measurables.map { it.maxIntrinsicWidth(Int.MAX_VALUE) },
+        )
+        // Every part as high as the highest, as the track is one band.
+        val height = measurables.indices.maxOf { measurables[it].maxIntrinsicHeight(widths[it]) }.coerceAtLeast(constraints.minHeight)
+        val placeables = measurables.mapIndexed { i, it -> it.measure(Constraints.fixed(widths[i], height)) }
+        layout(constraints.maxWidth, height) {
+            var x = 0
+            placeables.forEach { it.placeRelative(x, 0); x += it.width + gap }
+        }
+    }
+}
+
+/**
+ * How wide each part of a [Segments] with fitted labels is, of the [room] there is: equally wide while every label fits its share
+ * on one line ([most]); else each gets at least its longest word ([least]) and the rest of the room goes to the labels that
+ * want more, in the measure that they do; where even the longest words do not fit, in the measure of those.
+ */
+internal fun segmentWidths(room: Int, least: List<Int>, most: List<Int>): List<Int> {
+    val count = least.size
+    if (count == 0) return emptyList()
+    val share = room / count
+    val widths = when {
+        most.all { it <= share } -> List(count) { share }
+        most.sum() <= room -> { val extra = (room - most.sum()) / count; most.map { it + extra } }
+        least.sum() >= room -> least.map { (it.toLong() * room / least.sum().coerceAtLeast(1)).toInt() }
+        else -> {
+            val spare = room - least.sum()
+            val wants = most.indices.sumOf { most[it] - least[it] }.coerceAtLeast(1)
+            least.indices.map { least[it] + ((most[it] - least[it]).toLong() * spare / wants).toInt() }
+        }
+    }
+    // What rounding left over goes to the last part, so that the parts fill the track.
+    return widths.dropLast(1) + (widths.last() + room - widths.sum())
 }
 
 private val SegmentShape = RoundedCornerShape(11.dp)
@@ -406,8 +461,7 @@ private fun WeekPart(
     ) {
         item(key = "header") { header() }
         item(key = "bar") { PickedBar(state.pickedCount, onOpenShopping) }
-        item(key = "stores") { StoreChips(state.chips, state::toggle) }
-        item(key = "order") { OrderControl(state.order, state::orderBy) }
+        item(key = "stores") { StoresAndOrder(state.chips, state::toggle, state.order, state::orderBy) }
         when {
             selected.isEmpty() -> item(key = "no-store") { Notice(t(RecipesMsg.NO_STORE_SELECTED)) }
             state.ranking is Load.Loading -> item(key = "loading") { LoadingState(Modifier.heightIn(min = 200.dp)) }
@@ -458,18 +512,73 @@ private fun PickedBar(count: Int, onOpenShopping: () -> Unit) {
 
 private val RoundedCorner18 = RoundedCornerShape(18.dp)
 
-/** A chip for each store the account shops at: filled green while its offers count, an outline when switched off. */
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * One row of "This week" as `docs/design/recipes-ux/Main.dc.html` draws it (issue 581): a short chip for each store the account
+ * shops at, filled green while its offers count and an outline when switched off, and at the end the [order] as one word, which
+ * opens the three orders. The order takes the room the chips leave, on two lines if it must; where even its longest word does not
+ * fit there (a large font), it goes on a line of its own under them.
+ */
 @Composable
-private fun StoreChips(chips: List<StoreChoice>, onToggle: (Store) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        chips.forEach { chip -> PillChip(chip.store.shortName(), chip.on, onClick = { onToggle(chip.store) }) }
+private fun StoresAndOrder(chips: List<StoreChoice>, onToggle: (Store) -> Unit, order: RecipeOrder, onOrder: (RecipeOrder) -> Unit) {
+    Layout(
+        content = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                chips.forEach { chip -> StoreChip(chip.store.shortName(), chip.on, onClick = { onToggle(chip.store) }) }
+            }
+            OrderWord(order, onOrder)
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val stores = measurables[0].measure(loose)
+        val gap = 8.dp.roundToPx()
+        val left = constraints.maxWidth - stores.width - gap
+        val beside = left > 0 && measurables[1].minIntrinsicWidth(Int.MAX_VALUE) <= left
+        val word = measurables[1].measure(loose.copy(maxWidth = if (beside) left else constraints.maxWidth))
+        if (beside) {
+            val height = maxOf(stores.height, word.height)
+            layout(constraints.maxWidth, height) {
+                stores.placeRelative(0, (height - stores.height) / 2)
+                word.placeRelative(constraints.maxWidth - word.width, (height - word.height) / 2)
+            }
+        } else {
+            layout(constraints.maxWidth, stores.height + word.height) {
+                stores.placeRelative(0, 0)
+                word.placeRelative(constraints.maxWidth - word.width, stores.height)
+            }
+        }
     }
 }
 
+/** A store's chip: round and 36 high (44 to tap), filled green while [on], the surface with an outline when not. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun StoreChip(label: String, on: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.appColors
+    FilterChip(
+        selected = on,
+        onClick = onClick,
+        label = { Text(label, Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold)) },
+        modifier = Modifier.height(36.dp),
+        shape = CircleShape,
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            labelColor = MaterialTheme.colorScheme.onSurface,
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = on,
+            borderColor = colors.line,
+            selectedBorderColor = MaterialTheme.colorScheme.primary,
+        ),
+    )
+}
+
 /**
- * A round chip: filled green while [on], the surface with an outline when not. The stores of "This week" and the filters of
- * "My recipes" are such chips.
+ * A round chip: filled green while [on], the surface with an outline when not. The filters of "My recipes" are such chips; the
+ * stores of "This week" are the shorter [StoreChip].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -496,11 +605,40 @@ internal fun PillChip(label: String, on: Boolean, onClick: () -> Unit) {
     )
 }
 
-/** The three orders as one control: the track with the chosen part raised on it. */
+/**
+ * The order of "This week" as one word in the muted colour, at the end of its row: tapping it opens the three orders, the one in
+ * use with a check.
+ */
 @Composable
-private fun OrderControl(order: RecipeOrder, onChoose: (RecipeOrder) -> Unit) {
+private fun OrderWord(order: RecipeOrder, onChoose: (RecipeOrder) -> Unit) {
     val t = LocalStrings.current
-    Segments(RecipeOrder.entries.map { it to t(it.label) }, order, onChoose, MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold))
+    var open by remember { mutableStateOf(false) }
+    val label = t(order.label)
+    Box {
+        Box(
+            Modifier.heightIn(min = 44.dp)
+                .clickable(role = Role.DropdownList, onClickLabel = t(RecipesMsg.ORDER_CHOOSE, label)) { open = true }
+                .semantics { contentDescription = t(RecipesMsg.ORDER_CHOOSE, label) }
+                .padding(start = 4.dp),
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.End,
+            )
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            RecipeOrder.entries.forEach { entry ->
+                DropdownMenuItem(
+                    text = { Text(t(entry.label)) },
+                    onClick = { open = false; if (entry != order) onChoose(entry) },
+                    trailingIcon = if (entry == order) ({ Icon(AppIcons.Check, contentDescription = null) }) else null,
+                )
+            }
+        }
+    }
 }
 
 private val RecipeOrder.label: RecipesMsg
