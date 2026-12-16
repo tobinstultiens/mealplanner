@@ -1022,7 +1022,7 @@ class LogFoodStateTest {
 
         screen.state.fromScanner(listOf(Pick.OfFood(1, 200.0, "g"), Pick.OfFood(1, 2.0, "scoop"), Pick.OfFood(2, 1.0, "piece")), back = false)
 
-        assertEquals(listOf("Skyr, plain", "Skyr, plain", "Apple"), screen.state.pickedNames)
+        assertEquals(listOf("Skyr, plain", "Apple"), screen.state.pickedNames, "a food in two units is named once")
         assertEquals(126 + 78, screen.state.pickedKcal, "the scoops weigh nothing known and count no kcal")
         assertTrue(screen.state.isPicked(screen.state.food("Skyr, plain")))
 
