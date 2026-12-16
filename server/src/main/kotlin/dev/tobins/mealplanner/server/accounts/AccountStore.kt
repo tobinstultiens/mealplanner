@@ -52,7 +52,4 @@ class AccountStore(private val db: Database) {
             if (value == null) q.deleteUserMeta(userId, key) else q.upsertUserMeta(userId, key, value)
         }
     }
-
-    /** Every account with a value for [key], with that value. */
-    fun withMeta(key: String): Map<Long, String> = q.selectMetaForAll(key).executeAsList().associate { it.userId to it.value_ }
 }

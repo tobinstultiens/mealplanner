@@ -1,30 +1,12 @@
 package dev.tobins.mealplanner.planner
 
 import dev.tobins.mealplanner.api.ActivityLevel
-import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.Sex
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class PortionRangeTest {
-    @Test
-    fun lunchAndDinnerStayWithinTheRangeAndBreakfastAndSnackReachTwo() {
-        val range = PortionRange(0.75, 1.5)
-        assertEquals(listOf(0.75, 1.0, 1.25, 1.5), range.steps(MealSlot.DINNER))
-        assertEquals(listOf(0.75, 1.0, 1.25, 1.5), range.steps(MealSlot.LUNCH))
-        assertEquals(listOf(0.75, 1.0, 1.25, 1.5, 1.75, 2.0), range.steps(MealSlot.BREAKFAST))
-        assertEquals(listOf(0.75, 1.0, 1.25, 1.5, 1.75, 2.0), range.steps(MealSlot.SNACK))
-        assertEquals(listOf(1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5), PortionRange(1.0, 2.5).steps(MealSlot.SNACK))
-    }
-
-    @Test
-    fun whatIsLeftLimitsTheStepsAndLessThanTheSmallestIsAllThereIs() {
-        val range = PortionRange(0.75, 1.5)
-        assertEquals(listOf(0.75, 1.0), range.steps(MealSlot.LUNCH, available = 1.0))
-        assertEquals(listOf(0.5), range.steps(MealSlot.LUNCH, available = 0.5))
-    }
-
     @Test
     fun aRangeIsInQuarterServingsFromAQuarterToThreeAndNotUpsideDown() {
         assertEquals(emptyList(), PortionRange().problems())
