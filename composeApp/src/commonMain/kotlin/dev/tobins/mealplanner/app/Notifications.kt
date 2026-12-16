@@ -149,16 +149,20 @@ private fun dueNotifications(facts: NotificationFacts, t: Strings): List<DueNoti
     },
 )
 
-/** [askWhatIsDue], but only when [planner] says a run now could post something from the answer: otherwise nothing is sent. */
+/**
+ * [askWhatIsDue], but only when [planner] says a run now could post something from the answer: otherwise nothing is sent.
+ * [healthWeights] makes the Health Connect settings (null when the import is off) and is called only then, so that a run
+ * that will post nothing does not read Health Connect (issue 519).
+ */
 suspend fun askWhatIsDueIfWanted(
     planner: NotificationPlanner,
     storage: SettingsStorage,
     logins: LoginExchange,
     settings: ServerSettings,
     engine: HttpClientEngine? = null,
-    healthWeights: HealthWeightSettings? = null,
+    healthWeights: suspend () -> HealthWeightSettings? = { null },
 ): NotificationFacts? =
-    if (planner.wantsFacts()) askWhatIsDue(storage, logins, settings, engine, planner.today(), healthWeights?.let(::importInBackground) ?: {}) else null
+    if (planner.wantsFacts()) askWhatIsDue(storage, logins, settings, engine, planner.today(), healthWeights()?.let(::importInBackground) ?: {}) else null
 
 /**
  * What the server says is due today, asked in the background with the stored login; null when logged out,

@@ -60,7 +60,9 @@ class NotificationWorker(context: Context, params: WorkerParameters) : Coroutine
         // On the main thread, where the login lives: a renewal the screen is making is waited for, not repeated.
         val facts = withContext(Dispatchers.Main) {
             // With the Health Connect import on, a weighing of today it holds is brought in before the server is asked (issue 513).
-            val health = if (storage.healthWeightOn()) HealthWeightSettings(storage, BackgroundHealthWeightSource.of(app)) else null
+            val health: suspend () -> HealthWeightSettings? = {
+                if (storage.healthWeightOn()) HealthWeightSettings(storage, BackgroundHealthWeightSource.of(app)) else null
+            }
             askWhatIsDueIfWanted(planner, storage, AppProcess.logins(app), storage.serverSettings(ServerSettings(BuildConfig.SERVER_URL)), healthWeights = health)
         }
         val strings = Strings.of(storage.appLanguage(), deviceLocaleTag())
