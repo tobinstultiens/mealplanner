@@ -108,16 +108,77 @@ class NewFoodStateTest {
     }
 
     @Test
-    fun aFoodTypedWithoutALookupIsSavedWithoutABarcode() = runTest {
+    fun aBarcodeTypedAndSavedWithoutALookupGoesWithTheFood() = runTest {
         val server = FakeServer(ProductLookup(bar))
-        val screen = screen(server)
+        val screen = screen(server, FoodSource.BARCODE)
 
         screen.state.typeBar()
-        screen.state.typeBarcode("8712800035626")
-        screen.state.save(log = false)
+        screen.state.typeBarcode("8712 8000 35626")
+        assertTrue(screen.state.canSave)
+        screen.state.save(log = true)
         advanceUntilIdle()
 
-        assertEquals(null, server.sent.single().barcode, "a barcode typed and never looked up was not checked")
+        assertEquals("8712800035626", server.sent.single().barcode)
+        assertEquals(emptyList(), server.asked, "no lookup was run on save")
+    }
+
+    @Test
+    fun aBarcodeThatIsNoBarcodeIsSaidAndNothingIsSavedYet() = runTest {
+        val server = FakeServer(ProductLookup(bar))
+        val screen = screen(server, FoodSource.BARCODE)
+
+        screen.state.typeBar()
+        screen.state.typeBarcode("87128")
+        assertTrue(screen.state.barcodeBad)
+        assertFalse(screen.state.canSave)
+        screen.state.save(log = false)
+        advanceUntilIdle()
+        assertEquals(emptyList(), server.sent)
+
+        screen.state.typeBarcode("")
+        assertFalse(screen.state.barcodeBad)
+        screen.state.save(log = false)
+        advanceUntilIdle()
+        assertEquals(null, server.sent.single().barcode)
+    }
+
+    @Test
+    fun aBarcodeThatIsNoBarcodeStillBlocksTheSaveOnAnotherTab() = runTest {
+        val server = FakeServer(ProductLookup(bar))
+        val screen = screen(server, FoodSource.BARCODE)
+
+        screen.state.typeBar()
+        screen.state.typeBarcode("87128")
+        screen.state.choose(FoodSource.TYPED)
+        assertTrue(screen.state.barcodeBad, "said on the tab in view")
+        screen.state.save(log = false)
+        advanceUntilIdle()
+        assertEquals(emptyList(), server.sent)
+
+        screen.state.typeBarcode("")
+        screen.state.save(log = false)
+        advanceUntilIdle()
+        assertEquals(null, server.sent.single().barcode)
+    }
+
+    @Test
+    fun aBarcodeAnotherFoodHasIsSentLikeOneLookedUp() = runTest {
+        val typed = FakeServer(ProductLookup(bar))
+        val a = screen(typed, FoodSource.BARCODE)
+        a.state.typeBar()
+        a.state.typeBarcode("8712800035626")
+        a.state.save(log = false)
+        advanceUntilIdle()
+
+        val looked = FakeServer(ProductLookup(bar))
+        val b = screen(looked, FoodSource.BARCODE)
+        b.state.typeBar()
+        b.state.lookUp("8712800035626")
+        advanceUntilIdle()
+        b.state.save(log = false)
+        advanceUntilIdle()
+
+        assertEquals(looked.sent.single().barcode, typed.sent.single().barcode)
     }
 
     // --- A saved food (issue 501)

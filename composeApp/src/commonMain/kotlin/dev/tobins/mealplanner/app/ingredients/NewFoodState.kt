@@ -385,17 +385,24 @@ internal class NewFoodState(
     /** What is wrong with the portion's size, or null; none while the portion is empty. */
     val portionSizeProblem: NumberProblem? get() = if (portionTyped) portion.sizeProblem else null
 
-    /** Whether the food can be saved: a name nobody has, the energy, values that read, and a portion that is whole or none. */
-    val canSave: Boolean get() = !saving && !nameTaken && toSave.canSave
+    /**
+     * Whether the barcode field holds something that is no barcode ([barcodeIn]): said at the field and in the way of saving,
+     * so that a typed number is never dropped. The barcode belongs to the food whichever tab is in view, so it counts on every tab; only for a new food.
+     */
+    val barcodeBad: Boolean get() = editing == null && barcode.isNotBlank() && barcodeIn(barcode) == null
+
+    /** Whether the food can be saved: a name nobody has, the energy, values that read, a portion that is whole or none, and no barcode that is none. */
+    val canSave: Boolean get() = !saving && !nameTaken && !barcodeBad && toSave.canSave
 
     /**
      * The barcode a new food is saved with (issue 523), so that the next scan of it finds it among the account's foods: the
-     * one the sources answered for, found or not; null when none was looked up.
+     * one standing in the field, looked up or not (issue 607). A barcode another food of the account has moves to this
+     * food, as the server does it for a barcode saved after "Look up" too: it is the account's barcode of one food at a time.
      */
-    private val lookedUp: String? get() = barcodeIn(barcode)?.takeIf { lookup is BarcodeLookup.Answered }
+    private val toKeep: String? get() = barcodeIn(barcode)
 
     /**
-     * Makes the food, with the barcode it was looked up by, or changes the one being edited; [onSaved] gets it with [log].
+     * Makes the food, with the barcode in the field, or changes the one being edited; [onSaved] gets it with [log].
      * "Save and log" asks no more than "Save only" does (issue 525): a name and the kcal; a portion is not needed, as the
      * amount is asked once it is saved. A failure is said and saving can be tried again.
      */
@@ -403,7 +410,7 @@ internal class NewFoodState(
         if (!canSave) return
         saving = true
         scope.launch {
-            when (val result = load { editing?.let { server.updateIngredient(it.id, toSave.input()) } ?: server.createIngredient(toSave.input().copy(barcode = lookedUp)) }) {
+            when (val result = load { editing?.let { server.updateIngredient(it.id, toSave.input()) } ?: server.createIngredient(toSave.input().copy(barcode = toKeep)) }) {
                 is Load.Ready -> onSaved(result.value, log)
                 is Load.Failed -> {
                     saving = false

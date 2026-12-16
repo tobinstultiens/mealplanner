@@ -816,6 +816,7 @@ portion.
   zero. A table with no stated basis asks for the choice. A reading that finds nothing says so and leaves the form as it was.
   "Another photo" takes away what the last photo filled in and keeps what was typed. Saturated fat and salt are saved though not
   shown (when read with doubt they are left unknown). Tesseract, Tesseract4Android and the tessdata files are Apache 2.0.
+- The barcode field's text goes with a new food from every tab, looked up or not: a valid one (8 to 14 digits) is saved with it, one that is not says "A barcode has 8 to 14 digits." on the tab in view and keeps Save off until it is fixed or cleared.
 - Barcode: the digits are typed and "Look up" asks the server, which asks AH and then Open Food Facts (see "Looking a product up");
   in the Android app on a phone with a camera "Scan barcode" reads them with the camera (see "Scanning a barcode"). What is found
   fills the form, with the pack as the portion unless one was typed; a barcode neither source knows says so and offers "Type the
