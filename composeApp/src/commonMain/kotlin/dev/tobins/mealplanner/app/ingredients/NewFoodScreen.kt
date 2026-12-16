@@ -147,10 +147,10 @@ fun NewFoodScreen(
     val leave = UnsavedChangesGuard(state.unsaved && !state.saving, onCancel)
     KeyboardMakesRoom()
 
-    fun take(result: ScanResult) {
+    fun take(result: ScanResult, opening: Boolean = false) {
         if (result is ScanResult.Read) {
             scanProblem = null
-            state.lookUp(result.digits)
+            if (opening) state.startWith(result.digits) else state.lookUp(result.digits)
         } else {
             scanProblem = result
         }
@@ -162,7 +162,7 @@ fun NewFoodScreen(
     LaunchedEffect(scanned) {
         if (scanned != null && !tookScan) {
             tookScan = true
-            take(scanned)
+            take(scanned, opening = true)
         }
     }
     DisposableEffect(photos) {

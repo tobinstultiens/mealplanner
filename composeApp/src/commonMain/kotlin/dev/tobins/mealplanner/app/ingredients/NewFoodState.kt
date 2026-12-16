@@ -154,7 +154,7 @@ internal class NewFoodState(
     private var filledByLookup: ProductDraft? = place.filledByLookup
 
     private val start = place.start
-    private val startBarcode = place.startBarcode
+    private var startBarcode = place.startBarcode
 
     val place: Place get() = Place(source, barcode, (lookup as? BarcodeLookup.Answered)?.answer, draft, toCheck, (labelPhoto as? LabelPhoto.Read)?.reading, before, filledByLookup, start, startBarcode)
 
@@ -230,6 +230,16 @@ internal class NewFoodState(
         toCheck = emptySet()
         before = null
         filledByLookup = null
+    }
+
+    /**
+     * Opens the form with the barcode [text] a scan on the screen before read (Log food's "Scan"): it is looked up like any
+     * other, but it is what the form started with, so that it alone is no typing to lose ([unsaved]). A lookup that finds a
+     * product fills the form as ever, and that is a change as before.
+     */
+    fun startWith(text: String) {
+        startBarcode = text
+        lookUp(text)
     }
 
     /** Looks up the barcode in [text] (also what the scanner read) and fills the form with what is found. One lookup at a time. */
