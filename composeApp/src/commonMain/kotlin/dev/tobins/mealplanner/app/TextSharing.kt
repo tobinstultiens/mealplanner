@@ -18,8 +18,13 @@ internal interface TextSharing {
     /** Whether there is a share sheet: always on Android, in a browser only where it has `navigator.share`. */
     val canShare: Boolean
 
-    /** Opens the share sheet with [text]; a sheet the person closes, or one that cannot open, does nothing. */
-    fun share(text: String)
+    /**
+     * Opens the share sheet with [text]; a sheet the person closes, or one that cannot open, does nothing. [onChosen] is
+     * called once when the text was really handed to an app, never when the sheet was closed without a choice (issue 576):
+     * only then does the app look at the clipboard on its return. A browser does not say, and calls it at once, which
+     * changes nothing there because it never looks.
+     */
+    fun share(text: String, onChosen: () -> Unit)
 
     /** Puts [text] on the clipboard; whether that worked. */
     suspend fun copy(text: String): Boolean

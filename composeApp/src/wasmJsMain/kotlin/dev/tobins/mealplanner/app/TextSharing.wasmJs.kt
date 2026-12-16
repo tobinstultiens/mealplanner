@@ -22,8 +22,9 @@ private object BrowserSharing : TextSharing {
     override val readsClipboardByItself = false
     override val canShare: Boolean get() = runCatching { shareAvailable() }.getOrDefault(false)
 
-    override fun share(text: String) {
+    override fun share(text: String, onChosen: () -> Unit) {
         runCatching { shareText(text) }
+        onChosen()
     }
 
     /** False where the page has no clipboard (an address that is not https or localhost) or the browser refused. */

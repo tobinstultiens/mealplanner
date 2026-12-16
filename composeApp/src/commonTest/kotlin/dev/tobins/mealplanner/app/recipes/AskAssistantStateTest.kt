@@ -418,4 +418,28 @@ class AskAssistantStateTest {
         assertTrue(answer in restored)
         assertFalse(answer.reversed() in restored, "kept as a hash, compared as the text")
     }
+
+    /** Issue 576: Share opened and closed without a choice never calls `sent`; the return then reads nothing. */
+    @Test
+    fun aShareSheetClosedWithoutAChoiceArmsNothing() = runTest {
+        val state = state()
+        state.load()
+        var reads = 0
+        assertNull(state.lookAtClipboard(now + 1.minutes) { reads++; answer })
+        assertEquals(0, reads, "the clipboard is not read, so the phone shows no notice")
+        assertFalse(state.watching(now + 1.minutes))
+    }
+
+    /** Issue 576: Share with an app chosen ([AskAssistantState.sent]), then back in the app: one read, and the answer is found. */
+    @Test
+    fun aShareWithAnAppChosenIsLookedAtOnceOnTheReturn() = runTest {
+        val state = state()
+        state.load()
+        state.sent(now)
+        var reads = 0
+        assertNull(state.lookAtClipboard(now + 1.minutes) { reads++; "not an answer yet" })
+        assertEquals(1, reads)
+        assertNotNull(state.lookAtClipboard(now + 2.minutes) { reads++; answer })
+        assertEquals(2, reads)
+    }
 }
