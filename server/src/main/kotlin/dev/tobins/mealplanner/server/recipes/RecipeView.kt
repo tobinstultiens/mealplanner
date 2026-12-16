@@ -52,7 +52,7 @@ class RecipeView(
         val prices = currentPricing()
         return rows.map { row ->
             val lines = store.linesOf(row.id)
-            row.toSummary(nutritionOf(row, lines, resolve), costOf(row, lines, resolve, prices))
+            row.toSummary(nutritionOf(row, lines, resolve), costOf(row, lines, resolve, prices), namesOf(lines, resolve))
         }
     }
 
@@ -67,13 +67,20 @@ class RecipeView(
         val resolve = ingredients.resolver()
         val lines = store.linesOf(id)
         return RecipeDetail(
-            summary = row.toSummary(nutritionOf(row, lines, resolve), costOf(row, lines, resolve, currentPricing())),
+            summary = row.toSummary(nutritionOf(row, lines, resolve), costOf(row, lines, resolve, currentPricing()), namesOf(lines, resolve)),
             ingredients = lines.map { mapped(it, resolve) },
             instructions = row.instructions,
             problems = Json.decodeFromString(row.problemsJson),
             toppings = toppings(id),
         )
     }
+
+    /**
+     * What the apps search a recipe's ingredients by ([RecipeSummary.ingredientNames]): each of [lines]' own text and the name of
+     * the ingredient it means ([resolve]), so that "chicken" finds a line of "kipfilet" linked to Chicken breast and the reverse.
+     */
+    private fun namesOf(lines: List<IngredientLine>, resolve: (IngredientLine) -> Ingredient?): List<String> =
+        lines.flatMap { listOfNotNull(it.item.trim(), resolve(it)?.name) }.filter { it.isNotEmpty() }.distinct()
 
     /** [line] with the ingredient it means ([resolve]) and the weight that counts. */
     internal fun mapped(line: IngredientLine, resolve: (IngredientLine) -> Ingredient?): MappedLine {
@@ -97,7 +104,7 @@ class RecipeView(
         }
     }
 
-    private fun Recipe.toSummary(nutrition: RecipeNutrition?, cost: RecipeCost? = null) = RecipeSummary(
+    private fun Recipe.toSummary(nutrition: RecipeNutrition?, cost: RecipeCost?, ingredientNames: List<String>) = RecipeSummary(
         id = id,
         title = title,
         section = section,
@@ -118,6 +125,7 @@ class RecipeView(
         keepsVacuumDays = keepsVacuumDays?.toInt(),
         standardMeal = standardMeal != 0L,
         edited = editedAt != null,
+        ingredientNames = ingredientNames,
     )
 }
 

@@ -127,6 +127,30 @@ class RecipeLinesTest {
     )
 
     @Test
+    fun aRecipeListsTheTextAndTheLinkedFoodOfItsLinesAndNeverThoseOfAnotherAccount() = testApplication {
+        val http = start()
+        val beef = http.ingredient("Beef", 10, 10.0)
+        http.post("/api/recipes") {
+            setBody(RecipeInput("Bowl", 2, lines = listOf(RecipeLineInput(400.0, "g", "lean ground meat", beef.id), RecipeLineInput(1.0, "piece", "shallot"))))
+        }
+        val bob = createClient {
+            install(ContentNegotiation) { json() }
+            defaultRequest {
+                bearerAuth("bob")
+                contentType(ContentType.Application.Json)
+            }
+        }
+        bob.post("/api/recipes") { setBody(RecipeInput("Secret", 2, lines = listOf(RecipeLineInput(1.0, "piece", "truffle")))) }
+
+        val mine = http.get("/api/recipes").body<List<RecipeSummary>>().single { it.title == "Bowl" }
+        assertEquals(listOf("lean ground meat", "Beef", "shallot"), mine.ingredientNames, "its own text and the linked food's name, each line once")
+        val all = http.get("/api/recipes").body<List<RecipeSummary>>().flatMap { it.ingredientNames }
+        assertFalse("truffle" in all, "another account's recipe is not in my list")
+        assertEquals(listOf("truffle"), bob.get("/api/recipes").body<List<RecipeSummary>>().single { it.title == "Secret" }.ingredientNames)
+        assertEquals(mine.ingredientNames, http.recipe(mine.id).summary.ingredientNames, "the recipe's page says the same")
+    }
+
+    @Test
     fun aLineSavedWithItsIngredientIsThatIngredientWhateverItsTextAndTheAliasesSay() = testApplication {
         val http = start()
         val beef = http.ingredient("Beef", 10, 10.0)

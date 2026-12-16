@@ -205,7 +205,7 @@ class ScreensKeepPlaceTest {
         openTab("Recipes")
         openMyRecipes()
         waitFor("Shakshuka")
-        compose.onNodeWithContentDescription("Search a name or a tag").performTextInput("lentil")
+        compose.onNodeWithContentDescription("Search a name, an ingredient or a tag").performTextInput("lentil")
         waitFor("Lentil soup")
         compose.onAllNodesWithText("Shakshuka").assertCountEquals(0)
 

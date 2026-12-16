@@ -248,7 +248,7 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     // The same word in Dutch: "Receptenbank" does not fit a third of the narrowest phone.
     PART_BANK("Bank", "Bank"),
     PART_BANK_COUNT("Bank\u00A0·\u00A0{0}", "Bank\u00A0·\u00A0{0}"),
-    SEARCH_MINE("Search a name or a tag", "Zoek op naam of label"),
+    SEARCH_MINE("Search a name, an ingredient or a tag", "Zoek op naam, ingrediënt of label"),
     FILTER_ALL("All", "Alle"),
     FILTER_ON_OFFER("On offer\u00A0·\u00A0{0}", "In de aanbieding\u00A0·\u00A0{0}"),
     FILTER_MEALS("Meals", "Maaltijden"),

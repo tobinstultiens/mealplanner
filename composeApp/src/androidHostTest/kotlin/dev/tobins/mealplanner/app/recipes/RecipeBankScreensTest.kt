@@ -148,10 +148,10 @@ class RecipeBankScreensTest {
         val fake = backend()
         showTab(client(fake), RecipesPart.MINE)
         waitForList("Tuna pasta salad")
-        compose.onNodeWithContentDescription("Search a name or a tag").performTextInput("meal prep")
+        compose.onNodeWithContentDescription("Search a name, an ingredient or a tag").performTextInput("meal prep")
         waitFor("Slow-cooked chicken thighs with coconut, lemon and spinach")
         compose.onAllNodesWithText("Tuna pasta salad").assertCountEquals(0)
-        compose.onNodeWithContentDescription("Search a name or a tag").performTextReplacement("pizza")
+        compose.onNodeWithContentDescription("Search a name, an ingredient or a tag").performTextReplacement("pizza")
         waitFor("No recipes match.")
     }
 
