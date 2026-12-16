@@ -239,6 +239,10 @@ class FakeBackend(
         if (parts.getOrNull(1) == "diary" && parts.getOrNull(2) == "usual") {
             return if (method == "POST") logUsual(sent) else json.encodeToString(diaryUsual(query.getValue("time")))
         }
+        // The account's own food of a barcode (issue 523), from [barcodes]; none for any other.
+        if (parts.getOrNull(1) == "diary" && parts.getOrNull(2) == "barcode") {
+            return json.encodeToString(barcodes[parts[3]] ?: dev.tobins.mealplanner.api.ScannedFood())
+        }
         if (parts.getOrNull(1) == "diary" && parts.getOrNull(2) == "week") return diaryWeekRoute(parts[3])
         return when {
             path == "/api/me" -> json.encodeToString(Me("anna", "Anna"))
@@ -313,6 +317,14 @@ class FakeBackend(
         40, "Protein bar chocolate", null, null, null, null, null, false,
         label = LabelNutrition(FoodBasis.PER_100_G, Nutrition(380.0, 31.0, 14.0, 6.5, 32.0, 3.2, 6.0, Salt.sodiumMg(0.48))),
         portions = listOf(Portion("bar", grams = 45.0)),
+    )
+
+    /**
+     * The account's own foods by barcode, for the scanner (issue 523): the diary's protein bar, logged 6 times, last as one
+     * bar. A test may add its own.
+     */
+    internal val barcodes: MutableMap<String, dev.tobins.mealplanner.api.ScannedFood> = java.util.concurrent.ConcurrentHashMap(
+        mapOf(SCANNED_BAR to dev.tobins.mealplanner.api.ScannedFood(proteinBar, timesLogged = 6, lastAmount = 1.0, lastUnit = "bar")),
     )
 
     init {
@@ -408,6 +420,9 @@ class FakeBackend(
     companion object {
         /** The day all pictures are taken on: a Wednesday. */
         const val TODAY = "2026-11-18"
+
+        /** The barcode of the diary's protein bar, which the account has (see [barcodes]). */
+        const val SCANNED_BAR = "8710000123456"
         val WEEK_START = mondayOf(TODAY)
 
         /** Made-up barcodes of the product lookup ([productLookup]): AH has it without a table. */

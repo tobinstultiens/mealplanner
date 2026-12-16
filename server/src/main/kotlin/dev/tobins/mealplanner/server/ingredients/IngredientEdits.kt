@@ -7,10 +7,11 @@ import dev.tobins.mealplanner.api.Portion
 import dev.tobins.mealplanner.nutrition.portionKey
 import dev.tobins.mealplanner.nutrition.portionNameProblem
 import dev.tobins.mealplanner.server.NotFoundException
+import dev.tobins.mealplanner.server.ingredients.products.ProductFinder
 
 /**
- * Writes an ingredient's values once they are checked: its name, NEVO food and weights, its own label and its portions,
- * for a new ingredient or one replaced. It moves no tick: [Catalogue] runs these inside its [Catalogue.linking], as
+ * Writes an ingredient's values once they are checked: its name, NEVO food and weights, its own label, its portions and
+ * the barcode it was scanned or typed with (issue 523), for a new ingredient or one replaced. It moves no tick: [Catalogue] runs these inside its [Catalogue.linking], as
  * [TextMappings] does. It reads and writes through [store], built for the account.
  */
 class IngredientEdits(private val store: IngredientStore, private val foods: NevoFoods) {
@@ -23,6 +24,7 @@ class IngredientEdits(private val store: IngredientStore, private val foods: Nev
         )
         saveLabel(id, input.label)
         input.portions?.let { savePortions(id, it) }
+        input.barcode?.let { store.setBarcode(id, ProductFinder.barcodeOf(it)) }
         return checkNotNull(store.ingredient(id)).toIngredient(store.portionsOf(id), foods)
     }
 
@@ -39,6 +41,7 @@ class IngredientEdits(private val store: IngredientStore, private val foods: Nev
         )
         saveLabel(id, input.label)
         input.portions?.let { savePortions(id, it) }
+        input.barcode?.let { store.setBarcode(id, ProductFinder.barcodeOf(it)) }
         return checkNotNull(store.ingredient(id)).toIngredient(store.portionsOf(id), foods)
     }
 
@@ -75,6 +78,7 @@ class IngredientEdits(private val store: IngredientStore, private val foods: Nev
         }
         input.label?.let(::validateLabel)
         input.portions?.let(::validatePortions)
+        input.barcode?.let(ProductFinder::barcodeOf)
     }
 
     /**

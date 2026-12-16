@@ -207,3 +207,14 @@ INSERT OR REPLACE INTO weight (userId, date, kg) VALUES (?, ?, ?);
 
 deleteWeight:
 DELETE FROM weight WHERE userId = ? AND date = ?;
+
+-- How often the account logged its food :ingredientId (issue 523).
+countFoodLogged:
+SELECT count(*) FROM foodLog WHERE userId = :userId AND ingredientId = :ingredientId;
+
+-- The amount and unit the account logged its food :ingredientId in last, as selectRecentFoods takes it.
+selectLastOfFood:
+SELECT amount, unit FROM foodLog
+WHERE userId = :userId AND ingredientId = :ingredientId AND amount IS NOT NULL AND unit IS NOT NULL
+ORDER BY julianday(pickedAt) DESC, id DESC
+LIMIT 1;

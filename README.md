@@ -631,6 +631,30 @@ and `kcal` and `proteinG` may be NULL. Every entry kept its id and everything it
 carried over, so an id once removed is not given again. `DiaryRealDataTest` checks this on a copy of a real database:
 `DIARY_DB=/path/to/mealplanner.db ./gradlew :server:test --tests '*DiaryRealDataTest*' -i` (the file is copied, not opened).
 
+### The scanner
+
+Beside "Log food" on the diary, a round button with a barcode and no word (its spoken name is "Scan a barcode") opens the
+scanner in one press (`tracking/ScannerScreen.kt`, `ScannerState.kt`, issue 523), drawn from `docs/design/log-ux/Scan.dc.html`.
+It is there where the phone has a camera; the browser has none and logs a product through "Log food". "Scan" on Log food
+opens the same scanner (see "Logging food").
+
+- The scanner is drawn over the whole app, dark whatever the theme: close, "Logs on Wed 9 Dec at 16:00" (the day the diary
+  shows, at the time it was opened) and the torch where the camera has one; the camera's picture in the aiming frame, a line
+  under it, and "Type the number instead", which asks for the digits under the barcode and looks them up as a reading is.
+  The camera is asked for on the first press, here; refused or not there, the line says so and the number can still be typed.
+- A barcode is asked of the server (`GET /api/diary/barcode/{code}`). A product the account has opens a sheet over the camera:
+  "Found in your foods", its name, how often it was logged and the amount of last time; less and more (one of a portion, 5 g of
+  grams), the kcal, what it weighs and its protein; its units (its first portion, grams, its other portions). Back closes the sheet.
+- "Log at 16:00" logs it with the foods waiting as one group (`POST /api/diary/usual`) and returns to the diary, whose bar
+  names what was logged with "Undo" for five seconds. "Add, scan next" puts it with the foods waiting, shown at the bottom
+  with "Log at 16:00", and reads the next barcode (the same one only after three seconds, while the pack is taken away); a
+  food scanned again is one food, its amounts added up.
+- A barcode the account has no food of opens Log food with the foods waiting picked, in the new-food form for that barcode,
+  which looks it up at the stores as before. Closing the scanner with foods waiting opens Log food with them picked;
+  without, it returns to the diary.
+- A food saved in the new-food form after its barcode was looked up keeps the barcode (`IngredientInput.barcode`), so that
+  the next scan finds it without asking a store.
+
 ### Logging food
 
 "Log food" on the diary opens a screen of its own (`tracking/LogFoodScreen.kt`, `LogFoodState.kt`, issue 468), drawn from
@@ -659,9 +683,11 @@ carried over, so an id once removed is not given again. `DiaryRealDataTest` chec
   do not log it twice.
 - "Save what is picked below as a new combo" on the Combos list asks for a name and saves the picked foods as a combo, which is
   picked in their place.
-- "Scan" opens the camera at once where the phone has one, asking for it there the first time; closing it leaves Log food as it
-  was, and a barcode read (or the camera refused) goes on to the new-food form as a scan there does. Without a camera, and in the
-  browser, "Scan" opens the form, where the barcode is typed. "Type" opens the new-food form (see "The new-food form" below); a
+- "Scan" opens the scanner (see "The scanner") in one press where the phone has a camera, with the foods picked on Log food
+  waiting in it and the combos and recipes picked counted with them. A product the account has opens its sheet; "Log at" there
+  logs it with everything picked here, as "Log at" below does; closing the scanner comes back with the foods waiting picked; a
+  barcode the account has no food of goes on to the new-food form, which looks it up. Without a camera, and in the browser,
+  "Scan" opens the form, where the barcode is typed. "Type" opens the new-food form (see "The new-food form" below); a
   food saved there comes back picked, as one portion of it when it has one. "Photo" is offered where the phone has a camera.
 
 ### The new-food form
@@ -746,6 +772,15 @@ Routes:
 - `POST /api/diary/usual` with `{"date": "2026-11-18", "time": "16:20", "name": "Afternoon snack", "foods": [{"ingredientId":
   7, "amount": 2, "unit": "bar"}]}` (201) logs the `foods` as `POST /api/diary/foods` does, as one group that carries `name`
   when there is one (a combo's), and answers a `UsualLogged`: the `day` as it is then and the `entryIds` this request created.
+
+- `GET /api/diary/barcode/{8 to 14 digits}` (issue 523) answers a `ScannedFood`: the account's own `food` of the barcode
+  with how many entries it has (`timesLogged`) and the `lastAmount` and `lastUnit` it was logged in last, or `{}` (no food)
+  when the account has none. The account's foods are asked first, and never another account's: a food saved with the
+  barcode (the table `ingredientBarcode`, version 33 of the database, `32.sqm`), else one whose label Open Food Facts gave
+  for it (`off:<barcode>`). Only then AH, for a food saved from AH before its barcode was kept: AH tells the product's id,
+  which that food's label names (`ah:<id>`). A barcode is read as the lookup reads it (a 12-digit UPC-A is its EAN-13).
+  `POST /api/ingredients` and `PUT /api/ingredients/{id}` take an optional `barcode`, which becomes that food's barcode in
+  the account, whichever food had it before; 400 for one that is not 8 to 14 digits.
 
 404 for a combo, group or ingredient not in the account, 400 for a name that is blank or a food that cannot be logged.
 

@@ -30,7 +30,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +68,7 @@ import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ingredients.FoodSource
 import dev.tobins.mealplanner.app.ingredients.BarcodeScanner
 import dev.tobins.mealplanner.app.ingredients.NewFoodScreen
+import dev.tobins.mealplanner.app.ingredients.ScanResult
 import dev.tobins.mealplanner.app.ingredients.rememberBarcodeScanner
 import dev.tobins.mealplanner.app.ingredients.rememberLabelPhotoReader
 import dev.tobins.mealplanner.app.ui.AppIcons
@@ -87,6 +87,7 @@ import dev.tobins.mealplanner.app.ui.PrimaryButton
 import dev.tobins.mealplanner.app.ui.hairlineShadow
 import dev.tobins.mealplanner.app.ui.numeric
 import dev.tobins.mealplanner.app.ui.reasonOf
+import kotlinx.serialization.json.Json
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.math.roundToInt
@@ -108,16 +109,23 @@ internal fun timeNow(): String =
  *
  * Issue 521 (`docs/design/log-ux/Search.dc.html`): the search has the focus with the keyboard up when the screen opens and
  * after each food added; the header says the day beside the time; a food's name opens the amount sheet ([AmountSheet]) with
- * "Add to the meal" and "Log at"; and "Scan" opens the [scanner]'s camera at once where there is one, its result going on to
- * the new-food form (elsewhere it opens the form, where the barcode is typed).
+ * "Add to the meal" and "Log at"; and "Scan" opens the [scanner]'s camera at once where there is one (elsewhere it opens
+ * the new-food form, where the barcode is typed).
+ *
+ * Issue 523: "Scan" opens the diary's scanner ([OpenScanner]) over Log food, with the foods picked here waiting in it. A
+ * product of the account's opens its sheet there; "Log at" logs what the scanner and Log food have together; closing it
+ * comes back here with the foods waiting picked; a barcode the account has no food of goes on to the new-food form.
  */
 @Composable
 fun LogFoodScreen(api: ApiClient, date: String, onBack: () -> Unit, onDone: () -> Unit) =
     LogFoodScreen(api, date, onBack, onDone, rememberBarcodeScanner())
 
-/** [LogFoodScreen] with the [scanner] given, which a test gives as a fake camera. */
+/**
+ * [LogFoodScreen] with the [scanner] given, which a test gives as a fake camera, opening at [start] when it is given: the
+ * diary's scanner hands on the foods waiting picked, and a barcode the account has no food of in the new-food form (issue 523).
+ */
 @Composable
-internal fun LogFoodScreen(api: ApiClient, date: String, onBack: () -> Unit, onDone: () -> Unit, scanner: BarcodeScanner?) {
+internal fun LogFoodScreen(api: ApiClient, date: String, onBack: () -> Unit, onDone: () -> Unit, scanner: BarcodeScanner?, start: LogFoodState.Place? = null) {
     val t = LocalStrings.current
     val latest = rememberUpdatedState(t)
     val snackbar = remember { SnackbarHostState() }
@@ -126,13 +134,14 @@ internal fun LogFoodScreen(api: ApiClient, date: String, onBack: () -> Unit, onD
     // What it loads, sends and shows while that runs or fails is the state's; the composable draws it. The state keeps the
     // time, the search and what is picked for a re-created activity.
     fun newState(place: LogFoodState.Place) = LogFoodState(server, scope, { latest.value }, { snackbar.showSnackbar(it) }, place)
-    val state = rememberSaveable(server, date, saver = LogFoodState.saver(::newState)) { newState(LogFoodState.start(date, timeNow())) }
+    val state = rememberSaveable(server, date, saver = LogFoodState.saver(::newState)) { newState(start ?: LogFoodState.start(date, timeNow())) }
     // Photographing a label is offered where the phone has a camera to do it with; the browser has none.
     val photos = rememberLabelPhotoReader() != null
-    // "Scan" opens the camera at once where the phone has one (issue 521); what it reads goes on to the new-food form.
-    DisposableEffect(scanner, state) {
-        scanner?.onResult = state::scanned
-        onDispose { scanner?.onResult = null }
+    // The scanner open over Log food (issue 523), at the place it opened at; kept for a re-created activity, as it keeps its own.
+    var scanningFrom by rememberSaveable { mutableStateOf<String?>(null) }
+    fun openScanner() {
+        val start = state.toScanner() ?: return
+        scanningFrom = Json.encodeToString(ScannerState.Place.serializer(), start)
     }
     var namingCombo by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state, state.reloads) { state.loadAll() }
@@ -182,7 +191,7 @@ internal fun LogFoodScreen(api: ApiClient, date: String, onBack: () -> Unit, onD
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     Search(state, Modifier.focusRequester(search))
-                    NewFood(photos = photos, onPick = { source -> if (source == FoodSource.BARCODE && scanner != null) scanner.scan() else state.addNew(source) })
+                    NewFood(photos = photos, onPick = { source -> if (source == FoodSource.BARCODE && scanner != null) openScanner() else state.addNew(source) })
                     if (!state.searching) Tabs(state.tab, onShow = state::show)
                     ListNote(state)
                     ListCard(
@@ -217,6 +226,25 @@ internal fun LogFoodScreen(api: ApiClient, date: String, onBack: () -> Unit, onD
             focus.clearFocus()
             keyboard?.hide()
         }
+    }
+    scanningFrom?.let { from ->
+        OpenScanner(
+            api, { Json.decodeFromString(ScannerState.Place.serializer(), from) }, scanner,
+            onClose = { scanning ->
+                scanningFrom = null
+                state.fromScanner(scanning.picks)
+            },
+            onNew = { scanning, barcode ->
+                scanningFrom = null
+                state.fromScanner(scanning.picks, back = false)
+                state.scanned(ScanResult.Read(barcode))
+            },
+            onHandBack = { foods ->
+                scanningFrom = null
+                state.fromScanner(foods, back = false)
+                state.log(onDone)
+            },
+        )
     }
     if (namingCombo) {
         ComboNameDialog(onDismiss = { namingCombo = false }, onSave = { name -> namingCombo = false; state.saveCombo(name) })

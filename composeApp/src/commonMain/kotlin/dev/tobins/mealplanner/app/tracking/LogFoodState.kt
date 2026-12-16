@@ -406,6 +406,35 @@ internal class LogFoodState(
         newFood = FoodSource.BARCODE
     }
 
+    /**
+     * "Scan" (issue 523): the place the scanner opens at, logging at [time] on [date], with the foods picked here waiting in
+     * it. They are taken out of what is picked while the scanner is open and come back with [fromScanner]; the combos and
+     * recipes picked stay here and are counted in the scanner. A food not in the catalogue (still loading) stays here too.
+     * Null while something is being logged.
+     */
+    fun toScanner(): ScannerState.Place? {
+        if (busy) return null
+        val foods = ingredients.orEmpty().associateBy { it.id }
+        val handed = picks.filterIsInstance<Pick.OfFood>().filter { it.ingredientId in foods }
+        val staying = picks.filterNot { it in handed }
+        picks.removeAll(handed)
+        return ScannerState.fromLogFood(
+            date, time,
+            handed.map { ScannerState.Waiting(foods.getValue(it.ingredientId), it.amount, it.unit) },
+            ScannerState.OnLogFood(staying.size, staying.sumOf { kcalOf(it) ?: 0 }),
+        )
+    }
+
+    /**
+     * The scanner was left: its foods waiting ([foods]; those it was handed among them) are picked again, each in its amount.
+     * Closed onto Log food ([back]), the search asks the focus back, which the scanner took; not when Log food is left at
+     * once (logged) or the new-food form opens.
+     */
+    fun fromScanner(foods: List<Pick.OfFood>, back: Boolean = true) {
+        foods.forEach(::pick)
+        if (back) searchFocus++
+    }
+
     /** Opens the new-food form to add a food that was not found, with the source the person chose. */
     fun addNew(source: FoodSource) {
         scanned = null

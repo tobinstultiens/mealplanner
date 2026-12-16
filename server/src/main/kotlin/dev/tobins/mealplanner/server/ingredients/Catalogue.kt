@@ -5,6 +5,7 @@ import dev.tobins.mealplanner.api.FoodBasis
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.LabelNutrition
+import dev.tobins.mealplanner.api.LabelSource
 import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.api.Portion
 import dev.tobins.mealplanner.api.Store
@@ -49,6 +50,16 @@ class Catalogue(private val store: IngredientStore, private val foods: NevoFoods
     }
 
     fun find(id: Long): Ingredient? = store.ingredient(id)?.toIngredient()
+
+    /**
+     * The account's food of [barcode] (digits as `ProductFinder.barcodeOf` gives them), found without asking a store (issue
+     * 523): the food saved with it, else one whose label Open Food Facts gave for it. Null when the account has none.
+     */
+    fun byBarcode(barcode: String): Ingredient? =
+        (store.byBarcode(barcode) ?: store.byLabelSource(LabelSource(LabelSource.Origin.OPEN_FOOD_FACTS, barcode).toString()))?.toIngredient()
+
+    /** The account's first food whose label came from AH's product [productId], changed by hand or not; null when it has none. */
+    fun byAhProduct(productId: Long): Ingredient? = store.byLabelSource(LabelSource(LabelSource.Origin.AH, productId.toString()).toString())?.toIngredient()
 
     /** A new ingredient ([IngredientEdits.insert]); a text its name links has its ticks moved ([linking]). */
     fun create(input: IngredientInput): Ingredient = linking { edits.insert(input) }

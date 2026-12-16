@@ -308,9 +308,15 @@ class MigrationTest {
 
     /** Version 32 added the week's picks (31.sqm, issue 471): a table, and the log's column of the pick a serving was eaten of. */
     private fun dropWeekPicks(statement: Statement) {
+        dropBarcodes(statement)
         statement.execute("DROP INDEX foodLog_pick")
         statement.execute("ALTER TABLE foodLog DROP COLUMN pickId")
         statement.execute("DROP TABLE weekPick")
+    }
+
+    /** Version 33 added the barcodes of the account's products (32.sqm, issue 523): a table with its index. */
+    private fun dropBarcodes(statement: Statement) {
+        statement.execute("DROP TABLE ingredientBarcode")
     }
 
     /** The columns of the log 29.sqm adds. */
@@ -1412,7 +1418,7 @@ class MigrationTest {
         openDatabase(fresh).first.close()
         assertEquals(shapes(fresh), shapes(url), "every table as a fresh database has it")
         assertEquals("ok" to "", single(url, "PRAGMA integrity_check") to single(url, "PRAGMA foreign_key_check"))
-        assertEquals(before, Triple(counts(), recipes(), everythingBut(url, "recipe", "recipeIngredient", "planPick", "offerExclusion", "accountRequest", "ingredientPortion", "foodLogGroup", "combo", "comboFood", "weekPick")), "every row as it was, in every table")
+        assertEquals(before, Triple(counts(), recipes(), everythingBut(url, "recipe", "recipeIngredient", "planPick", "offerExclusion", "accountRequest", "ingredientPortion", "foodLogGroup", "combo", "comboFood", "weekPick", "ingredientBarcode")), "every row as it was, in every table")
         assertEquals(lines, rowsOf(url, "recipeIngredient", lineColumns))
         assertEquals("0", single(url, "SELECT group_concat(DISTINCT standardMeal) FROM recipe"), "no recipe is a standard meal")
 
@@ -1476,7 +1482,7 @@ class MigrationTest {
         assertEquals("ok" to "", single(url, "PRAGMA integrity_check") to single(url, "PRAGMA foreign_key_check"))
         assertEquals(
             before,
-            Triple(counts(), recipes(), everythingBut(url, "planPick", "recipe", "recipeIngredient", "offerExclusion", "accountRequest", "ingredientPortion", "foodLogGroup", "combo", "comboFood", "weekPick")),
+            Triple(counts(), recipes(), everythingBut(url, "planPick", "recipe", "recipeIngredient", "offerExclusion", "accountRequest", "ingredientPortion", "foodLogGroup", "combo", "comboFood", "weekPick", "ingredientBarcode")),
             "every row as it was, in every table",
         )
         assertEquals("0", single(url, "SELECT count(*) FROM planPick"), "no dinner chosen, no recipe hidden")
@@ -1525,7 +1531,7 @@ class MigrationTest {
         openDatabase(fresh).first.close()
         assertEquals(shapes(fresh), shapes(url), "every table as a fresh database has it")
         assertEquals("ok" to "", single(url, "PRAGMA integrity_check") to single(url, "PRAGMA foreign_key_check"))
-        assertEquals(before, counts() to everythingBut(url, "offerExclusion", "accountRequest", "ingredientPortion", "foodLogGroup", "combo", "comboFood", "weekPick"), "every row as it was, in every table")
+        assertEquals(before, counts() to everythingBut(url, "offerExclusion", "accountRequest", "ingredientPortion", "foodLogGroup", "combo", "comboFood", "weekPick", "ingredientBarcode"), "every row as it was, in every table")
         assertEquals("0", single(url, "SELECT count(*) FROM offerExclusion"), "no exclusion yet")
 
         // Alice says Jumbo's Hela curry is no curry powder; Bob's match stays.
@@ -1565,7 +1571,7 @@ class MigrationTest {
         openDatabase(fresh).first.close()
         assertEquals(shapes(fresh), shapes(url), "every table as a fresh database has it")
         assertEquals("ok" to "", single(url, "PRAGMA integrity_check") to single(url, "PRAGMA foreign_key_check"))
-        assertEquals(before, counts() to everythingBut(url, "accountRequest", "ingredientPortion", "foodLogGroup", "combo", "comboFood", "weekPick"), "every row as it was, in every table")
+        assertEquals(before, counts() to everythingBut(url, "accountRequest", "ingredientPortion", "foodLogGroup", "combo", "comboFood", "weekPick", "ingredientBarcode"), "every row as it was, in every table")
         assertEquals("0", single(url, "SELECT count(*) FROM accountRequest"), "nobody asked yet")
         // The user names of the accounts there are, in any case, are not to be had.
         assertEquals(listOf(1L, 1L, 0L), listOf("ALICE", "bob", "carl").map { db.registrationQueries.countAccountsNamed(it).executeAsOne() })
@@ -1638,7 +1644,7 @@ class MigrationTest {
         openDatabase(fresh).first.close()
         assertEquals(shapes(fresh), shapes(url), "every table as a fresh database has it")
         assertEquals("ok" to "", single(url, "PRAGMA integrity_check") to single(url, "PRAGMA foreign_key_check"))
-        val after = listOf(counts(), rows(), everythingBut(url, "recipe", "recipeIngredient", "ingredientPortion", "foodLogGroup", "combo", "comboFood", "weekPick"))
+        val after = listOf(counts(), rows(), everythingBut(url, "recipe", "recipeIngredient", "ingredientPortion", "foodLogGroup", "combo", "comboFood", "weekPick", "ingredientBarcode"))
         assertEquals(before, after, "every row as it was, in every table")
         assertEquals("1:0,2:0,3:0,4:1,5:0,6:0", removed(), "the taken soup is no longer marked; the bank's curry whose file left still is")
         assertEquals("", single(url, "SELECT group_concat(id) FROM recipeIngredient WHERE ingredientId IS NOT NULL"), "no line has an ingredient of its own")
@@ -1739,7 +1745,7 @@ class MigrationTest {
         openDatabase(fresh).first.close()
         assertEquals(shapes(fresh), shapes(url), "every table as a fresh database has it")
         assertEquals("ok" to "", single(url, "PRAGMA integrity_check") to single(url, "PRAGMA foreign_key_check"))
-        assertEquals(before, listOf(counts(), rowsOf(url, "ingredient", ingredientColumns), everythingBut(url, "ingredient", "ingredientPortion", "foodLogGroup", "combo", "comboFood", "weekPick")), "every row as it was")
+        assertEquals(before, listOf(counts(), rowsOf(url, "ingredient", ingredientColumns), everythingBut(url, "ingredient", "ingredientPortion", "foodLogGroup", "combo", "comboFood", "weekPick", "ingredientBarcode")), "every row as it was")
         assertEquals("0", single(url, "SELECT count(*) FROM ingredient WHERE " + labelColumns.joinToString(" OR ") { "$it IS NOT NULL" }), "no values of its own")
         assertEquals("0", single(url, "SELECT count(*) FROM ingredientPortion"), "no portions")
 
@@ -1805,7 +1811,7 @@ class MigrationTest {
         val recipeColumns = columns(url, "recipe")
         val mealColumns = columns(url, "planMeal")
         fun meals() = single(url, "SELECT ${mealColumns.joinToString(" || '|' || ") { "coalesce($it, 'NULL')" }} FROM planMeal ORDER BY userId, weekStart, day, slot")
-        fun rows() = listOf(counts(), rowsOf(url, "recipe", recipeColumns), meals(), everythingBut(url, "recipe", "planMeal", "foodLogGroup", "combo", "comboFood", "weekPick"))
+        fun rows() = listOf(counts(), rowsOf(url, "recipe", recipeColumns), meals(), everythingBut(url, "recipe", "planMeal", "foodLogGroup", "combo", "comboFood", "weekPick", "ingredientBarcode"))
         val before = rows()
 
         val (driver, db) = openDatabase(url)
@@ -1863,7 +1869,7 @@ class MigrationTest {
         val tables = single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(",")
         fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
         val logColumns = columns(url, "foodLog")
-        fun rows() = listOf(counts(), rowsOf(url, "foodLog", logColumns), everythingBut(url, "foodLog", "foodLogGroup", "combo", "comboFood", "weekPick"))
+        fun rows() = listOf(counts(), rowsOf(url, "foodLog", logColumns), everythingBut(url, "foodLog", "foodLogGroup", "combo", "comboFood", "weekPick", "ingredientBarcode"))
         val before = rows()
 
         val (driver, db) = openDatabase(url)
@@ -1932,7 +1938,7 @@ class MigrationTest {
         val tables = single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(",")
         fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
         val logColumns = columns(url, "foodLog")
-        fun rows() = listOf(counts(), rowsOf(url, "foodLog", logColumns), everythingBut(url, "foodLog", "foodLogGroup", "combo", "comboFood", "weekPick"))
+        fun rows() = listOf(counts(), rowsOf(url, "foodLog", logColumns), everythingBut(url, "foodLog", "foodLogGroup", "combo", "comboFood", "weekPick", "ingredientBarcode"))
         val before = rows()
         assertEquals("7", single(url, "SELECT seq FROM sqlite_sequence WHERE name = 'foodLog'"))
 
@@ -2012,7 +2018,7 @@ class MigrationTest {
         }
         val tables = single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(",")
         fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
-        fun rows() = listOf(counts(), rowsOf(url, "foodLogGroup", listOf("id", "userId")), everythingBut(url, "foodLogGroup", "combo", "comboFood", "weekPick"))
+        fun rows() = listOf(counts(), rowsOf(url, "foodLogGroup", listOf("id", "userId")), everythingBut(url, "foodLogGroup", "combo", "comboFood", "weekPick", "ingredientBarcode"))
         val before = rows()
 
         val (driver, db) = openDatabase(url)
@@ -2075,7 +2081,7 @@ class MigrationTest {
         }
         val tables = single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(",")
         fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
-        fun rows() = listOf(counts(), everythingBut(url, "weekPick"))
+        fun rows() = listOf(counts(), everythingBut(url, "weekPick", "ingredientBarcode"))
         val before = rows()
 
         val (driver, db) = openDatabase(url)
@@ -2099,6 +2105,45 @@ class MigrationTest {
         assertEquals("Stew" to listOf(300.0, 40.0, 0.0, 8.0, 2.0), logged.name to logged.entries.single().let { listOf(it.kcal, it.proteinG, it.carbsG, it.fatG, it.fibreG) })
         assertEquals(1 to 1, scope(1).recipes.picks.week(week).picks.single().let { it.servingsEaten to it.servingsLeft })
         assertEquals(emptyList(), scope(2).recipes.picks.week(week).picks)
+        driver.close()
+    }
+
+    @Test
+    fun aVersionThirtyTwoDatabaseKeepsEveryRowAndItsFoodsHaveNoBarcodeYet() {
+        val file = createTempFile("v32", ".db").toFile().apply { delete() }
+        val url = "jdbc:sqlite:${file.path}"
+        openDatabase(url).first.close()
+        DriverManager.getConnection(url).use { connection ->
+            connection.createStatement().use { statement ->
+                dropBarcodes(statement)
+                statement.execute("INSERT INTO appUser (id, subject, createdAt) VALUES (1, 'alice', '2026-01-01T00:00:00Z'), (2, 'bob', '2026-01-01T00:00:00Z')")
+                statement.execute(
+                    "INSERT INTO ingredient (id, userId, name, isStaple, labelBasis, labelKcal, labelSource) VALUES " +
+                        "(1, 1, 'Muesli', 0, 'PER_100_G', 380, 'off:8710000000005'), (2, 2, 'Bar', 0, 'PER_100_G', 360, NULL)",
+                )
+                statement.execute("PRAGMA user_version = 32")
+            }
+        }
+        val tables = single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(",")
+        fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
+        fun rows() = listOf(counts(), everythingBut(url, "ingredientBarcode"))
+        val before = rows()
+
+        val (driver, db) = openDatabase(url)
+
+        assertEquals(Database.Schema.version.toInt(), version(url))
+        val fresh = "jdbc:sqlite:${createTempFile("fresh", ".db").toFile().apply { delete() }.path}"
+        openDatabase(fresh).first.close()
+        assertEquals(shapes(fresh), shapes(url), "every table as a fresh database has it")
+        assertEquals("ok" to "", single(url, "PRAGMA integrity_check") to single(url, "PRAGMA foreign_key_check"))
+        assertEquals(before, rows(), "every row as it was")
+        assertEquals("0", single(url, "SELECT count(*) FROM ingredientBarcode"))
+
+        val foods = NevoFoods(FoodStore(db))
+        fun catalogue(id: Long) = IngredientScope(db, foods, id).catalogue
+        // Alice's muesli from Open Food Facts is found by its barcode at once; Bob has no food of it.
+        assertEquals("Muesli", catalogue(1).byBarcode("8710000000005")?.name)
+        assertEquals(null, catalogue(2).byBarcode("8710000000005"))
         driver.close()
     }
 

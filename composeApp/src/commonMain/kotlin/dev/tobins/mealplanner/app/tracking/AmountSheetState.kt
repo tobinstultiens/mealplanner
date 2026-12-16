@@ -38,12 +38,18 @@ class AmountSheetState(place: Place, private val decimal: Char = FormatLocale.En
         val typed: String? = null,
         val unit: String = startUnit,
         val selected: Boolean = true,
+        /**
+         * The scanner's short form of the sheet (issue 523, `Scan.dc.html`): every portion of the food is a unit, its first one
+         * first and grams after it, and the amount goes by [less] and [more] instead of the keys.
+         */
+        val everyPortion: Boolean = false,
     )
 
     val food: Ingredient = place.food
     val startAmount: Double = place.startAmount
     val startUnit: String = place.startUnit
     val lastTime: Boolean = place.lastTime
+    private val everyPortion: Boolean = place.everyPortion
 
     /** What is typed, with a point as the decimal separator, as the keys made it. */
     private var typed: String by mutableStateOf(place.typed ?: plain(place.startAmount))
@@ -56,7 +62,7 @@ class AmountSheetState(place: Place, private val decimal: Char = FormatLocale.En
     var selected: Boolean by mutableStateOf(place.selected)
         private set
 
-    val place: Place get() = Place(food, startAmount, startUnit, lastTime, typed, unit, selected)
+    val place: Place get() = Place(food, startAmount, startUnit, lastTime, typed, unit, selected, everyPortion)
 
     /** The number as the sheet shows it, with the language's decimal separator; `0` while nothing is typed. */
     val text: String get() = typed.ifEmpty { "0" }.replace('.', decimal)
@@ -64,10 +70,21 @@ class AmountSheetState(place: Place, private val decimal: Char = FormatLocale.En
     /** The amount typed, or null while it is nothing (no number, or zero). */
     val amount: Double? get() = typed.toDoubleOrNull()?.takeIf { it > 0 }
 
-    /** The base unit of the food (millilitres for a drink counted per 100 ml, else grams), then its portion, then the unit it opened in when that is another one. */
+    /**
+     * The base unit of the food (millilitres for a drink counted per 100 ml, else grams), then its portion, then the unit it
+     * opened in when that is another one. In the scanner's form ([Place.everyPortion]) a food with portions has them all,
+     * the first one before the base unit.
+     */
     val units: List<String> = buildList {
-        add(baseUnit(food))
-        portionUnit(food)?.let(::add)
+        val portions = food.portions.map { it.name }
+        if (everyPortion && portions.isNotEmpty()) {
+            add(portions.first())
+            add(baseUnit(food))
+            addAll(portions.drop(1))
+        } else {
+            add(baseUnit(food))
+            portionUnit(food)?.let(::add)
+        }
         if (none { portionKey(it) == portionKey(startUnit) } && food.units.any { portionKey(it) == portionKey(startUnit) }) add(startUnit)
     }
 
@@ -108,6 +125,30 @@ class AmountSheetState(place: Place, private val decimal: Char = FormatLocale.En
         typed = if (after.length <= MAX_LENGTH) after else before
     }
 
+    /**
+     * One step less of the [unit] (issue 523): 5 of grams or millilitres, else one; nothing while that would leave nothing.
+     * The number is no longer selected.
+     */
+    fun less() {
+        val now = amount ?: return
+        val after = now - step(unit)
+        if (after > 0) set(after)
+    }
+
+    /** One step more of the [unit], as [less] goes down; nothing when that would weigh more than a food may ([MealFoodInput.MAX_GRAMS]). */
+    fun more() {
+        val after = (amount ?: 0.0) + step(unit)
+        if ((amountOf(food, after, unit).grams ?: 0.0) <= MealFoodInput.MAX_GRAMS) set(after)
+    }
+
+    /** What [less] and [more] change the amount by in [unit]. */
+    private fun step(unit: String): Double = if (unit == baseUnit(food)) BASE_STEP else 1.0
+
+    private fun set(amount: Double) {
+        typed = plain(amount)
+        selected = false
+    }
+
     /** Erases the last character, or the whole number while it is selected. */
     fun erase() {
         typed = if (selected) "" else typed.dropLast(1)
@@ -140,6 +181,9 @@ class AmountSheetState(place: Place, private val decimal: Char = FormatLocale.En
     companion object {
         /** More characters than a food's amount needs: `1234` g, `2.25` portions. */
         const val MAX_LENGTH = 5
+
+        /** What [less] and [more] change an amount in grams or millilitres by, as `Scan.dc.html` steps them. */
+        const val BASE_STEP = 5.0
 
         /** The unit a food is weighed in: millilitres for a drink counted per 100 ml, else grams. */
         fun baseUnit(food: Ingredient): String = if (food.values?.basis == FoodBasis.PER_100_ML) "ml" else "g"

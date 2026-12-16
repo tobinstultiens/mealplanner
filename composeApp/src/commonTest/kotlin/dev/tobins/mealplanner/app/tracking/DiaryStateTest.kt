@@ -369,6 +369,25 @@ class DiaryStateTest {
     }
 
     @Test
+    fun whatTheScannerLoggedShowsOnTheBarAndTheDayIsAskedAgainAndUndoRemovesItsEntries() = runTest {
+        val server = usualServer()
+        val screen = screen(server)
+        screen.state.refresh()
+        val reloads = screen.state.reloads
+
+        screen.state.scanned(wednesday, DiaryState.JustLogged("Protein bar, caramel", 198, listOf(skyr.id)))
+        assertEquals(reloads + 1, screen.state.reloads, "the day is asked again, with what the scanner logged")
+        assertEquals("Protein bar, caramel" to 198, screen.state.justLogged?.let { it.name to it.kcal })
+        screen.state.undo()
+        settle()
+        assertEquals(listOf("remove ${skyr.id}"), server.asked.filter { it.startsWith("remove") })
+
+        // Logged on another day than the one shown: no bar here.
+        screen.state.scanned(monday, DiaryState.JustLogged("Skyr", 60, listOf(1)))
+        assertNull(screen.state.justLogged)
+    }
+
+    @Test
     fun aLogThatAnswersAfterAnotherDayWasShownShowsNoBar() = runTest {
         val server = usualServer()
         val screen = screen(server)

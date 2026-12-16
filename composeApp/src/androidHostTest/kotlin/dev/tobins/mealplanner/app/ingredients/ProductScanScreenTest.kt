@@ -1,5 +1,7 @@
 package dev.tobins.mealplanner.app.ingredients
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -62,6 +64,9 @@ class ProductScanScreenTest {
         override fun openSettings() {
             settingsOpened++
         }
+
+        @Composable
+        override fun Picture(modifier: Modifier, reading: Boolean, torch: Boolean, onRead: (String) -> Unit, onTorch: (Boolean) -> Unit, onUnavailable: () -> Unit) = Unit
     }
 
     @After
