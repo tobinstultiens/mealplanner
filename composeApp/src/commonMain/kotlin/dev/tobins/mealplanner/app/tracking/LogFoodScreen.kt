@@ -105,7 +105,7 @@ internal fun timeNow(): String =
  * foods, products and my recipes, "Scan" and "Type" for a food the app does not know, the lists Recent, Combos
  * and Recipes, and under them what is picked with "Log at". Foods, combos and recipes picked in any list are logged together
  * on [date]; [onDone] is called once all of it went through, [onBack] when the person leaves without. A food saved in the
- * new-food form comes back picked, or is logged when the form says so (`NewFoodScreen`).
+ * new-food form comes back picked, or, by "Save and log" (issue 525), in its amount sheet over the list (`LogFoodState.adopt`).
  *
  * Issue 521 (`docs/design/log-ux/Search.dc.html`): the search has the focus with the keyboard up when the screen opens and
  * after each food added; the header says the day beside the time; a food's name opens the amount sheet ([AmountSheet]) with
@@ -163,7 +163,7 @@ internal fun LogFoodScreen(api: ApiClient, date: String, onBack: () -> Unit, onD
     state.newFood?.let { source ->
         NewFoodScreen(
             api, source,
-            onSaved = { made, logPortion -> state.adopt(made, logPortion, onDone) },
+            onSaved = { made, log -> state.adopt(made, log) },
             onCancel = state::cancelNew,
             name = if (source == FoodSource.TYPED) state.query.trim() else "",
             catalogue = state.ingredients.orEmpty(),

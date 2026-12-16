@@ -184,6 +184,6 @@ enum class IngredientsMsg(override val english: String, override val dutch: Stri
     NEW_FOOD_PER_ML("Per 100 ml instead", "Liever per 100 ml"),
     NEW_FOOD_PER_G("Per 100 g instead", "Liever per 100 g"),
     NEW_FOOD_SAVE_ONLY("Save only", "Alleen opslaan"),
-    NEW_FOOD_SAVE_AND_LOG("Save and log one portion", "Opslaan en één portie loggen"),
+    NEW_FOOD_SAVE_AND_LOG("Save and log", "Opslaan en loggen"),
     ;
 }

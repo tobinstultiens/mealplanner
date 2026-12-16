@@ -101,7 +101,7 @@ class NewFoodStateTest {
 
         screen.state.lookUp("8712800035626")
         advanceUntilIdle()
-        screen.state.save(logPortion = false)
+        screen.state.save(log = false)
         advanceUntilIdle()
 
         assertEquals("8712800035626", server.sent.single().barcode)
@@ -114,7 +114,7 @@ class NewFoodStateTest {
 
         screen.state.typeBar()
         screen.state.typeBarcode("8712800035626")
-        screen.state.save(logPortion = false)
+        screen.state.save(log = false)
         advanceUntilIdle()
 
         assertEquals(null, server.sent.single().barcode, "a barcode typed and never looked up was not checked")
@@ -158,7 +158,7 @@ class NewFoodStateTest {
 
         screen.state.setValue(LabelValue.ENERGY, "380")
         assertTrue(screen.state.edited)
-        screen.state.save(logPortion = false)
+        screen.state.save(log = false)
         advanceUntilIdle()
 
         val (id, input) = server.changed.single()
@@ -178,7 +178,7 @@ class NewFoodStateTest {
 
         screen.state.setPortionSize("60")
         screen.state.setPortionName("stick")
-        screen.state.save(logPortion = false)
+        screen.state.save(log = false)
         advanceUntilIdle()
 
         assertEquals(listOf(Portion("stick", grams = 60.0), Portion("pack", grams = 220.0)), server.changed.single().second.portions)
@@ -228,7 +228,7 @@ class NewFoodStateTest {
 
         assertEquals(PortionNumbers(kcal = 198, proteinG = null, carbsG = null, fatG = null, fibreG = null), screen.state.perPortion)
 
-        screen.state.save(logPortion = false)
+        screen.state.save(log = false)
         advanceUntilIdle()
 
         val label = server.sent.single().label!!
@@ -264,10 +264,9 @@ class NewFoodStateTest {
         screen.state.setValue(LabelValue.ENERGY, "")
 
         assertFalse(screen.state.canSave)
-        assertFalse(screen.state.canSaveAndLog)
         assertEquals(NumberProblem.NEEDED, screen.state.valueProblem(LabelValue.ENERGY))
 
-        screen.state.save(logPortion = false)
+        screen.state.save(log = false)
         advanceUntilIdle()
 
         assertEquals(emptyList(), screen.saved)
@@ -302,7 +301,7 @@ class NewFoodStateTest {
     }
 
     @Test
-    fun aPortionLeftEmptyIsNoPortionSoItIsSavedOnlyAndNotLogged() = runTest {
+    fun aPortionLeftEmptyIsNoPortionAndTheFoodIsSavedWithoutOne() = runTest {
         val server = FakeServer(ProductLookup(bar))
         val screen = screen(server)
         screen.state.typeBar()
@@ -310,12 +309,63 @@ class NewFoodStateTest {
         screen.state.setPortionSize("")
 
         assertTrue(screen.state.canSave)
-        assertFalse(screen.state.canSaveAndLog)
 
-        screen.state.save(logPortion = false)
+        screen.state.save(log = false)
         advanceUntilIdle()
 
         assertEquals(emptyList(), server.sent.single().portions)
+    }
+
+    // --- "Save and log" (issue 525)
+
+    @Test
+    fun withANameAndKcalOnlySaveAndLogSavesTheFoodToBeLogged() = runTest {
+        val server = FakeServer(ProductLookup(bar))
+        val screen = screen(server)
+        screen.state.setName("Oat bar")
+        assertFalse(screen.state.canSave, "a name alone")
+        screen.state.setValue(LabelValue.ENERGY, "400")
+
+        assertTrue(screen.state.canSave)
+        screen.state.save(log = true)
+        advanceUntilIdle()
+
+        val sent = server.sent.single()
+        assertEquals("Oat bar", sent.name)
+        assertEquals(400.0, sent.label?.per100?.kcal)
+        assertEquals(emptyList(), sent.portions)
+        assertEquals(listOf(true), screen.saved.map { it.second })
+    }
+
+    @Test
+    fun aFoodReadFromABarcodeIsSavedToBeLoggedWithItsPack() = runTest {
+        val server = FakeServer(ProductLookup(bar))
+        val screen = screen(server, FoodSource.BARCODE)
+        screen.state.lookUp("8712345678906")
+        advanceUntilIdle()
+
+        assertTrue(screen.state.canSave)
+        screen.state.save(log = true)
+        advanceUntilIdle()
+
+        assertEquals(listOf(55.0), server.sent.single().portions!!.map { it.grams })
+        assertEquals(listOf(true), screen.saved.map { it.second })
+    }
+
+    @Test
+    fun aFoodReadFromAPhotoOfTheLabelIsSavedToBeLoggedWithoutAPortion() = runTest {
+        val server = FakeServer(ProductLookup(bar))
+        val screen = screen(server, FoodSource.PHOTO)
+        screen.state.setName("Oat bar")
+        screen.state.photoResult(PhotoResult.Reading)
+        screen.state.photoResult(PhotoResult.Read(LabelReading(mapOf(LabelNutrient.ENERGY to ReadAmount(400.0)), perMl = false)))
+
+        assertTrue(screen.state.canSave)
+        screen.state.save(log = true)
+        advanceUntilIdle()
+
+        assertEquals(400.0, server.sent.single().label?.per100?.kcal)
+        assertEquals(listOf(true), screen.saved.map { it.second })
     }
 
     @Test
@@ -339,7 +389,7 @@ class NewFoodStateTest {
         val screen = screen(server)
         screen.state.typeBar()
 
-        screen.state.save(logPortion = true)
+        screen.state.save(log = true)
         assertTrue(screen.state.saving)
         advanceUntilIdle()
 
@@ -358,8 +408,8 @@ class NewFoodStateTest {
         val screen = screen(server)
         screen.state.typeBar()
 
-        screen.state.save(logPortion = false)
-        screen.state.save(logPortion = false)
+        screen.state.save(log = false)
+        screen.state.save(log = false)
         advanceUntilIdle()
 
         assertEquals(1, server.sent.size)
@@ -372,7 +422,7 @@ class NewFoodStateTest {
         val screen = screen(server)
         screen.state.typeBar()
 
-        screen.state.save(logPortion = true)
+        screen.state.save(log = true)
         advanceUntilIdle()
 
         assertEquals(emptyList(), screen.saved)
@@ -692,7 +742,7 @@ class NewFoodStateTest {
         val screen = screen(source = FoodSource.PHOTO)
         screen.state.photoResult(reading(false, *dutchTable))
         screen.state.setName("Muesli")
-        screen.state.save(logPortion = false)
+        screen.state.save(log = false)
         advanceUntilIdle()
 
         val saved = (screen.state.draft.label()!!).per100

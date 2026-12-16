@@ -116,6 +116,7 @@ import dev.tobins.mealplanner.app.tracking.logFoodUsual
 import dev.tobins.mealplanner.app.tracking.sampleUsual
 import dev.tobins.mealplanner.app.tracking.EntryFields
 import dev.tobins.mealplanner.app.tracking.LogFoodScreen
+import dev.tobins.mealplanner.app.tracking.LogFoodState
 import dev.tobins.mealplanner.app.tracking.ProgressScreen
 import dev.tobins.mealplanner.app.tracking.TrackingMsg
 import dev.tobins.mealplanner.app.ui.AppIcons
@@ -600,6 +601,35 @@ enum class Shot(
         heightDp = 1150,
         taps = listOf("Take a photo" to "NOTHING READ"),
         content = { api, _ -> NewFoodScreen(api, FoodSource.PHOTO, { _, _ -> }, {}, scanner = refusingScanner, photos = photographing(LabelReading())) },
+    ),
+    // The form's two buttons with only a name and the kcal typed (issue 525): "Save and log" can be pressed, as "Save only" can;
+    // in Dutch, whose texts are longer, and at twice the font, where the two must still fit side by side.
+    NEW_FOOD_SAVE_AND_LOG(
+        heightDp = 1000, fills = listOf("Name" to "Oat bar", "kcal" to "400"),
+        content = { api, _ -> NewFoodScreen(api, FoodSource.TYPED, { _, _ -> }, {}) },
+    ),
+    NEW_FOOD_SAVE_AND_LOG_NL(
+        dutch = true, heightDp = 1050, fills = listOf("Naam" to "Haverreep", "kcal" to "400"),
+        content = { api, _ -> NewFoodScreen(api, FoodSource.TYPED, { _, _ -> }, {}) },
+    ),
+    NEW_FOOD_SAVE_AND_LOG_X2(
+        fontScale = 2.0f, heightDp = 1900, fills = listOf("Name" to "Oat bar", "kcal" to "400"),
+        content = { api, _ -> NewFoodScreen(api, FoodSource.TYPED, { _, _ -> }, {}) },
+    ),
+    NEW_FOOD_SAVE_AND_LOG_NL_X2(
+        dutch = true, fontScale = 2.0f, heightDp = 2000, fills = listOf("Naam" to "Haverreep", "kcal" to "400"),
+        content = { api, _ -> NewFoodScreen(api, FoodSource.TYPED, { _, _ -> }, {}) },
+    ),
+    // What "Save and log" leads to on Log food: the food saved, its amount sheet open over the list at 100 g, drawn by the app's OverlayHost.
+    NEW_FOOD_LOGGED_SHEET(
+        writing = true, logFood = true, inApp = true, heightDp = 900, fills = listOf("Name" to "Oat bar", "kcal" to "400"),
+        taps = listOf("Save and log" to "Log at 10:30"),
+        content = { api, _ -> LogFoodScreen(api, FakeBackend.TODAY, {}, {}, null, LogFoodState.Place(FakeBackend.TODAY, "10:30", newFood = FoodSource.TYPED)) },
+    ),
+    NEW_FOOD_LOGGED_SHEET_NL(
+        writing = true, logFood = true, inApp = true, dutch = true, heightDp = 900, fills = listOf("Naam" to "Haverreep", "kcal" to "400"),
+        taps = listOf("Opslaan en loggen" to "Log om 10:30"),
+        content = { api, _ -> LogFoodScreen(api, FakeBackend.TODAY, {}, {}, null, LogFoodState.Place(FakeBackend.TODAY, "10:30", newFood = FoodSource.TYPED)) },
     ),
     // Cook mode the way it opens: the recipe's amounts, the first step current.
     COOK_MODE(heightDp = 1400, content = { api, _ -> RecipeDetailScreen(api, 4, null, {}, {}, initiallyCooking = true) }),

@@ -732,7 +732,7 @@ opens the same scanner (see "Logging food").
   logs it with everything picked here, as "Log at" below does; closing the scanner comes back with the foods waiting picked; a
   barcode the account has no food of goes on to the new-food form, which looks it up. Without a camera, and in the browser,
   "Scan" opens the form, where the barcode is typed. "Type" opens the new-food form (see "The new-food form" below); a
-  food saved there comes back picked, as one portion of it when it has one. "Photo" is offered where the phone has a camera.
+  food saved there comes back picked, as one portion of it when it has one, or in its amount sheet by "Save and log". "Photo" is offered where the phone has a camera.
 
 ### The new-food form
 
@@ -757,12 +757,14 @@ portion.
   label". The values a source gave in a form that cannot be read stay empty and have the outline of "check this" with a line
   naming them, until each is typed over. Values without a stated basis wait for a choice of per 100 g or per 100 ml; for a drink
   typed by hand, "Per 100 ml instead" next to the heading changes the basis, and the portion's weight to millilitres.
-- Only the energy is needed, besides the name; a value left empty is unknown, not zero. A portion left empty is no portion, so
-  "Save only" saves the food without one and "Save and log one portion" waits for one. A name another ingredient has is refused,
-  as the server would.
-- "Save only" saves the food and goes back to the list with it picked. "Save and log one portion" saves it and logs one portion
-  of it, alone, at the time chosen on the log-food screen, and leaves the screen; with other things picked it stays for them. A
-  failure to save is said and saving can be tried again; one to log leaves the food saved and picked.
+- Only the energy is needed, besides the name; a value left empty is unknown, not zero. A portion left empty is no portion: both
+  buttons save the food without one. A name another ingredient has is refused, as the server would.
+- "Save only" saves the food and goes back to the list with it picked. "Save and log" (issue 525) saves it and opens its amount
+  sheet over Log food (the one a food of the search opens, above), with one portion selected where the food has one, else 100 g
+  (100 ml for a drink). "Log at" there logs it, with anything picked before, at the time chosen on Log food and goes back to the
+  diary; "Add to the meal" picks it; Cancel leaves the food saved and nothing picked. The same holds whether the food was typed,
+  read from a barcode or from a photo of the label, and when the form was opened from the scanner. A failure to save is said on
+  the form and saving can be tried again; one to log leaves the food saved and picked.
 
 #### Edit food
 
@@ -1182,7 +1184,7 @@ wallpaper's (not yet decided, issue 464); the other roles, the type and the corn
 ## Screenshot tests
 
 Layout is checked without an emulator: `ScreenshotTest` (`composeApp/src/androidHostTest`) renders the
-the diary (a day of three groups, also in Dutch, an empty day, and the sheet of an entry with "Edit food"), the log-food screen on each of its three lists with something picked (Recent also in Dutch and at font scale 2, and a search with the pencil of "Edit food") and its amount sheet (also in Dutch and at font scale 2), Shopping (the short list with suggestions and a card per store, also in Dutch and at font scale 2, and with nothing picked), Recipes (on each choice, selecting several, and in Dutch), the recipe bank, a recipe from it and the cooking-site dialog's choices, recipe detail (also in Dutch; out of the rotation, no longer on the site), cook mode (also in Dutch, and with rows ticked), the recipe editor (a recipe taken from the cooking site with a row that is not counted, also in Dutch and at font scale 2; empty, for a new recipe; and the sheet "Which food is …?" of that row, also in Dutch), the new-food form (a barcode found at AH with the fibre to check, one nobody knows, the label typed also in Dutch, a photo of the label before, read (also in Dutch) and with nothing read, what keeps saving off, and a saved food being edited, also in Dutch), the product form (also in Dutch and at font scale 2, and new with what keeps Save off; and its lookup at AH, what it found and the form filled with the one picked, each also in Dutch and at font scale 2), Progress, the profile (in English and Dutch),
+the diary (a day of three groups, also in Dutch, an empty day, and the sheet of an entry with "Edit food"), the log-food screen on each of its three lists with something picked (Recent also in Dutch and at font scale 2, and a search with the pencil of "Edit food") and its amount sheet (also in Dutch and at font scale 2), Shopping (the short list with suggestions and a card per store, also in Dutch and at font scale 2, and with nothing picked), Recipes (on each choice, selecting several, and in Dutch), the recipe bank, a recipe from it and the cooking-site dialog's choices, recipe detail (also in Dutch; out of the rotation, no longer on the site), cook mode (also in Dutch, and with rows ticked), the recipe editor (a recipe taken from the cooking site with a row that is not counted, also in Dutch and at font scale 2; empty, for a new recipe; and the sheet "Which food is …?" of that row, also in Dutch), the new-food form (a barcode found at AH with the fibre to check, one nobody knows, the label typed also in Dutch, a photo of the label before, read (also in Dutch) and with nothing read, what keeps saving off, its two buttons with only a name and the kcal typed (also in Dutch, and at font scale 2 in English and Dutch), the amount sheet "Save and log" opens on Log food (also in Dutch), and a saved food being edited, also in Dutch), the product form (also in Dutch and at font scale 2, and new with what keeps Save off; and its lookup at AH, what it found and the form filled with the one picked, each also in Dutch and at font scale 2), Progress, the profile (in English and Dutch),
 the Recipes tab (also in Dutch, without a store chosen, and with no recipes) and a recipe's page (also picked, and in Dutch),
 Settings and login screens (the login with a known server and with the address asked for, and saying a request waits for approval, also in Dutch), the "Not this ingredient" list of Settings (also in Dutch and at font scale 2), the Notifications card (in English and Dutch, with notifications refused by Android, at font scale 2 in both languages), the empty state of Recipes, and the whole app shell (with the bottom bar, logged in
 with a fake session) on the JVM with Robolectric and Roborazzi, and compares each with its picture in

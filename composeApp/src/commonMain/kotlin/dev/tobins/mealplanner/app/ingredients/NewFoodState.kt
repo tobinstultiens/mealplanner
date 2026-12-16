@@ -91,8 +91,8 @@ internal data class PortionNumbers(val kcal: Long?, val proteinG: Long?, val car
  * The food is a [ProductDraft] (the product form's model, so a food saved here is the same kind of product): its name, six
  * values per 100 g or 100 ml, and one portion. A value left empty is unknown, not zero. A barcode is looked up with
  * [lookUp] and its answer fills the form; one that neither AH nor Open Food Facts knows [offersLabel]. A value a source
- * could not read is in [toCheck] until it is typed over. [save] makes the product, and [onSaved] gets it with whether one
- * portion is to be logged; a failure is said with [say].
+ * could not read is in [toCheck] until it is typed over. [save] makes the product, and [onSaved] gets it with whether it
+ * is to be logged ("Save and log", issue 525: the caller then asks the amount); a failure is said with [say].
  */
 internal class NewFoodState(
     private val server: NewFoodServer,
@@ -100,7 +100,7 @@ internal class NewFoodState(
     private val strings: () -> Strings,
     /** The account's ingredients, to refuse a name that is taken, as the server would. */
     private val catalogue: List<Ingredient>,
-    /** Called with the product as the server saved it, and whether one portion of it is to be logged. */
+    /** Called with the product as the server saved it, and whether it is to be logged: the caller asks how much. */
     private val onSaved: (Ingredient, Boolean) -> Unit,
     /** Shows a sentence to the person (a snackbar) and returns when it is gone. */
     private val say: suspend (String) -> Unit,
@@ -388,9 +388,6 @@ internal class NewFoodState(
     /** Whether the food can be saved: a name nobody has, the energy, values that read, and a portion that is whole or none. */
     val canSave: Boolean get() = !saving && !nameTaken && toSave.canSave
 
-    /** Whether one portion can be logged too: it needs a portion. */
-    val canSaveAndLog: Boolean get() = canSave && portionTyped
-
     /**
      * The barcode a new food is saved with (issue 523), so that the next scan of it finds it among the account's foods: the
      * one the sources answered for, found or not; null when none was looked up.
@@ -398,15 +395,16 @@ internal class NewFoodState(
     private val lookedUp: String? get() = barcodeIn(barcode)?.takeIf { lookup is BarcodeLookup.Answered }
 
     /**
-     * Makes the food, with the barcode it was looked up by, or changes the one being edited; [onSaved] gets it with
-     * [logPortion]. A failure is said and saving can be tried again.
+     * Makes the food, with the barcode it was looked up by, or changes the one being edited; [onSaved] gets it with [log].
+     * "Save and log" asks no more than "Save only" does (issue 525): a name and the kcal; a portion is not needed, as the
+     * amount is asked once it is saved. A failure is said and saving can be tried again.
      */
-    fun save(logPortion: Boolean) {
-        if (if (logPortion) !canSaveAndLog else !canSave) return
+    fun save(log: Boolean) {
+        if (!canSave) return
         saving = true
         scope.launch {
             when (val result = load { editing?.let { server.updateIngredient(it.id, toSave.input()) } ?: server.createIngredient(toSave.input().copy(barcode = lookedUp)) }) {
-                is Load.Ready -> onSaved(result.value, logPortion)
+                is Load.Ready -> onSaved(result.value, log)
                 is Load.Failed -> {
                     saving = false
                     say(changeFailureSentence(result, CommonMsg.SAVE_FAILED))

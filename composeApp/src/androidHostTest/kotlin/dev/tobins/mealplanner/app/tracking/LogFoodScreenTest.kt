@@ -567,7 +567,7 @@ class LogFoodScreenTest {
         press("Edit food Skyr, plain")
         waitFor("Edit food")
         assertEquals("Skyr, plain", compose.onNode(hasContentDescription("Name") and hasSetTextAction()).fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
-        assertTrue(compose.onAllNodesWithText("Save and log one portion").fetchSemanticsNodes().isEmpty(), "a saved food has one button")
+        assertTrue(compose.onAllNodesWithText("Save and log").fetchSemanticsNodes().isEmpty(), "a saved food has one button")
         typeInto("kcal", "80")
         compose.onNodeWithText("Save changes").performClick()
 
@@ -612,22 +612,62 @@ class LogFoodScreenTest {
     }
 
     @Test
-    fun aTypedFoodSavedAndLoggedIsLoggedAsOnePortionAtTheTimeOnTheScreen() {
+    fun aTypedFoodWithANameAndKcalIsLoggedBySaveAndLogAnAmountOnTheSheetAndLogAt() {
         show()
         press("An hour earlier")
-        typeABar()
+        compose.onNodeWithText("Type").performClick()
+        waitFor("Copy the table on the pack", substring = true)
+        typeInto("Name", "Oat bar")
+        typeInto("kcal", "400")
 
-        compose.onNodeWithText("Save and log one portion").performClick()
+        compose.onNodeWithText("Save and log").performClick()
+
+        waitFor("Log at 10:00")
+        waitFor("400 kcal")
+        compose.onNodeWithText("6").performClick()
+        compose.onNodeWithText("0").performClick()
+        waitFor("240 kcal")
+        compose.onNodeWithText("Log at 10:00").performClick()
 
         compose.waitUntil(timeoutMillis = 10_000) { done == 1 }
         val made = json.decodeFromString<IngredientInput>(sent("POST /api/ingredients").single())
         assertEquals("Oat bar", made.name)
         assertEquals(400.0, made.label?.per100?.kcal)
-        assertEquals(null, made.label?.per100?.fibreG)
-        assertEquals(listOf("bar" to 50.0), made.portions?.map { it.name to it.grams })
+        assertEquals(emptyList(), made.portions.orEmpty())
         val logged = json.decodeFromString<LogFoodsInput>(sent("POST /api/diary/foods").single())
         assertEquals(FakeBackend.TODAY to "10:00", logged.date to logged.time)
+        assertEquals(listOf(MealFoodInput(logged.foods.single().ingredientId, 60.0, "g")), logged.foods)
+    }
+
+    @Test
+    fun aTypedFoodWithAPortionOpensItsSheetAtOnePortion() {
+        show()
+        typeABar()
+
+        compose.onNodeWithText("Save and log").performClick()
+
+        waitFor("Log at 10:30")
+        waitFor("200 kcal")
+        compose.onNodeWithText("Log at 10:30").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) { done == 1 }
+        val logged = json.decodeFromString<LogFoodsInput>(sent("POST /api/diary/foods").single())
         assertEquals(listOf(MealFoodInput(logged.foods.single().ingredientId, 1.0, "bar")), logged.foods)
+    }
+
+    @Test
+    fun cancelOnTheSheetOfASavedFoodComesBackToLogFoodWithNothingLogged() {
+        show()
+        typeABar()
+
+        compose.onNodeWithText("Save and log").performClick()
+        waitFor("Log at 10:30")
+        compose.onNodeWithText("Cancel").performClick()
+
+        waitGone("Add to the meal")
+        waitFor("0 kcal picked")
+        assertEquals(1, sent("POST /api/ingredients").size)
+        assertEquals(emptyList(), sent("POST /api/diary/foods"))
+        assertEquals(0, done)
     }
 
     @Test

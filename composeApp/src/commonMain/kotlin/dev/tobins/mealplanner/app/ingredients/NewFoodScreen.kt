@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -52,6 +53,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -62,6 +65,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -94,7 +98,8 @@ import dev.tobins.mealplanner.nutrition.LabelReading
 /**
  * The form of a food the app does not know (issue 469), drawn as `docs/design/redesign/Label.dc.html` has it: the source
  * (a barcode, a photo of the label or typing), the name, six values per 100 g or 100 ml, one portion with what it counts, and "Save only" and
- * "Save and log one portion". [onSaved] gets the food as saved and whether one portion of it is to be logged; [onCancel]
+ * "Save and log". [onSaved] gets the food as saved and whether it is to be logged, for which the caller asks the amount
+ * (issue 525); both buttons can be pressed as soon as the food can be saved, with a name and the kcal. [onCancel]
  * leaves, after asking when something was typed. A new food starts as [source] says, with [name] typed in.
  *
  * Only the energy is needed; a value left empty is unknown, not zero. A value a source could not read has the outline of
@@ -547,6 +552,8 @@ private fun Values(state: NewFoodState) {
                     val problem = if (state.edited) state.valueProblem(value) else null
                     ValueBox(
                         valueLabel(value, t), state.draft.value(value), { state.setValue(value, it) },
+                        // The kcal are all a food needs (issue 525): its key is "Done" and closes the keyboard; the others go on to the next.
+                        done = value == LabelValue.ENERGY,
                         outline = when {
                             problem != null -> Outline.ERROR
                             value in state.toCheck -> Outline.CHECK
@@ -573,16 +580,19 @@ private fun Values(state: NewFoodState) {
     }
 }
 
-/** One value: its label over its number, in a box with the outline of [outline]. */
+/** One value: its label over its number, in a box with the outline of [outline]; with [done] the keyboard's key is "Done", which closes it. */
 @Composable
 private fun ValueBox(
     label: String,
     value: String,
     onChange: (String) -> Unit,
+    done: Boolean,
     outline: Outline,
     enabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val shape = RoundedCornerShape(12.dp)
     Column(
         modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainer).tableOutline(shape, outline).padding(horizontal = 10.dp, vertical = 8.dp),
@@ -596,7 +606,8 @@ private fun ValueBox(
             textStyle = text(18, FontWeight.Bold).copy(color = MaterialTheme.colorScheme.onSurface),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = if (done) ImeAction.Done else ImeAction.Next),
+            keyboardActions = if (done) KeyboardActions(onDone = { focus.clearFocus(); keyboard?.hide() }) else KeyboardActions.Default,
         )
     }
 }
@@ -689,7 +700,7 @@ private fun Counted(state: NewFoodState) {
 
 private const val DASH = "–"
 
-/** "Save only" and "Save and log one portion", or for a saved food "Save changes", on the surface with a hairline above. */
+/** "Save only" and "Save and log", or for a saved food "Save changes", on the surface with a hairline above. */
 @Composable
 private fun Footer(state: NewFoodState) {
     val t = LocalStrings.current
@@ -701,16 +712,21 @@ private fun Footer(state: NewFoodState) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (state.editing != null) {
-            PrimaryButton({ state.save(logPortion = false) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = state.canSave) {
+            PrimaryButton({ state.save(log = false) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = state.canSave) {
                 Text(t(IngredientsMsg.EDIT_FOOD_SAVE), style = text(15, FontWeight.SemiBold))
             }
             return@Row
         }
-        SecondaryButton({ state.save(logPortion = false) }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = state.canSave) {
-            Text(t(IngredientsMsg.NEW_FOOD_SAVE_ONLY), style = text(15, FontWeight.SemiBold))
-        }
-        PrimaryButton({ state.save(logPortion = true) }, Modifier.weight(2f).heightIn(min = 48.dp), enabled = state.canSaveAndLog) {
-            Text(t(IngredientsMsg.NEW_FOOD_SAVE_AND_LOG), style = text(15, FontWeight.SemiBold))
+        // Half the width each with the amount sheet's narrower padding (issue 525), so that neither word of "Save only" or
+        // "Alleen opslaan" is broken on the narrowest phone at twice the font, as it was at a third of the width; both the same height.
+        val padding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SecondaryButton({ state.save(log = false) }, Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp), enabled = state.canSave, contentPadding = padding) {
+                Text(t(IngredientsMsg.NEW_FOOD_SAVE_ONLY), style = text(15, FontWeight.SemiBold), textAlign = TextAlign.Center)
+            }
+            PrimaryButton({ state.save(log = true) }, Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp), enabled = state.canSave, contentPadding = padding) {
+                Text(t(IngredientsMsg.NEW_FOOD_SAVE_AND_LOG), style = text(15, FontWeight.SemiBold), textAlign = TextAlign.Center)
+            }
         }
     }
 }
