@@ -177,7 +177,7 @@ class DiaryChangesTest {
         assertEquals(1, removed.day.groups.single().entries.size)
         val back = answer(http.restore(removed.undoKey), HttpStatusCode.OK).body<DiaryDay>()
 
-        assertEquals(before, back)
+        assertEquals(before.copy(addedEntryIds = emptyList()), back)
     }
 
     @Test
@@ -197,7 +197,7 @@ class DiaryChangesTest {
 
         val undone = answer(http.put("/api/diary/entries/${lentils.id}/place") { setBody(EntryPlaceInput(wednesday, "12:30", meal.id)) }, HttpStatusCode.OK)
             .body<DiaryDay>()
-        assertEquals(before, undone, "back in its meal, as it was")
+        assertEquals(before.copy(addedEntryIds = emptyList()), undone, "back in its meal, as it was")
         assertEquals(emptyList(), http.day(thursday).groups)
     }
 
@@ -259,7 +259,7 @@ class DiaryChangesTest {
 
         assertEquals(emptyList(), bob.day(wednesday).groups)
         assertEquals(emptyList(), bob.day(thursday).groups)
-        assertEquals(before, alice.day(wednesday))
+        assertEquals(before.copy(addedEntryIds = emptyList()), alice.day(wednesday))
         assertEquals(emptyList(), alice.day(thursday).groups)
     }
 

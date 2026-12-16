@@ -112,10 +112,11 @@ internal fun FakeBackend.logFoodRoute(method: String, path: String, sent: String
             val recipe = servingsOfMyRecipes.firstOrNull { it.recipeId == input.recipeId } ?: throw Refusal(404, "No recipe with id ${input.recipeId}")
             val time = input.time ?: "12:00"
             groupNames["${input.date} $time"] = recipe.title
-            diaryEntries[input.date] = diaryEntriesOf(input.date) + DiaryEntry(
+            val served = DiaryEntry(
                 nextLogId.getAndIncrement(), input.date, time, "1 serving ${recipe.title}", recipe.kcal, recipe.proteinG, recipe.carbsG, recipe.fatG, recipe.fibreG,
             )
-            json.encodeToString(diaryDay(input.date))
+            diaryEntries[input.date] = diaryEntriesOf(input.date) + served
+            json.encodeToString(diaryDay(input.date).copy(addedEntryIds = listOf(served.id)))
         }
         else -> null
     }
@@ -125,7 +126,7 @@ internal fun FakeBackend.logFoodRoute(method: String, path: String, sent: String
 private fun FakeBackend.logged(date: String, time: String?, foods: List<MealFoodInput>): String {
     val entries = foods.map { input -> entryOf(nextLogId.getAndIncrement(), date, time ?: "12:00", input) }
     diaryEntries[date] = diaryEntriesOf(date) + entries
-    return json.encodeToString(diaryDay(date))
+    return json.encodeToString(diaryDay(date).copy(addedEntryIds = entries.map { it.id }))
 }
 
 /** [input] as the server logs it: counted from its food's values now, with a line in English as the server's. */

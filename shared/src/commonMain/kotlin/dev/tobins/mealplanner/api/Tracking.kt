@@ -113,6 +113,11 @@ data class DiaryDay(
     val groups: List<DiaryGroup>,
     /** Everything above added up; a value an entry does not know adds nothing. */
     val eaten: DiaryTotals,
+    /**
+     * Only in the answer of a route that logs (foods, a combo, a recipe, a pick): the ids of exactly the entries that one
+     * call inserted, which "Undo" removes. Empty in every other answer, and in that of a server from before it was added.
+     */
+    val addedEntryIds: List<Long> = emptyList(),
 )
 
 /**

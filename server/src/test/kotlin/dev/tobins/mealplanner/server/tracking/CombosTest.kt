@@ -185,12 +185,12 @@ class CombosTest {
         val group = day.groups.single()
         assertEquals(Triple("Lunch", "12:30", listOf("150 g Rice", "1 piece Banana")), Triple(group.name, group.time, group.entries.map { it.description }))
         assertEquals(listOf(633.0, 11.7, 141.0, 1.5, 5.4), numbers(day.eaten))
-        assertEquals(day, http.diary(), "the day reads back as logged")
+        assertEquals(day.copy(addedEntryIds = emptyList()), http.diary(), "the day reads back as logged")
 
         // The combo changed, renamed and its food's values changed: the group stays as it was logged.
         http.put("/api/combos/${lunch.id}") { setBody(ComboInput("Big lunch", listOf(MealFoodInput(k.rice.id, 300.0, "g")))) }
         http.put("/api/ingredients/${k.banana.id}") { setBody(IngredientInput("Banana", 9102, gramsPerPiece = 120.0)) }
-        assertEquals(day, http.diary())
+        assertEquals(day.copy(addedEntryIds = emptyList()), http.diary())
 
         // Logged again, it logs what it holds now, by the values of now, in a group of its own.
         val again = http.logCombo(lunch.id, "18:00")
@@ -200,7 +200,7 @@ class CombosTest {
 
         // Deleted, it leaves both groups with their names.
         http.delete("/api/combos/${lunch.id}")
-        assertEquals(again, http.diary())
+        assertEquals(again.copy(addedEntryIds = emptyList()), http.diary())
         answer(http.post("/api/diary/combos") { setBody(LogComboInput(date, "19:00", lunch.id)) }, HttpStatusCode.NotFound)
 
         // An entry moved to another time leaves the named group for one without a name; the group keeps its name.

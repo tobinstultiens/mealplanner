@@ -302,7 +302,7 @@ class AccountsTest {
         assertEquals(HttpStatusCode.NotFound, bob.put("/api/diary/entries/${bobEntry.id}/food") { setBody(MealFoodInput(aliceBanana.id, 1.0, "piece")) }.status)
 
         // Alice's day is as she logged it, and Bob's his own.
-        assertEquals(aliceDay, alice.get("/api/diary/$date").body<DiaryDay>())
+        assertEquals(aliceDay.copy(addedEntryIds = emptyList()), alice.get("/api/diary/$date").body<DiaryDay>())
         assertEquals(220 to 65, aliceDay.targets?.let { it.carbsG to it.fatG })
         assertEquals(listOf(bobEntry.id), bob.get("/api/diary/$date").body<DiaryDay>().groups.flatMap { g -> g.entries.map { it.id } })
     }
@@ -346,7 +346,7 @@ class AccountsTest {
 
         // Alice's combo, day and recent foods are as she made them, and Bob's his own.
         assertEquals(listOf(snack), alice.get("/api/combos").body<List<Combo>>())
-        assertEquals(aliceDay, alice.get("/api/diary/$date").body<DiaryDay>())
+        assertEquals(aliceDay.copy(addedEntryIds = emptyList()), alice.get("/api/diary/$date").body<DiaryDay>())
         assertEquals(listOf(RecentFood(aliceBanana.id, "Banana", 1.0, "piece")), alice.get("/api/diary/recent-foods").body<List<RecentFood>>())
         assertEquals(listOf(bobs), bob.get("/api/combos").body<List<Combo>>())
         assertEquals(emptyList(), bob.get("/api/diary/$date").body<DiaryDay>().groups)

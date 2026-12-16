@@ -477,6 +477,32 @@ class DiaryStateTest {
     }
 
     @Test
+    fun aLogOfSeveralFoodsShowsTheBarAndUndoRemovesExactlyItsEntriesAndNothingLoggedBefore() = runTest {
+        val server = server(skyr, oats, bread)
+        val screen = screen(server)
+        screen.state.refresh()
+
+        screen.state.scanned(wednesday, DiaryState.JustLogged("2 foods", 337, listOf(oats.id, bread.id)))
+        assertEquals("2 foods" to 337, screen.state.justLogged?.let { it.name to it.kcal })
+        screen.state.undo()
+        settle()
+
+        assertEquals(listOf("remove ${oats.id}", "remove ${bread.id}"), server.asked.filter { it.startsWith("remove") })
+        assertNull(screen.state.justLogged)
+        assertEquals(listOf(skyr.id), screen.state.shown().groups.flatMap { g -> g.entries.map { it.id } })
+    }
+
+    @Test
+    fun aLogThatNamesNoEntriesShowsNoBarAsThereIsNothingToUndo() = runTest {
+        val screen = screen(usualServer())
+        screen.state.refresh()
+
+        screen.state.scanned(wednesday, DiaryState.JustLogged("Skyr", 60, emptyList()))
+
+        assertNull(screen.state.justLogged)
+    }
+
+    @Test
     fun aLogThatAnswersAfterAnotherDayWasShownShowsNoBar() = runTest {
         val server = usualServer()
         val screen = screen(server)

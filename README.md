@@ -741,7 +741,13 @@ opens the same scanner (see "Logging food").
   A food counted in a portion can so be logged in grams: the log keeps the amount and unit it was logged in.
 - "Log at 16:00" logs what is picked: the foods together as one group, and each combo and each recipe as the group of its own
   that the server makes of it, all at the time shown. What went through is no longer picked, so that a failure and a second try
-  do not log it twice.
+  do not log it twice. It returns to the diary with the bar "Logged <name> · <kcal> kcal" and "Undo" for five seconds, the name
+  being the food's, combo's or recipe's when it was one and "N foods" otherwise. "Undo" removes exactly the entries this log
+  added, also when it was several foods, and nothing logged before, also when the day has a meal at that time already: the
+  routes that log (`POST /api/diary/foods`, `/combos`, `/recipes`, `/picks`) answer the day with `addedEntryIds`, the ids of
+  the entries that one call inserted (a new optional field of `DiaryDay`, empty in every other answer). Against a server
+  from before it, which answers none, the log shows no bar.
+  The same holds for "Log at" on an amount sheet and for "Save and log".
 - "Save what is picked below as a new combo" on the Combos list asks for a name and saves the picked foods as a combo, which is
   picked in their place.
 - "Scan" opens the scanner (see "The scanner") in one press where the phone has a camera, with the foods picked on Log food
