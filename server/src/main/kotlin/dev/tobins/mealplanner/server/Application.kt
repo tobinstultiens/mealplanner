@@ -39,6 +39,7 @@ import dev.tobins.mealplanner.server.prices.offerRoutes
 import dev.tobins.mealplanner.server.plan.planRoutes
 import dev.tobins.mealplanner.server.ingredients.productRoutes
 import dev.tobins.mealplanner.server.recipes.pickRoutes
+import dev.tobins.mealplanner.server.recipes.DeletedRecipes
 import dev.tobins.mealplanner.server.recipes.recipeRoutes
 import dev.tobins.mealplanner.server.accounts.registrationRoutes
 import dev.tobins.mealplanner.server.shopping.shoppingRoutes
@@ -210,8 +211,10 @@ fun Application.module(
     // The accounts, which belong to none, and logging in.
     val users = AccountStore(database)
     val logins = Logins(users)
-    // Everything else belongs to one account and is reached through its scope.
-    fun scope(accountId: Long) = UserScope(accountId, database, foods, offers, prices, generator, config.imageDir, today)
+    // Everything else belongs to one account and is reached through its scope. The recipes deleted lately are kept for Undo
+    // in one place for the server, as a scope is built for each request; each account reaches only its own.
+    val deletedRecipes = DeletedRecipes()
+    fun scope(accountId: Long) = UserScope(accountId, database, foods, offers, prices, generator, config.imageDir, today, deletedRecipes)
     val serverSite = CookingSync.serverSite(config.cookingRepo, config.cookingRepoUrl, config.dataDir)
     val cooking = CookingSync(users, config.dataDir, serverSite, config.cookingRepoShared, ::scope, config.cookingFetchInterval)
 

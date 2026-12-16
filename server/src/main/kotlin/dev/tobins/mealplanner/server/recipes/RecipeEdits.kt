@@ -9,6 +9,7 @@ import dev.tobins.mealplanner.api.RecipeLineInput
 import dev.tobins.mealplanner.api.RecipeSettings
 import dev.tobins.mealplanner.api.RecipeSource
 import dev.tobins.mealplanner.api.StandardSwitch
+import dev.tobins.mealplanner.api.ToppingInput
 import dev.tobins.mealplanner.recipes.HugoRecipeParser
 import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.recipes.toIngredientLine
@@ -55,6 +56,20 @@ class RecipeEdits(
         store.setSettings(id, RecipeKind.MEAL, input.mealSlots)
         store.replaceLines(id, lines)
         view.find(id)!!
+    }
+
+    /**
+     * A copy of one of my recipes [id] ([MyRecipes.requireMine]: another account's is not there, a bank recipe is the site's)
+     * named "<name> (copy)" (issue 535): a recipe of the account's own made in the app, in the rotation as a new one is, with
+     * the same section, tags, servings, steps, kind and slots, lines with the ingredients they are linked to, and toppings.
+     * Its rating, keeping days, standard meal, picture and picks are the original's alone.
+     */
+    fun copy(id: Long): RecipeDetail = store.writing {
+        val original = mine.requireMine(id)
+        val copy = store.copy(id, "${original.title} (copy)", Instant.now())
+        store.replaceLines(copy, store.linesOf(id))
+        store.replaceToppings(copy, store.toppings(id).map { ToppingInput(it.ingredientId, it.grams) })
+        view.find(copy)!!
     }
 
     /**

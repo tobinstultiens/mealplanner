@@ -9,6 +9,7 @@ import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.db.Recipe
 import dev.tobins.mealplanner.server.db.SelectBankPictures
+import dev.tobins.mealplanner.server.db.SelectPlanPicksOfRecipe
 import dev.tobins.mealplanner.server.db.SelectRecipeMealLines
 import dev.tobins.mealplanner.server.db.SelectSynced
 import dev.tobins.mealplanner.server.db.SelectToppings
@@ -148,6 +149,44 @@ class RecipeStore(private val db: Database, private val userId: Long) {
 
     /** Deletes one of my recipes [id] with its lines; one only in the bank stays. */
     fun deleteMine(id: Long) = q.deleteMine(userId, id)
+
+    /** Deletes recipe [id] while it is only in the bank, with its lines; one of mine stays. */
+    fun deleteFromBank(id: Long) = q.deleteFromBank(userId, id)
+
+    /** The account's cooking-site recipe of the file at [sourcePath], in the bank or one of mine; null when it has none. */
+    fun bySourcePath(sourcePath: String): Recipe? = q.selectBySourcePath(userId, sourcePath).executeAsOneOrNull()
+
+    /**
+     * Writes [row], a recipe of this account read before it was deleted, back as it was, with its id; without its lines,
+     * toppings or picks. A row of another account is refused, so that nothing is ever written under another's id.
+     */
+    fun restore(row: Recipe) {
+        require(row.userId == userId) { "recipe ${row.id} is not this account's" }
+        q.restoreRecipe(
+            id = row.id, userId = userId, source = row.source, sourcePath = row.sourcePath, contentHash = row.contentHash,
+            section = row.section, title = row.title, tagsJson = row.tagsJson, servings = row.servings, instructions = row.instructions,
+            hasIngredientsBlock = row.hasIngredientsBlock, problemsJson = row.problemsJson, kind = row.kind,
+            mealSlotsJson = row.mealSlotsJson, removedAt = row.removedAt, rating = row.rating, imageSourceHash = row.imageSourceHash,
+            imageVersion = row.imageVersion, addedAt = row.addedAt, inRotation = row.inRotation, keepsDays = row.keepsDays,
+            keepsVacuumDays = row.keepsVacuumDays, standardMeal = row.standardMeal, editedAt = row.editedAt, slotFoods = row.slotFoods,
+        )
+    }
+
+    /**
+     * Writes a copy of recipe [id] named [title], made in the app at [addedAt] and in the rotation, without its lines or
+     * toppings, and gives its id.
+     */
+    fun copy(id: Long, title: String, addedAt: Instant): Long {
+        q.copyRecipe(title = title, addedAt = addedAt.toString(), userId = userId, id = id)
+        return q.lastInsertId().executeAsOne()
+    }
+
+    /** The planning screen's rows of recipe [id] (`planPick`), in every week. */
+    fun planPicksOf(id: Long): List<SelectPlanPicksOfRecipe> = db.planQueries.selectPlanPicksOfRecipe(userId, id).executeAsList()
+
+    /** Puts back a planning screen's row of recipe [id] as [pick] was, unless the week has one of it again. */
+    fun restorePlanPick(id: Long, pick: SelectPlanPicksOfRecipe) =
+        db.planQueries.restorePlanPick(userId, pick.weekStart, id, pick.refused, pick.position)
 
     fun setRating(id: Long, rating: Int?) = q.setRating(rating?.toLong(), userId, id)
 

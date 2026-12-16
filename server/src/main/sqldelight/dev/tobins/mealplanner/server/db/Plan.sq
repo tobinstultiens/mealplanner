@@ -93,6 +93,14 @@ VALUES (:userId, :weekStart, :recipeId, :refused,
 deletePick:
 DELETE FROM planPick WHERE userId = ? AND weekStart = ? AND recipeId = ? AND refused = ?;
 
+-- Every row of a recipe, of every week: what deleting it takes with it, kept for Undo (issue 535).
+selectPlanPicksOfRecipe:
+SELECT weekStart, refused, position FROM planPick WHERE userId = ? AND recipeId = ?;
+
+-- A row of a deleted recipe put back by Undo (issue 535) as it was, unless the week has one of it again.
+restorePlanPick:
+INSERT OR IGNORE INTO planPick (userId, weekStart, recipeId, refused, position) VALUES (?, ?, ?, ?, ?);
+
 -- The week's picks once they are on days; the hidden recipes stay until the week is over.
 deletePicksPlaced:
 DELETE FROM planPick WHERE userId = ? AND weekStart = ? AND refused = 0;

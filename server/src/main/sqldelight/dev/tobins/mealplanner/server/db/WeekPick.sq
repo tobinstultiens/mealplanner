@@ -42,3 +42,19 @@ UPDATE weekPick SET servings = :servings WHERE userId = :userId AND id = :id;
 
 deleteWeekPick:
 DELETE FROM weekPick WHERE userId = ? AND id = ?;
+
+-- The account's picks of a recipe in every week: what deleting the recipe takes with it, kept for Undo (issue 535).
+selectWeekPicksOfRecipe:
+SELECT id, weekStart, servings FROM weekPick WHERE userId = ? AND recipeId = ?;
+
+-- The ids of the entries of the log that are servings of the account's pick.
+selectServingsOfPick:
+SELECT id FROM foodLog WHERE userId = ? AND pickId = ?;
+
+-- A pick of a deleted recipe put back by Undo (issue 535) with the id it had, which AUTOINCREMENT gave no other pick.
+restoreWeekPick:
+INSERT INTO weekPick (id, userId, weekStart, recipeId, servings) VALUES (?, ?, ?, ?, ?);
+
+-- The servings of a pick put back count against it again: the entries the deletion set to none, still in the log.
+restoreServings:
+UPDATE foodLog SET pickId = :pickId WHERE userId = :userId AND pickId IS NULL AND id IN :ids;

@@ -526,6 +526,36 @@ class AccountsTest {
     }
 
     /**
+     * Issue 535: another account's recipe can be neither copied, nor deleted with Undo, nor brought back once its account
+     * deleted it; that account alone brings it back, picks included, and a copy is made only of one's own recipe, for oneself.
+     */
+    @Test
+    fun anotherAccountsRecipeCanNeitherBeCopiedDeletedNorBroughtBack() = testApplication {
+        start()
+        val alice = clientFor("alice")
+        val bob = clientFor("bob")
+        val stew = alice.post("/api/recipes") { setBody(recipe) }.body<RecipeDetail>().summary
+        alice.put("/api/picks/2026-11-16/${stew.id}") { setBody(PickInput(2)) }
+        val picks = alice.get("/api/picks/2026-11-16").body<WeekPicks>()
+
+        assertEquals(HttpStatusCode.NotFound, bob.post("/api/recipes/${stew.id}/copy").status)
+        assertEquals(HttpStatusCode.NotFound, bob.post("/api/recipes/${stew.id}/delete").status)
+        assertEquals(listOf("Alice's stew"), alice.get("/api/recipes").body<List<RecipeSummary>>().map { it.title }, "neither copied nor deleted")
+
+        assertEquals(HttpStatusCode.OK, alice.post("/api/recipes/${stew.id}/delete").status)
+        assertEquals(HttpStatusCode.NotFound, bob.post("/api/recipes/${stew.id}/restore").status, "hers to bring back")
+        assertEquals(emptyList(), bob.get("/api/recipes").body<List<RecipeSummary>>())
+        assertEquals(HttpStatusCode.NotFound, bob.get("/api/recipes/${stew.id}").status)
+
+        assertEquals(stew.id, alice.post("/api/recipes/${stew.id}/restore").body<RecipeDetail>().summary.id, "his try took nothing from her")
+        assertEquals(picks, alice.get("/api/picks/2026-11-16").body<WeekPicks>())
+        val copy = alice.post("/api/recipes/${stew.id}/copy")
+        assertEquals(HttpStatusCode.Created, copy.status)
+        assertEquals(HttpStatusCode.NotFound, bob.get("/api/recipes/${copy.body<RecipeDetail>().summary.id}").status, "her copy is hers")
+        assertEquals(emptyList(), bob.get("/api/recipes").body<List<RecipeSummary>>())
+    }
+
+    /**
      * Issue 474: the list of the week's picks is the account's own. Another account does not see its rows or own items, and
      * ticking the same keys, ticking again or deleting and ticking the other's own item changes only its own list.
      */

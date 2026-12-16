@@ -95,6 +95,13 @@ fun Route.recipeRoutes(cooking: CookingSync) {
             call.user.pictures.forget(call.id())
             call.respond(HttpStatusCode.NoContent)
         }
+        // A copy of one of my recipes named "<name> (copy)", answered as a new recipe is (issue 535).
+        post("/copy") { call.respond(HttpStatusCode.Created, call.user.recipes.edits.copy(call.id())) }
+        // Deletes one of my recipes so that /restore can bring it back for a few minutes (issue 535). Its picture stays until
+        // then: the sync deletes the copy of a recipe no longer there.
+        post("/delete") { call.respond(call.user.recipes.deletions.delete(call.id())) }
+        // Brings back what /delete took, picks included; once, and only for the account that deleted it.
+        post("/restore") { call.respond(call.user.recipes.deletions.restore(call.id())) }
         put("/settings") { call.respond(call.user.recipes.edits.updateSettings(call.id(), call.receive<RecipeSettings>())) }
         // How many days it keeps once made (issue 234), body {"days": 3, "vacuumDays": 6}; null for a way it is not prepped.
         put("/keeps") { call.respond(call.user.recipes.edits.setKeeps(call.id(), call.receive<RecipeKeeps>())) }
