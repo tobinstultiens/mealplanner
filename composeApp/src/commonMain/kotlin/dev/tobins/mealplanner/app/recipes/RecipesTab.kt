@@ -128,6 +128,8 @@ fun RecipesTab(
     onPasteRecipe: () -> Unit,
     onOpenShopping: () -> Unit,
     initiallySelected: Set<Long>? = null,
+    /** "Ask Claude or ChatGPT" in the sheet: the screen with the request to a chat assistant (issue 539). */
+    onAskAssistant: () -> Unit = {},
 ) {
     val t = LocalStrings.current
     val scope = rememberCoroutineScope()
@@ -236,7 +238,11 @@ fun RecipesTab(
 
     if (sheetOpen) {
         NewRecipeSheet(
-            ways = newRecipeWays(onPaste = { sheetOpen = false; onPasteRecipe() }, onTypeIt = { sheetOpen = false; onNewRecipe() }),
+            ways = newRecipeWays(
+                onPaste = { sheetOpen = false; onPasteRecipe() },
+                onTypeIt = { sheetOpen = false; onNewRecipe() },
+                onAsk = { sheetOpen = false; onAskAssistant() },
+            ),
             onDismiss = { sheetOpen = false },
         )
     }

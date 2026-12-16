@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.Msg
+import dev.tobins.mealplanner.app.runsInBrowser
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.appColors
 
@@ -35,11 +36,13 @@ internal class NewRecipeWay(val title: Msg, val detail: Msg, val onChoose: () ->
 /**
  * The ways to start a new recipe that the app has, in the order the sheet lists them (`docs/design/recipes-ux/Main.dc.html`):
  * "Paste a recipe", the paste screen ([onPaste], issue 536), and "Type it", the empty editor ([onTypeIt]). "Copy one of
- * mine" (issue 535) goes after them, as one more entry here.
+ * mine" (issue 535) goes after them, as one more entry here. "Ask Claude or ChatGPT" (issue 539, approved in words, not
+ * drawn) is last: the screen with the request to share ([onAsk]); in a browser its line says the answer is pasted.
  */
-internal fun newRecipeWays(onPaste: () -> Unit, onTypeIt: () -> Unit): List<NewRecipeWay> = listOf(
+internal fun newRecipeWays(onPaste: () -> Unit, onTypeIt: () -> Unit, onAsk: () -> Unit): List<NewRecipeWay> = listOf(
     NewRecipeWay(RecipesMsg.PASTE_RECIPE, RecipesMsg.PASTE_RECIPE_DETAIL, onPaste),
     NewRecipeWay(RecipesMsg.TYPE_IT, RecipesMsg.TYPE_IT_DETAIL, onTypeIt),
+    NewRecipeWay(RecipesMsg.ASK_ASSISTANT, if (runsInBrowser()) RecipesMsg.ASK_ASSISTANT_DETAIL_BROWSER else RecipesMsg.ASK_ASSISTANT_DETAIL, onAsk),
 )
 
 /** "New recipe" from the Recipes tab (issue 533): a sheet from the bottom with the [ways] to start one, and "Cancel". */
