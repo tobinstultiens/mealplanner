@@ -471,6 +471,7 @@ enum class Shot(
     NEW_RECIPE_SHEET_NL(dutch = true, heightDp = 620, content = { _, _ -> newRecipeSheet() }),
     // A recipe of the bank opened (issue 535): the same page, with "Add to my recipes" in the header and no rating or buttons.
     BANK_RECIPE(heightDp = 1700, shows = "Ingredients for", content = { api, _ -> recipePage(api, 9) }),
+    BANK_RECIPE_NL(dutch = true, heightDp = 1800, shows = "Ingrediënten voor", content = { api, _ -> recipePage(api, 9) }),
     // My recipes were loaded, then the server could not be reached on a refresh: the list stays, with the line and its Retry below.
     RECIPES_REFRESH_FAILED(heightDp = 1300, content = { api, _ -> recipesRefreshFailed(api) }),
     // The Recipes tab (issue 472): my recipes ranked by the week's offers with one picked, in Dutch, with every store switched off,

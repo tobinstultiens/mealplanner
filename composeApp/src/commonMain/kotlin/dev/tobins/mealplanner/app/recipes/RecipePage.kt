@@ -182,7 +182,10 @@ fun RecipePageScreen(
                         HeaderButton(t(RecipesMsg.EDIT), quiet = true, enabled = true, onClick = onEdit)
                         BarAction(AppIcons.More, t(RecipesMsg.MORE_FOR_RECIPE), onClick = { menuOpen = true })
                     }
-                    else -> HeaderButton(t(RecipesMsg.ADD_TO_MY_RECIPES), quiet = false, enabled = !state.acting) { state.add(undo::offer) }
+                    // Inside the page's margin, where the three dots of a recipe of mine have their own room.
+                    else -> Box(Modifier.padding(end = 10.dp)) {
+                        HeaderButton(t(RecipesMsg.ADD_TO_MINE), quiet = false, enabled = !state.acting) { state.add(undo::offer) }
+                    }
                 }
             }
             when (current) {

@@ -5,8 +5,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -15,12 +17,19 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.printToString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.FakeBackend
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.Strings
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -30,10 +39,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /**
  * A recipe's page and its menu on the fake server (issue 535): "Add to my recipes" on a recipe of the bank, "Duplicate",
@@ -69,10 +74,10 @@ class RecipePageScreensTest {
     }
 
     /** The page of recipe [start], or "My recipes" for null, and what the page and the tab open, as App does it. */
-    private fun showApp(start: Long?) {
+    private fun showApp(start: Long?, strings: Strings = Strings.English) {
         opened = start
         compose.setContent {
-            CompositionLocalProvider(LocalStrings provides Strings.English) {
+            CompositionLocalProvider(LocalStrings provides strings) {
                 val undo = rememberRecipeUndo()
                 val id = opened
                 if (id != null) {
@@ -222,4 +227,25 @@ class RecipePageScreensTest {
         assertEquals(listOf("POST /api/recipes/5/copy "), backend.changes)
         assertEquals("Lentil soup (copy)", backend.row(13).title)
     }
+
+    /**
+     * The header's "Add to my recipes" of a bank recipe's page, on the phone of the emulator check (411 dp): inside the page's
+     * margin of 16 dp, which the content keeps, and in two lines at most beside the title.
+     */
+    private fun assertTheAddButtonFits(strings: Strings, label: String) {
+        showApp(9, strings)
+        waitFor(label)
+        val button = compose.onNodeWithText(label).getBoundsInRoot()
+        val page = compose.onRoot().getBoundsInRoot()
+        assertTrue(button.right <= page.right - 16.dp, "the button ends at ${button.right}, the margin at ${page.right - 16.dp}")
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(label, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertTrue(layouts.single().lineCount <= 2, "$label takes ${layouts.single().lineCount} lines")
+    }
+
+    @Test
+    fun theAddButtonOfABankRecipeStaysInsideTheMarginInTwoLinesAtMost() = assertTheAddButtonFits(Strings.English, "Add to my recipes")
+
+    @Test
+    fun theAddButtonOfABankRecipeStaysInsideTheMarginInTwoLinesAtMostInDutch() = assertTheAddButtonFits(Strings.Dutch, "Bij mijn recepten")
 }
