@@ -96,6 +96,8 @@ import dev.tobins.mealplanner.app.recipes.RecipeImages
 import dev.tobins.mealplanner.app.recipes.NewRecipeWays
 import dev.tobins.mealplanner.app.recipes.RecipesPart
 import dev.tobins.mealplanner.app.recipes.newRecipeWays
+import dev.tobins.mealplanner.app.recipes.PasteRecipeScreen
+import dev.tobins.mealplanner.recipes.pasted.RecipeReader
 import dev.tobins.mealplanner.app.recipes.RecipePageScreen
 import dev.tobins.mealplanner.app.recipes.RecipesTab
 import dev.tobins.mealplanner.app.recipes.withUnlinkedLine
@@ -447,8 +449,8 @@ enum class Shot(
     RECIPES_BANK_NL(dutch = true, heightDp = 1200, shows = "Mijn recepten\u00A0·\u00A07", content = { api, _ -> recipesTab(api, RecipesPart.BANK) }),
     RECIPES_BANK_SHORT_NL(dutch = true, heightDp = 360, shows = "Mijn recepten\u00A0·\u00A07", content = { api, _ -> recipesTab(api, RecipesPart.BANK) }),
     // The sheet "New recipe" opens: the ways to start one that the app has.
-    NEW_RECIPE_SHEET(heightDp = 260, content = { _, _ -> newRecipeSheet() }),
-    NEW_RECIPE_SHEET_NL(dutch = true, heightDp = 260, content = { _, _ -> newRecipeSheet() }),
+    NEW_RECIPE_SHEET(heightDp = 340, content = { _, _ -> newRecipeSheet() }),
+    NEW_RECIPE_SHEET_NL(dutch = true, heightDp = 340, content = { _, _ -> newRecipeSheet() }),
     // A recipe of the bank opened: read-only, with the way to add it.
     BANK_RECIPE(heightDp = 1700, content = { api, _ -> RecipeDetailScreen(api, 9, "NEVO online version 2025/9.0, RIVM, Bilthoven", {}, {}) }),
     // One of my recipes taken from the cooking site, and one whose file has left it.
@@ -482,6 +484,19 @@ enum class Shot(
     RECIPE_EDITOR_EMPTY(writing = true, heightDp = 800, shows = "None yet", content = { api, _ -> RecipeEditorScreen(api, null, {}, {}) }),
     RECIPE_EDITOR_FOOD_SHEET(writing = true, heightDp = 640, shows = "Coriander fresh", content = { api, _ -> foodSheet(api) }),
     RECIPE_EDITOR_FOOD_SHEET_NL(writing = true, dutch = true, heightDp = 640, shows = "Koriander vers", content = { api, _ -> foodSheet(api) }),
+    // "Paste a recipe" (issue 536): the paste screen empty, with the design's sample text in both languages, and the editor
+    // "Read it" opens with it: filled in, one food to choose; and with a text in which no ingredient was found.
+    PASTE_RECIPE_EMPTY(heightDp = 640, content = { _, _ -> PasteRecipeScreen({}, {}, {}) }),
+    PASTE_RECIPE(heightDp = 640, fills = listOf("The recipe's text" to pastedSample), content = { _, _ -> PasteRecipeScreen({}, {}, {}) }),
+    PASTE_RECIPE_NL(dutch = true, heightDp = 640, fills = listOf("De tekst van het recept" to pastedSample), content = { _, _ -> PasteRecipeScreen({}, {}, {}) }),
+    RECIPE_EDITOR_PASTED(
+        writing = true, heightDp = 1300, shows = "coriander",
+        content = { api, _ -> RecipeEditorScreen(api, null, {}, {}, pasted = RecipeReader.read(pastedSample)) },
+    ),
+    RECIPE_EDITOR_PASTED_NO_INGREDIENTS(
+        writing = true, heightDp = 800, shows = "No ingredients were found",
+        content = { api, _ -> RecipeEditorScreen(api, null, {}, {}, pasted = RecipeReader.read("Toast with butter\nToast the bread.\nPut butter on it.")) },
+    ),
     // A product's form (issue 351): its name, the values of its label with one left empty, and two portions. In both
     // languages and at the largest font.
     PRODUCT_FORM(heightDp = 1850, content = { api, _ -> ProductScreen(api, proteinBar, {}, {}) }),
@@ -899,16 +914,32 @@ class ScreenshotTest(private val shot: Shot, private val look: Look) {
 /** The stores of the Recipes tab's pictures: every one the app knows. */
 private val allStores = Store.entries.toSet()
 
+/** The sample text of the paste screen in `docs/design/recipes-ux/New.dc.html`. */
+private val pastedSample = """
+    Coconut chicken with spinach
+    Serves 2 · 50 min
+
+    700 g chicken thigh fillet
+    400 ml coconut milk
+    300 g spinach
+    1 lemon, juiced
+    1 bunch coriander
+
+    Brown the chicken in a heavy pan.
+    Add the coconut milk and the lemon juice, cover and cook gently for 40 minutes.
+    Stir in the spinach until it wilts.
+""".trimIndent()
+
 /** The Recipes tab on [part], with the recipes [selected] ticked. */
 @Composable
 private fun recipesTab(api: ApiClient, part: RecipesPart, selected: Set<Long>? = null) =
-    RecipesTab(api, allStores, part, {}, {}, {}, {}, {}, initiallySelected = selected)
+    RecipesTab(api, allStores, part, {}, {}, {}, {}, {}, {}, initiallySelected = selected)
 
 /** The body of the sheet "New recipe" opens; the sheet around it is drawn by Material and not pictured. */
 @Composable
 private fun newRecipeSheet() {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-        Surface(color = MaterialTheme.colorScheme.surfaceContainer) { NewRecipeWays(newRecipeWays {}, onCancel = {}) }
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer) { NewRecipeWays(newRecipeWays(onPaste = {}, onTypeIt = {}), onCancel = {}) }
     }
 }
 

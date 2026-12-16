@@ -21,6 +21,8 @@ import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.failureSentence
 import dev.tobins.mealplanner.recipes.HugoRecipeParser
 import dev.tobins.mealplanner.recipes.IngredientLine
+import dev.tobins.mealplanner.recipes.PlainLines
+import dev.tobins.mealplanner.recipes.pasted.RecipeReader
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -384,7 +386,7 @@ class RecipeEditorStateTest {
     /** A recipe that can be saved: a name, and a row of rice. */
     private fun TestScope.ready(server: FakeServer = FakeServer(null, listOf(rice))): Screen {
         val screen = newRecipe(server)
-        screen.state.draft = RecipeDraft(title = "Rice pudding").adding(rice)
+        screen.state.draft = RecipeDraft(title = "Rice pudding").pasting(PlainLines.read("200 g rice"), listOf(rice.id))
         return screen
     }
 
@@ -488,5 +490,127 @@ class RecipeEditorStateTest {
         assertEquals(listOf("No answer from the server. It may have been saved all the same."), screen.said)
         assertEquals("Rice pudding", screen.state.draft.title, "what was typed stays")
         assertFalse(screen.state.saving)
+    }
+
+    /** The sample text of the paste screen in `docs/design/recipes-ux/New.dc.html`. */
+    private val designSample = """
+        Coconut chicken with spinach
+        Serves 2 · 50 min
+
+        700 g chicken thigh fillet
+        400 ml coconut milk
+        300 g spinach
+        1 lemon, juiced
+        1 bunch coriander
+
+        Brown the chicken in a heavy pan.
+        Add the coconut milk and the lemon juice, cover and cook gently for 40 minutes.
+        Stir in the spinach until it wilts.
+    """.trimIndent()
+
+    /** The editor as "Read it" opens it with [text]: a new recipe filled from the text ([RecipeEditorState.Place.pasted]). */
+    private fun TestScope.pasted(text: String, server: FakeServer = FakeServer(null, listOf(rice))) =
+        screen(server, place = RecipeEditorState.Place.newRecipe(RecipeReader.read(text)))
+
+    @Test
+    fun readItFillsTheEditorWithTheNameServingsStepsAndARowPerLineLookedUpAsTypedOnes() = runTest {
+        val server = FakeServer(null, listOf(rice)).apply { read = listOf(rice.id, null, null, null, null) }
+        val screen = pasted(designSample, server)
+        assertFalse(screen.state.ready, "the rows are read first")
+
+        screen.state.load()
+
+        assertEquals(listOf("ingredients", "readLines 5"), server.asked)
+        assertTrue(screen.state.ready)
+        val draft = screen.state.draft
+        assertEquals("Coconut chicken with spinach", draft.title)
+        assertEquals("2", draft.servings)
+        assertEquals(50, draft.minutes, "kept, though nothing shows it yet")
+        assertEquals(
+            "Brown the chicken in a heavy pan.\nAdd the coconut milk and the lemon juice, cover and cook gently for 40 minutes.\nStir in the spinach until it wilts.",
+            draft.instructions,
+        )
+        assertEquals(
+            listOf("700 g chicken thigh fillet", "400 ml coconut milk", "300 g spinach", "1 lemon, juiced", "1 bunch coriander"),
+            draft.rows.map { "${it.amount} ${it.unit} ${it.text}".replace(" piece ", " ") },
+        )
+        assertEquals(listOf(rice.id, null, null, null, null), draft.rows.map { it.ingredientId }, "a food not known is to choose, as for a typed line")
+        assertEquals(emptyList(), screen.said)
+    }
+
+    @Test
+    fun aReadRecipeIsNotSavedUntilSaveAndLeavingItIsLeavingUnsavedChanges() = runTest {
+        val screen = pasted(designSample)
+        screen.state.load()
+
+        assertEquals(RecipeDraft(), screen.state.baseline, "a new recipe")
+        assertTrue(screen.state.draft != screen.state.baseline, "what was read is unsaved")
+        assertEquals(listOf("ingredients", "readLines 5"), screen.server.asked, "nothing is sent until Save")
+
+        screen.state.save()
+        advanceUntilIdle()
+        assertEquals("Coconut chicken with spinach", screen.server.sent.single().title)
+        assertEquals(2, screen.server.sent.single().servings)
+    }
+
+    @Test
+    fun typeItInsteadOpensTheEmptyEditor() = runTest {
+        val screen = screen(FakeServer(null, listOf(rice)), place = RecipeEditorState.Place.newRecipe(null))
+
+        screen.state.load()
+
+        assertEquals(RecipeEditorState.Place(RecipeDraft(), RecipeDraft(), null), RecipeEditorState.Place.newRecipe(null))
+        assertEquals(listOf("ingredients"), screen.server.asked)
+        assertEquals(RecipeDraft(), screen.state.draft)
+        assertTrue(screen.state.ready)
+    }
+
+    @Test
+    fun aTextWithoutIngredientsOpensTheEditorWithTheTextAsTheStepsAndSaysSoOnce() = runTest {
+        val text = "Toast with butter\nToast the bread.\nPut butter on it."
+        val screen = pasted(text)
+
+        screen.state.load()
+        advanceUntilIdle()
+
+        assertEquals(listOf("ingredients"), screen.server.asked, "no lines to look up")
+        assertTrue(screen.state.ready)
+        assertEquals(text, screen.state.draft.instructions)
+        assertEquals("", screen.state.draft.title, "no name is guessed")
+        assertEquals(emptyList(), screen.state.draft.rows)
+        assertEquals(listOf("No ingredients were found in the text: all of it is in the steps."), screen.said)
+
+        // Not again over a re-created activity.
+        val back = screen(screen.server, place = screen.state.place)
+        back.state.load()
+        advanceUntilIdle()
+        assertEquals(emptyList(), back.said)
+    }
+
+    @Test
+    fun linesStillToLookUpAreLookedUpByTheEditorARecreatedActivityMakes() = runTest {
+        val server = FakeServer(null, listOf(rice)).apply { read = listOf(rice.id) }
+        val first = pasted("Rice\n200 g rice\nBoil it.", server)
+        // The activity is made again before the first one had the lines read.
+        val back = screen(server, place = first.state.place)
+
+        back.state.load()
+
+        assertEquals(listOf(rice.id), back.state.draft.rows.map { it.ingredientId })
+        assertNull(back.state.place.toRead)
+    }
+
+    @Test
+    fun aFailedLookupStillOpensTheEditorWithEveryLineAsARowToChooseTheFoodOf() = runTest {
+        val server = FakeServer(null, listOf(rice)).apply { failing["readLines 5"] = IOException("offline") }
+        val screen = pasted(designSample, server)
+
+        screen.state.load()
+        advanceUntilIdle()
+
+        assertTrue(screen.state.ready)
+        assertEquals(5, screen.state.draft.rows.size)
+        assertTrue(screen.state.draft.rows.all { it.ingredientId == null })
+        assertEquals(1, screen.said.size)
     }
 }

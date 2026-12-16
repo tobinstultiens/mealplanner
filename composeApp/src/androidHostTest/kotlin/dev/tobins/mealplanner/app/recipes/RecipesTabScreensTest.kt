@@ -66,11 +66,11 @@ class RecipesTabScreensTest {
     /** The part of the tab shown; the tab changes it as App does. */
     private var part by mutableStateOf(RecipesPart.WEEK)
 
-    private fun tab(onOpenShopping: () -> Unit = {}, onOpen: (Long) -> Unit = {}, onNewRecipe: () -> Unit = {}) =
+    private fun tab(onOpenShopping: () -> Unit = {}, onOpen: (Long) -> Unit = {}, onNewRecipe: () -> Unit = {}, onPasteRecipe: () -> Unit = {}) =
         show {
             RecipesTab(
                 api, Store.entries.toSet(), part, onPart = { part = it }, onOpen = onOpen, onOpenFromBank = {},
-                onNewRecipe = onNewRecipe, onOpenShopping = onOpenShopping,
+                onNewRecipe = onNewRecipe, onPasteRecipe = onPasteRecipe, onOpenShopping = onOpenShopping,
             )
         }
 
@@ -104,6 +104,24 @@ class RecipesTabScreensTest {
         compose.onNodeWithText("Type it").performClick()
         assertEquals(1, typed)
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Type it").fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
+    fun pasteARecipeIsAboveTypeItInTheSheetAndOpensThePasteScreen() {
+        var pasted = 0
+        var typed = 0
+        tab(onNewRecipe = { typed++ }, onPasteRecipe = { pasted++ })
+        waitFor("New recipe")
+        compose.onNodeWithText("New recipe").performClick()
+        waitFor("Paste a recipe")
+        waitFor("Text from anywhere. The name, servings, ingredients and steps are read from it.")
+        val paste = compose.onNodeWithText("Paste a recipe").fetchSemanticsNode().boundsInRoot
+        val type = compose.onNodeWithText("Type it").fetchSemanticsNode().boundsInRoot
+        assertTrue(paste.bottom <= type.top, "Paste a recipe is above Type it")
+
+        compose.onNodeWithText("Paste a recipe").performClick()
+        assertEquals(1 to 0, pasted to typed)
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Paste a recipe").fetchSemanticsNodes().isEmpty() }
     }
 
     @Test

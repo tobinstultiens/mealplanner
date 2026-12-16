@@ -4,6 +4,7 @@ import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -385,6 +386,67 @@ class ScreensKeepPlaceTest {
         await("the part's address") { bar.address == "#/recipes/mine" }
         waitFor("Tuna pasta salad")
         compose.onNode(hasText("My recipes", substring = true) and isSelected()).assertExists()
+    }
+
+    /** Issue 536: from "My recipes" through "New recipe" and "Paste a recipe" to the paste screen, whose field has the focus. */
+    private fun openThePasteScreen(bar: AddressBar) {
+        waitFor("Tuna pasta salad")
+        compose.onNodeWithText("New recipe").performClick()
+        waitFor("Paste a recipe")
+        compose.onNodeWithText("Paste a recipe").performClick()
+        await("the paste screen's address") { bar.address == "#/recipes/paste" }
+        waitFor("Paste the text of a recipe.")
+    }
+
+    private val pasteField = hasContentDescription("The recipe's text") and hasSetTextAction()
+
+    /** Issue 536: the text pasted survives a re-created activity, and "Read it" opens the editor filled in and not saved. */
+    @Test
+    fun aPastedRecipeIsKeptOverARecreatedActivityAndReadItOpensTheFilledEditor() {
+        val bar = AddressBar("#/recipes/mine")
+        startApp(bar)
+        openThePasteScreen(bar)
+        compose.onNode(hasText("Read it") and hasClickAction()).assertIsNotEnabled()
+        compose.onNode(pasteField).performTextInput("Plain toast\nServes 2\n2 slices bread\nToast the bread.")
+
+        restoration.emulateSavedInstanceStateRestore()
+        waitFor("2 slices bread")
+        compose.onNode(hasText("Read it") and hasClickAction()).performClick()
+
+        await("the editor's address") { bar.address == "#/recipes/new" }
+        waitFor("Toast the bread.")
+        waitFor("2 slices bread")
+        compose.onNode(hasText("Plain toast") and hasSetTextAction()).assertExists()
+        assertTrue(backend.changes.none { it.startsWith("POST /api/recipes ") }, "nothing is saved before Save")
+
+        // Leaving asks, as for any unsaved change; leaving is the part it was started in, not the paste screen.
+        compose.onNodeWithContentDescription("Cancel").performClick()
+        waitFor("Discard your changes?")
+        compose.onNodeWithText("Discard").performClick()
+        await("the part's address") { bar.address == "#/recipes/mine" }
+    }
+
+    @Test
+    fun typeItInsteadOpensTheEmptyEditorAndTheCrossOfThePasteScreenIsBackOnThePart() {
+        val bar = AddressBar("#/recipes/mine")
+        startApp(bar)
+        openThePasteScreen(bar)
+        compose.onNodeWithContentDescription("Cancel").performClick()
+        await("the part's address") { bar.address == "#/recipes/mine" }
+
+        openThePasteScreen(bar)
+        compose.onNodeWithText("Type it instead").performClick()
+        await("the editor's address") { bar.address == "#/recipes/new" }
+        waitFor("None yet")
+    }
+
+    @Test
+    fun theAddressOfThePasteScreenOpensIt() {
+        val bar = AddressBar("#/recipes/paste")
+        startApp(bar)
+        waitFor("Paste the text of a recipe.")
+        await("the address") { bar.address == "#/recipes/paste" }
+        compose.onAllNodesWithText("This week").assertCountEquals(0)
     }
 
     @Test

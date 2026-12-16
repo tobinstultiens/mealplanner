@@ -3,7 +3,8 @@ package dev.tobins.mealplanner.recipes.pasted
 /**
  * Any text that is not in the fixed form, read by rules:
  *
- * - The name is the first line with words, unless that line starts with an amount (then the text has no name line).
+ * - The name is the first line with words, unless that line starts with an amount or a heading comes before it (then
+ *   the text has no name line).
  * - A line of only facts gives the servings (`Serves 2`, `4 porties`, `Voor 4 personen`) and the time (`50 min`,
  *   `1 hour 10`, `Bereidingstijd: 30 minuten`); the line is not part of the recipe. Kcal and macros are dropped the same way.
  * - The headings `Ingredients`/`Ingrediënten` and `Method`/`Steps`/`Instructions`/`Bereiding`/`Bereidingswijze` divide the
@@ -12,7 +13,7 @@ package dev.tobins.mealplanner.recipes.pasted
  * - Where there is no heading, a line that starts with an amount (`200 g`, `1/2`, `½`, `2-3`, `2 to 3`), with or without a
  *   list mark, is an ingredient and any other line a step. A number followed by a dot and a word (`1. Heat the oven`)
  *   is a numbered step, not an amount.
- * - A text with no ingredient gives none, and the whole text as the steps.
+ * - A text with no ingredient gives none, no name (nothing tells a title from a first step) and the whole text as the steps.
  */
 internal object LooseText {
     private val ingredientHeadings = setOf("ingredients", "ingredient", "ingrediënten", "ingredienten")
@@ -37,7 +38,7 @@ internal object LooseText {
             val heading = heading(line)
             val facts = if (section == Section.Steps) null else Facts.of(line)
             when {
-                heading != null -> section = heading
+                heading != null -> { section = heading; named = true }
                 facts != null -> { servings = servings ?: facts.servings; minutes = minutes ?: facts.minutes }
                 !named && hasWords(line) -> {
                     named = true
@@ -49,7 +50,7 @@ internal object LooseText {
                 else -> steps += line
             }
         }
-        if (ingredients.none { !it.startsWith("#") }) return PastedRecipe(name, servings, minutes, emptyList(), lines.joinToString("\n"), fixedForm = false)
+        if (ingredients.none { !it.startsWith("#") }) return PastedRecipe("", servings, minutes, emptyList(), lines.joinToString("\n"), fixedForm = false)
         return PastedRecipe(name, servings, minutes, ingredients, steps.joinToString("\n"), fixedForm = false)
     }
 

@@ -83,7 +83,7 @@ class RecipeBankScreensTest {
     /** The Recipes tab on [start], with what it opens counted by the caller. */
     private fun showTab(api: ApiClient, start: RecipesPart, onOpen: (Long) -> Unit = {}, onOpenFromBank: (Long) -> Unit = {}) {
         part = start
-        show { RecipesTab(api, Store.entries.toSet(), part, { part = it }, onOpen, onOpenFromBank, onNewRecipe = {}, onOpenShopping = {}) }
+        show { RecipesTab(api, Store.entries.toSet(), part, { part = it }, onOpen, onOpenFromBank, onNewRecipe = {}, onPasteRecipe = {}, onOpenShopping = {}) }
     }
 
     /**
@@ -525,7 +525,7 @@ class RecipeBankScreensTest {
         show {
             dispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
             BackHandler(enabled = true) { left++ }
-            RecipesTab(client(fake), Store.entries.toSet(), part, { part = it }, {}, {}, {}, {})
+            RecipesTab(client(fake), Store.entries.toSet(), part, { part = it }, {}, {}, {}, {}, {})
         }
         waitForBank("Soba noodle salad")
         compose.onNodeWithText("Soba noodle salad").performTouchInput { longClick() }

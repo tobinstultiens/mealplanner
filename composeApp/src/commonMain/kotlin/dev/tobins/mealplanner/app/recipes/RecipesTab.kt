@@ -107,7 +107,7 @@ enum class RecipesPart(val slug: String) {
 
 /**
  * The Recipes tab (issue 533, `docs/design/recipes-ux/Main.dc.html`): the title with "New recipe", which opens the sheet of the
- * ways to start one ([onNewRecipe] is "Type it", the empty editor), and the three parts, of which [part] is shown and
+ * ways to start one ([onPasteRecipe] is "Paste a recipe", the paste screen, and [onNewRecipe] "Type it", the empty editor), and the three parts, of which [part] is shown and
  * [onPart] changes it. "This week" is the ranking of issue 472 (`docs/design/redesign/Recipes.dc.html`): my recipes ranked by
  * this week's offers at the [shops], a bar with the picks that leads to the shopping list ([onOpenShopping]), the stores' chips,
  * the order and "Pick for this week" on every card. "My recipes" is every recipe of mine with a search and filters, and "Bank"
@@ -125,6 +125,7 @@ fun RecipesTab(
     onOpen: (Long) -> Unit,
     onOpenFromBank: (Long) -> Unit,
     onNewRecipe: () -> Unit,
+    onPasteRecipe: () -> Unit,
     onOpenShopping: () -> Unit,
     initiallySelected: Set<Long>? = null,
 ) {
@@ -235,7 +236,7 @@ fun RecipesTab(
 
     if (sheetOpen) {
         NewRecipeSheet(
-            ways = newRecipeWays(onTypeIt = { sheetOpen = false; onNewRecipe() }),
+            ways = newRecipeWays(onPaste = { sheetOpen = false; onPasteRecipe() }, onTypeIt = { sheetOpen = false; onNewRecipe() }),
             onDismiss = { sheetOpen = false },
         )
     }

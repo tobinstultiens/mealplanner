@@ -19,6 +19,9 @@ sealed interface Route {
     /** The recipe editor: [id] is the recipe being edited, null a new recipe. */
     data class RecipeEditor(val id: Long?) : Route
 
+    /** "Paste a recipe" (issue 536): the field for a recipe's text, before the editor. */
+    data object PasteRecipe : Route
+
     /** The Recipes tab's part "My recipes": the list of every recipe of the account (issue 533). */
     data object MyRecipes : Route
 
@@ -34,6 +37,7 @@ sealed interface Route {
             is TabRoute -> tab.slug
             is Recipe -> "recipes/$id"
             is RecipeEditor -> if (id == null) "recipes/new" else "recipes/$id/edit"
+            PasteRecipe -> "recipes/paste"
             MyRecipes -> "recipes/mine"
             Bank -> "recipes/bank"
             Profile -> "profile"
@@ -57,6 +61,7 @@ fun parseRoute(hash: String): Route {
                 else -> null
             }
         parts[0] == "recipes" && parts.size == 2 && parts[1] == "new" -> Route.RecipeEditor(null)
+        parts == listOf("recipes", "paste") -> Route.PasteRecipe
         parts == listOf("recipes", "mine") -> Route.MyRecipes
         parts == listOf("recipes", "bank") -> Route.Bank
         parts[0] == "recipes" && parts.size == 2 && id != null -> Route.Recipe(id)
@@ -83,12 +88,15 @@ data class OpenScreens(
      * is open, so that the Recipes tab comes back on it; a recipe opened from a part is in front of it.
      */
     val recipesPart: RecipesPart = RecipesPart.WEEK,
+    /** The paste screen is open (issue 536), in front of the Recipes tab. */
+    val pasting: Boolean = false,
 ) {
     /** The route of what is on screen: the same order of precedence as the screens are drawn in. */
     val route: Route
         get() = when {
             settings -> Route.Settings
             editing != null -> Route.RecipeEditor(editing.takeIf { it >= 0 })
+            pasting -> Route.PasteRecipe
             profile -> Route.Profile
             recipeId != null -> Route.Recipe(recipeId)
             tab == Tab.RECIPES && recipesPart == RecipesPart.MINE -> Route.MyRecipes
@@ -102,6 +110,7 @@ fun Route.openScreens(): OpenScreens = when (this) {
     is Route.TabRoute -> OpenScreens(tab = tab)
     is Route.Recipe -> OpenScreens(tab = Tab.RECIPES, recipeId = id)
     is Route.RecipeEditor -> OpenScreens(tab = Tab.RECIPES, recipeId = id, editing = id ?: -1)
+    Route.PasteRecipe -> OpenScreens(tab = Tab.RECIPES, pasting = true)
     Route.MyRecipes -> OpenScreens(tab = Tab.RECIPES, recipesPart = RecipesPart.MINE)
     Route.Bank -> OpenScreens(tab = Tab.RECIPES, recipesPart = RecipesPart.BANK)
     Route.Profile -> OpenScreens(tab = Tab.PROGRESS, profile = true)
@@ -139,11 +148,12 @@ object NoRoutes : RouteStore {
 }
 
 /**
- * What is open once [target] was asked for by an address typed into the open page: its screens, with the recipe editor
- * and the profile kept in front where they were open, since they hold what was typed and not saved yet; leaving them shows
- * [target]. The settings close, as on any route.
+ * What is open once [target] was asked for by an address typed into the open page: its screens, with the recipe editor,
+ * the paste screen and the profile kept in front where they were open, since they hold what was typed and not saved yet;
+ * leaving them shows [target]. The settings close, as on any route.
  */
-fun OpenScreens.opening(target: OpenScreens): OpenScreens = target.copy(editing = editing ?: target.editing, profile = profile || target.profile)
+fun OpenScreens.opening(target: OpenScreens): OpenScreens =
+    target.copy(editing = editing ?: target.editing, profile = profile || target.profile, pasting = pasting || target.pasting)
 
 /**
  * Screens asked for from outside the app while it starts or runs: a tapped notification on Android. The platform keeps one
