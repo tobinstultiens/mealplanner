@@ -7,9 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getBoundsInRoot
-import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -426,69 +424,6 @@ class RecipeBankScreensTest {
     }
 
     @Test
-    fun aRecipeOfTheBankIsReadOnlyUntilAdded() {
-        val fake = backend()
-        show { RecipeDetailScreen(client(fake), 9, null, onBack = {}, onEdit = {}) }
-        waitFor("Add to my recipes")
-        waitFor("Ingredients")
-        // No rating until it is mine.
-        compose.onAllNodesWithText("Rating").assertCountEquals(0)
-
-        compose.onNodeWithText("Add to my recipes").performClick()
-        waitFor("“Greek yoghurt pancakes” added")
-        assertEquals(listOf("""PUT /api/recipes/9/added {"added":true,"inRotation":true}"""), fake.changes)
-        // Now it is one of mine.
-        waitFor("Rating")
-    }
-
-    @Test
-    fun aRecipeNoLongerOnTheSiteSaysSoOnItsScreen() {
-        val fake = backend()
-        show { RecipeDetailScreen(client(fake), 6, null, onBack = {}, onEdit = {}) }
-        waitFor("No longer on the cooking site")
-    }
-
-    @Test
-    fun aPlannedRecipeCannotBeRemovedFromItsScreenAndTheSentenceIsShown() {
-        val fake = backend()
-        show { RecipeDetailScreen(client(fake), 2, null, onBack = {}, onEdit = {}) }
-        waitFor("Rating")
-        compose.onNodeWithContentDescription("More").performClick()
-        compose.onNodeWithText("Remove from my recipes").performClick()
-        waitFor("Could not remove: “Chickpea salad with feta and roasted peppers” is planned on Fri 20 Nov", substring = true)
-        // Still one of mine.
-        compose.onNodeWithText("Rating").assertExists()
-    }
-
-    @Test
-    fun aRecipeFromTheSiteGoesBackToTheBankWithUndoAndAnAppMadeOneOffersDelete() {
-        val fake = backend()
-        show { RecipeDetailScreen(client(fake), 3, null, onBack = {}, onEdit = {}) }
-        waitFor("Rating")
-        compose.onNodeWithContentDescription("More").performClick()
-        compose.onNodeWithText("Remove from my recipes").performClick()
-        waitFor("“Tuna pasta salad” is back in the bank")
-        // It is the bank's recipe now: read-only, with the way to add it again.
-        waitFor("Add to my recipes")
-        compose.onNodeWithText("Undo").performClick()
-        waitFor("Rating")
-        assertEquals("""PUT /api/recipes/3/added {"added":true,"inRotation":false}""", fake.changes.last())
-    }
-
-    @Test
-    fun aRecipeRemovedAndAddedAgainFromItsScreenIsAddedAsTheServerTakesIt() {
-        val fake = backend()
-        show { RecipeDetailScreen(client(fake), 3, null, onBack = {}, onEdit = {}) }
-        waitFor("Rating")
-        compose.onNodeWithContentDescription("More").performClick()
-        compose.onNodeWithText("Remove from my recipes").performClick()
-        waitFor("Add to my recipes")
-        compose.onNodeWithText("Add to my recipes").performClick()
-        waitFor("Rating")
-        assertEquals("""PUT /api/recipes/3/added {"added":true,"inRotation":true}""", fake.changes.last())
-    }
-
-    @Test
     fun takingOffTheLastTickLeavesSelectingInTheBank() {
         val fake = backend()
         showTab(client(fake), RecipesPart.BANK)
@@ -549,22 +484,6 @@ class RecipeBankScreensTest {
         compose.onNodeWithContentDescription("Stop selecting").performClick()
         waitFor("New recipe")
         compose.onAllNodesWithText("1 selected").assertCountEquals(0)
-    }
-
-    @Test
-    fun aRecipeMadeInTheAppIsDeletedNotPutBack() {
-        val fake = backend()
-        var left = false
-        show { RecipeDetailScreen(client(fake), 7, null, onBack = { left = true }, onEdit = {}) }
-        waitFor("Rating")
-        compose.onNodeWithContentDescription("More").performClick()
-        compose.onAllNodesWithText("Remove from my recipes").assertCountEquals(0)
-        compose.onNodeWithText("Delete").performClick()
-        waitFor("Delete “Peanut sauce”?")
-        compose.onNodeWithText("The recipe is deleted for good.").assertExists()
-        compose.onNode(hasText("Delete") and hasAnyAncestor(isDialog())).performClick()
-        waitUntilTrue { left }
-        assertEquals(listOf("DELETE /api/recipes/7 "), fake.changes)
     }
 
     @Test

@@ -209,6 +209,18 @@ data class RecipeDetail(
     val toppings: List<RecipeTopping> = emptyList(),
 )
 
+/**
+ * Answer of `POST /api/recipes/{id}/delete` (issue 535): the recipe [recipeId] named [title] is deleted, and
+ * `POST /api/recipes/{id}/restore` brings it back as it was for a few minutes. [toBank]: it was taken from the cooking site
+ * and not changed in the app, so it is in the bank again now.
+ */
+@Serializable
+data class DeletedRecipe(
+    val recipeId: Long,
+    val title: String,
+    val toBank: Boolean,
+)
+
 /** When the server last read the cooking site, from `GET /api/sync/cooking`. */
 @Serializable
 data class CookingSyncStatus(

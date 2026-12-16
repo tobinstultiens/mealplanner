@@ -41,13 +41,14 @@ import dev.tobins.mealplanner.app.accounts.ServerSettingsScreen
 import dev.tobins.mealplanner.app.accounts.loggedOut
 import dev.tobins.mealplanner.app.accounts.session
 import dev.tobins.mealplanner.app.recipes.LocalRecipeImages
-import dev.tobins.mealplanner.app.recipes.RecipeDetailScreen
 import dev.tobins.mealplanner.app.recipes.PasteRecipeScreen
 import dev.tobins.mealplanner.app.recipes.AnswersOpened
 import dev.tobins.mealplanner.app.recipes.AskAssistantScreen
 import dev.tobins.mealplanner.app.recipes.RecipeEditorScreen
 import dev.tobins.mealplanner.app.recipes.RecipeImages
 import dev.tobins.mealplanner.app.recipes.RecipePageScreen
+import dev.tobins.mealplanner.app.recipes.RecipeUndoOffer
+import dev.tobins.mealplanner.app.recipes.rememberRecipeUndo
 import dev.tobins.mealplanner.app.recipes.RecipesPart
 import dev.tobins.mealplanner.app.recipes.RecipesTab
 import dev.tobins.mealplanner.app.recipes.RecipesMsg
@@ -212,9 +213,8 @@ fun App(
     var pastedRecipe by remember { mutableStateOf<PastedRecipe?>(null) }
     // The part of the Recipes tab shown (issue 533), saved by its name as the tab is.
     var recipesPart by rememberSaveable(stateSaver = RecipesPart.Saver) { mutableStateOf(start.recipesPart) }
-    // Whether the open recipe shows as its page (issue 472) or as the recipe screen of before, which has its other settings and
-    // is what a recipe of the bank and "Recipe settings" open.
-    var recipePage by rememberSaveable { mutableStateOf(true) }
+    // The bar with "Undo" after a recipe's page duplicated or deleted it (issue 535), shown where that led.
+    val recipeUndo = rememberRecipeUndo()
     var profileOpen by rememberSaveable { mutableStateOf(start.profile) }
     // Without a login the login screen is in front instead; a link on it opens the settings.
     var serverOpen by rememberSaveable { mutableStateOf(start.settings && session != null) }
@@ -224,7 +224,7 @@ fun App(
     val screenStates = rememberSaveableStateHolder()
     // What the screens loaded last: made with the client, so it never outlives a login.
     val screenMemory = remember(api) { ScreenMemory() }
-    // The changes the diary and the recipe screen send: made with the client, they outlive the screen they were made on, so
+    // The changes the diary and a recipe's page send: made with the client, they outlive the screen they were made on, so
     // leaving it right after a tap drops nothing (issue 433), and end with the client.
     val changeQueues = remember(api) { ChangeQueues(scope) }
     // As Android makes the activity again, the change on its way ends and the screen made again waits for it; otherwise the
@@ -463,7 +463,6 @@ fun App(
                             onDone = { savedId ->
                                 closeEditor()
                                 openRecipeId = savedId
-                                recipePage = true
                             },
                             onCancel = ::closeEditor,
                             pasted = pastedRecipe.takeIf { editingId < 0 },
@@ -480,21 +479,19 @@ fun App(
                     }
                     recipeId != null -> screenStates.SaveableStateProvider("recipe:$recipeId") {
                         BackHandler(enabled = true) { openRecipeId = null }
-                        if (recipePage) {
-                            RecipePageScreen(
-                                api, recipeId,
-                                onBack = { openRecipeId = null },
-                                onEdit = { editing = recipeId },
-                                onOpenSettings = { recipePage = false },
-                                onNotMine = { recipePage = false },
-                            )
-                        } else {
-                            RecipeDetailScreen(
-                                api, recipeId, nutritionSource,
-                                onBack = { openRecipeId = null },
-                                onEdit = { editing = recipeId },
-                            )
-                        }
+                        RecipePageScreen(
+                            api, recipeId, nutritionSource,
+                            onBack = { openRecipeId = null },
+                            onEdit = { editing = recipeId },
+                            onOpen = { openRecipeId = it },
+                            onDeleted = { deleted ->
+                                openRecipeId = null
+                                tab = Tab.RECIPES
+                                recipesPart = RecipesPart.MINE
+                                recipeUndo.offer(RecipeUndoOffer.Deleted(deleted.recipeId, deleted.title))
+                            },
+                            undo = recipeUndo,
+                        )
                     }
                     else -> Scaffold(
                         bottomBar = {
@@ -519,7 +516,7 @@ fun App(
                               when (tab) {
                                 Tab.TODAY -> DiaryScreen(
                                     api,
-                                    onOpenRecipe = { openRecipeId = it; recipePage = true },
+                                    onOpenRecipe = { openRecipeId = it },
                                     onOpenRecipes = { tab = Tab.RECIPES; recipesPart = RecipesPart.WEEK },
                                 )
                                 Tab.SHOPPING -> ShoppingScreen(shopping)
@@ -528,10 +525,13 @@ fun App(
                                     shops = accountShops.stores,
                                     part = recipesPart,
                                     onPart = { recipesPart = it },
-                                    onOpen = { openRecipeId = it; recipePage = true },
-                                    onOpenFromBank = { openRecipeId = it; recipePage = false },
+                                    onOpen = { openRecipeId = it },
+                                    onOpenFromBank = { openRecipeId = it },
                                     onNewRecipe = ::openEmptyEditor,
                                     onPasteRecipe = { pasting = true },
+                                    // "Copy one of mine": the copy in the editor, with its page under it.
+                                    onCopied = { openRecipeId = it; editing = it },
+                                    undo = recipeUndo,
                                     onOpenShopping = { tab = Tab.SHOPPING },
                                     onAskAssistant = { asking = true },
                                 )

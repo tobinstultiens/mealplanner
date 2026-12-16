@@ -25,6 +25,8 @@ class RecipeScope(
     shops: () -> Set<Store> = { Store.entries.toSet() },
     /** The prices and best offers of the week starting on a date, at some stores ([WeekOffers.of]). */
     weekOffers: (LocalDate, Set<Store>) -> WeekOffers = { _, _ -> WeekOffers.NONE },
+    /** The recipes deleted lately on this server, which Undo brings back ([RecipeDeletions]); the server keeps one for all accounts. */
+    deleted: DeletedRecipes = DeletedRecipes(),
     /** Prices with the offers valid between two dates. */
     pricing: (LocalDate, LocalDate) -> Pricing = { _, _ -> Pricing.NONE },
 ) {
@@ -36,5 +38,7 @@ class RecipeScope(
     val bankSync = BankSync(store)
     val toppings = RecipeToppings(store, ingredients, view, candidates)
     val servings = RecipeServings(store, mine, ingredients, today, shops, weekOffers)
-    val picks = Picks(PickStore(db, userId), mine, servings)
+    private val pickStore = PickStore(db, userId)
+    val picks = Picks(pickStore, mine, servings)
+    val deletions = RecipeDeletions(store, pickStore, mine, view, deleted.of(userId))
 }

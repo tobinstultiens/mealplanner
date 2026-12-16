@@ -17,6 +17,7 @@ import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.api.OfferExclusion
 import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.RecipeDetail
+import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.api.RecipeKind
 import dev.tobins.mealplanner.api.RecipeSource
 import dev.tobins.mealplanner.api.ShoppingRow
@@ -382,6 +383,9 @@ class FakeBackend(
 
     /** The recipes saved by the editor while [writing], by id. */
     internal val saved = java.util.concurrent.ConcurrentHashMap<Long, RecipeDetail>()
+
+    /** The recipes deleted from their page (`POST /api/recipes/{id}/delete`), as they were, which "Undo" brings back. */
+    internal val deleted = java.util.concurrent.ConcurrentHashMap<Long, RecipeSummary>()
 
     /** The recipes picked for any week (issue 472), each with its servings, in the order picked; the servings eaten of a pick by recipe id. */
     internal val pickedRecipes: MutableList<Pair<Long, Int>> = CopyOnWriteArrayList()

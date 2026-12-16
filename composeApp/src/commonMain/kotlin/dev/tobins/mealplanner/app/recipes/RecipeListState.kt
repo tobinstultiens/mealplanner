@@ -2,7 +2,6 @@ package dev.tobins.mealplanner.app.recipes
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.app.LoadState
@@ -14,6 +13,8 @@ import dev.tobins.mealplanner.app.ui.changeFailure
 import dev.tobins.mealplanner.app.ui.load
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** How "My recipes" tells the person something; the tab shows it as a snackbar. */
 internal interface RecipeListVoice {
@@ -29,8 +30,9 @@ internal interface RecipeListVoice {
  * went through, which ends selecting.
  *
  * My recipes are [loaded] (kept under `recipes`); a failed refresh keeps what was shown. Changes of the
- * selected recipes take one at a time ([acting]): a second tap meanwhile does nothing. A change that got no answer in time
- * may have been made all the same, so my recipes are asked for again before that is said (issue 437).
+ * selected recipes take one at a time ([acting]): a second tap meanwhile does nothing. "Undo" of a deletion is never dropped
+ * so: it waits its turn ([restore]). A change that got no answer in time may have been made all the same, so my recipes are
+ * asked for again before that is said (issue 437).
  */
 internal class RecipeListState(
     private val server: RecipeListServer,
@@ -46,9 +48,17 @@ internal class RecipeListState(
     /** What the screen shows of my recipes: the spinner, the recipes, or why there are none. */
     val recipes: Load<List<RecipeSummary>> get() = loaded.value
 
-    /** True while a change of the selected recipes is on its way. */
-    var acting: Boolean by mutableStateOf(false)
-        private set
+    /** How many changes are on their way or waiting their turn. */
+    private var running: Int by mutableIntStateOf(0)
+
+    /** True while a change of my recipes is on its way or waiting its turn. */
+    val acting: Boolean get() = running > 0
+
+    /**
+     * The turn of a change: one is sent once the one before has ended and its answer is shown, so that an answer read before
+     * a change does not hide that change.
+     */
+    private val turn = Mutex()
 
     /** How often my recipes are to be asked for again: after a retry or an adding in the bank; a key of the screen's load. */
     var reloads: Int by mutableIntStateOf(0)
@@ -91,16 +101,76 @@ internal class RecipeListState(
         }
     }
 
+    /**
+     * "Copy one of mine": a copy of [recipe], which [onCopied] opens in the editor. One at a time ([acting]); my recipes are
+     * asked for again, as the copy is one of them now.
+     */
+    fun copy(recipe: RecipeSummary, onCopied: (Long) -> Unit) = act(RecipesMsg.COPY_FAILED, { server.copy(recipe.id) }) { copy ->
+        refresh()
+        onChanged()
+        onCopied(copy.summary.id)
+    }
+
+    /**
+     * "Undo" on the bar of a recipe deleted from its page ([deleted]): the server brings it back as it was, my recipes are
+     * asked for again, and [onRestored] opens it. Too late, the server says it cannot, and that is said. The bar is gone once
+     * "Undo" is tapped, so a change on its way does not drop it: it is sent when that one has ended.
+     */
+    fun restore(deleted: RecipeUndoOffer.Deleted, onRestored: (Long) -> Unit) =
+        act(RecipesMsg.RESTORE_FAILED, { server.restore(deleted.recipeId) }, waits = true) {
+            refresh()
+            onChanged()
+            onRestored(deleted.recipeId)
+        }
+
+    /**
+     * Sends [call] in its turn and runs [done] with its answer; a failure says so with [failed]. A tap while another change is
+     * on its way does nothing, unless the change [waits] for it to end.
+     */
+    private fun <T> act(failed: Msg, call: suspend () -> T, waits: Boolean = false, done: suspend (T) -> Unit) {
+        if (acting && !waits) return
+        running++
+        scope.launch {
+            val failure = try {
+                turn.withLock {
+                    when (val result = load(call)) {
+                        is Load.Ready -> {
+                            done(result.value)
+                            null
+                        }
+                        is Load.Failed -> changeFailure(result, failed) { refresh() }
+                        Load.Loading -> null
+                    }
+                }
+            } finally {
+                running--
+            }
+            failure?.let { voice.say(it) }
+        }
+    }
+
     /** Runs a change of the selected recipes, which answers my recipes; leaves selecting and says [message] of it. */
     private fun change(failed: Msg, call: suspend () -> List<RecipeSummary>, message: () -> String) {
         if (acting) return
-        acting = true
+        running++
         scope.launch {
-            val result = load(call)
-            val failure = (result as? Load.Failed)?.let { changeFailure(it, failed) { refresh() } }
-            acting = false
-            if (result is Load.Ready) {
-                show(result.value)
+            var made = false
+            val failure = try {
+                turn.withLock {
+                    when (val result = load(call)) {
+                        is Load.Ready -> {
+                            show(result.value)
+                            made = true
+                            null
+                        }
+                        is Load.Failed -> changeFailure(result, failed) { refresh() }
+                        Load.Loading -> null
+                    }
+                }
+            } finally {
+                running--
+            }
+            if (made) {
                 onChanged()
                 voice.say(message())
             }

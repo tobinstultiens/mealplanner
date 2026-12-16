@@ -35,13 +35,14 @@ internal class NewRecipeWay(val title: Msg, val detail: Msg, val onChoose: () ->
 
 /**
  * The ways to start a new recipe that the app has, in the order the sheet lists them (`docs/design/recipes-ux/Main.dc.html`):
- * "Paste a recipe", the paste screen ([onPaste], issue 536), and "Type it", the empty editor ([onTypeIt]). "Copy one of
- * mine" (issue 535) goes after them, as one more entry here. "Ask Claude or ChatGPT" (issue 539, approved in words, not
+ * "Paste a recipe", the paste screen ([onPaste], issue 536), "Type it", the empty editor ([onTypeIt]), and "Copy one of
+ * mine" (issue 535), which asks which recipe ([onCopy]). "Ask Claude or ChatGPT" (issue 539, approved in words, not
  * drawn) is last: the screen with the request to share ([onAsk]); in a browser its line says the answer is pasted.
  */
-internal fun newRecipeWays(onPaste: () -> Unit, onTypeIt: () -> Unit, onAsk: () -> Unit): List<NewRecipeWay> = listOf(
+internal fun newRecipeWays(onPaste: () -> Unit, onTypeIt: () -> Unit, onCopy: () -> Unit, onAsk: () -> Unit): List<NewRecipeWay> = listOf(
     NewRecipeWay(RecipesMsg.PASTE_RECIPE, RecipesMsg.PASTE_RECIPE_DETAIL, onPaste),
     NewRecipeWay(RecipesMsg.TYPE_IT, RecipesMsg.TYPE_IT_DETAIL, onTypeIt),
+    NewRecipeWay(RecipesMsg.COPY_ONE, RecipesMsg.COPY_ONE_DETAIL, onCopy),
     NewRecipeWay(RecipesMsg.ASK_ASSISTANT, if (runsInBrowser()) RecipesMsg.ASK_ASSISTANT_DETAIL_BROWSER else RecipesMsg.ASK_ASSISTANT_DETAIL, onAsk),
 )
 

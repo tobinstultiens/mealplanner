@@ -182,7 +182,7 @@ class RecipesTabScreensTest {
 
     @Test
     fun logItNowOnThePagePutsAServingInTheDay() {
-        show { RecipePageScreen(api, 4, onBack = {}, onEdit = {}, onOpenSettings = {}, onNotMine = {}) }
+        show { RecipePageScreen(api, 4, null, onBack = {}, onEdit = {}, onOpen = {}, onDeleted = {}) }
         waitFor("If you eat it today")
 
         compose.onNodeWithText("Log it now").performClick()
@@ -193,7 +193,7 @@ class RecipesTabScreensTest {
 
     @Test
     fun theStepperScalesTheAmountsAndPickingTakesThatManyServings() {
-        show { RecipePageScreen(api, 4, onBack = {}, onEdit = {}, onOpenSettings = {}, onNotMine = {}) }
+        show { RecipePageScreen(api, 4, null, onBack = {}, onEdit = {}, onOpen = {}, onDeleted = {}) }
         waitFor("Ingredients for 2")
         waitFor("700 g")
 

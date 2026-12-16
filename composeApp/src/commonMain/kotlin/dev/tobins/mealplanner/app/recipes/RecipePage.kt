@@ -5,6 +5,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,10 +20,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FabPosition
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
@@ -43,15 +50,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.launch
+import dev.tobins.mealplanner.api.DeletedRecipe
+import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeOffer
 import dev.tobins.mealplanner.api.RecipeServing
 import dev.tobins.mealplanner.app.ApiClient
@@ -69,33 +79,46 @@ import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.ErrorMessage
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.LoadingState
-import dev.tobins.mealplanner.app.ui.MenuAction
-import dev.tobins.mealplanner.app.ui.OverflowMenu
+import dev.tobins.mealplanner.app.ui.MarkdownText
 import dev.tobins.mealplanner.app.ui.SectionHeader
 import dev.tobins.mealplanner.app.ui.SubScreen
+import dev.tobins.mealplanner.app.ui.UndoBar
 import dev.tobins.mealplanner.app.ui.appColors
 import dev.tobins.mealplanner.app.ui.formatEuro
 import dev.tobins.mealplanner.app.ui.mondayOf
 import dev.tobins.mealplanner.app.ui.numeric
+import dev.tobins.mealplanner.app.ui.rememberChangeQueue
 import dev.tobins.mealplanner.app.ui.shortName
 import dev.tobins.mealplanner.app.ui.todayIso
+import kotlinx.coroutines.launch
 
 /**
- * One of my recipes as its page (issue 472, `docs/design/redesign/Recipe.dc.html`): the photo, what this week's offers save,
- * a serving's kcal and macros, what eating it today leaves of the day, the ingredients for a number of servings with the
- * offer on each, and the buttons "Log it now" and "Pick for this week". An offer can be said not to be its ingredient, and
- * a line the app could not count says so. The editor ([onEdit]), cook
- * mode and the recipe's other settings ([onOpenSettings], the page they were on before) are in the menu at the top.
- * [onNotMine] is told when the recipe is not one of mine (a recipe of the bank), which has no page like this.
+ * A recipe as its page (issue 472, `docs/design/redesign/Recipe.dc.html`; issue 535, `docs/design/recipes-ux/Recipe.dc.html`):
+ * the photo, what this week's offers save, a serving's kcal and macros, what eating it today leaves of the day, the rating,
+ * the ingredients for a number of servings with the offer on each, the steps with the way into cook mode, and the buttons
+ * "Log it now" and "Pick for this week". An offer can be said not to be its ingredient, and a line the app could not count
+ * says so.
+ *
+ * One of my recipes has "Edit" ([onEdit]) and a menu in its header: "Duplicate" opens the copy ([onOpen]) with the bar of
+ * [undo] there, "Cook", "Not a meal", and "Delete", after which [onDeleted] goes to "My recipes", where the bar offers
+ * "Undo". A recipe of the bank has "Add to my recipes" in their place, with the bar here, and no rating or buttons below
+ * until it is added.
+ * [initiallyCooking] only says where a new screen starts (pictures and tests start it in cook mode).
+ *
+ * NEVO's values are credited to [nutritionSource] at the foot of the page, as NEVO's terms ask (`docs/data-sources.md`).
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RecipePageScreen(
     api: ApiClient,
     recipeId: Long,
+    nutritionSource: String?,
     onBack: () -> Unit,
     onEdit: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onNotMine: () -> Unit,
+    onOpen: (Long) -> Unit,
+    onDeleted: (DeletedRecipe) -> Unit,
+    undo: RecipeUndo = rememberRecipeUndo(),
+    initiallyCooking: Boolean = false,
 ) {
     val t = LocalStrings.current
     val scope = rememberCoroutineScope()
@@ -104,18 +127,20 @@ fun RecipePageScreen(
     val memory = rememberScreenMemory()
     val server = remember(api) { api.recipePageServer() }
     val latestStrings by rememberUpdatedState(t)
-    val state = remember(server, memory, recipeId) {
-        RecipePageState(server, scope, memory, recipeId, { latestStrings }, PageVoice(snackbar), mondayOf(todayIso()), todayIso())
+    val changes = rememberChangeQueue("recipe:$recipeId")
+    val state = remember(server, changes, memory, recipeId) {
+        RecipePageState(server, scope, changes, memory, recipeId, { latestStrings }, PageVoice(snackbar), mondayOf(todayIso()), todayIso())
     }
-    var cooking by rememberSaveable(recipeId) { mutableStateOf(false) }
+    var cooking by rememberSaveable(recipeId) { mutableStateOf(initiallyCooking) }
     var progress by rememberSaveable(recipeId, stateSaver = CookProgress.Saver) { mutableStateOf(CookProgress()) }
+    var menuOpen by rememberSaveable(recipeId) { mutableStateOf(false) }
     BackHandler(enabled = cooking) { cooking = false }
     KeepScreenOn(cooking)
 
     LaunchedEffect(state, frontReturns) { state.refresh() }
     val current = state.page
-    val summary = (current as? Load.Ready)?.value?.detail?.summary
-    LaunchedEffect(summary?.added) { if (summary != null && !summary.added) onNotMine() }
+    val detail = (current as? Load.Ready)?.value?.detail
+    val summary = detail?.summary
 
     if (cooking && current is Load.Ready) {
         SubScreen(summary?.title.orEmpty(), { cooking = false }, snackbar = snackbar) { padding ->
@@ -125,35 +150,70 @@ fun RecipePageScreen(
         return
     }
 
+    // The bar of "Duplicate" belongs to the copy's page, which it opened; that of "Add to my recipes" to the page added from.
+    val offered = undo.offered
+    val bar: Pair<String, () -> Unit>? = when {
+        offered is RecipeUndoOffer.Copied && offered.copyId == recipeId ->
+            t(RecipesMsg.COPY_MADE) to { if (undo.take(offered)) state.undoCopy(offered, onOpen) }
+        offered is RecipeUndoOffer.Added && offered.recipeId == recipeId ->
+            addedText(t, t(RecipesMsg.ADDED_ONE, offered.title), offered.unlinked) to { if (undo.take(offered)) state.undoAdd() }
+        else -> null
+    }
     Scaffold(
         snackbarHost = { AppSnackbarHost(snackbar) },
         bottomBar = {
+            // The footer clears the system bar itself; without it (a recipe of the bank) the line under the page does.
+            val footer = current is Load.Ready && state.mine && state.hasServings
             Column {
-                RefreshNotice(state.loaded, aboveSystemBar = false) { scope.launch { state.refresh() } }
-                if (current is Load.Ready && state.hasServings) Footer(state)
+                RefreshNotice(state.loaded, aboveSystemBar = !footer) { scope.launch { state.refresh() } }
+                if (footer) Footer(state)
             }
         },
+        floatingActionButton = {
+            bar?.let { (message, onUndo) -> UndoBar(message, onUndo, Modifier.padding(horizontal = 16.dp)) }
+        },
+        floatingActionButtonPosition = FabPosition.Center,
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            Header(
-                summary?.title.orEmpty(),
-                onBack,
-                menu = summary?.takeIf { it.added }?.let {
-                    listOf(
-                        MenuAction(AppIcons.Edit, t(RecipesMsg.EDIT_RECIPE), onEdit),
-                        MenuAction(AppIcons.Check, t(RecipesMsg.COOK)) { cooking = true },
-                        MenuAction(AppIcons.Settings, t(RecipesMsg.RECIPE_SETTINGS), onOpenSettings),
-                    )
-                }.orEmpty(),
-            )
+            Header(summary?.title.orEmpty(), onBack) {
+                when {
+                    summary == null -> Unit
+                    summary.added -> {
+                        HeaderButton(t(RecipesMsg.EDIT), quiet = true, enabled = true, onClick = onEdit)
+                        BarAction(AppIcons.More, t(RecipesMsg.MORE_FOR_RECIPE), onClick = { menuOpen = true })
+                    }
+                    // Inside the page's margin, where the three dots of a recipe of mine have their own room.
+                    else -> Box(Modifier.padding(end = 10.dp)) {
+                        HeaderButton(t(RecipesMsg.ADD_TO_MINE), quiet = false, enabled = !state.acting) { state.add(undo::offer) }
+                    }
+                }
+            }
             when (current) {
                 Load.Loading -> LoadingState()
                 is Load.Failed -> ErrorMessage(t(RecipesMsg.RECIPE_LOAD_FAILED), current) { scope.launch { state.refresh() } }
-                is Load.Ready -> Body(state, current.value)
+                is Load.Ready -> Body(state, current.value, nutritionSource) { cooking = true }
             }
         }
     }
+
+    if (menuOpen && summary != null && summary.added) {
+        RecipeMenuSheet(
+            summary.title,
+            isMeal = state.isMeal,
+            canCook = detail.canCook(),
+            actions = RecipeMenuActions(
+                onDuplicate = { state.duplicate { copy -> undo.offer(RecipeUndoOffer.Copied(copy.summary.id, recipeId)); onOpen(copy.summary.id) } },
+                onCook = { cooking = true },
+                onMeal = state::setMeal,
+                onDelete = { state.delete(onDeleted) },
+            ),
+            onDismiss = { menuOpen = false },
+        )
+    }
 }
+
+/** Whether the recipe has something cook mode can show: ingredients or steps. */
+private fun RecipeDetail.canCook(): Boolean = ingredients.isNotEmpty() || instructions.isNotBlank()
 
 /** The page's [PicksVoice] as snackbars. */
 private class PageVoice(private val snackbar: SnackbarHostState) : PicksVoice {
@@ -162,19 +222,53 @@ private class PageVoice(private val snackbar: SnackbarHostState) : PicksVoice {
     }
 }
 
-/** The bare back arrow, the recipe's title, and the menu at the end. */
+/** The bare back arrow, the recipe's title, and what the recipe has at the end ([actions]). */
 @Composable
-private fun Header(title: String, onBack: () -> Unit, menu: List<MenuAction>) {
-    Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 16.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun Header(title: String, onBack: () -> Unit, actions: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 16.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         BarAction(AppIcons.Back, LocalStrings.current(CommonMsg.BACK), onBack)
-        Text(title, Modifier.weight(1f).padding(horizontal = 6.dp), style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = 26.sp, letterSpacing = (-0.025).em))
-        if (menu.isNotEmpty()) OverflowMenu(*menu.toTypedArray())
+        // 20 sp, as `docs/design/recipes-ux/Recipe.dc.html` draws it beside "Edit" and the menu; a long word is broken after
+        // its hyphen or hyphenated rather than cut anywhere where "Bewerken" leaves the title little room.
+        Text(
+            title,
+            Modifier.weight(1f).padding(horizontal = 6.dp),
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontSize = 20.sp, lineHeight = 24.sp, letterSpacing = (-0.02).em, lineBreak = LineBreak.Heading, hyphens = Hyphens.Auto,
+            ),
+        )
+        actions()
     }
 }
 
-/** What is below the header: the photo, the numbers, what today leaves, and the ingredients. */
+/**
+ * A button of the header: "Edit" on the quiet fill ([quiet]), as the design draws it, or "Add to my recipes" in the primary
+ * colour, the one thing a recipe of the bank asks for.
+ */
 @Composable
-private fun Body(state: RecipePageState, data: RecipePageData) {
+private fun HeaderButton(label: String, quiet: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val colors = if (quiet) {
+        ButtonDefaults.buttonColors(containerColor = MaterialTheme.appColors.quietFill, contentColor = MaterialTheme.colorScheme.onSurface)
+    } else {
+        ButtonDefaults.buttonColors()
+    }
+    // At most a third of a narrow phone, in two lines if need be, so that the title keeps room for its words.
+    Button(
+        onClick, Modifier.heightIn(min = 44.dp).widthIn(max = 132.dp), enabled = enabled, shape = HeaderButtonShape, colors = colors,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold, lineHeight = 17.sp),
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+private val HeaderButtonShape = RoundedCornerShape(14.dp)
+
+/** What is below the header: the photo, the numbers, what today leaves, the rating, the ingredients and the steps. */
+@Composable
+private fun Body(state: RecipePageState, data: RecipePageData, nutritionSource: String?, onCook: () -> Unit) {
     val t = LocalStrings.current
     val serving = state.oneServing
     Column(
@@ -190,7 +284,79 @@ private fun Body(state: RecipePageState, data: RecipePageData) {
             // Nothing to count a serving of until the recipe says how many it makes; the editor is in the menu.
             Text(t(RecipesMsg.EDITOR_NO_SERVINGS), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        // The rating is about one of my recipes: none until it is added.
+        if (state.mine) RatingCard(state.stars, state::rate)
         IngredientsCard(state)
+        if (data.detail.instructions.isNotBlank()) StepsCard(data.detail.instructions, onCook)
+        if (data.detail.summary.nutrition != null) {
+            nutritionSource?.let { Text(t(RecipesMsg.SOURCE, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }
+}
+
+/**
+ * "Your rating" (or "Rate it") and five stars, filled in the primary colour up to the rating; the current rating again clears
+ * it. Where the words and the stars do not fit on one line (a narrow phone, a large font) the stars go under the words.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RatingCard(rating: Int?, onRate: (Int?) -> Unit) {
+    val t = LocalStrings.current
+    AppCard(Modifier.fillMaxWidth()) {
+        FlowRow(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                t(if (rating != null) RecipesMsg.YOUR_RATING else RecipesMsg.RATE_IT),
+                Modifier.padding(end = 8.dp),
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row {
+                for (star in 1..5) {
+                    val filled = rating != null && star <= rating
+                    Box(
+                        Modifier.size(44.dp).clickable(role = Role.Button) { onRate(if (rating == star) null else star) }
+                            .semantics { contentDescription = t.plural(RecipesPlural.RATE_STARS, star) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(AppIcons.StarFilled, contentDescription = null, Modifier.size(22.dp), tint = if (filled) MaterialTheme.colorScheme.primary else MaterialTheme.appColors.line)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * "Steps" with the way into cook mode ([onCook]) beside it, or under it where both do not fit on one line, and the recipe's
+ * [instructions] under them.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StepsCard(instructions: String, onCook: () -> Unit) {
+    val t = LocalStrings.current
+    AppCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    t(RecipesMsg.COOK_STEPS),
+                    Modifier.padding(end = 8.dp),
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    t(RecipesMsg.COOK_ONE_STEP),
+                    Modifier.heightIn(min = 44.dp).clickable(role = Role.Button, onClick = onCook).padding(vertical = 12.dp),
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.appColors.greenText,
+                )
+            }
+            // The steps can be selected and copied.
+            SelectionContainer { MarkdownText(instructions) }
+        }
     }
 }
 
@@ -312,7 +478,7 @@ private fun IngredientRow(line: PageLine, onNotThis: (RecipeOffer) -> Unit) {
         line.offer?.let { offer ->
             TextButton(onClick = { onNotThis(offer) }, Modifier.heightIn(min = 44.dp)) { Text(t(CommonMsg.NOT_THIS_INGREDIENT), style = MaterialTheme.typography.bodySmall) }
         }
-        if (line.uncounted) Text(t(RecipesMsg.LINE_NOT_COUNTED), style = MaterialTheme.typography.bodySmall, color = colors.checkThis)
+        if (line.uncounted) Text(t(RecipesMsg.LINE_NOT_COUNTED), style = MaterialTheme.typography.bodySmall, color = colors.checkText)
     }
 }
 

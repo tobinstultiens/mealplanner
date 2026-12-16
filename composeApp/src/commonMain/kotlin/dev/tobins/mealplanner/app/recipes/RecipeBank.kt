@@ -114,10 +114,13 @@ internal suspend fun SnackbarHostState.announceAdded(
     duration: SnackbarDuration = SnackbarDuration.Long,
     onUndo: suspend () -> Unit,
 ) {
-    val text = if (unlinked > 0) "$message. " + t.plural(CommonPlural.INGREDIENTS_TO_LINK, unlinked) + "." else message
-    val result = showSnackbar(text, actionLabel = t(CommonMsg.UNDO), duration = duration)
+    val result = showSnackbar(addedText(t, message, unlinked), actionLabel = t(CommonMsg.UNDO), duration = duration)
     if (result == SnackbarResult.ActionPerformed) onUndo()
 }
+
+/** That recipes were added ([message]) and, when ingredients of them are not linked to a food yet, how many ([unlinked]). */
+internal fun addedText(t: Strings, message: String, unlinked: Int): String =
+    if (unlinked > 0) "$message. " + t.plural(CommonPlural.INGREDIENTS_TO_LINK, unlinked) + "." else message
 
 /**
  * Where the bank's recipes come from and when they were synced, with the sync's failure when there was one, and "Sync" beside

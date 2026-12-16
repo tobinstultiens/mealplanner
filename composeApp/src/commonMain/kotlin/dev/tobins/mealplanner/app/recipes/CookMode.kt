@@ -93,7 +93,7 @@ data class CookProgress(val ingredients: Set<Int> = emptySet(), val steps: Set<I
 
 /**
  * Cook mode of a recipe: big rows to tick the ingredients (the amounts of [factor] times the recipe,
- * as the recipe screen shows them) and the steps one per card, the current one highlighted.
+ * as the recipe's page shows them) and the steps one per card, the current one highlighted.
  */
 @Composable
 fun CookMode(

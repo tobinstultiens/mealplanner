@@ -1,10 +1,12 @@
 package dev.tobins.mealplanner.app.recipes
 
+import dev.tobins.mealplanner.api.DeletedRecipe
 import dev.tobins.mealplanner.api.DiaryDay
 import dev.tobins.mealplanner.api.OfferExclusionRequest
 import dev.tobins.mealplanner.api.RankedRecipes
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeOrder
+import dev.tobins.mealplanner.api.RecipeSettings
 import dev.tobins.mealplanner.api.WeekPicks
 import dev.tobins.mealplanner.app.ApiClient
 
@@ -31,6 +33,23 @@ internal interface RecipePageServer {
     suspend fun logPick(date: String, pickId: Long): DiaryDay
 
     suspend fun excludeOffer(request: OfferExclusionRequest)
+
+    /** Takes a recipe of the bank into my recipes, in the rotation, or puts it back in the bank. */
+    suspend fun setAdded(id: Long, added: Boolean): RecipeDetail
+
+    suspend fun rate(id: Long, rating: Int?): RecipeDetail
+
+    /** A meal, which "This week" ranks, or not ("Not a meal"), with the recipe's slots as they are. */
+    suspend fun setSettings(id: Long, settings: RecipeSettings): RecipeDetail
+
+    /** A copy of one of my recipes, "<name> (copy)" (issue 535). */
+    suspend fun copy(id: Long): RecipeDetail
+
+    /** Deletes one of my recipes so that the server can bring it back for a few minutes. */
+    suspend fun delete(id: Long): DeletedRecipe
+
+    /** Deletes a recipe for good: the copy that "Undo" of "Duplicate" takes away. */
+    suspend fun deleteForGood(id: Long)
 }
 
 /** The recipe page's server: the calls of `PicksCalls.kt` and `RecipesCalls.kt` on this client. */
@@ -46,5 +65,11 @@ internal fun ApiClient.recipePageServer(): RecipePageServer {
         override suspend fun logRecipe(date: String, recipeId: Long) = api.logRecipeServing(date, recipeId)
         override suspend fun logPick(date: String, pickId: Long) = api.logPickServing(date, pickId)
         override suspend fun excludeOffer(request: OfferExclusionRequest) = api.excludeOffer(request)
+        override suspend fun setAdded(id: Long, added: Boolean) = api.setRecipeAdded(id, added)
+        override suspend fun rate(id: Long, rating: Int?) = api.rateRecipe(id, rating)
+        override suspend fun setSettings(id: Long, settings: RecipeSettings) = api.setRecipeSettings(id, settings)
+        override suspend fun copy(id: Long) = api.copyRecipe(id)
+        override suspend fun delete(id: Long) = api.deleteRecipeForUndo(id)
+        override suspend fun deleteForGood(id: Long) = api.deleteRecipe(id)
     }
 }

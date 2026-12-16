@@ -3,6 +3,7 @@ package dev.tobins.mealplanner.server.recipes
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.db.SelectWeekPick
 import dev.tobins.mealplanner.server.db.SelectWeekPicks
+import dev.tobins.mealplanner.server.db.SelectWeekPicksOfRecipe
 import dev.tobins.mealplanner.server.writing
 import java.time.LocalDate
 
@@ -32,4 +33,16 @@ class PickStore(private val db: Database, private val userId: Long) {
 
     /** Deletes the account's pick [id]; the log's servings of it stay, pointing at none. */
     fun delete(id: Long) = q.deleteWeekPick(userId, id)
+
+    /** The account's picks of recipe [recipeId], in every week. */
+    fun picksOf(recipeId: Long): List<SelectWeekPicksOfRecipe> = q.selectWeekPicksOfRecipe(userId, recipeId).executeAsList()
+
+    /** The ids of the log's entries that are servings of the account's pick [id]. */
+    fun servingsOf(id: Long): List<Long> = q.selectServingsOfPick(userId, id).executeAsList()
+
+    /** Puts back the account's pick [pick] of recipe [recipeId] with its id, and the log's [servings] of it that point at none. */
+    fun restore(recipeId: Long, pick: SelectWeekPicksOfRecipe, servings: List<Long>) {
+        q.restoreWeekPick(pick.id, userId, pick.weekStart, recipeId, pick.servings)
+        if (servings.isNotEmpty()) q.restoreServings(pickId = pick.id, userId = userId, ids = servings)
+    }
 }

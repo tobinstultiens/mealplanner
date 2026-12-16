@@ -177,7 +177,7 @@ class ScreensKeepPlaceTest {
     private fun waitFor(text: String) =
         await("text \"$text\"") { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
 
-    /** Back from the recipe that was opened: the button is there once the recipe screen is. */
+    /** Back from the recipe that was opened: the button is there once the recipe's page is. */
     private fun goBack() {
         await("the Back button") { compose.onAllNodesWithContentDescription("Back").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Back").performClick()

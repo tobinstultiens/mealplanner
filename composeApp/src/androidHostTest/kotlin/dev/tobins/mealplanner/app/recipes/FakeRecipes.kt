@@ -1,6 +1,7 @@
 package dev.tobins.mealplanner.app.recipes
 
 import dev.tobins.mealplanner.api.AddedInput
+import dev.tobins.mealplanner.api.DeletedRecipe
 import dev.tobins.mealplanner.api.ManyAddedInput
 import dev.tobins.mealplanner.api.MappedLine
 import dev.tobins.mealplanner.api.MealSlot
@@ -12,6 +13,7 @@ import dev.tobins.mealplanner.api.RecipeInput
 import dev.tobins.mealplanner.api.RecipeKind
 import dev.tobins.mealplanner.api.RecipeLineInput
 import dev.tobins.mealplanner.api.RecipeNutrition
+import dev.tobins.mealplanner.api.RecipeSettings
 import dev.tobins.mealplanner.api.RecipeSource
 import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.app.FakeBackend
@@ -174,6 +176,7 @@ internal fun FakeBackend.changeRecipes(method: String, parts: List<String>, sent
         rows.removeIf { it.id == parts[2].toLong() }
         return ""
     }
+    if (method == "POST" && parts.size == 4) undoableChange(parts[2].toLong(), parts[3])?.let { return it }
     val editing = method == "PUT" && parts.size == 3 && parts[2].toLongOrNull() != null
     // Writing, a recipe is saved as the server saves it; else the answer is always the sample recipe, which the screen only passes on.
     if (writing && (method == "POST" && parts.size == 2 || editing)) return json.encodeToString(save(parts.getOrNull(2)?.toLong(), json.decodeFromString<RecipeInput>(sent)))
@@ -191,6 +194,12 @@ internal fun FakeBackend.changeRecipes(method: String, parts: List<String>, sent
             setAdded(listOf(id), input.added, input.inRotation)
             detailJson(id)
         }
+        "settings" -> {
+            val id = parts[2].toLong()
+            val settings = json.decodeFromString<RecipeSettings>(sent)
+            rows.replaceAll { if (it.id == id) it.copy(kind = settings.kind, mealSlots = settings.mealSlots) else it }
+            detailJson(id)
+        }
         "rating" -> {
             val id = parts[2].toLong()
             val rating = json.decodeFromString<RatingInput>(sent).rating
@@ -199,6 +208,41 @@ internal fun FakeBackend.changeRecipes(method: String, parts: List<String>, sent
         }
         else -> null
     }
+}
+
+/** Adds the copy of recipe [id] that "Duplicate" makes, as recipe 13 ([undoableChange]). */
+internal fun FakeBackend.copied(id: Long) {
+    undoableChange(id, "copy")
+}
+
+/**
+ * "Duplicate", "Delete" and its "Undo" of a recipe's page (issue 535), as the server does them: a copy is one of mine made in
+ * the app, "<name> (copy)"; a recipe of the cooking site not changed in the app goes back to the bank; a planned recipe
+ * cannot be deleted (409); and a recipe is brought back once (404 after).
+ */
+private fun FakeBackend.undoableChange(id: Long, action: String): String? = when (action) {
+    "copy" -> {
+        val copyId = rows.maxOf { it.id } + 1
+        val original = row(id)
+        rows += original.copy(id = copyId, title = "${original.title} (copy)", source = RecipeSource.MANUAL, rating = null, edited = false, inRotation = true)
+        saved[id]?.let { saved[copyId] = it }
+        detailJson(copyId)
+    }
+    "delete" -> {
+        val recipe = row(id)
+        if (id in planned) throw Refusal(409, "“${recipe.title}” is planned on Fri 20 Nov, so it cannot be deleted yet")
+        val toBank = recipe.source == RecipeSource.COOKING_SITE && !recipe.edited
+        deleted[id] = recipe
+        if (toBank) rows.replaceAll { if (it.id == id) it.copy(added = false, inRotation = false) else it } else rows.removeIf { it.id == id }
+        json.encodeToString(DeletedRecipe(id, recipe.title, toBank))
+    }
+    "restore" -> {
+        val recipe = deleted.remove(id) ?: throw Refusal(404, "Recipe $id cannot be brought back: it was not deleted just now")
+        rows.removeIf { it.id == id }
+        rows += recipe
+        detailJson(id)
+    }
+    else -> null
 }
 
 internal fun FakeBackend.setAdded(ids: List<Long>, added: Boolean, inRotation: Boolean) {

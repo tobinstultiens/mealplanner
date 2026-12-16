@@ -138,14 +138,16 @@ The recipes (`recipes`), as their classes came out of `RecipeRepository`, `Recip
 | `RecipeStore` | The store: reads and writes the recipes, their lines, toppings and what is stored of their pictures, and the routines for one account, where a recipe is planned (which keeps it from being deleted or put back) and what its meals had in them, and opens their transactions |
 | `RecipeView` | The recipes as the app shows them: my recipes, the bank, one recipe with its lines, toppings, nutrition and this week's cost, which every change answers |
 | `MyRecipes` | Which recipes are mine: adds them from the bank and puts them back, the rotation, the routines, deleting one; a recipe of another account or only in the bank is refused here (404, 409) |
-| `RecipeEdits` | Writes a recipe: a new one, an edit, the lines of one being edited as they would be saved, its rating, kind and slots, how long it keeps, a standard meal or not |
+| `RecipeEdits` | Writes a recipe: a new one, an edit, a copy of one of mine ("<name> (copy)"), the lines of one being edited as they would be saved, its rating, kind and slots, how long it keeps, a standard meal or not |
+| `RecipeDeletions` | Deletes one of my recipes so that it can be brought back (issue 535): keeps what the deletion takes (the row, lines, toppings, picks with the servings eaten, routines) in `DeletedRecipes` for five minutes, puts a cooking-site recipe not changed in the app back in the bank, and brings a recipe back as it was, once, for the account that deleted it |
+| `DeletedRecipes` | What the recipes deleted in the last five minutes took, by account, in the server's memory: made once by `Application` and handed to every account's scope, so that "Undo" works across requests; a restart forgets it |
 | `RecipeCandidates` | The recipes as the plan, the planner and the shopping list read them: candidates to plan, the standard meals, their lines with their ingredients, fibre and cost |
 | `BankSync` | Brings the account's bank in line with its cooking site as `CookingSync` read it: new, changed and removed recipes |
 | `RecipeToppings` | A recipe's toppings, which nothing counts until a meal has one added, and the add-ons a meal of it is offered: its toppings, then what its earlier meals had added |
 | `RecipePictures` | The web-sized copies of the bank's pictures in the account's folder: brings them in line with the cooking site, finds one, forgets the bank's or a deleted recipe's |
 | `WeekOffers` | A week's prices with the offers of some stores and the best offer per ingredient: what a recipe costs that week and the offers it uses, each with what it alone saves, which the planning screen's suggestions, the picks and the ranking name alike |
 | `RecipeServings` | A serving of the account's recipes in a week: its five numbers, cost, saving and offers; my meals ranked by saving, protein or fibre; a serving eaten, as the diary logs it |
-| `PickStore` | The picks' store: reads and writes the recipes picked for a week (`weekPick`, `WeekPick.sq`) with the servings the log has eaten of each, for one account |
+| `PickStore` | The picks' store: reads and writes the recipes picked for a week (`weekPick`, `WeekPick.sq`) with the servings the log has eaten of each, for one account, and writes back those of a recipe brought back |
 | `Picks` | The week's picks (issue 471): picks a recipe with its servings, changes and unpicks it, lists the week, gives a serving still to eat for the diary to log, and the recipes and servings the week's shopping list buys for |
 | `RecipeScope` | Builds the stores and these classes but `RecipePictures` for one account, as they call each other; `UserScope` builds it, and `RecipePictures` on its store, as that needs the pictures' folder too |
 
@@ -280,7 +282,7 @@ screen uses to draw. A feature's screens, the classes they read (`ShoppingSessio
 |---|---|
 | `ui` | Theme, icons, illustrations, the bars and chrome, loading and failure sentences, formatting and dates, the focus ring, unsaved changes, markdown, the switch row, the layer over the whole app (`Overlay`); it uses no feature |
 | `shopping` | The Shopping tab: the week's list of the picks, its rows, ticks, cache, server calls and the shops in use |
-| `recipes` | The Recipes tab and a recipe's page, the bank, my recipes, the recipe screen, editor and draft, the ingredient search, pictures, cook mode |
+| `recipes` | The Recipes tab and a recipe's page with its menu and "Undo", the bank, my recipes, the recipe editor and draft, the ingredient search, pictures, cook mode |
 | `ingredients` | The product form and its lookups, the new-food form, the barcode scanner |
 | `prices` | The queue of excluded offers and "not this ingredient" |
 | `tracking` | The diary, the log-food screen and the progress screen |
@@ -353,34 +355,35 @@ Adding a use is a reason to ask where the thing belongs instead.
 What a screen loads, what it sends to the server and what it shows while that runs or fails is in a class of
 its own, not in the composable: the composable reads the class and tells it what the person did. The class
 is tested without drawing, with a server that answers what the test says. `ShoppingSession`, `RecipeDraft`,
-`ProductDraft` and, the example to follow, `RecipeState` (`recipes/RecipeState.kt`, the recipe screen's) are such classes.
+`ProductDraft` and, the example to follow, `RecipePageState` (`recipes/RecipePageState.kt`, the recipe's page) are such classes.
 
-How the recipe screen's is made:
+How the recipe's page's is made:
 
-- **The server it asks** is an interface of its own, `RecipeServer` (`recipes/RecipeServer.kt`), with one method per
-  call the screen makes and `ApiClient.recipeServer()` to make it from the real client. A test gives the class a
+- **The server it asks** is an interface of its own, `RecipePageServer` (`recipes/RecipePageServer.kt`), with one method per
+  call the page makes and `ApiClient.recipePageServer()` to make it from the real client. A test gives the class a
   fake that answers, waits or fails as the test says; `FakeBackend` stays for the tests that draw. The methods
   throw like the calls they stand for, and the class turns that into what the screen shows (`load`).
 - **A plain class, not a `ViewModel`.** The web client has no `ViewModel`, the screen keeps nothing that must
   outlive it (what it loaded stays in `ScreenMemory`, which the app already keeps for every screen), and a
   plain class is made and tested like the others above. Its loads and sentences run in the screen's own coroutine
-  scope, so leaving the screen ends them; its changes do not (below). The screen makes it with `rememberSaveable`:
-  what a re-created activity keeps is the "Undo" on offer with the time it has left (`UndoOffer`, saved by
-  `RecipeState.saver` only while `rememberRecreation` says the activity is being made again, not when the editor covers
-  the page), which the state counts down itself and offers again with `offerKept`; the rest is loaded again.
-- **What it holds** is what the screen draws and nothing of Compose's drawing: the recipe as `LoadState` (so
-  that it is kept in `ScreenMemory` and a failed refresh keeps what was shown), whether a change is on its way
-  (`busy`) and the "Undo" on offer. Cook mode and which dialog is open stay in the composable, saved with
-  `rememberSaveable`: it is what the person is doing, not what was loaded.
-- **Changes one after another.** Every change of the recipe takes its turn behind a `Mutex` (`ChangeQueue.inTurn`, in
-  `ui`), in the order it was made, and runs in the queue's scope. A change made while another runs is sent after that one,
-  not dropped: the controls stay usable and a line under the bar shows a change is on its way. A failure is said beside
-  the queue, so the next change does not wait for the snackbar to go.
+  scope, so leaving the screen ends them; its changes of the recipe do not (below). The screen makes it with `remember`.
+- **What it holds** is what the screen draws and nothing of Compose's drawing: the recipe with what lies beside it (the
+  week's serving, the pick, today's diary) as `LoadState` (so that it is kept in `ScreenMemory` and a failed refresh keeps
+  what was shown), the rating tapped while it is on its way, the number of servings shown, and whether a choice of the menu
+  is on its way (`acting`). Cook mode and whether the menu is open stay in the composable, saved with `rememberSaveable`:
+  it is what the person is doing, not what was loaded. What lies beside the recipe is shown only when it could be read, so
+  that the recipe is never lost to a failure of those.
+- **Changes one after another.** Every change of the recipe (the rating, "Add to my recipes", "Duplicate", "Not a meal",
+  "Delete" and their "Undo") takes its turn behind a `Mutex` (`ChangeQueue.inTurn`, in `ui`), in the order it was made, and
+  runs in the queue's scope. A rating tapped while another runs is sent after that one, not dropped, so the stars stay
+  usable; a choice of the menu while another is on its way does nothing. A failure is said beside the queue, so the next
+  change does not wait for the snackbar to go. The pick and "Log it now" are the page's own and run in its scope: a tap is
+  ignored while the same one is on its way.
 - **Changes outlive the screen** (issue 433). The app keeps a `ChangeQueue` per screen (`ChangeQueues`, made with the
   client and given through `LocalChangeQueues`; `rememberChangeQueue("recipe:12")`), so a change still waiting its turn
-  when the person leaves is sent all the same; its answer goes to `ScreenMemory`, what it would do on the screen
-  (a snackbar, "Undo") is left, and the screen opened again takes the same queue and asks for what it shows after those
-  changes (`afterThoseMade`). The client goes when Android makes the activity again (the phone turns). The app's queues
+  when the person leaves is sent all the same; its answer goes to `ScreenMemory`, what it would do on the screen (open the
+  copy, leave for "My recipes") is left, and the screen opened again takes the same queue and asks for what it shows after
+  those changes (`afterThoseMade`). The client goes when Android makes the activity again (the phone turns). The app's queues
   live in a scope of their own (`ChangeQueue.release`), so then the change on its way ends on the client that is going:
   Ktor finishes a request in flight though its client is closed. A change that starts after that fails on the closed
   client (issue 457). The queue made again in the activity made again waits for what the one before had on its way
@@ -390,31 +393,34 @@ How the recipe screen's is made:
   first asks for everything the change can alter on the screen, twice (the server may read the first asking before it
   writes the change it is still making), and then says whether the screen shows what is saved now; the asking stops at
   the first request that fails. It asks straight, from the change's own turn: through the screen's `refresh` or
-  `afterThoseMade` it would wait for that very turn (the recipe's `loadRecipe`). `noAnswerMsg` does the same for a screen
+  `afterThoseMade` it would wait for that very turn (the page's `loadPage`). `noAnswerMsg` does the same for a screen
   that keeps its sentences as `Msg`s (the shopping list's notices). A form keeps what was typed and says it may have been
   saved (`changeFailureSentence`).
-- **What it is told.** The composable calls a function for what the person did (`rate`, `add`,
-  `putBack`, `delete`) and runs the loads in `LaunchedEffect`s (`refresh`): when to load stays with the composable, how
-  stays with the class. The snackbars go through a small `RecipeVoice` (say a sentence, announce an adding with "Undo",
-  offer "Undo"), because two of them have an action to wait for; what the page must do when a change went through
-  (`onDeleted`, to leave it) is handed in as a callback and runs only while the page is there.
+- **"Undo" that outlives the page** (issue 535). "Duplicate" opens the copy's page and "Delete" opens "My recipes", so their
+  bar with "Undo" belongs to where they lead. The app keeps one `RecipeUndo` (`recipes/RecipeUndo.kt`, made with
+  `rememberRecipeUndo`, saved through a re-created activity with the time it has left) that the page offers to
+  (`RecipeUndoOffer.Copied`, `Deleted`, and `Added` for "Add to my recipes") and the screen it belongs to shows for five
+  seconds, as the diary's bar; the screen that takes the offer back (`take`, once) sends it: the copy's page deletes the
+  copy, "My recipes" asks the server to bring the deleted recipe back (`RecipeListState.restore`).
+- **What it is told.** The composable calls a function for what the person did (`rate`, `add`, `duplicate`, `setMeal`,
+  `delete`, `undoCopy`) and runs the loads in `LaunchedEffect`s (`refresh`): when to load stays with the composable, how
+  stays with the class. Sentences go through a small `PicksVoice`; where the page must go when a change went through
+  (`onCopied`, `onDeleted`) is handed in as a callback and runs only while the page is there.
 - **The check.** `ScreensCallNoServerTest` reads every file of the app, so there is no list a new screen could be left out of:
   a call on the `ApiClient` stands only in a `*Calls.kt`, in a `*Server.kt`, or in a class that is no composable and has a test
   without drawing (`Name.kt`, `NameTest.kt` in `commonTest`). A file with a composable may make its state's server
-  (`api.recipeServer()`) and hand the client on to another composable, nothing else. It follows the client by how a file declares
-  it (a parameter or `val` of type `ApiClient`), whatever it is called; its KDoc says what it cannot see.
+  (`api.recipePageServer()`) and hand the client on to another composable, nothing else. It follows the client by how a file
+  declares it (a parameter or `val` of type `ApiClient`), whatever it is called; its KDoc says what it cannot see.
 
 A screen's state class is added to a feature the same way: the calls it needs in a `<Screen>Server` interface
 next to the state, the state in `<Screen>State.kt`, its test in `commonTest` with a fake server.
 
-The Recipes tab and the recipe's page of the redesign (issue 472: `recipes/RecipesTabState.kt` and `RecipePageState.kt`, with
-`RecipesTabServer` and `RecipePageServer`) follow it too, with a server interface each and the calls in `PicksCalls.kt`. Neither
-queues its changes: a tap on a pick, "Log it now" or "Not this ingredient" is ignored while the same one is on its way, and a
-failure is said through a `PicksVoice`. The tab keeps the order and the stores switched off in the `ScreenMemory`, as what the
-person was doing; the page's number of servings stays with the state and starts again from what the recipe makes. The page
-shows what lies beside the recipe (the ranking, the pick, today's diary) only when it could be read, so that the recipe is
-never lost to a failure of those. They use no `shopping` or `tracking` code: the exclusion and the diary are asked in
-`PicksCalls.kt`, and the stores the account shops at are handed in by the app.
+The Recipes tab (issue 472: `recipes/RecipesTabState.kt`, with `RecipesTabServer`) follows it too, with the calls in
+`PicksCalls.kt`. It queues no changes: a tap on a pick is ignored while the same one is on its way, and a failure is said
+through a `PicksVoice`. The tab keeps the order and the stores switched off in the `ScreenMemory`, as what the person was
+doing; the page's number of servings stays with the state and starts again from what the recipe makes. Neither uses
+`shopping` or `tracking` code: the exclusion and the diary are asked in `PicksCalls.kt`, and the stores the account shops at
+are handed in by the app.
 
 The diary (`tracking/DiaryState.kt`, `DiaryServer`, issue 466) is made the same way: it keeps the day shown and today's date in
 its `Place`, sends an entry's change at once and shows the day the server answers; its changes run beside each other in the app's
@@ -434,7 +440,7 @@ The bank and the list of my recipes (`recipes/RecipeBankState.kt`, `RecipeListSt
 the Recipes tab, follow it with a server interface each (`RecipeBankServer`, `RecipeListServer`); the bank's shares the cooking
 site's calls (`CookingSiteServer`: sync, status, repository), which `syncCookingSite` and `saveCookingRepo`
 (`CookingSiteSync.kt`) make into the sentence a snackbar says. Snackbars go through a small voice (`BankVoice`,
-`RecipeListVoice`), as the recipe screen's does. The filters, the search and the reasons a recipe is not ranked are plain
+`RecipeListVoice`), as the recipe's page does (`PicksVoice`). The filters, the search and the reasons a recipe is not ranked are plain
 functions (`RecipeLists.kt`). The part shown, the selection, what is typed and the open dialogs stay in the composable
 (`RecipesTab.kt`). Their changes are not queued: a tap while one runs is ignored (`acting`), a change of the selected recipes
 answers my recipes.

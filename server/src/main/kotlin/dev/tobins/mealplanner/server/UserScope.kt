@@ -16,6 +16,7 @@ import dev.tobins.mealplanner.server.prices.IngredientPrices
 import dev.tobins.mealplanner.server.prices.OfferExclusionStore
 import dev.tobins.mealplanner.server.prices.PriceStore
 import dev.tobins.mealplanner.server.prices.WeeklyOffers
+import dev.tobins.mealplanner.server.recipes.DeletedRecipes
 import dev.tobins.mealplanner.server.recipes.GenerationService
 import dev.tobins.mealplanner.server.recipes.RecipePictures
 import dev.tobins.mealplanner.server.recipes.RecipeScope
@@ -31,8 +32,8 @@ import java.time.Instant
 import java.time.LocalDate
 
 /**
- * The stores of one account and the classes with their rules. Built per request; they hold no state of their own,
- * so this is cheap. Everything a route reads or writes for a user goes through here,
+ * The stores of one account and the classes with their rules. Built per request; they hold no state of their own (the
+ * recipes deleted lately are kept by the server and handed in), so this is cheap. Everything a route reads or writes for a user goes through here,
  * which is what keeps one account's data away from another's.
  */
 class UserScope(
@@ -46,6 +47,8 @@ class UserScope(
     imageDir: File,
     /** Today as the household sees it; a test may set the day. */
     today: () -> LocalDate = ::serverToday,
+    /** The recipes deleted lately, which Undo brings back: the server's one keeper of them for every account ([DeletedRecipes]). */
+    deletedRecipes: DeletedRecipes = DeletedRecipes(),
 ) {
     /** The ingredients' and the stock's stores and the classes with their rules ([IngredientScope]). */
     private val ingredientScope = IngredientScope(db, foods, accountId)
@@ -66,9 +69,9 @@ class UserScope(
         db, ingredients, accountId, today,
         shops = shops::inUse,
         weekOffers = { start, stores -> WeekOffers.of(prices, ingredients, start, stores) },
-    ) { from, until ->
-        prices.pricing(ingredients, from, until, shops.inUse())
-    }
+        pricing = { from, until -> prices.pricing(ingredients, from, until, shops.inUse()) },
+        deleted = deletedRecipes,
+    )
     /** The account's profile, with the targets and portions every feature reads ([Profiles]). */
     val profiles = Profiles(ProfileStore(db, accountId))
     val pictures = RecipePictures(recipes.store, imageDir, accountId)

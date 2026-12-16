@@ -112,6 +112,33 @@ WHERE userId = :userId AND id = :id AND addedAt IS NOT NULL;
 deleteMine:
 DELETE FROM recipe WHERE userId = ? AND id = ? AND addedAt IS NOT NULL;
 
+-- A recipe only in the bank, deleted to make room for the one Undo brings back (issue 535); its lines go with it.
+deleteFromBank:
+DELETE FROM recipe WHERE userId = ? AND id = ? AND addedAt IS NULL;
+
+-- The account's cooking-site recipe of a file, of any kind.
+selectBySourcePath:
+SELECT * FROM recipe WHERE userId = ? AND sourcePath = ?;
+
+-- A recipe put back as it was deleted (issue 535), with the id it had: AUTOINCREMENT gives a deleted recipe's id to no
+-- other, so what still points at it (the plan's meals, the picks put back) finds it again.
+restoreRecipe:
+INSERT INTO recipe (id, userId, source, sourcePath, contentHash, section, title, tagsJson, servings, instructions,
+    hasIngredientsBlock, problemsJson, kind, mealSlotsJson, removedAt, rating, imageSourceHash, imageVersion, addedAt,
+    inRotation, keepsDays, keepsVacuumDays, standardMeal, editedAt, slotFoods)
+VALUES (:id, :userId, :source, :sourcePath, :contentHash, :section, :title, :tagsJson, :servings, :instructions,
+    :hasIngredientsBlock, :problemsJson, :kind, :mealSlotsJson, :removedAt, :rating, :imageSourceHash, :imageVersion, :addedAt,
+    :inRotation, :keepsDays, :keepsVacuumDays, :standardMeal, :editedAt, :slotFoods);
+
+-- A copy of one of the account's recipes (issue 535): made in the app and one of mine in the rotation, as a new recipe is,
+-- with the original's section, tags, servings, steps, kind and slots. Its lines and toppings are copied after it.
+copyRecipe:
+INSERT INTO recipe (userId, source, section, title, tagsJson, servings, instructions, hasIngredientsBlock, problemsJson, kind,
+    mealSlotsJson, addedAt, inRotation)
+SELECT userId, 'MANUAL', section, :title, tagsJson, servings, instructions, hasIngredientsBlock, problemsJson, kind,
+    mealSlotsJson, :addedAt, 1
+FROM recipe WHERE userId = :userId AND id = :id;
+
 -- Adding one that is added already keeps when it was first added.
 addToMine:
 UPDATE recipe SET addedAt = coalesce(addedAt, :addedAt), inRotation = :inRotation WHERE userId = :userId AND id = :id;

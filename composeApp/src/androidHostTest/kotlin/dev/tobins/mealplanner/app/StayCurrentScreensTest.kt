@@ -20,7 +20,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.runtime.Composable
 import dev.tobins.mealplanner.api.Store
-import dev.tobins.mealplanner.app.recipes.RecipeDetailScreen
+import dev.tobins.mealplanner.app.recipes.RecipePageData
+import dev.tobins.mealplanner.app.recipes.RecipePageScreen
 import dev.tobins.mealplanner.app.recipes.RecipesPart
 import dev.tobins.mealplanner.app.recipes.RecipesTab
 import dev.tobins.mealplanner.app.recipes.detailOf
@@ -166,12 +167,13 @@ class StayCurrentScreensTest {
     @Test
     fun theLineOnAScreenWithoutNavigationBarClearsTheSystemBar() {
         val server = Flaky().apply { up = false }
-        val memory = ScreenMemory().apply { keep("recipe:4", backend.detailOf(4)) }
+        // A recipe of the bank: its page has no footer, which would clear the system bar instead.
+        val memory = ScreenMemory().apply { keep("recipe-page:9", RecipePageData(backend.detailOf(9), null, null, null)) }
         lateinit var window: View
         compose.setContent {
             window = LocalView.current
             CompositionLocalProvider(LocalStrings provides Strings.English, LocalScreenMemory provides memory) {
-                RecipeDetailScreen(server.api, 4, null, onBack = {}, onEdit = {})
+                RecipePageScreen(server.api, 9, null, onBack = {}, onEdit = {}, onOpen = {}, onDeleted = {})
             }
         }
         waitFor("Could not refresh")

@@ -8,8 +8,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -28,6 +28,7 @@ import java.io.IOException
 import java.net.SocketTimeoutException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.test.assertEquals
 import okhttp3.Interceptor
 import org.junit.After
 import org.junit.Rule
@@ -36,13 +37,12 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /**
  * The recipe page's changes against a server that stops answering for a while (issue 401), as the emulator checks stop
  * it: every change tapped meanwhile is sent once the one before it has ended, in the order tapped, including one made
- * from a menu that closes at once, and one whose answer never came is followed by asking for the recipe again.
+ * from a menu that closes at once, and one whose answer never came is followed by asking for the recipe again. The page
+ * of issue 535 took them over from the recipe screen of before.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -64,7 +64,7 @@ class RecipeScreensTest {
     private fun show(id: Long, api: ApiClient = ApiClient(backend.settings)) {
         apis += api
         compose.setContent {
-            CompositionLocalProvider(LocalStrings provides Strings.English) { RecipeDetailScreen(api, id, null, onBack = {}, onEdit = {}) }
+            CompositionLocalProvider(LocalStrings provides Strings.English) { RecipePageScreen(api, id, null, onBack = {}, onEdit = {}, onOpen = {}, onDeleted = {}) }
         }
     }
 
@@ -83,19 +83,19 @@ class RecipeScreensTest {
 
     private fun rate(stars: Int) = compose.onNodeWithContentDescription("Rate $stars stars").performScrollTo().performClick()
 
-    /** Whether a line under the bar says a change is being saved. */
-    private fun isSavingAChange() = compose.onAllNodes(hasContentDescription("Saving your change…")).fetchSemanticsNodes().isNotEmpty()
+    /** Waits for the page with its stars, which one of my recipes has. */
+    private fun waitForStars() =
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithContentDescription("Rate 5 stars").fetchSemanticsNodes().isNotEmpty() }
 
     @Test
     fun theChangesTappedWhileTheServerIsStoppedAreAllSentInTheOrderTapped() {
         show(4)
-        waitFor("Rating")
+        waitForStars()
         val stopped = stopServer()
 
         rate(4)
         rate(3)
         rate(2)
-        assertTrue(isSavingAChange())
         release(stopped)
 
         compose.waitUntil(timeoutMillis = 10_000) { ratingsSent().size == 3 }
@@ -103,25 +103,24 @@ class RecipeScreensTest {
             listOf("""PUT /api/recipes/4/rating {"rating":4}""", """PUT /api/recipes/4/rating {"rating":3}""", """PUT /api/recipes/4/rating {"rating":2}"""),
             ratingsSent(),
         )
-        compose.waitUntil(timeoutMillis = 10_000) { !isSavingAChange() }
     }
 
     @Test
-    fun aRemovalChosenFromTheMenuWhileTheServerIsStoppedIsSentAfterTheRatingBeforeIt() {
+    fun aDeletionChosenFromTheMenuWhileTheServerIsStoppedIsSentAfterTheRatingBeforeIt() {
         show(3)
-        waitFor("Rating")
+        waitForStars()
         val stopped = stopServer()
 
         // The menu closes as its choice is made; the rating tapped before it is still on its way.
-        compose.onNodeWithContentDescription("Rate 4 stars").performScrollTo().performClick()
-        compose.onNodeWithContentDescription("More").performClick()
-        compose.onNodeWithText("Remove from my recipes").performClick()
+        rate(4)
+        compose.onNodeWithContentDescription("More for this recipe").performClick()
+        compose.onNodeWithText("Delete").performClick()
         release(stopped)
 
-        waitFor("“Tuna pasta salad” is back in the bank")
+        compose.waitUntil(timeoutMillis = 10_000) { backend.changes.any { it.startsWith("POST /api/recipes/3/delete") } }
         assertEquals(
-            listOf("rating", "added"),
-            backend.changes.filter { it.startsWith("PUT /api/recipes/3/") }.map { it.substringAfter("/api/recipes/3/").substringBefore(' ') },
+            listOf("PUT rating", "POST delete"),
+            backend.changes.filter { "/api/recipes/3/" in it }.map { it.substringBefore(' ') + " " + it.substringAfter("/api/recipes/3/").substringBefore(' ') },
         )
     }
 
@@ -142,7 +141,7 @@ class RecipeScreensTest {
             )
         }
         show(4, ApiClient(backend.settings, engine = losing))
-        waitFor("Rating")
+        waitForStars()
         val stopped = stopServer()
 
         rate(4)
@@ -151,8 +150,10 @@ class RecipeScreensTest {
 
         waitFor("No answer from the server. This page shows what is saved now.")
         compose.waitUntil(timeoutMillis = 10_000) { ratingsSent().size == 2 }
-        // The recipe is asked for twice (see changeFailure), and only then is the next change sent.
+        // The recipe is asked for twice (see changeFailure), and only then is the next change sent; the page asks for what
+        // lies beside the recipe too, which is left out here.
         val asked = backend.requests.drop(backend.requests.indexOf("PUT /api/recipes/4/rating"))
+            .filter { it == "GET /api/recipes/4" || it == "PUT /api/recipes/4/rating" }
         assertEquals(listOf("PUT /api/recipes/4/rating", "GET /api/recipes/4", "GET /api/recipes/4", "PUT /api/recipes/4/rating"), asked.take(4))
     }
 
@@ -166,10 +167,10 @@ class RecipeScreensTest {
             val scope = rememberCoroutineScope()
             queues = remember { ChangeQueues(scope) }
             CompositionLocalProvider(LocalStrings provides Strings.English, LocalChangeQueues provides queues) {
-                if (open) RecipeDetailScreen(api, 4, null, onBack = { open = false }, onEdit = {}) else Text("The list")
+                if (open) RecipePageScreen(api, 4, null, onBack = { open = false }, onEdit = {}, onOpen = {}, onDeleted = {}) else Text("The list")
             }
         }
-        waitFor("Rating")
+        waitForStars()
         val stopped = stopServer()
 
         compose.onNodeWithContentDescription("Rate 4 stars").performScrollTo().performClick()
@@ -201,7 +202,7 @@ class RecipeScreensTest {
             )
         }
         show(4, ApiClient(backend.settings, engine = flaky))
-        waitFor("Rating")
+        waitForStars()
         offline.set(true)
         loseRating.set(true)
         rate(2)

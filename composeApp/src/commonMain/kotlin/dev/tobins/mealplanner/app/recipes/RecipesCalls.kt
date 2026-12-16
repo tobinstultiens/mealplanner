@@ -3,9 +3,10 @@ package dev.tobins.mealplanner.app.recipes
 import dev.tobins.mealplanner.api.AddedInput
 import dev.tobins.mealplanner.api.CookingRepoSetting
 import dev.tobins.mealplanner.api.CookingSyncStatus
-import dev.tobins.mealplanner.api.ManyAddedInput
+import dev.tobins.mealplanner.api.DeletedRecipe
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.LinkedRecipe
+import dev.tobins.mealplanner.api.ManyAddedInput
 import dev.tobins.mealplanner.api.MappedLine
 import dev.tobins.mealplanner.api.MappingRequest
 import dev.tobins.mealplanner.api.RatingInput
@@ -13,6 +14,7 @@ import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeInput
 import dev.tobins.mealplanner.api.RecipeLinkInput
 import dev.tobins.mealplanner.api.RecipeLineInput
+import dev.tobins.mealplanner.api.RecipeSettings
 import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.api.SyncResult
 import dev.tobins.mealplanner.app.ApiClient
@@ -119,4 +121,19 @@ suspend fun ApiClient.deleteRecipe(id: Long) {
 suspend fun ApiClient.rateRecipe(id: Long, rating: Int?): RecipeDetail = http.put("api/recipes/$id/rating") {
     contentType(ContentType.Application.Json)
     setBody(RatingInput(rating))
+}.body()
+
+/** Makes a copy of one of my recipes, "<name> (copy)", which the server answers (issue 535). */
+suspend fun ApiClient.copyRecipe(id: Long): RecipeDetail = http.post("api/recipes/$id/copy").body()
+
+/** Deletes one of my recipes so that [restoreRecipe] can bring it back for a few minutes (issue 535). */
+suspend fun ApiClient.deleteRecipeForUndo(id: Long): DeletedRecipe = http.post("api/recipes/$id/delete").body()
+
+/** Brings back what [deleteRecipeForUndo] deleted, as it was; the server answers 404 when that is too late. */
+suspend fun ApiClient.restoreRecipe(id: Long): RecipeDetail = http.post("api/recipes/$id/restore").body()
+
+/** Whether the recipe is a meal, which "This week" ranks, or something else (a sauce, a side); its slots as they are. */
+suspend fun ApiClient.setRecipeSettings(id: Long, settings: RecipeSettings): RecipeDetail = http.put("api/recipes/$id/settings") {
+    contentType(ContentType.Application.Json)
+    setBody(settings)
 }.body()

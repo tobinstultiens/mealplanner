@@ -6,6 +6,9 @@ import dev.tobins.mealplanner.api.RecipeInput
 import dev.tobins.mealplanner.api.RecipeKeeps
 import dev.tobins.mealplanner.api.RecipeKind
 import dev.tobins.mealplanner.api.RecipeSettings
+import dev.tobins.mealplanner.api.ToppingsInput
+import dev.tobins.mealplanner.api.ToppingInput
+import dev.tobins.mealplanner.api.RecipeSource
 import dev.tobins.mealplanner.server.DatabaseBusyException
 import dev.tobins.mealplanner.server.Interleaving
 import dev.tobins.mealplanner.server.NotFoundException
@@ -86,5 +89,37 @@ class RecipeEditsTest {
             thrown?.let { it::class.simpleName }
         }
         assertEquals(changes.keys.associateWith { NotFoundException::class.simpleName }, answers)
+    }
+
+    /**
+     * Issue 535: a copy of one of my recipes is a recipe of the account's own made in the app, named "<name> (copy)", with
+     * the same lines linked to the same ingredients, servings, steps, tags, kind, slots and toppings; the rating is the
+     * original's alone, and the original is as it was.
+     */
+    @Test
+    fun aCopyHasTheSameLinesLinksServingsStepsAndTagsAndIsTheAccountsOwn() {
+        val rice = alice.ingredients.list().single { it.name == "Rice" }
+        val bowl = alice.recipes.edits.create(
+            RecipeInput("Beef bowl", 3, "300 | g | beef\n150 | g | rice", "Brown the beef.\nAdd the rice.", tags = listOf("quick"), mealSlots = listOf(MealSlot.LUNCH)),
+        ).summary.id
+        alice.recipes.edits.updateSettings(bowl, RecipeSettings(RecipeKind.COMPONENT, listOf(MealSlot.LUNCH)))
+        alice.recipes.edits.setRating(bowl, 5)
+        alice.recipes.toppings.set(bowl, ToppingsInput(listOf(ToppingInput(rice.id, 40.0))))
+        val original = alice.recipes.view.found(bowl)
+
+        val copy = alice.recipes.edits.copy(bowl)
+
+        assertTrue(copy.summary.id != bowl)
+        assertEquals("Beef bowl (copy)", copy.summary.title)
+        assertEquals(original.ingredients, copy.ingredients, "the same lines, linked to the same ingredients")
+        assertEquals(original.instructions to original.toppings, copy.instructions to copy.toppings)
+        with(copy.summary) {
+            assertEquals(listOf(3, listOf("quick"), RecipeKind.COMPONENT, listOf(MealSlot.LUNCH)), listOf(servings, tags, kind, mealSlots))
+            assertEquals(original.summary.ingredientNames, ingredientNames)
+            assertEquals(listOf(RecipeSource.MANUAL, true, true, null), listOf(source, added, inRotation, rating))
+        }
+        assertEquals(listOf("Beef bowl", "Beef bowl (copy)"), alice.recipes.view.list().map { it.title }, "one of mine")
+        assertEquals(original, alice.recipes.view.found(bowl), "the original as it was")
+        assertFailsWith<NotFoundException> { alice.recipes.edits.copy(bowl + 100) }
     }
 }

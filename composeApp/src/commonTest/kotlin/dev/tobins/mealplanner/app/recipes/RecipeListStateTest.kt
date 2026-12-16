@@ -15,6 +15,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.IOException
 import kotlin.test.Test
@@ -70,6 +71,21 @@ class RecipeListStateTest {
         override suspend fun removeRecipes(ids: List<Long>) = call("remove $ids") {
             recipes = recipes.filter { it.id !in ids }
             recipes
+        }
+
+        /** The recipes deleted from their page a moment ago, which the server can bring back. */
+        val deleted = mutableListOf<RecipeSummary>()
+
+        override suspend fun copy(id: Long) = call("copy $id") {
+            val original = recipes.first { it.id == id }
+            detailOf(original.copy(id = recipes.maxOf { it.id } + 1, title = "${original.title} (copy)", source = RecipeSource.MANUAL)).also { recipes = recipes + it.summary }
+        }
+
+        override suspend fun restore(id: Long) = call("restore $id") {
+            val back = deleted.first { it.id == id }
+            deleted -= back
+            recipes = recipes + back
+            detailOf(back)
         }
     }
 
@@ -160,7 +176,7 @@ class RecipeListStateTest {
         assertEquals(listOf("recipes", "remove [1]"), server.asked)
         assertEquals(Load.Ready(listOf(stew, mine)), screen.state.recipes)
         assertEquals(1, screen.changed())
-        assertEquals(listOf("1 recipe is back in the bank. 1 recipe made or changed in the app stays: delete it from its own screen."), screen.voice.said)
+        assertEquals(listOf("1 recipe is back in the bank. 1 recipe made or changed in the app stays: delete it from its page."), screen.voice.said)
     }
 
     @Test
@@ -285,5 +301,73 @@ class RecipeListStateTest {
         assertEquals(listOf("remove [1]", "recipes", "recipes"), server.asked)
         assertEquals(listOf(2L), (screen.state.recipes as Load.Ready).value.map { it.id }, "my recipes as the server has them")
         assertEquals(listOf("No answer from the server. This page shows what is saved now."), screen.voice.said)
+    }
+
+    @Test
+    fun copyOneOfMineMakesTheCopyListsItAndOpensItInTheEditor() = runTest {
+        val server = FakeServer(listOf(soup, stew))
+        val screen = screen(server)
+        screen.state.refresh()
+        val opened = mutableListOf<Long>()
+
+        screen.state.copy(stew) { opened += it }
+        screen.state.copy(soup) { opened += it }
+        advanceUntilIdle()
+
+        assertEquals(listOf(3L), opened, "a second choice while the first runs makes no second copy")
+        assertEquals(listOf("Soup", "Stew", "Stew (copy)"), (screen.state.recipes as Load.Ready).value.map { it.title })
+        assertEquals(1, screen.changed())
+    }
+
+    @Test
+    fun undoOfADeletionBringsTheRecipeBackListsItAndOpensIt() = runTest {
+        val server = FakeServer(listOf(soup)).apply { deleted += stew }
+        val screen = screen(server)
+        screen.state.refresh()
+        var opened: Long? = null
+
+        screen.state.restore(RecipeUndoOffer.Deleted(2, "Stew")) { opened = it }
+        advanceUntilIdle()
+
+        assertEquals(2L, opened)
+        assertEquals(listOf("Soup", "Stew"), (screen.state.recipes as Load.Ready).value.map { it.title })
+        assertEquals(1, screen.changed())
+    }
+
+    @Test
+    fun anUndoTappedWhileAnotherChangeIsOnItsWayIsSentOnceThatOneHasEnded() = runTest {
+        val server = FakeServer(listOf(soup)).apply { deleted += stew }
+        val screen = screen(server)
+        screen.state.refresh()
+        server.asked.clear()
+        var opened: Long? = null
+
+        screen.state.removeFromMine(listOf(soup))
+        runCurrent()
+        screen.state.restore(RecipeUndoOffer.Deleted(2, "Stew")) { opened = it }
+        runCurrent()
+        assertEquals(listOf("remove [1]"), server.asked, "the Undo waits for the removal on its way")
+        advanceUntilIdle()
+
+        assertEquals(listOf("remove [1]", "restore 2", "recipes"), server.asked)
+        assertEquals(2L, opened)
+        assertEquals(listOf("Stew"), (screen.state.recipes as Load.Ready).value.map { it.title }, "the removal's answer does not hide it")
+        assertFalse(screen.state.acting)
+    }
+
+    @Test
+    fun anUndoTheServerCannotDoAnyMoreSaysSo() = runTest {
+        val server = FakeServer(listOf(soup))
+        server.failing["restore 2"] = AppError("Recipe 2 cannot be brought back: it was not deleted just now")
+        val screen = screen(server)
+        screen.state.refresh()
+        var opened = false
+
+        screen.state.restore(RecipeUndoOffer.Deleted(2, "Stew")) { opened = true }
+        advanceUntilIdle()
+
+        assertFalse(opened)
+        assertEquals(listOf("Could not bring it back: Recipe 2 cannot be brought back: it was not deleted just now."), screen.voice.said)
+        assertFalse(screen.state.acting)
     }
 }
