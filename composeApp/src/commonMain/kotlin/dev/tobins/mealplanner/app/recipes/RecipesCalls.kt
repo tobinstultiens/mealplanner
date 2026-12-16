@@ -5,11 +5,13 @@ import dev.tobins.mealplanner.api.CookingRepoSetting
 import dev.tobins.mealplanner.api.CookingSyncStatus
 import dev.tobins.mealplanner.api.ManyAddedInput
 import dev.tobins.mealplanner.api.Ingredient
+import dev.tobins.mealplanner.api.LinkedRecipe
 import dev.tobins.mealplanner.api.MappedLine
 import dev.tobins.mealplanner.api.MappingRequest
 import dev.tobins.mealplanner.api.RatingInput
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeInput
+import dev.tobins.mealplanner.api.RecipeLinkInput
 import dev.tobins.mealplanner.api.RecipeLineInput
 import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.api.SyncResult
@@ -90,6 +92,15 @@ suspend fun ApiClient.updateRecipe(id: Long, input: RecipeInput): RecipeDetail =
 suspend fun ApiClient.readLines(lines: List<RecipeLineInput>): List<MappedLine> = http.post("api/recipes/lines") {
     contentType(ContentType.Application.Json)
     setBody(lines)
+}.body()
+
+/**
+ * The recipe the page at [url] publishes, which the server fetches and reads (issue 537), without saving anything: how
+ * "Paste a recipe" reads a link. A server that does not read links answers 503, one from before them 404.
+ */
+suspend fun ApiClient.readRecipeLink(url: String): LinkedRecipe = http.post("api/recipes/link") {
+    contentType(ContentType.Application.Json)
+    setBody(RecipeLinkInput(url))
 }.body()
 
 /**

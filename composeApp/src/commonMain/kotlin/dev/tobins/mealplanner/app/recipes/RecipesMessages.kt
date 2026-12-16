@@ -282,12 +282,12 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     // --- Paste a recipe (issue 536)
     PASTE_RECIPE("Paste a recipe", "Recept plakken"),
     PASTE_RECIPE_DETAIL(
-        "Text from anywhere. The name, servings, ingredients and steps are read from it.",
-        "Tekst van waar dan ook. De naam, porties, ingrediënten en stappen worden eruit gelezen.",
+        "Text from anywhere, or a link. The name, servings, ingredients and steps are read from it.",
+        "Tekst van waar dan ook, of een link. De naam, porties, ingrediënten en stappen worden eruit gelezen.",
     ),
     PASTE_INTRO(
-        "Paste the text of a recipe. Nothing is saved until you have checked it.",
-        "Plak de tekst van een recept. Er wordt niets bewaard tot je het hebt nagekeken.",
+        "Paste the text of a recipe, or a link to it. Nothing is saved until you have checked it.",
+        "Plak de tekst van een recept, of een link ernaar. Er wordt niets bewaard tot je het hebt nagekeken.",
     ),
     PASTE_FIELD("The recipe's text", "De tekst van het recept"),
     TYPE_IT_INSTEAD("Type it instead", "Liever zelf typen"),
@@ -295,6 +295,29 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     PASTE_NO_INGREDIENTS(
         "No ingredients were found in the text: all of it is in the steps.",
         "Er zijn geen ingrediënten in de tekst gevonden: alles staat bij de stappen.",
+    ),
+
+    // --- A link in "Paste a recipe" (issue 537)
+    LINK_READING("Reading the page…", "De pagina wordt gelezen…"),
+    LINK_NO_RECIPE(
+        "This page does not publish its recipe in a form the app can read. Paste the recipe's text instead.",
+        "Deze pagina geeft het recept niet in een vorm die de app kan lezen. Plak in plaats daarvan de tekst van het recept.",
+    ),
+    LINK_NOT_READ(
+        "This page could not be read. Paste the recipe's text instead.",
+        "Deze pagina kon niet worden gelezen. Plak in plaats daarvan de tekst van het recept.",
+    ),
+    LINK_OFF(
+        "Links are not read on this server. Paste the recipe's text instead.",
+        "Links worden op deze server niet gelezen. Plak in plaats daarvan de tekst van het recept.",
+    ),
+    LINK_BUSY(
+        "Too many links in a short time. Try again in a few minutes, or paste the recipe's text.",
+        "Te veel links kort na elkaar. Probeer het over een paar minuten opnieuw, of plak de tekst van het recept.",
+    ),
+    LINK_FAILED(
+        "Could not read the link: {0}. Paste the recipe's text instead.",
+        "De link lezen is niet gelukt: {0}. Plak in plaats daarvan de tekst van het recept.",
     ),
     ;
 }

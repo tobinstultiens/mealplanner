@@ -461,7 +461,7 @@ fun App(
                         )
                     }
                     pasting -> screenStates.SaveableStateProvider("paste") {
-                        PasteRecipeScreen(onRead = ::openPasted, onTypeInstead = ::openEmptyEditor, onClose = { pasting = false })
+                        PasteRecipeScreen(api, onRead = ::openPasted, onTypeInstead = ::openEmptyEditor, onClose = { pasting = false })
                     }
                     profileOpen -> screenStates.SaveableStateProvider("profile") {
                         ProfileScreen(api, onBack = { profileOpen = false })

@@ -486,9 +486,9 @@ enum class Shot(
     RECIPE_EDITOR_FOOD_SHEET_NL(writing = true, dutch = true, heightDp = 640, shows = "Koriander vers", content = { api, _ -> foodSheet(api) }),
     // "Paste a recipe" (issue 536): the paste screen empty, with the design's sample text in both languages, and the editor
     // "Read it" opens with it: filled in, one food to choose; and with a text in which no ingredient was found.
-    PASTE_RECIPE_EMPTY(heightDp = 640, content = { _, _ -> PasteRecipeScreen({}, {}, {}) }),
-    PASTE_RECIPE(heightDp = 640, fills = listOf("The recipe's text" to pastedSample), content = { _, _ -> PasteRecipeScreen({}, {}, {}) }),
-    PASTE_RECIPE_NL(dutch = true, heightDp = 640, fills = listOf("De tekst van het recept" to pastedSample), content = { _, _ -> PasteRecipeScreen({}, {}, {}) }),
+    PASTE_RECIPE_EMPTY(heightDp = 640, content = { api, _ -> PasteRecipeScreen(api, {}, {}, {}) }),
+    PASTE_RECIPE(heightDp = 640, fills = listOf("The recipe's text" to pastedSample), content = { api, _ -> PasteRecipeScreen(api, {}, {}, {}) }),
+    PASTE_RECIPE_NL(dutch = true, heightDp = 640, fills = listOf("De tekst van het recept" to pastedSample), content = { api, _ -> PasteRecipeScreen(api, {}, {}, {}) }),
     RECIPE_EDITOR_PASTED(
         writing = true, heightDp = 1300, shows = "coriander",
         content = { api, _ -> RecipeEditorScreen(api, null, {}, {}, pasted = RecipeReader.read(pastedSample)) },

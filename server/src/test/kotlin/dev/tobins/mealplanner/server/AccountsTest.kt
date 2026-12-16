@@ -137,6 +137,9 @@ import kotlinx.serialization.json.Json
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import dev.tobins.mealplanner.api.RecipeLinkInput
+import dev.tobins.mealplanner.server.recipes.links.FakePages
+import dev.tobins.mealplanner.server.recipes.links.RecipeLinks
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
@@ -162,14 +165,15 @@ class AccountsTest {
 
     /**
      * [group]: only its members may log in (`MEALPLANNER_OIDC_GROUP`); null, as by default, any account. [directory]: the
-     * registration helper, with registration switched on (issue 314); null, as by default, none.
+     * registration helper, with registration switched on (issue 314); null, as by default, none. [links]: reading a
+     * recipe's link (issue 537), on pages a test writes; null, as by default, links are not read.
      */
-    private fun ApplicationTestBuilder.start(group: String? = null, directory: DirectoryHelper? = null) {
+    private fun ApplicationTestBuilder.start(group: String? = null, directory: DirectoryHelper? = null, links: RecipeLinks? = null) {
         val config = ServerConfig(port = 0, databaseUrl = "jdbc:sqlite::memory:", cookingRepo = null, oidcGroup = group, registration = directory != null)
         application {
             module(
                 config, openDatabase(config.databaseUrl).second, offerSources = emptyList(), priceSource = null, generator = null,
-                verifier = TestTokens, today = { today }, directory = directory,
+                verifier = TestTokens, today = { today }, directory = directory, links = links,
             )
         }
     }
@@ -2095,5 +2099,26 @@ class AccountsTest {
         val other = openDatabase("jdbc:sqlite::memory:").second
         other.userQueries.insertUser(null, null, null, "2026-11-01T00:00:00Z")
         assertEquals(1L, Logins(AccountStore(other)).resolve(Identity("sub-carol", "carol")).id)
+    }
+
+    /**
+     * Reading a link (issue 537) saves nothing, so what is the account's own is how many links it may ask for: Alice using
+     * hers up leaves Bob his, and what she read is in neither account's recipes.
+     */
+    @Test
+    fun anotherAccountsLinksUseUpNothingOfAnAccountsLimit() = testApplication {
+        val net = FakePages()
+        net.name("recipes.example.org", "93.184.215.14")
+        net.html("https://recipes.example.org/stew", """<script type="application/ld+json">{"@type": "Recipe", "name": "Stew", "recipeIngredient": ["400 g beef"]}</script>""")
+        start(links = RecipeLinks(net.fetcher()))
+        val alice = clientFor("alice")
+        val bob = clientFor("bob")
+        suspend fun HttpClient.read() = post("/api/recipes/link") { setBody(RecipeLinkInput("https://recipes.example.org/stew")) }.status
+
+        repeat(RecipeLinks.PER_WINDOW) { assertEquals(HttpStatusCode.OK, alice.read()) }
+        assertEquals(HttpStatusCode.TooManyRequests, alice.read())
+        assertEquals(HttpStatusCode.OK, bob.read())
+        assertEquals(emptyList(), alice.get("/api/recipes").body<List<RecipeSummary>>())
+        assertEquals(emptyList(), bob.get("/api/recipes").body<List<RecipeSummary>>())
     }
 }

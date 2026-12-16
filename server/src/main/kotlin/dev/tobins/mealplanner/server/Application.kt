@@ -16,6 +16,8 @@ import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.prices.PriceScope
 import dev.tobins.mealplanner.server.recipes.CookingSync
+import dev.tobins.mealplanner.server.recipes.links.RecipeLinks
+import dev.tobins.mealplanner.server.recipes.links.recipeLinkRoutes
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
@@ -120,6 +122,11 @@ data class ServerConfig(
      * web page), sent in the `User-Agent` its terms ask for; null: it is never asked, and a barcode is looked up at AH only.
      */
     val openFoodFactsContact: String? = null,
+    /**
+     * Whether a link pasted in "Paste a recipe" is fetched and read (`MEALPLANNER_READ_LINKS`, issue 537): on unless set off,
+     * and off here, so that a test never reaches a site; see [RecipeLinks].
+     */
+    val readLinks: Boolean = false,
 ) {
     companion object {
         fun fromEnv(env: Map<String, String> = System.getenv()): ServerConfig {
@@ -148,6 +155,7 @@ data class ServerConfig(
                 imageDir = env["MEALPLANNER_IMAGE_DIR"]?.takeIf { it.isNotBlank() }?.let(::File)
                     ?: File(databaseDir ?: dataDir, "recipe-images"),
                 openFoodFactsContact = env["MEALPLANNER_OPENFOODFACTS_CONTACT"]?.trim()?.takeIf { it.isNotEmpty() },
+                readLinks = env["MEALPLANNER_READ_LINKS"]?.trim()?.lowercase() !in setOf("false", "off", "0"),
             )
         }
 
@@ -178,9 +186,12 @@ fun Application.module(
     directory: DirectoryHelper? = HttpDirectoryHelper.fromEnv(),
     /** Where a product's label is looked up (issue 354); a test gives one that answers from recorded answers. */
     products: ProductFinder = defaultProductFinder(config),
+    /** Reads the recipe of a linked page (issue 537); null when links are not read. A test gives one on pages it writes. */
+    links: RecipeLinks? = RecipeLinks.ofSetting(config.readLinks),
 ) {
     if (config.oidcIssuer == null && verifier === NoLogin) log.error("MEALPLANNER_OIDC_ISSUER is not set: nobody can log in")
     if (config.openFoodFactsContact == null) log.info("MEALPLANNER_OPENFOODFACTS_CONTACT is not set: a barcode is looked up at AH only")
+    if (links == null) log.info("Links to recipes are not read: the app asks for the recipe's text instead")
     val registrations = directory?.let { Registrations(RegistrationStore(database), it) }
     val registrationOpen = config.registration && registrations != null && config.oidcGroup != null
     if (config.registration && !registrationOpen) {
@@ -268,6 +279,7 @@ fun Application.module(
             accountRequestRoutes(registrations, ::approves)
             accountRoutes(::approves)
             recipeRoutes(cooking)
+            recipeLinkRoutes(links)
             pickRoutes()
             ingredientRoutes(config, foods, users, ::scope)
             planRoutes()

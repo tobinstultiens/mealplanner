@@ -23,8 +23,8 @@ feature (`plan`, `shopping`, `recipes`, `ingredients`, `prices`, `tracking`, `ac
 routes, rules and database code are in its package: its `*Routes.kt`, its stores, the classes with
 its rules. Packages a feature had for one outside source go under it, and keep their name:
 `prices.offers` (the stores' offers), `prices.history` (price history and verdicts), `shopping.sections`
-(a shop's sections), `recipes.generation` (the recipe writer), `ingredients.products` (label and barcode
-lookup). The `.sq` files and the generated `db` package stay where they are: the tables are shared, not
+(a shop's sections), `recipes.generation` (the recipe writer), `recipes.links` (a linked page fetched and its recipe
+read, with what keeps that fetch off the server's own network), `ingredients.products` (label and barcode lookup). The `.sq` files and the generated `db` package stay where they are: the tables are shared, not
 a feature's.
 
 ### What stays in the root package
