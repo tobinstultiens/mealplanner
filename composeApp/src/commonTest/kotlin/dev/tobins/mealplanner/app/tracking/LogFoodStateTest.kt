@@ -18,6 +18,9 @@ import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.api.Portion
 import dev.tobins.mealplanner.api.RecentFood
 import dev.tobins.mealplanner.api.RecipeServing
+import dev.tobins.mealplanner.api.UsualAround
+import dev.tobins.mealplanner.api.UsualFood
+import dev.tobins.mealplanner.api.UsualItem
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ingredients.FoodSource
 import dev.tobins.mealplanner.app.ingredients.ScanResult
@@ -62,6 +65,8 @@ class LogFoodStateTest {
         var combos: List<Combo> = emptyList(),
         var recipes: List<RecipeServing> = emptyList(),
         var nevo: List<Food> = emptyList(),
+        /** What is usual at each hour, by the hour's `HH:00`; none for an hour not in it. */
+        var usualAt: Map<String, List<UsualFood>> = emptyMap(),
     ) : LogFoodServer {
         val asked = mutableListOf<String>()
         val failing = mutableMapOf<String, Exception>()
@@ -83,6 +88,10 @@ class LogFoodStateTest {
         override suspend fun recentFoods() = call("recent") { recent }
         override suspend fun combos() = call("combos") { combos }
         override suspend fun recipes() = call("recipes") { recipes }
+        override suspend fun usual(date: String, time: String) = call("usual $date $time") {
+            val hour = "${time.substringBefore(':')}:00"
+            UsualAround(hour, usualAt[hour].orEmpty())
+        }
         override suspend fun searchFoods(query: String) = call("search $query") { nevo.filter { query.lowercase() in it.nameEn.lowercase() } }
         override suspend fun createIngredient(input: IngredientInput) = call("createIngredient") {
             product(90, input.name, label(372.0, 13.0, 10.0)).also { catalogue = catalogue + it }
@@ -109,6 +118,8 @@ class LogFoodStateTest {
         combos = listOf(snack),
         recipes = listOf(stew, traybake),
     )
+
+    private fun usualSkyr() = UsualFood("Skyr, plain", false, listOf(UsualItem(1, "Skyr, plain", 200.0, "g")), 126.0)
 
     private fun LogFoodState.shown(): List<LogRow> = (rows as Load.Ready).value
 
@@ -894,5 +905,103 @@ class LogFoodStateTest {
         screen.state.fromScanner(listOf(Pick.OfFood(2, 2.0, "piece"), Pick.OfFood(1, 150.0, "g")))
 
         assertEquals(listOf(Pick.OfCombo(4), Pick.OfFood(2, 2.0, "piece"), Pick.OfFood(1, 150.0, "g")), screen.state.picks.toList())
+    }
+
+    // --- Usual around the hour (issue 527)
+
+    @Test
+    fun aUsualFoodStandsAboveAFoodLoggedLaterAndShowsOnceInItsAmount() = runTest {
+        val server = lately().apply { usualAt = mapOf("16:00" to listOf(usualSkyr().copy(name = "Rolled oats", items = listOf(UsualItem(3, "Rolled oats", 40.0, "g"))))) }
+        val screen = screen(server)
+
+        screen.state.loadAll()
+        screen.state.loadUsual()
+
+        assertEquals(listOf("Rolled oats", "Skyr, plain", "Apple"), screen.state.shown().map { it.name }, "the usual food first, the others by when they were logged")
+        assertEquals(1, screen.state.usualCount)
+        assertEquals("16:00", screen.state.usualHour)
+        assertEquals(40.0, screen.state.food("Rolled oats").amount)
+    }
+
+    @Test
+    fun aFoodThatIsUsualAndRecentShowsOnceAmongTheUsualOnesInTheAmountOfLastTime() = runTest {
+        val screen = screen(lately().apply { usualAt = mapOf("16:00" to listOf(usualSkyr())) })
+
+        screen.state.loadAll()
+        screen.state.loadUsual()
+
+        assertEquals(listOf("Skyr, plain", "Apple"), screen.state.shown().map { it.name })
+        assertEquals(1, screen.state.usualCount)
+        assertEquals(200.0, screen.state.food("Skyr, plain").amount, "the usual amount, not the one of the latest entry")
+    }
+
+    @Test
+    fun anotherHourGivesAnotherOrder() = runTest {
+        val apple = UsualFood("Apple", false, listOf(UsualItem(2, "Apple", 1.0, "piece")), 78.0)
+        val server = lately().apply { usualAt = mapOf("16:00" to listOf(usualSkyr()), "15:00" to listOf(apple, usualSkyr())) }
+        val screen = screen(server)
+        screen.state.loadAll()
+        screen.state.loadUsual()
+        assertEquals(listOf("Skyr, plain", "Apple"), screen.state.shown().map { it.name })
+
+        screen.state.earlier() // 16:20 to 16:00
+        screen.state.earlier()
+        assertEquals(0, screen.state.usualCount, "the answer for 16:00 is not used for 15:00")
+        screen.state.loadUsual()
+
+        assertEquals("15:00", screen.state.usualHour)
+        assertEquals(listOf("Apple", "Skyr, plain"), screen.state.shown().map { it.name })
+        assertEquals(2, screen.state.usualCount)
+        assertEquals("2026-11-18 15:00", server.asked.last { it.startsWith("usual") }.removePrefix("usual "), "asked for the day and hour logged at")
+    }
+
+    @Test
+    fun withNothingUsualAroundTheHourThereIsNoSectionAndTheOrderIsTheLastLoggedFirst() = runTest {
+        val screen = screen(lately())
+        screen.state.loadAll()
+        screen.state.loadUsual()
+
+        assertEquals(0, screen.state.usualCount)
+        assertEquals(listOf("Skyr, plain", "Apple"), screen.state.shown().map { it.name })
+    }
+
+    @Test
+    fun aUsualComboIsTheAccountsComboOfThatNameAndOneThatIsGoneIsLeftOut() = runTest {
+        val combo = UsualFood("Afternoon snack", true, listOf(UsualItem(2, "Apple", 1.0, "piece")), 78.0)
+        val gone = UsualFood("Old combo", true, listOf(UsualItem(2, "Apple", 1.0, "piece")), 78.0)
+        val screen = screen(lately().apply { usualAt = mapOf("16:00" to listOf(combo, gone)) })
+
+        screen.state.loadAll()
+        screen.state.loadUsual()
+
+        val first = screen.state.shown().first()
+        assertEquals("Afternoon snack", first.name)
+        assertEquals(Pick.OfCombo(4), first.pick)
+        assertEquals(1, screen.state.usualCount)
+    }
+
+    @Test
+    fun theUsualFoodsAreOnlyOnTheFirstTabAndNotInASearch() = runTest {
+        val screen = screen(lately().apply { usualAt = mapOf("16:00" to listOf(usualSkyr())) })
+        screen.state.loadAll()
+        screen.state.loadUsual()
+
+        screen.state.show(LogTab.COMBOS)
+        assertEquals(0, screen.state.usualCount)
+        screen.state.show(LogTab.RECENT)
+        screen.state.type("sky")
+        assertEquals(0, screen.state.usualCount)
+    }
+
+    @Test
+    fun aFailedAskForTheUsualFoodsLeavesTheListAsItWas() = runTest {
+        val server = lately().apply { usualAt = mapOf("16:00" to listOf(usualSkyr())); failing["usual 2026-11-18 16:00"] = RuntimeException("down") }
+        val screen = screen(server)
+
+        screen.state.loadAll()
+        screen.state.loadUsual()
+
+        assertEquals(0, screen.state.usualCount)
+        assertEquals(listOf("Skyr, plain", "Apple"), screen.state.shown().map { it.name })
     }
 }

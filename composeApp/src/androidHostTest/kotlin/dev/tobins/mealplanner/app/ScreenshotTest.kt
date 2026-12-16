@@ -110,6 +110,7 @@ import dev.tobins.mealplanner.app.shopping.ShoppingSession
 import dev.tobins.mealplanner.app.shopping.shoppingServer
 import dev.tobins.mealplanner.app.tracking.KeptWeightNote
 import dev.tobins.mealplanner.app.tracking.DiaryScreen
+import dev.tobins.mealplanner.app.tracking.logFoodUsual
 import dev.tobins.mealplanner.app.tracking.sampleUsual
 import dev.tobins.mealplanner.app.tracking.EntryFields
 import dev.tobins.mealplanner.app.tracking.LogFoodScreen
@@ -381,6 +382,11 @@ enum class Shot(
     LOG_FOOD_RECENT_X2(
         writing = true, logFood = true, fontScale = 2.0f, heightDp = 1500,
         presses = listOf("Add Apple" to "78 kcal picked"),
+        content = { api, _ -> LogFoodScreen(api, FakeBackend.TODAY, {}, {}) },
+    ),
+    // The first list with "Usual around 10:00" above the foods logged lately (issue 527): the skyr and the combo are usual, the skyr not shown again below.
+    LOG_FOOD_USUAL(
+        writing = true, logFood = true, heightDp = 900, shows = "Usual around 10:00", setup = { it.usual = logFoodUsual },
         content = { api, _ -> LogFoodScreen(api, FakeBackend.TODAY, {}, {}) },
     ),
     // The amount sheet (issue 521): a food counted in bars opened from its name, the bar of last time selected; at twice the

@@ -10,6 +10,7 @@ import dev.tobins.mealplanner.api.LogFoodsInput
 import dev.tobins.mealplanner.api.LogRecipeInput
 import dev.tobins.mealplanner.api.RecentFood
 import dev.tobins.mealplanner.api.RecipeServing
+import dev.tobins.mealplanner.api.UsualAround
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.createIngredient
 import dev.tobins.mealplanner.app.ingredients
@@ -28,6 +29,9 @@ internal interface LogFoodServer : FoodSearchServer {
     suspend fun recentFoods(): List<RecentFood>
 
     suspend fun combos(): List<Combo>
+
+    /** What is usually eaten around the hour of [time] (`HH:mm`) on [date]: the diary's rule, asked for the hour logged at. */
+    suspend fun usual(date: String, time: String): UsualAround
 
     /** My recipes with a serving's numbers. */
     suspend fun recipes(): List<RecipeServing>
@@ -52,6 +56,7 @@ internal fun ApiClient.logFoodServer(): LogFoodServer {
         override suspend fun ingredients() = api.ingredients()
         override suspend fun recentFoods() = api.recentFoods()
         override suspend fun combos() = api.combos()
+        override suspend fun usual(date: String, time: String) = api.usualAround(date, time)
         override suspend fun recipes() = api.rankedRecipes().recipes
         override suspend fun createIngredient(input: IngredientInput) = api.createIngredient(input)
         override suspend fun createCombo(input: ComboInput) = api.createCombo(input)
