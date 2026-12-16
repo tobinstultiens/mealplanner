@@ -433,7 +433,7 @@ class DiaryStateTest {
     }
 
     @Test
-    fun theBarGoesWhenAnotherDayIsShownAndNoUndoTouchesIt() = runTest {
+    fun theBarStaysWhenAnotherDayIsShownAndItsUndoLeavesThatDayShown() = runTest {
         val server = usualServer()
         val screen = screen(server)
         screen.state.refresh()
@@ -442,12 +442,17 @@ class DiaryStateTest {
         assertTrue(screen.state.justLogged != null)
 
         screen.state.show(monday)
+        screen.state.refresh()
+        assertTrue(screen.state.justLogged != null, "the bar stays for its time, whatever day is shown")
         screen.state.undo()
         settle()
 
         assertNull(screen.state.justLogged)
-        assertEquals(listOf(skyr.id, 800L), server.entries.map { it.id }, "nothing was removed")
-        assertEquals(emptyList(), server.asked.filter { it.startsWith("remove") })
+        assertEquals(listOf(skyr.id), server.entries.map { it.id }, "the apple was taken out")
+        assertEquals(monday, screen.state.date, "the day shown stays shown")
+        assertEquals(emptyList(), screen.state.shown().groups, "Monday shows Monday")
+        screen.state.show(wednesday)
+        assertEquals(listOf(skyr.id), screen.state.shown().groups.flatMap { g -> g.entries.map { it.id } }, "Wednesday is kept as the Undo left it")
     }
 
     @Test
@@ -913,7 +918,7 @@ class DiaryStateTest {
     }
 
     @Test
-    fun aSecondUndoSendsNothingAndTheBarLeavesAfterAFewSecondsOrWhenAnotherDayIsShown() = runTest {
+    fun aSecondUndoSendsNothingAndTheBarLeavesAfterAFewSecondsWhateverDayIsShown() = runTest {
         val screen = entryScreen()
         screen.state.remove(oats)
         settle()
@@ -932,9 +937,74 @@ class DiaryStateTest {
         screen.state.remove(skyr)
         settle()
         screen.state.show(thursday)
+        advanceTimeBy(DiaryState.UNDO_MILLIS - 2000)
+        assertTrue(screen.state.bar is DiaryState.Removed, "another day shown leaves the bar its time")
+        advanceTimeBy(2000)
+        runCurrent()
+        assertNull(screen.state.bar, "and it goes after it")
+    }
+
+    @Test
+    fun anEntryMovedToAnotherDayCanBeUndoneFromThatDayWhichStaysShown() = runTest {
+        val screen = entryScreen()
+        val before = screen.state.shown()
+
+        screen.state.moveEntry(oats, thursday, "08:00")
+        settle()
+        // The natural next press: the day the bar names.
+        screen.state.show(thursday)
+        assertEquals(listOf(oats.id), screen.state.shown().groups.flatMap { g -> g.entries.map { it.id } }, "Thursday as the move answered it")
+        screen.state.refresh()
+        assertTrue(screen.state.bar is DiaryState.Moved)
+
         screen.state.undo()
         settle()
-        assertEquals(1, screen.server.asked.count { it.startsWith("restore") }, "an Undo of another day than the one shown sends nothing")
+
+        assertEquals(thursday, screen.state.date)
+        assertEquals(emptyList(), screen.state.shown().groups, "the entry left the day shown")
+        assertEquals(0f, screen.state.dayFill(thursday))
+        screen.state.show(wednesday)
+        assertEquals(before, screen.state.shown(), "and is back in its meal on its own day")
+        assertEquals(505f / 1900f, screen.state.dayFill(wednesday))
+    }
+
+    @Test
+    fun aMealCopiedToTomorrowCanBeUndoneFromTomorrow() = runTest {
+        val screen = entryScreen()
+        val before = screen.state.shown()
+
+        screen.state.copyToTomorrow(screen.state.meal("07:30"))
+        settle()
+        screen.state.show(thursday)
+        assertEquals(listOf("07:30"), screen.state.shown().groups.map { it.time })
+        screen.state.undo()
+        settle()
+
+        assertEquals(thursday, screen.state.date)
+        assertEquals(emptyList(), screen.state.shown().groups)
+        assertEquals(emptyList(), screen.server.otherDays[thursday])
+        screen.state.show(wednesday)
+        assertEquals(before, screen.state.shown())
+    }
+
+    @Test
+    fun aRemovalUndoneFromAnotherDayPutsTheEntryBackOnItsOwnDay() = runTest {
+        val screen = entryScreen()
+        val before = screen.state.shown()
+
+        screen.state.remove(bread)
+        settle()
+        screen.state.show(monday)
+        screen.state.refresh()
+        screen.state.undo()
+        settle()
+
+        assertEquals("restore 3", screen.server.asked.last { it.startsWith("restore") })
+        assertEquals(monday, screen.state.date)
+        assertEquals(emptyList(), screen.state.shown().groups, "Monday shows Monday")
+        assertEquals(505f / 1900f, screen.state.dayFill(wednesday), "Wednesday's bar has the bread again")
+        screen.state.show(wednesday)
+        assertEquals(before, screen.state.shown())
     }
 
     @Test

@@ -394,6 +394,46 @@ class DiaryScreenTest {
         waitGone("Copied 3 foods to Thu 19 Nov")
     }
 
+    /** Copies the 12:30 meal to tomorrow from its menu, and taps Thursday in the strip: the day the bar names. */
+    private fun copyLunchToTomorrowAndOpenIt() {
+        showDiary()
+        compose.waitUntil(timeoutMillis = 10_000) { backend.requests.count { it.startsWith("GET /api/diary/") } >= 7 }
+        compose.onNodeWithContentDescription("More for the meal of 12:30").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        waitFor("Thu 19 Nov, at the same time")
+        press("Copy to tomorrow")
+        waitFor("Copied 3 foods to Thu 19 Nov")
+
+        compose.onNodeWithText("19").performSemanticsAction(SemanticsActions.OnClick)
+        waitFor("310 of 2100 kcal eaten")
+    }
+
+    @Test
+    fun theBarStaysOnTheDayItNamesAndItsUndoLeavesThatDayShown() {
+        copyLunchToTomorrowAndOpenIt()
+        compose.mainClock.advanceTimeBy(3_000)
+        compose.onNodeWithText("Undo").assertExists()
+
+        compose.onNodeWithText("Undo").performSemanticsAction(SemanticsActions.OnClick)
+
+        waitFor("Nothing logged on this day yet.")
+        compose.onNodeWithText("Undo").assertDoesNotExist()
+        assertTrue(backend.diaryEntries["2026-11-19"].isNullOrEmpty())
+        // Wednesday kept its meal.
+        compose.onNodeWithText("18").performSemanticsAction(SemanticsActions.OnClick)
+        waitFor("953 of 2100 kcal eaten")
+        waitFor("Hummus")
+    }
+
+    @Test
+    fun theBarLeavesAfterItsFiveSecondsOnAnotherDayToo() {
+        copyLunchToTomorrowAndOpenIt()
+
+        compose.mainClock.advanceTimeBy(DiaryState.UNDO_MILLIS + 500)
+
+        compose.onNodeWithText("Undo").assertDoesNotExist()
+        waitFor("310 of 2100 kcal eaten")
+    }
+
     @Test
     fun logAgainNowLogsTheMealAtThePresentTime() {
         showDiary()

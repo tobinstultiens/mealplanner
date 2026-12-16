@@ -241,8 +241,7 @@ internal class DiaryState(
         if (other == date) return
         (day as? Load.Ready)?.let { otherDays[date] = it.value.eaten.kcal.roundToInt() }
         val previous = date
-        // The bar's "Undo" answers with the day it was done on, which is no longer the one shown.
-        bar = null
+        // The bar stays for its time: its "Undo" works from any day (issue 524), the day after a move being the next press.
         date = other
         loaded = LoadState(memory, dayKey(other))
         if (mondayOf(other) != mondayOf(previous)) picksLoaded = LoadState(memory, picksKey(other))
@@ -310,27 +309,51 @@ internal class DiaryState(
      * Undoes what the bar names, and the bar goes: what was logged or copied is removed (only the entries it made), what was
      * removed is put back as it was, a moved entry goes back into its meal, a combo saved is deleted. The bar is gone before
      * the call is sent, so a second press sends nothing; an entry already gone is left alone by the server.
+     *
+     * It works from whichever day is shown, which stays shown: each day the undo changed is answered, the one shown is shown
+     * as it is now, another is kept for when it is shown and its bar in the strip follows ([answered]).
      */
     fun undo() {
         val done = bar ?: return
         bar = null
-        val on = date
         when (done) {
-            is JustLogged -> if (done.entryIds.isNotEmpty()) change({ done.entryIds.map { server.remove(it) }.last() })
-            is Removed -> change({ server.restoreEntries(DiaryRestoreInput(on, done.entries)).day })
-            is Copied -> {
-                // Removed on the day the copy is on, which answers that day; the day shown changes only when it is that one.
-                var after: DiaryDay? = null
-                change(
-                    action = { server.removeEntries(DiaryRemoveInput(done.to, done.entryIds)).day.also { after = it }.takeIf { done.to == on } },
-                    afterwards = { saved -> if (saved) after?.let { known(it) } },
-                )
+            is JustLogged -> if (done.entryIds.isNotEmpty()) undoing { listOf(done.entryIds.map { server.remove(it) }.last()) }
+            is Removed -> undoing { listOf(server.restoreEntries(DiaryRestoreInput(done.entries.first().date, done.entries)).day) }
+            is Copied -> undoing { listOf(server.removeEntries(DiaryRemoveInput(done.to, done.entryIds)).day) }
+            // The entry goes back to its day, which answers; the day it had moved to is asked for after it.
+            is Moved -> undoing { server.placeEntry(done.entryId, done.back).let { back -> if (back.date == done.to) listOf(back) else listOf(back, server.day(done.to)) } }
+            is ComboSaved -> undoing { server.deleteCombo(done.comboId); emptyList() }
+        }
+    }
+
+    /**
+     * Runs an undo at once, as [change] runs a change, and takes each day it answers with [answered], whichever day is
+     * shown by then. A failure is said and the day shown is asked for again.
+     */
+    private fun undoing(action: suspend () -> List<DiaryDay>) {
+        changes.alongside {
+            val result = load(action)
+            val failed = (result as? Load.Failed)?.let { changeFailure(it) { showSaved() } }
+            if (scope.isActive) {
+                scope.launch {
+                    (result as? Load.Ready)?.value?.forEach(::answered)
+                    failed?.let { say(it) }
+                    if (failed != null) reload()
+                }
             }
-            is Moved -> change(
-                action = { server.placeEntry(done.entryId, done.back).takeIf { it.date == on } ?: server.day(on) },
-                afterwards = { saved -> if (saved) refreshOther(done.to) },
-            )
-            is ComboSaved -> change({ server.deleteCombo(done.comboId); null })
+        }
+    }
+
+    /**
+     * Takes [answer], a day as the server has it after a change: shown when it is the day shown, else kept for when it is
+     * shown and counted for its bar in the strip.
+     */
+    private fun answered(answer: DiaryDay) {
+        if (answer.date == date) {
+            loaded.value = Load.Ready(answer)
+        } else {
+            memory.keep(dayKey(answer.date), answer)
+            known(answer)
         }
     }
 
@@ -396,7 +419,7 @@ internal class DiaryState(
             afterwards = { saved ->
                 val copied = made
                 if (saved && copied != null) {
-                    if (to != on) known(copied.day)
+                    if (to != on) answered(copied.day)
                     if (date == on) showBar(Copied(what, to, time, again, withTime, copied.entryIds))
                 }
             },
@@ -416,7 +439,7 @@ internal class DiaryState(
             action = { server.placeEntry(entry.id, EntryPlaceInput(to, time)).also { moved = it }.takeIf { to == on } ?: server.day(on) },
             afterwards = { saved ->
                 if (saved) {
-                    moved?.takeIf { to != on }?.let { known(it) }
+                    moved?.takeIf { to != on }?.let(::answered)
                     if (date == on) showBar(Moved(entryName(entry), entry.id, to, time, withTime = time != entry.time, back))
                 }
             },
@@ -445,12 +468,6 @@ internal class DiaryState(
     /** What [day] adds up to, for its bar in the strip when it is another day of the week shown. */
     private fun known(day: DiaryDay) {
         if (day.date != date && day.date in week) otherDays[day.date] = day.eaten.kcal.roundToInt()
-    }
-
-    /** Asks for [other] behind what is shown, for its bar in the strip, when it is another day of the week shown. */
-    private fun refreshOther(other: String) {
-        if (other == date || other !in week) return
-        scope.launch { (load { server.day(other) } as? Load.Ready)?.let { known(it.value) } }
     }
 
     /** Asks for the week's picks again behind what is shown; a failure keeps them. */
