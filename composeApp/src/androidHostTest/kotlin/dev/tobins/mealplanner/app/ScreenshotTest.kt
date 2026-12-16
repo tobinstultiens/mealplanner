@@ -117,6 +117,7 @@ import dev.tobins.mealplanner.app.tracking.sampleUsual
 import dev.tobins.mealplanner.app.tracking.EntryFields
 import dev.tobins.mealplanner.app.tracking.LogFoodScreen
 import dev.tobins.mealplanner.app.tracking.LogFoodState
+import dev.tobins.mealplanner.app.tracking.Pick
 import dev.tobins.mealplanner.app.tracking.ProgressScreen
 import dev.tobins.mealplanner.app.tracking.TrackingMsg
 import dev.tobins.mealplanner.app.ui.AppIcons
@@ -386,6 +387,14 @@ enum class Shot(
         writing = true, logFood = true, fontScale = 2.0f, heightDp = 1500,
         presses = listOf("Add Apple" to "78 kcal picked"),
         content = { api, _ -> LogFoodScreen(api, FakeBackend.TODAY, {}, {}) },
+    ),
+    // A food picked in two units that cannot be added (200 g and 2 scoop of unknown weight), its row saying both amounts.
+    LOG_FOOD_TWO_AMOUNTS(
+        writing = true, logFood = true, heightDp = 900, shows = "200 g + 2 scoop",
+        content = { api, _ ->
+            val picks = listOf(Pick.OfFood(303, 200.0, "g"), Pick.OfFood(303, 2.0, "scoop"))
+            LogFoodScreen(api, FakeBackend.TODAY, {}, {}, null, LogFoodState.Place(FakeBackend.TODAY, "10:30", picks = picks))
+        },
     ),
     // The first list with "Usual around 10:00" above the foods logged lately (issue 527): the skyr and the combo are usual, the skyr not shown again below.
     LOG_FOOD_USUAL(

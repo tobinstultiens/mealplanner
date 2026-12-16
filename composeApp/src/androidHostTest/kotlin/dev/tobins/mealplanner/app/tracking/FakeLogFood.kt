@@ -42,7 +42,7 @@ internal fun logFoodCatalogue(): List<Ingredient> = listOf(
         label = label(360.0, 36.0, 6.0), portions = listOf(Portion("bar", grams = 55.0)),
     ),
     Ingredient(302, "Apple", null, 150.0, null, null, null, false, label = label(52.0, 0.3, 2.4)),
-    Ingredient(303, "Skyr, plain", null, null, null, null, null, false, label = label(63.0, 11.0, 0.0)),
+    Ingredient(303, "Skyr, plain", null, null, null, null, null, false, label = label(63.0, 11.0, 0.0), portions = listOf(Portion("scoop"))),
     Ingredient(304, "Rice cakes", null, 9.0, null, null, null, false, label = label(383.0, 8.0, 3.0)),
     Ingredient(305, "Banana", null, 120.0, null, null, null, false, label = label(89.0, 1.1, 2.6)),
     Ingredient(306, "Cottage cheese", null, null, null, null, null, false, label = label(87.0, 12.0, 0.0)),

@@ -1036,6 +1036,20 @@ class LogFoodStateTest {
     }
 
     @Test
+    fun theRowOfAFoodPickedInTwoUnitsShowsBothAmountsAndCountsBoth() = runTest {
+        val scooped = skyr.copy(portions = listOf(Portion("scoop")))
+        val screen = screen(FakeServer(listOf(scooped), recent = listOf(RecentFood(1, "Skyr, plain", 300.0, "g"))))
+        screen.state.loadAll()
+        screen.state.fromScanner(listOf(Pick.OfFood(1, 200.0, "g"), Pick.OfFood(1, 2.0, "scoop")), back = false)
+
+        val row = screen.state.food("Skyr, plain") as LogRow.OfFood
+
+        assertEquals(listOf(200.0 to "g", 2.0 to "scoop"), listOf(row.amount to row.unit) + row.also.map { it.amount to it.unit })
+        assertEquals(126, row.kcal, "the kcal are those of the amounts that can be counted, as the footer counts them")
+        assertNull(row.grams, "one weight does not stand for two amounts")
+    }
+
+    @Test
     fun aFoodPickedInTwoUnitsIsTakenOutAndReplacedInBothWhenItsRowIsToggledOrItsSheetAddsIt() = runTest {
         val scooped = skyr.copy(portions = listOf(Portion("scoop")))
         val screen = screen(FakeServer(listOf(scooped), recent = listOf(RecentFood(1, "Skyr, plain", 300.0, "g"))))

@@ -512,7 +512,7 @@ private fun ItemRow(row: LogRow, picked: Boolean, onToggle: () -> Unit, onEdit: 
 private fun detailOf(row: LogRow, t: Strings): String = when (row) {
     is LogRow.OfFood -> listOfNotNull(
         t(TrackingMsg.LOG_DETAIL_NEW).takeIf { row.newFood != null },
-        foodAmount(row.amount, row.unit, t),
+        (listOf(foodAmount(row.amount, row.unit, t)) + row.also.map { foodAmount(it.amount, it.unit, t) }).joinToString(" + "),
         row.grams?.takeIf { row.unit != "g" }?.let { t(TrackingMsg.NUTRIENT_ONLY, formatAmount(it.roundToInt().toDouble(), t.locale)) },
         row.highlight?.let { gramsOf(it, t) },
     ).joinToString(" · ")
