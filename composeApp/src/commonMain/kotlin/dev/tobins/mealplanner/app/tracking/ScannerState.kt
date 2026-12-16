@@ -63,6 +63,8 @@ internal class ScannerState(
         val typing: Boolean = false,
         /** Opened from Log food: what stays picked there (combos, recipes); null when opened from the diary. */
         val logFood: OnLogFood? = null,
+        /** Whether the camera was refused: not asked again by a turn of the phone, only when the scanner is opened anew. */
+        val refused: Boolean = false,
     )
 
     /** What stays picked on Log food while the scanner is open over it: [count] combos and recipes of [kcal] kcal. */
@@ -120,7 +122,7 @@ internal class ScannerState(
     var typing: Boolean by mutableStateOf(place.typing)
         private set
 
-    var camera: Camera by mutableStateOf(Camera.ASKING)
+    var camera: Camera by mutableStateOf(if (place.refused) Camera.REFUSED else Camera.ASKING)
         private set
 
     /** Whether the torch is lit. */
@@ -134,7 +136,7 @@ internal class ScannerState(
     /** The barcode just added, which the camera still sees for a moment and is not read again for [IGNORE_MILLIS]. */
     private var ignored: String? = null
 
-    val place: Place get() = Place(date, time, waiting.toList(), sheet?.place, timesLogged, lastRead, typing, logFood)
+    val place: Place get() = Place(date, time, waiting.toList(), sheet?.place, timesLogged, lastRead, typing, logFood, camera == Camera.REFUSED)
 
     /** Whether the camera reads barcodes now: allowed, and nothing open or on its way over it. */
     val reading: Boolean get() = camera == Camera.ON && sheet == null && !looking && !busy && !typing

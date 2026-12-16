@@ -109,8 +109,15 @@ internal fun ScannerScreen(
     onHandBack: (List<Pick.OfFood>) -> Unit = {},
 ) {
     // The permission is asked here, on the first press (the design's caption): the camera is live once it is answered.
+    // A scanner made again by a turn of the phone keeps a refusal and does not ask it again.
     LaunchedEffect(state, scanner) {
-        if (scanner == null) state.cameraUnavailable() else scanner.askCamera(state::cameraAnswered)
+        if (scanner == null) state.cameraUnavailable()
+        else if (state.camera != ScannerState.Camera.REFUSED) scanner.askCamera(state::cameraAnswered)
+    }
+    // Allowed in the phone's settings meanwhile (the scanner reads it again when the app is resumed): the camera is live.
+    val allowedNow = scanner?.cameraAllowed == true
+    LaunchedEffect(state, allowedNow) {
+        if (allowedNow && state.camera == ScannerState.Camera.REFUSED) state.cameraAnswered(true)
     }
     // Opened from a screen with its keyboard up (Log food's search), the keyboard would cover the sheet and the foods
     // waiting: it goes, with the focus, when the scanner opens and when the field of "Type the number instead" is left.

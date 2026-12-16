@@ -319,6 +319,18 @@ class ScannerStateTest {
         assertEquals(6, again.timesLogged)
     }
 
+    @Test
+    fun aRefusedCameraIsKeptForARecreatedActivityAndAnAnsweredOneIsAskedAgain() = runTest {
+        val refused = screen()
+        refused.state.cameraAnswered(false)
+        val again = ScannerState(refused.server, this, { Strings.English }, {}, Json.decodeFromString(ScannerState.Place.serializer(), Json.encodeToString(ScannerState.Place.serializer(), refused.state.place)))
+        assertEquals(ScannerState.Camera.REFUSED, again.camera)
+
+        val allowed = screen()
+        allowed.state.cameraAnswered(true)
+        assertEquals(ScannerState.Camera.ASKING, ScannerState(allowed.server, this, { Strings.English }, {}, allowed.state.place).camera)
+    }
+
     // --- Opened from Log food
 
     /** The scanner opened from Log food with a skyr of 200 g picked there, and a combo of 276 kcal that stays there. */
