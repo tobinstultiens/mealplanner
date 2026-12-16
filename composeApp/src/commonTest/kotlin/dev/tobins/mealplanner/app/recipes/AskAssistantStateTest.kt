@@ -87,6 +87,7 @@ class AskAssistantStateTest {
         var profileState: ProfileState = profile,
         var failure: Exception? = null,
         var offers: RankedOffers = allOffers,
+        var offersFailure: Exception? = null,
     ) : AskAssistantServer {
         val asked = mutableListOf<String>()
 
@@ -108,6 +109,7 @@ class AskAssistantStateTest {
 
         override suspend fun rankedOffers(week: String): RankedOffers {
             asked += "offers $week"
+            offersFailure?.let { throw it }
             return offers
         }
     }
@@ -289,6 +291,40 @@ class AskAssistantStateTest {
         server.failure = null
         state.load()
         assertNotNull(state.request(Strings.English))
+    }
+
+    @Test
+    fun withoutTheListOfAllOffersTheOtherChoicesStillGiveTheirRequestAndAllOffersSaysSoAndLoadsOnTryAgain() = runTest {
+        val server = FakeServer(offersFailure = IOException("no such route"))
+        val state = state(server)
+        state.load()
+        assertIs<Load.Ready<*>>(state.facts, "only the list of all offers failed: the screen does not")
+
+        state.chooseOffers(OffersInRequest.MINE)
+        assertNotNull(state.request(Strings.English))
+        assertFalse(state.allOffersFailed)
+        state.chooseOffers(OffersInRequest.NONE)
+        assertNotNull(state.request(Strings.English))
+        assertFalse(state.allOffersFailed)
+
+        state.chooseOffers(OffersInRequest.ALL)
+        assertNull(state.request(Strings.English), "never a request that silently lacks the offers")
+        assertTrue(state.allOffersFailed)
+        assertEquals(Strings.English(RecipesMsg.ASK_OFFERS_ALL_FAILED), state.offersLine(Strings.English))
+        assertEquals(Strings.Dutch(RecipesMsg.ASK_OFFERS_ALL_FAILED), state.offersLine(Strings.Dutch))
+
+        server.offersFailure = null
+        state.load()
+        assertFalse(state.allOffersFailed)
+        assertTrue(state.request(Strings.English)!!.contains("  - "), "the offers are in the request")
+    }
+
+    @Test
+    fun theTargetsFailingStillFailsTheScreenWhateverTheChoice() = runTest {
+        val state = state(FakeServer(failure = IOException("offline"), offersFailure = IOException("no such route")))
+        state.chooseOffers(OffersInRequest.NONE)
+        state.load()
+        assertIs<Load.Failed>(state.facts)
     }
 
     @Test

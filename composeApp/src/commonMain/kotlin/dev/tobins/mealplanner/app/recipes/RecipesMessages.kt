@@ -350,6 +350,7 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     ASK_OFFERS_MINE_NONE("No offers on foods your recipes use at your stores this week.", "Deze week geen aanbiedingen op wat je recepten gebruiken bij je winkels."),
     ASK_OFFERS_ALL_LINE("Every offer at your stores, the biggest savings first: {0} of {1} this week.", "Alle aanbiedingen bij je winkels, de grootste besparing eerst: {0} van {1} deze week."),
     ASK_OFFERS_ALL_EVERY("Every offer at your stores, the biggest savings first: {0} this week.", "Alle aanbiedingen bij je winkels, de grootste besparing eerst: {0} deze week."),
+    ASK_OFFERS_ALL_FAILED("The offers could not be loaded, so there is no request with them yet.", "De aanbiedingen konden niet worden geladen, dus er is nog geen vraag met aanbiedingen."),
     ASK_OFFERS_ALL_NONE("No offers at your stores this week.", "Deze week geen aanbiedingen bij je winkels."),
     ASK_OFFERS_NONE_LINE("No offers: the request holds your servings and targets only.", "Geen aanbiedingen: de vraag bevat alleen je porties en doelen."),
     ASK_COPY("Copy the request", "Vraag kopiëren"),

@@ -149,7 +149,8 @@ internal fun FakeBackend.picksRoute(method: String, parts: List<String>, query: 
             rankingsAsked += "$order ${stores.sortedBy { it.ordinal }.joinToString(",")}"
             json.encodeToString(RankedRecipes(query.getValue("week"), order, ranked(order, stores)))
         }
-        method == "GET" && parts.size == 3 && parts[1] == "offers" && third == "ranked" -> json.encodeToString(rankedOffers(query.getValue("week")))
+        method == "GET" && parts.size == 3 && parts[1] == "offers" && third == "ranked" ->
+            if (rankedOffersDown) throw FakeBackend.Refusal(404, "No such route") else json.encodeToString(rankedOffers(query.getValue("week")))
         parts[1] == "picks" && parts.size == 3 && method == "GET" -> json.encodeToString(week(third!!))
         parts[1] == "picks" && parts.size == 4 && method == "PUT" -> {
             val id = parts[3].toLong()

@@ -68,8 +68,10 @@ internal class AskAssistantState(
         val loaded = load {
             val targets = server.profile().targets
             val mine = AssistantRequest.offersOf(server.ranked(week))
-            val all = server.rankedOffers(week)
-            RequestFacts(targets, mine, AssistantRequest.offersOf(all), all.total, usualServings(server.recipes()))
+            // Only "All offers" needs this one: without it the other choices still give their request.
+            val all = load { server.rankedOffers(week) }
+            val every = (all as? Load.Ready)?.value
+            RequestFacts(targets, mine, every?.let(AssistantRequest::offersOf), every?.total ?: 0, usualServings(server.recipes()))
         }
         if (loaded is Load.Ready && servings == null) servings = loaded.value.usualServings
         facts = loaded
@@ -90,14 +92,21 @@ internal class AskAssistantState(
         storage.saveOffersInRequest(choice)
     }
 
-    /** The request in the app's language, as it is shown, shared and copied; null until it is loaded. */
+    /**
+     * The request in the app's language, as it is shown, shared and copied; null until it is loaded, and for "All offers"
+     * while the list of all offers could not be loaded ([allOffersFailed]): a request that silently lacks them is never shown.
+     */
     fun request(strings: Strings): String? = (facts as? Load.Ready)?.value?.let { facts ->
-        AssistantRequest.text(strings, servings ?: facts.usualServings, facts.targets, facts.offers(offersChoice))
+        facts.offers(offersChoice)?.let { AssistantRequest.text(strings, servings ?: facts.usualServings, facts.targets, it) }
     }
+
+    /** Whether "All offers" is chosen and the list of all offers could not be loaded: Try again asks for it again. */
+    val allOffersFailed: Boolean
+        get() = (facts as? Load.Ready)?.value?.offers(offersChoice) == null && facts is Load.Ready
 
     /** The line under the choice: what the chosen offers are and how many the request lists; null until it is loaded. */
     fun offersLine(t: Strings): String? = (facts as? Load.Ready)?.value?.let { facts ->
-        val listed = facts.offers(offersChoice).size
+        val listed = facts.offers(offersChoice)?.size ?: return@let t(RecipesMsg.ASK_OFFERS_ALL_FAILED)
         when (offersChoice) {
             OffersInRequest.MINE -> if (listed == 0) t(RecipesMsg.ASK_OFFERS_MINE_NONE) else t(RecipesMsg.ASK_OFFERS_MINE_LINE, listed)
             OffersInRequest.ALL -> when (listed) {
@@ -174,18 +183,18 @@ internal class AskAssistantState(
 
 /**
  * What the request is made of, from the app: the [targets] per day (null without a profile); the week's offers at the
- * account's stores that my recipes use ([mine]) and the first of all of them ([all]) of the [allInWeek] there are; and the
- * servings my recipes usually make.
+ * account's stores that my recipes use ([mine]) and the first of all of them ([all], null when they could not be loaded) of
+ * the [allInWeek] there are; and the servings my recipes usually make.
  */
 internal data class RequestFacts(
     val targets: DailyTargets?,
     val mine: List<OfferLine>,
-    val all: List<OfferLine>,
+    val all: List<OfferLine>?,
     val allInWeek: Int,
     val usualServings: Int,
 ) {
-    /** The offers the request lists with [choice]. */
-    fun offers(choice: OffersInRequest): List<OfferLine> = when (choice) {
+    /** The offers the request lists with [choice]; null for "All offers" that could not be loaded. */
+    fun offers(choice: OffersInRequest): List<OfferLine>? = when (choice) {
         OffersInRequest.MINE -> mine
         OffersInRequest.ALL -> all
         OffersInRequest.NONE -> emptyList()

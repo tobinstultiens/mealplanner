@@ -314,6 +314,10 @@ class FakeBackend(
         ),
     )
 
+    /** Whether the list of all offers (`GET /api/offers/ranked`) fails, as on a server that does not have the route yet. */
+    @Volatile
+    internal var rankedOffersDown: Boolean = false
+
     /** What the account usually eats around the hour `GET /api/diary/usual` is asked for (issue 522); none unless a test says. */
     @Volatile
     internal var usual: List<dev.tobins.mealplanner.api.UsualFood> = emptyList()
