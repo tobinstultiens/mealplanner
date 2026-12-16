@@ -53,6 +53,9 @@ The old `mobileapi.jumbo.com` endpoints return 404. The offers page embeds its d
 `<script id="__NUXT_DATA__">`: a flat JSON array in which objects refer to other entries by
 index. Promotion objects have `title`, `subtitle`, `tags[].text`, `start.iso`, `end.iso`, `url`,
 `image`.
+The page also lists the promotions by aisle ("Per gangpad": objects with `title` and `promotions`, 19 aisles on
+2026-12-16, from "Aardappelen, groente en fruit" to "Huishouden en dieren"); the aisle is kept as the offer's `category`.
+A promotion listed in no aisle has none. "Overig" is the liquor shop.
 A GraphQL endpoint (`www.jumbo.com/api/graphql`) answers too, but its queries are not explored yet.
 
 ### Lidl
@@ -294,7 +297,7 @@ pack size is another product. A row is one period in which the product was offer
 - The catalogue ingredient the product matches is kept by name (`ingredient`), from every account's
   ingredients and aliases, as the regular prices are kept by name. It is matched when a row starts; a row
   that matched nothing is matched again on each refresh, so it gets an ingredient an account adds later.
-- The store's own category (`category`, as the store gave it: AH and Lidl give one, Jumbo none), the
+- The store's own category (`category`, as the store gave it: all three give one; Jumbo's is the aisle of its page since 2026-12-16, and rows before have none), the
   product's address at the store (`url`, kept only when it is an `https` address) and a price per litre
   (`eurosPerLitre`, below) are kept with each row since version 15 of the database; rows recorded before
   have them empty until a refresh continues them. Neither the category nor the address is part of what a

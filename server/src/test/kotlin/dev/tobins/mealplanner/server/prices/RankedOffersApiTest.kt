@@ -8,6 +8,7 @@ import dev.tobins.mealplanner.server.ServerConfig
 import dev.tobins.mealplanner.server.TestTokens
 import dev.tobins.mealplanner.server.module
 import dev.tobins.mealplanner.server.openDatabase
+import dev.tobins.mealplanner.server.prices.offers.FoodOffers
 import dev.tobins.mealplanner.server.prices.offers.OfferSource
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -24,6 +25,7 @@ import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import kotlinx.serialization.json.Json
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -123,5 +125,99 @@ class RankedOffersApiTest {
         assertEquals(HttpStatusCode.BadRequest, http.get("/api/offers/ranked?week=next").status)
         assertEquals(HttpStatusCode.Unauthorized, client.get("/api/offers/ranked").status)
         assertEquals(RankedOffers("2026-12-14", emptyList(), 0), http.ranked(), "no offers yet: an empty list")
+    }
+
+    @Test
+    fun onlyOffersOnFoodAndDrinkAreListedAndCounted() = testApplication {
+        fun withCategory(offer: Offer, category: String?) = offer.copy(category = category)
+        val http = start(
+            Source(
+                Store.AH,
+                listOf(
+                    withCategory(offer(Store.AH, "AH Kipdijfilet", "25% korting"), "Vlees"),
+                    withCategory(offer(Store.AH, "Alle dierensnacks", "50% korting"), "Huisdier"),
+                ),
+            ),
+            Source(
+                Store.JUMBO,
+                listOf(
+                    withCategory(offer(Store.JUMBO, "Alle Glorix toiletblokken", "2+3 gratis"), "Huishouden en dieren"),
+                    withCategory(offer(Store.JUMBO, "Alle Nivea", "40% korting"), "Drogisterij en gezondheid"),
+                    withCategory(offer(Store.JUMBO, "Alle Malt Whiskies", "30% korting"), "Overig"),
+                    // A row stored before the category was read: listed until the next fetch gives it one.
+                    offer(Store.JUMBO, "Jumbo Prei", "10% korting"),
+                ),
+            ),
+        )
+        http.post("/api/offers/refresh")
+
+        val ranked = http.ranked(monday.toString())
+
+        assertEquals(listOf("Alle Malt Whiskies", "AH Kipdijfilet", "Jumbo Prei"), ranked.offers.map { it.title })
+        assertEquals(3, ranked.total, "the count is of the offers the list is cut from")
+    }
+
+    @Test
+    fun aRealWeeksFirst30OffersHoldNoCleaningOrPersonalCareProduct() = testApplication {
+        val week = Json.decodeFromString<List<Offer>>(
+            checkNotNull(RankedOffersApiTest::class.java.getResource("/offers/week-2026-12-14.json")).readText(),
+        )
+        val http = start(*Store.entries.map { store -> Source(store, week.filter { it.store == store }) }.toTypedArray())
+        http.post("/api/offers/refresh")
+
+        val ranked = http.ranked(monday.toString())
+
+        assertEquals(RankedOffers.MAX, ranked.offers.size)
+        // A product offered twice in the week counts once, and one that starts next week not at all.
+        val thisWeek = week.filter { it.validFrom <= "2026-12-20" && it.validUntil >= "2026-12-14" }
+        assertEquals(thisWeek.map { it.store to it.title }.toSet().size - NON_FOOD_OF_THE_WEEK.size, ranked.total)
+        assertEquals(emptyList(), ranked.offers.filter { it.store to it.title in NON_FOOD_OF_THE_WEEK })
+    }
+
+    /** What the rule keeps out and lets through in the week's offers, against the list made by hand below. */
+    @Test
+    fun theRuleLeavesOutNoFoodOfTheWeekAndLetsNoNonFoodThrough() {
+        val week = Json.decodeFromString<List<Offer>>(
+            checkNotNull(RankedOffersApiTest::class.java.getResource("/offers/week-2026-12-14.json")).readText(),
+        )
+        val kept = week.filter { FoodOffers.isFood(it) }.map { it.store to it.title }.toSet()
+        val byHand = week.map { it.store to it.title }.toSet() - NON_FOOD_OF_THE_WEEK
+        assertEquals(emptySet(), byHand - kept, "food left out")
+        assertEquals(emptySet(), kept - byHand, "non-food let through")
+    }
+
+    private companion object {
+        /** The offers of the fixture week (14 to 20 December 2026) that are no food or drink, read by hand from their titles. */
+        val NON_FOOD_OF_THE_WEEK: Set<Pair<Store, String>> = setOf(
+            Store.AH to "Alle dierensnacks",
+            Store.AH to "Alle Perfect Fit en Sheba maaltijdzakjes",
+            Store.AH to "Rosewood honden- of kattenspeeltjes",
+            Store.LIDL to "CIEN Tissuedoos aloë-vera",
+            Store.JUMBO to "Samen spellen spelen",
+            Store.JUMBO to "Alle Hema panty's",
+            Store.JUMBO to "Pampers duo verpakkingen",
+        ) + listOf(
+            "Alle Ariel pods, Lenor wasverzachter of geurparels, Antikal, Ambi Pur of Swiffer",
+            "Alle Dreft 3-in-1 spray of Max Power",
+            "Alle Dreft vaatwastabletten",
+            "Alle Finish",
+            "Alle Glade of Blue Wonder",
+            "Alle Glorix toiletblokken",
+            "Alle Robijn",
+            "Alle Sun, Cif of Glorix zonder bleek",
+            "Fleuril wasmiddel, Reus wasmiddel & Witte Reus toiletblokken",
+            "Neutral",
+            "Page sensitive of compleet schoon",
+            "Robijn, Glorix of Sun",
+            "Alle Andrélon",
+            "Alle Aquafresh, Sensodyne of Parodontax",
+            "Alle Axe",
+            "Alle Gillette of Kneipp",
+            "Alle Listerine of Smyle",
+            "Alle Nivea",
+            "Alle Sanex of Palmolive",
+            "Alle Syoss of Schauma",
+            "Page vochtig toiletpapier of Kleenex zakdoekjes of tissues",
+        ).map { Store.JUMBO to it }
     }
 }

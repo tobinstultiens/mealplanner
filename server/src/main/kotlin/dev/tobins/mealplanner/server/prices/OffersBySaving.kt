@@ -4,15 +4,16 @@ import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.RankedOffers
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.pricing.DealTerms
+import dev.tobins.mealplanner.server.prices.offers.FoodOffers
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
 
 /**
- * A week's offers at the account's own stores, the biggest saving first (issue 573): what "All offers" of the app's request
+ * A week's offers on food and drink at the account's own stores ([FoodOffers]), the biggest saving first (issue 573): what "All offers" of the app's request
  * to a chat assistant lists. The offers are everyone's; only the choice of [stores] is the account's, read with every call.
  *
- * The saving is the part of the regular price the deal takes off ([DealTerms.paidShare], read from the offer alone): an offer
+ * `total` counts the same offers the list is cut from. The saving is the part of the regular price the deal takes off ([DealTerms.paidShare], read from the offer alone): an offer
  * on something the account never cooks has no ingredient whose price it could be compared with. Of two that take the same
  * part off, the one that takes more euros off a pack comes first; one whose saving cannot be read comes last. A product a
  * store offers twice in the week (one offer ending, the next starting) is listed once, with the bigger saving.
@@ -23,7 +24,7 @@ class OffersBySaving(private val offers: WeeklyOffers, private val stores: () ->
         val start = (day ?: today()).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         val shops = stores()
         val ranked = offers.overlapping(start, start.plusDays(DAYS - 1))
-            .filter { it.store in shops }
+            .filter { it.store in shops && FoodOffers.isFood(it) }
             .map { Ranked(it) }
             .sortedWith(BIGGEST_FIRST)
             .distinctBy { it.offer.store to it.offer.title }

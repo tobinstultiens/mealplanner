@@ -111,6 +111,8 @@ object AhParser {
 private const val MIN_IMAGE_WIDTH = 200
 
 object JumboParser {
+    private val AISLE_KEYS = setOf("id", "title", "promotions")
+
     private val reactive = setOf("Reactive", "ShallowReactive", "Ref", "ShallowRef")
 
     /**
@@ -136,14 +138,21 @@ object JumboParser {
         }
 
         val required = setOf("title", "tags", "start", "end", "url")
+        // The page lists the week's promotions again by aisle ("Per gangpad"): each aisle has a title and its promotions.
+        val aisleOf = entries.withIndex()
+            .filter { (_, value) -> value is JsonObject && value.keys.containsAll(AISLE_KEYS) && "categories" !in value.keys }
+            .map { (index, _) -> resolve(index, 0).jsonObject }
+            .flatMap { aisle -> aisle["promotions"]?.jsonArray.orEmpty().mapNotNull { it.obj?.str("url")?.let { url -> url to aisle.str("title") } } }
+            .toMap()
         return entries.withIndex()
             .filter { (_, value) -> value is JsonObject && value.keys.containsAll(required) }
-            .mapNotNull { (index, _) -> promotion(resolve(index, 0).jsonObject) }
+            .mapNotNull { (index, _) -> promotion(resolve(index, 0).jsonObject, aisleOf) }
             // The page lists a promotion in several sections.
             .distinctBy { it.url ?: it.title }
     }
 
-    private fun promotion(p: JsonObject): Offer? {
+    /** A promotion's own address, and the aisle of the page it is listed in ([aisleOf], by address); no aisle for one listed in none. */
+    private fun promotion(p: JsonObject, aisleOf: Map<String, String?>): Offer? {
         val tags = p["tags"] as? JsonArray ?: return null
         val tagTexts = tags.mapNotNull { it.obj?.str("text") }
         val deal = tagTexts.joinToString(" · ").ifBlank { null }
@@ -153,6 +162,7 @@ object JumboParser {
             deal = deal,
             price = tagTexts.firstNotNullOfOrNull(::singlePrice),
             packSize = p.str("subtitle"),
+            category = p.str("url")?.let(aisleOf::get),
             validFrom = p["start"].obj?.str("iso")?.take(10) ?: return null,
             validUntil = p["end"].obj?.str("iso")?.take(10) ?: return null,
             url = p.str("url")?.let { "https://www.jumbo.com$it" },

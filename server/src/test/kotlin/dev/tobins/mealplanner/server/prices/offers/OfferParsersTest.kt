@@ -109,6 +109,14 @@ class OfferParsersTest {
     }
 
     @Test
+    fun jumboKeepsTheAisleThePageListsAPromotionIn() {
+        val offers = JumboParser.page(fixture("jumbo-page.html")).associate { offer -> offer.title.take(20) to offer.category }
+        assertEquals("Vlees, vis en vega", offers["Alle Jumbo wokgroent"])
+        assertEquals("Drogisterij en gezondheid", offers["Page Compleet Schoon"])
+        assertNull(offers["Jumbo Noorse gerookt"], "a promotion listed only in the page's highlights has no aisle")
+    }
+
+    @Test
     fun jumboShowsNoMarkupInASubtitleAndKeepsItsLinesApart() {
         val rolls = JumboParser.page(fixture("jumbo-page.html")).single { it.title.startsWith("Page Compleet") }
         assertEquals(
