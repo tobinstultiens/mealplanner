@@ -232,6 +232,9 @@ class RecipeEditorScreenTest {
         addLine("150 g rijst")
         open("150 g rijst")
         waitForSheet("rijst")
+        // The sheet sits at the bottom of the window: what the search finds makes it taller and moves "Cancel" up, so a tap
+        // before the answer lands where "Cancel" was.
+        waitFor("Rice white raw")
         compose.onNodeWithText("Cancel").performClick()
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Which food is “rijst”?").fetchSemanticsNodes().isEmpty() }
 

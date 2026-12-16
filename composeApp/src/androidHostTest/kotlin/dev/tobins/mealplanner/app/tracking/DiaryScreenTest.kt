@@ -324,6 +324,8 @@ class DiaryScreenTest {
     fun aFoodInAnotherAmountIsRecountedAndShown() {
         showDiary()
         open("Protein bar chocolate")
+        // The dialog gains "Edit food" when the catalogue arrives, which moves "Save" down: a tap before that lands beside it.
+        waitFor("Edit food")
 
         compose.onNode(hasText("Amount (bar)") and hasSetTextAction()).performTextReplacement("2")
         compose.onNode(hasText("Save") and hasAnyAncestor(isDialog())).performClick()
