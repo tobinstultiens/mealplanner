@@ -1,6 +1,8 @@
 package dev.tobins.mealplanner.app.recipes
 
+import dev.tobins.mealplanner.api.MappedLine
 import dev.tobins.mealplanner.api.Nutrition
+import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.api.RecipeCost
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeKind
@@ -76,10 +78,10 @@ class RecipeListStateTest {
         /** The recipes deleted from their page a moment ago, which the server can bring back. */
         val deleted = mutableListOf<RecipeSummary>()
 
-        override suspend fun copy(id: Long) = call("copy $id") {
-            val original = recipes.first { it.id == id }
-            detailOf(original.copy(id = recipes.maxOf { it.id } + 1, title = "${original.title} (copy)", source = RecipeSource.MANUAL)).also { recipes = recipes + it.summary }
-        }
+        override suspend fun recipe(id: Long) = call("recipe $id") { full.getOrElse(id) { detailOf(recipes.first { it.id == id }) } }
+
+        /** Recipes with ingredients, by id; a recipe not in it has none. */
+        val full = mutableMapOf<Long, RecipeDetail>()
 
         override suspend fun restore(id: Long) = call("restore $id") {
             val back = deleted.first { it.id == id }
@@ -304,19 +306,32 @@ class RecipeListStateTest {
     }
 
     @Test
-    fun copyOneOfMineMakesTheCopyListsItAndOpensItInTheEditor() = runTest {
-        val server = FakeServer(listOf(soup, stew))
+    fun copyOneOfMineHandsOverTheRecipeAsANewOneAndSendsNothingButTheReading() = runTest {
+        val rice = MappedLine(IngredientLine(200.0, "g", null, null, "rice", "Base"), 7L, "Rice", null)
+        val sauce = MappedLine(IngredientLine(1.0, "tbsp", null, null, "soy sauce", "Sauce"), null, null, null)
+        val server = FakeServer(listOf(soup, mine)).apply {
+            full[3] = RecipeDetail(mine.copy(tags = listOf("quick"), servings = 4), listOf(rice, sauce), "Boil it.", emptyList())
+        }
         val screen = screen(server)
         screen.state.refresh()
-        val opened = mutableListOf<Long>()
+        server.asked.clear()
+        val opened = mutableListOf<RecipeDraft>()
 
-        screen.state.copy(stew) { opened += it }
+        screen.state.copy(mine) { opened += it }
         screen.state.copy(soup) { opened += it }
         advanceUntilIdle()
 
-        assertEquals(listOf(3L), opened, "a second choice while the first runs makes no second copy")
-        assertEquals(listOf("Soup", "Stew", "Stew (copy)"), (screen.state.recipes as Load.Ready).value.map { it.title })
-        assertEquals(1, screen.changed())
+        assertEquals(listOf("recipe 3"), server.asked, "a second choice while the first runs sends nothing, and nothing is saved")
+        val draft = opened.single()
+        assertEquals("Mine (copy)", draft.title)
+        assertEquals("4", draft.servings)
+        assertEquals(listOf("quick"), draft.tags)
+        assertEquals("Boil it.", draft.instructions)
+        assertEquals(listOf("Base", "Sauce"), draft.rows.map { it.group })
+        assertEquals(listOf("rice", "soy sauce"), draft.rows.map { it.text })
+        assertEquals(listOf(7L, null), draft.rows.map { it.ingredientId })
+        assertEquals(listOf("Soup", "Mine"), (screen.state.recipes as Load.Ready).value.map { it.title }, "my recipes are as they were")
+        assertEquals(0, screen.changed())
     }
 
     @Test

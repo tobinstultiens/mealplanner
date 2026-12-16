@@ -508,6 +508,30 @@ class RecipeEditorStateTest {
         Stir in the spinach until it wilts.
     """.trimIndent()
 
+    @Test
+    fun aCopyOfARecipeOpensUnsavedSoNothingIsSentUntilSaveAndSaveMakesOneNewRecipe() = runTest {
+        val copy = stew.copyDraft()
+        val server = FakeServer(null, listOf(rice))
+        val screen = screen(server, place = RecipeEditorState.Place.newRecipe(copied = copy))
+
+        screen.state.load()
+
+        assertEquals(listOf("ingredients"), server.asked, "opening it sends nothing")
+        assertTrue(screen.state.ready)
+        assertEquals("${stew.summary.title} (copy)", screen.state.draft.title)
+        assertEquals(stew.summary.servings.toString(), screen.state.draft.servings)
+        assertEquals(stew.instructions, screen.state.draft.instructions)
+        assertEquals(stew.ingredients.map { it.line.item }, screen.state.draft.rows.map { it.text })
+        assertEquals(stew.ingredients.map { it.ingredientId }, screen.state.draft.rows.map { it.ingredientId })
+        assertTrue(screen.state.draft != screen.state.baseline, "unsaved, so leaving asks")
+
+        screen.state.save()
+        advanceUntilIdle()
+
+        assertEquals(listOf("ingredients", "createRecipe"), server.asked)
+        assertEquals(listOf<Long?>(30), screen.saved)
+    }
+
     /** The editor as "Read it" opens it with [text]: a new recipe filled from the text ([RecipeEditorState.Place.pasted]). */
     private fun TestScope.pasted(text: String, server: FakeServer = FakeServer(null, listOf(rice))) =
         screen(server, place = RecipeEditorState.Place.newRecipe(RecipeReader.read(text)))

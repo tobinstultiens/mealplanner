@@ -53,8 +53,14 @@ internal class RecipeEditorState(
         val sayNoIngredients: Boolean = false,
     ) {
         companion object {
-            /** A new recipe: empty ("Type it", "Type it instead"), or filled from [pasted] when one is given. */
-            fun newRecipe(pasted: PastedRecipe? = null): Place = pasted?.let(::pasted) ?: Place(RecipeDraft(), RecipeDraft(), null)
+            /**
+             * A new recipe: empty ("Type it", "Type it instead"), or filled from [pasted] or [copied] when one is given.
+             */
+            fun newRecipe(pasted: PastedRecipe? = null, copied: RecipeDraft? = null): Place =
+                pasted?.let(::pasted) ?: copied?.let(::copyOf) ?: Place(RecipeDraft(), RecipeDraft(), null)
+
+            /** A new recipe filled from [copy] (`RecipeDetail.copyDraft`) and not saved: unsaved against the empty form, so leaving asks. */
+            fun copyOf(copy: RecipeDraft): Place = Place(copy, RecipeDraft(), null)
 
             /**
              * A new recipe filled from a read text ([dev.tobins.mealplanner.recipes.pasted.RecipeReader]) and not saved: its

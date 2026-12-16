@@ -125,12 +125,13 @@ import kotlin.math.roundToLong
  * not changed (the meal types, which no screen shows) is saved as it was ([DraftRow.input]).
  *
  * A new recipe starts empty, or with [pasted], a recipe read from a text (issue 536): filled in and not saved, its
- * ingredient lines read as typed ones are ([RecipeEditorState.Place.pasted]). [pasted] counts only when the editor is made,
+ * ingredient lines read as typed ones are ([RecipeEditorState.Place.pasted]), or with [copied], one of the account's recipes
+ * copied (issue 577), also not saved. [pasted] and [copied] count only when the editor is made,
  * not when it is made again after Android re-created the activity, which restores what it had.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit, onCancel: () -> Unit, pasted: PastedRecipe? = null) {
+fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit, onCancel: () -> Unit, pasted: PastedRecipe? = null, copied: RecipeDraft? = null) {
     val t = LocalStrings.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -145,7 +146,7 @@ fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit,
     val state = rememberSaveable(
         server,
         saver = Saver<RecipeEditorState, String>(save = { with(places) { save(it.place) } }, restore = { places.restore(it)?.let(::newState) }),
-    ) { newState(if (recipeId == null) RecipeEditorState.Place.newRecipe(pasted) else RecipeEditorState.Place(RecipeDraft(), null, recipeId)) }
+    ) { newState(if (recipeId == null) RecipeEditorState.Place.newRecipe(pasted, copied) else RecipeEditorState.Place(RecipeDraft(), null, recipeId)) }
     // The row whose dialog is open, the row whose food is being chosen, and the dialogs of pasting and of groups.
     var openRow by rememberSaveable { mutableStateOf<Long?>(null) }
     var foodFor by rememberSaveable { mutableStateOf<Long?>(null) }

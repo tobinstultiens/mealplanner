@@ -102,14 +102,12 @@ internal class RecipeListState(
     }
 
     /**
-     * "Copy one of mine": a copy of [recipe], which [onCopied] opens in the editor. One at a time ([acting]); my recipes are
-     * asked for again, as the copy is one of them now.
+     * "Copy one of mine" (issue 577): reads [recipe] and hands [onCopied] a new recipe filled from it, which the editor
+     * opens on. Nothing is sent but the reading: the copy exists once it is saved, and cancelling leaves my recipes as they
+     * were. One at a time ([acting]).
      */
-    fun copy(recipe: RecipeSummary, onCopied: (Long) -> Unit) = act(RecipesMsg.COPY_FAILED, { server.copy(recipe.id) }) { copy ->
-        refresh()
-        onChanged()
-        onCopied(copy.summary.id)
-    }
+    fun copy(recipe: RecipeSummary, onCopied: (RecipeDraft) -> Unit) =
+        act(RecipesMsg.COPY_FAILED, { server.recipe(recipe.id) }) { onCopied(it.copyDraft()) }
 
     /**
      * "Undo" on the bar of a recipe deleted from its page ([deleted]): the server brings it back as it was, my recipes are
