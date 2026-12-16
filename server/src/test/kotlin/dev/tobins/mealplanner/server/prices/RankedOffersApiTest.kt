@@ -10,6 +10,7 @@ import dev.tobins.mealplanner.server.TestTokens
 import dev.tobins.mealplanner.server.module
 import dev.tobins.mealplanner.server.openDatabase
 import dev.tobins.mealplanner.server.prices.offers.FoodOffers
+import dev.tobins.mealplanner.server.prices.offers.LidlParser
 import dev.tobins.mealplanner.server.prices.offers.OfferSource
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -118,6 +119,22 @@ class RankedOffersApiTest {
         assertEquals(listOf("Jumbo Prei", "AH Kipdijfilet"), http.ranked("2026-12-20").offers.map { it.title })
         assertEquals("2026-12-14", http.ranked().weekStart)
         assertEquals(listOf("AH Next week", "Jumbo Prei"), http.ranked("2026-12-21").offers.map { it.title }, "the leek runs into next week")
+    }
+
+    @Test
+    fun aLidlOfferAtItsLidlPlusPriceRanksBySavingBesideOtherStores() = testApplication {
+        // Lidl's tiles of the week (fixture): with Lidl Plus the croissant takes 38% off, the quiche 25%, the dates 19%, the raisins 13%; the salmon has no Lidl Plus price.
+        val lidl = LidlParser.page(checkNotNull(javaClass.getResource("/offers/lidl-plus-page.html")).readText())
+        val ah = listOf(offer(Store.AH, "AH Kipdijfilet", "45% korting"), offer(Store.AH, "AH Kaas", "30% korting"), offer(Store.AH, "AH Brood", "10% korting"))
+        val http = start(Source(Store.AH, ah), Source(Store.LIDL, lidl))
+        http.post("/api/offers/refresh")
+
+        val titles = http.ranked(monday.toString()).offers.map { it.title }
+
+        assertEquals(listOf("AH Kipdijfilet", "Roombotercroissant", "AH Kaas", "Chef Select Quiche", "Dadels Medjoul", "BELBAKE Rozijnen", "AH Brood"), titles.take(7))
+        val croissant = http.ranked(monday.toString()).offers.first { it.title == "Roombotercroissant" }
+        assertEquals("38% korting · met Lidl Plus", croissant.deal)
+        assertTrue(titles.indexOf("NAUTICA Gerookte zalm") > titles.indexOf("AH Brood"), "a Lidl offer without a Lidl Plus price has no saving and comes last")
     }
 
     @Test

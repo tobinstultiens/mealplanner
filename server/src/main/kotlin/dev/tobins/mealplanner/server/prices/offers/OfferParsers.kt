@@ -185,23 +185,51 @@ object LidlParser {
     private fun tile(t: JsonObject): Offer? {
         if (t.str("category") !in foodCategories) return null
         val price = t["price"].obj
-        val discount = price?.get("discount").obj?.str("discountText")
+        val member = lidlPlus(t, shelf = price?.num("price"))
         return Offer(
             store = Store.LIDL,
             // Some Lidl titles start with a dash ("- Kipfilet").
             title = (t.str("fullTitle") ?: t.str("title"))?.trimStart('-', ' ')?.ifBlank { null } ?: return null,
-            deal = discount,
-            price = price?.num("price"),
-            originalPrice = price?.num("oldPrice"),
-            packSize = price?.get("packaging").obj?.str("text"),
+            deal = member?.deal ?: price?.get("discount").obj?.str("discountText"),
+            price = member?.price ?: price?.num("price"),
+            originalPrice = member?.shelf ?: price?.num("oldPrice"),
+            packSize = price?.get("packaging").obj?.str("text") ?: member?.packSize,
             category = t["keyfacts"].obj?.str("wonCategoryPrimary")?.substringAfterLast('/') ?: t.str("category"),
-            // Tiles without store dates are regular-priced items whose discount needs the Lidl Plus app.
+            // Tiles without store dates are regular-priced items; their Lidl Plus discount has no week to rank in.
             validFrom = date(t["storeStartDate"]) ?: return null,
             validUntil = date(t["storeEndDate"]) ?: return null,
             url = t.str("canonicalUrl")?.let { "https://www.lidl.nl$it" },
             // The tile's own picture: the small 4:3 rendition, 380 by 285 (the medium one is 772 wide).
             imageUrl = t.str("image"),
         ).cleaned()
+    }
+
+    /** The price a Lidl Plus member pays, the price it is compared with and the words that say so. */
+    private class MemberPrice(val price: Double, val shelf: Double?, val deal: String, val packSize: String?)
+
+    /**
+     * The Lidl Plus price of a tile, when it has one lower than the [shelf] price (or when the tile has no shelf
+     * price at all). `regionsPrices` lists prices per region; the six regions share one price id (`regionPriceId`
+     * "1") and the tile holds region "1" only, so that is the one read, else the first region listed.
+     * [MemberPrice.shelf] is the shelf price, else the price Lidl Plus itself compares with (`oldPrice`).
+     * The deal says "met Lidl Plus" after the saving, in the order of the other stores' wording: the shared
+     * deal reading ([dev.tobins.mealplanner.pricing.Discounts]) stops at the "·", so the part before it is what
+     * is ranked: "25% korting" when Lidl gives a percentage, else "voor 1,59".
+     */
+    private fun lidlPlus(t: JsonObject, shelf: Double?): MemberPrice? {
+        val regions = t["regionsPrices"].obj ?: return null
+        val region = (regions["1"] ?: regions.values.firstOrNull()).obj ?: return null
+        val member = region["currentLidlPlusPrice"].obj ?: return null
+        val offer = member["price"].obj ?: return null
+        val price = offer.num("price")?.takeIf { it > 0 } ?: return null
+        if (shelf != null && price >= shelf) return null
+        val compared = shelf ?: offer.num("oldPrice")?.takeIf { it > price }
+        val discount = offer["discount"].obj
+        val percent = discount?.num("percentageDiscount")?.let { it.toInt().toString() }
+            ?: discount?.str("discountText")?.let { Regex("""^-(\d+)%$""").find(it.trim()) }?.groupValues?.get(1)
+        val saving = percent?.let { "$it% korting" } ?: "voor ${"%.2f".format(java.util.Locale.ROOT, price).replace('.', ',')}"
+        val words = member.str("lidlPlusText") ?: "met Lidl Plus"
+        return MemberPrice(price, compared, "$saving · $words", offer["packaging"].obj?.str("text"))
     }
 
     private fun date(epochSeconds: JsonElement?): String? =

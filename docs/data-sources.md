@@ -9,7 +9,7 @@ official API, so each can change without notice.
 |---|---|---|---|
 | AH | App API on `api.ah.nl` | Product, bonus mechanism ("2 voor 2.49"), price, price before bonus, bonus dates, category | Works anonymously |
 | Jumbo | Offers page `www.jumbo.com/aanbiedingen/nu` | Promotion title, subtitle, tag text ("voor 9,99", "2e gratis"), start and end date | Promotion level, no original price |
-| Lidl | Offers page `www.lidl.nl/c/aanbiedingen/…` | Product, price, pack size, in-store dates, category | Old price only on some items |
+| Lidl | Offers page `www.lidl.nl/c/aanbiedingen/…` | Product, price, pack size, in-store dates, category | Lidl Plus price with the shelf price as old price, on about half of the food tiles |
 
 How the server uses them (`server/src/main/kotlin/.../prices/offers/`): every six hours it fetches each
 store whose last successful fetch is over a day old; `POST /api/offers/refresh` fetches all at once.
@@ -60,11 +60,28 @@ A GraphQL endpoint (`www.jumbo.com/api/graphql`) answers too, but its queries ar
 
 ### Lidl
 Each product tile on the offers page carries a `data-grid-data` attribute holding HTML-escaped
-JSON: `fullTitle`, `price.price`, `price.oldPrice`, `price.packaging.text`, `storeStartDate`,
+JSON: `fullTitle`, `price.price` (the shelf price), `price.packaging.text`, `storeStartDate`,
 `storeEndDate` (Unix seconds), `category`, `keyfacts.wonCategoryPrimary`, `image`. The page holds only
 the week's tiles (47 on 2026-11-13, 46 on 2026-11-15) and makes no paging request. Only the
 tile categories `Food` and `F+V` are used. Tiles without `storeStartDate` are regular-priced items
-with a Lidl Plus app discount, and are skipped. The offers page address
+with a Lidl Plus app discount, and are skipped.
+
+A tile's top-level `price` never has a saving (no `oldPrice`, no `discountText` but "Actie" on 2026-12-16); the
+saving is in `regionsPrices`, per region. The six regions share one price id and the tile holds region `"1"` only,
+so the parser reads that one, else the first region listed. It holds `currentPrice` (the shelf price) and, for
+29 of the 59 food tiles of the week of 2026-12-14, `currentLidlPlusPrice`: `price.price` (the price with the Lidl
+Plus app), `price.oldPrice` (the shelf price, or Lidl's own earlier price), `price.discount.percentageDiscount`
+or a `discountText` such as "-38%", and `lidlPlusText` ("met Lidl Plus"). The owner chose (issue 632) to offer
+such a tile at the Lidl Plus price, so that it ranks by its saving like any other offer:
+- `price` is the Lidl Plus price, `originalPrice` the shelf price (the tile's own `oldPrice` when it has no shelf
+  price), and the deal text is "38% korting · met Lidl Plus", or "voor 6,49 · met Lidl Plus" when Lidl gives no
+  percentage. The shared deal reading stops at the "·", so the saving is worked out as for any "38% korting"
+  and the app and the request for Claude or ChatGPT, which print the deal text as it is, say it is with Lidl Plus.
+- A tile whose Lidl Plus price is not below the shelf price (3 of 29: the shelf price is already the lowered
+  one) and a tile without Lidl Plus price are offered as before, at the shelf price without a deal.
+- A shopper without the Lidl Plus app does not get this price at the till; that is why the words say so.
+
+The offers page address
 (`/c/aanbiedingen/a10008785`) may change; the fetch reports an error when it finds no tiles.
 
 The page can also silently stop showing new offers while its tiles still parse. After each
