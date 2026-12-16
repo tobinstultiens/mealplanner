@@ -198,6 +198,10 @@ fun NewFoodScreen(
                     FoodSource.PHOTO -> PhotoPanel(state, photoProblem, onTake = { photoProblem = null; photos?.photograph() }, onOpenSettings = photos?.let { it::openSettings })
                     FoodSource.TYPED -> TypedPanel(state)
                 }
+                // The barcode field is hidden on the other tabs, but its text still goes with the food: its fault is said where the person is.
+                if (edit == null && state.source != FoodSource.BARCODE && state.barcodeBad) {
+                    Text(LocalStrings.current(IngredientsMsg.NEW_FOOD_BARCODE_BAD), style = text(13), color = MaterialTheme.colorScheme.error)
+                }
                 NameField(state)
                 Values(state)
                 PortionCard(state)

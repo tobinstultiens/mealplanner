@@ -143,6 +143,25 @@ class NewFoodStateTest {
     }
 
     @Test
+    fun aBarcodeThatIsNoBarcodeStillBlocksTheSaveOnAnotherTab() = runTest {
+        val server = FakeServer(ProductLookup(bar))
+        val screen = screen(server, FoodSource.BARCODE)
+
+        screen.state.typeBar()
+        screen.state.typeBarcode("87128")
+        screen.state.choose(FoodSource.TYPED)
+        assertTrue(screen.state.barcodeBad, "said on the tab in view")
+        screen.state.save(log = false)
+        advanceUntilIdle()
+        assertEquals(emptyList(), server.sent)
+
+        screen.state.typeBarcode("")
+        screen.state.save(log = false)
+        advanceUntilIdle()
+        assertEquals(null, server.sent.single().barcode)
+    }
+
+    @Test
     fun aBarcodeAnotherFoodHasIsSentLikeOneLookedUp() = runTest {
         val typed = FakeServer(ProductLookup(bar))
         val a = screen(typed, FoodSource.BARCODE)

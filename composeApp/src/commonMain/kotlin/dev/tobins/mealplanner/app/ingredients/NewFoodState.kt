@@ -387,9 +387,9 @@ internal class NewFoodState(
 
     /**
      * Whether the barcode field holds something that is no barcode ([barcodeIn]): said at the field and in the way of saving,
-     * so that a typed number is never dropped. Only on the barcode tab, whose field it is, and only for a new food.
+     * so that a typed number is never dropped. The barcode belongs to the food whichever tab is in view, so it counts on every tab; only for a new food.
      */
-    val barcodeBad: Boolean get() = editing == null && source == FoodSource.BARCODE && barcode.isNotBlank() && barcodeIn(barcode) == null
+    val barcodeBad: Boolean get() = editing == null && barcode.isNotBlank() && barcodeIn(barcode) == null
 
     /** Whether the food can be saved: a name nobody has, the energy, values that read, a portion that is whole or none, and no barcode that is none. */
     val canSave: Boolean get() = !saving && !nameTaken && !barcodeBad && toSave.canSave
