@@ -46,6 +46,7 @@ class NewFoodScreenTest {
 
     private val backend = FakeBackend(writing = true)
     private val api = ApiClient(backend.settings)
+    private var left = 0
     private val saved = mutableListOf<Pair<Ingredient, Boolean>>()
 
     /** Answers each scan with the next of [answers]; none when it has no more. */
@@ -72,7 +73,7 @@ class NewFoodScreenTest {
 
     private fun show(source: FoodSource, scanner: BarcodeScanner? = null, name: String = "", catalogue: List<Ingredient> = emptyList()) = compose.setContent {
         CompositionLocalProvider(LocalStrings provides Strings.English) {
-            NewFoodScreen(api, source, { made, log -> saved += made to log }, {}, name = name, catalogue = catalogue, scanner = scanner)
+            NewFoodScreen(api, source, { made, log -> saved += made to log }, { left++ }, name = name, catalogue = catalogue, scanner = scanner)
         }
     }
 
@@ -89,6 +90,19 @@ class NewFoodScreenTest {
 
     /** The footer's buttons stay in place while the form scrolls. */
     private fun press(text: String) = compose.onNodeWithText(text).performClick()
+
+    @Test
+    fun aBarcodeTypedAndNothingElseIsAskedAboutBeforeBackLeaves() {
+        show(FoodSource.BARCODE)
+        waitFor("Barcode")
+        type("Barcode, 8 to 14 digits", "8712")
+        // Back first hides the keyboard of a field in focus; the test has none up.
+        compose.onNodeWithText("New food").performClick()
+
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        waitFor("Discard your changes?")
+        assertEquals(0, left)
+    }
 
     @Test
     fun aScannedBarcodeIsLookedUpAndFillsTheFormWithTheFibreMarkedToCheck() {

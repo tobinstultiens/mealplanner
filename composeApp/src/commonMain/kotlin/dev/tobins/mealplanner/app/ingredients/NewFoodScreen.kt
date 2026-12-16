@@ -144,7 +144,7 @@ fun NewFoodScreen(
     // The scan of the screen before, taken once: not again when the phone is turned, as the form keeps its lookup itself.
     var tookScan by rememberSaveable { mutableStateOf(false) }
     var photoProblem by remember { mutableStateOf<PhotoResult?>(null) }
-    val leave = UnsavedChangesGuard(state.edited && !state.saving, onCancel)
+    val leave = UnsavedChangesGuard(state.unsaved && !state.saving, onCancel)
     KeyboardMakesRoom()
 
     fun take(result: ScanResult) {

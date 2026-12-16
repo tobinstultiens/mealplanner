@@ -121,6 +121,8 @@ internal class NewFoodState(
         val filledByLookup: ProductDraft? = null,
         /** What the form started with, to tell whether anything was typed. */
         val start: ProductDraft = draft,
+        /** The barcode the form opened with (the scanner's "not found" opens it with one): typing another is a change too. */
+        val startBarcode: String = barcode,
     )
 
     var source: FoodSource by mutableStateOf(place.source)
@@ -152,11 +154,19 @@ internal class NewFoodState(
     private var filledByLookup: ProductDraft? = place.filledByLookup
 
     private val start = place.start
+    private val startBarcode = place.startBarcode
 
-    val place: Place get() = Place(source, barcode, (lookup as? BarcodeLookup.Answered)?.answer, draft, toCheck, (labelPhoto as? LabelPhoto.Read)?.reading, before, filledByLookup, start)
+    val place: Place get() = Place(source, barcode, (lookup as? BarcodeLookup.Answered)?.answer, draft, toCheck, (labelPhoto as? LabelPhoto.Read)?.reading, before, filledByLookup, start, startBarcode)
 
     /** Whether anything was typed or filled in, so that leaving asks first and what is still needed is said. */
     val edited: Boolean get() = draft != start
+
+    /**
+     * Whether leaving loses something typed: [edited], or a new food's barcode that differs from the one the form opened
+     * with (issue 617). Apart from [edited] because the barcode alone must not make the form say what is still missing.
+     * What the guard reports to [dev.tobins.mealplanner.app.ui.UnsavedWork] is this, so a request from outside follows it too.
+     */
+    val unsaved: Boolean get() = edited || (editing == null && barcode != startBarcode)
 
     /** The unit the values and the portion are in: `g`, or `ml` for a drink. */
     val unit: String get() = if (draft.perMl) "ml" else "g"

@@ -92,6 +92,45 @@ class NewFoodStateTest {
         setPortionSize("55")
     }
 
+    // --- What counts as unsaved (issue 617)
+
+    private fun TestScope.openedWith(barcode: String): NewFoodState =
+        NewFoodState(FakeServer(ProductLookup(bar)), this, { Strings.English }, emptyList(), { _, _ -> }, {}, NewFoodState.start(FoodSource.BARCODE).copy(barcode = barcode, startBarcode = barcode))
+
+    @Test
+    fun onlyATypedBarcodeIsUnsavedButDoesNotSayWhatIsMissing() = runTest {
+        val state = screen(source = FoodSource.BARCODE).state
+        assertFalse(state.unsaved)
+
+        state.typeBarcode("87128")
+
+        assertTrue(state.unsaved)
+        assertFalse(state.edited, "the form does not scold the empty name for a barcode alone")
+    }
+
+    @Test
+    fun aFormOpenedWithABarcodeAndLeftUntouchedIsNotUnsavedAndKeepsItOverARecreatedActivity() = runTest {
+        val state = openedWith("8712800035626")
+        assertFalse(state.unsaved)
+
+        val again = openedWith("8712800035626").let { NewFoodState(FakeServer(ProductLookup(bar)), this, { Strings.English }, emptyList(), { _, _ -> }, {}, state.place) }
+        assertFalse(again.unsaved)
+        again.typeBarcode("1")
+        assertTrue(NewFoodState(FakeServer(ProductLookup(bar)), this, { Strings.English }, emptyList(), { _, _ -> }, {}, again.place).unsaved)
+    }
+
+    @Test
+    fun aBarcodeTypedAndClearedAgainIsNotUnsavedAndOneOnAFoodBeingEditedIsNotLookedAt() = runTest {
+        val state = screen(source = FoodSource.BARCODE).state
+        state.typeBarcode("87128")
+        state.typeBarcode("")
+        assertFalse(state.unsaved)
+
+        val editing = editing().state
+        editing.typeBarcode("87128")
+        assertFalse(editing.unsaved)
+    }
+
     // --- The barcode a food is saved with (issue 523)
 
     @Test
