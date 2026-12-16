@@ -59,6 +59,11 @@ data class RecipeSummary(
      * from a server before it.
      */
     val edited: Boolean = false,
+    /**
+     * The names of what the recipe has, for a search by ingredient: each line's own text and the name of the food it is linked to,
+     * each once, without amounts. Empty from a server before it.
+     */
+    val ingredientNames: List<String> = emptyList(),
 )
 
 /**

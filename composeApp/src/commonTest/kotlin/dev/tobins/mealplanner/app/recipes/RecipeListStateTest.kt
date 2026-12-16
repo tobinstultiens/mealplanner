@@ -47,6 +47,7 @@ private fun myRecipe(
     withOffers: Double = regular,
     uncounted: Int = 0,
     amounts: Boolean = true,
+    ingredients: List<String> = emptyList(),
 ) = RecipeSummary(
     id, title, "Dinner", tags, servings, RecipeSource.COOKING_SITE, kind, plannable = amounts,
     nutrition = if (!amounts) null else RecipeNutrition(
@@ -54,6 +55,7 @@ private fun myRecipe(
         complete = uncounted == 0, approximate = false, uncounted = List(uncounted) { "line $it" },
     ),
     cost = RecipeCost(regular, withOffers),
+    ingredientNames = ingredients,
 )
 
 /** What the Recipes tab's part "My recipes" loads, sends and shows while that runs or fails, without drawing it. */
@@ -192,7 +194,7 @@ class RecipeListStateTest {
     }
 
     private val traybake = myRecipe(1, "Chicken and leek traybake", tags = listOf("oven"), regular = 4.50, withOffers = 2.10)
-    private val salmon = myRecipe(2, "Salmon, potatoes and green beans", regular = 6.40, withOffers = 3.40)
+    private val salmon = myRecipe(2, "Salmon, potatoes and green beans", regular = 6.40, withOffers = 3.40, ingredients = listOf("zalmfilet", "Salmon fillet", "dille"))
     private val lentils = myRecipe(3, "Lentil soup with spinach", tags = listOf("vegetarian"), regular = 0.95)
     private val coconut = myRecipe(4, "Coconut chicken with spinach", uncounted = 1)
     private val oats = myRecipe(5, "Overnight oats with blueberries", kind = RecipeKind.COMPONENT, regular = 1.10)
@@ -238,6 +240,17 @@ class RecipeListStateTest {
         assertEquals(emptyList(), state.shown(MineFilter.ALL, "pizza"))
         // The counts of the filters are of all my recipes, whatever is typed.
         assertEquals(2, state.count(MineFilter.ON_OFFER))
+    }
+
+    @Test
+    fun theSearchFindsAnIngredientByTheLinesTextOrItsFoodAndAWordInNothingFindsNone() = runTest {
+        val state = loaded()
+
+        // "dille" is only in the text of a line; "fillet" only in the name of the food it is linked to; neither is in a name or tag.
+        assertEquals(listOf(salmon), state.shown(MineFilter.ALL, "dille"))
+        assertEquals(listOf(salmon), state.shown(MineFilter.ALL, " FILLET "))
+        assertEquals(listOf(salmon), state.shown(MineFilter.ON_OFFER, "zalm"))
+        assertEquals(emptyList(), state.shown(MineFilter.MEALS, "truffel"))
     }
 
     @Test

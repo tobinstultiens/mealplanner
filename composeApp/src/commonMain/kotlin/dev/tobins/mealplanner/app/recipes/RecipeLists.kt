@@ -14,10 +14,10 @@ import kotlin.math.roundToInt
  * screens so that it is tested without drawing them.
  */
 
-/** Whether [this] matches what was typed in a search field: the title or a tag, without regard to case. */
+/** Whether [this] matches what was typed in a search field: the title, a tag or an ingredient, without regard to case. */
 internal fun RecipeSummary.matches(query: String): Boolean {
     val needle = query.trim()
-    return needle.isEmpty() || title.contains(needle, ignoreCase = true) || tags.any { it.contains(needle, ignoreCase = true) }
+    return needle.isEmpty() || title.contains(needle, ignoreCase = true) || (tags + ingredientNames).any { it.contains(needle, ignoreCase = true) }
 }
 
 /** The filters of "My recipes" (issue 533): every recipe, those with an offer this week, the meals, and those to check. */
