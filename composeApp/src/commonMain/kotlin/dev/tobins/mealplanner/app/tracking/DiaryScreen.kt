@@ -103,8 +103,14 @@ import kotlinx.serialization.json.Json
  * [onOpenRecipe] opens the recipe of one, [onOpenRecipes] the Recipes tab.
  */
 @Composable
-fun DiaryScreen(api: ApiClient, onOpenRecipe: (Long) -> Unit, onOpenRecipes: () -> Unit) =
-    DiaryScreen(api, onOpenRecipe, onOpenRecipes, rememberBarcodeScanner())
+internal fun DiaryScreen(
+    api: ApiClient,
+    onOpenRecipe: (Long) -> Unit,
+    onOpenRecipes: () -> Unit,
+    /** What a scan opened from the icon's shortcut logged (issue 526): the diary shows its bar with "Undo" as for its own scanner, and calls [onScannedTaken]. */
+    scanned: ScannerState.Logged? = null,
+    onScannedTaken: () -> Unit = {},
+) = DiaryScreen(api, onOpenRecipe, onOpenRecipes, rememberBarcodeScanner(), scanned, onScannedTaken)
 
 /**
  * [DiaryScreen] with the [scanner] given, which a test gives as a fake camera. Where there is one, a round button beside
@@ -113,7 +119,7 @@ fun DiaryScreen(api: ApiClient, onOpenRecipe: (Long) -> Unit, onOpenRecipes: () 
  * for that barcode.
  */
 @Composable
-internal fun DiaryScreen(api: ApiClient, onOpenRecipe: (Long) -> Unit, onOpenRecipes: () -> Unit, scanner: BarcodeScanner?) {
+internal fun DiaryScreen(api: ApiClient, onOpenRecipe: (Long) -> Unit, onOpenRecipes: () -> Unit, scanner: BarcodeScanner?, scanned: ScannerState.Logged? = null, onScannedTaken: () -> Unit = {}) {
     val t = LocalStrings.current
     val now = rememberToday()
     val frontReturns = rememberFrontReturns()
@@ -142,6 +148,9 @@ internal fun DiaryScreen(api: ApiClient, onOpenRecipe: (Long) -> Unit, onOpenRec
     // The food whose form is open to change it ("Edit food" in an entry's sheet): kept over a re-created activity.
     var editFood by rememberSaveable { mutableStateOf<Long?>(null) }
 
+    LaunchedEffect(scanned) {
+        scanned?.let { state.scanned(it.date, DiaryState.JustLogged(it.label, it.kcal, it.entryIds)); onScannedTaken() }
+    }
     LaunchedEffect(now) {
         if (state.followToday(now)) scroll.scrollTo(0)
     }

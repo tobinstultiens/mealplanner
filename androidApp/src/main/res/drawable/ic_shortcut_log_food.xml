@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A shortcut's icon, the same shape as the app's own icon of that name (AppIcons in Icons.kt). Its colour is the light theme's primary green (ui/Theme.kt, LightScheme primary), copied by value as a launcher drawable cannot read the Compose theme; it reads on the white circle most launchers draw behind it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+    <group android:translateY="960">
+        <path android:fillColor="#FF1B6B3C" android:pathData="M440-440H200v-80h240v-240h80v240h240v80H520v240h-80v-240Z" />
+    </group>
+</vector>

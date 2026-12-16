@@ -13,6 +13,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +25,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.tobins.mealplanner.app.BackHandler
 import dev.tobins.mealplanner.app.LocalStrings
+
+/**
+ * Whether the screen in front holds changes not saved yet, as its [UnsavedChangesGuard] reports it: the app reads it before
+ * it opens something over that screen on its own (a shortcut on the icon), to keep what was typed.
+ */
+class UnsavedWork {
+    private val unsaved = mutableSetOf<Any>()
+
+    /** Whether any guard on screen reports changes not saved: a form over another (a new product over the recipe) does not hide the other's. */
+    val dirty: Boolean get() = unsaved.isNotEmpty()
+
+    /** The guard [guard] says whether its form holds changes not saved. */
+    fun report(guard: Any, dirty: Boolean) {
+        if (dirty) unsaved += guard else unsaved -= guard
+    }
+}
+
+/** The [UnsavedWork] of the app; none in a screen drawn alone. */
+val LocalUnsavedWork = staticCompositionLocalOf<UnsavedWork?> { null }
 
 /**
  * Makes leaving a form safe: while [dirty] (the form differs from what was loaded or saved), going
@@ -38,6 +59,12 @@ fun UnsavedChangesGuard(dirty: Boolean, onLeave: () -> Unit): () -> Unit {
     // Kept over a re-created activity: a question that was open is still open.
     var asking by rememberSaveable { mutableStateOf(false) }
     var rearm by remember { mutableIntStateOf(0) }
+    val work = LocalUnsavedWork.current
+    val guard = remember { Any() }
+    DisposableEffect(work, guard, dirty) {
+        work?.report(guard, dirty)
+        onDispose { work?.report(guard, false) }
+    }
     fun back() = if (dirty) asking = true else onLeave()
     BackHandler(enabled = true, rearm = rearm) {
         // The browser used up its history entry on this back; the next one must ask again.

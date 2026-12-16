@@ -1,6 +1,7 @@
 package dev.tobins.mealplanner.app
 
 import dev.tobins.mealplanner.app.recipes.RecipesPart
+import dev.tobins.mealplanner.app.tracking.Shortcut
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -113,6 +114,15 @@ data class OpenScreens(
         }
 }
 
+/**
+ * What is open when the diary is to show, whatever was in front of it: the Today tab and nothing over it. The one rule for
+ * that, built from nothing so that a screen added to [OpenScreens] is closed unless it is named here; only what holds
+ * typing not saved yet stays, when [keepTyping]: the recipe editor and the profile, which show again once what was opened
+ * over them is left. The part of the Recipes tab is not a screen and stays.
+ */
+fun OpenScreens.backToTheDiary(keepTyping: Boolean): OpenScreens =
+    OpenScreens(tab = Tab.TODAY, recipesPart = recipesPart, editing = editing.takeIf { keepTyping }, profile = profile && keepTyping)
+
 /** The screens a route opens, with the tab it was opened from underneath for going back. */
 fun Route.openScreens(): OpenScreens = when (this) {
     is Route.TabRoute -> OpenScreens(tab = tab)
@@ -166,7 +176,7 @@ fun OpenScreens.opening(target: OpenScreens): OpenScreens =
     target.copy(editing = editing ?: target.editing, profile = profile || target.profile, pasting = pasting || target.pasting)
 
 /**
- * Screens asked for from outside the app while it starts or runs: a tapped notification on Android. The platform keeps one
+ * Screens asked for from outside the app while it starts or runs: a tapped notification on Android, or a shortcut on its icon. The platform keeps one
  * as long as its process and hands it each; [App] takes the one waiting when it starts, so that the first screen drawn is
  * the one asked for, and the later ones as they come. Only the last one asked for counts.
  */
@@ -182,4 +192,28 @@ class Openings {
 
     /** Each one from now on, taken as it comes. */
     val requests: Flow<Route> = asked.receiveAsFlow()
+
+    private val shortcuts = Channel<Shortcut>(Channel.CONFLATED)
+
+    /** A shortcut on the app's icon was pressed (issue 526); the screen it names opens over the diary, after the login when there is none. */
+    fun open(shortcut: Shortcut) {
+        shortcuts.trySend(shortcut)
+    }
+
+    private var atStart: Shortcut? = null
+
+    /**
+     * A shortcut that started the activity (issue 526), for the [App] made with it to take. It does not go to
+     * [shortcutRequests]: when the launcher clears the task with the app in front, the old screen is still collecting while the new one
+     * starts, and would take it, to lose it with itself.
+     */
+    fun openAtStart(shortcut: Shortcut) {
+        atStart = shortcut
+    }
+
+    /** The shortcut waiting, taken; null when none is. */
+    fun takeShortcut(): Shortcut? = atStart?.also { atStart = null } ?: shortcuts.tryReceive().getOrNull()
+
+    /** Each shortcut from now on, taken as it comes. */
+    val shortcutRequests: Flow<Shortcut> = shortcuts.receiveAsFlow()
 }

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What a long press on the app's icon offers (issue 526). Each sends ShortcutActivity one of two fixed actions (see Shortcuts.kt), which hands it on to MainActivity;
+     the launcher shows them even on a phone without a camera, where the scanner then says so itself. -->
+<!-- targetPackage is the application's id, written out: manifest placeholders are not filled in a resource file, so ${applicationId}
+     here would be taken literally and the shortcut would start nothing. No build type or flavour changes the id (androidApp/build.gradle.kts);
+     ShortcutsTest fails when this file and the id differ. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="scan"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_scan"
+        android:shortcutShortLabel="@string/shortcut_scan">
+        <intent
+            android:action="dev.tobins.mealplanner.action.SCAN"
+            android:targetClass="dev.tobins.mealplanner.android.ShortcutActivity"
+            android:targetPackage="dev.tobins.mealplanner" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="log_food"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_log_food"
+        android:shortcutShortLabel="@string/shortcut_log_food">
+        <intent
+            android:action="dev.tobins.mealplanner.action.LOG_FOOD"
+            android:targetClass="dev.tobins.mealplanner.android.ShortcutActivity"
+            android:targetPackage="dev.tobins.mealplanner" />
+    </shortcut>
+</shortcuts>

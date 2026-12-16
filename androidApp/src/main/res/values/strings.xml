@@ -1,3 +1,6 @@
 <resources>
     <string name="app_name" translatable="false">Meal planner</string>
+    <!-- The shortcuts of a long press on the app's icon (shortcuts.xml): the launcher reads these, not the app's own message tables. -->
+    <string name="shortcut_scan">Scan a barcode</string>
+    <string name="shortcut_log_food">Log food</string>
 </resources>

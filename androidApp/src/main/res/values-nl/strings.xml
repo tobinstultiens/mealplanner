@@ -1,0 +1,4 @@
+<resources>
+    <string name="shortcut_scan">Streepjescode scannen</string>
+    <string name="shortcut_log_food">Eten loggen</string>
+</resources>

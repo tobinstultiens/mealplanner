@@ -59,12 +59,17 @@ import dev.tobins.mealplanner.app.shopping.shoppingServer
 import dev.tobins.mealplanner.app.tracking.DiaryScreen
 import dev.tobins.mealplanner.app.tracking.HealthWeightImport
 import dev.tobins.mealplanner.app.tracking.ProgressScreen
+import dev.tobins.mealplanner.app.tracking.ScannerState
+import dev.tobins.mealplanner.app.tracking.Shortcut
+import dev.tobins.mealplanner.app.tracking.ShortcutScreen
 import dev.tobins.mealplanner.app.tracking.progressServer
 import dev.tobins.mealplanner.app.tracking.TrackingMsg
 import dev.tobins.mealplanner.app.ui.OverlayHost
 import dev.tobins.mealplanner.app.ui.AppIcons
 import dev.tobins.mealplanner.app.ui.ChangeQueues
 import dev.tobins.mealplanner.app.ui.LocalChangeQueues
+import dev.tobins.mealplanner.app.ui.LocalUnsavedWork
+import dev.tobins.mealplanner.app.ui.UnsavedWork
 import dev.tobins.mealplanner.app.ui.LocalOpenServerSettings
 import dev.tobins.mealplanner.app.ui.MealPlannerTheme
 import dev.tobins.mealplanner.app.ui.focusRing
@@ -218,6 +223,13 @@ fun App(
     var profileOpen by rememberSaveable { mutableStateOf(start.profile) }
     // Without a login the login screen is in front instead; a link on it opens the settings.
     var serverOpen by rememberSaveable { mutableStateOf(start.settings && session != null) }
+    // A shortcut on the app's icon (issue 526): the scanner or Log food for today, over the diary, which shows when it is left.
+    var shortcut by rememberSaveable(stateSaver = Shortcut.Saver) { mutableStateOf<Shortcut?>(null) }
+    // What a scan from the shortcut logged, for the diary to show its bar with "Undo".
+    var scannedByShortcut by remember { mutableStateOf<ScannerState.Logged?>(null) }
+    // Whether the screen in front holds typing not saved, for a shortcut to keep it.
+    val unsaved = remember { UnsavedWork() }
+    var shortcutWaiting by remember { mutableStateOf(openings?.takeShortcut()) }
     // What each screen keeps in its remembered state (scroll, search, the week or day looked at) outlives the
     // screen being drawn: a screen covered by another (a tab by a recipe, a recipe by its editor) is saved
     // under its key and restored when it is drawn again, also after Android re-created the activity.
@@ -254,6 +266,7 @@ fun App(
             // The next account starts on the first tab, not on the one the last left.
             tab = Tab.entries.first()
             recipesPart = RecipesPart.WEEK
+            shortcut = null
         }
         wasLoggedIn = loggedIn
     }
@@ -284,9 +297,8 @@ fun App(
         editing = null
     }
 
-    /** Opens what an address typed into the open page asks for, keeping what holds unsaved typing (see [OpenScreens.opening]). */
-    fun openFromOutside(route: Route): OpenScreens {
-        val now = open.opening(route.openScreens())
+    /** Makes [now] what is open. */
+    fun show(now: OpenScreens) {
         tab = now.tab
         openRecipeId = now.recipeId
         editing = now.editing
@@ -295,14 +307,31 @@ fun App(
         profileOpen = now.profile
         serverOpen = now.settings
         recipesPart = now.recipesPart
-        return now
+        if (now.editing == null) pastedRecipe = null
     }
+
+    /** Opens what an address typed into the open page asks for, keeping what holds unsaved typing (see [OpenScreens.opening]). */
+    fun openFromOutside(route: Route): OpenScreens = open.opening(route.openScreens()).also(::show)
+
     LaunchedEffect(openings) {
         // The one taken at the start is applied once more: where Android restored the screens' saved state (its process was
         // killed with the task in Recents), that state, not [start], says what is open.
         opened?.let(::openFromOutside)
         openings?.requests?.collect(::openFromOutside)
     }
+    // Asked before the login, a shortcut waits in memory only (so a login given up opens nothing later) and opens once logged in.
+    LaunchedEffect(openings) { openings?.shortcutRequests?.collect { shortcutWaiting = it } }
+    LaunchedEffect(shortcutWaiting, loggedIn) {
+        val asked = shortcutWaiting ?: return@LaunchedEffect
+        if (!loggedIn) return@LaunchedEffect
+        shortcutWaiting = null
+        // One already open was opened over what was there then; a press while it is open starts it afresh and changes nothing else.
+        if (shortcut == null) show(open.backToTheDiary(keepTyping = unsaved.dirty))
+        shortcut = asked
+    }
+    // The diary's own scanner, Log food and day are closed with it: a shortcut starts afresh, and leaving it shows the diary,
+    // not what was open over the diary before. The tab saved its state as it left the screen, which is why this follows it.
+    LaunchedEffect(shortcut) { if (shortcut != null) screenStates.removeState("tab:${Tab.TODAY.slug}") }
     LaunchedEffect(open, session != null) { addressFor(open, loggedIn = session != null)?.let(routes::write) }
     // A new address typed or pasted into the open page: open it (what holds typing stays in front), then show the address
     // of what is open, which differs where that stayed. Without a login the address is left alone, and what it asks for is
@@ -316,6 +345,11 @@ fun App(
 
     // What came of the login page's answer, whether it came while this screen or an earlier one was there.
     val progress by logins.progress.collectAsState()
+    // The app coming back to the front with no login and no answer of the login page on its way: the login was given up (its
+    // page closed, or the app left and returned), so what waited for it is no longer asked for.
+    LaunchedEffect(front.returns) {
+        if (front.returns > 0 && session == null && (progress == LoginProgress.Idle || progress is LoginProgress.Failed)) shortcutWaiting = null
+    }
     LaunchedEffect(progress) {
         val done = progress as? LoginProgress.Done ?: return@LaunchedEffect
         loginError = null
@@ -369,6 +403,7 @@ fun App(
         LocalRecipeImages provides recipeImages,
         LocalScreenMemory provides screenMemory,
         LocalChangeQueues provides changeQueues,
+        LocalUnsavedWork provides unsaved,
     ) {
     MealPlannerTheme(dark, systemColors) {
       // On a wide browser window the app keeps a phone-like column in the middle.
@@ -456,6 +491,7 @@ fun App(
                 val recipeId = openRecipeId
                 val editingId = editing
                 when {
+                    shortcut != null -> shortcut?.let { key(it) { ShortcutScreen(api, it, onClose = { shortcut = null; scannedByShortcut = it }) } }
                     editingId != null -> screenStates.SaveableStateProvider("editor:$editingId") {
                         RecipeEditorScreen(
                             api = api,
@@ -516,6 +552,8 @@ fun App(
                               when (tab) {
                                 Tab.TODAY -> DiaryScreen(
                                     api,
+                                    scanned = scannedByShortcut,
+                                    onScannedTaken = { scannedByShortcut = null },
                                     onOpenRecipe = { openRecipeId = it },
                                     onOpenRecipes = { tab = Tab.RECIPES; recipesPart = RecipesPart.WEEK },
                                 )
