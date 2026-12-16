@@ -278,8 +278,8 @@ internal class LogFoodState(
     /** The kcal of everything picked, as the rows say it: the sum of their whole numbers. */
     val pickedKcal: Int get() = picks.sumOf { kcalOf(it) ?: 0 }
 
-    /** The names of what is picked, in the order it was picked. */
-    val pickedNames: List<String> get() = picks.mapNotNull(::nameOf)
+    /** The names of what is picked, in the order it was picked; a food picked in two units is named once, as its row is one. */
+    val pickedNames: List<String> get() = picks.distinctBy { it.key }.mapNotNull(::nameOf)
 
     /** The foods that are picked, which are what a new combo is made of. */
     val pickedFoods: List<Pick.OfFood> get() = picks.filterIsInstance<Pick.OfFood>()
