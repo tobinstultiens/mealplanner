@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
@@ -21,6 +22,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isPopup
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -256,6 +258,26 @@ class RecipeEditorScreenTest {
         compose.onNodeWithContentDescription("Remove 2 tbsp olijfolie").performClick()
         waitForRows(1)
         assertEquals("540 kcal · 54 g protein", perServing().replace(Typography.nbsp, ' '))
+    }
+
+    /** Review of #544: the amount and the unit of an open dialog are kept over a re-created activity, as its text is. */
+    @Test
+    fun anAmountTypedInARowsDialogSurvivesARecreatedActivity() {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            CompositionLocalProvider(LocalStrings provides Strings.English) { RecipeEditorScreen(api, null, onDone = { saved = it }, onCancel = {}) }
+        }
+        waitFor("Name")
+        name("Bowl")
+        addLine("200 g kipdijfilet")
+
+        open("200 g kipdijfilet")
+        typeInDialog("Amount", "300")
+        restoration.emulateSavedInstanceStateRestore()
+
+        compose.onNode(hasText("Amount") and hasSetTextAction() and inDialog).assert(hasText("300"))
+        compose.onNode(hasText("Save") and inDialog).performClick()
+        waitFor("Chicken thigh fillet · 300 g · 540 kcal", substring = true)
     }
 
     @Test

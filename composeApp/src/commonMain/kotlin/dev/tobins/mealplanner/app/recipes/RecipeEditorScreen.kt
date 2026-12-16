@@ -76,6 +76,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.tobins.mealplanner.api.Food
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.RecipeNutrition
 import dev.tobins.mealplanner.app.ApiClient
@@ -110,6 +111,7 @@ import dev.tobins.mealplanner.nutrition.measured
 import dev.tobins.mealplanner.recipes.oneLine
 import dev.tobins.mealplanner.units.Dimension
 import kotlinx.coroutines.launch
+import kotlinx.serialization.builtins.nullable
 import kotlin.math.roundToLong
 
 /**
@@ -450,7 +452,7 @@ private fun DraftRowItem(row: DraftRow, ingredient: Ingredient?, enabled: Boolea
                 Text(
                     rowNote(row, ingredient, count, t),
                     style = text(12, if (counts) FontWeight.Normal else FontWeight.SemiBold),
-                    color = if (counts) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.appColors.checkThis,
+                    color = if (counts) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.appColors.checkText,
                 )
             }
             Box(Modifier.offset(x = 4.dp)) { BarAction(AppIcons.Close, t(RecipesMsg.EDITOR_REMOVE_ROW, typed), onRemove, enabled = enabled) }
@@ -554,7 +556,7 @@ private fun Footer(draft: RecipeDraft, byId: Map<Long, Ingredient>, enabled: Boo
             Text(
                 if (open > 0) t.plural(RecipesPlural.EDITOR_NOT_COUNTED, open, open) else t(RecipesMsg.EDITOR_PER_SERVING_OF, draft.servingCount ?: 1),
                 style = text(12, if (open > 0) FontWeight.SemiBold else FontWeight.Normal),
-                color = if (open > 0) MaterialTheme.appColors.checkThis else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (open > 0) MaterialTheme.appColors.checkText else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         PrimaryButton(onSave, Modifier.heightIn(min = 48.dp), enabled = enabled) { Text(t(CommonMsg.SAVE), style = text(15, FontWeight.Bold)) }
@@ -698,7 +700,7 @@ private fun GroupHeading(name: String, enabled: Boolean, onRename: () -> Unit) {
 private fun UnreadLines(lines: List<String>, enabled: Boolean, onAdd: () -> Unit) {
     val t = LocalStrings.current
     Column {
-        Text(t(RecipesMsg.EDITOR_UNREAD, lines.joinToString(" / ") { "“$it”" }), style = text(13), color = MaterialTheme.appColors.checkThis)
+        Text(t(RecipesMsg.EDITOR_UNREAD, lines.joinToString(" / ") { "“$it”" }), style = text(13), color = MaterialTheme.appColors.checkText)
         TextButton(onClick = onAdd, enabled = enabled) { Text(t(RecipesMsg.EDITOR_ADD_ROWS)) }
     }
 }
@@ -719,10 +721,12 @@ private fun RowDialog(
     onDone: (DraftRow) -> Unit,
 ) {
     val t = LocalStrings.current
-    var edited by remember { mutableStateOf(row) }
-    var chosen by remember { mutableStateOf(ingredient) }
+    // Kept over a re-created activity, as the text and the group are: an amount just typed, its unit and the food picked.
+    var edited by rememberSaveable(stateSaver = jsonSaver(DraftRow.serializer())) { mutableStateOf(row) }
+    var chosen by rememberSaveable(stateSaver = jsonSaver(Ingredient.serializer().nullable)) { mutableStateOf(ingredient) }
     // A NEVO food picked and not yet an ingredient: it becomes one when the row is saved.
-    var chosenFood by remember { mutableStateOf<Found.NewFood?>(null) }
+    var newFood by rememberSaveable(stateSaver = jsonSaver(Food.serializer().nullable)) { mutableStateOf<Food?>(null) }
+    val chosenFood = newFood?.let(Found::NewFood)
     val chosenName = chosenFood?.let { nameFor(it.food, catalogue) } ?: chosen?.name
     var rowText by rememberSaveable { mutableStateOf(row.text) }
     var group by rememberSaveable { mutableStateOf(row.group.orEmpty()) }
@@ -749,7 +753,7 @@ private fun RowDialog(
                     }
                     if (rowText.isBlank() || rowText == chosenName) rowText = name
                     chosen = (picked as? Found.Mine)?.ingredient
-                    chosenFood = picked as? Found.NewFood
+                    newFood = (picked as? Found.NewFood)?.food
                     query = ""
                 }
                 AppTextField(rowText, { rowText = it }, label = { Text(t(RecipesMsg.EDITOR_ROW_TEXT)) }, singleLine = true, modifier = Modifier.fillMaxWidth())

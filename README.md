@@ -310,7 +310,7 @@ also one taken from the cooking site, open the editor (`RecipeEditorScreen.kt`, 
 `docs/design/recipes-ux/New.dc.html` draws it: the name, the servings with "−" and "+" (1 to 100), the ingredients as one
 row each, the field that adds a line, the steps, and a footer with what a serving has and "Save". A row reads as it was
 typed (`400 ml coconut milk`) and says under it the food it counts as with its weight and kcal, or why it does not count:
-in the check colour when that makes the numbers too low (no food, no amount, no weight known), muted for a food left
+in the colour of what is to check (`checkText`, as the Recipes tab's rows) when that makes the numbers too low (no food, no amount, no weight known), muted for a food left
 out on purpose or seasoning without an amount. The card's header says how many rows count ("5 of 6 counted"), the
 footer how many do not; the footer's numbers are worked out in the app from the catalogue and each row's ingredient with
 the server's own code (`NutritionCalculator.ofLines`, reading each line as the server stores it), so the saved recipe has
