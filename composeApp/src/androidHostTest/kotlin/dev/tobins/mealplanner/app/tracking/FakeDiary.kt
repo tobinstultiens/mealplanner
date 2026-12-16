@@ -1,6 +1,18 @@
 package dev.tobins.mealplanner.app.tracking
 
+import dev.tobins.mealplanner.api.Combo
+import dev.tobins.mealplanner.api.ComboFromGroupInput
 import dev.tobins.mealplanner.api.DailyTargets
+import dev.tobins.mealplanner.api.DiaryCopied
+import dev.tobins.mealplanner.api.DiaryCopyInput
+import dev.tobins.mealplanner.api.DiaryRemoveInput
+import dev.tobins.mealplanner.api.DiaryRemoved
+import dev.tobins.mealplanner.api.DiaryRestoreInput
+import dev.tobins.mealplanner.api.EntryPlaceInput
+import dev.tobins.mealplanner.api.Ingredient
+import dev.tobins.mealplanner.api.Portion
+import dev.tobins.mealplanner.api.RemovedEntry
+import dev.tobins.mealplanner.app.ingredients.nevo
 import dev.tobins.mealplanner.api.DiaryDay
 import dev.tobins.mealplanner.api.DiaryEntry
 import dev.tobins.mealplanner.api.DiaryGroup
@@ -47,6 +59,23 @@ internal fun FakeBackend.diaryEntriesOf(date: String): List<DiaryEntry> = diaryE
     )
 }
 
+/** The id of the fake's group at [time] of [date]: one group a time of a day, its id of both, so that no two days share one. */
+private fun groupId(date: String, time: String) = java.time.LocalDate.parse(date).toEpochDay() * 10_000 + time.filter(Char::isDigit).toLong()
+
+/**
+ * The account's foods of the diary's entries (issue 524), each with a portion, so that an entry opens the amount sheet:
+ * counted by NEVO, so none offers "Edit food". The protein bar is the account's own (see [FakeBackend.proteinBar]).
+ */
+internal val FakeBackend.diaryFoods: List<Ingredient> get() = listOf(
+    Ingredient(301, "Skyr, plain", nevo(9301, "Skyr plain", "Skyr naturel", 63.0, 11.0), null, null, null, null, false, portions = listOf(Portion("pot", 450.0))),
+    Ingredient(302, "Rolled oats", nevo(9302, "Oats rolled", "Havervlokken", 370.0, 12.5), null, null, null, null, false, portions = listOf(Portion("scoop", 40.0))),
+    Ingredient(303, "Blueberries", nevo(9303, "Blueberries", "Blauwe bessen", 57.0, 0.7), null, null, null, null, false, portions = listOf(Portion("handful", 50.0))),
+    Ingredient(304, "Wholegrain bread", nevo(9304, "Bread wholegrain", "Volkorenbrood", 240.0, 8.6), null, null, null, null, false, portions = listOf(Portion("slice", 35.0))),
+    Ingredient(305, "Chicken breast slices", nevo(9305, "Chicken breast slices", "Kipfilet beleg", 103.0, 20.0), null, null, null, null, false, portions = listOf(Portion("slice", 15.0))),
+    Ingredient(306, "Hummus", nevo(9306, "Hummus", "Hummus", 267.0, 7.0), null, null, null, null, false, portions = listOf(Portion("spoon", 15.0))),
+    Ingredient(307, "Apple", nevo(9307, "Apple", "Appel", 60.0, 0.3), 130.0, null, null, null, false),
+)
+
 /** The day as `GET /api/diary/{date}` answers it: the entries by time, and what they add up to. */
 internal fun FakeBackend.diaryDay(date: String): DiaryDay {
     val entries = diaryEntriesOf(date)
@@ -55,7 +84,7 @@ internal fun FakeBackend.diaryDay(date: String): DiaryDay {
         date = date,
         targets = diaryTargets(),
         untimed = entries.filter { it.time == null },
-        groups = timed.map { (time, group) -> DiaryGroup(time.filter(Char::isDigit).toLong(), time, group, groupNames["$date $time"]) },
+        groups = timed.map { (time, group) -> DiaryGroup(groupId(date, time), time, group, groupNames["$date $time"]) },
         eaten = DiaryTotals(
             entries.sumOf { it.kcal ?: 0.0 }, entries.sumOf { it.proteinG ?: 0.0 }, entries.sumOf { it.carbsG ?: 0.0 },
             entries.sumOf { it.fatG ?: 0.0 }, entries.sumOf { it.fibreG ?: 0.0 },
@@ -118,4 +147,91 @@ internal fun FakeBackend.logUsual(sent: String): String {
     }
     input.name?.let { groupNames["${input.date} $time"] = it }
     return json.encodeToString(UsualLogged(diaryDay(input.date), diaryEntries.getValue(input.date).filter { it.id > next }.map { it.id }))
+}
+
+/** Where entry [id] is: its date; a 404 as the server's when there is none such. */
+private fun FakeBackend.dateOf(id: Long): String =
+    diaryEntries.entries.firstOrNull { (_, entries) -> entries.any { it.id == id } }?.key ?: throw Refusal(404, "No log entry with id $id")
+
+/**
+ * The routes of an entry or a meal changed as a whole (issue 524), as the server answers them: a meal or an entry copied,
+ * an entry moved, entries removed with what they were and put back, a combo made of a meal and deleted. Null for any other.
+ */
+internal fun FakeBackend.diaryChangeRoute(method: String, parts: List<String>, sent: String): String? {
+    val path = "/" + parts.joinToString("/")
+    val copy = method == "POST" && parts.getOrNull(1) == "diary" && parts.getOrNull(4) == "copy"
+    return when {
+        copy && parts[2] == "groups" -> {
+            changes += "POST $path $sent"
+            val id = parts[3].toLong()
+            val (date, entries) = diaryEntries.entries.map { it.key to it.value }
+                .firstNotNullOfOrNull { (date, entries) -> entries.filter { it.time != null && groupId(date, it.time!!) == id }.takeIf { it.isNotEmpty() }?.let { date to it } }
+                ?: throw Refusal(404, "No group with id $id")
+            val input = json.decodeFromString<DiaryCopyInput>(sent)
+            groupNames["$date ${entries.first().time}"]?.let { groupNames["${input.date} ${input.time}"] = it }
+            copied(input, entries)
+        }
+        copy && parts[2] == "entries" -> {
+            changes += "POST $path $sent"
+            val id = parts[3].toLong()
+            copied(json.decodeFromString(sent), diaryEntriesOf(dateOf(id)).filter { it.id == id })
+        }
+        method == "PUT" && parts.getOrNull(2) == "entries" && parts.getOrNull(4) == "place" -> {
+            changes += "PUT $path $sent"
+            val id = parts[3].toLong()
+            val input = json.decodeFromString<EntryPlaceInput>(sent)
+            val from = dateOf(id)
+            val entry = diaryEntriesOf(from).single { it.id == id }
+            diaryEntries[from] = diaryEntriesOf(from).filterNot { it.id == id }
+            diaryEntries[input.date] = diaryEntriesOf(input.date) + entry.copy(date = input.date, time = input.time)
+            json.encodeToString(diaryDay(input.date))
+        }
+        method == "POST" && path == "/api/diary/remove" -> {
+            changes += "POST $path $sent"
+            val input = json.decodeFromString<DiaryRemoveInput>(sent)
+            val removed = input.entryIds.mapNotNull { id ->
+                val date = diaryEntries.entries.firstOrNull { (_, entries) -> entries.any { it.id == id } }?.key ?: return@mapNotNull null
+                val entry = diaryEntriesOf(date).single { it.id == id }
+                diaryEntries[date] = diaryEntriesOf(date).filterNot { it.id == id }
+                RemovedEntry(
+                    entry.id, entry.date, entry.time, null, entry.time?.let { groupNames["$date $it"] }, entry.description,
+                    entry.kcal, entry.proteinG, entry.carbsG, entry.fatG, entry.fibreG,
+                    entry.food?.ingredientId, entry.food?.name, entry.food?.amount, entry.food?.unit, entry.food?.counted ?: true,
+                )
+            }
+            json.encodeToString(DiaryRemoved(diaryDay(input.date), removed))
+        }
+        method == "POST" && path == "/api/diary/restore" -> {
+            changes += "POST $path $sent"
+            val input = json.decodeFromString<DiaryRestoreInput>(sent)
+            input.entries.forEach { e ->
+                if (diaryEntriesOf(e.date).none { it.id == e.id }) {
+                    val food = e.foodName?.let { LoggedFood(e.ingredientId, it, e.amount ?: 0.0, e.unit.orEmpty(), e.counted) }
+                    diaryEntries[e.date] = diaryEntriesOf(e.date) + DiaryEntry(e.id, e.date, e.time, e.description, e.kcal, e.proteinG, e.carbsG, e.fatG, e.fibreG, food)
+                }
+            }
+            diaryEntries[input.date] = diaryEntriesOf(input.date).sortedBy { it.id }
+            json.encodeToString(DiaryCopied(diaryDay(input.date), input.entries.map { it.id }))
+        }
+        method == "POST" && path == "/api/combos/from-group" -> {
+            changes += "POST $path $sent"
+            val input = json.decodeFromString<ComboFromGroupInput>(sent)
+            val made = Combo((combos.maxOfOrNull { it.id } ?: 0) + 1, input.name, emptyList())
+            combos += made
+            json.encodeToString(made)
+        }
+        method == "DELETE" && parts.getOrNull(1) == "combos" && parts.size == 3 -> {
+            changes += "DELETE $path"
+            combos.removeAll { it.id == parts[2].toLong() }
+            ""
+        }
+        else -> null
+    }
+}
+
+/** [entries] copied to [input]'s day and time with new ids; the answer of a copy. */
+private fun FakeBackend.copied(input: DiaryCopyInput, entries: List<DiaryEntry>): String {
+    val made = entries.map { it.copy(id = nextLogId.incrementAndGet(), date = input.date, time = input.time) }
+    diaryEntries[input.date] = diaryEntriesOf(input.date) + made
+    return json.encodeToString(DiaryCopied(diaryDay(input.date), made.map { it.id }))
 }

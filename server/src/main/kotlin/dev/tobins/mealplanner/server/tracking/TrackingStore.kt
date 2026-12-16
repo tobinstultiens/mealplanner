@@ -1,5 +1,6 @@
 package dev.tobins.mealplanner.server.tracking
 
+import dev.tobins.mealplanner.api.RemovedEntry
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.db.FoodLog
 import dev.tobins.mealplanner.server.db.SelectComboFoods
@@ -96,6 +97,36 @@ class TrackingStore(private val db: Database, private val userId: Long) {
     fun updateTime(id: Long, time: String, groupId: Long) = q.updateLogTime(time, groupId, userId, id)
 
     fun deleteEntry(id: Long) = q.deleteLog(userId, id)
+
+    /** A copy of the account's entry [id] on [date] at [time] in its group [groupId], picked [pickedAt]; the copy's id. Inside [writing]. */
+    fun copyEntry(id: Long, date: String, time: String, groupId: Long, pickedAt: String?): Long {
+        q.copyLog(date = date, time = time, groupId = groupId, pickedAt = pickedAt, userId = userId, id = id)
+        return q.lastInsertedId().executeAsOne()
+    }
+
+    /** Entry [id] on [date] at [time], in the account's group [groupId]. */
+    fun updatePlace(id: Long, date: String, time: String, groupId: Long) =
+        q.updateLogPlace(date = date, time = time, groupId = groupId, userId = userId, id = id)
+
+    /** Whether the account has the group [id]. */
+    fun hasGroup(id: Long): Boolean = q.selectLogGroup(userId, id).executeAsOneOrNull() != null
+
+    /** The name of the account's group [id]; null when it has none, or the account no such group. */
+    fun groupName(id: Long): String? = q.selectLogGroup(userId, id).executeAsOneOrNull()?.name
+
+    /** The account's group [id] named [name] brought back; nothing when that id is taken. */
+    fun restoreGroup(id: Long, name: String?) = q.restoreLogGroup(id = id, userId = userId, name = name)
+
+    /**
+     * [entry] brought back with its own id as the account's; nothing when that id is taken. Its group, food and pick are
+     * kept while they are the account's, else none.
+     */
+    fun restoreEntry(entry: RemovedEntry) = q.restoreLog(
+        id = entry.id, userId = userId, date = entry.date, time = entry.time, groupId = entry.groupId, description = entry.description,
+        kcal = entry.kcal, proteinG = entry.proteinG, carbsG = entry.carbsG, fatG = entry.fatG, fibreG = entry.fibreG,
+        ingredientId = entry.ingredientId, foodName = entry.foodName, amount = entry.amount, unit = entry.unit,
+        counted = if (entry.counted) 1 else 0, pickedAt = entry.pickedAt, pickId = entry.pickId,
+    )
 
     /** The account's weighings, oldest first. */
     fun weighings(): List<Weight> = q.selectWeights(userId).executeAsList()

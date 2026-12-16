@@ -6,6 +6,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -34,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -58,13 +61,25 @@ import dev.tobins.mealplanner.app.ui.Overlay
 import dev.tobins.mealplanner.app.ui.PrimaryButton
 import dev.tobins.mealplanner.app.ui.SecondaryButton
 import dev.tobins.mealplanner.app.ui.appColors
+import dev.tobins.mealplanner.app.ui.dayLabel
 import dev.tobins.mealplanner.app.ui.formatAmount
 import dev.tobins.mealplanner.app.ui.numeric
 import dev.tobins.mealplanner.nutrition.values
 import kotlin.math.roundToInt
 
-/** A button of the amount sheet: its [label], and what it does with the amount the sheet holds. */
-class AmountAction(val label: String, val onClick: () -> Unit)
+/**
+ * A button of the amount sheet: its [label], and what it does with the amount the sheet holds. One that [needsAmount] waits
+ * for an amount the server takes; a [removes] one says so in the error colour (an entry's "Remove").
+ */
+class AmountAction private constructor(val label: String, val needsAmount: Boolean, val removes: Boolean, val onClick: () -> Unit) {
+    /** A button that waits for an amount. */
+    constructor(label: String, onClick: () -> Unit) : this(label, needsAmount = true, removes = false, onClick)
+
+    companion object {
+        /** A button that does not need the amount: an entry's "Remove" ([removes]) and "Move, copy". */
+        fun anyAmount(label: String, removes: Boolean = false, onClick: () -> Unit) = AmountAction(label, needsAmount = false, removes, onClick)
+    }
+}
 
 /**
  * The amount sheet of `docs/design/log-ux/Search.dc.html` (issue 521), over the screen that opens it: the food's name and
@@ -78,11 +93,22 @@ class AmountAction(val label: String, val onClick: () -> Unit)
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AmountSheet(state: AmountSheetState, onCancel: () -> Unit, secondary: AmountAction, primary: AmountAction) {
-    Overlay { Sheet(state, onCancel, secondary, primary) }
+    Overlay { Sheet(state, onCancel, listOf(secondary), primary, link = null) }
+}
+
+/**
+ * The amount sheet with the [quiet] buttons before the [primary] one, as an entry of the diary has it (issue 524,
+ * `Entry.dc.html`: "Remove", "Move, copy" and "Save"), and a [link] under the food's name ("Edit food", issue 501). Three
+ * buttons share a row where they fit their words; on a narrow phone at a large font the quiet ones share a row and the
+ * primary one has the next.
+ */
+@Composable
+fun AmountSheet(state: AmountSheetState, onCancel: () -> Unit, quiet: List<AmountAction>, primary: AmountAction, link: AmountAction? = null) {
+    Overlay { Sheet(state, onCancel, quiet, primary, link) }
 }
 
 @Composable
-private fun BoxScope.Sheet(state: AmountSheetState, onCancel: () -> Unit, secondary: AmountAction, primary: AmountAction) {
+private fun BoxScope.Sheet(state: AmountSheetState, onCancel: () -> Unit, quiet: List<AmountAction>, primary: AmountAction, link: AmountAction?) {
     val t = LocalStrings.current
     val colors = MaterialTheme.colorScheme
     BackHandler(enabled = true, onBack = onCancel)
@@ -101,38 +127,78 @@ private fun BoxScope.Sheet(state: AmountSheetState, onCancel: () -> Unit, second
             .padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Title(state, onCancel)
+        Title(state, onCancel, link)
         Amount(state)
         Units(state)
         Keys(state)
-        // Both wait for an amount the server takes: more than nothing, and no more than a food may weigh.
-        val ready = state.ready
-        // Half the width each: a narrower padding than Material's keeps "Log at 10:30" on one line on the narrowest phone.
-        val padding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SecondaryButton(secondary.onClick, Modifier.weight(1f).fillMaxHeight().heightIn(min = 52.dp), enabled = ready, contentPadding = padding) {
-                Text(secondary.label, style = text(15, FontWeight.SemiBold), textAlign = TextAlign.Center)
+        Buttons(state, quiet, primary)
+    }
+}
+
+/**
+ * The sheet's buttons, the [quiet] ones on the quiet fill and the [primary] one filled, in one row; three of them only where
+ * each has room for its words, else the primary one on a row of its own under the others.
+ */
+@Composable
+private fun Buttons(state: AmountSheetState, quiet: List<AmountAction>, primary: AmountAction) {
+    // A button that waits for an amount waits for one the server takes: more than nothing, and no more than a food may weigh.
+    val ready = state.ready
+    // A narrower padding than Material's keeps "Log at 10:30" on one line on the narrowest phone.
+    val padding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+    @Composable
+    fun RowScope.Quiet(action: AmountAction) {
+        SecondaryButton(action.onClick, Modifier.weight(1f).fillMaxHeight().heightIn(min = 52.dp), enabled = ready || !action.needsAmount, contentPadding = padding) {
+            Text(
+                action.label, style = text(15, FontWeight.SemiBold), textAlign = TextAlign.Center,
+                color = if (action.removes) MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color.Unspecified,
+            )
+        }
+    }
+    @Composable
+    fun RowScope.Primary() {
+        PrimaryButton(primary.onClick, Modifier.weight(1f).fillMaxHeight().heightIn(min = 52.dp), enabled = ready || !primary.needsAmount, contentPadding = padding) {
+            Text(primary.label, style = text(15, FontWeight.Bold), textAlign = TextAlign.Center)
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val each = (maxWidth - 10.dp * quiet.size) / (quiet.size + 1)
+        val oneRow = quiet.size < 2 || each >= MIN_BUTTON_WIDTH * LocalDensity.current.fontScale
+        if (oneRow) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                quiet.forEach { Quiet(it) }
+                Primary()
             }
-            PrimaryButton(primary.onClick, Modifier.weight(1f).fillMaxHeight().heightIn(min = 52.dp), enabled = ready, contentPadding = padding) {
-                Text(primary.label, style = text(15, FontWeight.Bold), textAlign = TextAlign.Center)
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) { quiet.forEach { Quiet(it) } }
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) { Primary() }
             }
         }
     }
 }
+
+/** How wide a button of three in a row must be at the normal font for its words ("Verwijderen") to fit on their line. */
+private val MIN_BUTTON_WIDTH = 110.dp
 
 /** The text style of [size] sp and [weight], with figures of one width as the design has them. */
 @Composable
 private fun text(size: Int, weight: FontWeight = FontWeight.Normal): TextStyle =
     MaterialTheme.typography.bodyMedium.numeric().copy(fontSize = size.sp, fontWeight = weight, lineHeight = (size * 1.3f).sp)
 
-/** The food's name, its kcal per 100 g with what was logged of it last time, and Cancel. */
+/** The food's name, its kcal per 100 g with what was logged of it last time (or the day of its entry), the [link] if any, and Cancel. */
 @Composable
-private fun Title(state: AmountSheetState, onCancel: () -> Unit) {
+private fun Title(state: AmountSheetState, onCancel: () -> Unit, link: AmountAction?) {
     val t = LocalStrings.current
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(state.food.name, style = text(19, FontWeight.Bold).copy(letterSpacing = (-0.015).em))
             subtitle(state, t)?.let { Text(it, style = text(13), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            link?.let {
+                Box(
+                    Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = it.onClick),
+                    contentAlignment = Alignment.CenterStart,
+                ) { Text(it.label, style = text(14, FontWeight.SemiBold), color = MaterialTheme.appColors.greenText) }
+            }
         }
         Box(
             Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onCancel).padding(horizontal = 8.dp),
@@ -141,12 +207,16 @@ private fun Title(state: AmountSheetState, onCancel: () -> Unit) {
     }
 }
 
-/** `146 kcal per 100 g · 150 g last time`; the part about last time only when it was logged before. */
+/**
+ * `146 kcal per 100 g · 150 g last time`, the part about last time only when it was logged before; for an entry of the diary
+ * `Logged on Wed 9 Dec · 63 kcal per 100 g`.
+ */
 private fun subtitle(state: AmountSheetState, t: Strings): String? {
     val values = state.food.values
+    val logged = state.loggedOn?.let { t(TrackingMsg.AMOUNT_LOGGED_ON, dayLabel(it, t.locale)) }
     val per100 = values?.per100?.kcal?.let { t(if (state.baseUnit == "ml") TrackingMsg.AMOUNT_PER_100_ML else TrackingMsg.AMOUNT_PER_100_G, it.roundToInt()) }
     val last = if (state.lastTime) t(TrackingMsg.AMOUNT_LAST_TIME, foodAmount(state.startAmount, state.startUnit, t)) else null
-    return listOfNotNull(per100, last).joinToString(" · ").ifEmpty { null }
+    return listOfNotNull(logged, per100, last).joinToString(" · ").ifEmpty { null }
 }
 
 /** The amount, on the selection's ground while the next key replaces it, its unit and its kcal. */

@@ -95,12 +95,15 @@ class DiaryScreenTest {
     /** The id the fixture gives its [n]th entry on today. */
     private fun entryId(n: Int) = java.time.LocalDate.parse(FakeBackend.TODAY).toEpochDay() * 100 + n
 
-    /** Taps the entry named [name], and waits for the dialog that changes it. */
+    /** Taps the entry named [name], and waits for the amount sheet that changes it (issue 524). */
     private fun open(name: String) {
         // By its action, not a touch: scrolled into view an entry may lie under the floating "Log food", which a touch would hit.
         compose.onNodeWithText(name).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
-        waitFor("Change entry")
+        waitFor("Move, copy")
     }
+
+    /** Presses the button or key showing [text] in the open sheet. */
+    private fun press(text: String) = compose.onNode(hasText(text) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
 
     // --- The scanner (issue 523)
 
@@ -157,7 +160,7 @@ class DiaryScreenTest {
     }
 
     @Test
-    fun anEntryOfAFoodThatIsNotInTheCatalogueOffersNoEditFood() {
+    fun anEntryOfAFoodOfTheSharedCatalogueOffersNoEditFood() {
         showDiary()
         open("Skyr, plain")
 
@@ -291,61 +294,117 @@ class DiaryScreenTest {
         waitFor("Pick more")
     }
 
-    @Test
-    fun aChangedTimeMovesTheEntryUnderTheNewTime() {
-        showDiary()
-        open("Hummus")
+    // --- An entry and a meal (issue 524)
 
-        compose.onNode(hasText("Time (hh:mm)") and hasSetTextAction()).performTextReplacement("13:15")
-        compose.onNode(hasText("Save") and hasAnyAncestor(isDialog())).performClick()
-
-        compose.waitUntil(timeoutMillis = 10_000) { backend.changes.any { it.startsWith("PUT /api/diary/entries/") } }
-        assertEquals("""PUT /api/diary/entries/${entryId(6)}/time {"time":"13:15"}""", backend.changes.single { it.startsWith("PUT /api/diary/entries/") })
-        waitFor("13:15")
-        waitFor("1 food")
-        // The entry is a group of its own now, and the day kept its kcal.
-        waitFor("953 of 2100 kcal eaten")
+    /** Moves or copies the open entry: "Move, copy", the day the picker starts on, the time typed, then [button]. */
+    private fun moveOrCopy(time: String, button: String) {
+        press("Move, copy")
+        waitFor("OK")
+        compose.onNode(hasText("OK") and hasAnyAncestor(isDialog())).performClick()
+        waitFor("Time (hh:mm)")
+        compose.onNode(hasText("Time (hh:mm)") and hasSetTextAction()).performTextReplacement(time)
+        compose.onNode(hasText(button) and hasAnyAncestor(isDialog())).performClick()
     }
 
     @Test
-    fun aRemovedEntryLeavesTheDayAndItsKcalAreGivenBack() {
+    fun anAmountIsChangedInThreeActionsThePressTheNumberAndSave() {
         showDiary()
-        open("Hummus")
 
-        compose.onNode(hasText("Remove") and hasAnyAncestor(isDialog())).performClick()
-
-        waitGone("Hummus")
-        assertEquals("DELETE /api/diary/entries/${entryId(6)}", backend.changes.single { it.startsWith("DELETE ") })
-        waitFor("873 of 2100 kcal eaten")
-        waitFor("1227")
-    }
-
-    @Test
-    fun aFoodInAnotherAmountIsRecountedAndShown() {
-        showDiary()
         open("Protein bar chocolate")
-        // The dialog gains "Edit food" when the catalogue arrives, which moves "Save" down: a tap before that lands beside it.
-        waitFor("Edit food")
-
-        compose.onNode(hasText("Amount (bar)") and hasSetTextAction()).performTextReplacement("2")
-        compose.onNode(hasText("Save") and hasAnyAncestor(isDialog())).performClick()
+        press("2")
+        press("Save")
 
         compose.waitUntil(timeoutMillis = 10_000) { backend.changes.any { it.startsWith("PUT /api/diary/entries/") } }
         val put = backend.changes.single { it.startsWith("PUT /api/diary/entries/") }
         assertEquals("PUT /api/diary/entries/${entryId(8)}/food", put.substringBefore(" {"))
         assertEquals(MealFoodInput(40, 2.0, "bar"), Json.decodeFromString(put.substringAfter("/food ")))
+        waitGone("Move, copy")
         waitFor("2 bar")
         waitFor("1124 of 2100 kcal eaten")
     }
 
     @Test
-    fun aTimeThatIsNoTimeOfDayCannotBeSaved() {
+    fun aRemovedEntryLeavesTheDayAndTheBarsUndoPutsItBack() {
         showDiary()
         open("Hummus")
 
+        press("Remove")
+
+        waitFor("Removed Hummus")
+        waitFor("873 of 2100 kcal eaten")
+        assertTrue(backend.changes.single { it.startsWith("POST /api/diary/remove") }.contains("${entryId(6)}"))
+        compose.onNodeWithText("Undo").performSemanticsAction(SemanticsActions.OnClick)
+
+        waitFor("953 of 2100 kcal eaten")
+        waitFor("Hummus")
+        assertTrue(backend.changes.any { it.startsWith("POST /api/diary/restore") })
+    }
+
+    @Test
+    fun anEntryMovedToAnotherTimeLeavesItsMealAndTheBarSaysWhere() {
+        showDiary()
+        open("Hummus")
+
+        moveOrCopy("13:15", "Move")
+
+        compose.waitUntil(timeoutMillis = 10_000) { backend.changes.any { it.startsWith("PUT /api/diary/entries/") } }
+        assertEquals(
+            """PUT /api/diary/entries/${entryId(6)}/place {"date":"${FakeBackend.TODAY}","time":"13:15","groupId":null}""",
+            backend.changes.single { it.startsWith("PUT /api/diary/entries/") },
+        )
+        waitFor("13:15")
+        waitFor("Moved Hummus to Wed 18 Nov, 13:15")
+        // The entry is a group of its own now, and the day kept its kcal.
+        waitFor("1 food")
+        waitFor("953 of 2100 kcal eaten")
+    }
+
+    @Test
+    fun aTimeThatIsNoTimeOfDayCannotBeMovedOrCopiedTo() {
+        showDiary()
+        open("Hummus")
+        press("Move, copy")
+        compose.onNode(hasText("OK") and hasAnyAncestor(isDialog())).performClick()
+        waitFor("Time (hh:mm)")
+
         compose.onNode(hasText("Time (hh:mm)") and hasSetTextAction()).performTextReplacement("25:00")
 
-        compose.onNode(hasText("Save") and hasAnyAncestor(isDialog())).assertIsNotEnabled()
+        compose.onNode(hasText("Move") and hasAnyAncestor(isDialog())).assertIsNotEnabled()
+        compose.onNode(hasText("Copy") and hasAnyAncestor(isDialog())).assertIsNotEnabled()
+    }
+
+    @Test
+    fun copyToTomorrowPutsTheMealOnTomorrowAndUndoTakesItAway() {
+        showDiary()
+        waitFor("953 of 2100 kcal eaten")
+
+        compose.onNodeWithContentDescription("More for the meal of 12:30").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        waitFor("Thu 19 Nov, at the same time")
+        press("Copy to tomorrow")
+
+        waitFor("Copied 3 foods to Thu 19 Nov")
+        val copied = backend.diaryEntries.getValue("2026-11-19")
+        assertEquals(listOf("Wholegrain bread", "Chicken breast slices", "Hummus"), copied.map { it.food?.name })
+        assertEquals(setOf("12:30"), copied.map { it.time }.toSet())
+        waitFor("953 of 2100 kcal eaten")
+
+        compose.onNodeWithText("Undo").performSemanticsAction(SemanticsActions.OnClick)
+
+        compose.waitUntil(timeoutMillis = 10_000) { backend.diaryEntries["2026-11-19"].isNullOrEmpty() }
+        waitGone("Copied 3 foods to Thu 19 Nov")
+    }
+
+    @Test
+    fun logAgainNowLogsTheMealAtThePresentTime() {
+        showDiary()
+        compose.onNodeWithContentDescription("More for the meal of 07:30").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        waitFor("The same foods and amounts at 10:30 today")
+
+        press("Log again now")
+
+        waitFor("Logged 3 foods again at 10:30")
+        waitFor("10:30")
+        waitFor("1347 of 2100 kcal eaten")
     }
 
     @Test

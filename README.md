@@ -663,10 +663,23 @@ name ("Today", or the day's date) and a strip of the week's days, each with a ba
 asked for behind the shown one; one that cannot be had has an empty bar), a ring with the kcal left (the target minus the kcal eaten;
 how much over, in the error colour, once over), bars for protein, fibre, carbs and fat against their targets (empty while a target
 is not set), and the day's entries on a timeline by time of day, a card for each group with its kcal and protein. An unnamed
-group says how many foods it holds. Entries from before the diary have no time: they are in one card above the timeline. A tap on
-an entry opens "Change entry": its time, for a food still in the catalogue its amount in the unit it was logged in, and Remove; the
-day the server answers is shown at once. "Log food" floats above the bottom bar. A day without a profile shows what was eaten and
-no targets.
+group says how many foods it holds. Entries from before the diary have no time: they are in one card above the timeline. "Log
+food" floats above the bottom bar. A day without a profile shows what was eaten and no targets.
+
+An entry and a meal are changed from where they are (issue 524, drawn from `docs/design/log-ux/Entry.dc.html`;
+`tracking/DiaryEntryMeal.kt`):
+
+- A tap on an entry of a food opens the amount sheet of Log food over it, its amount selected, "Logged on" its day:
+  a number typed and "Save" change it, three actions. "Remove" removes it at once; "Move, copy" asks the day (the platform's
+  date picker) and then the time, and moves it there or copies it as a food of its own. A food of the account's own also has
+  "Edit food" under its name (issue 501). A typed entry, or one whose food is gone, opens "Change entry" as before: its time,
+  Save and Remove.
+- The three dots of a meal's card open its menu: "Log again now" (today, at the time it is), "Copy to tomorrow" (the day after
+  the one shown, at the meal's time), "Copy to another day" (the day and time asked as above), "Save as a combo" and "Remove the
+  meal". A copy has the same foods in the same amounts and numbers; a serving of a pick is copied without counting against it.
+- Each of these, apart from a changed amount, shows the bar with "Undo" for five seconds, which puts the diary back as it was:
+  a removal comes back with the same entries, ids and meal, a copy is removed again, a moved entry returns to its meal and a
+  saved combo is deleted.
 
 Under the timeline the diary lists the week's dinner picks that still have a serving to eat (`GET /api/picks/{weekStart}`, issue 473;
 `tracking/DiaryPicks.kt`): each with its kcal, protein and fibre per serving, the kcal the shown day would have left after one serving
@@ -689,6 +702,14 @@ and the totals `eaten`):
 - `PUT /api/diary/entries/{id}/time` with `{"time": "07:30"}`; `PUT /api/diary/entries/{id}/food` with a food in an
   amount, as `PUT /api/log/{id}/food`; `PUT /api/diary/entries/{id}/typed` with an `entry` as above, which types any entry
   over; `DELETE /api/diary/entries/{id}`.
+- `PUT /api/diary/entries/{id}/place` with `{"date", "time", "groupId"}` moves an entry: into the group named when it is the
+  account's at that day and time, else with its group when it was alone in it, else into a new group; it answers the day moved to.
+- `POST /api/diary/groups/{id}/copy` and `POST /api/diary/entries/{id}/copy` with `{"date", "time"}` (201) copy a meal or an
+  entry as a new group, answering `DiaryCopied`: the day copied to and the ids of the new entries.
+- `POST /api/diary/remove` with `{"date", "entryIds"}` removes up to 200 entries (ids that are not the account's are left
+  alone) and answers `DiaryRemoved`: the day asked for and every removed entry as it was, group and name included.
+  `POST /api/diary/restore` with `{"date", "entries"}` puts such entries back with their own ids and group; one already back
+  is left as it is, so a second Undo changes nothing. These are what Undo calls (`tracking/DiaryChanges.kt`).
 
 - `GET /api/diary/week/{date}` (issue 477) answers a `DiaryWeek`: the seven days, Monday to Sunday, of the week that holds
   the date, each with its `eaten` totals and how many `entries` it has, and the targets. The Progress tab reads its week
@@ -1223,7 +1244,8 @@ wallpaper's (not yet decided, issue 464); the other roles, the type and the corn
 ## Screenshot tests
 
 Layout is checked without an emulator: `ScreenshotTest` (`composeApp/src/androidHostTest`) renders the
-the diary (a day of three groups, also in Dutch, an empty day, and the sheet of an entry with "Edit food"), the log-food screen on each of its three lists with something picked (Recent also in Dutch and at font scale 2, and a search with the pencil of "Edit food") and its amount sheet (also in Dutch and at font scale 2), Shopping (the short list with suggestions and a card per store, also in Dutch and at font scale 2, and with nothing picked), Recipes (on each choice, selecting several, and in Dutch), the recipe bank, a recipe's page from it (also in Dutch) and the cooking-site dialog's choices, a recipe's page (also in Dutch, and picked), its menu (also in Dutch, and of a recipe that is not a meal), the bar with "Undo" after "Duplicate" and after "Delete" (each also in Dutch), "Copy one of mine" (also in Dutch), cook mode (also in Dutch, and with rows ticked), the request to Claude or ChatGPT (as a phone shows it, whole in English and Dutch, and at font scale 2), the recipe editor (a recipe taken from the cooking site with a row that is not counted, also in Dutch and at font scale 2; empty, for a new recipe; and the sheet "Which food is …?" of that row, also in Dutch), the new-food form (a barcode found at AH with the fibre to check, one nobody knows, the label typed also in Dutch, a photo of the label before, read (also in Dutch) and with nothing read, what keeps saving off, its two buttons with only a name and the kcal typed (also in Dutch, and at font scale 2 in English and Dutch), the amount sheet "Save and log" opens on Log food (also in Dutch), and a saved food being edited, also in Dutch), the product form (also in Dutch and at font scale 2, and new with what keeps Save off; and its lookup at AH, what it found and the form filled with the one picked, each also in Dutch and at font scale 2), Progress, the profile (in English and Dutch),
+the diary (a day of three groups, also in Dutch, an empty day, the sheet of an entry with "Edit food", the sheet of an entry
+also in Dutch and at font scale 2, a meal's menu also in Dutch, and the bar after a copy), the log-food screen on each of its three lists with something picked (Recent also in Dutch and at font scale 2, and a search with the pencil of "Edit food") and its amount sheet (also in Dutch and at font scale 2), Shopping (the short list with suggestions and a card per store, also in Dutch and at font scale 2, and with nothing picked), Recipes (on each choice, selecting several, and in Dutch), the recipe bank, a recipe's page from it (also in Dutch) and the cooking-site dialog's choices, a recipe's page (also in Dutch, and picked), its menu (also in Dutch, and of a recipe that is not a meal), the bar with "Undo" after "Duplicate" and after "Delete" (each also in Dutch), "Copy one of mine" (also in Dutch), cook mode (also in Dutch, and with rows ticked), the request to Claude or ChatGPT (as a phone shows it, whole in English and Dutch, and at font scale 2), the recipe editor (a recipe taken from the cooking site with a row that is not counted, also in Dutch and at font scale 2; empty, for a new recipe; and the sheet "Which food is …?" of that row, also in Dutch), the new-food form (a barcode found at AH with the fibre to check, one nobody knows, the label typed also in Dutch, a photo of the label before, read (also in Dutch) and with nothing read, what keeps saving off, its two buttons with only a name and the kcal typed (also in Dutch, and at font scale 2 in English and Dutch), the amount sheet "Save and log" opens on Log food (also in Dutch), and a saved food being edited, also in Dutch), the product form (also in Dutch and at font scale 2, and new with what keeps Save off; and its lookup at AH, what it found and the form filled with the one picked, each also in Dutch and at font scale 2), Progress, the profile (in English and Dutch),
 the Recipes tab (also in Dutch, without a store chosen, and with no recipes) and a recipe's page (also picked, and in Dutch),
 Settings and login screens (the login with a known server and with the address asked for, and saying a request waits for approval, also in Dutch), the "Not this ingredient" list of Settings (also in Dutch and at font scale 2), the Notifications card (in English and Dutch, with notifications refused by Android, at font scale 2 in both languages), the empty state of Recipes, and the whole app shell (with the bottom bar, logged in
 with a fake session) on the JVM with Robolectric and Roborazzi, and compares each with its picture in

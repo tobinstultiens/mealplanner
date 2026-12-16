@@ -3,6 +3,10 @@ package dev.tobins.mealplanner.server.tracking
 import dev.tobins.mealplanner.api.ComboFromGroupInput
 import dev.tobins.mealplanner.api.ComboInput
 import dev.tobins.mealplanner.api.ComboName
+import dev.tobins.mealplanner.api.DiaryCopyInput
+import dev.tobins.mealplanner.api.DiaryRemoveInput
+import dev.tobins.mealplanner.api.DiaryRestoreInput
+import dev.tobins.mealplanner.api.EntryPlaceInput
 import dev.tobins.mealplanner.api.EntryTimeInput
 import dev.tobins.mealplanner.api.LogComboInput
 import dev.tobins.mealplanner.api.LogEntry
@@ -62,6 +66,21 @@ fun Route.trackingRoutes(products: ProductFinder) {
     put("/api/diary/entries/{id}/typed") { call.respond(call.user.tracking.foodLog.retypeEntry(call.logId(), call.receive<TypedEntry>())) }
 
     delete("/api/diary/entries/{id}") { call.respond(call.user.tracking.foodLog.deleteEntry(call.logId())) }
+
+    // An entry or a meal changed as a whole (issue 524): copied to a day and time, an entry moved there, entries removed with
+    // what they were and put back so; each answers what "Undo" needs.
+    post("/api/diary/groups/{id}/copy") {
+        val id = call.parameters["id"]?.toLongOrNull() ?: throw IllegalArgumentException("Group id must be a number")
+        call.respond(HttpStatusCode.Created, call.user.tracking.changes.copyGroup(id, call.receive<DiaryCopyInput>()))
+    }
+
+    post("/api/diary/entries/{id}/copy") { call.respond(HttpStatusCode.Created, call.user.tracking.changes.copyEntry(call.logId(), call.receive<DiaryCopyInput>())) }
+
+    put("/api/diary/entries/{id}/place") { call.respond(call.user.tracking.changes.place(call.logId(), call.receive<EntryPlaceInput>())) }
+
+    post("/api/diary/remove") { call.respond(call.user.tracking.changes.remove(call.receive<DiaryRemoveInput>())) }
+
+    post("/api/diary/restore") { call.respond(call.user.tracking.changes.restore(call.receive<DiaryRestoreInput>())) }
 
     // A combo logged in one go, answering the day; and the foods logged lately, to log one again (issue 467).
     post("/api/diary/combos") { call.respond(HttpStatusCode.Created, call.user.tracking.foodLog.logCombo(call.receive<LogComboInput>())) }

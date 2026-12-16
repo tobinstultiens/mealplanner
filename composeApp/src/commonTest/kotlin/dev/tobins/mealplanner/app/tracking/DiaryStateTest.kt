@@ -1,6 +1,16 @@
 package dev.tobins.mealplanner.app.tracking
 
+import dev.tobins.mealplanner.api.Combo
+import dev.tobins.mealplanner.api.ComboFromGroupInput
 import dev.tobins.mealplanner.api.DailyTargets
+import dev.tobins.mealplanner.api.DiaryCopied
+import dev.tobins.mealplanner.api.DiaryCopyInput
+import dev.tobins.mealplanner.api.DiaryRemoveInput
+import dev.tobins.mealplanner.api.DiaryRemoved
+import dev.tobins.mealplanner.api.DiaryRestoreInput
+import dev.tobins.mealplanner.api.EntryPlaceInput
+import dev.tobins.mealplanner.api.Portion
+import dev.tobins.mealplanner.api.RemovedEntry
 import dev.tobins.mealplanner.api.DiaryDay
 import dev.tobins.mealplanner.api.DiaryEntry
 import dev.tobins.mealplanner.api.DiaryGroup
@@ -154,6 +164,78 @@ class DiaryStateTest {
             }
             entries = entries + created
             return UsualLogged(build(input.date, entries), created.map { it.id })
+        }
+
+        /** The ids of the entries a copy makes, as the server's: above every other. */
+        private var nextCopy = 500L
+
+        /** The combos made from a group, by id; one deleted is gone. */
+        val combos = mutableMapOf<Long, String>()
+
+        /** The entries of [date]: Wednesday's, or another day's. */
+        private fun on(date: String) = if (date == "2026-11-18") entries else otherDays[date].orEmpty()
+
+        private fun set(date: String, list: List<DiaryEntry>) {
+            if (date == "2026-11-18") entries = list else otherDays[date] = list
+        }
+
+        override suspend fun copyMeal(groupId: Long, input: DiaryCopyInput): DiaryCopied {
+            call("copyMeal $groupId ${input.date} ${input.time}")
+            // As [dayOf] numbers them: a group's id is its time's digits, on Wednesday.
+            return copied(input, entries.filter { it.time?.filter(Char::isDigit)?.toLong() == groupId })
+        }
+
+        override suspend fun copyEntry(id: Long, input: DiaryCopyInput): DiaryCopied {
+            call("copyEntry $id ${input.date} ${input.time}")
+            return copied(input, entries.filter { it.id == id })
+        }
+
+        private fun copied(input: DiaryCopyInput, from: List<DiaryEntry>): DiaryCopied {
+            val made = from.map { it.copy(id = nextCopy++, date = input.date, time = input.time) }
+            set(input.date, on(input.date) + made)
+            return DiaryCopied(build(input.date, on(input.date)), made.map { it.id })
+        }
+
+        override suspend fun placeEntry(id: Long, input: EntryPlaceInput): DiaryDay {
+            call("place $id ${input.date} ${input.time} ${input.groupId}")
+            val (from, entry) = (listOf("2026-11-18") + otherDays.keys).firstNotNullOf { d -> on(d).firstOrNull { it.id == id }?.let { d to it } }
+            set(from, on(from).filterNot { it.id == id })
+            set(input.date, (on(input.date) + entry.copy(date = input.date, time = input.time)).sortedBy { it.id })
+            return build(input.date, on(input.date))
+        }
+
+        override suspend fun removeEntries(input: DiaryRemoveInput): DiaryRemoved {
+            call("remove ${input.entryIds.joinToString(",")}")
+            val all = (listOf("2026-11-18") + otherDays.keys).flatMap { on(it) }
+            val removed = all.filter { it.id in input.entryIds }
+            (listOf("2026-11-18") + otherDays.keys).forEach { d -> set(d, on(d).filterNot { it.id in input.entryIds }) }
+            return DiaryRemoved(
+                build(input.date, on(input.date)),
+                removed.map { RemovedEntry(it.id, it.date, it.time, description = it.description, kcal = it.kcal, proteinG = it.proteinG, carbsG = it.carbsG, fatG = it.fatG, fibreG = it.fibreG, ingredientId = it.food?.ingredientId, foodName = it.food?.name, amount = it.food?.amount, unit = it.food?.unit) },
+            )
+        }
+
+        override suspend fun restoreEntries(input: DiaryRestoreInput): DiaryCopied {
+            call("restore ${input.entries.joinToString(",") { it.id.toString() }}")
+            input.entries.forEach { e ->
+                if (on(e.date).none { it.id == e.id }) {
+                    val food = e.foodName?.let { LoggedFood(e.ingredientId, it, e.amount!!, e.unit!!) }
+                    set(e.date, (on(e.date) + DiaryEntry(e.id, e.date, e.time, e.description, e.kcal, e.proteinG, e.carbsG, e.fatG, e.fibreG, food)).sortedBy { it.id })
+                }
+            }
+            return DiaryCopied(build(input.date, on(input.date)), input.entries.map { it.id })
+        }
+
+        override suspend fun comboFromGroup(input: ComboFromGroupInput): Combo {
+            call("combo ${input.groupId} ${input.name}")
+            val id = 70L + combos.size
+            combos[id] = input.name
+            return Combo(id, input.name, emptyList())
+        }
+
+        override suspend fun deleteCombo(id: Long) {
+            call("deleteCombo $id")
+            combos.remove(id)
         }
 
         override suspend fun logPick(date: String, pickId: Long): DiaryDay {
@@ -737,6 +819,277 @@ class DiaryStateTest {
         // The day was asked for twice before saying so (the server may have made the change all the same).
         assertEquals(listOf("time 1 08:00", "day $wednesday", "day $wednesday"), screen.server.asked.drop(1))
         assertEquals(1, screen.said.size)
+    }
+
+    // --- An entry and a meal (issue 524)
+
+    private val skyrWithPot = skyrFood.copy(portions = listOf(Portion("pot", 450.0)))
+
+    /** A screen with Wednesday's skyr and oats at 07:30 and bread at 12:30 shown, and the skyr's food loaded. */
+    private suspend fun TestScope.entryScreen(): Screen {
+        val screen = screen(server(skyr, oats, bread).apply { catalogue = listOf(skyrWithPot) })
+        screen.state.refresh()
+        screen.state.loadFoods()
+        return screen
+    }
+
+    private fun DiaryState.meal(time: String) = shown().groups.single { it.time == time }
+
+    @Test
+    fun anEntryOpensItsAmountSelectedAndANumberTypedAndSaveChangeItInThreeActions() = runTest {
+        val screen = entryScreen()
+
+        screen.state.press(skyr)
+        val sheet = screen.state.sheet!!
+        assertEquals("300" to "g", sheet.text to sheet.unit)
+        assertTrue(sheet.selected, "the first key replaces the amount")
+        assertEquals(wednesday, sheet.loggedOn)
+        assertEquals(listOf("g", "pot"), sheet.units)
+        "150".forEach(sheet::press)
+        screen.state.saveSheet()
+        advanceUntilIdle()
+
+        assertEquals(listOf("amount 1 150.0 g"), screen.server.asked.filter { it.startsWith("amount") })
+        assertNull(screen.state.sheet)
+        assertEquals(150.0, screen.state.meal("07:30").entries.first().food!!.amount)
+        assertNull(screen.state.bar, "a changed amount has no bar: it is changed again as easily")
+    }
+
+    @Test
+    fun anAmountInThePortionIsSavedInThePortionAndOneAsItWasSendsNothing() = runTest {
+        val screen = entryScreen()
+
+        screen.state.press(skyr)
+        screen.state.saveSheet()
+        screen.state.press(skyr)
+        screen.state.sheet!!.choose("pot")
+        screen.state.saveSheet()
+        advanceUntilIdle()
+
+        assertEquals(listOf("amount 1 1.0 pot"), screen.server.asked.filter { it.startsWith("amount") })
+    }
+
+    @Test
+    fun aTypedEntryAFoodGoneOrAFoodNotLoadedOpensTheDialogAndAnEntryPressedWhileTheFoodsLoadOpensAfter() = runTest {
+        val server = server(skyr, bread, typed).apply { catalogue = listOf(skyrWithPot) }
+        val screen = screen(server)
+        screen.state.refresh()
+
+        screen.state.press(skyr)
+        assertNull(screen.state.sheet, "the foods are still loading")
+        assertNull(screen.state.inDialog)
+        screen.state.loadFoods()
+        assertEquals(skyr, screen.state.opened, "it opens once they are there")
+        screen.state.close()
+
+        screen.state.press(typed)
+        assertEquals(typed, screen.state.inDialog)
+        screen.state.close()
+        screen.state.press(bread)
+        assertEquals(bread, screen.state.inDialog, "its food is gone from the catalogue")
+        assertNull(screen.state.sheet)
+    }
+
+    @Test
+    fun removeTakesTheEntryOutAndUndoPutsItBackAsItWas() = runTest {
+        val screen = entryScreen()
+        val before = screen.state.shown()
+
+        screen.state.press(oats)
+        screen.state.removeOpened()
+        settle()
+
+        assertNull(screen.state.sheet)
+        assertEquals(listOf(skyr), screen.state.meal("07:30").entries)
+        val removed = screen.state.bar as DiaryState.Removed
+        assertEquals(DiaryState.What("Oats", 1), removed.what)
+
+        screen.state.undo()
+        settle()
+
+        assertEquals(listOf("remove 2", "restore 2"), screen.server.asked.filter { it.startsWith("remove") || it.startsWith("restore") })
+        assertEquals(before, screen.state.shown())
+        assertNull(screen.state.bar)
+    }
+
+    @Test
+    fun aSecondUndoSendsNothingAndTheBarLeavesAfterAFewSecondsOrWhenAnotherDayIsShown() = runTest {
+        val screen = entryScreen()
+        screen.state.remove(oats)
+        settle()
+
+        screen.state.undo()
+        screen.state.undo()
+        settle()
+        assertEquals(1, screen.server.asked.count { it.startsWith("restore") })
+
+        screen.state.remove(bread)
+        settle()
+        advanceTimeBy(DiaryState.UNDO_MILLIS)
+        settle()
+        assertNull(screen.state.bar)
+
+        screen.state.remove(skyr)
+        settle()
+        screen.state.show(thursday)
+        screen.state.undo()
+        settle()
+        assertEquals(1, screen.server.asked.count { it.startsWith("restore") }, "an Undo of another day than the one shown sends nothing")
+    }
+
+    @Test
+    fun removeTheMealTakesAllItsEntriesAndUndoPutsThemBack() = runTest {
+        val screen = entryScreen()
+        val before = screen.state.shown()
+
+        screen.state.removeMeal(screen.state.meal("07:30"))
+        settle()
+
+        assertEquals(listOf("12:30"), screen.state.shown().groups.map { it.time })
+        assertEquals(DiaryState.What(null, 2), (screen.state.bar as DiaryState.Removed).what)
+        screen.state.undo()
+        settle()
+
+        assertEquals(listOf("remove 1,2", "restore 1,2"), screen.server.asked.filter { it.startsWith("remove") || it.startsWith("restore") })
+        assertEquals(before, screen.state.shown())
+    }
+
+    @Test
+    fun logAgainNowCopiesTheMealToTodayAtThePresentTimeAndUndoRemovesOnlyTheCopy() = runTest {
+        val screen = entryScreen()
+        val before = screen.state.shown()
+
+        screen.state.logAgain(screen.state.meal("07:30"))
+        settle()
+
+        assertEquals(listOf("copyMeal 730 $wednesday 16:20"), screen.server.asked.filter { it.startsWith("copyMeal") })
+        assertEquals(listOf("07:30", "12:30", "16:20"), screen.state.shown().groups.map { it.time })
+        assertEquals(listOf(300.0, 40.0), screen.state.meal("16:20").entries.map { it.food!!.amount }, "the same foods and amounts")
+        val copied = screen.state.bar as DiaryState.Copied
+        assertTrue(copied.again)
+        assertEquals("16:20", copied.time)
+
+        screen.state.undo()
+        settle()
+
+        assertEquals(listOf("remove 500,501"), screen.server.asked.filter { it.startsWith("remove") })
+        assertEquals(before, screen.state.shown())
+    }
+
+    @Test
+    fun copyToTomorrowPutsTheMealOnTheNextDayAtItsTimeAndUndoTakesItAway() = runTest {
+        val screen = entryScreen()
+        val before = screen.state.shown()
+
+        screen.state.copyToTomorrow(screen.state.meal("07:30"))
+        settle()
+
+        assertEquals(listOf("copyMeal 730 $thursday 07:30"), screen.server.asked.filter { it.startsWith("copyMeal") })
+        assertEquals(listOf("07:30", "07:30"), screen.server.otherDays[thursday]!!.map { it.time })
+        assertEquals(listOf(300.0, 40.0), screen.server.otherDays[thursday]!!.map { it.food!!.amount })
+        assertEquals(before, screen.state.shown(), "the day shown stays as it was")
+        assertEquals(337, kotlin.math.round(screen.state.dayFill(thursday) * 1900).toInt(), "the strip knows what Thursday has now")
+        val copied = screen.state.bar as DiaryState.Copied
+        assertEquals(thursday to false, copied.to to copied.withTime)
+
+        screen.state.undo()
+        settle()
+
+        assertEquals(listOf("remove 500,501"), screen.server.asked.filter { it.startsWith("remove") })
+        assertEquals(emptyList(), screen.server.otherDays[thursday])
+        assertEquals(before, screen.state.shown())
+        assertEquals(0f, screen.state.dayFill(thursday))
+    }
+
+    @Test
+    fun aMealCopiedToAnotherDayAndTimeSaysTheTime() = runTest {
+        val screen = entryScreen()
+
+        screen.state.copyMeal(screen.state.meal("12:30"), monday, "13:00")
+        settle()
+
+        assertEquals(listOf("copyMeal 1230 $monday 13:00"), screen.server.asked.filter { it.startsWith("copyMeal") })
+        assertEquals(listOf("13:00"), screen.server.otherDays[monday]!!.map { it.time })
+        assertTrue((screen.state.bar as DiaryState.Copied).withTime)
+    }
+
+    @Test
+    fun anEntryCopiedToADayAndTimeIsAFoodOfItsOwnThereAndUndoRemovesIt() = runTest {
+        val screen = entryScreen()
+
+        screen.state.copyEntry(oats, wednesday, "18:00")
+        settle()
+
+        assertEquals(listOf("07:30", "12:30", "18:00"), screen.state.shown().groups.map { it.time })
+        assertEquals(DiaryState.What("Oats", 1), (screen.state.bar as DiaryState.Copied).what)
+        screen.state.undo()
+        settle()
+        assertEquals(listOf("07:30", "12:30"), screen.state.shown().groups.map { it.time })
+    }
+
+    @Test
+    fun anEntryMovedToAnotherDayLeavesTheDayAndUndoBringsItBackIntoItsMeal() = runTest {
+        val screen = entryScreen()
+        val before = screen.state.shown()
+
+        screen.state.moveEntry(oats, thursday, "08:00")
+        settle()
+
+        assertEquals(listOf("place 2 $thursday 08:00 null", "day $wednesday"), screen.server.asked.filter { it.startsWith("place") || it == "day $wednesday" }.drop(1))
+        assertEquals(listOf(skyr), screen.state.meal("07:30").entries)
+        assertEquals(listOf("08:00"), screen.server.otherDays[thursday]!!.map { it.time })
+        val moved = screen.state.bar as DiaryState.Moved
+        assertEquals("Oats" to true, moved.name to moved.withTime)
+
+        screen.state.undo()
+        settle()
+
+        assertEquals("place 2 $wednesday 07:30 730", screen.server.asked.last { it.startsWith("place") }, "back to its day and time, into its meal")
+        assertEquals(before, screen.state.shown())
+        assertEquals(emptyList(), screen.server.otherDays[thursday])
+    }
+
+    @Test
+    fun anEntryMovedToWhereItIsSendsNothing() = runTest {
+        val screen = entryScreen()
+
+        screen.state.moveEntry(oats, wednesday, "07:30")
+        settle()
+
+        assertTrue(screen.server.asked.none { it.startsWith("place") })
+        assertNull(screen.state.bar)
+    }
+
+    @Test
+    fun aMealSavedAsAComboIsMadeAndUndoDeletesIt() = runTest {
+        val screen = entryScreen()
+        val before = screen.state.shown()
+
+        screen.state.saveAsCombo(screen.state.meal("07:30"), " Breakfast bowl ")
+        settle()
+
+        assertEquals(listOf("combo 730 Breakfast bowl"), screen.server.asked.filter { it.startsWith("combo") })
+        assertEquals(mapOf(70L to "Breakfast bowl"), screen.server.combos)
+        assertTrue(screen.state.bar is DiaryState.ComboSaved)
+        assertEquals(before, screen.state.shown(), "the diary stays as it is")
+
+        screen.state.undo()
+        settle()
+
+        assertEquals(emptyMap(), screen.server.combos)
+        assertEquals(before, screen.state.shown())
+    }
+
+    @Test
+    fun aFailedRemovalShowsNoBarAndSaysWhy() = runTest {
+        val screen = entryScreen()
+        screen.server.failing["remove 2"] = AppError("No log entry with id 2")
+
+        screen.state.remove(oats)
+        advanceUntilIdle()
+
+        assertNull(screen.state.bar)
+        assertEquals(listOf("No log entry with id 2."), screen.said)
     }
 
     @Test

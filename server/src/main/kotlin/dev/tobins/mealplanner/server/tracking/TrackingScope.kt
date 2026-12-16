@@ -31,4 +31,5 @@ class TrackingScope(
     val weights = Weights(store, profiles)
     val eaten = EatenServings(store, diary, servings, picks)
     val scanning = Scanning(store, ingredients)
+    val changes = DiaryChanges(store, diary)
 }

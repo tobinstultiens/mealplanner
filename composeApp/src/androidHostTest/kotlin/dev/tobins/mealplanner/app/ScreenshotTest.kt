@@ -377,6 +377,22 @@ enum class Shot(
         presses = listOf("Scan a barcode" to "Add, scan next"), tapsAfter = listOf("Add, scan next" to "Scan the next one, or log these"),
         content = { api, _ -> DiaryScreen(api, {}, {}, remember { SeeingScanner() }) },
     ),
+    // An entry pressed (issue 524): the amount sheet with its amount selected, the keys, gram or the portion, and "Remove", "Move,
+    // copy" and "Save", drawn by the app's OverlayHost; in Dutch and at twice the font. The meal's menu behind its three dots, and
+    // the bar with "Undo" after "Copy to tomorrow".
+    DIARY_ENTRY_SHEET(diary = true, inApp = true, heightDp = 900, taps = listOf("Hummus" to "Move, copy"), content = { api, _ -> DiaryScreen(api, {}, {}) }),
+    DIARY_ENTRY_SHEET_NL(diary = true, inApp = true, dutch = true, heightDp = 900, taps = listOf("Hummus" to "Verplaats, kopieer"), content = { api, _ -> DiaryScreen(api, {}, {}) }),
+    DIARY_ENTRY_SHEET_X2(diary = true, inApp = true, fontScale = 2.0f, heightDp = 1500, taps = listOf("Hummus" to "Move, copy"), content = { api, _ -> DiaryScreen(api, {}, {}) }),
+    DIARY_MEAL_MENU(diary = true, inApp = true, heightDp = 900, presses = listOf("More for the meal of 12:30" to "Copy to tomorrow"), content = { api, _ -> DiaryScreen(api, {}, {}) }),
+    DIARY_MEAL_MENU_NL(
+        diary = true, inApp = true, dutch = true, heightDp = 900, presses = listOf("Meer voor de maaltijd van 12:30" to "Kopieer naar morgen"),
+        content = { api, _ -> DiaryScreen(api, {}, {}) },
+    ),
+    DIARY_MEAL_COPIED(
+        diary = true, inApp = true, heightDp = 900, presses = listOf("More for the meal of 12:30" to "Copy to tomorrow"),
+        tapsAfter = listOf("Copy to tomorrow" to "Copied 3 foods to Thu 19 Nov"),
+        content = { api, _ -> DiaryScreen(api, {}, {}) },
+    ),
     // A tap on an entry of a food of the account's own offers "Edit food" in its sheet (issue 501).
     DIARY_ENTRY_EDIT(heightDp = 330, content = { _, _ -> entrySheet() }),
     DIARY_ENTRY_EDIT_NL(dutch = true, heightDp = 330, content = { _, _ -> entrySheet() }),

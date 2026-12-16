@@ -54,6 +54,8 @@ import dev.tobins.mealplanner.app.recipes.summary
 import dev.tobins.mealplanner.app.shopping.shoppingRoute
 import dev.tobins.mealplanner.app.tracking.changeWeights
 import dev.tobins.mealplanner.app.tracking.diaryDay
+import dev.tobins.mealplanner.app.tracking.diaryChangeRoute
+import dev.tobins.mealplanner.app.tracking.diaryFoods
 import dev.tobins.mealplanner.app.tracking.logFoodCatalogue
 import dev.tobins.mealplanner.app.tracking.logFoodRoute
 import dev.tobins.mealplanner.app.tracking.startingCombos
@@ -236,6 +238,7 @@ class FakeBackend(
         picksRoute(method, parts, query, sent)?.let { return it }
         if (parts.getOrNull(1) == "recipes" && method != "GET") return changeRecipes(method, parts, sent)
         if (parts.getOrNull(1) == "shopping") return shoppingRoute(method, parts, sent)
+        diaryChangeRoute(method, parts, sent)?.let { return it }
         if (parts.getOrNull(1) == "diary" && parts.getOrNull(2) == "entries") return diaryEntryRoute(method, path, parts, sent)
         if (parts.getOrNull(1) == "diary" && parts.getOrNull(2) == "usual") {
             return if (method == "POST") logUsual(sent) else json.encodeToString(diaryUsual(query.getValue("time")))
@@ -275,7 +278,7 @@ class FakeBackend(
             method == "POST" && path == "/api/ingredients" -> json.encodeToString(createIngredient(sent))
             method == "PUT" && path == "/api/mappings" -> json.encodeToString(linkText(sent))
             method == "PUT" && parts.size == 3 && parts[1] == "ingredients" -> json.encodeToString(changeIngredient(parts[2].toLong(), sent))
-            path == "/api/ingredients" -> json.encodeToString(if (writing) catalogue else ingredients)
+            path == "/api/ingredients" -> json.encodeToString((if (writing) catalogue else ingredients) + (if (diary) diaryFoods else emptyList()))
             path == "/api/foods" -> json.encodeToString(foodsMatching(query.getValue("q")))
             path == "/api/products/search" -> json.encodeToString(productSearch(query.getValue("q")))
             parts.getOrNull(1) == "products" && parts.size == 4 -> json.encodeToString(productLookup(parts[2], parts[3]))
