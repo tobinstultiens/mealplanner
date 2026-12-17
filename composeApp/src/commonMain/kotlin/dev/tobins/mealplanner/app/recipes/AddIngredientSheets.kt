@@ -203,7 +203,10 @@ internal fun SearchSheet(state: RecipeEditorState, api: ApiClient, onNewProduct:
         shown.forEach { FoodRow(it, enabled = !state.busy) { state.pick(it) } }
         val unknown = state.unknownBarcode
         when {
-            unknown != null -> NothingFound(t(RecipesMsg.EDITOR_BARCODE_UNKNOWN, groupedBarcode(unknown)), words, onNewProduct)
+            unknown != null -> {
+                val message = if (state.unknownBarcodeNotAsked) RecipesMsg.EDITOR_BARCODE_NOT_ASKED else RecipesMsg.EDITOR_BARCODE_UNKNOWN
+                NothingFound(t(message, groupedBarcode(unknown)), words, onNewProduct)
+            }
             words.length >= 2 && found.isEmpty() && failed == null -> NothingFound(t(RecipesMsg.EDITOR_NOTHING_UNDER_WORD), words, onNewProduct)
         }
     }

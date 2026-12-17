@@ -688,6 +688,20 @@ enum class Shot(
         presses = listOf("Streepjescode scannen" to "is geen van je producten"),
         content = { api, _ -> RecipeEditorScreen(api, null, {}, {}, scanner = remember { SeeingScanner(barcode = UNKNOWN_BARCODE) }) },
     ),
+    // The same on a server without Open Food Facts (issue 668): the message says it was not asked.
+    RECIPE_EDITOR_SCAN_NOT_ASKED(
+        writing = true, inApp = true, heightDp = 800, profile = sampleProfile, shows = "None yet",
+        taps = listOf("Add ingredient" to "Used lately"), fillsAfter = listOf("Search a food, or type an amount and a food" to "sambal oelek"),
+        presses = listOf("Scan a barcode" to "was not asked"),
+        content = { api, _ -> RecipeEditorScreen(api, null, {}, {}, scanner = remember { SeeingScanner(barcode = FakeBackend.OFF_NOT_SET_UP) }) },
+    ),
+    RECIPE_EDITOR_SCAN_NOT_ASKED_NL(
+        writing = true, dutch = true, inApp = true, heightDp = 800, profile = sampleProfile, shows = "Nog geen",
+        taps = listOf("Ingrediënt toevoegen" to "Laatst gebruikt"),
+        fillsAfter = listOf("Zoek een voedingsmiddel, of typ een hoeveelheid en een voedingsmiddel" to "sambal oelek"),
+        presses = listOf("Streepjescode scannen" to "niet gevraagd"),
+        content = { api, _ -> RecipeEditorScreen(api, null, {}, {}, scanner = remember { SeeingScanner(barcode = FakeBackend.OFF_NOT_SET_UP) }) },
+    ),
     RECIPE_EDITOR_SCAN_PRODUCT(
         writing = true, inApp = true, heightDp = 800, profile = sampleProfile, shows = "None yet",
         taps = listOf("Add ingredient" to "Used lately"), presses = listOf("Scan a barcode" to "Add to the recipe"),
