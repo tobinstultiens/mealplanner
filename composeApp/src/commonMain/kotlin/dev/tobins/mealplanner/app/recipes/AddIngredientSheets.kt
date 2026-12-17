@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -93,8 +94,8 @@ private fun text(size: Int, weight: FontWeight = FontWeight.Normal): TextStyle =
 
 /**
  * A sheet at the bottom of the app, over the dimmed screen, with [title] read as its pane's title: Back and a tap on the
- * dimming are [onCancel]. It rises with the on-screen keyboard and, where its content is taller than the window leaves it,
- * scrolls.
+ * dimming are [onCancel]. It rises with the on-screen keyboard, stays below the status bar and, where its content is taller
+ * than the window leaves it, scrolls.
  */
 @Composable
 private fun BottomSheet(title: String, onCancel: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
@@ -106,7 +107,8 @@ private fun BottomSheet(title: String, onCancel: () -> Unit, content: @Composabl
                 .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onCancel)
                 .clearAndSetSemantics {},
         )
-        SheetColumn(title, content)
+        // Never under the status bar: with the keyboard open the sheet of a row in the recipe is taller than what is left.
+        Box(Modifier.matchParentSize().windowInsetsPadding(WindowInsets.statusBars)) { SheetColumn(title, content) }
     }
 }
 
@@ -264,8 +266,8 @@ private fun NothingFound(word: String, onNewProduct: (String) -> Unit) {
 /**
  * The amount sheet of the design: the food's name, what 100 g of it has and where it is from, and Cancel; less, the amount
  * (typed in the box, too) with its unit, and more; the chips of 100 g, the row's own unit and the food's portions; what the
- * amount adds and what one serving of the recipe becomes with it; for a row pressed, "Remove from the recipe"; and "Add to
- * the recipe" or "Change the amount".
+ * amount adds and what one serving of the recipe becomes with it; for a row pressed, the recipe's own words of it, "Another
+ * food", its group and "Remove from the recipe"; and "Add to the recipe" or "Change the amount".
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -309,8 +311,9 @@ internal fun AmountSheet(state: RecipeEditorState, byId: Map<Long, Ingredient>) 
                 val after = sheet.servingAfter(state.draft, byId)
                 Text(t(RecipesMsg.EDITOR_SERVING_BECOMES, after.kcal.roundToLong()), style = text(12), color = colors.onSurfaceVariant)
             }
-            if (sheet.changing) RowChoices(sheet, state.groupNames, state::anotherFood) { group -> state.changeAmount { it.inGroup(group) } }
             if (sheet.changing) {
+                RowWords(sheet) { typed -> state.changeAmount { it.naming(typed) } }
+                RowChoices(sheet, state.groupNames, state::anotherFood) { group -> state.changeAmount { it.inGroup(group) } }
                 Button(
                     state::removeAmountRow,
                     Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -322,6 +325,29 @@ internal fun AmountSheet(state: RecipeEditorState, byId: Map<Long, Ingredient>) 
                 Text(t(if (sheet.changing) RecipesMsg.EDITOR_CHANGE_AMOUNT else RecipesMsg.EDITOR_ADD_TO_RECIPE), style = text(15, FontWeight.Bold))
             }
         }
+    }
+}
+
+/**
+ * The recipe's own words of a row in the recipe (issue 657, the owner's "Yes, in the amount sheet"; not drawn): a small
+ * label and a field on the sheet's quiet fill, with the food's name as its hint, which is what the row reads as while it
+ * is empty. The keyboard's Done closes the keyboard, so that "Change the amount" is in sight again.
+ */
+@Composable
+private fun RowWords(sheet: IngredientAmount, onType: (String) -> Unit) {
+    val t = LocalStrings.current
+    val label = t(RecipesMsg.EDITOR_ROW_WORDS)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, Modifier.clearAndSetSemantics { }, style = text(12, FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        AppTextField(
+            sheet.shownWords, onType,
+            Modifier.fillMaxWidth(),
+            onCard = true,
+            description = label,
+            placeholder = { Text(sheet.food.name, maxLines = 1) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        )
     }
 }
 

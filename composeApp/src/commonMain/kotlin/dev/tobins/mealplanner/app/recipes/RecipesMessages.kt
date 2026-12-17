@@ -107,6 +107,7 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     EDITOR_PIECE("piece", "stuk"),
     EDITOR_ADD_TO_RECIPE("Add to the recipe", "Aan het recept toevoegen"),
     EDITOR_CHANGE_AMOUNT("Change the amount", "Hoeveelheid wijzigen"),
+    EDITOR_ROW_WORDS("Written in the recipe as", "In het recept geschreven als"),
     EDITOR_ANOTHER_FOOD("Another food", "Ander voedingsmiddel"),
     EDITOR_ROW_GROUP("Group: {0}", "Groep: {0}"),
     EDITOR_NO_GROUP("No group", "Geen groep"),
