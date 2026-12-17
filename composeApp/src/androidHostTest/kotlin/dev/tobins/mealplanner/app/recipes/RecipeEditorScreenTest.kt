@@ -15,6 +15,9 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
@@ -630,11 +633,79 @@ class RecipeEditorScreenTest {
         compose.onNode(hasText("Save") and hasClickAction()).assertIsEnabled()
     }
 
+    /** The time typed into the heading of the time's card (issue 645). */
+    private val typedTime get() = compose.onNode(hasContentDescription("Time in minutes") and hasSetTextAction())
+
+    /** The time's choice that reads [label]. */
+    private fun timeChoice(label: String) = compose.onNode(hasTestTag(TIME_CHOICE) and hasText(label))
+
+    @Test
+    fun aPressOnATimeShowsItInTheHeadingAndTheFooterAndAnotherPressClearsIt() {
+        showEditor(null)
+        waitFor("Name")
+        note("Not set").assertExists()
+
+        timeChoice("45\u00A0min").performScrollTo().performClick()
+        typedTime.assertTextEquals("45")
+        timeChoice("45\u00A0min").assertIsSelected()
+        note("0 steps · 45\u00A0min").assertExists()
+
+        timeChoice("45\u00A0min").performClick()
+        typedTime.assertTextEquals("")
+        timeChoice("45\u00A0min").assertIsNotSelected()
+        note("Not set").assertExists()
+        note("0 steps · no time set").assertExists()
+    }
+
+    @Test
+    fun aTypedTimeThatIsNoneOfTheChoicesShowsWithNoneMarkedAndIsSaved() {
+        showEditor(null)
+        waitFor("Name")
+        name("Slow stew")
+        addLine("1 egg")
+        typedTime.performScrollTo().performTextReplacement("50")
+        note("0 steps · 50\u00A0min").assertExists()
+        compose.onAllNodes(hasTestTag(TIME_CHOICE) and isSelected()).assertCountEquals(0)
+        save()
+        assertEquals(50, sent("POST", "/api/recipes").minutes)
+    }
+
+    /**
+     * A saved recipe's photo is in the card "Photo and tags" (issue 645): its place opens the page's choices of a photo, and
+     * "Remove the photo" takes it off in the editor only, as an unsaved change that a re-created activity keeps and that
+     * sends nothing before Save. Its time, one of the five, is the choice marked.
+     */
+    @Test
+    fun aSavedRecipesPhotoIsTakenOffInTheEditorOnlyUntilSave() {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            CompositionLocalProvider(LocalStrings provides Strings.English) { RecipeEditorScreen(api, 4, onDone = { saved = it }, onCancel = {}) }
+        }
+        waitFor("Photo and tags")
+        timeChoice("45\u00A0min").performScrollTo().assertIsSelected()
+        compose.onNodeWithContentDescription("Change the photo").performScrollTo().performClick()
+        waitFor("Remove the photo")
+        compose.onNodeWithText("Choose a photo").assertExists()
+        compose.onNodeWithText("Remove the photo").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Remove the photo").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithContentDescription("Add a photo").assertExists()
+
+        restoration.emulateSavedInstanceStateRestore()
+        waitFor("Photo and tags")
+        compose.onNodeWithContentDescription("Add a photo").assertExists()
+        assertTrue(backend.changes.none { "photo" in it }, backend.changes.toString())
+
+        compose.onNodeWithContentDescription("Cancel").performClick()
+        waitFor("Discard your changes?")
+    }
+
     @Test
     fun tagsAndGroupsAreSetInTheEditor() {
         showEditor(null)
         waitFor("Name")
         name("Eggs on spinach")
+        // "Add a tag" opens the field the tag is typed in (issue 645).
+        compose.onNode(hasText("Add a tag") and hasClickAction() and !hasSetTextAction()).performScrollTo().performClick()
         compose.onNode(hasText("Add a tag") and hasSetTextAction()).performScrollTo().performTextInput("quick")
         compose.onNode(hasText("Add a tag") and hasSetTextAction()).performImeAction()
         compose.onNodeWithText("New group").performScrollTo().performClick()

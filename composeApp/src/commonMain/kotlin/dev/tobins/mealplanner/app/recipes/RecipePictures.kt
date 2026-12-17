@@ -44,8 +44,11 @@ fun recipePictureAddress(serverUrl: String, imageUrl: String?): String? {
     return serverUrl.trimEnd('/') + imageUrl
 }
 
-/** What [RecipePhoto] draws; only exists for a recipe that has a photo and when photos can be loaded. */
-class RecipePicture internal constructor(internal val address: String, internal val images: RecipeImages)
+/**
+ * What [RecipePhoto] draws; only exists for a recipe that has a photo and when photos can be loaded. [source] is the photo's
+ * address on our own server, or the JPEG of one chosen in the editor and not saved yet ([chosenPicture]).
+ */
+class RecipePicture internal constructor(internal val source: Any, internal val images: RecipeImages)
 
 /**
  * The photo to show for [imageUrl], or null. Callers build two looks from this: with a photo, the
@@ -56,6 +59,10 @@ fun recipePicture(imageUrl: String?): RecipePicture? {
     val images = LocalRecipeImages.current ?: return null
     return recipePictureAddress(images.serverUrl, imageUrl)?.let { RecipePicture(it, images) }
 }
+
+/** [jpeg], a photo taken or chosen in the recipe editor and not saved yet (issue 645), to show where the recipe's goes. */
+@Composable
+fun chosenPicture(jpeg: ByteArray): RecipePicture? = LocalRecipeImages.current?.let { RecipePicture(jpeg, it) }
 
 /** The tag of every [RecipePhoto], so that a test finds where a photo is shown. */
 const val RecipePhotoTag = "recipe-photo"
@@ -68,10 +75,11 @@ const val RecipePhotoTag = "recipe-photo"
 fun RecipePhoto(picture: RecipePicture, modifier: Modifier = Modifier, corner: Dp = 8.dp) {
     val context = LocalPlatformContext.current
     val token = picture.images.accessToken()
-    val request = remember(picture.address, token, context) {
+    val request = remember(picture.source, token, context) {
         ImageRequest.Builder(context)
-            .data(picture.address)
-            .apply { token?.let { httpHeaders(NetworkHeaders.Builder().set("Authorization", "Bearer $it").build()) } }
+            .data(picture.source)
+            // Only an address of our own server goes with the token; a photo on the phone is read from memory.
+            .apply { if (picture.source is String) token?.let { httpHeaders(NetworkHeaders.Builder().set("Authorization", "Bearer $it").build()) } }
             .build()
     }
     Box(modifier.testTag(RecipePhotoTag).clip(RoundedCornerShape(corner)).background(MaterialTheme.colorScheme.surfaceVariant)) {

@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.MappingRequest
+import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeInput
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.CommonMsg
@@ -32,6 +33,10 @@ import kotlinx.serialization.Serializable
  * of "Add ingredient" (issue 639): the search ([searching], with the foods used lately and the line typed into it read by
  * the server, [quick]) and the amount sheet of a food picked or a counted row pressed ([amount]). What is typed in the
  * other fields, which dialog is open and where the focus is stay with the composable.
+ *
+ * The recipe's photo (issue 645) is changed here as on the recipe's page, but stored only on Save, with the recipe: a photo
+ * taken or chosen ([newPhoto]) or the recipe's own taken off ([photoRemoved]) is sent once the recipe is saved, so that
+ * Cancel stores nothing, for a new recipe and for a saved one alike; both calls are the page's own.
  */
 internal class RecipeEditorState(
     private val server: RecipeEditorServer,
@@ -50,7 +55,9 @@ internal class RecipeEditorState(
      * server answered) and whether its text had no ingredient, which is said once ([sayNoIngredients]). The numbers card
      * keeps whether it shows the whole recipe ([wholeRecipe]) or one serving. An open search sheet keeps what is typed in it
      * ([searching]) and an open amount sheet the food and the amount as they are ([amount]), issue 639. The step pressed open
-     * is [openStep] (issue 641); its words as typed are in the draft.
+     * is [openStep] (issue 641); its words as typed are in the draft. The recipe's own picture as loaded is [picture]; a
+     * photo chosen and not saved yet is held by [ChosenPhotos] under [photoKey], and [photoRemoved] says the recipe's own is
+     * to be taken off on Save (issue 645).
      */
     @Serializable
     data class Place(
@@ -63,6 +70,9 @@ internal class RecipeEditorState(
         val searching: String? = null,
         val amount: IngredientAmount? = null,
         val openStep: Int? = null,
+        val picture: String? = null,
+        val photoKey: String? = null,
+        val photoRemoved: Boolean = false,
     ) {
         companion object {
             /**
@@ -119,7 +129,54 @@ internal class RecipeEditorState(
         private set
 
     /** What the screen keeps over a re-created activity. */
-    val place: Place get() = Place(draft, baseline, savedId, toRead, sayNoIngredients, wholeRecipe, searching, amount, openStep)
+    val place: Place
+        get() = Place(draft, baseline, savedId, toRead, sayNoIngredients, wholeRecipe, searching, amount, openStep, picture, photoKey, photoRemoved)
+
+    /** The saved recipe's own picture, its address on the server as the server gives it; null for none and for a new recipe. */
+    var picture: String? by mutableStateOf(place.picture)
+        private set
+
+    /** Under what [ChosenPhotos] holds [newPhoto]; null without one. */
+    private var photoKey: String? = place.photoKey?.takeIf { ChosenPhotos[it] != null }
+
+    /**
+     * The photo taken or chosen in the editor and not saved yet, a JPEG; null for none. It lives through a re-created activity
+     * but not through the end of the app's process, after which the editor is back to the recipe's own picture.
+     */
+    var newPhoto: ByteArray? by mutableStateOf(photoKey?.let { ChosenPhotos[it] })
+        private set
+
+    /** Whether the recipe's own [picture] is to be taken off on Save. */
+    var photoRemoved: Boolean by mutableStateOf(place.photoRemoved)
+        private set
+
+    /** Whether the recipe will have a picture once saved: one chosen here, or its own that was not taken off. */
+    val hasPhoto: Boolean get() = newPhoto != null || (picture != null && !photoRemoved)
+
+    /** "Take a photo" or "Choose a photo": [jpeg] is the recipe's photo once it is saved. */
+    fun choosePhoto(jpeg: ByteArray) {
+        if (saving) return
+        photoKey = ChosenPhotos.keep(jpeg)
+        newPhoto = jpeg
+        photoRemoved = false
+    }
+
+    /** "Remove the photo": the one chosen here goes, and the recipe's own is taken off on Save. */
+    fun removePhoto() {
+        if (saving) return
+        photoKey?.let(ChosenPhotos::drop)
+        photoKey = null
+        newPhoto = null
+        photoRemoved = picture != null
+    }
+
+    /** Whether something differs from the recipe as it was loaded or saved: the draft, or its photo. */
+    val unsaved: Boolean get() = baseline.let { it != null && (draft != it || newPhoto != null || photoRemoved) }
+
+    /** A press on one of the time's choices ([TIME_CHOICES]): it sets the time, or clears it when it was the time already. */
+    fun chooseTime(minutes: Int) {
+        draft = draft.timing(if (draft.minutes == minutes) "" else minutes.toString())
+    }
 
     /** The search sheet "Add an ingredient" while it is open (issue 639): what is typed in it; null while it is closed. */
     var searching: String? by mutableStateOf(place.searching)
@@ -257,6 +314,7 @@ internal class RecipeEditorState(
             is Load.Ready -> {
                 draft = result.value.toDraft()
                 baseline = draft
+                picture = result.value.summary.imageUrl
             }
             is Load.Failed -> recipeFailed = result
             Load.Loading -> Unit
@@ -539,7 +597,9 @@ internal class RecipeEditorState(
     }
 
     /**
-     * Saves the draft as it is now: a new recipe is made once, a saved one changed. Calls [onSaved] when it went through.
+     * Saves the draft as it is now: a new recipe is made once, a saved one changed; then a photo chosen is sent, or the one
+     * taken off is removed (issue 645). Calls [onSaved] when all of it went through. When the photo did not, the recipe is
+     * saved and the editor stays with the photo still to send, which a next Save sends; why is said.
      * A group without a row is not kept by the server: nothing is saved yet, and [askingAbout] names it (issue 549).
      */
     fun save() {
@@ -554,7 +614,15 @@ internal class RecipeEditorState(
                 is Load.Ready -> {
                     val saved = result.value.summary
                     savedId = saved.id
-                    onSaved(saved.id)
+                    picture = saved.imageUrl
+                    val photoFailed = sendPhoto(saved.id)
+                    if (photoFailed == null) {
+                        onSaved(saved.id)
+                    } else {
+                        baseline = sent
+                        saving = false
+                        say(photoFailed)
+                    }
                 }
                 is Load.Failed -> {
                     saving = false
@@ -565,8 +633,53 @@ internal class RecipeEditorState(
         }
     }
 
+    /** Sends the photo's change of the saved recipe [id], if there is one; why it failed, null when it did not. */
+    private suspend fun sendPhoto(id: Long): String? {
+        val jpeg = newPhoto
+        val send: suspend () -> RecipeDetail = when {
+            jpeg != null -> { { server.setPhoto(id, jpeg) } }
+            photoRemoved -> { { server.removePhoto(id) } }
+            else -> return null
+        }
+        return when (val result = load { send() }) {
+            is Load.Ready -> {
+                picture = result.value.summary.imageUrl
+                photoKey?.let(ChosenPhotos::drop)
+                photoKey = null
+                newPhoto = null
+                photoRemoved = false
+                null
+            }
+            is Load.Failed -> PHOTO_REASONS[result.reason]?.let { strings()(it) } ?: changeFailureSentence(result, RecipesMsg.PHOTO_FAILED)
+            Load.Loading -> null
+        }
+    }
+
     private companion object {
         /** A pause in typing before the typed line is read, as the search waits ([FoodSearchState]). */
         const val READ_PAUSE_MILLIS = 300L
+    }
+}
+
+/** The time's choices in minutes, as `docs/design/recipe-editor-ux/Steps.dc.html` draws them; any other is typed. */
+internal val TIME_CHOICES = listOf(15, 30, 45, 60, 90)
+
+/**
+ * The photo chosen in the recipe editor and not saved yet (issue 645), kept here and not in the editor's saved state: a JPEG
+ * of a few hundred KB is too much for what Android keeps of a re-created activity, which holds about 1 MB for all of it.
+ * So it lives through a turned phone, and not through the end of the app's process. One at a time: a new one replaces it.
+ */
+internal object ChosenPhotos {
+    private var kept: Pair<String, ByteArray>? = null
+    private var next = 0L
+
+    /** Holds [jpeg] in place of the one held before; the key to it. */
+    fun keep(jpeg: ByteArray): String = "photo-${++next}".also { kept = it to jpeg }
+
+    operator fun get(key: String): ByteArray? = kept?.takeIf { it.first == key }?.second
+
+    /** Lets go of the photo held under [key]. */
+    fun drop(key: String) {
+        if (kept?.first == key) kept = null
     }
 }

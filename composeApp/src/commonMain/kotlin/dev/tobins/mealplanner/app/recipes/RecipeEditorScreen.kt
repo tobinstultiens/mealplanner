@@ -48,6 +48,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
@@ -90,6 +91,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -148,13 +150,15 @@ import kotlinx.serialization.builtins.nullable
  * Writes a recipe (issue 342), or edits one of mine ([recipeId] set), also one taken from the cooking site, as
  * `docs/design/recipes-ux/New.dc.html` draws it (issue 534), with the numbers and the adding of
  * `docs/design/recipe-editor-ux/` (issues 638 and 639): the name, the numbers card ([NumbersCard]) with the servings, the
- * ingredients as one row each with "Add ingredient" and "Paste a list" under them, the steps, the time, the tags, and a
- * footer with one serving's calories and "Save"; scrolled past the card, the slim bar ([SlimBar]) keeps the numbers in view.
+ * ingredients as one row each with "Add ingredient" and "Paste a list" under them, the steps, the card of the time, the
+ * photo and the tags ([TimePhotoAndTags], issue 645), and a footer with one serving's calories and "Save"; scrolled past
+ * the card, the slim bar ([SlimBar]) keeps the numbers in view.
  * "Add ingredient" opens the search sheet and a food found the amount sheet ([SearchSheet], [AmountSheet]); a counted row
  * opens its amount sheet. A row whose food is not known opens the sheet "Which food is …?" ([FoodSheet]), and any other that
  * does not count opens what changes its amount, unit, food, text and group ([RowDialog]). Pasted lines are read as before
- * ([RecipeEditorState.paste]). Groups and the tags sit below the rows and the steps, as before the redesign; what is not
- * changed (the meal types, which no screen shows) is saved as it was ([DraftRow.input]).
+ * ([RecipeEditorState.paste]). Groups stay with the rows, as before the redesign; what is not changed (the meal types,
+ * which no screen shows) is saved as it was ([DraftRow.input]). Save closes the editor and the recipe's page opens; the
+ * design's sheet "Saved to my recipes" is not built (issue 645).
  *
  * A new recipe starts empty, or with [pasted], a recipe read from a text (issue 536): filled in and not saved, its
  * ingredient lines read as typed ones are ([RecipeEditorState.Place.pasted]), or with [copied], one of the account's recipes
@@ -202,7 +206,14 @@ fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit,
     val byId = remember(ingredients) { ingredients.orEmpty().associateBy { it.id } }
     val ready = state.ready
     // One that could not be loaded has nothing to lose.
-    val leave = UnsavedChangesGuard(state.baseline != null && state.draft != state.baseline, onCancel)
+    val leave = UnsavedChangesGuard(state.unsaved, onCancel)
+    // A photo is taken or chosen as on the recipe's page (issue 538), and kept until Save (issue 645); where it cannot be
+    // ([picker] null, the browser), the card shows the recipe's picture alone.
+    var photoMenuOpen by rememberSaveable { mutableStateOf(false) }
+    val picker = rememberRecipePhotoPicker(
+        onPicked = state::choosePhoto,
+        onProblem = { problem -> scope.launch { snackbar.showSnackbar(latestStrings(problem.message())) } },
+    )
     // The keyboard makes room below the column instead of sliding the window, title and footer, up under the status bar.
     KeyboardMakesRoom()
 
@@ -283,10 +294,7 @@ fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit,
                         onNewGroup = { opening { newGroup = true } },
                     )
                     Steps(state, enabled)
-                    // The time stays a typed field until its own issue; with the servings in the numbers card it sits
-                    // after the steps, where the design has it.
-                    TimeCard(state.draft.time, enabled, Modifier.fillMaxWidth()) { state.draft = state.draft.timing(it) }
-                    TagsEditor(state.draft.tags, enabled) { state.draft = state.draft.copy(tags = it) }
+                    TimePhotoAndTags(state, enabled, onPhoto = { opening { photoMenuOpen = true } }.takeIf { picker != null })
                 }
                 if (cardBottom <= viewTop) SlimBar(numbers)
             }
@@ -343,6 +351,16 @@ fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit,
                 state.draft = state.draft.ungrouping(from)
                 renaming = null
             },
+        )
+    }
+    if (photoMenuOpen && picker != null) {
+        PhotoMenuSheet(
+            state.draft.title.oneLine().ifEmpty { t(if (recipeId == null) RecipesMsg.NEW_RECIPE else RecipesMsg.EDIT_RECIPE) },
+            canPhotograph = picker.canPhotograph,
+            canRemove = state.hasPhoto,
+            // Nothing is stored until Save, and Cancel brings the photo back: no question first, unlike the page.
+            actions = PhotoMenuActions(onTake = picker::photograph, onChoose = picker::choose, onRemove = state::removePhoto),
+            onDismiss = { photoMenuOpen = false },
         )
     }
     if (state.askingAbout.isNotEmpty()) {
@@ -409,36 +427,6 @@ internal fun Servings(count: Int, enabled: Boolean, modifier: Modifier = Modifie
             StepButton("−", t(RecipesMsg.EDITOR_FEWER_SERVINGS), enabled && count > 1, colors.onSurface, colors.onSurfaceVariant) { onStep(-1) }
             Text(count.toString(), Modifier.defaultMinSize(minWidth = 18.dp), style = text(16, FontWeight.Bold), textAlign = TextAlign.Center)
             StepButton("+", t(RecipesMsg.EDITOR_MORE_SERVINGS), enabled && count < MAX_SERVINGS, colors.onSurface, colors.onSurfaceVariant) { onStep(1) }
-        }
-    }
-}
-
-/**
- * How long the recipe takes, typed in minutes into the card's field ([RecipeDraft.timing]), with "min" after it; "Not set"
- * while it is empty. The keyboard is the one of numbers.
- */
-@Composable
-private fun TimeCard(time: String, enabled: Boolean, modifier: Modifier, onTime: (String) -> Unit) {
-    val t = LocalStrings.current
-    val label = t(RecipesMsg.EDITOR_TIME)
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    FieldCard(label, modifier.padding(end = 14.dp)) {
-        val style = text(16, FontWeight.Bold)
-        Row(Modifier.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-            // Empty, the field lies over "Not set", as wide as it, so that a tap on the words types the time; else it is as wide as its digits.
-            Box(contentAlignment = Alignment.CenterEnd) {
-                if (time.isEmpty()) Text(t(RecipesMsg.EDITOR_TIME_NOT_SET), style = style, color = muted, maxLines = 1)
-                BasicTextField(
-                    time, onTime,
-                    (if (time.isEmpty()) Modifier.matchParentSize() else Modifier.width(IntrinsicSize.Min)).semantics { contentDescription = label },
-                    enabled = enabled,
-                    singleLine = true,
-                    textStyle = style.copy(color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                )
-            }
-            if (time.isNotEmpty()) Text(" " + t(RecipesMsg.TIME_UNIT), style = style, maxLines = 1)
         }
     }
 }
@@ -1436,10 +1424,217 @@ internal fun GroupNaming(title: String, name: String, onName: (String) -> Unit, 
     }
 }
 
-/** The recipe's tags, in a card: a tap on one takes it off, and the field adds one with Enter or "Add". */
+/**
+ * The card under the steps, as `docs/design/recipe-editor-ux/Steps.dc.html` draws it (issue 645): "Time" with the time or
+ * "Not set" at the end of its heading and the five choices under it, then "Photo and tags" with the photo's place and the
+ * tags as chips with "Add a tag". One press on a choice sets the time and a press on the chosen one clears it; another
+ * number of minutes is typed into the heading's time itself ([TypedTime]), which then shows with no choice marked. The
+ * photo's place opens the photo's choices ([onPhoto]); without them (the browser) it shows the recipe's picture alone, and
+ * without a picture the card's second part is the tags only.
+ */
+@Composable
+private fun TimePhotoAndTags(state: RecipeEditorState, enabled: Boolean, onPhoto: (() -> Unit)?) {
+    val t = LocalStrings.current
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val minutes = state.draft.minutes
+    AppCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(t(RecipesMsg.EDITOR_TIME), Modifier.weight(1f).padding(end = 8.dp), style = text(13, FontWeight.SemiBold), color = muted)
+                TypedTime(state.draft.time, enabled) { state.draft = state.draft.timing(it) }
+            }
+            TimeChoices(minutes, enabled, state::chooseTime)
+            val chosen = state.newPhoto
+            val own = state.picture.takeIf { !state.photoRemoved }
+            val withPhoto = onPhoto != null || chosen != null || own != null
+            Text(
+                t(if (withPhoto) RecipesMsg.EDITOR_PHOTO_AND_TAGS else RecipesMsg.EDITOR_TAGS),
+                Modifier.heightIn(min = 40.dp).padding(top = 4.dp).wrapContentHeight(),
+                style = text(13, FontWeight.SemiBold), color = muted,
+            )
+            val photo = @Composable {
+                if (withPhoto) PhotoSlot(chosen?.let { chosenPicture(it) } ?: recipePicture(own), hasPhoto = state.hasPhoto, enabled, onPhoto)
+            }
+            var addingTag by rememberSaveable { mutableStateOf(false) }
+            val changeTags = { tags: List<String> -> state.draft = state.draft.copy(tags = tags) }
+            val tags = @Composable { modifier: Modifier -> TagChips(state.draft.tags, enabled, addingTag, modifier, onAdd = { addingTag = true }, onChange = changeTags) }
+            // The tags beside the photo, as drawn; at the largest fonts under it, where beside it a word would not fit.
+            if (!withPhoto) {
+                tags(Modifier.fillMaxWidth())
+            } else if (LocalDensity.current.fontScale <= 1.5f) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    photo()
+                    tags(Modifier.weight(1f))
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    photo()
+                    tags(Modifier.fillMaxWidth())
+                }
+            }
+            // The field of "Add a tag" under them, as wide as the card.
+            if (addingTag) TagField(state.draft.tags, enabled, onDone = { addingTag = false }, onChange = changeTags)
+        }
+    }
+}
+
+/**
+ * The time at the end of the card's heading, in the heading's small type: the minutes typed into it ([RecipeDraft.timing])
+ * with "min" after them, or "Not set". It is a field: a press on it, also on "min", types another number of minutes than the
+ * five choices, on the keyboard of numbers.
+ */
+@Composable
+private fun TypedTime(time: String, enabled: Boolean, onTime: (String) -> Unit) {
+    val t = LocalStrings.current
+    val focus = remember { FocusRequester() }
+    val style = text(12)
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier.heightIn(min = 40.dp).clickable(enabled = enabled, onClickLabel = t(RecipesMsg.EDITOR_TIME_TYPED)) { runCatching { focus.requestFocus() } }
+            .padding(start = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Empty, the field lies over "Not set", as wide as it, so that a tap on the words types the time; else it is as wide as its digits.
+        Box(contentAlignment = Alignment.CenterEnd) {
+            if (time.isEmpty()) Text(t(RecipesMsg.EDITOR_TIME_NOT_SET), style = style, color = muted, maxLines = 1)
+            BasicTextField(
+                time, onTime,
+                (if (time.isEmpty()) Modifier.matchParentSize() else Modifier.width(IntrinsicSize.Min)).focusRequester(focus)
+                    .semantics { contentDescription = t(RecipesMsg.EDITOR_TIME_TYPED) },
+                enabled = enabled,
+                singleLine = true,
+                textStyle = style.copy(color = muted, textAlign = TextAlign.End),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            )
+        }
+        if (time.isNotEmpty()) Text(" " + t(RecipesMsg.TIME_UNIT), style = style, color = muted, maxLines = 1)
+    }
+}
+
+/** The tag of a time's choice, by which a test finds them apart from the footer's time. */
+internal const val TIME_CHOICE = "time choice"
+
+/**
+ * The five times ([TIME_CHOICES]) as buttons of equal width, the one that is the recipe's time filled in forest: five side
+ * by side, or as many in a row as fit their words on one line (a large font), as the macro tiles go to fewer columns.
+ */
+@Composable
+private fun TimeChoices(minutes: Int?, enabled: Boolean, onChoose: (Int) -> Unit) {
+    val t = LocalStrings.current
+    val app = MaterialTheme.appColors
+    Layout(
+        content = {
+            TIME_CHOICES.forEach { choice ->
+                val chosen = choice == minutes
+                Box(
+                    Modifier.testTag(TIME_CHOICE).heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).background(if (chosen) app.forest else app.quietFill)
+                        .clickable(enabled = enabled, role = Role.Button) { onChoose(choice) }
+                        .semantics { selected = chosen }
+                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        t(RecipesMsg.TIME_MINUTES, choice), style = text(13, FontWeight.SemiBold), textAlign = TextAlign.Center,
+                        color = if (chosen) app.onForest else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) { measurables, constraints ->
+        val gap = 6.dp.roundToPx()
+        val width = constraints.maxWidth
+        fun columnWidth(columns: Int) = (width - gap * (columns - 1)) / columns
+        val widest = measurables.maxOf { it.maxIntrinsicWidth(Constraints.Infinity) }
+        val columns = listOf(5, 3, 2).firstOrNull { widest <= columnWidth(it) } ?: 1
+        val each = columnWidth(columns)
+        val lines = measurables.chunked(columns).map { line ->
+            val height = line.maxOf { it.minIntrinsicHeight(each) }
+            line.map { it.measure(Constraints.fixed(each, height)) }
+        }
+        val total = lines.sumOf { line -> line.first().height } + gap * (lines.size - 1)
+        layout(width, total) {
+            var y = 0
+            lines.forEach { line ->
+                line.forEachIndexed { i, placeable -> placeable.place(i * (each + gap), y) }
+                y += line.first().height + gap
+            }
+        }
+    }
+}
+
+/**
+ * The photo's place of the design, 84 by 64: the [picture] (one chosen and not saved yet, or the recipe's own), or "Photo"
+ * on the picture's ground. With [onPhoto] a press opens the photo's choices, read as "Add a photo" or "Change the photo"
+ * ([hasPhoto]); without it, it is only shown.
+ */
+@Composable
+private fun PhotoSlot(picture: RecipePicture?, hasPhoto: Boolean, enabled: Boolean, onPhoto: (() -> Unit)?) {
+    val t = LocalStrings.current
+    val shape = RoundedCornerShape(14.dp)
+    val label = t(if (hasPhoto) RecipesMsg.CHANGE_PHOTO else RecipesMsg.ADD_A_PHOTO)
+    Box(
+        Modifier.size(width = 84.dp, height = 64.dp).clip(shape).background(MaterialTheme.appColors.picture)
+            .then(
+                if (onPhoto == null) Modifier
+                else Modifier.clickable(enabled = enabled, onClickLabel = label, role = Role.Button, onClick = onPhoto).semantics { contentDescription = label },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (picture != null) {
+            RecipePhoto(picture, Modifier.fillMaxSize(), corner = 14.dp)
+        } else {
+            Text(t(RecipesMsg.EDITOR_PHOTO), Modifier.clearAndSetSemantics { }, style = text(12), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+    }
+}
+
+/**
+ * The recipe's tags as chips on the quiet fill, each taken off by a press (its cross says so), and "Add a tag" after them
+ * while its field is not open ([adding]).
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TagsEditor(tags: List<String>, enabled: Boolean, onChange: (List<String>) -> Unit) {
+private fun TagChips(tags: List<String>, enabled: Boolean, adding: Boolean, modifier: Modifier, onAdd: () -> Unit, onChange: (List<String>) -> Unit) {
+    val t = LocalStrings.current
+    val app = MaterialTheme.appColors
+    val colors = MaterialTheme.colorScheme
+    FlowRow(
+        modifier,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        tags.forEach { tag ->
+            InputChip(
+                selected = false,
+                onClick = { onChange(tags - tag) },
+                enabled = enabled,
+                label = { Text(tag, style = text(13, FontWeight.Medium)) },
+                trailingIcon = { Icon(AppIcons.Close, t(RecipesMsg.EDITOR_REMOVE_TAG, tag), Modifier.size(16.dp)) },
+                shape = RoundedCornerShape(16.dp),
+                colors = InputChipDefaults.inputChipColors(containerColor = app.quietFill, labelColor = colors.onSurface, trailingIconColor = colors.onSurfaceVariant),
+                border = null,
+            )
+        }
+        if (!adding) {
+            TextButton(
+                onAdd, Modifier.heightIn(min = 44.dp), enabled = enabled,
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                colors = ButtonDefaults.textButtonColors(contentColor = app.greenText),
+            ) { Text(t(RecipesMsg.EDITOR_ADD_TAG), style = text(13, FontWeight.SemiBold)) }
+        }
+    }
+}
+
+/**
+ * The field "Add a tag" opens, the way the tags were typed before the design: it has the focus as it opens, Enter or "Add"
+ * adds the tag typed, and it stays for the next one; left empty it closes ([onDone]). "Add" is beside it where both fit,
+ * and under it at the largest fonts.
+ */
+@Composable
+private fun TagField(tags: List<String>, enabled: Boolean, onDone: () -> Unit, onChange: (List<String>) -> Unit) {
     val t = LocalStrings.current
     var typed by rememberSaveable { mutableStateOf("") }
     fun add() {
@@ -1447,35 +1642,35 @@ private fun TagsEditor(tags: List<String>, enabled: Boolean, onChange: (List<Str
         if (tag.isNotEmpty() && tag !in tags) onChange(tags + tag)
         typed = ""
     }
-    AppCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(t(RecipesMsg.EDITOR_TAGS), style = text(13, FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (tags.isNotEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Related)) {
-                    tags.forEach { tag ->
-                        InputChip(
-                            selected = false,
-                            onClick = { onChange(tags - tag) },
-                            enabled = enabled,
-                            label = { Text(tag) },
-                            trailingIcon = { Icon(AppIcons.Close, t(RecipesMsg.EDITOR_REMOVE_TAG, tag), Modifier.size(18.dp)) },
-                        )
-                    }
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Related), verticalAlignment = Alignment.CenterVertically) {
-                AppTextField(
-                    typed, { typed = it },
-                    onCard = true,
-                    label = { Text(t(RecipesMsg.EDITOR_ADD_TAG)) },
-                    enabled = enabled,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { add() }),
-                    modifier = Modifier.weight(1f),
-                )
-                SecondaryButton(::add, enabled = enabled && typed.isNotBlank()) { Text(t(CommonMsg.ADD)) }
-            }
+    val focus = remember { FocusRequester() }
+    var hadFocus by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    val field = @Composable { modifier: Modifier ->
+        AppTextField(
+            typed, { typed = it },
+            modifier.focusRequester(focus).onFocusChanged {
+                if (it.isFocused) hadFocus = true else if (hadFocus && typed.isBlank()) onDone()
+            },
+            onCard = true,
+            label = { Text(t(RecipesMsg.EDITOR_ADD_TAG)) },
+            enabled = enabled,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { add() }),
+        )
+    }
+    val addButton = @Composable { modifier: Modifier ->
+        SecondaryButton(::add, modifier, enabled = enabled && typed.isNotBlank()) { Text(t(CommonMsg.ADD)) }
+    }
+    if (LocalDensity.current.fontScale <= 1.5f) {
+        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(Spacing.Related), verticalAlignment = Alignment.CenterVertically) {
+            field(Modifier.weight(1f))
+            addButton(Modifier)
+        }
+    } else {
+        Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(Spacing.Related)) {
+            field(Modifier.fillMaxWidth())
+            addButton(Modifier.fillMaxWidth())
         }
     }
 }

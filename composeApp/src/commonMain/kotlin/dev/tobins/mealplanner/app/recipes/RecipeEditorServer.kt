@@ -44,6 +44,12 @@ internal interface RecipeEditorServer {
     suspend fun createRecipe(input: RecipeInput): RecipeDetail
 
     suspend fun updateRecipe(id: Long, input: RecipeInput): RecipeDetail
+
+    /** Makes [jpeg] the photo of the saved recipe [id], the call of the recipe's page (issue 538), once the editor saved it (issue 645). */
+    suspend fun setPhoto(id: Long, jpeg: ByteArray): RecipeDetail
+
+    /** Takes the picture off the saved recipe [id], as the recipe's page does. */
+    suspend fun removePhoto(id: Long): RecipeDetail
 }
 
 /** The editor's server: these calls on this client. */
@@ -59,5 +65,7 @@ internal fun ApiClient.recipeEditorServer(): RecipeEditorServer {
         override suspend fun usedLately() = api.usedLately()
         override suspend fun createRecipe(input: RecipeInput) = api.createRecipe(input)
         override suspend fun updateRecipe(id: Long, input: RecipeInput) = api.updateRecipe(id, input)
+        override suspend fun setPhoto(id: Long, jpeg: ByteArray) = api.setRecipePhoto(id, jpeg)
+        override suspend fun removePhoto(id: Long) = api.removeRecipePhoto(id)
     }
 }
