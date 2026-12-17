@@ -134,9 +134,9 @@ data class IngredientAmount(
      * The sheet of the same row with another food ("Another food", issue 639), of which nothing is in the recipe until
      * "Change the amount". The amount and unit stay when they count for the new food ("300 g", "2 tbsp" of another oil); a
      * unit that does not ("1 lemon" given to olive oil) becomes what it weighed, in the new food's base unit (100 g), and one
-     * whose weight is not known either the amount the new food starts in. The recipe's own words stay the row's, unless the
-     * row was named after its food, which it then is after the new one, as the row's dialog did. Words typed in the sheet stay,
-     * also the old food's name; a field emptied is the new food's name ([wordsKept]).
+     * whose weight is not known either the amount the new food starts in. The recipe's own words are cleared (issue 701): the
+     * row reads as the new food's name, also a row that came from a pasted line, and the sheet's field shows empty; "finely
+     * chopped" is typed again if it still applies. The same food chosen again changes nothing, words included.
      */
     fun withFood(found: Found, catalogue: List<Ingredient>): IngredientAmount = when (found) {
         is Found.Mine -> withIngredient(found.ingredient, null, null)
@@ -147,14 +147,15 @@ data class IngredientAmount(
     fun withProduct(product: IngredientInput): IngredientAmount = withIngredient(productIngredient(product), null, product)
 
     private fun withIngredient(next: Ingredient, made: Food?, product: IngredientInput?): IngredientAmount {
-        val text = if (row.text.isBlank() || row.text == food.name) next.name else row.text
+        val same = next.id == food.id && next.id != NEW_FOOD_ID
+        val text = if (!same || row.text.isBlank()) next.name else row.text
         val kept = row.copy(ingredientId = next.id, text = text, converted = null)
         val nextBase = if (next.values?.basis == FoodBasis.PER_100_ML) "ml" else "g"
         val weighed = row.amountValue?.let { weightOf(it, row.unit ?: PIECE) }
             ?.let { kept.copy(amount = amountText(it), unit = baseUnit).inUnit(nextBase, next).copy(converted = null) }
         val starting = startingAmount(next).let { (amount, unit) -> kept.copy(amount = amountText(amount), unit = unit) }
         val moved = listOfNotNull(kept, weighed, starting).first { it.count(next) == RowCount.COUNTED || it === starting }
-        return copy(food = next, newFood = made, newProduct = product, row = moved, opened = moved).wordsKept()
+        return copy(food = next, newFood = made, newProduct = product, row = moved, opened = moved, words = if (same) words else null).wordsKept()
     }
 
     /** The row under [group] (a heading of the recipe; null for none), which "Change the amount" moves it to. */

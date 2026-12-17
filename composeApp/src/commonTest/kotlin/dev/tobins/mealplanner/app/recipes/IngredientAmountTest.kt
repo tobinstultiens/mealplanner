@@ -141,14 +141,14 @@ class IngredientAmountTest {
         // 300 g of chicken given to the coconut milk: 300 of its unit, ml, would not be grams; the weight carries over as is.
         val chickenRow = DraftRow(3, "300", "g", "chicken thighs", chicken.id, "Stew")
         val toLemon = IngredientAmount.changing(chickenRow, chicken).withFood(Found.Mine(lemon), catalogue)
-        assertEquals(listOf("300", "g", "chicken thighs", lemon.id, "Stew"), toLemon.row.let { listOf(it.amount, it.unit, it.text, it.ingredientId, it.group) })
+        assertEquals(listOf("300", "g", "Lemon", lemon.id, "Stew"), toLemon.row.let { listOf(it.amount, it.unit, it.text, it.ingredientId, it.group) })
         assertTrue(toLemon.changing)
         assertEquals(3, toLemon.row.key)
 
         // "1 lemon" given to the olive oil: a lemon is no unit of oil, so what it weighed, 100 g.
         val lemonRow = DraftRow(5, "1", "lemon", "juiced", lemon.id, null)
         val toOil = IngredientAmount.changing(lemonRow, lemon).withFood(Found.Mine(oil), catalogue)
-        assertEquals(listOf("100", "g", "juiced"), toOil.row.let { listOf(it.amount, it.unit, it.text) })
+        assertEquals(listOf("100", "g", "Olive oil"), toOil.row.let { listOf(it.amount, it.unit, it.text) })
         assertEquals(900.0, toOil.adds()!!.kcal, 1e-9)
         assertEquals(listOf("g"), toOil.chips.map { it.name }, "no chip of the lemon's unit any more")
 
@@ -177,18 +177,18 @@ class IngredientAmountTest {
     }
 
     @Test
-    fun wordsTypedStayWithAnotherFoodAndTheOwnUnitAndAnEmptiedRowIsNamedAfterTheNewFood() {
+    fun wordsTypedStayWithTheOwnUnitAndAnotherFoodClearsThemAndSoDoesAnEmptiedRow() {
         val row = DraftRow(5, "1", "lemon", "juiced", lemon.id, null)
         val typed = IngredientAmount.changing(row, lemon).naming("squeezed")
         val toOil = typed.withFood(Found.Mine(oil), catalogue)
-        assertEquals(listOf("squeezed", "squeezed"), listOf(toOil.row.text, toOil.shownWords))
+        assertEquals(listOf("Olive oil", ""), listOf(toOil.row.text, toOil.shownWords), "issue 701: the words typed for the old food go")
 
         // Grams chosen, then the row's own unit again: the words typed stay.
         val back = typed.choosing(typed.chips.first()).let { it.choosing(it.chips.single { chip -> chip.ownUnit }) }
         assertEquals(listOf("1", "lemon", "squeezed"), back.row.let { listOf(it.amount, it.unit, it.text) })
 
         val emptied = typed.naming(" ").withFood(Found.Mine(chicken), catalogue)
-        assertEquals(listOf("Chicken thigh fillet", " "), listOf(emptied.row.text, emptied.shownWords))
+        assertEquals(listOf("Chicken thigh fillet", ""), listOf(emptied.row.text, emptied.shownWords))
     }
 
     @Test
@@ -211,23 +211,42 @@ class IngredientAmountTest {
         assertEquals("lemon", inLemons.row.label(lemon))
         assertNull(inLemons.row.ownWords(lemon), "nothing more than the food under its name")
 
-        // Typed, 100 g, the own unit again, then another food: the field and the row agree at every step.
+        // Typed, 100 g, the own unit again: the field and the row agree at every step; another food then clears both.
         var sheet = row.naming("zest only")
-        for (step in listOf<(IngredientAmount) -> IngredientAmount>({ it.grams() }, { it.choosing(it.chips.single { chip -> chip.ownUnit }) }, { it.withFood(Found.Mine(oil), catalogue) }, { it.more() })) {
+        for (step in listOf<(IngredientAmount) -> IngredientAmount>({ it.grams() }, { it.choosing(it.chips.single { chip -> chip.ownUnit }) })) {
             sheet = step(sheet)
             assertEquals(listOf("zest only", "zest only"), listOf(sheet.row.text, sheet.shownWords))
         }
+        sheet = sheet.withFood(Found.Mine(oil), catalogue).more()
+        assertEquals(listOf("Olive oil", ""), listOf(sheet.row.text, sheet.shownWords))
         assertEquals(oil.id, sheet.row.ingredientId)
     }
 
     @Test
-    fun theOldFoodsNameTypedStaysWithAnotherFoodAndAFieldLeftAloneFollowsIt() {
+    fun theOldFoodsNameTypedGoesWithAnotherFoodAndAFieldLeftAloneFollowsIt() {
         val named = DraftRow(6, "150", "g", "Lemon", lemon.id, null)
         val typed = IngredientAmount.changing(named, lemon).naming("Lemon").withFood(Found.Mine(chicken), catalogue)
-        assertEquals(listOf("Lemon", "Lemon"), listOf(typed.row.text, typed.shownWords))
+        assertEquals(listOf("Chicken thigh fillet", ""), listOf(typed.row.text, typed.shownWords))
 
         val untouched = IngredientAmount.changing(named, lemon).withFood(Found.Mine(chicken), catalogue)
         assertEquals(listOf("Chicken thigh fillet", ""), listOf(untouched.row.text, untouched.shownWords))
+    }
+
+    /** Issue 701. */
+    @Test
+    fun anotherFoodClearsTheRowsWordsAndTheSameFoodAgainKeepsThem() {
+        val own = IngredientAmount.changing(DraftRow(5, "200", "g", "lemon, juiced", lemon.id, null), lemon)
+        val typed = own.naming("zest only")
+        for (sheet in listOf(own, typed)) {
+            val toOil = sheet.withFood(Found.Mine(oil), catalogue)
+            assertEquals(listOf("Olive oil", ""), listOf(toOil.row.text, toOil.shownWords))
+        }
+        for (sheet in listOf(own, typed)) {
+            val same = sheet.withFood(Found.Mine(lemon), catalogue)
+            assertEquals(listOf(sheet.row.text, sheet.shownWords), listOf(same.row.text, same.shownWords), "nothing changed")
+        }
+        // The amount changed keeps the words.
+        assertEquals("lemon, juiced", own.more().row.text)
     }
 
     @Test

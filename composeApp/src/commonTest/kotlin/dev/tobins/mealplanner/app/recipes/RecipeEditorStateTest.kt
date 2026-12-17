@@ -543,7 +543,7 @@ class RecipeEditorStateTest {
     }
 
     @Test
-    fun aRowIsGivenAnotherFoodWithItsAmountAndWordsKeptAndNothingChangesBeforeChangeTheAmount() = runTest {
+    fun aRowIsGivenAnotherFoodWithItsAmountKeptAndItsWordsClearedAndNothingChangesBeforeChangeTheAmount() = runTest {
         val screen = adding()
         screen.server.read = listOf(rice.id, oil.id)
         screen.state.load()
@@ -560,15 +560,15 @@ class RecipeEditorStateTest {
         assertNull(screen.state.searching)
         assertEquals(riceRow, screen.state.amount!!.row)
 
-        // The egg in the rice's place: 200 g stays, and so do the recipe's words; the recipe changes only on "Change the amount".
+        // The egg in the rice's place: 200 g stays, the recipe's words (issue 701: "rice") are cleared; the recipe changes only on "Change the amount".
         screen.state.anotherFood()
         screen.state.pick(Found.Mine(egg))
         val sheet = screen.state.amount!!
-        assertEquals(listOf("200", "g", "rice", egg.id), listOf(sheet.row.amount, sheet.row.unit, sheet.row.text, sheet.row.ingredientId))
+        assertEquals(listOf("200", "g", egg.name, egg.id), listOf(sheet.row.amount, sheet.row.unit, sheet.row.text, sheet.row.ingredientId))
         assertEquals(riceRow.key, sheet.row.key)
         assertEquals(before, screen.state.draft)
         screen.state.confirmAmount()
-        assertEquals(egg.id, screen.state.draft.rows[0].ingredientId)
+        assertEquals(listOf(egg.id, egg.name), screen.state.draft.rows[0].let { listOf(it.ingredientId, it.text) })
         assertEquals(listOf(oilRow), screen.state.draft.rows.drop(1))
         // 200 g of egg at 100 kcal per 100 g and the oil, in two servings.
         assertEquals(100 + TBSP_G, screen.numbers().perServing.kcal, 1e-6)
@@ -578,7 +578,7 @@ class RecipeEditorStateTest {
         screen.state.openRow(oilRow.key)
         screen.state.anotherFood()
         screen.state.pick(Found.Mine(egg))
-        assertEquals(listOf("2", "tbsp", "olijfolie"), screen.state.amount!!.row.let { listOf(it.amount, it.unit, it.text) })
+        assertEquals(listOf("2", "tbsp", egg.name), screen.state.amount!!.row.let { listOf(it.amount, it.unit, it.text) })
     }
 
     /** Issue 657: the recipe's own words of a row are changed in its sheet, saved with the recipe, and emptied are the food's name. */
