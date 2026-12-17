@@ -73,10 +73,15 @@ internal fun FakeBackend.productLookup(by: String, key: String): ProductLookup =
     else -> ProductLookup()
 }
 
-/** `POST /api/ingredients`: one more of the catalogue, for the NEVO food it names, or a product with its label and portions. */
+/**
+ * `POST /api/ingredients`: one more of the catalogue, for the NEVO food it names, or a product with its label and portions.
+ * A barcode it comes with is remembered ([FakeBackend.barcodes]), so that scanning it finds the food as the server would.
+ */
 internal fun FakeBackend.createIngredient(sent: String): Ingredient {
     changes += "POST /api/ingredients $sent"
-    val made = ingredientOf(catalogue.maxOf { it.id } + 1, json.decodeFromString<IngredientInput>(sent))
+    val input = json.decodeFromString<IngredientInput>(sent)
+    val made = ingredientOf(catalogue.maxOf { it.id } + 1, input)
+    input.barcode?.let { barcodes[it] = dev.tobins.mealplanner.api.ScannedFood(made) }
     catalogue += made
     return made
 }

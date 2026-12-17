@@ -396,6 +396,58 @@ class RecipeEditorScreenTest {
         assertEquals(0, rows().fetchSemanticsNodes().size)
     }
 
+    /** Saves the product form open in the editor, with the energy its label needs. */
+    private fun saveProduct() {
+        compose.onNodeWithText("Energy").performScrollTo().performTextInput("400")
+        compose.onNode(hasText("Save") and hasClickAction()).performClick()
+    }
+
+    @Test
+    fun aProductMadeAfterABarcodeNobodyKnowsIsSavedWithItAndTheSameBarcodeThenOpensItsAmountSheet() {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            CompositionLocalProvider(LocalStrings provides Strings.English) {
+                RecipeEditorScreen(api, null, onDone = { saved = it }, onCancel = {}, scanner = PackScanner("8712345678913"))
+            }
+        }
+        waitFor("Name")
+        openSearch()
+        searchField.performTextReplacement("Fancy beans")
+        compose.onNode(scanButton).performClick()
+        waitFor("is not one of your foods", substring = true)
+        compose.onNode(hasText("New product “Fancy beans”") and hasClickAction() and inSheet).performClick()
+        waitFor("Values per")
+
+        // The form is turned over before it is saved: the barcode is not lost.
+        restoration.emulateSavedInstanceStateRestore()
+        waitFor("Values per")
+        saveProduct()
+        waitInSheet(hasText("Add to the recipe"))
+        val made = backend.changes.single { it.startsWith("POST /api/ingredients") }
+        assertTrue("\"barcode\":\"8712345678913\"" in made, made)
+
+        compose.onNode(hasText("Cancel") and hasClickAction() and inSheet).performScrollTo().performClick()
+        compose.onAllNodes(inSheet).assertCountEquals(0)
+        openSearch()
+        compose.onNode(scanButton).performClick()
+        waitInSheet(hasText("Add to the recipe"))
+        compose.onNode(hasText("Fancy beans") and inSheet).assertExists()
+    }
+
+    @Test
+    fun aProductMadeAfterAWordThatFoundNothingIsSavedWithoutABarcode() {
+        showScanning(PackScanner("8712345678913"))
+        waitFor("Name")
+        openSearch()
+        searchField.performTextReplacement("zzyzx")
+        waitInSheet(hasText("No food under that word. Scan its pack, or add it as a new food."))
+        compose.onNode(hasText("New product “zzyzx”") and inSheet).performClick()
+        waitFor("Values per")
+        saveProduct()
+        waitInSheet(hasText("Add to the recipe"))
+        assertFalse("barcode" in backend.changes.single { it.startsWith("POST /api/ingredients") })
+    }
+
     @Test
     fun theCameraOpenFromTheSearchAndTheWordTypedSurviveATurnedPhoneAndCloseGoesBackToTheSearch() {
         val scanner = PackScanner(null)

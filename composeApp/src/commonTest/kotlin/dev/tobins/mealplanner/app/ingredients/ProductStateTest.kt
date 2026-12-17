@@ -62,11 +62,11 @@ class ProductStateTest {
 
     private fun server() = FakeServer(ProductSearch(listOf(hit)), barcodeAnswer, hitAnswer)
 
-    private fun TestScope.screen(server: FakeServer, ingredientId: Long? = null, notes: ProductLookup? = null): Screen {
+    private fun TestScope.screen(server: FakeServer, ingredientId: Long? = null, notes: ProductLookup? = null, barcode: String? = null): Screen {
         val filled = mutableListOf<ProductLookup>()
         val saved = mutableListOf<Ingredient>()
         val said = mutableListOf<String>()
-        return Screen(ProductState(server, this, ingredientId, notes, { filled += it }, { saved += it }) { said += it }, filled, saved, said)
+        return Screen(ProductState(server, this, ingredientId, barcode, notes, { filled += it }, { saved += it }) { said += it }, filled, saved, said)
     }
 
     @Test
@@ -176,6 +176,30 @@ class ProductStateTest {
         screen.state.queryChanged()
         assertEquals(LookupState.Busy, screen.state.lookup, "the answer is still on its way")
         advanceUntilIdle()
+    }
+
+    @Test
+    fun aNewProductOpenedForABarcodeIsSavedWithItAndOneWithoutIsSavedAsTyped() = runTest {
+        val server = server()
+        screen(server, barcode = "8712345678913").state.save(IngredientInput("Protein bar"))
+        screen(server).state.save(IngredientInput("Cola"))
+        advanceUntilIdle()
+
+        assertEquals(listOf("8712345678913", null), server.sent.map { it.barcode })
+    }
+
+    @Test
+    fun aSaveTheServerRefusesWithTheBarcodeIsSaidAndCanBeTriedAgain() = runTest {
+        val server = server()
+        val screen = screen(server, barcode = "8712345678913")
+        server.failing["create"] = AppError("That barcode is taken.")
+
+        screen.state.save(IngredientInput("Protein bar"))
+        advanceUntilIdle()
+
+        assertEquals(emptyList(), screen.saved)
+        assertEquals(1, screen.said.size)
+        assertFalse(screen.state.saving)
     }
 
     @Test

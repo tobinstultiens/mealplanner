@@ -84,7 +84,8 @@ import dev.tobins.mealplanner.app.ui.AppTextField
  * looked up at once (at Open Food Facts when AH cannot answer it). That fills the form, with its source shown and its pack
  * as a portion, and says what the source did not give or could not answer; nothing is saved until Save. A new product
  * starts with [name], in its name and in the lookup's field. A name that another ingredient of [catalogue] has is said at
- * the name, as the server would refuse it.
+ * the name, as the server would refuse it. A new product with a [barcode] is saved with it (the recipe editor's, after a scan
+ * nobody knew), which the form does not show; a save the server refuses is said as any failed save, and the form stays.
  *
  * Where there is a [scanner] (the Android app on a phone with a camera) the lookup has a scan button: the barcode the camera
  * reads is looked up as if it had been typed. A refused camera permission is said in a line under it, and typing stays possible.
@@ -98,6 +99,7 @@ fun ProductScreen(
     onCancel: () -> Unit,
     name: String = "",
     catalogue: List<Ingredient> = emptyList(),
+    barcode: String? = null,
     scanner: BarcodeScanner? = rememberBarcodeScanner(),
 ) {
     val t = LocalStrings.current
@@ -123,7 +125,7 @@ fun ProductScreen(
     // What it looks up and sends and shows while that runs or fails is the state's; the composable draws it. It keeps what
     // the last lookup said over a re-created activity, with the draft it filled in.
     fun newState(notes: ProductLookup?) =
-        ProductState(server, scope, ingredient?.id, notes, { latestFill(it) }, { latestOnDone(it) }) { snackbar.showSnackbar(it) }
+        ProductState(server, scope, ingredient?.id, barcode, notes, { latestFill(it) }, { latestOnDone(it) }) { snackbar.showSnackbar(it) }
     val state = rememberSaveable(server, ingredient?.id, saver = ProductState.saver(::newState)) { newState(null) }
     KeyboardMakesRoom()
 
