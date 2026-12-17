@@ -631,6 +631,15 @@ enum class Shot(
         writing = true, dutch = true, inApp = true, heightDp = 800, profile = sampleProfile, shows = "Nog geen",
         taps = listOf("Ingrediënt toevoegen" to "Laatst gebruikt"), content = { api, _ -> RecipeEditorScreen(api, null, {}, {}) },
     ),
+    // At twice the font the hint beside the scan button takes two lines, the field growing with it (issue 640).
+    RECIPE_EDITOR_SEARCH_X2(
+        writing = true, inApp = true, fontScale = 2.0f, heightDp = 1300, profile = sampleProfile, shows = "None yet",
+        taps = listOf("Add ingredient" to "Used lately"), content = { api, _ -> RecipeEditorScreen(api, null, {}, {}) },
+    ),
+    RECIPE_EDITOR_SEARCH_NL_X2(
+        writing = true, dutch = true, inApp = true, fontScale = 2.0f, heightDp = 1700, profile = sampleProfile, shows = "Nog geen",
+        taps = listOf("Ingrediënt toevoegen" to "Laatst gebruikt"), content = { api, _ -> RecipeEditorScreen(api, null, {}, {}) },
+    ),
     RECIPE_EDITOR_SEARCH_TYPED(
         writing = true, inApp = true, heightDp = 800, profile = sampleProfile, shows = "None yet",
         taps = listOf("Add ingredient" to "Used lately"), fillsAfter = listOf("Search a food, or type an amount and a food" to "400 ml coconut milk"),

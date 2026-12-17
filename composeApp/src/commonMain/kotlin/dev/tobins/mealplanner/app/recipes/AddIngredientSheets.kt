@@ -179,7 +179,9 @@ internal fun SearchSheet(state: RecipeEditorState, api: ApiClient, onNewProduct:
                 onCard = true,
                 // The search of "Another food" takes a food's name only: the row keeps its amount, so typing one would be ignored.
                 description = t(if (another) RecipesMsg.EDITOR_SEARCH_FOOD else RecipesMsg.EDITOR_SEARCH_DESCRIPTION),
-                placeholder = { Text(t(if (another) RecipesMsg.EDITOR_ANOTHER_FOOD_PLACEHOLDER else RecipesMsg.EDITOR_SEARCH_PLACEHOLDER), maxLines = 1) },
+                // Beside the scan button the hint may not hold on one line (360 dp at a large font): it takes a second, and the
+                // field grows with it; what is typed stays on one line.
+                placeholder = { Text(t(if (another) RecipesMsg.EDITOR_ANOTHER_FOOD_PLACEHOLDER else RecipesMsg.EDITOR_SEARCH_PLACEHOLDER), maxLines = 2) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 modifier = Modifier.weight(1f).focusRequester(field),
