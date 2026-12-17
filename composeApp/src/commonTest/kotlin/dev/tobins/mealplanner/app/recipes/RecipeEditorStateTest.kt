@@ -1218,4 +1218,88 @@ class RecipeEditorStateTest {
         assertTrue(screen.state.draft.rows.all { it.ingredientId == null })
         assertEquals(1, screen.said.size)
     }
+
+    @Test
+    fun aPastedRecipesStepsArriveAsRows() = runTest {
+        val screen = pasted(designSample)
+        assertEquals(
+            listOf(
+                "Brown the chicken in a heavy pan.",
+                "Add the coconut milk and the lemon juice, cover and cook gently for 40 minutes.",
+                "Stir in the spinach until it wilts.",
+            ),
+            screen.state.draft.steps.map { it.text },
+        )
+    }
+
+    /** Issue 641: a step pressed opens; it moves with "Move up", is typed in place, and is removed; "Add" adds the next. */
+    @Test
+    fun aStepIsAddedOpenedMovedChangedAndRemovedAndTheOpenOneFollowsIt() = runTest {
+        val screen = newRecipe()
+        screen.state.load()
+        val state = screen.state
+        assertFalse(state.addStep("  "), "no words, no step")
+        assertTrue(state.addStep("Brown the chicken."))
+        assertTrue(state.addStep("Stir in the spinach."))
+        assertTrue(state.addStep("Add the coconut milk."))
+        assertEquals("1. Brown the chicken.\n2. Stir in the spinach.\n3. Add the coconut milk.", state.draft.instructionsText)
+
+        state.pressStep(2)
+        assertEquals(2, state.openStep)
+        state.moveStep(-1)
+        assertEquals(1, state.openStep, "the open step moved with its words")
+        assertEquals("1. Brown the chicken.\n2. Add the coconut milk.\n3. Stir in the spinach.", state.draft.instructionsText)
+        state.typeStep("Add the coconut milk, cover and cook.")
+        assertEquals("Add the coconut milk, cover and cook.", state.draft.steps[1].text)
+        state.pressStep(1)
+        assertNull(state.openStep, "a second press closes it")
+
+        state.pressStep(0)
+        state.removeStep()
+        assertNull(state.openStep)
+        assertEquals("1. Add the coconut milk, cover and cook.\n2. Stir in the spinach.", state.draft.instructionsText)
+    }
+
+    @Test
+    fun aStepWhoseWordsWereAllTakenOutGoesWhenItCloses() = runTest {
+        val screen = newRecipe()
+        screen.state.load()
+        val state = screen.state
+        state.addStep("One.")
+        state.addStep("Two.")
+        state.addStep("Three.")
+        state.pressStep(0)
+        state.typeStep("")
+        assertEquals(3, state.draft.steps.size, "it stays while it is open")
+        state.pressStep(2)
+        assertEquals(listOf("Two.", "Three."), state.draft.steps.map { it.text })
+        assertEquals(1, state.openStep, "the step pressed is the one open, one place up")
+    }
+
+    @Test
+    fun theOpenStepAndItsWordsAreKeptInThePlace() = runTest {
+        val screen = screen(FakeServer(stew, listOf(rice)), recipeId = 9)
+        screen.state.load()
+        screen.state.pressStep(0)
+        screen.state.typeStep("Half typ")
+        val place = screen.state.place
+        val again = screen(FakeServer(stew, listOf(rice)), recipeId = 9, place = place)
+        assertEquals(0, again.state.openStep)
+        assertEquals("Half typ", again.state.draft.steps[0].text)
+        assertTrue(again.state.draft != again.state.baseline, "a changed step is unsaved")
+    }
+
+    @Test
+    fun aRecipeOpenedAndSavedWithoutAChangeToItsStepsSendsItsTextAsItWas() = runTest {
+        val server = FakeServer(stew, listOf(rice))
+        val screen = screen(server, recipeId = 9)
+        screen.state.load()
+        screen.state.pressStep(0)
+        screen.state.pressStep(0)
+        assertEquals(screen.state.baseline, screen.state.draft, "opening a step changes nothing")
+        screen.state.save()
+        advanceUntilIdle()
+        assertEquals(stew.instructions, server.sent.last().instructions)
+    }
 }
+

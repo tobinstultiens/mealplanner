@@ -40,6 +40,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.BasicAlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -79,6 +81,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.testTag
@@ -92,6 +95,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
@@ -223,7 +227,7 @@ fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit,
         Modifier.imePadding(),
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { AppSnackbarHost(snackbar) },
-        bottomBar = { if (ready) Footer(RecipeNumbers(state.draft, byId), enabled = state.draft.canSave && !state.saving && !state.busy, onSave = state::save) },
+        bottomBar = { if (ready) Footer(RecipeNumbers(state.draft, byId), stepsAndTimeText(state.draft, t), enabled = state.draft.canSave && !state.saving && !state.busy, onSave = state::save) },
     ) { padding ->
         Column(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize()) {
             EditorHeader(t(if (recipeId == null) RecipesMsg.NEW_RECIPE else RecipesMsg.EDIT_RECIPE), onClose = leave)
@@ -278,7 +282,7 @@ fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit,
                         onPaste = { opening { pasting = true } },
                         onNewGroup = { opening { newGroup = true } },
                     )
-                    Steps(state.draft.instructions, enabled) { state.draft = state.draft.copy(instructions = it) }
+                    Steps(state, enabled)
                     // The time stays a typed field until its own issue; with the servings in the numbers card it sits
                     // after the steps, where the design has it.
                     TimeCard(state.draft.time, enabled, Modifier.fillMaxWidth()) { state.draft = state.draft.timing(it) }
@@ -722,32 +726,228 @@ internal fun foundDetail(row: DraftRow, found: Found, catalogue: List<Ingredient
     return t(RecipesMsg.EDITOR_FOUND_COUNTS, quantityText(withIt, ingredient, t), kcalOf(withIt, ingredient).roundToLong())
 }
 
-/** The steps: the recipe's Markdown as it is; untouched, it is saved as it was, whatever more than steps it holds. */
+/**
+ * The steps as `docs/design/recipe-editor-ux/Steps.dc.html` draws them (issue 641): "Steps" with how many there are, a
+ * numbered row each, and under them the field "Write the next step" with "Add" (or the keyboard's Done). A press on a row
+ * opens it ([RecipeEditorState.pressStep]): its words become a field in place, typed into at once ("Press it, then type"),
+ * with "Move up", "Move down" and "Remove" under them; a press on it again, on another step or on "Add" closes it. What is
+ * typed in the field stays over a turned phone, as the open step and its words do (they are the state's).
+ */
 @Composable
-private fun Steps(steps: String, enabled: Boolean, onChange: (String) -> Unit) {
+private fun Steps(state: RecipeEditorState, enabled: Boolean) {
     val t = LocalStrings.current
+    val steps = state.draft.steps
+    var next by rememberSaveable { mutableStateOf("") }
+    fun add() {
+        if (state.addStep(next)) next = ""
+    }
     AppCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(t(RecipesMsg.EDITOR_STEPS), style = text(13, FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            AppTextField(
-                steps, onChange,
-                onCard = true,
-                description = t(RecipesMsg.EDITOR_STEPS),
-                placeholder = { Text(t(RecipesMsg.EDITOR_STEPS_HINT)) },
-                enabled = enabled,
-                minLines = 3,
-                modifier = Modifier.fillMaxWidth(),
+        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 12.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                val muted = MaterialTheme.colorScheme.onSurfaceVariant
+                Text(t(RecipesMsg.EDITOR_STEPS), Modifier.padding(end = 8.dp), style = text(13, FontWeight.SemiBold), color = muted)
+                Text(stepCountText(steps.size, t), Modifier.weight(1f), style = text(12), color = muted, textAlign = TextAlign.End)
+            }
+            steps.forEachIndexed { index, step ->
+                StepRow(
+                    index, step, open = state.openStep == index, enabled,
+                    onPress = { state.pressStep(index) },
+                    onType = state::typeStep,
+                    onMove = state::moveStep,
+                    onRemove = state::removeStep,
+                    last = index == steps.lastIndex,
+                )
+            }
+            HorizontalDivider(color = MaterialTheme.appColors.rowDivider)
+            // At the largest fonts the field beside "Add" would break its words; "Add" goes under it then, as wide.
+            val beside = LocalDensity.current.fontScale <= 1.5f
+            val field = @Composable { modifier: Modifier ->
+                AppTextField(
+                    next, { next = RecipeSteps.typed(it) },
+                    modifier,
+                    onCard = true,
+                    description = t(RecipesMsg.EDITOR_NEXT_STEP),
+                    placeholder = { Text(t(RecipesMsg.EDITOR_NEXT_STEP)) },
+                    enabled = enabled,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { add() }),
+                )
+            }
+            val addButton = @Composable { modifier: Modifier ->
+                PrimaryButton(::add, modifier.heightIn(min = 48.dp), enabled = enabled && next.isNotBlank(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text(t(CommonMsg.ADD), style = text(14, FontWeight.Bold))
+                }
+            }
+            if (beside) {
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    field(Modifier.weight(1f))
+                    addButton(Modifier)
+                }
+            } else {
+                Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    field(Modifier.fillMaxWidth())
+                    addButton(Modifier.fillMaxWidth())
+                }
+            }
+        }
+    }
+}
+
+/** The steps' count in the card's heading: "None yet", "1 step", "3 steps". */
+internal fun stepCountText(count: Int, t: Strings): String = if (count == 0) t(RecipesMsg.EDITOR_NONE_YET) else t.plural(RecipesPlural.EDITOR_STEP_COUNT, count)
+
+/** The footer's second line: how many steps and the time ("3 steps · 45 min", "0 steps · no time set"). */
+internal fun stepsAndTimeText(draft: RecipeDraft, t: Strings): String = t(
+    RecipesMsg.EDITOR_STEPS_AND_TIME,
+    t.plural(RecipesPlural.EDITOR_STEP_COUNT, draft.steps.size),
+    draft.minutes?.let { t(RecipesMsg.TIME_MINUTES, it) } ?: t(RecipesMsg.EDITOR_NO_TIME),
+)
+
+/** The tag of a step's row, by which a test counts them. */
+internal const val STEP_ROW = "step row"
+
+/**
+ * Step [index] in its row: its number in a forest disc and its words. [open], on the screen's ground, the words are a field
+ * that has the focus, and "Move up", "Move down" and "Remove" are under them, in line with the words; the first step does not
+ * move up nor the [last] one down.
+ */
+@Composable
+private fun StepRow(
+    index: Int,
+    step: RecipeStep,
+    open: Boolean,
+    enabled: Boolean,
+    onPress: () -> Unit,
+    onType: (String) -> Unit,
+    onMove: (Int) -> Unit,
+    onRemove: () -> Unit,
+    last: Boolean,
+) {
+    val t = LocalStrings.current
+    val app = MaterialTheme.appColors
+    val colors = MaterialTheme.colorScheme
+    val words = text(14).copy(lineHeight = 20.sp)
+    Column(Modifier.fillMaxWidth().testTag(STEP_ROW).keptInView(open)) {
+        HorizontalDivider(color = app.rowDivider)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(10.dp))
+                .background(if (open) colors.background else Color.Transparent)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onPress)
+                .padding(horizontal = 6.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                Modifier.defaultMinSize(minWidth = 26.dp, minHeight = 26.dp).clip(RoundedCornerShape(13.dp)).background(app.forest).padding(horizontal = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text((index + 1).toString(), style = text(13, FontWeight.Bold), color = app.onForest) }
+            if (open) {
+                StepField(step.text, index, enabled, words, onType, Modifier.weight(1f).padding(top = 3.dp))
+            } else {
+                Text(step.text, Modifier.weight(1f).padding(top = 3.dp), style = words)
+            }
+        }
+        if (open) {
+            StepButtons(
+                Modifier.padding(start = 36.dp, top = 2.dp, bottom = 8.dp),
+                listOf(
+                    StepAction(t(RecipesMsg.EDITOR_MOVE_UP), enabled && index > 0, removes = false) { onMove(-1) },
+                    StepAction(t(RecipesMsg.EDITOR_MOVE_DOWN), enabled && !last, removes = false) { onMove(1) },
+                    StepAction(t(CommonMsg.REMOVE), enabled, removes = true, onRemove),
+                ),
             )
         }
     }
 }
 
 /**
- * One serving's calories as the saved recipe will have them ([footerText]), and under them, while some lines do not count,
- * how many (in the check colour); with "Save", on the surface with a hairline above.
+ * The open step's words, changed in place in the row's own type: the focus comes to it as the step opens, with the cursor
+ * after the last word, so that the keyboard is up to type. Done lets go of it; the step stays open.
  */
 @Composable
-private fun Footer(numbers: RecipeNumbers, enabled: Boolean, onSave: () -> Unit) {
+private fun StepField(words: String, index: Int, enabled: Boolean, style: TextStyle, onType: (String) -> Unit, modifier: Modifier) {
+    val t = LocalStrings.current
+    val focus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    var value by remember(index) { mutableStateOf(TextFieldValue(words, TextRange(words.length))) }
+    if (value.text != words) value = TextFieldValue(words, TextRange(words.length))
+    LaunchedEffect(index) { runCatching { focus.requestFocus() } }
+    BasicTextField(
+        value,
+        { typed ->
+            value = typed.copy(text = RecipeSteps.typed(typed.text))
+            onType(typed.text)
+        },
+        // A node of its own, not part of the row's button, so that it is read and typed into as a field.
+        modifier.focusRequester(focus).semantics(mergeDescendants = true) { contentDescription = t(RecipesMsg.COOK_STEP_NUMBER, index + 1) },
+        enabled = enabled,
+        textStyle = style.copy(color = MaterialTheme.colorScheme.onSurface),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+    )
+}
+
+/** A button under an open step: its [label], whether it can be pressed, and whether it [removes] (the colour of removing). */
+private class StepAction(val label: String, val enabled: Boolean, val removes: Boolean, val onClick: () -> Unit)
+
+/**
+ * The open step's three buttons, side by side in equal thirds where each fits its words on one line; else "Move up" and
+ * "Move down" share a row with "Remove" under them (Dutch "Verwijderen" on a narrow phone at a large font), else one under the
+ * other, as the macro tiles go to fewer columns.
+ */
+@Composable
+private fun StepButtons(modifier: Modifier, actions: List<StepAction>) {
+    val colors = MaterialTheme.colorScheme
+    val padding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+    Layout(
+        content = {
+            actions.forEach { action ->
+                val label = @Composable { Text(action.label, style = text(13, FontWeight.SemiBold), textAlign = TextAlign.Center, maxLines = 1) }
+                if (action.removes) {
+                    Button(
+                        action.onClick, Modifier.heightIn(min = 44.dp), enabled = action.enabled,
+                        shape = MaterialTheme.shapes.small, contentPadding = padding,
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.errorContainer, contentColor = colors.onErrorContainer),
+                    ) { label() }
+                } else {
+                    SecondaryButton(action.onClick, Modifier.heightIn(min = 44.dp), enabled = action.enabled, contentPadding = padding) { label() }
+                }
+            }
+        },
+        modifier = modifier.fillMaxWidth(),
+    ) { measurables, constraints ->
+        val gap = 6.dp.roundToPx()
+        val width = constraints.maxWidth
+        fun fits(count: Int, of: List<Measurable>) = of.all { it.maxIntrinsicWidth(Constraints.Infinity) <= (width - gap * (count - 1)) / count }
+        // The rows of buttons: all three in one, else the two moves in one and "Remove" under them, else one each.
+        val rows = when {
+            fits(3, measurables) -> listOf(measurables)
+            fits(2, measurables.take(2)) -> listOf(measurables.take(2), measurables.drop(2))
+            else -> measurables.map { listOf(it) }
+        }
+        val placed = rows.map { row ->
+            val each = (width - gap * (row.size - 1)) / row.size
+            val height = row.maxOf { it.minIntrinsicHeight(each) }
+            row.map { it.measure(Constraints.fixed(each, height)) }
+        }
+        val total = placed.sumOf { row -> row.first().height } + gap * (placed.size - 1)
+        layout(width, total) {
+            var y = 0
+            placed.forEach { row ->
+                row.forEachIndexed { i, placeable -> placeable.place(i * (placeable.width + gap), y) }
+                y += row.first().height + gap
+            }
+        }
+    }
+}
+
+/**
+ * One serving's calories as the saved recipe will have them ([footerText]); under them how many steps and the time
+ * ([stepsAndTimeText], issue 641); and under those, while some lines do not count, how many (in the check colour). With
+ * "Save", on the surface with a hairline above.
+ */
+@Composable
+private fun Footer(numbers: RecipeNumbers, stepsAndTime: String, enabled: Boolean, onSave: () -> Unit) {
     val t = LocalStrings.current
     val line = MaterialTheme.appColors.barLine
     val open = numbers.notCounted
@@ -760,6 +960,7 @@ private fun Footer(numbers: RecipeNumbers, enabled: Boolean, onSave: () -> Unit)
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(footerText(numbers, t), style = text(15, FontWeight.Bold))
+            Text(stepsAndTime, style = text(12), color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (open > 0) {
                 Text(t.plural(RecipesPlural.EDITOR_NOT_COUNTED, open, open), style = text(12, FontWeight.SemiBold), color = MaterialTheme.appColors.checkText)
             }

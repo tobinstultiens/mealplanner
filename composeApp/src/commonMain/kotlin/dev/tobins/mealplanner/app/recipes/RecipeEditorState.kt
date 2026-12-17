@@ -49,7 +49,8 @@ internal class RecipeEditorState(
      * A recipe read from a pasted text (issue 536) also has the ingredient lines still to look up ([toRead], until the
      * server answered) and whether its text had no ingredient, which is said once ([sayNoIngredients]). The numbers card
      * keeps whether it shows the whole recipe ([wholeRecipe]) or one serving. An open search sheet keeps what is typed in it
-     * ([searching]) and an open amount sheet the food and the amount as they are ([amount]), issue 639.
+     * ([searching]) and an open amount sheet the food and the amount as they are ([amount]), issue 639. The step pressed open
+     * is [openStep] (issue 641); its words as typed are in the draft.
      */
     @Serializable
     data class Place(
@@ -61,6 +62,7 @@ internal class RecipeEditorState(
         val wholeRecipe: Boolean = false,
         val searching: String? = null,
         val amount: IngredientAmount? = null,
+        val openStep: Int? = null,
     ) {
         companion object {
             /**
@@ -117,7 +119,7 @@ internal class RecipeEditorState(
         private set
 
     /** What the screen keeps over a re-created activity. */
-    val place: Place get() = Place(draft, baseline, savedId, toRead, sayNoIngredients, wholeRecipe, searching, amount)
+    val place: Place get() = Place(draft, baseline, savedId, toRead, sayNoIngredients, wholeRecipe, searching, amount, openStep)
 
     /** The search sheet "Add an ingredient" while it is open (issue 639): what is typed in it; null while it is closed. */
     var searching: String? by mutableStateOf(place.searching)
@@ -126,6 +128,60 @@ internal class RecipeEditorState(
     /** The amount sheet while it is open: a food being added, or a counted row pressed ([IngredientAmount]); null while it is closed. */
     var amount: IngredientAmount? by mutableStateOf(place.amount)
         private set
+
+    /** The step pressed open (issue 641), its words in a field with "Move up", "Move down" and "Remove" under it; null for none. */
+    var openStep: Int? by mutableStateOf(place.openStep)
+        private set
+
+    /**
+     * A press on step [index]: it opens, or closes when it was open; the step open before closes. A step whose words were all
+     * taken out goes when it closes, as it would on saving ([RecipeSteps.write]).
+     */
+    fun pressStep(index: Int) {
+        val was = openStep
+        val gone = closeStep()
+        if (was == index) return
+        // A step without words that went before this one moved it up by one.
+        openStep = (if (gone && was != null && was < index) index - 1 else index).takeIf { it in draft.steps.indices }
+    }
+
+    /** Closes the open step; without words it goes, and then this is true. */
+    private fun closeStep(): Boolean {
+        val index = openStep ?: return false
+        openStep = null
+        if (draft.steps.getOrNull(index)?.text?.isBlank() != true) return false
+        draft = draft.removingStep(index)
+        return true
+    }
+
+    /** The words typed in the open step. */
+    fun typeStep(typed: String) {
+        openStep?.let { draft = draft.changingStep(it, typed) }
+    }
+
+    /** "Move up" (-1) or "Move down" (1) of the open step, which stays open where it went. */
+    fun moveStep(by: Int) {
+        val index = openStep ?: return
+        val moved = draft.movingStep(index, by)
+        if (moved == draft) return
+        draft = moved
+        openStep = index + by
+    }
+
+    /** "Remove" of the open step: it goes, and nothing is open. */
+    fun removeStep() {
+        val index = openStep ?: return
+        openStep = null
+        draft = draft.removingStep(index)
+    }
+
+    /** "Add" under the steps: [typed] is the next step, and the step that was open closes. False when it has no words. */
+    fun addStep(typed: String): Boolean {
+        if (typed.isBlank()) return false
+        closeStep()
+        draft = draft.addingStep(typed)
+        return true
+    }
 
     /** The ids of the foods used lately, as the server lists them; empty until the search asked, and when that failed. */
     private var usedIds: List<Long> by mutableStateOf(emptyList())

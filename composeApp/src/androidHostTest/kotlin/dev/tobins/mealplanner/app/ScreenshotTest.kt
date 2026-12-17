@@ -579,11 +579,11 @@ enum class Shot(
     // counted row's calories and share. In both languages and at the largest font; the empty editor of a new recipe; the
     // card on "Whole recipe"; scrolled down with the slim bar under the title; and the sheet that chooses the food of the
     // flagged row.
-    RECIPE_EDITOR(writing = true, heightDp = 1750, profile = sampleProfile, shows = "coriander", content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) }),
-    RECIPE_EDITOR_NL(writing = true, dutch = true, heightDp = 1850, profile = sampleProfile, shows = "coriander", content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) }),
-    RECIPE_EDITOR_X2(writing = true, heightDp = 3100, fontScale = 2.0f, profile = sampleProfile, shows = "coriander", content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) }),
-    RECIPE_EDITOR_EMPTY(writing = true, heightDp = 1100, profile = sampleProfile, shows = "None yet", content = { api, _ -> RecipeEditorScreen(api, null, {}, {}) }),
-    RECIPE_EDITOR_EMPTY_NL(writing = true, dutch = true, heightDp = 1150, profile = sampleProfile, shows = "Nog geen", content = { api, _ -> RecipeEditorScreen(api, null, {}, {}) }),
+    RECIPE_EDITOR(writing = true, heightDp = 2200, profile = sampleProfile, shows = "coriander", content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) }),
+    RECIPE_EDITOR_NL(writing = true, dutch = true, heightDp = 2300, profile = sampleProfile, shows = "coriander", content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) }),
+    RECIPE_EDITOR_X2(writing = true, heightDp = 3700, fontScale = 2.0f, profile = sampleProfile, shows = "coriander", content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) }),
+    RECIPE_EDITOR_EMPTY(writing = true, heightDp = 1300, profile = sampleProfile, shows = "None yet", content = { api, _ -> RecipeEditorScreen(api, null, {}, {}) }),
+    RECIPE_EDITOR_EMPTY_NL(writing = true, dutch = true, heightDp = 1400, profile = sampleProfile, shows = "Nog geen", content = { api, _ -> RecipeEditorScreen(api, null, {}, {}) }),
     RECIPE_EDITOR_WHOLE(
         writing = true, heightDp = 900, profile = sampleProfile, shows = "coriander",
         taps = listOf("Whole recipe" to "Whole recipe"), content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) },
@@ -720,6 +720,26 @@ enum class Shot(
     ),
     RECIPE_EDITOR_PASTED(
         writing = true, heightDp = 1300, shows = "coriander",
+        content = { api, _ -> RecipeEditorScreen(api, null, {}, {}, pasted = RecipeReader.read(pastedSample)) },
+    ),
+    // The steps as numbered rows (issue 641): a pasted recipe's three steps with the count in the card's heading, the field
+    // for the next one with "Add", and the footer's line of the steps and the time; the third step pressed open, its words a
+    // field with "Move up", "Move down" and "Remove" under them. In both languages, and opened in Dutch at twice the font.
+    RECIPE_EDITOR_STEPS(writing = true, heightDp = 1800, shows = "coriander", content = { api, _ -> RecipeEditorScreen(api, null, {}, {}, pasted = RecipeReader.read(pastedSample)) }),
+    RECIPE_EDITOR_STEPS_NL(
+        writing = true, dutch = true, heightDp = 1900, shows = "coriander",
+        content = { api, _ -> RecipeEditorScreen(api, null, {}, {}, pasted = RecipeReader.read(pastedSample)) },
+    ),
+    RECIPE_EDITOR_STEP_OPEN(
+        writing = true, heightDp = 1900, shows = "coriander", taps = listOf("Stir in the spinach until it wilts." to "Move up"),
+        content = { api, _ -> RecipeEditorScreen(api, null, {}, {}, pasted = RecipeReader.read(pastedSample)) },
+    ),
+    RECIPE_EDITOR_STEP_OPEN_NL(
+        writing = true, dutch = true, heightDp = 2000, shows = "coriander", taps = listOf("Stir in the spinach until it wilts." to "Omhoog"),
+        content = { api, _ -> RecipeEditorScreen(api, null, {}, {}, pasted = RecipeReader.read(pastedSample)) },
+    ),
+    RECIPE_EDITOR_STEP_OPEN_X2_NL(
+        writing = true, dutch = true, fontScale = 2.0f, heightDp = 3700, shows = "coriander", taps = listOf("Stir in the spinach until it wilts." to "Omhoog"),
         content = { api, _ -> RecipeEditorScreen(api, null, {}, {}, pasted = RecipeReader.read(pastedSample)) },
     ),
     RECIPE_EDITOR_PASTED_NO_INGREDIENTS(

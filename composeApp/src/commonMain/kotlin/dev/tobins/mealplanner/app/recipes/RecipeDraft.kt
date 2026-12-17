@@ -100,7 +100,8 @@ fun amountText(amount: Double?): String = amount?.let { formatAmount(it, FormatL
  * stay in the editor, with or without a row, until they are removed ([ungrouping]) or a save drops the empty ones (issue 596).
  * [unread] are the lines of a recipe of the cooking site that its file had but the site could not read, offered as rows.
  * [time] is how long it takes in minutes, as typed (issue 538): digits only, empty for no time; a pasted text or a link
- * fills it with what it says (issue 536).
+ * fills it with what it says (issue 536). [instructions] is the recipe's text as it came (loaded, pasted, copied) and [steps]
+ * the rows the editor shows of it (issue 641, [RecipeSteps]); what is saved is [instructionsText].
  */
 @Serializable
 data class RecipeDraft(
@@ -116,7 +117,46 @@ data class RecipeDraft(
     val unread: List<String> = emptyList(),
     val nextKey: Long = 0,
     val time: String = "",
+    val steps: List<RecipeStep> = RecipeSteps.read(instructions),
 ) {
+    /**
+     * The steps as one text, as they are saved: [instructions] to the letter while the steps are what it reads as, so a
+     * recipe opened and saved without a change to a step keeps its text; else the steps written in their forms ([RecipeSteps.write]).
+     */
+    val instructionsText: String get() = if (steps == RecipeSteps.read(instructions)) instructions else RecipeSteps.write(steps)
+
+    /** With [typed] as the next step, after the others ("Write the next step" and "Add"); unchanged when it has no words. */
+    fun addingStep(typed: String): RecipeDraft {
+        val step = RecipeSteps.next(steps, typed)
+        return if (step.text.isEmpty()) this else copy(steps = steps + step)
+    }
+
+    /** With [typed] as the words of step [index], as they are typed in the opened step. */
+    fun changingStep(index: Int, typed: String): RecipeDraft =
+        if (index !in steps.indices) this else copy(steps = steps.mapIndexed { i, step -> if (i == index) step.copy(text = RecipeSteps.typed(typed)) else step })
+
+    /**
+     * With step [index] moved [by] places (-1 "Move up", 1 "Move down"): its words and form swap with the step it passes,
+     * the empty lines between steps stay where they were. Unchanged at either end.
+     */
+    fun movingStep(index: Int, by: Int): RecipeDraft {
+        val other = index + by
+        if (index !in steps.indices || other !in steps.indices) return this
+        val moved = steps.toMutableList()
+        moved[index] = steps[index].copy(text = steps[other].text, numbered = steps[other].numbered)
+        moved[other] = steps[other].copy(text = steps[index].text, numbered = steps[index].numbered)
+        return copy(steps = moved)
+    }
+
+    /** Without step [index]; the step after it is apart from the one before when either was. */
+    fun removingStep(index: Int): RecipeDraft {
+        if (index !in steps.indices) return this
+        val left = steps.toMutableList()
+        val gone = left.removeAt(index)
+        if (index < left.size && gone.apart) left[index] = left[index].copy(apart = true)
+        return copy(steps = left)
+    }
+
     val servingCount: Int? get() = servings.trim().toIntOrNull()?.takeIf { it in 1..MAX_SERVINGS }
 
     /** The time in minutes; null for none (an empty field, or 0). */
@@ -148,7 +188,7 @@ data class RecipeDraft(
     fun input(): RecipeInput = RecipeInput(
         title = title.trim(),
         servings = servingCount!!,
-        instructions = instructions.trim(),
+        instructions = instructionsText.trim(),
         tags = tags,
         mealSlots = slots.sortedBy { it.ordinal },
         lines = rows.map { it.input() },

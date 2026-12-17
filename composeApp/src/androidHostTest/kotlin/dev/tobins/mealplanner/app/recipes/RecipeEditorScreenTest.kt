@@ -28,6 +28,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
@@ -162,7 +163,9 @@ class RecipeEditorScreenTest {
         showEditor(null)
         waitFor("Name")
         name("Coconut chicken")
-        note("None yet").assertExists()
+        // The ingredients' heading and the steps'.
+        compose.onAllNodesWithText("None yet", useUnmergedTree = true).assertCountEquals(2)
+        note("0 steps · no time set").assertExists()
         note("No ingredients yet").assertExists()
         compose.onNodeWithContentDescription("One serving more").performClick()
         compose.onNodeWithContentDescription("One serving more").performClick()
@@ -647,4 +650,86 @@ class RecipeEditorScreenTest {
         compose.onNode(hasText("Whole recipe") and hasClickAction()).assertIsSelected()
         cardShows("360")
     }
+
+    /** The field "Write the next step". */
+    private val nextStep get() = compose.onNode(hasContentDescription("Write the next step") and hasSetTextAction())
+
+    /** The open step's field, by its number. */
+    private fun stepField(number: Int) = compose.onNode(hasContentDescription("Step $number") and hasSetTextAction())
+
+    /** The row of the step whose words are [words], with its [number] in it. */
+    private fun step(number: Int, words: String) = hasText(number.toString()) and hasText(words) and hasClickAction()
+
+    /** "Add" under the steps; the tags' card below has an "Add" of its own. */
+    private fun addStep() = compose.onAllNodes(hasText("Add") and hasClickAction()).onFirst().performScrollTo().performClick()
+
+    /**
+     * Issue 641: the taken stew's text (a paragraph, three numbered lines, a paragraph) opens as five numbered steps; one typed
+     * and added is the sixth, "Move up" puts it before the last, and the save writes it as the fourth numbered line.
+     */
+    @Test
+    fun aStepTypedAndAddedShowsAsTheNextNumberAndMoveUpChangesTheOrder() {
+        editThenOpen(4)
+        waitForRows(6)
+        compose.onAllNodes(hasTestTag(STEP_ROW)).assertCountEquals(5)
+        compose.onNode(step(1, "Season the chicken and brown it in a heavy pan.")).assertExists()
+        compose.onNode(step(5, "Serve with rice or flatbread.")).assertExists()
+        note("5 steps · 45\u00A0min").assertExists()
+
+        nextStep.performScrollTo().performTextReplacement("Garnish with coriander.")
+        addStep()
+        compose.onNode(step(6, "Garnish with coriander.")).assertExists()
+        assertFalse(hasText("Garnish", substring = true).matches(nextStep.fetchSemanticsNode()), "the field is empty again")
+        note("6 steps · 45\u00A0min").assertExists()
+
+        compose.onNode(step(6, "Garnish with coriander.")).performScrollTo().performClick()
+        compose.onNode(hasText("Move up") and hasClickAction()).performScrollTo().performClick()
+        stepField(5).assert(hasText("Garnish with coriander."))
+        compose.onNode(step(6, "Serve with rice or flatbread.")).assertExists()
+
+        save()
+        assertEquals(
+            "Season the chicken and brown it in a heavy pan.\n\n1. Add the coconut milk and the lemon juice.\n2. Cover and cook gently for 40 minutes.\n" +
+                "3. Stir in the spinach until it wilts.\n\n4. Garnish with coriander.\n\nServe with rice or flatbread.",
+            sent("PUT", "/api/recipes/4").instructions,
+        )
+    }
+
+    /** A step pressed is typed into in place, and "Remove" under it takes it out. */
+    @Test
+    fun aPressedStepIsChangedInPlaceAndRemoved() {
+        showEditor(null)
+        waitFor("Name")
+        nextStep.performScrollTo().performTextReplacement("Boil the water.")
+        nextStep.performImeAction()
+        nextStep.performTextReplacement("Cook the pasta.")
+        addStep()
+        compose.onNode(step(1, "Boil the water.")).performScrollTo().performClick()
+        stepField(1).performTextReplacement("Boil salted water.")
+        compose.onNode(step(1, "Boil the water.")).assertDoesNotExist()
+        compose.onNode(hasText("Remove") and hasClickAction()).performScrollTo().performClick()
+        compose.onAllNodes(hasTestTag(STEP_ROW)).assertCountEquals(1)
+        compose.onNode(step(1, "Cook the pasta.")).assertExists()
+        note("1 step · no time set").assertExists()
+    }
+
+    /** An open step with words half typed and the next step's words being typed are kept over a re-created activity. */
+    @Test
+    fun anOpenStepAndTheNextStepsWordsSurviveARecreatedActivity() {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            CompositionLocalProvider(LocalStrings provides Strings.English) { RecipeEditorScreen(api, 4, onDone = { saved = it }, onCancel = {}) }
+        }
+        waitForRows(6)
+        nextStep.performScrollTo().performTextReplacement("Garnish with cor")
+        compose.onNode(step(3, "Cover and cook gently for 40 minutes.")).performScrollTo().performClick()
+        stepField(3).performTextReplacement("Cover and cook gen")
+        restoration.emulateSavedInstanceStateRestore()
+
+        waitForRows(6)
+        stepField(3).assert(hasText("Cover and cook gen"))
+        nextStep.assert(hasText("Garnish with cor"))
+        compose.onNode(hasText("Move down") and hasClickAction()).assertExists()
+    }
 }
+

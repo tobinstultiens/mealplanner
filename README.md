@@ -462,8 +462,19 @@ name is a size, not the ingredient: "1 pack" of a drink is called by the drink's
 NEVO food picked in the dialog is made an ingredient only when the row is saved, so a cancelled dialog leaves nothing
 behind; a row is saved with the ingredient the editor shows for it (`lines`). Opening a dialog or the sheet lets go of the
 field being typed in, so the keyboard goes; in the browser the paste field has the focus at once. Lines of a site recipe
-that the site could not read are offered as rows. The steps are the recipe's Markdown as one text, saved as it was when
-not edited. Groups are named ("New group", below "Add ingredient"), and renamed and removed in the dialog "Group <name>" that the pencil
+that the site could not read are offered as rows. The steps are numbered rows, as `docs/design/recipe-editor-ux/Steps.dc.html`
+drew them (issue 641): the card's heading says how many ("3 steps", "None yet"), a step is written in the field "Write the
+next step" and added with "Add" (or the keyboard's Done), and a press on a step opens it: its words are changed in place,
+typed into at once, with "Move up", "Move down" and "Remove" under them (one under the other where the three do not fit
+side by side); a press on it again or on another step closes it, and a step whose words were all taken out goes then. The
+footer's second line says the steps and the time ("3 steps · 45 min", "0 steps · no time set"), with how many lines do not
+count under it while some do not. The steps are still saved as one text (`instructions`, Markdown), which the recipe's page
+and cook mode read as before: a numbered line (`1. …`) and the lines right under it are a step, and every other line is a
+step of its own, a paragraph when an empty line comes before it (`RecipeSteps.kt`). A text whose steps are not changed,
+moved, added or removed is saved as it was, to the letter; once one is, the steps are written back in their forms (a numbered
+step as `N. …`, numbered through the text; a plain one as its line, with the empty lines where they were). A step added to
+an empty recipe, or to one that has numbered steps, is a numbered line; to a text without numbers, a line or a paragraph as
+its last step is. A pasted recipe's steps arrive as rows. Groups are named ("New group", below "Add ingredient"), and renamed and removed in the dialog "Group <name>" that the pencil
 on a heading opens ("Remove group", issue 623; renaming to nothing does the same): the group's ingredients stay, without a group, in their
 order, moved up to just before the first heading, as a row without a group below another group would show under that
 group's heading. Tags are added and taken off in their card below the steps. `GET /api/ingredients` answers each ingredient's `lastUnit` (issue 346): its unit
