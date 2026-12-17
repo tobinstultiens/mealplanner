@@ -1,4 +1,4 @@
-// Frozen from v0.1.18 (f35009e587c334c55b87e7344ee0a2003e723c4f) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
+// Frozen from v0.1.19 (79dfba64fb35973fadd50aa4b60eff919e7dcd66) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
 package dev.tobins.mealplanner.released.api
 
 import kotlinx.serialization.EncodeDefault
@@ -52,9 +52,8 @@ data class ShoppingItem(
      */
     val otherAmounts: List<String> = emptyList(),
     /**
-     * The weight this row said when it was ticked off, on a ticked row of what the week's meals need
-     * ([ShoppingList.items], [ShoppingList.noLongerNeeded]): [grams] then, or [knownGrams] when that
-     * was null. When the meals need more now ([grams], or [knownGrams], above it), the tick stays
+     * The weight this row said when it was ticked off, on a ticked row of what the week's meals need:
+     * [grams] then, or [knownGrams] when that was null. When the meals need more now ([grams], or [knownGrams], above it), the tick stays
      * ([checked] true, so apps from before it never see a bought item come back) and the app can say
      * more is needed. Null when unknown: a row that said no weight, a tick from before the server kept
      * it, and the advice and own items, whose ticks go by other rules.
@@ -77,19 +76,19 @@ data class ShoppingItem(
      * [onHandGrams]. Exactly 0 when no meal still to cook uses it, whatever its unit (a row counted
      * in pieces or without an amount too): nothing to buy. Null when it can't be told: some meal to
      * come uses it but the need can't be weighed in full, or only without an amount; null too on
-     * own items, advice and [ShoppingList.noLongerNeeded].
+     * own items, advice and rows no longer needed.
      */
     val toComeGrams: Double? = null,
     /**
      * On a row of what the week's meals need: the pieces the meals still to cook need of it, as
      * [pieces] is the week's, so the amount column can keep its count once meals are done. Null when
-     * they need none, and on own items, advice and [ShoppingList.noLongerNeeded].
+     * they need none, and on own items, advice and rows no longer needed.
      */
     val toComePieces: Double? = null,
     /**
      * On a row of what the week's meals need: the meals still to cook that use it, as [recipes] names
      * the whole week's, so a row does not name meals already eaten as its source. Empty when none is
-     * still to cook; null on own items, advice and [ShoppingList.noLongerNeeded], and from a server
+     * still to cook; null on own items, advice and rows no longer needed, and from a server
      * from before it, where [recipes] stands.
      */
     val toComeRecipes: List<String>? = null,
@@ -101,8 +100,7 @@ data class ShoppingItem(
      */
     val ownPieces: Double? = null,
     /**
-     * On a ticked row of what the week's meals need ([ShoppingList.items], [ShoppingList.noLongerNeeded]):
-     * the euros its offer saved when it was ticked, as a store header counted it then
+     * On a ticked row of what the week's meals need: the euros its offer saved when it was ticked, as a store header counted it then
      * ([dev.tobins.mealplanner.shopping.savingToday], on the server's day of the tick, at the account's
      * stores); 0 when it saved nothing then. It stays as it was, so a meal eaten or an offer ended since
      * does not change what a bought row saved, and the app counts it instead of what the row would save
@@ -119,71 +117,6 @@ data class ShoppingItem(
     val foodSlots: List<PlannedSlot> = emptyList(),
     /** Of [foodSlots], those still to eat, as [toComeRecipes] has the recipes; null where [toComeRecipes] is. */
     val toComeFoodSlots: List<PlannedSlot>? = null,
-)
-
-/**
- * Everything the week's meals need, without the staples that are always at home. [items] come
- * in walking order: by shop section, then by name; ticking an item off does not move it.
- *
- * [items] also hold the account's own items (`POST /api/plans/{weekStart}/shopping/extras`), keys
- * `x:<id>`, without amounts or recipes: on the list of every week from the one they were added in
- * until ticked off, and once ticked off on that week's list only. One whose name is an ingredient of
- * the catalogue has that ingredient's section, offers, picture and [ShoppingItem.onHand], as a row
- * of its own next to the meals' row for it; any other is in section Other. They are rows of [items]
- * so that apps from before them (v0.1.2) show and tick them.
- *
- * Next to it, two kinds of advice that the week's meals don't need, each in walking order too and
- * ticked off like [items]: [buyAhead] and [stockUp]. They are separate lists so that apps from
- * before them (v0.1.2), which only read [items], never take them for things this week needs.
- */
-@Serializable
-data class ShoppingList(
-    val weekStart: String,
-    val items: List<ShoppingItem>,
-    /** Names of staples the plan uses, as a reminder to check the cupboard. */
-    val staples: List<String>,
-    /** Seasoning and garnish the recipes use "to taste", without an amount. */
-    val toTaste: List<String> = emptyList(),
-    /**
-     * Ingredients that keep and are on offer this week only, for meals of next week (named in
-     * [ShoppingItem.recipes]): what one batch of each meal needs. Keys start with `ahead:`. Ticking
-     * one puts it in the pantry as on hand from next week. Empty when switched off
-     * ([ShoppingAdvice.buyAhead]), dismissed for this week, or when the week has no plan.
-     */
-    val buyAhead: List<ShoppingItem> = emptyList(),
-    /**
-     * Staples and long-keeping ingredients the recipes use that are on offer now, though no meal on
-     * this list needs them: one pack of the offer each. Keys start with `stock:`. Advice only; ticking
-     * one puts it in the pantry as on hand. Empty when switched off or dismissed for this week.
-     */
-    val stockUp: List<ShoppingItem> = emptyList(),
-    /** True when [buyAhead] was dismissed for this week (and is empty for that reason). */
-    val buyAheadDismissed: Boolean = false,
-    /** True when [stockUp] was dismissed for this week (and is empty for that reason). */
-    val stockUpDismissed: Boolean = false,
-    /**
-     * True when the meals named in [buyAhead] are only a suggestion: next week has no plan yet, so
-     * they are dinners the planner could pick, not ones it has picked. False when next week is
-     * planned, and when buy-ahead is off or dismissed. Meaningless when [buyAhead] is empty.
-     */
-    val buyAheadProvisional: Boolean = false,
-    /**
-     * Rows of [items] that were ticked off this week and that the meals no longer need since the plan
-     * changed: food that was bought and no meal of the week uses now. Each has its key, its name as
-     * the row had it, what was bought ([ShoppingItem.boughtGrams], [ShoppingItem.boughtPieces]),
-     * [ShoppingItem.checked] true and [ShoppingItem.onHand] when its ingredient is on hand already; no
-     * amounts needed and no recipes. Un-ticking one with its key (the usual `PUT` of the list) takes
-     * it off, and so does using it up ([ShoppingRowKey]), which puts it on hand. Only ticks the server remembers the row of are here: not ticks from before it did,
-     * the advice's or own items', nor a dismissed group. A separate list, so that apps from before it
-     * never take it for something to buy.
-     */
-    val noLongerNeeded: List<ShoppingItem> = emptyList(),
-    /**
-     * The first day (a Monday, ISO) of the earliest week whose list bought a prepped batch eaten in this week (issue
-     * 263): a batch is bought in the week it is made, so its meals and sides here buy nothing. Null when none of this
-     * week's meals or sides is of a batch made in an earlier week. For the app to say why such a week has nothing to buy.
-     */
-    val preppedBoughtIn: String? = null,
 )
 
 /**
@@ -291,25 +224,9 @@ data class ShoppingExtraInput(val name: String) {
     }
 }
 
-/** The extra groups of the shopping list, as named in the dismiss route `/shopping/dismissed/{group}`. */
-enum class ShoppingAdviceGroup(val path: String) {
-    BUY_AHEAD("buy-ahead"),
-    STOCK_UP("stock-up"),
-    ;
-
-    companion object {
-        fun fromPath(path: String?): ShoppingAdviceGroup? = entries.firstOrNull { it.path == path }
-    }
-}
-
 /**
- * Which advice the account's shopping list gives (`GET` and `PUT /api/shopping-advice`); both on
- * until the account switches one off.
+ * The extra groups of the list of the plan's days, as named in its dismiss route `/shopping/dismissed/{group}`, which issue
+ * 479 removed. It stays while a release whose frozen types have it is supported: `ReleasedAppTest` checks every frozen enum
+ * against this module's.
  */
-@Serializable
-data class ShoppingAdvice(
-    /** Buy keepable offers of this week for meals of next week ([ShoppingList.buyAhead]). */
-    val buyAhead: Boolean = true,
-    /** Stock up on staples and long-keeping ingredients on offer ([ShoppingList.stockUp]). */
-    val stockUp: Boolean = true,
-)
+enum class ShoppingAdviceGroup { BUY_AHEAD, STOCK_UP }

@@ -1,4 +1,4 @@
-// Frozen from v0.1.18 (f35009e587c334c55b87e7344ee0a2003e723c4f) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
+// Frozen from v0.1.19 (79dfba64fb35973fadd50aa4b60eff919e7dcd66) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
 package dev.tobins.mealplanner.released.api
 
 import kotlinx.serialization.Serializable
@@ -88,6 +88,23 @@ data class OffersState(
     val offers: List<Offer>,
     val sources: List<OfferSourceStatus>,
 )
+
+/**
+ * `GET /api/offers/ranked` (issue 573): the offers of the week starting on Monday [weekStart] at the stores the account
+ * shops at, the biggest saving first and at most [MAX], each product of a store once; [total] is how many there are in
+ * all. What "All offers" of the request to a chat assistant lists: a chat message, not the week's leaflet.
+ */
+@Serializable
+data class RankedOffers(
+    val weekStart: String,
+    val offers: List<Offer>,
+    val total: Int,
+) {
+    companion object {
+        /** The most offers in the answer: enough to choose from, few enough to read in a chat. */
+        const val MAX = 30
+    }
+}
 
 /** The regular price used as the baseline for an ingredient, from a store's product search. */
 @Serializable

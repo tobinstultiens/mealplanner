@@ -1,4 +1,4 @@
-// Frozen from v0.1.18 (f35009e587c334c55b87e7344ee0a2003e723c4f) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
+// Frozen from v0.1.19 (79dfba64fb35973fadd50aa4b60eff919e7dcd66) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
 package dev.tobins.mealplanner.released.api
 
 import kotlinx.serialization.Serializable
@@ -18,9 +18,8 @@ import kotlinx.serialization.Serializable
  * as an own item (`PUT .../stock-up/{ingredientId}`) or dismissed for the week (`DELETE .../stock-up/{ingredientId}`),
  * each answering the list.
  *
- * New routes and types next to the list of the plan's days ([ShoppingList]), which the installed app keeps reading
- * until that list goes (issue 479). Both lists keep their ticks and own items in the same place, so a row ticked on one
- * is ticked on the other for the same week.
+ * It took the place of the list of the plan's days, which issue 479 removed. Its ticks and own items are kept where that
+ * list kept them, so a row ticked there was still ticked here for the same week.
  */
 @Serializable
 data class WeekShopping(

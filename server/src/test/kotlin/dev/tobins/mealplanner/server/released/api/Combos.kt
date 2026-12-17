@@ -1,4 +1,4 @@
-// Frozen from v0.1.18 (f35009e587c334c55b87e7344ee0a2003e723c4f) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
+// Frozen from v0.1.19 (79dfba64fb35973fadd50aa4b60eff919e7dcd66) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
 package dev.tobins.mealplanner.released.api
 
 import kotlinx.serialization.Serializable
@@ -52,3 +52,10 @@ data class LogComboInput(val date: String, val time: String? = null, val comboId
  */
 @Serializable
 data class RecentFood(val ingredientId: Long, val name: String, val amount: Double, val unit: String)
+
+/**
+ * A food of the account used lately (`GET /api/foods/used-lately`, issue 639): put into one of its recipes or logged in its
+ * diary. [name] is the food's name now.
+ */
+@Serializable
+data class UsedFood(val ingredientId: Long, val name: String)
