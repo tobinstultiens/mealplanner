@@ -1,6 +1,7 @@
 package dev.tobins.mealplanner.app.recipes
 
 import dev.tobins.mealplanner.app.ingredients.scannedProduct
+import dev.tobins.mealplanner.api.ComparedProduct
 import dev.tobins.mealplanner.api.DailyTargets
 import dev.tobins.mealplanner.api.Food
 import dev.tobins.mealplanner.api.FoodBasis
@@ -16,6 +17,7 @@ import dev.tobins.mealplanner.api.PackSize
 import dev.tobins.mealplanner.api.ProductLookup
 import dev.tobins.mealplanner.api.ProfileState
 import dev.tobins.mealplanner.api.ScannedFood
+import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeInput
 import dev.tobins.mealplanner.api.RecipeKind
@@ -911,6 +913,117 @@ class RecipeEditorStateTest {
         assertEquals(listOf("pack"), input.portions!!.map { it.name })
         assertNull(scannedProduct(beans.copy(basis = null), "1", emptyList(), Strings.English), "per what is not known")
         assertNull(scannedProduct(beans.copy(per100 = beans.per100.copy(kcal = null)), "1", emptyList(), Strings.English), "no kcal")
+    }
+
+    /** Issue 682: a store's product of the comparison, as the server lists it: Jumbo's wraps with their barcode, pack and piece. */
+    private val wraps = ComparedProduct(
+        Store.JUMBO, "778049ZK", "Jumbo Low carb wraps", "Jumbo", "4 stuks", 2.29, ean = "8718452012345",
+        basis = FoodBasis.PER_100_G, per100 = Nutrition(214.0, 14.0, 8.0, null, 9.0, null, 21.0, null),
+        pack = PackSize(grams = 160.0), pieces = 4, piece = PackSize(grams = 40.0), fetchedAt = "2026-12-17T09:00:00Z",
+    )
+
+    @Test
+    fun theComparisonOpensWithTheWordTypedWithoutItsAmountAndBackKeepsTheWord() = runTest {
+        val screen = adding()
+        screen.state.load()
+        assertNull(screen.state.compareWord, "no search sheet, no band")
+        screen.state.openSearch()
+        assertNull(screen.state.compareWord, "nothing typed yet")
+        screen.state.search("t")
+        assertNull(screen.state.compareWord, "one letter asks the stores nothing")
+        screen.state.compare()
+        assertNull(screen.state.comparing)
+
+        screen.state.search("200 g  tortilla wraps")
+        assertEquals("tortilla wraps", screen.state.compareWord)
+        screen.state.compare()
+        assertEquals("tortilla wraps", screen.state.comparing, "the words, not the amount")
+        assertEquals("200 g  tortilla wraps", screen.state.searching, "the sheet waits under it")
+        val place = Json.decodeFromString(RecipeEditorState.Place.serializer(), Json.encodeToString(RecipeEditorState.Place.serializer(), screen.state.place))
+        assertEquals("tortilla wraps", screen(screen.server, recipeId = null, place = place).state.comparing, "a turned phone keeps it open")
+
+        screen.state.closeCompare()
+        assertNull(screen.state.comparing)
+        assertEquals("200 g  tortilla wraps", screen.state.searching, "Back is the search with its word")
+        assertNull(screen.state.amount)
+        assertEquals(emptyList(), screen.server.made)
+    }
+
+    @Test
+    fun useInTheRecipeOpensTheProductsAmountSheetAndOnlyAddToTheRecipeSavesIt() = runTest {
+        val screen = adding()
+        screen.state.load()
+        screen.state.openSearch()
+        screen.state.search("200 g tortilla wraps")
+        screen.state.compare()
+
+        screen.state.useCompared(wraps, savedFood = null)
+        assertNull(screen.state.comparing, "the comparison gives way to the amount sheet")
+        assertNull(screen.state.searching)
+        val sheet = screen.state.amount!!
+        assertEquals("Jumbo Low carb wraps", sheet.food.name)
+        assertEquals(listOf("200", "g"), listOf(sheet.row.amount, sheet.row.unit), "in the amount typed with the word")
+        assertEquals(emptyList(), screen.server.made, "nothing is saved before Add to the recipe")
+        assertEquals(emptyList(), screen.state.draft.rows)
+
+        screen.state.confirmAmount()
+        advanceUntilIdle()
+        val made = screen.server.made.single()
+        assertEquals(listOf("Jumbo Low carb wraps", "8718452012345", 40.0), listOf(made.name, made.barcode, made.gramsPerPiece))
+        assertEquals(214.0, made.label!!.per100.kcal)
+        assertTrue("pack" in made.portions.orEmpty().map { it.name }, "its pack is a portion")
+        val row = screen.state.draft.rows.single()
+        assertEquals(screen.state.ingredients!!.single { it.name == "Jumbo Low carb wraps" }.id, row.ingredientId)
+        assertNull(screen.state.amount)
+    }
+
+    @Test
+    fun aProductSavedFromTheComparisonIsThatFoodAndOneThatCannotBeCountedOpensNothing() = runTest {
+        val screen = adding()
+        screen.state.load()
+        screen.state.openSearch()
+        screen.state.search("tortilla")
+        screen.state.compare()
+
+        // Without values: the comparison stays.
+        screen.state.useCompared(wraps.copy(basis = null), savedFood = null)
+        assertEquals("tortilla", screen.state.comparing)
+        assertNull(screen.state.amount)
+
+        // Saved from the comparison meanwhile: the editor reads the account's foods again and adds that one, no second.
+        val saved = Ingredient(77, "Jumbo Low carb wraps", null, 40.0, null, null, null, false)
+        screen.server.catalogue = screen.server.catalogue + saved
+        screen.state.useCompared(wraps, savedFood = saved.id)
+        advanceUntilIdle()
+        assertNull(screen.state.comparing)
+        assertEquals(saved, screen.state.amount!!.food)
+        screen.state.confirmAmount()
+        advanceUntilIdle()
+        assertEquals(saved.id, screen.state.draft.rows.single().ingredientId)
+        assertEquals(emptyList(), screen.server.made)
+    }
+
+    @Test
+    fun aProductOfTheComparisonForAnotherFoodComesBackToTheRowsSheet() = runTest {
+        val screen = adding()
+        screen.server.read = listOf(rice.id)
+        screen.state.load()
+        screen.state.paste("200 g rice")
+        advanceUntilIdle()
+        screen.state.openRow(screen.state.draft.rows.single().key)
+        screen.state.anotherFood()
+        screen.state.search("wraps")
+        screen.state.compare()
+        assertEquals("wraps", screen.state.comparing, "the search of Another food has the band too")
+
+        screen.state.useCompared(wraps, savedFood = null)
+        val sheet = screen.state.amount!!
+        assertTrue(sheet.changing)
+        assertEquals(listOf("Jumbo Low carb wraps", "200"), listOf(sheet.food.name, sheet.row.amount))
+        assertEquals(emptyList(), screen.server.made)
+        screen.state.confirmAmount()
+        advanceUntilIdle()
+        assertEquals(screen.state.ingredients!!.single { it.name == "Jumbo Low carb wraps" }.id, screen.state.draft.rows.single().ingredientId)
     }
 
     @Test

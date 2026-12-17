@@ -2,6 +2,9 @@ package dev.tobins.mealplanner.app.ingredients
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasSetTextAction
@@ -151,6 +154,44 @@ class CompareScreenTest {
         compose.waitUntil(timeoutMillis = 10_000) { !backend.productVerdicts.containsKey("JUMBO:778049ZK") }
         compose.onNodeWithText("Close").performClick()
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("You did not like these").fetchSemanticsNodes().isEmpty() }
+    }
+
+    /**
+     * Issue 682: only the comparison opened from a recipe has "Use in the recipe", on a product that can be counted; it gives
+     * the product, and the account's food it became when it was saved from here first.
+     */
+    @Test
+    fun useInTheRecipeIsThereOnlyFromARecipeAndGivesTheProductWithTheFoodItWasSavedAs() {
+        val used = mutableListOf<Pair<String, Long?>>()
+        var fromRecipe by mutableStateOf(false)
+        compose.setContent {
+            CompositionLocalProvider(LocalStrings provides Strings.English) {
+                CompareScreen(api, onBack = {}, onUse = if (fromRecipe) { product, saved -> used += product.name to saved } else null)
+            }
+        }
+        search("tortilla wraps")
+        waitFor("Jumbo Low carb wraps 4 stuks")
+        compose.onNodeWithText("Jumbo Low carb wraps 4 stuks").performScrollTo().performClick()
+        waitFor("Save to my foods")
+        assertTrue(compose.onAllNodesWithText("Use in the recipe").fetchSemanticsNodes().isEmpty(), "not from the shopping list")
+
+        // A product without values cannot be counted: no "Use in the recipe" even from a recipe.
+        fromRecipe = true
+        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithText("AH Maïs tortilla's").performScrollTo().performClick()
+        waitFor("cannot be saved as a food")
+        assertTrue(compose.onAllNodesWithText("Use in the recipe").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText("Close").performClick()
+
+        compose.onNodeWithText("Jumbo Low carb wraps 4 stuks").performScrollTo().performClick()
+        waitFor("Use in the recipe")
+        compose.onNodeWithText("Use in the recipe").performScrollTo().performClick()
+        assertEquals(listOf<Pair<String, Long?>>("Jumbo Low carb wraps 4 stuks" to null), used)
+
+        compose.onNodeWithText("Save to my foods").performScrollTo().performClick()
+        waitFor("In your foods")
+        compose.onNodeWithText("Use in the recipe").performScrollTo().performClick()
+        assertTrue(used.last().second != null, "the food it was saved as: $used")
     }
 
     @Test

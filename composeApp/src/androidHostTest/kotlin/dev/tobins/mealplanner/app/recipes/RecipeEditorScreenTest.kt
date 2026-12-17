@@ -396,6 +396,44 @@ class RecipeEditorScreenTest {
         assertEquals(0, rows().fetchSemanticsNodes().size)
     }
 
+    /**
+     * Issue 682: a word typed in the search, "Compare" in its band, a product of the comparison and "Use in the recipe": the
+     * amount sheet of that product opens in the amount typed, and only "Add to the recipe" saves it as one of the account's
+     * foods. Back from the comparison is the search with its word.
+     */
+    @Test
+    fun aProductChosenInTheComparisonOpensItsAmountSheetAndIsSavedOnlyWhenItIsAdded() {
+        showEditor(null)
+        waitFor("Name")
+        name("Wraps")
+        openSearch()
+        searchField.performTextReplacement("120 g tortilla wraps")
+        waitInSheet(hasText("Compare at AH and Jumbo"))
+        compose.onNode(hasText("What the stores sell under “tortilla wraps”", substring = true) and inSheet).assertExists()
+        compose.onNode(hasText("Compare") and hasClickAction() and inSheet).performScrollTo().performClick()
+
+        waitFor("AH Protein wraps")
+        compose.onNode(hasSetTextAction()).assert(hasText("tortilla wraps"))
+        compose.onNodeWithContentDescription("Back").performClick()
+        waitInSheet(hasText("Compare at AH and Jumbo"))
+        searchField.assert(hasText("120 g tortilla wraps"))
+
+        compose.onNode(hasText("Compare") and hasClickAction() and inSheet).performScrollTo().performClick()
+        waitFor("AH Protein wraps")
+        compose.onNodeWithText("AH Protein wraps").performScrollTo().performClick()
+        waitFor("Use in the recipe")
+        compose.onNode(hasText("Use in the recipe") and hasClickAction()).performScrollTo().performClick()
+
+        waitInSheet(hasText("Add to the recipe"))
+        compose.onNode(hasText("AH Protein wraps") and inSheet).assertExists()
+        assertFalse(backend.changes.any { it.startsWith("POST /api/ingredients") }, "nothing is saved before Add to the recipe")
+        compose.onNode(hasText("Add to the recipe") and inSheet).performScrollTo().performClick()
+        // 120 g of 262 kcal per 100 g.
+        waitForRow("AH Protein wraps", "120 g", 314)
+        val made = backend.changes.single { it.startsWith("POST /api/ingredients") }
+        assertTrue("\"source\":\"ah:441215\"" in made, made)
+    }
+
     /** Saves the product form open in the editor, with the energy its label needs. */
     private fun saveProduct() {
         compose.onNodeWithText("Energy").performScrollTo().performTextInput("400")

@@ -1,11 +1,14 @@
 package dev.tobins.mealplanner.app.recipes
 
+import dev.tobins.mealplanner.app.ingredients.CompareState
+import dev.tobins.mealplanner.app.ingredients.comparedFood
 import dev.tobins.mealplanner.app.ingredients.scannedProduct
 import dev.tobins.mealplanner.app.ingredients.freeName
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.tobins.mealplanner.api.ComparedProduct
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.LookupProblem
@@ -40,7 +43,8 @@ import kotlinx.serialization.Serializable
  * other fields, which dialog is open and where the focus is stay with the composable. From the search sheet a pack is
  * scanned (issue 640): the camera is [scan] while it is open, and a barcode it reads or that is typed is looked up as the
  * diary's scanner looks it up ([scanned]); a store's product the account has no food of is made one of its foods only when
- * it is added, as a NEVO food is.
+ * it is added, as a NEVO food is. With a word typed, the search sheet also opens the comparison of what the stores sell
+ * under it (issue 682, [comparing]); a product chosen there with "Use in the recipe" comes back as a scanned one does.
  *
  * The recipe's photo (issue 645) is changed here as on the recipe's page, but stored only on Save, with the recipe: a photo
  * taken or chosen ([newPhoto]) or the recipe's own taken off ([photoRemoved]) is sent once the recipe is saved, so that
@@ -68,7 +72,8 @@ internal class RecipeEditorState(
      * to be taken off on Save (issue 645). The camera opened from the search sheet is [scan], and a barcode nobody knows, which
      * the search sheet says, [unknownBarcode] (issue 640), with whether Open Food Facts was not asked ([unknownBarcodeNotAsked],
      * issue 668); the product form opened from that message is saved with it,
-     * [newProductBarcode] (issue 666).
+     * [newProductBarcode] (issue 666). The comparison opened from the search sheet is [comparing], with the word it was
+     * opened with (issue 682); what it shows and has ticked is its own to keep.
      */
     @Serializable
     data class Place(
@@ -88,6 +93,7 @@ internal class RecipeEditorState(
         val unknownBarcode: String? = null,
         val unknownBarcodeNotAsked: Boolean = false,
         val newProductBarcode: String? = null,
+        val comparing: String? = null,
     ) {
         companion object {
             /**
@@ -147,7 +153,7 @@ internal class RecipeEditorState(
     val place: Place
         get() = Place(
             draft, baseline, savedId, toRead, sayNoIngredients, wholeRecipe, searching, amount, openStep, picture, photoKey, photoRemoved,
-            scan?.place, unknownBarcode, unknownBarcodeNotAsked, newProductBarcode,
+            scan?.place, unknownBarcode, unknownBarcodeNotAsked, newProductBarcode, comparing,
         )
 
     /** The saved recipe's own picture, its address on the server as the server gives it; null for none and for a new recipe. */
@@ -206,6 +212,13 @@ internal class RecipeEditorState(
 
     /** The camera opened from the search sheet (issue 640), over it; null while it is closed. */
     var scan: IngredientScan? by mutableStateOf(place.scan?.let(::IngredientScan))
+        private set
+
+    /**
+     * The comparison of the stores' products opened from the search sheet (issue 682), in place of the editor: the word it
+     * was opened with; null while it is closed. The search sheet waits under it as it was.
+     */
+    var comparing: String? by mutableStateOf(place.comparing)
         private set
 
     /** A barcode the last scan read that no food of the account and no store's product can be added by; the search sheet says so. */
@@ -577,6 +590,62 @@ internal class RecipeEditorState(
     }
 
     /**
+     * The word the search sheet's "Compare at AH and Jumbo" asks the stores for: the words typed without an amount
+     * ("200 g tortilla" asks "tortilla"); null while the sheet is closed or has fewer letters than the comparison asks.
+     */
+    val compareWord: String?
+        get() = searching?.let { searchWords(it).trim().replace(Regex("\\s+"), " ") }?.takeIf { it.length >= CompareState.MIN_WORD }
+
+    /** "Compare" in the search sheet: the comparison opens with [compareWord], over the sheet, which keeps what is typed. */
+    fun compare() {
+        if (busy) return
+        comparing = compareWord ?: return
+    }
+
+    /** Back or Cancel of the comparison: the search sheet is back, with its word. */
+    fun closeCompare() {
+        comparing = null
+    }
+
+    /**
+     * "Use in the recipe" on a store's [product] in the comparison: its amount sheet opens, or for "Another food" the row's
+     * sheet with it, as a scanned store's product does ([pickProduct]); it is made one of the account's foods only when it is
+     * added. A product already saved as one of the account's foods from the comparison ([savedFood]) is that food, not a
+     * second one; when the editor does not have it yet, the account's foods are read again first. Nothing happens for a
+     * product that cannot be counted ([comparedFood]).
+     */
+    fun useCompared(product: ComparedProduct, savedFood: Long?) {
+        if (comparing == null || searching == null || busy) return
+        val known = savedFood?.let { id -> ingredients?.firstOrNull { it.id == id } }
+        if (known != null) {
+            comparing = null
+            pick(Found.Mine(known))
+            return
+        }
+        if (savedFood == null) {
+            val input = comparedFood(product, ingredients.orEmpty(), strings()) ?: return
+            comparing = null
+            pickProduct(input)
+            return
+        }
+        busy = true
+        scope.launch {
+            val food = (load { server.ingredients() } as? Load.Ready)?.value?.let { all ->
+                catalogue = Load.Ready(all)
+                all.firstOrNull { it.id == savedFood }
+            }
+            busy = false
+            if (comparing == null || searching == null) return@launch
+            comparing = null
+            when {
+                food != null -> pick(Found.Mine(food))
+                // Not among the account's foods after all (removed since): it is made again when it is added.
+                else -> comparedFood(product, ingredients.orEmpty(), strings())?.let(::pickProduct)
+            }
+        }
+    }
+
+    /**
      * "Another food" in the sheet of a row in the recipe: the search opens over it, and a food chosen there comes back to the
      * same row's sheet ([pick]). The row's sheet waits as it is ([amount]); nothing changes in the recipe until "Change the amount".
      */
@@ -596,6 +665,7 @@ internal class RecipeEditorState(
      */
     fun closeSheets() {
         scan = null
+        comparing = null
         forgetUnknownBarcode()
         if (choosingAnother) {
             searching = null

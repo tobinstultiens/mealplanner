@@ -111,16 +111,23 @@ import kotlin.math.roundToLong
  * The comparison of the stores' products of a word (issue 680), as `docs/design/compare-products/Main.dc.html` draws it: the
  * search, a switch per store, per 100 g or per piece where it is offered, the sorts, the list with each product's calories,
  * protein and fibre and a bar each, the bar at the bottom that puts the ticked ones side by side, and a product's sheet with
- * the account's verdict on it (issue 681). What it asks and shows is [CompareState]'s; "Use in the recipe" and "To the
- * shopping list" of the design's product sheet are later issues (682 and 683).
+ * the account's verdict on it (issue 681). What it asks and shows is [CompareState]'s. Opened from a recipe's search (issue
+ * 682), a product's sheet has "Use in the recipe" as its main button, which hands the product to the recipe editor; the
+ * comparison knows nothing more of recipes. "To the shopping list" of the design's product sheet is a later issue (683).
  */
 
 /**
  * The comparison over the screen it was opened from; back closes an open sheet first, then the screen. [start] is where it
- * opens, the word already asked for a test or a picture.
+ * opens: the word already asked, from a recipe's search or for a test or a picture. With [onUse] (opened from a recipe), a
+ * product's sheet has "Use in the recipe", which gives it the product and the account's food it was saved as from here, if it was.
  */
 @Composable
-internal fun CompareScreen(api: ApiClient, onBack: () -> Unit, start: CompareState.Place? = null) {
+internal fun CompareScreen(
+    api: ApiClient,
+    onBack: () -> Unit,
+    start: CompareState.Place? = null,
+    onUse: ((product: ComparedProduct, savedFood: Long?) -> Unit)? = null,
+) {
     val t = LocalStrings.current
     val latest = rememberUpdatedState(t)
     val snackbar = remember { SnackbarHostState() }
@@ -152,7 +159,7 @@ internal fun CompareScreen(api: ApiClient, onBack: () -> Unit, start: CompareSta
     }
     when (state.sheet) {
         CompareSheet.SideBySide -> if (state.canCompare) SideBySideSheet(state)
-        is CompareSheet.Product -> state.openRow?.let { ProductSheet(state, it) }
+        is CompareSheet.Product -> state.openRow?.let { row -> ProductSheet(state, row, onUse?.let { use -> { use(row.product, state.saved[row.product.key]) } }) }
         null -> Unit
     }
 }
@@ -681,11 +688,11 @@ private fun macros(values: ShownValues, t: Strings): String {
 
 /**
  * A product's sheet: its name, store, pack and price; its values per 100 g (or ml) and per piece where the weight of one is
- * known, what a euro buys and the price of 100 g; the account's verdict on it; and "Save to my foods", or that it is one of
- * the account's foods.
+ * known, what a euro buys and the price of 100 g; the account's verdict on it; "Save to my foods", or that it is one of
+ * the account's foods; and opened from a recipe, "Use in the recipe" under them ([onUse]) for a product that can be counted.
  */
 @Composable
-private fun ProductSheet(state: CompareState, row: CompareRow) {
+private fun ProductSheet(state: CompareState, row: CompareRow, onUse: (() -> Unit)?) {
     val t = LocalStrings.current
     val colors = MaterialTheme.colorScheme
     val product = row.product
@@ -730,6 +737,11 @@ private fun ProductSheet(state: CompareState, row: CompareRow) {
                 Text(t(IngredientsMsg.COMPARE_SAVE_TO_FOODS), style = text(14, FontWeight.SemiBold))
             }
             else -> Text(t(IngredientsMsg.COMPARE_CANNOT_SAVE), style = text(13).copy(lineHeight = 18.sp), color = colors.onSurfaceVariant)
+        }
+        if (onUse != null && state.canSave(product)) {
+            PrimaryButton(onUse, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = state.saving == null) {
+                Text(t(IngredientsMsg.COMPARE_USE_IN_RECIPE), style = text(15, FontWeight.Bold))
+            }
         }
     }
 }
