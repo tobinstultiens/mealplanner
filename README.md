@@ -707,7 +707,10 @@ first of two whose sums are the same to one decimal (an unknown fibre counts as 
 the price of 100 g (100 ml when every product is a drink) of the pack, one without a pack size last; a product without values
 is last in every order. The best number of each column among the products with values is green and heavier. Two or three
 ticked open "Side by side" (a fourth tick takes the place of the oldest); a product opened shows its values per 100 g and
-per piece, and "Save to my foods" saves it as one of the account's foods with its values, pack, piece and barcode. The
+per piece, and "Save to my foods" saves it as one of the account's foods with its values, pack, piece and barcode. A
+product that is one of the account's foods already, saved in an earlier visit, from another word, by a scan or from a
+recipe (the server's `ingredientId`, issue 715), says "In your foods" from the start, in the list and in its sheet, and is
+not offered to be saved again. The
 word, the stores, the order, per piece, the ticks and the open sheet stay over a re-created activity (back closes the sheet
 first, also before the stores have answered again). A product on offer
 shows the store's promotion text on its own line under its pack and price, in the list and in its sheet; the price stays the
@@ -723,10 +726,10 @@ products above that heading. "Fine" changes nothing in the list.
 From a recipe (issue 682), the search sheet of "Add ingredient" (and of "Another food") shows "Compare at AH and Jumbo"
 under its results once a word of two letters or more is typed; "Compare" opens the comparison with that word, without
 an amount typed before it ("200 g tortilla" asks "tortilla"), in place of the editor, whose draft waits. There a
-product's sheet has "Use in the recipe", for a product with its calories per 100 g or 100 ml: the editor's amount sheet
-opens for it, in the amount typed in the search, and "Add to the recipe" adds the row. Only then does the product become
-one of the account's foods, as a scanned store's product does (one saved from the comparison first is that food). Back
-from the comparison is the search sheet with its word; the comparison and the editor stay over a re-created activity.
+product's sheet has "Use in the recipe", for a product with its calories per 100 g or 100 ml or one that is a food
+already: the editor's amount sheet opens for it, in the amount typed in the search, and "Add to the recipe" adds the row.
+Only then does the product become one of the account's foods, as a scanned store's product does; one that is a food
+already ("In your foods") is that food, and no second one is made. Back from the comparison is the search sheet with its word; the comparison and the editor stay over a re-created activity.
 
 From the shopping list (issue 683), every row of a food has "Compare" at its end (not an own item, a line linked to no
 food, or a bought row no pick needs any more: the server keeps a product only for a food). It opens the comparison with the

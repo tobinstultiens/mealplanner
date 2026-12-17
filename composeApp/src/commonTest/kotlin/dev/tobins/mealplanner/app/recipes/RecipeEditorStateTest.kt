@@ -7,6 +7,7 @@ import dev.tobins.mealplanner.api.Food
 import dev.tobins.mealplanner.api.FoodBasis
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
+import dev.tobins.mealplanner.api.LabelNutrition
 import dev.tobins.mealplanner.api.MappedLine
 import dev.tobins.mealplanner.api.MappingRequest
 import dev.tobins.mealplanner.api.MealSlot
@@ -14,10 +15,13 @@ import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.api.FoundProduct
 import dev.tobins.mealplanner.api.LookupProblem
 import dev.tobins.mealplanner.api.PackSize
+import dev.tobins.mealplanner.api.ProductComparison
 import dev.tobins.mealplanner.api.ProductLookup
+import dev.tobins.mealplanner.api.ProductVerdict
 import dev.tobins.mealplanner.api.ProfileState
 import dev.tobins.mealplanner.api.ScannedFood
 import dev.tobins.mealplanner.api.Store
+import dev.tobins.mealplanner.api.StoreSearch
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeInput
 import dev.tobins.mealplanner.api.RecipeKind
@@ -27,6 +31,9 @@ import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.api.UsedFood
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ingredients.CameraAccess
+import dev.tobins.mealplanner.app.ingredients.CompareServer
+import dev.tobins.mealplanner.app.ingredients.CompareState
+import dev.tobins.mealplanner.app.ingredients.key
 import dev.tobins.mealplanner.app.ui.AppError
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.Load
@@ -43,6 +50,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.IOException
 import kotlinx.serialization.json.Json
@@ -1001,6 +1009,51 @@ class RecipeEditorStateTest {
         advanceUntilIdle()
         assertEquals(saved.id, screen.state.draft.rows.single().ingredientId)
         assertEquals(emptyList(), screen.server.made)
+    }
+
+    /**
+     * Issue 715: a product the server says is one of the account's foods already ([ComparedProduct.ingredientId]), saved in
+     * an earlier visit, is that food when "Use in the recipe" is pressed, as the comparison hands it over ([CompareState.foodOf]):
+     * the row is that food's, and no food is made.
+     */
+    @Test
+    fun useInTheRecipeOnAProductAlreadyAmongTheFoodsAddsThatFoodAndMakesNone() = runTest {
+        val known = Ingredient(77, "Jumbo Low carb wraps", null, 40.0, null, null, null, false, label = LabelNutrition(FoodBasis.PER_100_G, wraps.per100))
+        val screen = newRecipe(FakeServer(null, listOf(rice, oil, egg, known)))
+        screen.state.draft = RecipeDraft(title = "Bowl", servings = "2")
+        screen.state.load()
+        advanceUntilIdle()
+        screen.state.openSearch()
+        screen.state.search("200 g tortilla wraps")
+        screen.state.compare()
+
+        val comparison = comparisonAnswering(listOf(wraps.copy(ingredientId = known.id)))
+        val product = comparison.listed.single()
+        assertNull(comparison.saved[product.key], "not saved in this visit")
+        screen.state.useCompared(product, comparison.foodOf(product))
+        advanceUntilIdle()
+        assertNull(screen.state.comparing)
+        assertEquals(known, screen.state.amount!!.food)
+        screen.state.confirmAmount()
+        advanceUntilIdle()
+        assertEquals(known.id, screen.state.draft.rows.single().ingredientId)
+        assertEquals(emptyList(), screen.server.made, "no second food")
+        assertFalse("createIngredient" in screen.server.asked)
+    }
+
+    /** The comparison of "wraps", whose stores answered [products] (Jumbo's), as the recipe opened it. */
+    private fun TestScope.comparisonAnswering(products: List<ComparedProduct>): CompareState {
+        val server = object : CompareServer {
+            override suspend fun compare(word: String, store: Store) =
+                ProductComparison(word, products.filter { it.store == store }, listOf(StoreSearch(store, "2026-12-17T09:00:00Z")))
+            override suspend fun ingredients() = error("the comparison saves nothing here")
+            override suspend fun createIngredient(input: IngredientInput) = error("the comparison saves nothing here")
+            override suspend fun judge(store: Store, id: String, verdict: ProductVerdict?) = Unit
+        }
+        val state = CompareState(server, this, { Strings.English }, {}, CompareState.Place(typed = "wraps", word = "wraps"))
+        state.ask()
+        runCurrent()
+        return state
     }
 
     @Test

@@ -3,6 +3,7 @@ package dev.tobins.mealplanner.app.ingredients
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsNotSelected
@@ -198,6 +199,40 @@ class CompareScreenTest {
         waitFor("In your foods")
         compose.onNodeWithText("Use in the recipe").performScrollTo().performClick()
         assertTrue(used.last().second != null, "the food it was saved as: $used")
+    }
+
+    /**
+     * Issue 715: a product saved as a food in an earlier visit is one of the account's foods on the next, as the server says:
+     * its sheet shows "In your foods" in place of "Save to my foods", and from a recipe "Use in the recipe" gives that food.
+     */
+    @Test
+    fun aProductSavedInAnEarlierVisitIsInYourFoodsOnTheNext() {
+        val used = mutableListOf<Long?>()
+        var visit by mutableStateOf(1)
+        compose.setContent {
+            CompositionLocalProvider(LocalStrings provides Strings.English) {
+                key(visit) { CompareScreen(api, onBack = {}, use = CompareUse(RecipesMsg.EDITOR_COMPARE_USE, countedOnly = true) { _, food -> used += food }) }
+            }
+        }
+        search("tortilla wraps")
+        waitFor("Jumbo Low carb wraps 4 stuks")
+        compose.onNodeWithText("Jumbo Low carb wraps 4 stuks").performScrollTo().performClick()
+        waitFor("Save to my foods")
+        compose.onNodeWithText("Save to my foods").performClick()
+        waitFor("Saved to your foods: Jumbo Low carb wraps 4 stuks")
+        val made = backend.catalogue.single { it.name == "Jumbo Low carb wraps 4 stuks" }
+
+        visit = 2
+        waitFor("Type a food to see what AH and Jumbo sell")
+        search("wraps")
+        waitFor("Jumbo Low carb wraps 4 stuks")
+        compose.onNodeWithText("Jumbo Low carb wraps 4 stuks").performScrollTo().performClick()
+        waitFor("Use in the recipe")
+        assertEquals(1, compose.onAllNodesWithText("In your foods").fetchSemanticsNodes().size, "the sheet says so")
+        assertTrue(compose.onAllNodesWithText("Save to my foods").fetchSemanticsNodes().isEmpty(), "and does not offer it again")
+        compose.onNodeWithText("Use in the recipe").performScrollTo().performClick()
+        assertEquals(listOf<Long?>(made.id), used)
+        assertEquals(1, backend.changes.count { it.startsWith("POST /api/ingredients") }, "no second food")
     }
 
     /**

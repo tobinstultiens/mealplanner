@@ -102,7 +102,7 @@ internal class CompareState(
     var sheet: CompareSheet? by mutableStateOf(place.sheet)
         private set
 
-    /** The products saved as the account's foods, by their key, with the food each became. */
+    /** The products saved as the account's foods here, by their key, with the food each became ([foodOf] knows them all). */
     var saved: Map<String, Long> by mutableStateOf(place.saved)
         private set
 
@@ -244,15 +244,25 @@ internal class CompareState(
     val openRow: CompareRow?
         get() = (sheet as? CompareSheet.Product)?.let { open -> rows.firstOrNull { it.product.key == open.key } }
 
+    /**
+     * The account's food that [product] is, null for none: the one it was saved as here, or the one the server says it already
+     * is ([ComparedProduct.ingredientId], issue 715), saved in an earlier visit, from another word, by a scan or from a recipe.
+     * Such a product shows "In your foods", and what takes it takes that food rather than make a second one.
+     */
+    fun foodOf(product: ComparedProduct): Long? = saved[product.key] ?: product.ingredientId
+
     /** Whether [product] can be saved as a food: it has its values per 100 g or ml with its calories. */
     fun canSave(product: ComparedProduct): Boolean = comparedFood(product, emptyList(), strings()) != null
 
+    /** Whether [product] can be counted in a recipe: it is one of the account's foods ([foodOf]) or could be saved as one. */
+    fun counted(product: ComparedProduct): Boolean = foodOf(product) != null || canSave(product)
+
     /**
      * Saves [product] as one of the account's foods ([comparedFood]), named as none of its foods is; once saved it says so and
-     * the product shows it. A failure is said; one save runs at a time.
+     * the product shows it. One that is a food already ([foodOf]) is not saved again. A failure is said; one save runs at a time.
      */
     fun save(product: ComparedProduct) {
-        if (saving != null || product.key in saved) return
+        if (saving != null || foodOf(product) != null) return
         val key = product.key
         saving = key
         scope.launch {

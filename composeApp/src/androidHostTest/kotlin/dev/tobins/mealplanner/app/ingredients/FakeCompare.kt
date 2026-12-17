@@ -2,6 +2,7 @@ package dev.tobins.mealplanner.app.ingredients
 
 import dev.tobins.mealplanner.api.ComparedProduct
 import dev.tobins.mealplanner.api.FoodBasis
+import dev.tobins.mealplanner.api.LabelSource
 import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.api.PackSize
 import dev.tobins.mealplanner.api.ProductComparison
@@ -67,13 +68,26 @@ internal val sampleJumbo: List<ComparedProduct> = listOf(
 
 /**
  * `GET /api/products/compare?q=&stores=`: the sample products of the stores asked (both without `stores`) for any word, each
- * with the account's verdict of [FakeBackend.productVerdicts]; for "nothing at all", none.
+ * with the account's verdict of [FakeBackend.productVerdicts] and the account's food it already is ([foodOf]); for "nothing
+ * at all", none.
  */
 internal fun FakeBackend.comparison(query: Map<String, String>): ProductComparison {
     val word = query.getValue("q").trim().lowercase()
     val stores = query["stores"]?.split(',')?.map { Store.valueOf(it.trim().uppercase()) } ?: listOf(Store.AH, Store.JUMBO)
     val products = if (word == "nothing at all") emptyList() else stores.flatMap { if (it == Store.AH) sampleAh else sampleJumbo }
-    return ProductComparison(word, products.map { it.copy(verdict = productVerdicts["${it.store}:${it.id}"]) }, stores.map { StoreSearch(it, FETCHED) })
+    val marked = products.map { it.copy(verdict = productVerdicts["${it.store}:${it.id}"], ingredientId = foodOf(it)) }
+    return ProductComparison(word, marked, stores.map { StoreSearch(it, FETCHED) })
+}
+
+/**
+ * The account's food [product] already is, as the server finds it (issue 715): the first of the catalogue whose label came
+ * from AH's product (`ah:<id>`, changed by hand or not) or the one saved with its barcode ([FakeBackend.barcodes]), the
+ * first made of the two; null for none.
+ */
+private fun FakeBackend.foodOf(product: ComparedProduct): Long? {
+    val source = LabelSource(LabelSource.Origin.AH, product.id).takeIf { product.store == Store.AH }
+    val bySource = catalogue.firstOrNull { food -> source != null && LabelSource.parse(food.label?.source)?.copy(changedByHand = false) == source }
+    return listOfNotNull(bySource?.id, product.ean?.let { barcodes[it]?.food?.id }).minOrNull()
 }
 
 /** `PUT /api/products/{store}/{id}/verdict` keeps the verdict sent in [FakeBackend.productVerdicts]; `DELETE` takes it back. */
