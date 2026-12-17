@@ -1,7 +1,10 @@
 package dev.tobins.mealplanner.app.recipes
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +53,8 @@ import dev.tobins.mealplanner.app.FakeBackend
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ingredients
+import dev.tobins.mealplanner.app.ingredients.BarcodeScanner
+import dev.tobins.mealplanner.app.ingredients.ScanResult
 import kotlinx.coroutines.runBlocking
 import kotlin.math.roundToLong
 import kotlinx.serialization.json.Json
@@ -305,6 +310,110 @@ class RecipeEditorScreenTest {
         compose.onNode(hasText("Remove from the recipe") and inSheet).performScrollTo().performClick()
         waitForRows(1)
         assertEquals("540 kcal a serving", perServing())
+    }
+
+    /**
+     * Issue 640: a camera that reads [barcode] as soon as it reads, and allows itself; null reads nothing. Its question is
+     * counted, so that a turn of the phone can be seen not to ask it again.
+     */
+    private class PackScanner(private val barcode: String?) : BarcodeScanner {
+        var asked = 0
+        override var onResult: ((ScanResult) -> Unit)? = null
+        override val cameraAllowed = true
+
+        override fun scan() = Unit
+
+        override fun openSettings() = Unit
+
+        override fun askCamera(onAnswer: (Boolean) -> Unit) {
+            asked++
+            onAnswer(true)
+        }
+
+        @Composable
+        override fun Picture(modifier: Modifier, reading: Boolean, torch: Boolean, onRead: (String) -> Unit, onTorch: (Boolean) -> Unit, onUnavailable: () -> Unit) {
+            LaunchedEffect(reading) { if (reading && barcode != null) onRead(barcode) }
+        }
+    }
+
+    private fun showScanning(scanner: BarcodeScanner?) = compose.setContent {
+        CompositionLocalProvider(LocalStrings provides Strings.English) { RecipeEditorScreen(api, null, onDone = { saved = it }, onCancel = {}, scanner = scanner) }
+    }
+
+    /** The search sheet's square button, beside its field. */
+    private val scanButton = hasContentDescription("Scan a barcode") and hasClickAction()
+
+    @Test
+    fun aPackOfAnOwnFoodScannedFromTheSearchOpensItsAmountSheetAndIsAddedWithTheAmountSet() {
+        showScanning(PackScanner(FakeBackend.SCANNED_BAR))
+        waitFor("Name")
+        name("Bowl")
+        openSearch()
+        compose.onNode(scanButton and inSheet).assertExists()
+        compose.onNode(scanButton).performClick()
+
+        waitInSheet(hasText("Add to the recipe"))
+        compose.onNode(hasText("Protein bar chocolate") and inSheet).assertExists()
+        assertEquals(0, rows().fetchSemanticsNodes().size, "nothing is added before Add to the recipe")
+        typeAmount("90")
+        compose.onNode(hasText("Add to the recipe") and inSheet).performScrollTo().performClick()
+        waitForRow("Protein bar chocolate", "90 g", 342)
+    }
+
+    @Test
+    fun withoutACameraTheBarcodeIsTypedAndAStoresProductBecomesAFoodOfTheAccountOnlyWhenItIsAdded() {
+        showScanning(scanner = null)
+        waitFor("Name")
+        name("Bowl")
+        openSearch()
+        compose.onNode(scanButton).performClick()
+        waitFor("The camera could not be opened", substring = true)
+        compose.onNode(hasText("Type the number instead") and hasClickAction()).performClick()
+        compose.onNode(hasSetTextAction() and inDialog).performTextInput("8712800035626")
+        compose.onNode(hasText("Look up") and hasClickAction()).performClick()
+
+        waitInSheet(hasText("Add to the recipe"))
+        compose.onNode(hasText("Optimel Drinkyoghurt framboos") and inSheet).assertExists()
+        compose.onNode(hasText("AH", substring = true) and inSheet).assertExists()
+        assertFalse(backend.changes.any { it.startsWith("POST /api/ingredients") }, "the scan alone saves nothing")
+        compose.onNode(hasText("Add to the recipe") and inSheet).performScrollTo().performClick()
+        waitForRows(1)
+        val made = backend.changes.single { it.startsWith("POST /api/ingredients") }
+        assertTrue("\"barcode\":\"8712800035626\"" in made, made)
+    }
+
+    @Test
+    fun aBarcodeNobodyKnowsIsSaidInTheSearchWithNewProductAndAddsNothing() {
+        showScanning(PackScanner("8712345678913"))
+        waitFor("Name")
+        openSearch()
+        searchField.performTextReplacement("beans")
+        compose.onNode(scanButton).performClick()
+
+        waitFor("is not one of your foods", substring = true)
+        searchField.assert(hasText("beans"))
+        compose.onNode(hasText("New product “beans”") and hasClickAction() and inSheet).assertExists()
+        assertEquals(0, rows().fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun theCameraOpenFromTheSearchAndTheWordTypedSurviveATurnedPhoneAndCloseGoesBackToTheSearch() {
+        val scanner = PackScanner(null)
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            CompositionLocalProvider(LocalStrings provides Strings.English) { RecipeEditorScreen(api, null, onDone = { saved = it }, onCancel = {}, scanner = scanner) }
+        }
+        waitFor("Name")
+        openSearch()
+        searchField.performTextReplacement("beans")
+        compose.onNode(scanButton).performClick()
+        waitFor("Hold the barcode inside the frame")
+
+        restoration.emulateSavedInstanceStateRestore()
+        waitFor("Hold the barcode inside the frame")
+        compose.onNodeWithContentDescription("Close the scanner").performClick()
+        waitFor("Add an ingredient")
+        searchField.assert(hasText("beans"))
     }
 
     /** An amount typed in an open amount sheet is kept over a re-created activity, as an open sheet is. */
@@ -789,7 +898,7 @@ class RecipeEditorScreenTest {
         waitFor("Name")
         openSearch()
         searchField.performTextReplacement("zzyzx")
-        waitInSheet(hasText("No food under that word. Add it as a new food."))
+        waitInSheet(hasText("No food under that word. Scan its pack, or add it as a new food."))
         compose.onNode(hasText("New product “zzyzx”") and inSheet).performClick()
         waitFor("zzyzx")
         compose.onAllNodes(inSheet).assertCountEquals(0)

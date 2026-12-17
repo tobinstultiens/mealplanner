@@ -241,7 +241,7 @@ screen uses to draw. A feature's screens, the classes they read (`ShoppingSessio
 | `ui` | Theme, icons, illustrations, the bars and chrome, loading and failure sentences, formatting and dates, the focus ring, unsaved changes, markdown, the switch row, the layer over the whole app (`Overlay`); it uses no feature |
 | `shopping` | The Shopping tab: the week's list of the picks, its rows, ticks, cache, server calls and the shops in use |
 | `recipes` | The Recipes tab and a recipe's page with its menu and "Undo", the bank, my recipes, the recipe editor and draft, the ingredient search, pictures, cook mode |
-| `ingredients` | The product form and its lookups, the new-food form, the barcode scanner |
+| `ingredients` | The product form and its lookups, the new-food form, the barcode scanner and the camera part of the scanner that the diary and the recipe editor draw (`ScanCamera.kt`) |
 | `prices` | The queue of excluded offers and "not this ingredient" |
 | `tracking` | The diary, the log-food screen and the progress screen |
 | `accounts` | Login, the account's shops, the profile, the server settings |

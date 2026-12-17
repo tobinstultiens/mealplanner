@@ -10,6 +10,8 @@ import dev.tobins.mealplanner.api.LogUsualInput
 import dev.tobins.mealplanner.api.MealFoodInput
 import dev.tobins.mealplanner.api.ScannedFood
 import dev.tobins.mealplanner.app.Strings
+import dev.tobins.mealplanner.app.ingredients.BarcodeCameraState
+import dev.tobins.mealplanner.app.ingredients.CameraAccess
 import dev.tobins.mealplanner.app.ingredients.barcodeIn
 import dev.tobins.mealplanner.app.recipes.startingAmount
 import dev.tobins.mealplanner.app.ui.Load
@@ -46,7 +48,7 @@ internal class ScannerState(
     /** Shows a sentence to the person (a snackbar) and returns when it is gone. */
     private val say: suspend (String) -> Unit,
     place: Place,
-) {
+) : BarcodeCameraState(place.refused, place.typing, place.read) {
     /** What the scanner keeps for a re-created activity: the day and time it logs at, the foods waiting, the sheet open and what was read. */
     @Serializable
     data class Place(
@@ -83,8 +85,8 @@ internal class ScannerState(
     /** What was logged, for the diary's bar with "Undo": its [label] (the food's name, or how many foods), its [kcal] and the [entryIds] it made on [date]. */
     class Logged(val date: String, val label: String, val kcal: Int, val entryIds: List<Long>)
 
-    /** Whether the camera may be used, as far as it is known; [ASKING] until the permission is answered. */
-    enum class Camera { ASKING, ON, REFUSED, UNAVAILABLE }
+    /** Whether the camera may be used: the camera's own ([CameraAccess]), by its old name. */
+    typealias Camera = CameraAccess
 
     /** Opened from Log food: what stays picked there, counted with the foods waiting; null from the diary. */
     val logFood: OnLogFood? = place.logFood
@@ -106,31 +108,8 @@ internal class ScannerState(
     var timesLogged: Int by mutableStateOf(place.timesLogged)
         private set
 
-    /** The barcode read last, while its lookup runs or its sheet is open; null while the camera waits for one. */
-    var lastRead: String? by mutableStateOf(place.read)
-        private set
-
-    /** Whether a barcode is being looked up. */
-    var looking: Boolean by mutableStateOf(false)
-        private set
-
     /** Whether the foods are being logged; once they went through it stays, as the scanner is left. */
     var busy: Boolean by mutableStateOf(false)
-        private set
-
-    /** Whether the number is being typed instead ("Type the number instead"). */
-    var typing: Boolean by mutableStateOf(place.typing)
-        private set
-
-    var camera: Camera by mutableStateOf(if (place.refused) Camera.REFUSED else Camera.ASKING)
-        private set
-
-    /** Whether the torch is lit. */
-    var torch: Boolean by mutableStateOf(false)
-        private set
-
-    /** Whether the camera has a torch, as it says once it is open. */
-    var hasTorch: Boolean by mutableStateOf(false)
         private set
 
     /** The barcode just added, which the camera still sees for a moment and is not read again for [IGNORE_MILLIS]. */
@@ -139,7 +118,7 @@ internal class ScannerState(
     val place: Place get() = Place(date, time, waiting.toList(), sheet?.place, timesLogged, lastRead, typing, logFood, camera == Camera.REFUSED)
 
     /** Whether the camera reads barcodes now: allowed, and nothing open or on its way over it. */
-    val reading: Boolean get() = camera == Camera.ON && sheet == null && !looking && !busy && !typing
+    override val reading: Boolean get() = camera == Camera.ON && sheet == null && !looking && !busy && !typing
 
     /** How many foods wait, with what stays picked on Log food when the scanner was opened there. */
     val waitingCount: Int get() = waiting.size + (logFood?.count ?: 0)
@@ -147,33 +126,9 @@ internal class ScannerState(
     /** The kcal of the foods waiting, as their rows would say them: the sum of their whole numbers, with Log food's. */
     val waitingKcal: Int get() = waiting.sumOf { it.kcal ?: 0 } + (logFood?.kcal ?: 0)
 
-    /** The camera's permission was answered: [allowed] or not. */
-    fun cameraAnswered(allowed: Boolean) {
-        camera = if (allowed) Camera.ON else Camera.REFUSED
-    }
-
-    /** The camera could not be opened. */
-    fun cameraUnavailable() {
-        camera = Camera.UNAVAILABLE
-    }
-
-    /** The camera said whether it has a torch. */
-    fun torchKnown(has: Boolean) {
-        hasTorch = has
-        if (!has) torch = false
-    }
-
-    fun toggleTorch() {
-        if (hasTorch) torch = !torch
-    }
-
-    /** Opens the field to type the number in, in place of the camera's reading. */
-    fun typeNumber() {
-        if (sheet == null && !looking && !busy) typing = true
-    }
-
-    fun cancelTyping() {
-        typing = false
+    /** Opens the field to type the number in, in place of the camera's reading, while nothing is open or on its way. */
+    override fun typeNumber() {
+        if (sheet == null && !looking && !busy) super.typeNumber()
     }
 
     /** The number typed: looked up as a barcode the camera read, when it is one (8 to 14 digits, spaces left out); [onNew] as [read]'s. */

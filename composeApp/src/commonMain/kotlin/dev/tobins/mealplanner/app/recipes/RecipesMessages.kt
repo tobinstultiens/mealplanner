@@ -95,7 +95,17 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     EDITOR_FOODS_FOUND("Foods", "Voedingsmiddelen"),
     EDITOR_MY_FOODS("My foods", "Mijn producten"),
     EDITOR_FOOD_TABLE("Food table", "Voedingstabel"),
-    EDITOR_NOTHING_UNDER_WORD("No food under that word. Add it as a new food.", "Geen voedingsmiddel onder dat woord. Voeg het toe als nieuw product."),
+    EDITOR_NOTHING_UNDER_WORD(
+        "No food under that word. Scan its pack, or add it as a new food.",
+        "Geen voedingsmiddel onder dat woord. Scan de verpakking, of voeg het toe als nieuw product.",
+    ),
+    // --- Scanning a pack from the search sheet (issue 640)
+    EDITOR_SCAN("Scan a barcode", "Streepjescode scannen"),
+    EDITOR_SCAN_FAILED("Could not look the barcode up: {0}", "De streepjescode opzoeken is niet gelukt: {0}"),
+    EDITOR_BARCODE_UNKNOWN(
+        "Barcode {0} is not one of your foods, and no store has its values. Scan another pack, or add it as a new food.",
+        "Streepjescode {0} is geen van je producten, en geen winkel heeft de waarden ervan. Scan een andere verpakking, of voeg het toe als nieuw product.",
+    ),
     EDITOR_QUICK_NAME("{0} · {1}", "{0} · {1}"),
     EDITOR_QUICK_ADDS("Adds {0} kcal · {1} g protein", "Voegt {0} kcal · {1} g eiwit toe"),
     EDITOR_AMOUNT_ADDS("{0} kcal · {1} g protein", "{0} kcal · {1} g eiwit"),

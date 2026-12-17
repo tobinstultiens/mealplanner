@@ -10,6 +10,8 @@ import dev.tobins.mealplanner.api.MappingRequest
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeInput
 import dev.tobins.mealplanner.app.Strings
+import dev.tobins.mealplanner.app.ingredients.barcodeIn
+import dev.tobins.mealplanner.app.ingredients.problemText
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.changeFailureSentence
@@ -32,7 +34,10 @@ import kotlinx.serialization.Serializable
  * with a retry ([reload]). It also reads the account's calorie target for the numbers card ([dayKcal]). It holds the sheets
  * of "Add ingredient" (issue 639): the search ([searching], with the foods used lately and the line typed into it read by
  * the server, [quick]) and the amount sheet of a food picked or a counted row pressed ([amount]). What is typed in the
- * other fields, which dialog is open and where the focus is stay with the composable.
+ * other fields, which dialog is open and where the focus is stay with the composable. From the search sheet a pack is
+ * scanned (issue 640): the camera is [scan] while it is open, and a barcode it reads or that is typed is looked up as the
+ * diary's scanner looks it up ([scanned]); a store's product the account has no food of is made one of its foods only when
+ * it is added, as a NEVO food is.
  *
  * The recipe's photo (issue 645) is changed here as on the recipe's page, but stored only on Save, with the recipe: a photo
  * taken or chosen ([newPhoto]) or the recipe's own taken off ([photoRemoved]) is sent once the recipe is saved, so that
@@ -57,7 +62,8 @@ internal class RecipeEditorState(
      * ([searching]) and an open amount sheet the food and the amount as they are ([amount]), issue 639. The step pressed open
      * is [openStep] (issue 641); its words as typed are in the draft. The recipe's own picture as loaded is [picture]; a
      * photo chosen and not saved yet is held by [ChosenPhotos] under [photoKey], and [photoRemoved] says the recipe's own is
-     * to be taken off on Save (issue 645).
+     * to be taken off on Save (issue 645). The camera opened from the search sheet is [scan], and a barcode nobody knows, which
+     * the search sheet says, [unknownBarcode] (issue 640).
      */
     @Serializable
     data class Place(
@@ -73,6 +79,8 @@ internal class RecipeEditorState(
         val picture: String? = null,
         val photoKey: String? = null,
         val photoRemoved: Boolean = false,
+        val scan: IngredientScan.Place? = null,
+        val unknownBarcode: String? = null,
     ) {
         companion object {
             /**
@@ -130,7 +138,10 @@ internal class RecipeEditorState(
 
     /** What the screen keeps over a re-created activity. */
     val place: Place
-        get() = Place(draft, baseline, savedId, toRead, sayNoIngredients, wholeRecipe, searching, amount, openStep, picture, photoKey, photoRemoved)
+        get() = Place(
+            draft, baseline, savedId, toRead, sayNoIngredients, wholeRecipe, searching, amount, openStep, picture, photoKey, photoRemoved,
+            scan?.place, unknownBarcode,
+        )
 
     /** The saved recipe's own picture, its address on the server as the server gives it; null for none and for a new recipe. */
     var picture: String? by mutableStateOf(place.picture)
@@ -184,6 +195,14 @@ internal class RecipeEditorState(
 
     /** The amount sheet while it is open: a food being added, or a counted row pressed ([IngredientAmount]); null while it is closed. */
     var amount: IngredientAmount? by mutableStateOf(place.amount)
+        private set
+
+    /** The camera opened from the search sheet (issue 640), over it; null while it is closed. */
+    var scan: IngredientScan? by mutableStateOf(place.scan?.let(::IngredientScan))
+        private set
+
+    /** A barcode the last scan read that no food of the account and no store's product can be added by; the search sheet says so. */
+    var unknownBarcode: String? by mutableStateOf(place.unknownBarcode)
         private set
 
     /** The step pressed open (issue 641), its words in a field with "Move up", "Move down" and "Remove" under it; null for none. */
@@ -424,6 +443,7 @@ internal class RecipeEditorState(
     fun openSearch() {
         amount = null
         searching = ""
+        unknownBarcode = null
         loadUsedLately()
     }
 
@@ -434,7 +454,79 @@ internal class RecipeEditorState(
 
     /** What is typed into the search sheet. */
     fun search(query: String) {
-        if (searching != null) searching = query
+        if (searching == null) return
+        if (query != searching) unknownBarcode = null
+        searching = query
+    }
+
+    /** The scan button of the search sheet: the camera opens over it, which keeps what is typed in it. */
+    fun scanBarcode() {
+        if (searching == null || busy) return
+        unknownBarcode = null
+        scan = IngredientScan()
+    }
+
+    /** Close or Back on the camera: the search sheet is back, as it was. */
+    fun closeScan() {
+        scan = null
+    }
+
+    /** A barcode the camera read: looked up while the camera reads ([IngredientScan.reading]). */
+    fun scanned(digits: String) {
+        if (scan?.reading == true) lookUpBarcode(digits)
+    }
+
+    /** The number typed in place of the camera's reading: looked up when it is a barcode (8 to 14 digits, spaces left out). */
+    fun typedBarcode(text: String) {
+        val digits = barcodeIn(text) ?: return
+        if (scan?.looking == false) lookUpBarcode(digits)
+    }
+
+    /**
+     * Looks [digits] up as the diary's scanner does: the account's own food of it, else the product of it at a store. The
+     * account's food, or a store's product that can be counted ([scannedProduct]), opens the amount sheet in place of the
+     * camera and the search, and nothing is added until "Add to the recipe"; a barcode neither knows goes back to the search
+     * sheet, which says so ([unknownBarcode]). A failure is said and the camera reads again. What comes after the camera was
+     * closed is dropped.
+     */
+    private fun lookUpBarcode(digits: String) {
+        val camera = scan ?: return
+        camera.lookingUp(digits)
+        scope.launch {
+            val own = when (val answer = load { server.scannedFood(digits) }) {
+                is Load.Ready -> answer.value.food
+                is Load.Failed -> return@launch scanFailed(camera, failureSentence(answer, RecipesMsg.EDITOR_SCAN_FAILED))
+                Load.Loading -> return@launch
+            }
+            if (scan !== camera) return@launch
+            if (own != null) {
+                catalogue = Load.Ready(ingredients.orEmpty().filter { it.id != own.id } + own)
+                scan = null
+                pick(Found.Mine(own))
+                return@launch
+            }
+            val lookup = when (val answer = load { server.productByBarcode(digits) }) {
+                is Load.Ready -> answer.value
+                is Load.Failed -> return@launch scanFailed(camera, failureSentence(answer, RecipesMsg.EDITOR_SCAN_FAILED))
+                Load.Loading -> return@launch
+            }
+            if (scan !== camera) return@launch
+            val found = lookup.product
+            val t = strings()
+            if (found == null && lookup.problems.isNotEmpty()) {
+                return@launch scanFailed(camera, t(RecipesMsg.EDITOR_SCAN_FAILED, lookup.problems.joinToString(" ") { problemText(it, t) }))
+            }
+            val product = found?.let { scannedProduct(it, digits, ingredients.orEmpty(), t) }
+            scan = null
+            if (product != null) pickProduct(product) else unknownBarcode = digits
+        }
+    }
+
+    /** A lookup of the camera that failed: [sentence] is said, and the camera, when it is still open, reads again. */
+    private suspend fun scanFailed(camera: IngredientScan, sentence: String) {
+        if (scan !== camera) return
+        camera.lookedUp()
+        say(sentence)
     }
 
     /**
@@ -444,6 +536,7 @@ internal class RecipeEditorState(
     fun anotherFood() {
         if (amount?.changing != true) return
         searching = ""
+        unknownBarcode = null
         loadUsedLately()
     }
 
@@ -455,6 +548,8 @@ internal class RecipeEditorState(
      * back to its row's sheet; any other closes.
      */
     fun closeSheets() {
+        scan = null
+        unknownBarcode = null
         if (choosingAnother) {
             searching = null
             return
@@ -498,6 +593,17 @@ internal class RecipeEditorState(
         searching = null
     }
 
+    /**
+     * A store's [product] a scanned barcode found (issue 640): its amount sheet opens, or for "Another food" the row's sheet
+     * with it, as a food picked in the search does. It is made one of the account's foods when it is added, not before.
+     */
+    private fun pickProduct(product: IngredientInput) {
+        val row = amount
+        amount = if (choosingAnother && row != null) row.withProduct(product)
+        else IngredientAmount.addingProduct(product, typedLine(searching.orEmpty())?.copy(text = ""))
+        searching = null
+    }
+
     /** A product made from the search ("New product"), now one of the account's foods: its amount sheet opens to add it. */
     fun pickMade(made: Ingredient) {
         catalogue = Load.Ready(ingredients.orEmpty().filter { it.id != made.id } + made)
@@ -534,15 +640,14 @@ internal class RecipeEditorState(
     fun confirmAmount() {
         val sheet = amount?.takeIf { it.ready } ?: return
         if (sheet.changing) {
-            val newFood = sheet.newFood
-            if (newFood == null) {
+            if (!sheet.isNew) {
                 draft = draft.changing(sheet.row.key) { sheet.row }
                 amount = null
             } else if (!busy) {
-                // Another food of the food table: an ingredient of the account first, as when one is added.
+                // Another food of the food table, or a store's product scanned: an ingredient of the account first, as when one is added.
                 busy = true
                 scope.launch {
-                    ingredientOf(Found.NewFood(newFood))?.let { made ->
+                    madeOf(sheet)?.let { made ->
                         draft = draft.changing(sheet.row.key) { sheet.row.copy(ingredientId = made.id) }
                         amount = null
                     }
@@ -551,6 +656,21 @@ internal class RecipeEditorState(
             }
         } else {
             adding(sheet)
+        }
+    }
+
+    /**
+     * The account's ingredient made of [sheet]'s food that is not one of its foods yet: of its NEVO food ([ingredientOf]), or
+     * its store's product as it was read, with the barcode (issue 640). Null when that failed, which is said.
+     */
+    private suspend fun madeOf(sheet: IngredientAmount): Ingredient? {
+        sheet.newFood?.let { return ingredientOf(Found.NewFood(it)) }
+        val product = sheet.newProduct ?: return null
+        val all = ingredients.orEmpty()
+        return when (val made = load { server.createIngredient(product.copy(name = freeName(product.name, all))) }) {
+            is Load.Ready -> made.value.also { catalogue = Load.Ready(all + it) }
+            is Load.Failed -> null.also { say(changeFailureSentence(made, CommonMsg.EDITOR_ADD_FAILED)) }
+            Load.Loading -> null
         }
     }
 
@@ -564,15 +684,14 @@ internal class RecipeEditorState(
     /** Adds the row of [sheet] to the draft, once its food is the account's, and closes the sheets; one at a time ([busy]). */
     private fun adding(sheet: IngredientAmount) {
         if (busy || !sheet.ready) return
-        val newFood = sheet.newFood
-        if (newFood == null) {
+        if (!sheet.isNew) {
             draft = draft.adding(sheet.row)
             closeSheets()
             return
         }
         busy = true
         scope.launch {
-            ingredientOf(Found.NewFood(newFood))?.let { made ->
+            madeOf(sheet)?.let { made ->
                 draft = draft.adding(sheet.row.copy(ingredientId = made.id))
                 closeSheets()
             }

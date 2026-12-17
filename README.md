@@ -431,7 +431,16 @@ An ingredient is added as `docs/design/recipe-editor-ux/` drew it (issue 639). "
 field (focused, kept with what is typed when the phone is turned). Empty, it lists the foods used lately
 (`GET /api/foods/used-lately`: the foods of the recipes saved last, then those logged lately, at most 10; against a server
 without the route the list is left out). A word lists the account's foods and the food table's ("My foods", "Food table"),
-each with what 100 g or 100 ml has; nothing found says so and offers "New product “…”". A typed amount and food
+each with what 100 g or 100 ml has; nothing found says so and offers "New product “…”". The square button beside the field
+scans a pack (issue 640): the diary's camera (see "The scanner", `ingredients/ScanCamera.kt`) opens in one press, titled as
+the sheet, and where there is no camera (the browser) the number is typed in it; Close and Back go back to the sheet with
+its word. The barcode is asked of the server as the diary's scanner asks it (`GET /api/diary/barcode/{code}`), and when the
+account has no food of it, of the stores (`GET /api/products/barcode/{code}`). The account's food, or a store's product
+with its values per 100 g or 100 ml and its kcal, opens the amount sheet below, and nothing is added before "Add to the
+recipe"; a store's product becomes a food of the account only then (`POST /api/ingredients`, as the new-food form fills it:
+its name, values, pack as a portion and the barcode, so the next scan finds it). A barcode that neither finds, or a
+product without such values, goes back to the sheet, which says so and offers "New product". The same button is in the
+search of "Another food", whose food found comes back to the row's sheet. A typed amount and food
 (`400 ml kokosmelk`) is read as a pasted line, and once the server has read it (`POST /api/recipes/lines`, so a word linked
 before means its food) a row on top adds it in one press: the food, the amount and what it adds; a food chosen below takes
 the typed amount. Any other food chosen opens the amount sheet: "−" and "+" (by 10 g below 100 g, else 50; by one in a unit
@@ -787,7 +796,8 @@ carried over, so an id once removed is not given again. `DiaryRealDataTest` chec
 Beside "Log food" on the diary, a round button with a barcode and no word (its spoken name is "Scan a barcode") opens the
 scanner in one press (`tracking/ScannerScreen.kt`, `ScannerState.kt`, issue 523), drawn from `docs/design/log-ux/Scan.dc.html`.
 It is there where the phone has a camera; the browser has none and logs a product through "Log food". "Scan" on Log food
-opens the same scanner (see "Logging food").
+opens the same scanner (see "Logging food"). The camera's part (the controls at the top, the frame, the line under it and "Type the number
+instead") is `ingredients/ScanCamera.kt`, which the recipe editor's scan of a pack draws too (issue 640).
 
 - The scanner is drawn over the whole app, dark whatever the theme: close, "Logs on Wed 9 Dec at 16:00" (the day the diary
   shows, at the time it was opened) and the torch where the camera has one; the camera's picture in the aiming frame, a line

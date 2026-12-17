@@ -494,8 +494,4 @@ fun nameFor(food: Food, catalogue: List<Ingredient>): String {
  * A name for the ingredient that leaves [word] out of the numbers: the word with a capital, as the catalogue's names are,
  * followed by a number from 2 on as long as another ingredient of [catalogue] has it already (without regard to case).
  */
-fun leftOutName(word: String, catalogue: List<Ingredient>): String {
-    val name = word.trim().replaceFirstChar { it.uppercaseChar() }
-    val taken = catalogue.mapTo(HashSet()) { it.name.lowercase() }
-    return (sequenceOf(name) + generateSequence(2) { it + 1 }.map { "$name ($it)" }).first { it.lowercase() !in taken }
-}
+fun leftOutName(word: String, catalogue: List<Ingredient>): String = freeName(word.trim().replaceFirstChar { it.uppercaseChar() }, catalogue)
