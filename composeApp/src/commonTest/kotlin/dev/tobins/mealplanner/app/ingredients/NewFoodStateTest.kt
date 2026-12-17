@@ -19,6 +19,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -363,6 +364,24 @@ class NewFoodStateTest {
         assertNull(screen.state.barcodeTaken)
         assertEquals(oatCode, server.sent.single().barcode)
         assertEquals(1, screen.saved.size)
+    }
+
+    @Test
+    fun aBarcodeChangedWhileSaveChecksItIsNotSavedWithoutTheQuestion() = runTest {
+        val freeCode = "4000000000000"
+        val server = FakeServer(ProductLookup(bar)).apply { own[oatCode] = oatBar }
+        val screen = screen(server, FoodSource.BARCODE)
+        screen.state.typeBar()
+        screen.state.typeBarcode(freeCode)
+        screen.state.save(log = false)
+        // The check is out; a barcode another food has arrives (typed or scanned) before it answers.
+        advanceTimeBy(50)
+        screen.state.typeBarcode(oatCode)
+        advanceUntilIdle()
+
+        assertEquals(listOf(freeCode), server.owners)
+        assertEquals(listOf(freeCode), server.sent.map { it.barcode })
+        assertEquals("Oat bar", server.own[oatCode]?.food?.name, "the oat bar keeps its barcode")
     }
 
     @Test
