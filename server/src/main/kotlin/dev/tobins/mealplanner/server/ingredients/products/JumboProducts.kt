@@ -46,7 +46,7 @@ class JumboProducts(
     val pause: Duration = PAUSE,
     private val url: String = "https://www.jumbo.com/api/graphql",
     clock: TimeSource = TimeSource.Monotonic,
-) : ProductSource {
+) : BarcodeSource {
     override val store = Store.JUMBO
 
     private val turn = StoreTurn(pause, clock)
@@ -76,6 +76,12 @@ class JumboProducts(
         check(response.status == HttpStatusCode.OK) { "jumbo.com answered ${response.status.value}" }
         return JumboProductReader.listings(response.bodyAsText())
     }
+
+    /**
+     * The barcode as the search word finds that product alone (`docs/data-sources.md`, "Scanning a product and finding
+     * ones like it"); only a product whose own `ean` is [barcode] counts, never another that the search happens to list.
+     */
+    override suspend fun listing(barcode: String): StoreListing? = list(barcode).firstOrNull { it.ean == barcode }
 
     /** Not called: [list] gives every listing its values. */
     override suspend fun values(listing: StoreListing): ProductValues = listing.values ?: ProductValues.NONE

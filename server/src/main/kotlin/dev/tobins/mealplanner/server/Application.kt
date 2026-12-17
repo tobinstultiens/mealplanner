@@ -55,10 +55,12 @@ import dev.tobins.mealplanner.server.prices.offers.OfferSource
 import dev.tobins.mealplanner.server.prices.AhPriceSource
 import dev.tobins.mealplanner.server.prices.PriceSource
 import dev.tobins.mealplanner.server.ingredients.products.AhProducts
+import dev.tobins.mealplanner.server.ingredients.products.BarcodeSource
 import dev.tobins.mealplanner.server.ingredients.products.JumboProducts
 import dev.tobins.mealplanner.server.ingredients.products.OpenFoodFacts
 import dev.tobins.mealplanner.server.ingredients.products.ProductComparisons
 import dev.tobins.mealplanner.server.ingredients.products.ProductFinder
+import dev.tobins.mealplanner.server.ingredients.products.ProductScans
 import dev.tobins.mealplanner.server.ingredients.products.ProductSearchStore
 import dev.tobins.mealplanner.server.ingredients.products.ProductSource
 import dev.tobins.mealplanner.server.ingredients.products.ProductsAhead
@@ -239,6 +241,7 @@ fun Application.module(
     // The stores' products compared by their values, stored for every account; fetched in the server's scope (this).
     val productSearches = ProductSearchStore(database)
     val comparisons = ProductComparisons(productSearches, productSources, config.productFreshFor, config.productValuesFreshFor, this, now)
+    val scans = ProductScans(productSearches, productSources.filterIsInstance<BarcodeSource>(), products, config.productValuesFreshFor, this, now)
     // The accounts, which belong to none, and logging in.
     val users = AccountStore(database)
     val logins = Logins(users)
@@ -329,7 +332,7 @@ fun Application.module(
             trackingRoutes(products)
             notificationRoutes()
             offerRoutes(offers, prices, priceScope.lookup)
-            productRoutes(products, comparisons)
+            productRoutes(products, comparisons, scans)
         }
     }
 }

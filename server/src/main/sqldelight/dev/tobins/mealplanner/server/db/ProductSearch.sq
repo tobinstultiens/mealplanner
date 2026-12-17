@@ -60,6 +60,14 @@ JOIN searchedProduct p ON p.store = h.store AND p.productId = h.productId
 WHERE h.store = ? AND h.word = ?
 ORDER BY h.position;
 
+-- The stored products of a barcode, at any store, whose values were fetched after the given time (epoch seconds), newest first.
+selectByEan:
+SELECT * FROM searchedProduct WHERE ean = ? AND valuesFetchedAt > ? ORDER BY valuesFetchedAt DESC;
+
+-- One stored product.
+selectProduct:
+SELECT * FROM searchedProduct WHERE store = ? AND productId = ?;
+
 -- When the values of the products of a store were fetched, of those of them that are stored.
 selectValuesFetchedAt:
 SELECT productId, valuesFetchedAt FROM searchedProduct WHERE store = ? AND productId IN ?;
@@ -87,7 +95,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 -- A product listed again whose values are kept: only what the list says of it changes.
 updateListing:
 UPDATE searchedProduct SET name = :name, brand = :brand, packSize = :packSize, priceEur = :priceEur, promotion = :promotion,
-    imageUrl = :imageUrl, ean = :ean
+    imageUrl = :imageUrl, ean = COALESCE(:ean, ean)
 WHERE store = :store AND productId = :productId;
 
 -- The words of every store fetched before the given time (epoch seconds), with their hits.

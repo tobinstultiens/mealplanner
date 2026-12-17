@@ -60,6 +60,7 @@ import dev.tobins.mealplanner.api.OfferExclusions
 import dev.tobins.mealplanner.api.OffersState
 import dev.tobins.mealplanner.api.PlanPriority
 import dev.tobins.mealplanner.api.Profile
+import dev.tobins.mealplanner.api.ProductScan
 import dev.tobins.mealplanner.api.ProductVerdict
 import dev.tobins.mealplanner.api.ProductVerdictInput
 import dev.tobins.mealplanner.api.ProfileState
@@ -85,6 +86,7 @@ import dev.tobins.mealplanner.server.ingredients.products.OneNight
 import dev.tobins.mealplanner.server.ingredients.products.ProductComparisons
 import dev.tobins.mealplanner.server.ingredients.products.RecordedSources
 import dev.tobins.mealplanner.server.ingredients.products.WordStore
+import dev.tobins.mealplanner.server.ingredients.products.BarcodeSource
 import dev.tobins.mealplanner.server.ingredients.products.ProductSource
 import dev.tobins.mealplanner.server.ingredients.products.ProductValues
 import dev.tobins.mealplanner.server.ingredients.products.StoreListing
@@ -877,6 +879,39 @@ class AccountsTest {
         assertEquals(listOf(null, ProductVerdict.FINE), bob.verdicts())
         assertEquals(HttpStatusCode.Unauthorized, client.delete("/api/products/AH/1/verdict").status)
         assertEquals(listOf(ProductVerdict.NOT_AGAIN, null), alice.verdicts())
+    }
+
+    /**
+     * A scanned barcode (issue 708) is answered from what the stores said and the server stored for every account: another
+     * account's scan of the same barcode costs the store no call, a verdict on the scanned product is the account's own, and
+     * the stored product holds nothing of whoever scanned.
+     */
+    @Test
+    fun aScanIsAnsweredFromWhatAnotherAccountsScanStoredAndItsVerdictIsNotShared() = testApplication {
+        val asked = mutableListOf<String>()
+        val store = object : BarcodeSource {
+            override val store = Store.AH
+            override suspend fun list(word: String) = emptyList<StoreListing>()
+            override suspend fun listing(barcode: String) = StoreListing("7", "Campina Griekse yoghurt 1 kg", brand = "Campina", ean = barcode).also { asked += barcode }
+            override suspend fun values(listing: StoreListing) = ProductValues.NONE
+        }
+        start(productSources = listOf(store))
+        val alice = clientFor("alice")
+        val bob = clientFor("bob")
+        suspend fun HttpClient.scan() = get("/api/products/scan?barcode=8712800100775").body<ProductScan>()
+
+        assertEquals(listOf(null), alice.scan().products.map { it.verdict })
+        assertEquals(HttpStatusCode.NoContent, alice.put("/api/products/AH/7/verdict") { setBody(ProductVerdictInput(ProductVerdict.NOT_AGAIN)) }.status)
+        assertEquals(listOf(ProductVerdict.NOT_AGAIN), alice.scan().products.map { it.verdict })
+
+        val seenByBob = bob.scan()
+        assertEquals(listOf(null), seenByBob.products.map { it.verdict }, "her verdict is not in the shared answer")
+        assertEquals("griekse yoghurt", seenByBob.word)
+        assertEquals(listOf("8712800100775"), asked, "his scan was answered from what hers stored")
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/products/scan?barcode=8712800100775").status)
+        assertEquals(HttpStatusCode.BadRequest, bob.get("/api/products/scan?barcode=12345").status)
+        assertEquals(HttpStatusCode.BadRequest, bob.get("/api/products/scan").status)
+        assertEquals(listOf("8712800100775"), asked)
     }
 
     @Test

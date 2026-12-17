@@ -1,0 +1,67 @@
+{
+ "data": {
+  "searchProducts": {
+   "start": 0,
+   "count": 1,
+   "products": [
+    {
+     "id": "81319ZK",
+     "title": "Santa Maria Tortilla Wraps Medium 8 Stuks 320 g",
+     "subtitle": "320 g",
+     "brand": "Santa Maria",
+     "ean": "7311310331276",
+     "image": "https://www.jumbo.com/dam-images/fit-in/360x360/Products/13092025_1757731073201_1757731093289_81319_ZK_.png",
+     "link": "/producten/santa-maria-tortilla-wraps-medium-8-stuks-320-g-81319ZK",
+     "price": {
+      "price": 265,
+      "promoPrice": null,
+      "pricePerUnit": {
+       "price": 33,
+       "unit": "pieces"
+      }
+     },
+     "promotions": [],
+     "nutritionsTable": {
+      "columns": [
+       "Voedingswaarden",
+       "per: 100 g"
+      ],
+      "rows": [
+       [
+        "Energie ",
+        "1240 kJ/297 kcal"
+       ],
+       [
+        "Vetten ",
+        "5.0 g"
+       ],
+       [
+        " waarvan verzadigde vetzuren",
+        "1.0 g"
+       ],
+       [
+        "Koolhydraten ",
+        "53 g"
+       ],
+       [
+        " waarvan suikers ",
+        "1.5 g"
+       ],
+       [
+        "Eiwitten ",
+        "8.5 g"
+       ],
+       [
+        "Zout ",
+        "1.4 g"
+       ]
+      ]
+     },
+     "availability": {
+      "isAvailable": true
+     }
+    }
+   ]
+  }
+ }
+}

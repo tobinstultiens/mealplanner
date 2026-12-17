@@ -100,13 +100,17 @@ class RecordedSources {
         return answer?.let { respond(ahEdit(it), headers = json) } ?: respond("", HttpStatusCode.NotFound)
     }
 
-    /** The search of the word sent, as `jumbo-search-<word>.json` (spaces as hyphens); a word with no recording finds nothing. */
+    /**
+     * The search of the word sent, as `jumbo-search-<word>.json` (spaces as hyphens); a word of digits (a barcode) as
+     * `jumbo-ean-<digits>.json`, whose `7311310331276` is the product of that barcode as `jumbo-search-tortilla-wraps.json`
+     * has it, with its table, alone in a page; a word with no recording finds nothing.
+     */
     private fun MockRequestHandleScope.jumbo(request: HttpRequestData): HttpResponseData {
         val text = (request.body as TextContent).text
         jumboRequests += request.headers to text
         jumboStatus?.let { return respond("", it) }
         val word = Json.parseToJsonElement(text).jsonObject.getValue("variables").jsonObject.getValue("input").jsonObject.getValue("searchTerms").jsonPrimitive.content
-        val answer = recording("jumbo-search-${word.replace(' ', '-')}.json")
+        val answer = recording("jumbo-search-${word.replace(' ', '-')}.json") ?: recording("jumbo-ean-$word.json")
             ?: """{"data":{"searchProducts":{"start":0,"count":0,"products":[]}}}"""
         return respond(jumboEdit(answer), headers = json)
     }
