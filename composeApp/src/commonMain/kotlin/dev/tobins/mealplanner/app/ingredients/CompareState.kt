@@ -7,6 +7,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.setValue
 import dev.tobins.mealplanner.api.ComparedProduct
 import dev.tobins.mealplanner.api.ProductComparison
+import dev.tobins.mealplanner.api.ProductVerdict
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.StoreSearch
 import dev.tobins.mealplanner.app.Strings
@@ -17,6 +18,8 @@ import dev.tobins.mealplanner.app.ui.load
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -47,8 +50,9 @@ internal sealed interface StoreAnswer {
 /**
  * The comparison of the stores' products of a word (issue 680, `docs/design/compare-products/Main.dc.html`): what it asks
  * (each store on its own, in the screen's [scope], so that the faster one shows first), the list in the chosen order with
- * its best values, the ticks for the side-by-side table, the sheet open, and saving a product as one of the account's foods.
- * What a re-created activity must not lose is its [place]; the answers are asked again ([ask]).
+ * its best values, the ticks for the side-by-side table, the sheet open, saving a product as one of the account's foods, and
+ * the account's verdict on a product (issue 681). What a re-created activity must not lose is its [place]; the answers are
+ * asked again ([ask]), and bring the verdicts with them.
  */
 internal class CompareState(
     private val server: CompareServer,
@@ -112,6 +116,12 @@ internal class CompareState(
 
     private val asking = mutableMapOf<Store, Job>()
 
+    /** The verdicts the server has, by product key, for the products whose verdict was changed here: what a refused change goes back to. */
+    private val confirmed = mutableMapOf<String, ProductVerdict?>()
+
+    /** The verdicts' calls, one at a time, so that the server gets them in the order they were pressed. */
+    private val judging = Mutex()
+
     fun type(text: String) {
         typed = text.take(MAX_WORD)
     }
@@ -153,7 +163,11 @@ internal class CompareState(
                 is Load.Failed -> StoreAnswer.Failed(result)
                 Load.Loading -> return@launch
             }
-            if (word == asked) answers[store] = answer
+            if (word == asked) {
+                answers[store] = answer
+                // The answer's verdicts are the server's now.
+                (answer as? StoreAnswer.Answered)?.products?.forEach { confirmed.remove(it.key) }
+            }
             asking.remove(store)
         }
     }
@@ -246,6 +260,51 @@ internal class CompareState(
                 is Load.Failed -> say(changeFailureSentence(result, CommonMsg.SAVE_FAILED))
                 Load.Loading -> Unit
             }
+        }
+    }
+
+    /**
+     * Gives [pressed] as the account's verdict on the product of [key], or takes it back when it is the verdict the product
+     * has. It shows at once: "Not again" moves the product last, under its heading, and takes its tick away. When the server
+     * refuses, the verdict it has comes back, with the tick, and the failure is said.
+     */
+    fun judge(key: String, pressed: ProductVerdict) {
+        val product = answered.firstOrNull { it.key == key } ?: return
+        val store = product.store ?: return
+        val before = product.verdict
+        val after = if (before == pressed) null else pressed
+        confirmed.getOrPut(key) { before }
+        val untick = after == ProductVerdict.NOT_AGAIN && key in ticked
+        mark(key, after)
+        if (untick) ticked = ticked - key
+        scope.launch {
+            val result = judging.withLock { load { server.judge(store, product.id, after) } }
+            when (result) {
+                is Load.Ready -> confirmed[key] = after
+                is Load.Failed -> {
+                    // Put back only when no later press changed it since.
+                    if (verdictOf(key) == after) {
+                        mark(key, if (key in confirmed) confirmed[key] else before)
+                        if (untick && key !in ticked && verdictOf(key) != ProductVerdict.NOT_AGAIN) ticked = (ticked + key).takeLast(MAX_TICKED)
+                    }
+                    say(changeFailureSentence(result, CommonMsg.SAVE_FAILED))
+                }
+                Load.Loading -> Unit
+            }
+        }
+    }
+
+    /** Every product a store answered with, switched on or not. */
+    private val answered: List<ComparedProduct>
+        get() = answers.values.flatMap { (it as? StoreAnswer.Answered)?.products.orEmpty() }
+
+    private fun verdictOf(key: String): ProductVerdict? = answered.firstOrNull { it.key == key }?.verdict
+
+    /** Sets the verdict of the product of [key] in its store's answer, which every row is drawn from. */
+    private fun mark(key: String, verdict: ProductVerdict?) {
+        for ((store, answer) in answers.toMap()) {
+            if (answer !is StoreAnswer.Answered || answer.products.none { it.key == key }) continue
+            answers[store] = answer.copy(products = answer.products.map { if (it.key == key) it.copy(verdict = verdict) else it })
         }
     }
 

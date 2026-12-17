@@ -3,6 +3,7 @@ package dev.tobins.mealplanner.app.ingredients
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.ProductComparison
+import dev.tobins.mealplanner.api.ProductVerdict
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.createIngredient
@@ -20,6 +21,9 @@ internal interface CompareServer {
     suspend fun ingredients(): List<Ingredient>
 
     suspend fun createIngredient(input: IngredientInput): Ingredient
+
+    /** Keeps [verdict] as the account's on [store]'s product [id]; null takes it back. */
+    suspend fun judge(store: Store, id: String, verdict: ProductVerdict?)
 }
 
 /** The comparison's server: these calls on this client. */
@@ -29,5 +33,6 @@ internal fun ApiClient.compareServer(): CompareServer {
         override suspend fun compare(word: String, store: Store) = api.compareProducts(word, store)
         override suspend fun ingredients() = api.ingredients()
         override suspend fun createIngredient(input: IngredientInput) = api.createIngredient(input)
+        override suspend fun judge(store: Store, id: String, verdict: ProductVerdict?) = api.judgeProduct(store, id, verdict)
     }
 }

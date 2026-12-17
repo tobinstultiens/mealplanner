@@ -149,11 +149,14 @@ The ingredients (`ingredients`), as their classes came out of `IngredientReposit
 | `NevoFoods` | The NEVO foods: looks one up, searches them, imports a release; built once for every account |
 | `ProductSearchStore` | The store of the stores' products compared by their values (`ProductSearch.sq`, issue 678): a store's list of a word and its products with their values; shared by every account |
 | `ProductComparisons` | The stores' products of a word with their values: answered as stored while younger than the set time, else fetched one word at a time, each call in the store's one turn (`StoreTurn`, issue 687), once for accounts asking together, within each account's limit of new words; built once for every account in `Application.kt` |
+| `ProductVerdictStore` | The verdicts' store: reads and writes the account's "Good", "Fine" and "Not again" on the compared products (`ProductVerdict.sq`, issue 681), for one account |
+| `ProductVerdicts` | The account's verdicts on the compared products: gives, changes and takes one back, and adds them to a comparison's shared answer for the account that asks, never to what is stored |
 | `IngredientScope` | Builds the account's stores and these classes, as they call each other; `UserScope` builds it |
 
-The ingredients have three stores, by the rule above. `FoodStore` has the NEVO foods and `ProductSearchStore` the
-stores' products compared, which are not an account's: they are built once for the server, while `IngredientStore` is
-built for one account. Every other feature takes `Catalogue`, as it
+The ingredients have four stores, by the rule above. `FoodStore` has the NEVO foods and `ProductSearchStore` the
+stores' products compared, which are not an account's: they are built once for the server, while `IngredientStore` and
+`ProductVerdictStore` are built for one account. The verdicts are a table `IngredientStore` does not read, so they have
+a store of their own. Every other feature takes `Catalogue`, as it
 took the repository before.
 
 The prices (`prices`), as their classes came out of `PriceRepository`, `OfferRepository`, `PriceHistoryRepository` and
@@ -434,7 +437,9 @@ food (`NewFoodState.start(food, locale)`, issue 501) it is the form that changes
 The comparison of the stores' products (`ingredients/CompareState.kt`, `CompareServer`, issue 680) keeps in its `Place` the word,
 the stores, the order, per piece, the ticks, the open sheet and the products saved. It asks each store on its own and keeps
 each answer apart (`StoreAnswer`), so one store's products show while the other is asked. The order, the ranks, the bests
-and the side-by-side table are plain functions of the listed products (`CompareList.kt`). The Shopping tab only says it was
+and the side-by-side table are plain functions of the listed products (`CompareList.kt`). A verdict (issue 681) is set on
+the product in its store's answer at once and put back when the server refuses it, so it is kept with the answers, not in
+the `Place`: a re-created screen asks again and gets the verdicts with the products. The Shopping tab only says it was
 asked (`onCompare`); the root `App` opens the screen, as `shopping` may not use `ingredients`.
 
 The account screens and the shell (`accounts/ProfileScreenState.kt`, `ConnectionCheck.kt`, `AppState.kt`) follow it with a server

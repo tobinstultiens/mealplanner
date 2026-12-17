@@ -5,7 +5,8 @@ import kotlinx.serialization.Serializable
 /*
  * Comparing a food's products by their values (issue 678, part of 674): the stores' products for a word, each with its
  * label per 100 g or 100 ml, its price and its pack. The server stores what a store answered and asks it again only
- * when that is older than a set time; nothing here belongs to an account.
+ * when that is older than a set time; nothing it stores belongs to an account. Only a product's verdict (issue 681) is the
+ * asking account's own.
  */
 
 /**
@@ -54,7 +55,9 @@ object StoreSearchProblem {
  * that cannot be read; without a table per 100 g or 100 ml [basis] is null and every value too. [pack] is the net
  * content [priceEur] buys; [pieces] how many pieces it holds and [piece] what one weighs, both null unless the pack says
  * both. [fetchedAt] (an ISO instant) is when the values were fetched, which may be before the list's
- * ([StoreSearch.fetchedAt]): a product another word listed lately is not asked for again.
+ * ([StoreSearch.fetchedAt]): a product another word listed lately is not asked for again. [verdict] is the asking account's
+ * own verdict on the product (issue 681), null when it gave none; the stored products hold no account's, the server adds it
+ * to each answer for the account that asks.
  */
 @Serializable
 data class ComparedProduct(
@@ -75,4 +78,16 @@ data class ComparedProduct(
     val pieces: Int? = null,
     val piece: PackSize? = null,
     val fetchedAt: String,
+    val verdict: ProductVerdict? = null,
 )
+
+/**
+ * What an account thought of a product it tried (issue 681): "Good", "Fine" or "Not again". The comparison lists a product
+ * marked [NOT_AGAIN] last, under "You did not like these", and leaves it out of the ranking.
+ */
+@Serializable
+enum class ProductVerdict { GOOD, FINE, NOT_AGAIN }
+
+/** `PUT /api/products/{store}/{id}/verdict`: the account's verdict on the store's product [id]; `DELETE` there takes it back. */
+@Serializable
+data class ProductVerdictInput(val verdict: ProductVerdict)

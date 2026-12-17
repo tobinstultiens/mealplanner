@@ -2,6 +2,8 @@ package dev.tobins.mealplanner.app.ingredients
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -13,6 +15,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import dev.tobins.mealplanner.api.IngredientInput
+import dev.tobins.mealplanner.api.ProductVerdict
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.FakeBackend
 import dev.tobins.mealplanner.app.LocalStrings
@@ -29,7 +32,10 @@ import java.util.concurrent.CountDownLatch
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** The comparison of the stores' products (issue 680) on the fake server: a word typed and searched, the list, two ticked and put side by side. */
+/**
+ * The comparison of the stores' products (issue 680) on the fake server: a word typed and searched, the list, two ticked and put
+ * side by side; a verdict given on a product's sheet (issue 681).
+ */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
@@ -108,6 +114,31 @@ class CompareScreenTest {
         val input = Json { ignoreUnknownKeys = true }.decodeFromString(IngredientInput.serializer(), sent.substringAfter(' ').substringAfter(' '))
         assertEquals("8718452012345", input.barcode)
         assertEquals(214.0, input.label!!.per100.kcal)
+    }
+
+    @Test
+    fun notAgainOnTheSheetIsSelectedKeptAndSinksTheProductUntilItIsPressedAgain() {
+        show()
+        search("tortilla wraps")
+        waitFor("Jumbo Low carb wraps 4 stuks")
+        compose.onNodeWithText("Jumbo Low carb wraps 4 stuks").performScrollTo().performClick()
+        waitFor("Tried it? Your verdict is kept for next time")
+        compose.onNodeWithText("Not again").assertIsNotSelected()
+
+        compose.onNodeWithText("Not again").performClick()
+        compose.onNodeWithText("Not again").assertIsSelected()
+        compose.onNodeWithText("Good").assertIsNotSelected()
+        compose.waitUntil(timeoutMillis = 10_000) { backend.productVerdicts["JUMBO:778049ZK"] == ProductVerdict.NOT_AGAIN }
+        compose.onNodeWithText("Close").performClick()
+        waitFor("You did not like these")
+
+        compose.onNodeWithText("Jumbo Low carb wraps 4 stuks").performScrollTo().performClick()
+        waitFor("Tried it? Your verdict is kept for next time")
+        compose.onNodeWithText("Not again").performClick()
+        compose.onNodeWithText("Not again").assertIsNotSelected()
+        compose.waitUntil(timeoutMillis = 10_000) { !backend.productVerdicts.containsKey("JUMBO:778049ZK") }
+        compose.onNodeWithText("Close").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("You did not like these").fetchSemanticsNodes().isEmpty() }
     }
 
     @Test

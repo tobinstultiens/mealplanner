@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -47,6 +49,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -56,6 +59,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -66,17 +70,20 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.tobins.mealplanner.api.ComparedProduct
+import dev.tobins.mealplanner.api.ProductVerdict
 import dev.tobins.mealplanner.api.StoreSearchProblem
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.BackHandler
 import dev.tobins.mealplanner.app.KeyboardMakesRoom
 import dev.tobins.mealplanner.app.LocalStrings
+import dev.tobins.mealplanner.app.Msg
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.recipes.PillChip
 import dev.tobins.mealplanner.app.recipes.Segments
@@ -103,9 +110,9 @@ import kotlin.math.roundToLong
 /*
  * The comparison of the stores' products of a word (issue 680), as `docs/design/compare-products/Main.dc.html` draws it: the
  * search, a switch per store, per 100 g or per piece where it is offered, the sorts, the list with each product's calories,
- * protein and fibre and a bar each, the bar at the bottom that puts the ticked ones side by side, and a product's sheet.
- * What it asks and shows is [CompareState]'s; the verdicts, "Use in the recipe" and "To the shopping list" of the design's
- * product sheet are later issues (681 to 683).
+ * protein and fibre and a bar each, the bar at the bottom that puts the ticked ones side by side, and a product's sheet with
+ * the account's verdict on it (issue 681). What it asks and shows is [CompareState]'s; "Use in the recipe" and "To the
+ * shopping list" of the design's product sheet are later issues (682 and 683).
  */
 
 /**
@@ -260,10 +267,12 @@ private fun ProductList(state: CompareState) {
             }
             val bests = bests(rows)
             val tops = Tops(rows)
+            val firstDisliked = rows.indexOfFirst { it.product.disliked }
             rows.forEachIndexed { index, row ->
                 ProductRow(
                     row, bests, tops,
                     divider = index > 0 || notes.isNotEmpty() || empty != null,
+                    heading = index == firstDisliked,
                     ticked = row.product.key in state.ticked,
                     saved = row.product.key in state.saved,
                     noPiece = state.perPieceShown && !row.perPiece && row.values != null,
@@ -320,13 +329,21 @@ private fun packText(product: ComparedProduct, t: Strings): String? {
 private fun packAndPrice(product: ComparedProduct, t: Strings): String =
     listOfNotNull(packText(product, t), product.priceEur?.let { formatEuro(it, t.locale) }).joinToString(" · ") { it.replace(' ', ' ') }
 
+/** What the row says of the account's verdict, kept on one line: "You liked it" for "Good", "Not again" for that; nothing for "Fine" or none. */
+private fun verdictMark(product: ComparedProduct, t: Strings): String? = when (product.verdict) {
+    ProductVerdict.GOOD -> t(IngredientsMsg.COMPARE_LIKED)
+    ProductVerdict.NOT_AGAIN -> t(IngredientsMsg.COMPARE_VERDICT_NOT_AGAIN)
+    ProductVerdict.FINE, null -> null
+}
+
 /**
  * One product: its place, name, pack and price, its store, then its calories, protein and fibre with a bar each and the plus
- * that ticks it. The best of each in the list is green and heavier, and says so to a screen reader.
+ * that ticks it. The best of each in the list is green and heavier, and says so to a screen reader. A product the account said
+ * "Not again" of is dimmed, says so, and the first of them carries the heading "You did not like these" ([heading]).
  */
 @Composable
 private fun ProductRow(
-    row: CompareRow, bests: Bests, tops: Tops, divider: Boolean, ticked: Boolean, saved: Boolean, noPiece: Boolean,
+    row: CompareRow, bests: Bests, tops: Tops, divider: Boolean, heading: Boolean, ticked: Boolean, saved: Boolean, noPiece: Boolean,
     onOpen: () -> Unit, onTick: () -> Unit,
 ) {
     val t = LocalStrings.current
@@ -334,7 +351,16 @@ private fun ProductRow(
     val product = row.product
     val store = product.store?.shortName().orEmpty()
     if (divider) HorizontalDivider(color = MaterialTheme.appColors.rowDivider)
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(
+        Modifier.fillMaxWidth().alpha(if (product.disliked) DISLIKED_ALPHA else 1f).padding(top = 8.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (heading) {
+            Text(
+                t(IngredientsMsg.COMPARE_DISLIKED), Modifier.padding(start = 2.dp, top = 2.dp, end = 2.dp).semantics { heading() },
+                style = text(12, FontWeight.SemiBold), color = colors.onSurfaceVariant,
+            )
+        }
         Row(
             Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onOpen).padding(horizontal = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -343,7 +369,9 @@ private fun ProductRow(
             Rank(row.rank)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(product.name, style = text(15, FontWeight.SemiBold))
-                val sub = listOfNotNull(packAndPrice(product, t).takeIf { it.isNotEmpty() }, t(IngredientsMsg.COMPARE_IN_YOUR_FOODS).takeIf { saved }).joinToString(" · ")
+                val sub = listOfNotNull(
+                    packAndPrice(product, t).takeIf { it.isNotEmpty() }, verdictMark(product, t)?.replace(' ', '\u00A0'), t(IngredientsMsg.COMPARE_IN_YOUR_FOODS).takeIf { saved },
+                ).joinToString(" · ")
                 if (sub.isNotEmpty()) Text(sub, style = text(12), color = colors.onSurfaceVariant)
                 if (noPiece) {
                     val hundred = t(if (product.perMl) IngredientsMsg.COMPARE_PER_100_ML else IngredientsMsg.COMPARE_PER_100_G)
@@ -368,6 +396,9 @@ private fun ProductRow(
         }
     }
 }
+
+/** How much of its colour a product the account said "Not again" of keeps, as the design dims it. */
+private const val DISLIKED_ALPHA = 0.62f
 
 /** The product's place in the list, the first filled; a dash for one that is not ranked. */
 @Composable
@@ -642,7 +673,8 @@ private fun macros(values: ShownValues, t: Strings): String {
 
 /**
  * A product's sheet: its name, store, pack and price; its values per 100 g (or ml) and per piece where the weight of one is
- * known, what a euro buys and the price of 100 g; and "Save to my foods", or that it is one of the account's foods.
+ * known, what a euro buys and the price of 100 g; the account's verdict on it; and "Save to my foods", or that it is one of
+ * the account's foods.
  */
 @Composable
 private fun ProductSheet(state: CompareState, row: CompareRow) {
@@ -679,6 +711,7 @@ private fun ProductSheet(state: CompareState, row: CompareRow) {
             )
             if (worth.isNotEmpty()) Text(worth.joinToString(" · ") { it.replace(' ', ' ') }, style = text(12), color = colors.onSurfaceVariant)
         }
+        Verdicts(product.verdict) { state.judge(product.key, it) }
         when {
             product.key in state.saved -> Box(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.appColors.softGreen),
@@ -689,6 +722,48 @@ private fun ProductSheet(state: CompareState, row: CompareRow) {
             }
             else -> Text(t(IngredientsMsg.COMPARE_CANNOT_SAVE), style = text(13).copy(lineHeight = 18.sp), color = colors.onSurfaceVariant)
         }
+    }
+}
+
+/**
+ * "Tried it?" with "Good", "Fine" and "Not again" side by side, the [current] one filled: green, or red for "Not again". A press
+ * gives that verdict ([onPress]), or takes it back when it is the current one; a screen reader hears which is selected.
+ */
+@Composable
+private fun Verdicts(current: ProductVerdict?, onPress: (ProductVerdict) -> Unit) {
+    val t = LocalStrings.current
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(t(IngredientsMsg.COMPARE_VERDICT_ASK), style = text(13, FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (verdict in ProductVerdict.entries) {
+                VerdictButton(t(verdictLabel(verdict)), on = verdict == current, red = verdict == ProductVerdict.NOT_AGAIN) { onPress(verdict) }
+            }
+        }
+    }
+}
+
+private fun verdictLabel(verdict: ProductVerdict): Msg = when (verdict) {
+    ProductVerdict.GOOD -> IngredientsMsg.COMPARE_VERDICT_GOOD
+    ProductVerdict.FINE -> IngredientsMsg.COMPARE_VERDICT_FINE
+    ProductVerdict.NOT_AGAIN -> IngredientsMsg.COMPARE_VERDICT_NOT_AGAIN
+}
+
+/** One verdict: the quiet fill, or filled while it is the product's ([on]), in the error's red when [red]. */
+@Composable
+private fun RowScope.VerdictButton(label: String, on: Boolean, red: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val (fill, ink) = when {
+        !on -> MaterialTheme.appColors.quietFill to colors.onSurface
+        red -> colors.error to colors.onError
+        else -> colors.primary to colors.onPrimary
+    }
+    Box(
+        Modifier.weight(1f).fillMaxHeight().heightIn(min = 44.dp).clip(MaterialTheme.shapes.small).background(fill)
+            .selectable(selected = on, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = text(13, FontWeight.Bold), color = ink, textAlign = TextAlign.Center)
     }
 }
 

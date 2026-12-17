@@ -60,6 +60,8 @@ import dev.tobins.mealplanner.api.OfferExclusions
 import dev.tobins.mealplanner.api.OffersState
 import dev.tobins.mealplanner.api.PlanPriority
 import dev.tobins.mealplanner.api.Profile
+import dev.tobins.mealplanner.api.ProductVerdict
+import dev.tobins.mealplanner.api.ProductVerdictInput
 import dev.tobins.mealplanner.api.ProfileState
 import dev.tobins.mealplanner.api.RatingInput
 import dev.tobins.mealplanner.api.RecipeInput
@@ -840,6 +842,41 @@ class AccountsTest {
         alice.post("/api/offers/refresh")
         assertEquals(listOf("Zeekraal"), db.priceHistoryQueries.selectOfferHistory().executeAsList().map { it.ingredient }, "recorded with every account's names, as before")
         assertEquals(HttpStatusCode.Unauthorized, client.get("/api/offers/exclusions").status)
+    }
+
+    /**
+     * A verdict on a compared product (issue 681) is the account's own: the comparison is shared and stored for every
+     * account, but each account gets only its own verdicts with it, and neither gives, changes nor takes back another's.
+     */
+    @Test
+    fun anotherAccountsVerdictsOnProductsAreNeitherShownNorChanged() = testApplication {
+        val store = object : ProductSource {
+            override val store = Store.AH
+            override suspend fun list(word: String) = listOf("1", "2").map { StoreListing(it, "Wraps $it", values = ProductValues.NONE) }
+            override suspend fun values(listing: StoreListing) = error("The list gives the values")
+        }
+        start(productSources = listOf(store))
+        val alice = clientFor("alice")
+        val bob = clientFor("bob")
+        suspend fun HttpClient.verdicts() = get("/api/products/compare?q=wraps").body<ProductComparison>().products.map { it.verdict }
+        suspend fun HttpClient.give(id: String, verdict: ProductVerdict) = put("/api/products/AH/$id/verdict") { setBody(ProductVerdictInput(verdict)) }.status
+
+        assertEquals(HttpStatusCode.NoContent, alice.give("1", ProductVerdict.NOT_AGAIN))
+        assertEquals(listOf(ProductVerdict.NOT_AGAIN, null), alice.verdicts())
+        assertEquals(listOf(null, null), bob.verdicts(), "her verdict is not in the shared answer")
+
+        // His verdict on the same product is his own: it neither replaces hers nor shows to her.
+        assertEquals(HttpStatusCode.NoContent, bob.give("1", ProductVerdict.GOOD))
+        assertEquals(HttpStatusCode.NoContent, bob.give("2", ProductVerdict.FINE))
+        assertEquals(listOf(ProductVerdict.NOT_AGAIN, null), alice.verdicts())
+        assertEquals(listOf(ProductVerdict.GOOD, ProductVerdict.FINE), bob.verdicts())
+
+        // Taking his back takes nothing of hers.
+        assertEquals(HttpStatusCode.NoContent, bob.delete("/api/products/AH/1/verdict").status)
+        assertEquals(listOf(ProductVerdict.NOT_AGAIN, null), alice.verdicts())
+        assertEquals(listOf(null, ProductVerdict.FINE), bob.verdicts())
+        assertEquals(HttpStatusCode.Unauthorized, client.delete("/api/products/AH/1/verdict").status)
+        assertEquals(listOf(ProductVerdict.NOT_AGAIN, null), alice.verdicts())
     }
 
     @Test

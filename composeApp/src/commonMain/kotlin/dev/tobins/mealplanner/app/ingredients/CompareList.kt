@@ -3,12 +3,14 @@ package dev.tobins.mealplanner.app.ingredients
 import dev.tobins.mealplanner.api.ComparedProduct
 import dev.tobins.mealplanner.api.FoodBasis
 import dev.tobins.mealplanner.api.PackSize
+import dev.tobins.mealplanner.api.ProductVerdict
 import dev.tobins.mealplanner.app.Msg
 
 /*
  * The comparison's list as plain functions (issue 680): which products show, in which order, with which values, which of
  * them are the best, and the side-by-side table, so that a test reads them without drawing. The values are per 100 g or
- * 100 ml as the label gives them; per piece only where the weight of one piece is known.
+ * 100 ml as the label gives them; per piece only where the weight of one piece is known. A product the account said
+ * "Not again" of (issue 681) is listed last, under its own heading, and counts for no rank and no best value.
  */
 
 /** The orders of the list, "Best mix" first: the standard. */
@@ -25,6 +27,9 @@ enum class CompareSort(val label: Msg, val order: Msg) {
 
 /** The store's product, told apart from every other of the list: the store and the store's own number. */
 val ComparedProduct.key: String get() = "${store?.name}:$id"
+
+/** Whether the account said "Not again" of the product: it is listed last, without a rank. */
+val ComparedProduct.disliked: Boolean get() = verdict == ProductVerdict.NOT_AGAIN
 
 /** Whether there is anything to compare by: per what the values are, and the calories. */
 val ComparedProduct.hasValues: Boolean get() = basis != null && per100.kcal != null
@@ -95,7 +100,8 @@ fun pieceOffered(listed: List<ComparedProduct>): Boolean = listed.count { it.pie
 /**
  * One product as the list shows it. [values] are per piece when [perPiece], else per 100 g or ml; null for a product without
  * values. [rank] is its place among the products whose values are in the list's own measure, null for the others (one
- * without values, and in the per-piece view one whose piece is not known, which shows its values per 100 g).
+ * without values, in the per-piece view one whose piece is not known, which shows its values per 100 g, and one the account
+ * said "Not again" of).
  */
 data class CompareRow(
     val product: ComparedProduct,
@@ -122,9 +128,9 @@ private fun sortKey(sort: CompareSort, product: ComparedProduct, values: ShownVa
 
 /**
  * The [listed] products in the order of [sort], per piece when [perPiece] (and [pieceOffered]): first those whose values
- * are in the list's measure, ranked; then, per piece, those whose piece is not known, with their values per 100 g; and last
- * those without values. Within each part in the order of [sort], what it cannot rank by last, and otherwise as the stores
- * listed them.
+ * are in the list's measure, ranked; then, per piece, those whose piece is not known, with their values per 100 g; then
+ * those without values; and last, in the same parts, those the account said "Not again" of, none of them ranked. Within
+ * each part in the order of [sort], what it cannot rank by last, and otherwise as the stores listed them.
  */
 fun compareRows(listed: List<ComparedProduct>, sort: CompareSort, perPiece: Boolean): List<CompareRow> {
     val piece = perPiece && pieceOffered(listed)
@@ -137,10 +143,11 @@ fun compareRows(listed: List<ComparedProduct>, sort: CompareSort, perPiece: Bool
             else -> 0 to CompareRow(product, product.values(), false, null)
         }
     }
-    val order = compareBy<Pair<Int, CompareRow>> { it.first }
+    val order = compareBy<Pair<Int, CompareRow>> { it.second.product.disliked }
+        .thenBy { it.first }
         .thenBy(nullsLast()) { sortKey(sort, it.second.product, it.second.values) }
     var rank = 0
-    return parts.sortedWith(order).map { (part, row) -> if (part == 0) row.copy(rank = ++rank) else row }
+    return parts.sortedWith(order).map { (part, row) -> if (part == 0 && !row.product.disliked) row.copy(rank = ++rank) else row }
 }
 
 /** The best values among the ranked [rows]. */

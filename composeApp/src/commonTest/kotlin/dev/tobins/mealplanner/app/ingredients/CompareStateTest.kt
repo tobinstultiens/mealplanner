@@ -9,6 +9,7 @@ import dev.tobins.mealplanner.api.LabelSource
 import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.api.PackSize
 import dev.tobins.mealplanner.api.ProductComparison
+import dev.tobins.mealplanner.api.ProductVerdict
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.StoreSearch
 import dev.tobins.mealplanner.api.StoreSearchProblem
@@ -73,6 +74,15 @@ class CompareStateTest {
         override suspend fun createIngredient(input: IngredientInput): Ingredient {
             sent += input
             return Ingredient(70, input.name, null, null, null, null, null, false)
+        }
+
+        /** Each verdict sent, as `JUMBO 4 NOT_AGAIN` (`null` when taken back), and while set what the server answers it with. */
+        val judged = mutableListOf<String>()
+        var refuse: Exception? = null
+
+        override suspend fun judge(store: Store, id: String, verdict: ProductVerdict?) {
+            judged += "$store $id $verdict"
+            refuse?.let { throw it }
         }
 
         fun answer(store: Store, comparison: ProductComparison) = waiting.remove(store)!!.complete(comparison)
@@ -370,5 +380,96 @@ class CompareStateTest {
         assertTrue(back.perPieceShown)
         assertEquals(2, back.tickedRows.size)
         assertTrue(back.canCompare)
+    }
+
+    @Test
+    fun notAgainMovesTheProductLastUnrankedAndOutOfTheTicksAndTakenBackItComesBackToItsPlace() = runTest {
+        val screen = answered()
+        val state = screen.state
+        val before = state.rows
+        state.tick("AH:2")
+        state.tick("JUMBO:4")
+
+        state.judge("JUMBO:4", ProductVerdict.NOT_AGAIN)
+        // Shown at once, before the server answers.
+        assertEquals(listOf("2", "5", "1", "6", "3", "4"), state.order(), "the low carb, first by best mix, last")
+        assertEquals(listOf(1, 2, 3, 4, null, null), state.rows.map { it.rank })
+        assertEquals(listOf("AH:2"), state.ticked)
+        assertEquals(Bests(kcal = 262.0, proteinG = 21.0, fibreG = 9.5), bests(state.rows), "its values are no best of the list")
+        runCurrent()
+        assertEquals(listOf("JUMBO 4 NOT_AGAIN"), screen.server.judged)
+
+        state.judge("JUMBO:4", ProductVerdict.NOT_AGAIN)
+        runCurrent()
+        assertEquals(listOf("JUMBO 4 NOT_AGAIN", "JUMBO 4 null"), screen.server.judged, "pressed again it is taken back")
+        assertEquals(before, state.rows, "back in its place, with its rank")
+        assertEquals(listOf("AH:2"), state.ticked, "its tick is not given back: it was taken away by a choice that held")
+        assertEquals(emptyList(), screen.said)
+    }
+
+    @Test
+    fun aProductSaidNotAgainOfIsLastAndUnrankedInEverySortAndPerPiece() = runTest {
+        val state = answered().state
+        state.judge("AH:2", ProductVerdict.NOT_AGAIN)
+        for (perPiece in listOf(false, true)) {
+            state.showPerPiece(perPiece)
+            for (sort in CompareSort.entries) {
+                state.sortBy(sort)
+                assertEquals("2", state.order().last(), "$sort, per piece $perPiece")
+                assertNull(state.rows.last().rank, "$sort, per piece $perPiece")
+                assertEquals((1..state.rows.count { it.rank != null }).toList(), state.rows.mapNotNull { it.rank }, "the others ranked from 1")
+            }
+        }
+        state.sortBy(CompareSort.CALORIES)
+        // Per piece: low carb, Jumbo's plain; then per 100 g wholegrain and plain; the one without values; the protein wraps.
+        assertEquals(listOf("4", "6", "5", "1", "3", "2"), state.order())
+        assertTrue(state.rows.last().perPiece, "its values still in the list's measure")
+    }
+
+    @Test
+    fun goodAndFineAreKeptOnTheProductAndChangedAndAPressOnTheSetOneTakesItBack() = runTest {
+        val screen = answered()
+        val state = screen.state
+        state.judge("AH:1", ProductVerdict.GOOD)
+        assertEquals(ProductVerdict.GOOD, state.rows.first { it.product.id == "1" }.product.verdict)
+        state.judge("AH:1", ProductVerdict.FINE)
+        assertEquals(ProductVerdict.FINE, state.rows.first { it.product.id == "1" }.product.verdict)
+        state.judge("AH:1", ProductVerdict.FINE)
+        assertNull(state.rows.first { it.product.id == "1" }.product.verdict)
+        runCurrent()
+        assertEquals(listOf("AH 1 GOOD", "AH 1 FINE", "AH 1 null"), screen.server.judged, "sent one at a time, in the order pressed")
+        assertEquals(listOf("4", "2", "5", "1", "6", "3"), state.order(), "Good and Fine keep the order")
+    }
+
+    @Test
+    fun aVerdictTheServerRefusesIsPutBackWithItsTickAndSaid() = runTest {
+        val screen = answered()
+        val state = screen.state
+        state.judge("JUMBO:4", ProductVerdict.GOOD)
+        runCurrent()
+        state.tick("JUMBO:4")
+        screen.server.refuse = AppError("The server did not answer")
+
+        state.judge("JUMBO:4", ProductVerdict.NOT_AGAIN)
+        assertEquals("4", state.order().last())
+        assertEquals(emptyList(), state.ticked)
+        runCurrent()
+        assertEquals(ProductVerdict.GOOD, state.rows.first { it.product.id == "4" }.product.verdict, "the verdict the server has")
+        assertEquals("4", state.order().first())
+        assertEquals(listOf("JUMBO:4"), state.ticked)
+        assertEquals(listOf("Could not save: The server did not answer."), screen.said)
+    }
+
+    @Test
+    fun theVerdictsComeWithTheAnswersAndAreNotKeptInThePlace() = runTest {
+        val screen = screen()
+        screen.state.type("wraps")
+        screen.state.search()
+        runCurrent()
+        screen.server.answer(Store.AH, ahAnswer)
+        screen.server.answer(Store.JUMBO, jumboAnswer.copy(products = listOf(lowCarb.copy(verdict = ProductVerdict.NOT_AGAIN), wholegrain, jumboPlain)))
+        runCurrent()
+        assertEquals("4", screen.state.order().last(), "the server's verdict, given on another device")
+        assertEquals(CompareState.Place(typed = "wraps", word = "wraps"), screen.state.place)
     }
 }

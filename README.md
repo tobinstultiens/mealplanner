@@ -613,8 +613,17 @@ only (up to 15 of AH's, 24 to 27 of Jumbo's), AH's first, and per store
 (`imageUrl`), the barcode (`ean`, Jumbo's; AH's search gives none), the values per 100 g or
 100 ml as the label gives them (`basis`, `per100`, salt as sodium; a value the label does not give is null, not 0, and a
 product without a table has none), the net content the price buys (`pack`), and where the pack says both how many
-pieces it holds and what it weighs, `pieces` and the weight of one (`piece`), and when its values were fetched
-(`fetchedAt`).
+pieces it holds and what it weighs, `pieces` and the weight of one (`piece`), when its values were fetched
+(`fetchedAt`), and the asking account's own verdict on it (`verdict`: `GOOD`, `FINE` or `NOT_AGAIN`; left out when it gave
+none, issue 681).
+
+`PUT /api/products/{store}/{id}/verdict` with `{"verdict": "GOOD"}` (or `FINE`, `NOT_AGAIN`) keeps the account's verdict
+on the store's product `id` (`store` in any case), in place of one given before; `DELETE` there takes it back (taken back
+twice, or never given, changes nothing). Both answer 204. A store that is no `Store`, an empty or blank number, one over 64
+characters, or a verdict the server does not know is a 400. The verdict is the account's own, kept in its own table
+(`productVerdict`, removed with the account) and never with the stored products: the server adds it to each comparison
+for the account that asks, so another account neither sees nor changes it. A verdict may name a product no list has (any
+more): it is kept and shows again when a word lists the product.
 
 `stores=AH`, `stores=JUMBO` or `stores=AH,JUMBO` (any case) asks only those stores, so an app can ask each on its own and
 show the faster one first; without it every store is asked, side by side, and one that fails does not hold back the
@@ -677,6 +686,13 @@ is last in every order. The best number of each column among the products with v
 ticked open "Side by side" (a fourth tick takes the place of the oldest); a product opened shows its values per 100 g and
 per piece, and "Save to my foods" saves it as one of the account's foods with its values, pack, piece and barcode. The
 word, the stores, the order, per piece, the ticks and the open sheet stay over a re-created activity.
+
+A product's sheet asks "Tried it?" with "Good", "Fine" and "Not again" (issue 681): a press gives that verdict, a press on
+the one given takes it back, and it shows at once; when the server refuses, the verdict it has comes back and the failure
+is said. The verdict is kept with the account, so it shows in every later comparison and on every device. A product
+liked says "You liked it" on its row. One said "Not again" of is listed last, under "You did not like these", dimmed and
+without a rank, in every order and per piece, and loses its tick; the ranks and the green best numbers count only the
+products above that heading. "Fine" changes nothing in the list.
 
 ## Portion per meal
 
@@ -1738,7 +1754,8 @@ answering my recipes; see "Recipes: the bank, my recipes and the rotation"; `GET
 recipes on offer"), `/api/picks/{weekStart}` (the week's picks, same section), `/api/sync/cooking`, `/api/foods` (NEVO
 search), `/api/ingredients` (catalogue), `/api/products` (a product's label looked up at AH and Open Food Facts, saving
 nothing; see "An ingredient's nutrition and its portions"; `GET /api/products/compare` a word's products at the stores
-with their values, stored for every account, see "Comparing a food's products (server)"), `/api/ingredients/sections` (each ingredient's shop section,
+with their values, stored for every account, and `PUT`/`DELETE /api/products/{store}/{id}/verdict` the account's own
+verdict on one, see "Comparing a food's products (server)"), `/api/ingredients/sections` (each ingredient's shop section,
 which orders the shopping list; `PUT /api/ingredients/{id}/section` corrects one for the account), `/api/mappings`
 (links from recipe ingredient texts to catalogue ingredients), `/api/profile` (body data, daily targets and the portion
 range; see "Portion per meal"), `/api/shops` (the stores the account shops at; only their offers count for costs, picks

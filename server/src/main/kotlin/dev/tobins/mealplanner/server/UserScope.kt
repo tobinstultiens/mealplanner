@@ -54,6 +54,8 @@ class UserScope(
     val ingredients = ingredientScope.catalogue
     /** The texts of my recipes that the account links to an ingredient by hand ([TextMappings]). */
     val mappings = ingredientScope.mappings
+    /** The account's verdicts on the compared products ([ProductVerdicts]). */
+    val productVerdicts = ingredientScope.productVerdicts
     /**
      * The shopping list's store, built before the list's rules: the stores the account shops at ([shops]) are read
      * through it, and the recipes and the deal verdicts need those first.

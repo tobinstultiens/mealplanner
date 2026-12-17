@@ -1,0 +1,10 @@
+-- Version 39 -> 40: an account's verdicts on the products of the comparison (issue 681). One new table that starts empty;
+-- no row of another table changes, and no other table refers to it. Its rows go with their account.
+
+CREATE TABLE productVerdict (
+    userId INTEGER NOT NULL REFERENCES appUser(id) ON DELETE CASCADE,
+    store TEXT NOT NULL,
+    productId TEXT NOT NULL,
+    verdict TEXT NOT NULL,
+    PRIMARY KEY (userId, store, productId)
+);
