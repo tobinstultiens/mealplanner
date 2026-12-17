@@ -431,7 +431,8 @@ and a piece, which set the amount in grams by what they weigh; what the amount a
 to the recipe". A food of the food table becomes an ingredient of the account when it is added. A counted row opens the same
 sheet with "Change the amount" and "Remove from the recipe" instead of a dialog and a cross, with a field "Written in the
 recipe as" for the recipe's own words of the row (issue 657: empty, with the food's name as its hint, while the row is named
-after its food; emptied, the row reads as the food's name again), and with "Another food" (the
+after its food; once typed in, what it shows is the row's text whatever amount, unit or food is chosen after; emptied, the
+row reads as the food's name again, and one whose unit names the food, `1 lemon`, is saved without words), and with "Another food" (the
 search, over the sheet: a food chosen comes back to the row's sheet with its amount and unit kept where they count for the
 new food, else what it weighed in grams; the recipe's own words stay, also those just typed, and the word is not linked to the food) and, in a
 recipe with groups, "Group: …", whose menu moves the row to another group or none; nothing changes before "Change the amount"; a row with a unit of its own
