@@ -31,6 +31,7 @@ import kotlinx.serialization.json.Json
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** `GET /api/offers/ranked` (issue 573): the week's offers at the account's stores, the biggest saving first, cut to the limit. */
@@ -119,6 +120,33 @@ class RankedOffersApiTest {
         assertEquals(listOf("Jumbo Prei", "AH Kipdijfilet"), http.ranked("2026-12-20").offers.map { it.title })
         assertEquals("2026-12-14", http.ranked().weekStart)
         assertEquals(listOf("AH Next week", "Jumbo Prei"), http.ranked("2026-12-21").offers.map { it.title }, "the leek runs into next week")
+    }
+
+    @Test
+    fun anAhOfferReading2eGratisRanksWithOneAndOneFreeAndALabelHasNoSaving() = testApplication {
+        // "2e gratis" in the spellings AH uses is the second one free, half off two, as "1+1 gratis" is; "Feestfavoriet" is only a label.
+        val offers = listOf(
+            offer(Store.AH, "AH Label", "Feestfavoriet", originalPrice = 9.00),
+            offer(Store.AH, "AH Lurpak", "2e gratis", originalPrice = 4.00),
+            offer(Store.AH, "AH Chocomel", "1+1 gratis", originalPrice = 2.00),
+            offer(Store.AH, "AH Aardappelen", "2e GRATIS", originalPrice = 3.99),
+            offer(Store.AH, "AH Roerbak", "2e Gratis", originalPrice = 1.00),
+            offer(Store.AH, "AH Kip", "25% korting"),
+        )
+        val http = start(Source(Store.AH, offers))
+        http.post("/api/offers/refresh")
+
+        val ranked = http.ranked(monday.toString())
+
+        assertEquals(
+            listOf("AH Lurpak", "AH Aardappelen", "AH Chocomel", "AH Roerbak", "AH Kip"),
+            ranked.offers.map { it.title }.take(5),
+            "half off first, the more euros off a pack before the fewer, whether it reads 1+1 or 2e gratis",
+        )
+        assertEquals("AH Label", ranked.offers.last().title, "a label names no saving: it comes last")
+        assertEquals(0.5, DealTerms.of(offers[1]).paidShare)
+        assertEquals(DealTerms.of(offers[2]).paidShare, DealTerms.of(offers[3]).paidShare)
+        assertNull(DealTerms.of(offers[0]).paidShare)
     }
 
     @Test
