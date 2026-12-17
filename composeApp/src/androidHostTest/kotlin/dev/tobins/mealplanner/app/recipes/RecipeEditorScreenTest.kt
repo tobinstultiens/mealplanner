@@ -99,6 +99,9 @@ class RecipeEditorScreenTest {
 
     private val searchField get() = compose.onNode(hasContentDescription("Search a food, or type an amount and a food") and hasSetTextAction())
 
+    /** The search that "Another food" opens: it takes a food's name only. */
+    private val anotherFoodField get() = compose.onNode(hasContentDescription("Search for the food") and hasSetTextAction())
+
     /** Opens the search sheet with "Add ingredient". */
     private fun openSearch() {
         compose.onNode(hasText("Add ingredient") and hasClickAction()).performScrollTo().performClick()
@@ -335,13 +338,13 @@ class RecipeEditorScreenTest {
         openCounted("Spinach")
         waitInSheet(hasText("Change the amount"))
         compose.onNode(hasText("Another food") and hasClickAction() and inSheet).performScrollTo().performClick()
-        searchField.performTextReplacement("kip")
+        anotherFoodField.performTextReplacement("kip")
         val chicken = hasText("Chicken thigh fillet") and hasClickAction()
         waitInSheet(chicken)
         restoration.emulateSavedInstanceStateRestore()
 
         waitInSheet(chicken)
-        searchField.assert(hasText("kip"))
+        anotherFoodField.assert(hasText("kip"))
         compose.onNode(chicken and inSheet).performClick()
         // 300 g of chicken thigh: 540 kcal; the recipe changes only now.
         waitInSheet(hasText("540 kcal · 54 g protein"))
@@ -349,6 +352,31 @@ class RecipeEditorScreenTest {
         compose.onNode(hasText("Change the amount") and inSheet).performScrollTo().performClick()
         waitForRow("Chicken thigh fillet", "300 g", 540)
         compose.onAllNodes(hasText("Spinach")).assertCountEquals(0)
+    }
+
+    /** Issue 650: "Add ingredient" hints at typing an amount and a food. */
+    @Test
+    fun theSearchOfAddIngredientHintsAtAnAmount() {
+        showEditor(null)
+        waitFor("Name")
+        openSearch()
+        compose.onNode(hasText("chicken, or 400 ml coconut milk") and inSheet).assertExists()
+        searchField.assertExists()
+    }
+
+    /** Issue 650: "Another food" keeps the row's amount, so its search hints at a food's name only. */
+    @Test
+    fun theSearchOfAnotherFoodHintsAtANameOnly() {
+        showEditor(null)
+        waitFor("Name")
+        addLine("300 g spinazie")
+        openCounted("Spinach")
+        waitInSheet(hasText("Change the amount"))
+        compose.onNode(hasText("Another food") and hasClickAction() and inSheet).performScrollTo().performClick()
+        anotherFoodField.assertExists()
+        compose.onNode(hasText("chicken") and inSheet).assertExists()
+        compose.onNode(hasText("chicken, or 400 ml coconut milk") and inSheet).assertDoesNotExist()
+        searchField.assertDoesNotExist()
     }
 
     /** A word typed in the search and the sheet open are kept over a re-created activity too. */
