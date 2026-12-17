@@ -1,0 +1,409 @@
+{
+ "data": {
+  "searchProducts": {
+   "start": 0,
+   "count": 89,
+   "products": [
+    {
+     "id": "778049ZK",
+     "title": "Jumbo Large Tortilla Naturel 12 Stuks",
+     "subtitle": "740 g",
+     "brand": "Jumbo",
+     "ean": "8726900010537",
+     "image": "https://www.jumbo.com/dam-images/fit-in/360x360/Products/10092026_1789058792196_1789058799749_8726900010537_1.png",
+     "link": "/producten/jumbo-large-tortilla-naturel-12-stuks-778049ZK",
+     "price": {
+      "price": 179,
+      "promoPrice": null,
+      "pricePerUnit": {
+       "price": 242,
+       "unit": "kg"
+      }
+     },
+     "promotions": [],
+     "nutritionsTable": {
+      "columns": [
+       "Voedingswaarden",
+       "Per 100 g",
+       "Per 61.7 g"
+      ],
+      "rows": [
+       [
+        "Energie",
+        "1243.0 kJ",
+        "767.0 kJ"
+       ],
+       [
+        "",
+        "294.0 kCal",
+        "182.0 kCal"
+       ],
+       [
+        "Vetten",
+        "5.0 g",
+        "3.085 g"
+       ],
+       [
+        "waarvan verzadigde vetzuren",
+        "1.1 g",
+        "0.679 g"
+       ],
+       [
+        "Koolhydraten",
+        "52.0 g",
+        "32.084 g"
+       ],
+       [
+        "waarvan suikers",
+        "1.5 g",
+        "0.926 g"
+       ],
+       [
+        "Zetmeel",
+        "50.5 g",
+        "31.159 g"
+       ],
+       [
+        "Vezels",
+        "2.4 g",
+        "1.481 g"
+       ],
+       [
+        "Eiwitten",
+        "9.1 g",
+        "5.615 g"
+       ],
+       [
+        "Zout",
+        "0.61 g",
+        "0.376 g"
+       ],
+       [
+        "Toegevoegde suikers",
+        "0.68 g",
+        "0.42 g"
+       ],
+       [
+        "Natriumchloride (zout)*",
+        "0.42 g",
+        "0.26 g"
+       ],
+       [
+        "Sodium",
+        "0.244 g",
+        "0.151 g"
+       ]
+      ]
+     },
+     "availability": {
+      "isAvailable": true
+     }
+    },
+    {
+     "id": "81319ZK",
+     "title": "Santa Maria Tortilla Wraps Medium 8 Stuks 320 g",
+     "subtitle": "320 g",
+     "brand": "Santa Maria",
+     "ean": "7311310331276",
+     "image": "https://www.jumbo.com/dam-images/fit-in/360x360/Products/13092025_1757731073201_1757731093289_81319_ZK_.png",
+     "link": "/producten/santa-maria-tortilla-wraps-medium-8-stuks-320-g-81319ZK",
+     "price": {
+      "price": 265,
+      "promoPrice": null,
+      "pricePerUnit": {
+       "price": 33,
+       "unit": "pieces"
+      }
+     },
+     "promotions": [],
+     "nutritionsTable": {
+      "columns": [
+       "Voedingswaarden",
+       "per: 100 g"
+      ],
+      "rows": [
+       [
+        "Energie ",
+        "1240 kJ/297 kcal"
+       ],
+       [
+        "Vetten ",
+        "5.0 g"
+       ],
+       [
+        " waarvan verzadigde vetzuren",
+        "1.0 g"
+       ],
+       [
+        "Koolhydraten ",
+        "53 g"
+       ],
+       [
+        " waarvan suikers ",
+        "1.5 g"
+       ],
+       [
+        "Eiwitten ",
+        "8.5 g"
+       ],
+       [
+        "Zout ",
+        "1.4 g"
+       ]
+      ]
+     },
+     "availability": {
+      "isAvailable": true
+     }
+    },
+    {
+     "id": "779649ZK",
+     "title": "Jumbo Mini Tortilla Volkoren 8 Stuks",
+     "subtitle": "232 g",
+     "brand": "Jumbo",
+     "ean": "8726900008244",
+     "image": "https://www.jumbo.com/dam-images/fit-in/360x360/Products/24092026_1790249915319_1790249922399_8726900008244_1.png",
+     "link": "/producten/jumbo-mini-tortilla-volkoren-8-stuks-779649ZK",
+     "price": {
+      "price": 109,
+      "promoPrice": null,
+      "pricePerUnit": {
+       "price": 470,
+       "unit": "kg"
+      }
+     },
+     "promotions": [],
+     "nutritionsTable": {
+      "columns": [
+       "Voedingswaarden",
+       "per 100 g",
+       "per portie (29 g)"
+      ],
+      "rows": [
+       [
+        "Energie",
+        "kJ 1188 / kcal 282",
+        "kJ 344 / kcal 82"
+       ],
+       [
+        "Vetten",
+        "5.4 g",
+        "1.6 g"
+       ],
+       [
+        "waarvan verzadigde vetzuren",
+        "1.2 g",
+        "0.3 g"
+       ],
+       [
+        "Koolhydraten",
+        "46.0 g",
+        "13.3 g"
+       ],
+       [
+        "waarvan suikers",
+        "1.5 g",
+        "0.4 g"
+       ],
+       [
+        "Vezels",
+        "6.2 g",
+        "1.8 g"
+       ],
+       [
+        "Eiwitten",
+        "9.2 g",
+        "2.7 g"
+       ],
+       [
+        "Zout",
+        "0.51 g",
+        "0.15 g"
+       ],
+       [
+        "Deze verpakking bevat 8 porties."
+       ]
+      ]
+     },
+     "availability": {
+      "isAvailable": true
+     }
+    },
+    {
+     "id": "175412STK",
+     "title": "Schär Wraps  Glutenvrij 2 Stuks 160 g",
+     "subtitle": "160 g",
+     "brand": "Schar",
+     "ean": "8008698011683",
+     "image": "https://www.jumbo.com/dam-images/fit-in/360x360/Products/12082026_1786557407323_1786557418970_8008698011683_1.png",
+     "link": "/producten/schar-wraps-glutenvrij-2-stuks-160-g-175412STK",
+     "price": {
+      "price": 349,
+      "promoPrice": null,
+      "pricePerUnit": {
+       "price": 2181,
+       "unit": "kg"
+      }
+     },
+     "promotions": [],
+     "nutritionsTable": {
+      "columns": [
+       "Voedingswaarden",
+       "100 g",
+       "80 g = 1 Wrap"
+      ],
+      "rows": [
+       [
+        "energie",
+        "1258 kJ",
+        "1006 kJ"
+       ],
+       [
+        "",
+        "299 kcal",
+        "239 kcal"
+       ],
+       [
+        "vetten",
+        "6.2 g",
+        "5.0 g"
+       ],
+       [
+        "waarvan verzadigde vetzuren",
+        "3.1 g",
+        "2.5 g"
+       ],
+       [
+        "koolhydraten",
+        "49 g",
+        "39 g"
+       ],
+       [
+        "waarvan suikers",
+        "1.5 g",
+        "1.2 g"
+       ],
+       [
+        "vezels",
+        "9.3 g",
+        "7.4 g"
+       ],
+       [
+        "eiwitten",
+        "7.1 g",
+        "5.7 g"
+       ],
+       [
+        "zout",
+        "1.0 g",
+        "0.80 g"
+       ]
+      ]
+     },
+     "availability": {
+      "isAvailable": true
+     }
+    },
+    {
+     "id": "660969ZK",
+     "title": "Jumbo's High Proteïne Tortilla Large 6 Stuks",
+     "subtitle": "370 g",
+     "brand": "Jumbo's",
+     "ean": "8718452860920",
+     "image": "https://www.jumbo.com/dam-images/fit-in/360x360/Products/10092026_1789058572399_1789058577669_8718452860920_1.png",
+     "link": "/producten/jumbo-s-high-proteine-tortilla-large-6-stuks-660969ZK",
+     "price": {
+      "price": 199,
+      "promoPrice": null,
+      "pricePerUnit": {
+       "price": 538,
+       "unit": "kg"
+      }
+     },
+     "promotions": [],
+     "nutritionsTable": null,
+     "availability": {
+      "isAvailable": true
+     }
+    },
+    {
+     "id": "577152ZK",
+     "title": "Hak Mexicaans Gekruid Tortilla Schotel 550 g",
+     "subtitle": "550 g",
+     "brand": "Hak",
+     "ean": "8720600620638",
+     "image": "https://www.jumbo.com/dam-images/fit-in/360x360/Products/8720600620638_1786012588619_08720600620638_H1N1.png",
+     "link": "/producten/hak-mexicaans-gekruid-tortilla-schotel-550-g-577152ZK",
+     "price": {
+      "price": 329,
+      "promoPrice": null,
+      "pricePerUnit": {
+       "price": 598,
+       "unit": "kg"
+      }
+     },
+     "promotions": [
+      {
+       "id": "3023459",
+       "title": "HAK",
+       "tags": [
+        {
+         "text": "Gratis bezorging"
+        },
+        {
+         "text": "Bij 3 stuks"
+        }
+       ]
+      }
+     ],
+     "nutritionsTable": {
+      "columns": [
+       "Voedingswaarden",
+       "per 100 g:"
+      ],
+      "rows": [
+       [
+        "Energie",
+        "356 kJ/85 kcal"
+       ],
+       [
+        "Vetten",
+        "1.7 g"
+       ],
+       [
+        "waarvan verzadigde vetzuren",
+        "0.2 g"
+       ],
+       [
+        "Koolhydraten",
+        "11.8 g"
+       ],
+       [
+        "waarvan suikers*",
+        "3.2 g"
+       ],
+       [
+        "Vezels",
+        "3.7 g"
+       ],
+       [
+        "Eiwitten",
+        "3.8 g"
+       ],
+       [
+        "Zout",
+        "0.48 g"
+       ],
+       [
+        "*Dit product bevat van nature aanwezige suikers."
+       ]
+      ]
+     },
+     "availability": {
+      "isAvailable": true
+     }
+    }
+   ]
+  }
+ }
+}

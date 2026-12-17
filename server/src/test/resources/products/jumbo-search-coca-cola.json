@@ -1,0 +1,185 @@
+{
+ "data": {
+  "searchProducts": {
+   "start": 0,
+   "count": 59,
+   "products": [
+    {
+     "id": "712417PAK",
+     "title": "Coca-Cola Original Taste 6 x 1,5 L",
+     "subtitle": "6 x 1.5 L",
+     "brand": "Coca-Cola",
+     "ean": "5000112620559",
+     "image": "https://www.jumbo.com/dam-images/fit-in/360x360/Products/REN260701092BICCocaColaRegular6x1-1795170134751.png",
+     "link": "/producten/coca-cola-original-taste-6-x-1,5-l-712417PAK",
+     "price": {
+      "price": 1245,
+      "promoPrice": null,
+      "pricePerUnit": {
+       "price": 138,
+       "unit": "l"
+      }
+     },
+     "promotions": [
+      {
+       "id": "bk_colafles_c",
+       "title": "Coca-Cola",
+       "tags": [
+        {
+         "text": "5+1 gratis"
+        }
+       ]
+      }
+     ],
+     "nutritionsTable": {
+      "columns": [
+       "Voedingswaarden",
+       "Per: 100ml",
+       "Per: 250ml (%*)"
+      ],
+      "rows": [
+       [
+        "Energie:",
+        "180kJ/",
+        "450kJ/"
+       ],
+       [
+        "",
+        "42kcal",
+        "105kcal (5%)"
+       ],
+       [
+        "Vetten:",
+        "0g",
+        "0g (0%)"
+       ],
+       [
+        "waarvan verzadigde vetzuren:",
+        "0g",
+        "0g (0%)"
+       ],
+       [
+        "Koolhydraten:",
+        "10.6g",
+        "27g (10%)"
+       ],
+       [
+        "waarvan suikers:",
+        "10.6g",
+        "27g (29%)"
+       ],
+       [
+        "Eiwitten:",
+        "0g",
+        "0g (0%)"
+       ],
+       [
+        "Zout:",
+        "0g",
+        "0g (0%)"
+       ],
+       [
+        "*Referentie-inname van een gemiddelde volwassene (8400kJ/2000kcal)."
+       ]
+      ]
+     },
+     "availability": {
+      "isAvailable": true
+     }
+    },
+    {
+     "id": "712419PAK",
+     "title": "Coca-Cola Zero Sugar 6 x 1,5 L",
+     "subtitle": "6 x 1.5 L",
+     "brand": "Coca-Cola",
+     "ean": "5000112646856",
+     "image": "https://www.jumbo.com/dam-images/fit-in/360x360/Products/5000112646856_1796835771709_05000112646856_H1N1.png",
+     "link": "/producten/coca-cola-zero-sugar-6-x-1,5-l-712419PAK",
+     "price": {
+      "price": 1245,
+      "promoPrice": null,
+      "pricePerUnit": {
+       "price": 138,
+       "unit": "l"
+      }
+     },
+     "promotions": [
+      {
+       "id": "bk_colafles_c",
+       "title": "Coca-Cola",
+       "tags": [
+        {
+         "text": "5+1 gratis"
+        }
+       ]
+      }
+     ],
+     "nutritionsTable": {
+      "columns": [
+       "Voedingswaarden",
+       null,
+       "Per 100 ml",
+       "Per 250 ml"
+      ],
+      "rows": [
+       [
+        "Energie",
+        "",
+        "1.3 kJ",
+        "3.3 kJ"
+       ],
+       [
+        "",
+        "",
+        "0.3 kCal",
+        "1.0 kCal"
+       ],
+       [
+        "Vetten",
+        "",
+        "0.0 g",
+        "0.0 g"
+       ],
+       [
+        "waarvan verzadigde vetzuren",
+        "",
+        "0.0 g",
+        "0.0 g"
+       ],
+       [
+        "Koolhydraten",
+        "",
+        "0.0 g",
+        "0.0 g"
+       ],
+       [
+        "waarvan suikers",
+        "",
+        "0.0 g",
+        "0.0 g"
+       ],
+       [
+        "Eiwitten",
+        "",
+        "0.0 g",
+        "0.0 g"
+       ],
+       [
+        "Zout",
+        "",
+        "0.01 g",
+        "0.03 g"
+       ],
+       [
+        "* Referentie-inname van een gemiddelde volwassene (8 400 kJ/2 000 kcal)."
+       ]
+      ]
+     },
+     "availability": {
+      "isAvailable": true
+     }
+    }
+   ]
+  }
+ }
+}

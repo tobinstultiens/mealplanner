@@ -1,0 +1,55 @@
+{
+ "data": {
+  "product": {
+   "id": "81319ZK",
+   "title": "Santa Maria Tortilla Wraps Medium 8 Stuks 320 g",
+   "subtitle": "320 g",
+   "brand": "Santa Maria",
+   "ean": "7311310331276",
+   "price": {
+    "price": 265,
+    "promoPrice": null,
+    "pricePerUnit": {
+     "price": 33,
+     "unit": "pieces"
+    }
+   },
+   "nutritionsTable": {
+    "columns": [
+     "Voedingswaarden",
+     "per: 100 g"
+    ],
+    "rows": [
+     [
+      "Energie ",
+      "1240 kJ/297 kcal"
+     ],
+     [
+      "Vetten ",
+      "5.0 g"
+     ],
+     [
+      " waarvan verzadigde vetzuren",
+      "1.0 g"
+     ],
+     [
+      "Koolhydraten ",
+      "53 g"
+     ],
+     [
+      " waarvan suikers ",
+      "1.5 g"
+     ],
+     [
+      "Eiwitten ",
+      "8.5 g"
+     ],
+     [
+      "Zout ",
+      "1.4 g"
+     ]
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,351 @@
+{
+ "data": {
+  "searchProducts": {
+   "start": 0,
+   "count": 33,
+   "products": [
+    {
+     "id": "428922BKR",
+     "title": "Campina Griekse Stijl Yoghurt 2% Vet 1 kg",
+     "subtitle": "1 kg",
+     "brand": "Campina",
+     "ean": "8712800100775",
+     "image": "https://www.jumbo.com/dam-images/fit-in/360x360/Products/18032026_1773805968322_1773805982030_428922_BKR_08712800100775_H1N1.png",
+     "link": "/producten/campina-griekse-stijl-yoghurt-2-vet-1-kg-428922BKR",
+     "price": {
+      "price": 367,
+      "promoPrice": null,
+      "pricePerUnit": {
+       "price": 367,
+       "unit": "kg"
+      }
+     },
+     "promotions": [],
+     "nutritionsTable": {
+      "columns": [
+       "Voedingswaarden",
+       null,
+       "Per 100 g",
+       "Per 150 g",
+       "Per 150 g, %ADH"
+      ],
+      "rows": [
+       [
+        "Energie",
+        "",
+        "267.0 kJ",
+        "401.0 kJ",
+        "5.0%"
+       ],
+       [
+        "",
+        "",
+        "63.0 kCal",
+        "95.0 kCal",
+        "5.0%"
+       ],
+       [
+        "Vetten",
+        "",
+        "2.0 g",
+        "3.0 g",
+        "4.0%"
+       ],
+       [
+        "waarvan verzadigde vetzuren",
+        "",
+        "1.4 g",
+        "2.1 g",
+        "11.0%"
+       ],
+       [
+        "Koolhydraten",
+        "",
+        "4.1 g",
+        "6.2 g",
+        "2.0%"
+       ],
+       [
+        "waarvan suikers",
+        "",
+        "4.1 g",
+        "6.2 g",
+        "7.0%"
+       ],
+       [
+        "Eiwitten",
+        "",
+        "6.4 g",
+        "9.6 g",
+        "19.0%"
+       ],
+       [
+        "Zout",
+        "",
+        "0.25 g",
+        "0.38 g",
+        "6.0%"
+       ],
+       [
+        "* Referentie-inname van een gemiddelde volwassene (8400 kJ/2000 kcal). ** Dagelijkse referentie-inname."
+       ]
+      ]
+     },
+     "availability": {
+      "isAvailable": true
+     }
+    },
+    {
+     "id": "736026CUP",
+     "title": "Campina High Protein Greek-Style Yoghurt 5% Fat 450 g",
+     "subtitle": "450 g",
+     "brand": "Campina",
+     "ean": "8712800011989",
+     "image": "https://www.jumbo.com/dam-images/fit-in/360x360/Products/05022026_1770298438311_1770298443546_8712800011989_1.png",
+     "link": "/producten/campina-high-protein-greek-style-yoghurt-5-fat-450-g-736026CUP",
+     "price": {
+      "price": 231,
+      "promoPrice": null,
+      "pricePerUnit": {
+       "price": 513,
+       "unit": "kg"
+      }
+     },
+     "promotions": [],
+     "nutritionsTable": {
+      "columns": [
+       "Voedingswaarden",
+       "per 100 g"
+      ],
+      "rows": [
+       [
+        "Energie",
+        "414 kJ / 99 kcal"
+       ],
+       [
+        "Vetten",
+        "5.0 g"
+       ],
+       [
+        "waarvan verzadigde vetzuren",
+        "3.3 g"
+       ],
+       [
+        "Koolhydraten",
+        "3.3 g"
+       ],
+       [
+        "waarvan suikers",
+        "3.3 g"
+       ],
+       [
+        "Eiwitten",
+        "9.3 g"
+       ],
+       [
+        "Zout",
+        "0.07 g"
+       ],
+       [
+        "Fosfor",
+        "141 mg (20%*)"
+       ],
+       [
+        "Vitamine B12",
+        "0.5 µg (20%*)"
+       ],
+       [
+        "*Dagelijkse referentie-inname."
+       ]
+      ]
+     },
+     "availability": {
+      "isAvailable": true
+     }
+    },
+    {
+     "id": "561928PAK",
+     "title": "Jumbo Yoghurt Griekse Stijl Honing 4 x 150 g",
+     "subtitle": "4 x 150 g",
+     "brand": "Jumbo",
+     "ean": "8718452724536",
+     "image": "https://www.jumbo.com/dam-images/fit-in/360x360/Products/10092026_1789058420329_1789058428496_8718452724536_1.png",
+     "link": "/producten/jumbo-yoghurt-griekse-stijl-honing-4-x-150-g-561928PAK",
+     "price": {
+      "price": 229,
+      "promoPrice": null,
+      "pricePerUnit": {
+       "price": 382,
+       "unit": "kg"
+      }
+     },
+     "promotions": [],
+     "nutritionsTable": {
+      "columns": [
+       "Voedingswaarden",
+       null,
+       "Per 100 g",
+       "Per 100 g, %ADH"
+      ],
+      "rows": [
+       [
+        "Energie",
+        "",
+        "553.0 kJ",
+        "10%"
+       ],
+       [
+        "",
+        "",
+        "199.0 kCal",
+        "10%"
+       ],
+       [
+        "Vetten",
+        "",
+        "12.2 g",
+        "17%"
+       ],
+       [
+        "waarvan verzadigde vetzuren",
+        "",
+        "5.1 g",
+        "38%"
+       ],
+       [
+        "Koolhydraten",
+        "",
+        "12.5 g",
+        "7%"
+       ],
+       [
+        "waarvan suikers",
+        "",
+        "12.1 g",
+        "20%"
+       ],
+       [
+        "Vezels",
+        "",
+        "0.1 g",
+        ""
+       ],
+       [
+        "Eiwitten",
+        "",
+        "2.4 g",
+        "7%"
+       ],
+       [
+        "Zout",
+        "",
+        "0.08 g",
+        "2%"
+       ],
+       [
+        "Referentie-inname van een gemiddelde volwassene (8 400 kJ / 2 000 kcal)."
+       ]
+      ]
+     },
+     "availability": {
+      "isAvailable": true
+     }
+    },
+    {
+     "id": "293850EM",
+     "title": "Jumbo Yoghurt Griekse Stijl Naturel 10% Vet 1KG",
+     "subtitle": "1000 g",
+     "brand": "Jumbo",
+     "ean": "8718452520671",
+     "image": "https://www.jumbo.com/dam-images/fit-in/360x360/Products/04082025_1754292812810_1754292826956_8718452520671_596.png",
+     "link": "/producten/jumbo-yoghurt-griekse-stijl-naturel-10-vet-1kg-293850EM",
+     "price": {
+      "price": 155,
+      "promoPrice": null,
+      "pricePerUnit": {
+       "price": 155,
+       "unit": "kg"
+      }
+     },
+     "promotions": [],
+     "nutritionsTable": {
+      "columns": [
+       "Voedingswaarden",
+       "per 100 g",
+       "per 150 g",
+       "RI*"
+      ],
+      "rows": [
+       [
+        "Energie",
+        "kJ 507",
+        "kJ 761",
+        null
+       ],
+       [
+        "",
+        "kcal 122",
+        "kcal 183",
+        "9%"
+       ],
+       [
+        "Vetten",
+        "10.0 g",
+        "15.0 g",
+        "21%"
+       ],
+       [
+        "waarvan verzadigde vetzuren",
+        "6.7 g",
+        "10.1 g",
+        "50%"
+       ],
+       [
+        "Koolhydraten",
+        "4.2 g",
+        "6.3 g",
+        "2%"
+       ],
+       [
+        "waarvan suikers",
+        "4.2 g",
+        "6.3 g",
+        "7%"
+       ],
+       [
+        "Vezels",
+        "0.0 g",
+        "0.0 g",
+        null
+       ],
+       [
+        "Eiwitten",
+        "3.4 g",
+        "5.1 g",
+        "10%"
+       ],
+       [
+        "Zout**",
+        "0.13 g",
+        "0.20 g",
+        "3%"
+       ],
+       [
+        "* RI = Referentie-inname van een gemiddelde volwassene (8.400 kJ/2.000 kcal)."
+       ],
+       [
+        "** Het zoutgehalte bestaat uit van nature voorkomend natrium."
+       ],
+       [
+        "Deze verpakking bevat ≈ 7 porties."
+       ]
+      ]
+     },
+     "availability": {
+      "isAvailable": true
+     }
+    }
+   ]
+  }
+ }
+}

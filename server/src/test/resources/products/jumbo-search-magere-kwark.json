@@ -1,0 +1,179 @@
+{
+ "data": {
+  "searchProducts": {
+   "start": 0,
+   "count": 59,
+   "products": [
+    {
+     "id": "712760PAK",
+     "title": "Optimel Magere Kwark met Magere Yoghurt Aardbei 0% Vet 500g",
+     "subtitle": null,
+     "brand": "Optimel",
+     "ean": "8712800020370",
+     "image": "https://www.jumbo.com/dam-images/fit-in/360x360/Products/8712800020370_1793971123491_08712800020370_H1N1.png",
+     "link": "/producten/optimel-magere-kwark-met-magere-yoghurt-aardbei-0-vet-500g-712760PAK",
+     "price": {
+      "price": 255,
+      "promoPrice": null,
+      "pricePerUnit": {
+       "price": 510,
+       "unit": "kg"
+      }
+     },
+     "promotions": [
+      {
+       "id": "3023437",
+       "title": "Alle Optimel kwark, yoghurt of vla",
+       "tags": [
+        {
+         "text": "2 voor 3,49"
+        }
+       ]
+      }
+     ],
+     "nutritionsTable": {
+      "columns": [
+       "Voedingswaarden",
+       "Per 100 g"
+      ],
+      "rows": [
+       [
+        "Calories/Energy (energy; method of determination unknown or variable)",
+        "51.00 kcal / 217.00 kj"
+       ],
+       [
+        "Fat, Total (fat, total)",
+        "0.00 g"
+       ],
+       [
+        "Fat, Saturated (fatty acids, total saturated)",
+        "0.00 g"
+       ],
+       [
+        "Carbohydrate, Available",
+        "4.10 g"
+       ],
+       [
+        "Sugars, Tot, Expression Unknown",
+        "3.80 g"
+       ],
+       [
+        "Protein, Total; Method Of Determination Unknown Or Variable",
+        "6.60 g"
+       ],
+       [
+        "Salt Equivalent",
+        "0.12 g"
+       ],
+       [
+        "Vitamin B-12",
+        "0.38 µg"
+       ],
+       [
+        "Riboflavin",
+        "0.21 mg"
+       ],
+       [
+        "Calcium",
+        "200.00 mg"
+       ]
+      ]
+     },
+     "availability": {
+      "isAvailable": true
+     }
+    },
+    {
+     "id": "716153POT",
+     "title": "Jumbo Magere Kwark met Yoghurt Aardbei Framboos 0% Vet 500 g",
+     "subtitle": "500 g",
+     "brand": "Jumbo",
+     "ean": "8718452908400",
+     "image": "https://www.jumbo.com/dam-images/fit-in/360x360/Products/10092026_1789058632772_1789058646285_8718452908400_596.png",
+     "link": "/producten/jumbo-magere-kwark-met-yoghurt-aardbei-framboos-0-vet-500-g-716153POT",
+     "price": {
+      "price": 169,
+      "promoPrice": null,
+      "pricePerUnit": {
+       "price": 338,
+       "unit": "kg"
+      }
+     },
+     "promotions": [
+      {
+       "id": "3023396",
+       "title": "Jumbo magere kwark 0% vet",
+       "tags": [
+        {
+         "text": "2 voor 1,99"
+        }
+       ]
+      }
+     ],
+     "nutritionsTable": {
+      "columns": [
+       "Voedingswaarden",
+       "Per 100 g",
+       "Per 150 g"
+      ],
+      "rows": [
+       [
+        "Energie",
+        "234.0 kJ",
+        "352.0 kJ"
+       ],
+       [
+        "",
+        "55.0 kCal",
+        "83.0 kCal"
+       ],
+       [
+        "Koolhydraten",
+        "5.8 g",
+        "8.7 g"
+       ],
+       [
+        "waarvan suikers",
+        "4.7 g",
+        "7.05 g"
+       ],
+       [
+        "Zetmeel",
+        "1.11 g",
+        "1.665 g"
+       ],
+       [
+        "Vezels",
+        "0.5 g",
+        "0.75 g"
+       ],
+       [
+        "Eiwitten",
+        "7.2 g",
+        "10.8 g"
+       ],
+       [
+        "Zout",
+        "0.1 g",
+        "0.15 g"
+       ],
+       [
+        "Organische zuren, totaal",
+        "0.73 g",
+        "1.095 g"
+       ],
+       [
+        "Sodium",
+        "0.04 g",
+        "0.06 g"
+       ]
+      ]
+     },
+     "availability": {
+      "isAvailable": true
+     }
+    }
+   ]
+  }
+ }
+}
