@@ -33,6 +33,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -68,7 +69,11 @@ import dev.tobins.mealplanner.app.BackHandler
 import dev.tobins.mealplanner.app.Language
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.Strings
+import dev.tobins.mealplanner.app.ingredients.IngredientsMsg
 import dev.tobins.mealplanner.app.ingredients.fromOpenFoodFacts
+import dev.tobins.mealplanner.app.ingredients.groupedBarcode
+import dev.tobins.mealplanner.app.ingredients.sourceLabel
+import dev.tobins.mealplanner.app.ui.AppIcons
 import dev.tobins.mealplanner.app.ui.AppTextField
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.Overlay
@@ -145,12 +150,16 @@ private fun SheetTitle(title: String, onCancel: () -> Unit, subtitle: String? = 
  * The search sheet "Add an ingredient": the field, which also reads an amount and a food ("400 ml coconut milk") and then
  * offers the row that adds them in one press; before a word is typed the foods used lately; what a word finds, from the
  * account's foods and the food table, each pressed to give it an amount; and, where a word finds nothing, so said, with
- * "New product" named as typed ([onNewProduct]). The field has the focus as the sheet opens.
+ * "New product" named as typed ([onNewProduct]). The field has the focus as the sheet opens. Beside the field, the square
+ * button scans a pack's barcode (issue 640): the camera opens in place of the sheet ([RecipeEditorState.scanBarcode]), and
+ * a barcode nobody knows is said under the field, with "New product".
  */
 @Composable
 internal fun SearchSheet(state: RecipeEditorState, api: ApiClient, onNewProduct: (String) -> Unit) {
     val t = LocalStrings.current
     val query = state.searching ?: return
+    // The camera opened from it is drawn in its place; the sheet comes back as it was.
+    if (state.scan != null) return
     val catalogue = state.ingredients.orEmpty()
     val words = searchWords(query).trim()
     val (found, failed) = rememberFound(api, catalogue, words)
@@ -164,16 +173,19 @@ internal fun SearchSheet(state: RecipeEditorState, api: ApiClient, onNewProduct:
     val title = t(if (another) RecipesMsg.EDITOR_ANOTHER_FOOD else RecipesMsg.EDITOR_ADD_INGREDIENT)
     BottomSheet(title, state::closeSheets) {
         SheetTitle(title, state::closeSheets)
-        AppTextField(
-            query, state::search,
-            onCard = true,
-            // The search of "Another food" takes a food's name only: the row keeps its amount, so typing one would be ignored.
-            description = t(if (another) RecipesMsg.EDITOR_SEARCH_FOOD else RecipesMsg.EDITOR_SEARCH_DESCRIPTION),
-            placeholder = { Text(t(if (another) RecipesMsg.EDITOR_ANOTHER_FOOD_PLACEHOLDER else RecipesMsg.EDITOR_SEARCH_PLACEHOLDER), maxLines = 1) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).focusRequester(field),
-        )
+        Row(Modifier.padding(top = 8.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            AppTextField(
+                query, state::search,
+                onCard = true,
+                // The search of "Another food" takes a food's name only: the row keeps its amount, so typing one would be ignored.
+                description = t(if (another) RecipesMsg.EDITOR_SEARCH_FOOD else RecipesMsg.EDITOR_SEARCH_DESCRIPTION),
+                placeholder = { Text(t(if (another) RecipesMsg.EDITOR_ANOTHER_FOOD_PLACEHOLDER else RecipesMsg.EDITOR_SEARCH_PLACEHOLDER), maxLines = 1) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                modifier = Modifier.weight(1f).focusRequester(field),
+            )
+            ScanSquare(enabled = !state.busy, onClick = state::scanBarcode)
+        }
         failed?.takeIf { words.length >= 2 }?.let {
             Text(failureSentence(it, RecipesMsg.EDITOR_SEARCH_FAILED), Modifier.padding(top = 8.dp), style = text(13), color = MaterialTheme.colorScheme.error)
         }
@@ -187,8 +199,24 @@ internal fun SearchSheet(state: RecipeEditorState, api: ApiClient, onNewProduct:
         }
         label?.let { Text(t(it), Modifier.padding(top = 10.dp, bottom = 6.dp), style = text(12, FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         shown.forEach { FoodRow(it, enabled = !state.busy) { state.pick(it) } }
-        if (words.length >= 2 && found.isEmpty() && failed == null) NothingFound(words, onNewProduct)
+        val unknown = state.unknownBarcode
+        when {
+            unknown != null -> NothingFound(t(RecipesMsg.EDITOR_BARCODE_UNKNOWN, groupedBarcode(unknown)), words, onNewProduct)
+            words.length >= 2 && found.isEmpty() && failed == null -> NothingFound(t(RecipesMsg.EDITOR_NOTHING_UNDER_WORD), words, onNewProduct)
+        }
     }
+}
+
+/** The design's square beside the search field: a barcode on the quiet fill, read as "Scan a barcode". */
+@Composable
+private fun ScanSquare(enabled: Boolean, onClick: () -> Unit) {
+    val t = LocalStrings.current
+    Box(
+        Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.appColors.quietFill)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = t(RecipesMsg.EDITOR_SCAN) },
+        contentAlignment = Alignment.Center,
+    ) { Icon(AppIcons.Barcode, contentDescription = null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurface) }
 }
 
 /** The row that adds the typed amount and food in one press: the food's name with the amount, what it adds, and "Add". */
@@ -249,17 +277,23 @@ private fun foodDetail(found: Found, values: Values?, t: Strings): String {
     return listOfNotNull(values?.let { per100Text(it, t) } ?: t(CommonMsg.FOUND_NO_NUTRITION), credit).joinToString(" · ")
 }
 
-/** A word that found nothing: said as the design does, with "New product" named as typed under it. */
+/**
+ * A word that found nothing, or a barcode scanned that nobody knows: said as the design does ([sentence]), with "New
+ * product" under it, named as typed when a word is.
+ */
 @Composable
-private fun NothingFound(word: String, onNewProduct: (String) -> Unit) {
+private fun NothingFound(sentence: String, word: String, onNewProduct: (String) -> Unit) {
     val t = LocalStrings.current
     Column {
         HorizontalDivider(Modifier.padding(top = 8.dp), color = MaterialTheme.appColors.rowDivider)
-        Text(t(RecipesMsg.EDITOR_NOTHING_UNDER_WORD), Modifier.padding(horizontal = 4.dp, vertical = 10.dp), style = text(13), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(sentence, Modifier.padding(horizontal = 4.dp, vertical = 10.dp), style = text(13), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Box(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { onNewProduct(word) }.padding(horizontal = 4.dp),
             contentAlignment = Alignment.CenterStart,
-        ) { Text(t(RecipesMsg.NEW_PRODUCT_NAMED, word), style = text(15, FontWeight.SemiBold), color = MaterialTheme.appColors.greenText) }
+        ) {
+            val label = if (word.isBlank()) t(IngredientsMsg.NEW_PRODUCT) else t(RecipesMsg.NEW_PRODUCT_NAMED, word)
+            Text(label, style = text(15, FontWeight.SemiBold), color = MaterialTheme.appColors.greenText)
+        }
     }
 }
 
@@ -281,7 +315,12 @@ internal fun AmountSheet(state: RecipeEditorState, byId: Map<Long, Ingredient>) 
     val app = MaterialTheme.appColors
     BottomSheet(food.name, state::closeSheets) {
         val per100 = food.values?.let { per100Text(it, t) } ?: t(CommonMsg.FOUND_NO_NUTRITION)
-        val source = t(if (sheet.newFood == null) RecipesMsg.EDITOR_MY_FOODS else RecipesMsg.EDITOR_FOOD_TABLE)
+        val source = when {
+            sheet.newFood != null -> t(RecipesMsg.EDITOR_FOOD_TABLE)
+            // A store's product scanned (issue 640): where its values are from, as the product form says it.
+            sheet.newProduct != null -> sourceLabel(sheet.newProduct.label?.source, t) ?: t(RecipesMsg.EDITOR_MY_FOODS)
+            else -> t(RecipesMsg.EDITOR_MY_FOODS)
+        }
         SheetTitle(food.name, state::closeSheets, "$per100 · $source")
         Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

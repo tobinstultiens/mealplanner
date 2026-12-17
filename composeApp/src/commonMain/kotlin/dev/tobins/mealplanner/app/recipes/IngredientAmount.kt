@@ -3,6 +3,7 @@ package dev.tobins.mealplanner.app.recipes
 import dev.tobins.mealplanner.api.Food
 import dev.tobins.mealplanner.api.FoodBasis
 import dev.tobins.mealplanner.api.Ingredient
+import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.RecipeLineInput
 import dev.tobins.mealplanner.nutrition.NutritionCalculator
 import dev.tobins.mealplanner.nutrition.inPortionOf
@@ -23,7 +24,8 @@ import kotlin.math.max
  * The amount sheet: the [row] one [food] is or will be in the recipe, as it changes. It is a row being added (from the
  * search, [changing] false) or a counted row pressed ([changing], with the row's own key), which "Change the amount" or
  * "Remove from the recipe" ends. A NEVO food the account does not have yet is [newFood], with [food] made of it to count by
- * (id [NEW_FOOD_ID]); it becomes an ingredient of the account when it is added.
+ * (id [NEW_FOOD_ID]); it becomes an ingredient of the account when it is added. So does a store's product a scanned barcode
+ * found (issue 640), which is [newProduct], the food it would be saved as, with [food] made of it ([productIngredient]).
  *
  * The sheet opens in the row's unit ([opened]): a row with a unit of its own ("2 tbsp", "1 bunch", a portion of the food)
  * counts in it and keeps reading so, until grams or a portion is chosen instead (the owner's "Keep the unit", 17 December
@@ -43,7 +45,11 @@ data class IngredientAmount(
     val changing: Boolean,
     val newFood: Food? = null,
     val words: String? = null,
+    val newProduct: IngredientInput? = null,
 ) {
+    /** Whether the food is not the account's yet: a NEVO food or a store's product, made one of its foods when it is added. */
+    val isNew: Boolean get() = newFood != null || newProduct != null
+
     /** The unit the food is weighed in: millilitres for one counted per 100 ml, else grams. */
     val baseUnit: String get() = if (food.values?.basis == FoodBasis.PER_100_ML) "ml" else "g"
 
@@ -132,11 +138,15 @@ data class IngredientAmount(
      * row was named after its food, which it then is after the new one, as the row's dialog did. Words typed in the sheet stay,
      * also the old food's name; a field emptied is the new food's name ([wordsKept]).
      */
-    fun withFood(found: Found, catalogue: List<Ingredient>): IngredientAmount {
-        val (next, made) = when (found) {
-            is Found.Mine -> found.ingredient to null
-            is Found.NewFood -> newIngredient(found.food, catalogue) to found.food
-        }
+    fun withFood(found: Found, catalogue: List<Ingredient>): IngredientAmount = when (found) {
+        is Found.Mine -> withIngredient(found.ingredient, null, null)
+        is Found.NewFood -> withIngredient(newIngredient(found.food, catalogue), found.food, null)
+    }
+
+    /** As [withFood], with a store's product a scanned barcode found (issue 640), of which nothing is saved until "Change the amount". */
+    fun withProduct(product: IngredientInput): IngredientAmount = withIngredient(productIngredient(product), null, product)
+
+    private fun withIngredient(next: Ingredient, made: Food?, product: IngredientInput?): IngredientAmount {
         val text = if (row.text.isBlank() || row.text == food.name) next.name else row.text
         val kept = row.copy(ingredientId = next.id, text = text, converted = null)
         val nextBase = if (next.values?.basis == FoodBasis.PER_100_ML) "ml" else "g"
@@ -144,7 +154,7 @@ data class IngredientAmount(
             ?.let { kept.copy(amount = amountText(it), unit = baseUnit).inUnit(nextBase, next).copy(converted = null) }
         val starting = startingAmount(next).let { (amount, unit) -> kept.copy(amount = amountText(amount), unit = unit) }
         val moved = listOfNotNull(kept, weighed, starting).first { it.count(next) == RowCount.COUNTED || it === starting }
-        return copy(food = next, newFood = made, row = moved, opened = moved).wordsKept()
+        return copy(food = next, newFood = made, newProduct = product, row = moved, opened = moved).wordsKept()
     }
 
     /** The row under [group] (a heading of the recipe; null for none), which "Change the amount" moves it to. */
@@ -185,14 +195,19 @@ data class IngredientAmount(
          * The sheet for adding [found] in the amount of [line] when one was typed with it ("400 ml"), else in the amount it
          * starts in ([startingAmount]); the row reads [line]'s words, or the food's name.
          */
-        fun adding(found: Found, catalogue: List<Ingredient>, line: RecipeLineInput? = null): IngredientAmount {
-            val (food, newFood) = when (found) {
-                is Found.Mine -> found.ingredient to null
-                is Found.NewFood -> newIngredient(found.food, catalogue) to found.food
-            }
+        fun adding(found: Found, catalogue: List<Ingredient>, line: RecipeLineInput? = null): IngredientAmount = when (found) {
+            is Found.Mine -> adding(found.ingredient, line)
+            is Found.NewFood -> adding(newIngredient(found.food, catalogue), line).copy(newFood = found.food)
+        }
+
+        /** The sheet for adding a store's [product] that a scanned barcode found (issue 640), as [adding] a food. */
+        fun addingProduct(product: IngredientInput, line: RecipeLineInput? = null): IngredientAmount =
+            adding(productIngredient(product), line).copy(newProduct = product)
+
+        private fun adding(food: Ingredient, line: RecipeLineInput?): IngredientAmount {
             val (amount, unit) = line?.amount?.let { it to line.unit } ?: startingAmount(food)
             val row = DraftRow(NEW_ROW_KEY, amountText(amount), unit, line?.text?.takeIf { it.isNotBlank() } ?: food.name, food.id, null)
-            return IngredientAmount(food, row, row, changing = false, newFood = newFood)
+            return IngredientAmount(food, row, row, changing = false)
         }
 
         /** The sheet for counted [row] of [food], pressed to change or remove it. */
@@ -201,6 +216,10 @@ data class IngredientAmount(
         /** An ingredient made of NEVO [food] to count by, named as adding it would name it ([nameFor]). */
         fun newIngredient(food: Food, catalogue: List<Ingredient>): Ingredient =
             Ingredient(NEW_FOOD_ID, nameFor(food, catalogue), food, null, null, null, null, false)
+
+        /** An ingredient made of a store's [product] to count by, as saving it would make it: its name, label and portions. */
+        fun productIngredient(product: IngredientInput): Ingredient =
+            Ingredient(NEW_FOOD_ID, product.name, null, null, null, null, null, false, label = product.label, portions = product.portions.orEmpty())
     }
 }
 

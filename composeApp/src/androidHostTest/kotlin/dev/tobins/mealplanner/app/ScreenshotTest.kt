@@ -645,13 +645,44 @@ enum class Shot(
     RECIPE_EDITOR_SEARCH_NOTHING(
         writing = true, inApp = true, heightDp = 800, profile = sampleProfile, shows = "None yet",
         taps = listOf("Add ingredient" to "Used lately"), fillsAfter = listOf("Search a food, or type an amount and a food" to "sambal oelek"),
-        tapsAfter = listOf("No food under that word. Add it as a new food." to "New product"), content = { api, _ -> RecipeEditorScreen(api, null, {}, {}) },
+        tapsAfter = listOf("No food under that word. Scan its pack, or add it as a new food." to "New product"), content = { api, _ -> RecipeEditorScreen(api, null, {}, {}) },
     ),
     RECIPE_EDITOR_SEARCH_NOTHING_NL(
         writing = true, dutch = true, inApp = true, heightDp = 800, profile = sampleProfile, shows = "Nog geen",
         taps = listOf("Ingrediënt toevoegen" to "Laatst gebruikt"),
         fillsAfter = listOf("Zoek een voedingsmiddel, of typ een hoeveelheid en een voedingsmiddel" to "sambal oelek"),
-        tapsAfter = listOf("Geen voedingsmiddel onder dat woord. Voeg het toe als nieuw product." to "Nieuw product"), content = { api, _ -> RecipeEditorScreen(api, null, {}, {}) },
+        tapsAfter = listOf("Geen voedingsmiddel onder dat woord. Scan de verpakking, of voeg het toe als nieuw product." to "Nieuw product"), content = { api, _ -> RecipeEditorScreen(api, null, {}, {}) },
+    ),
+    // A pack scanned from the search sheet (issue 640): the diary's camera with the sheet's title, in both languages; a
+    // barcode nobody knows, said in the search under the word typed before, in both languages; and a store's product the
+    // account does not have yet in its amount sheet, its values from AH.
+    RECIPE_EDITOR_SCAN(
+        writing = true, inApp = true, heightDp = 800, profile = sampleProfile, shows = "None yet",
+        taps = listOf("Add ingredient" to "Used lately"), presses = listOf("Scan a barcode" to "Hold the barcode inside the frame"),
+        content = { api, _ -> RecipeEditorScreen(api, null, {}, {}, scanner = remember { SeeingScanner(sees = false) }) },
+    ),
+    RECIPE_EDITOR_SCAN_NL(
+        writing = true, dutch = true, inApp = true, heightDp = 800, profile = sampleProfile, shows = "Nog geen",
+        taps = listOf("Ingrediënt toevoegen" to "Laatst gebruikt"), presses = listOf("Streepjescode scannen" to "Houd de streepjescode in het kader"),
+        content = { api, _ -> RecipeEditorScreen(api, null, {}, {}, scanner = remember { SeeingScanner(sees = false) }) },
+    ),
+    RECIPE_EDITOR_SCAN_UNKNOWN(
+        writing = true, inApp = true, heightDp = 800, profile = sampleProfile, shows = "None yet",
+        taps = listOf("Add ingredient" to "Used lately"), fillsAfter = listOf("Search a food, or type an amount and a food" to "sambal oelek"),
+        presses = listOf("Scan a barcode" to "is not one of your foods"),
+        content = { api, _ -> RecipeEditorScreen(api, null, {}, {}, scanner = remember { SeeingScanner(barcode = UNKNOWN_BARCODE) }) },
+    ),
+    RECIPE_EDITOR_SCAN_UNKNOWN_NL(
+        writing = true, dutch = true, inApp = true, heightDp = 800, profile = sampleProfile, shows = "Nog geen",
+        taps = listOf("Ingrediënt toevoegen" to "Laatst gebruikt"),
+        fillsAfter = listOf("Zoek een voedingsmiddel, of typ een hoeveelheid en een voedingsmiddel" to "sambal oelek"),
+        presses = listOf("Streepjescode scannen" to "is geen van je producten"),
+        content = { api, _ -> RecipeEditorScreen(api, null, {}, {}, scanner = remember { SeeingScanner(barcode = UNKNOWN_BARCODE) }) },
+    ),
+    RECIPE_EDITOR_SCAN_PRODUCT(
+        writing = true, inApp = true, heightDp = 800, profile = sampleProfile, shows = "None yet",
+        taps = listOf("Add ingredient" to "Used lately"), presses = listOf("Scan a barcode" to "Add to the recipe"),
+        content = { api, _ -> RecipeEditorScreen(api, null, {}, {}, scanner = remember { SeeingScanner(barcode = "8712800035626") }) },
     ),
     RECIPE_EDITOR_AMOUNT(
         writing = true, inApp = true, heightDp = 800, profile = sampleProfile, shows = "None yet",
@@ -1385,10 +1416,10 @@ private fun photographing(reading: LabelReading) = object : LabelPhotoReader {
 }
 
 /**
- * A camera that is allowed and has a torch, and that reads the barcode of the diary's protein bar once while it reads (with
- * [sees]), for the pictures of the diary's scanner (issue 523). It draws no picture: the frame shows the scanner's ground.
+ * A camera that is allowed and has a torch, and that reads [barcode] (the diary's protein bar) once while it reads (with
+ * [sees]), for the pictures of the diary's scanner (issue 523) and of the recipe editor's (issue 640). It draws no picture: the frame shows the scanner's ground.
  */
-private class SeeingScanner(private val sees: Boolean = true) : BarcodeScanner {
+private class SeeingScanner(private val sees: Boolean = true, private val barcode: String = FakeBackend.SCANNED_BAR) : BarcodeScanner {
     override var onResult: ((ScanResult) -> Unit)? = null
     override val cameraAllowed = true
     private var seen = false
@@ -1403,11 +1434,14 @@ private class SeeingScanner(private val sees: Boolean = true) : BarcodeScanner {
         LaunchedEffect(reading) {
             if (sees && reading && !seen) {
                 seen = true
-                onRead(FakeBackend.SCANNED_BAR)
+                onRead(barcode)
             }
         }
     }
 }
+
+/** A barcode that no food of the account and no store knows, for the recipe editor's scan (issue 640). */
+private const val UNKNOWN_BARCODE = "8712345678913"
 
 /** A scanner whose camera permission is refused, for the pictures of the form's scan button. */
 private val refusingScanner = object : BarcodeScanner {

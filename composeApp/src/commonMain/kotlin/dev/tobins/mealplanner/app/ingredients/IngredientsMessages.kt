@@ -70,6 +70,18 @@ enum class IngredientsMsg(override val english: String, override val dutch: Stri
         "De camera is niet toegestaan, dus er kan niets gescand worden. Typ de cijfers in, of sta de camera voor deze app toe in de instellingen van de telefoon (Instellingen, Apps, Meal planner, Rechten).",
     ),
     SCAN_UNAVAILABLE("The camera could not be opened. Type the digits instead.", "De camera kon niet geopend worden. Typ de cijfers in."),
+    // --- The camera of the diary's scanner (issue 523), also the recipe editor's (issue 640)
+    CAMERA_HOLD("Hold the barcode inside the frame", "Houd de streepjescode in het kader"),
+    CAMERA_READ("Read: {0}", "Gelezen: {0}"),
+    CAMERA_LOOKING("Looking up {0}…", "{0} opzoeken…"),
+    CAMERA_TYPE("Type the number instead", "Typ het nummer in"),
+    CAMERA_TYPE_TITLE("The number under the barcode", "Het nummer onder de streepjescode"),
+    CAMERA_TYPE_FIELD("8 to 14 digits", "8 tot 14 cijfers"),
+    CAMERA_REFUSED(
+        "The camera is not allowed. Type the number instead, or allow the camera for this app in the phone's settings.",
+        "De camera is niet toegestaan. Typ het nummer in, of sta de camera voor deze app toe in de instellingen van de telefoon.",
+    ),
+    CAMERA_UNAVAILABLE("The camera could not be opened. Type the number instead.", "De camera kon niet geopend worden. Typ het nummer in."),
     LOOKUP_TOO_SHORT("Type at least 2 characters of a name, or a barcode.", "Typ minstens 2 tekens van een naam, of een streepjescode."),
     PRODUCT_NAME_TAKEN("There is already an ingredient with this name", "Er is al een ingrediënt met deze naam"),
     LOOKUP_FAILED("Could not look it up: {0}", "Opzoeken is niet gelukt: {0}"),

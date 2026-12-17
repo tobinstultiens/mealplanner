@@ -112,7 +112,10 @@ import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.KeyboardMakesRoom
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.Strings
+import dev.tobins.mealplanner.app.ingredients.BarcodeScanner
 import dev.tobins.mealplanner.app.ingredients.ProductScreen
+import dev.tobins.mealplanner.app.ingredients.ScanCameraScreen
+import dev.tobins.mealplanner.app.ingredients.rememberBarcodeScanner
 import dev.tobins.mealplanner.app.runsInBrowser
 import dev.tobins.mealplanner.app.ui.AppCard
 import dev.tobins.mealplanner.app.ui.AppIcons
@@ -154,7 +157,8 @@ import kotlinx.serialization.builtins.nullable
  * photo and the tags ([TimePhotoAndTags], issue 645), and a footer with one serving's calories and "Save"; scrolled past
  * the card, the slim bar ([SlimBar]) keeps the numbers in view.
  * "Add ingredient" opens the search sheet and a food found the amount sheet ([SearchSheet], [AmountSheet]); a counted row
- * opens its amount sheet. A row whose food is not known opens the sheet "Which food is …?" ([FoodSheet]), and any other that
+ * opens its amount sheet. The search sheet's scan button opens the diary's camera ([ScanCameraScreen], issue 640) with
+ * [scanner], or where there is none (the browser) only the field to type the number. A row whose food is not known opens the sheet "Which food is …?" ([FoodSheet]), and any other that
  * does not count opens what changes its amount, unit, food, text and group ([RowDialog]). Pasted lines are read as before
  * ([RecipeEditorState.paste]). Groups stay with the rows, as before the redesign; what is not changed (the meal types,
  * which no screen shows) is saved as it was ([DraftRow.input]). Save closes the editor and the recipe's page opens; the
@@ -167,7 +171,15 @@ import kotlinx.serialization.builtins.nullable
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit, onCancel: () -> Unit, pasted: PastedRecipe? = null, copied: RecipeDraft? = null) {
+fun RecipeEditorScreen(
+    api: ApiClient,
+    recipeId: Long?,
+    onDone: (Long?) -> Unit,
+    onCancel: () -> Unit,
+    pasted: PastedRecipe? = null,
+    copied: RecipeDraft? = null,
+    scanner: BarcodeScanner? = rememberBarcodeScanner(),
+) {
     val t = LocalStrings.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -304,6 +316,18 @@ fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit,
     if (ready) {
         SearchSheet(state, api, onNewProduct = { name -> state.closeSheets(); productName = name; productFor = NEW_PRODUCT_FROM_SEARCH })
         AmountSheet(state, byId)
+        // The diary's camera, opened from the search sheet (issue 640): Close and Back go back to the sheet as it was.
+        state.scan?.let { camera ->
+            ScanCameraScreen(
+                camera, scanner,
+                title = t(if (state.choosingAnother) RecipesMsg.EDITOR_ANOTHER_FOOD else RecipesMsg.EDITOR_ADD_INGREDIENT),
+                snackbar = snackbar,
+                onClose = state::closeScan,
+                onBack = state::closeScan,
+                onRead = state::scanned,
+                onTyped = state::typedBarcode,
+            )
+        }
     }
     foodFor?.let { key -> state.draft.rows.firstOrNull { it.key == key } }?.let { row ->
         ModalBottomSheet(

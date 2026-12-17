@@ -9,7 +9,12 @@ import dev.tobins.mealplanner.api.MappedLine
 import dev.tobins.mealplanner.api.MappingRequest
 import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.api.Nutrition
+import dev.tobins.mealplanner.api.FoundProduct
+import dev.tobins.mealplanner.api.LookupProblem
+import dev.tobins.mealplanner.api.PackSize
+import dev.tobins.mealplanner.api.ProductLookup
 import dev.tobins.mealplanner.api.ProfileState
+import dev.tobins.mealplanner.api.ScannedFood
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeInput
 import dev.tobins.mealplanner.api.RecipeKind
@@ -18,10 +23,12 @@ import dev.tobins.mealplanner.api.RecipeSource
 import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.api.UsedFood
 import dev.tobins.mealplanner.app.Strings
+import dev.tobins.mealplanner.app.ingredients.CameraAccess
 import dev.tobins.mealplanner.app.ui.AppError
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.failureSentence
+import dev.tobins.mealplanner.nutrition.values
 import dev.tobins.mealplanner.recipes.HugoRecipeParser
 import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.recipes.PlainLines
@@ -95,8 +102,15 @@ class RecipeEditorStateTest {
         override suspend fun recipe(id: Long) = call("recipe $id") { recipe!! }
         override suspend fun createIngredient(input: IngredientInput) = call("createIngredient") {
             made += input
-            Ingredient(50L + made.size, input.name, null, null, null, null, null, false, negligible = input.negligible).also { catalogue = catalogue + it }
+            Ingredient(50L + made.size, input.name, null, null, null, null, null, false, negligible = input.negligible, label = input.label, portions = input.portions.orEmpty())
+                .also { catalogue = catalogue + it }
         }
+
+        /** The account's own foods by barcode, and the stores' products by barcode (issue 640); none for any other. */
+        val ownBarcodes = mutableMapOf<String, Ingredient>()
+        val storeBarcodes = mutableMapOf<String, ProductLookup>()
+        override suspend fun scannedFood(barcode: String) = call("scannedFood $barcode") { ScannedFood(ownBarcodes[barcode]) }
+        override suspend fun productByBarcode(barcode: String) = call("productByBarcode $barcode") { storeBarcodes[barcode] ?: ProductLookup() }
         override suspend fun readLines(lines: List<RecipeLineInput>) = call("readLines ${lines.size}") {
             lines.mapIndexed { i, line -> MappedLine(IngredientLine(line.amount, line.unit, null, null, line.text, line.group), read.getOrNull(i), null, null) }
         }
@@ -652,6 +666,178 @@ class RecipeEditorStateTest {
         val made = screen.state.ingredients!!.single { it.name == "Oats" }
         assertEquals(listOf(made.id, "200"), screen.state.draft.rows.single().let { listOf(it.ingredientId, it.amount) })
         assertNull(screen.state.amount)
+    }
+
+    /** Issue 640: a pack of AH that the account has no food of, its values per 100 g, sold as a pack of 400 g. */
+    private val beans = FoundProduct(
+        "ah:4242", "Kidney beans", "AH", FoodBasis.PER_100_G, Nutrition(90.0, 7.0, 0.5, 0.1, 13.0, 1.0, 6.0, 10.0), pack = PackSize(grams = 400.0),
+    )
+
+    /** The search open with [word] typed, and the camera opened from it, allowed. */
+    private fun Screen.scanning(word: String = "bea"): IngredientScan {
+        state.openSearch()
+        state.search(word)
+        state.scanBarcode()
+        return state.scan!!.also { it.cameraAnswered(true) }
+    }
+
+    @Test
+    fun aBarcodeOfAnOwnFoodOpensItsAmountSheetAndOnlyAddToTheRecipeAddsIt() = runTest {
+        val screen = adding()
+        screen.server.ownBarcodes["8710000000017"] = egg
+        screen.state.load()
+        val camera = screen.scanning()
+        assertNull(screen.state.amount)
+
+        screen.state.scanned("8710000000017")
+        assertTrue(camera.looking)
+        assertFalse(camera.reading, "one barcode at a time")
+        advanceUntilIdle()
+
+        assertNull(screen.state.scan, "the camera gives way to the amount sheet")
+        assertNull(screen.state.searching)
+        assertEquals(egg, screen.state.amount!!.food)
+        assertEquals(emptyList(), screen.state.draft.rows, "nothing is added before Add to the recipe")
+        assertFalse(screen.server.asked.any { it.startsWith("productByBarcode") }, "the account's food needs no store")
+
+        screen.state.confirmAmount()
+        assertEquals(egg.id, screen.state.draft.rows.single().ingredientId)
+        assertEquals(emptyList(), screen.server.made)
+    }
+
+    @Test
+    fun aStoresProductBecomesAFoodOfTheAccountWithItsBarcodeOnlyWhenItIsAdded() = runTest {
+        val screen = adding()
+        screen.server.storeBarcodes["8710400000014"] = ProductLookup(beans)
+        screen.state.load()
+        screen.scanning()
+
+        // Typed in place of the camera's reading, as where there is no camera.
+        screen.state.scan!!.typeNumber()
+        screen.state.typedBarcode("8710 4000 0001 4")
+        advanceUntilIdle()
+
+        val sheet = screen.state.amount!!
+        assertEquals("Kidney beans", sheet.food.name)
+        assertEquals(90.0, sheet.food.values!!.per100.kcal)
+        assertTrue("pack" in sheet.chips.map { it.name }, "its pack is a portion to choose")
+        assertEquals(emptyList(), screen.server.made, "the scan alone saves nothing")
+
+        screen.state.changeAmount { it.typing("200") }
+        screen.state.confirmAmount()
+        advanceUntilIdle()
+
+        val made = screen.server.made.single()
+        assertEquals(listOf("Kidney beans", "8710400000014", "ah:4242"), listOf(made.name, made.barcode, made.label?.source))
+        val row = screen.state.draft.rows.single()
+        val food = screen.state.ingredients!!.single { it.name == "Kidney beans" }
+        assertEquals(listOf(food.id, "200", "g"), listOf(row.ingredientId, row.amount, row.unit))
+        // 200 g of 90 kcal per 100 g, in a recipe of two.
+        assertEquals(90.0, screen.numbers().perServing.kcal, 1e-9)
+    }
+
+    @Test
+    fun aBarcodeNobodyKnowsAddsNothingAndTheSearchSaysSoWithItsWordKept() = runTest {
+        val screen = adding()
+        // A store's product without values cannot be counted either.
+        screen.server.storeBarcodes["4000000000006"] = ProductLookup(FoundProduct("off:4000000000006", "Cola zero", pack = PackSize(ml = 330.0)))
+        screen.state.load()
+        for (code in listOf("8712345678906", "4000000000006")) {
+            screen.scanning(word = "bea")
+            screen.state.scanned(code)
+            advanceUntilIdle()
+
+            assertNull(screen.state.scan)
+            assertEquals("bea", screen.state.searching, "back to the search, as it was")
+            assertEquals(code, screen.state.unknownBarcode)
+            assertNull(screen.state.amount)
+            assertEquals(emptyList(), screen.state.draft.rows)
+            assertEquals(emptyList(), screen.server.made)
+        }
+        screen.state.search("bean")
+        assertNull(screen.state.unknownBarcode, "said until the search changes")
+    }
+
+    @Test
+    fun closingTheCameraGoesBackToTheSearchAsItWasAndALookupThatFailedIsSaidWithTheCameraReadingAgain() = runTest {
+        val screen = adding()
+        screen.state.load()
+        screen.scanning(word = "kidney")
+        screen.state.closeScan()
+        assertNull(screen.state.scan)
+        assertEquals("kidney", screen.state.searching)
+
+        val camera = screen.scanning(word = "kidney")
+        screen.server.failing["scannedFood 8710400000014"] = IOException("offline")
+        screen.state.scanned("8710400000014")
+        advanceUntilIdle()
+        assertTrue(screen.state.scan === camera, "the camera stays")
+        assertTrue(camera.reading)
+        assertNull(camera.lastRead)
+        assertEquals(1, screen.said.size)
+
+        // A store that could not be asked is no product nobody knows.
+        screen.server.storeBarcodes["8710400000014"] = ProductLookup(problems = listOf(LookupProblem.AH_FAILED))
+        screen.server.failing.clear()
+        screen.state.scanned("8710400000014")
+        advanceUntilIdle()
+        assertTrue(screen.state.scan === camera)
+        assertNull(screen.state.unknownBarcode)
+        assertEquals(2, screen.said.size)
+
+        // Closed while it looks up: what it finds comes too late and opens nothing.
+        screen.server.ownBarcodes["8710400000014"] = egg
+        screen.state.scanned("8710400000014")
+        screen.state.closeScan()
+        advanceUntilIdle()
+        assertNull(screen.state.amount)
+        assertEquals("kidney", screen.state.searching)
+    }
+
+    @Test
+    fun aPackScannedForAnotherFoodComesBackToTheRowsSheet() = runTest {
+        val screen = adding()
+        screen.server.read = listOf(rice.id)
+        screen.server.storeBarcodes["8710400000014"] = ProductLookup(beans)
+        screen.state.load()
+        screen.state.paste("200 g rice")
+        advanceUntilIdle()
+        screen.state.openRow(screen.state.draft.rows.single().key)
+        screen.state.anotherFood()
+        screen.state.scanBarcode()
+        screen.state.scan!!.cameraAnswered(true)
+        screen.state.scanned("8710400000014")
+        advanceUntilIdle()
+
+        val sheet = screen.state.amount!!
+        assertTrue(sheet.changing)
+        assertEquals(listOf("Kidney beans", "200"), listOf(sheet.food.name, sheet.row.amount))
+        assertEquals(emptyList(), screen.server.made)
+        screen.state.confirmAmount()
+        advanceUntilIdle()
+        val made = screen.state.ingredients!!.single { it.name == "Kidney beans" }
+        assertEquals(made.id, screen.state.draft.rows.single().ingredientId)
+    }
+
+    @Test
+    fun theCameraOpenFromTheSearchIsKeptOverARecreatedActivityWithARefusal() = runTest {
+        val screen = adding()
+        screen.state.load()
+        screen.scanning(word = "bea").cameraAnswered(false)
+        val place = Json.decodeFromString(RecipeEditorState.Place.serializer(), Json.encodeToString(RecipeEditorState.Place.serializer(), screen.state.place))
+        val back = screen(screen.server, recipeId = null, place = place)
+        assertEquals("bea", back.state.searching)
+        assertEquals(CameraAccess.REFUSED, back.state.scan!!.camera, "a turn of the phone does not ask again")
+    }
+
+    @Test
+    fun aStoresProductIsNamedAsNoOtherFoodAndOneThatCannotBeCountedIsNone() {
+        val catalogue = listOf(Ingredient(7, "kidney beans", null, null, null, null, null, false))
+        val input = scannedProduct(beans, "8710400000014", catalogue, Strings.English)!!
+        assertEquals("Kidney beans (2)", input.name)
+        assertEquals(listOf("pack"), input.portions!!.map { it.name })
+        assertNull(scannedProduct(beans.copy(basis = null), "1", emptyList(), Strings.English), "per what is not known")
+        assertNull(scannedProduct(beans.copy(per100 = beans.per100.copy(kcal = null)), "1", emptyList(), Strings.English), "no kcal")
     }
 
     @Test
