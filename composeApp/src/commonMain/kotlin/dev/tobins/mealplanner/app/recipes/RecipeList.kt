@@ -42,6 +42,7 @@ import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.LoadingState
 import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.Spot
+import dev.tobins.mealplanner.app.ui.Typing
 import dev.tobins.mealplanner.app.ui.appColors
 import dev.tobins.mealplanner.app.ui.formatEuro
 
@@ -142,6 +143,7 @@ internal fun RecipeSearchField(query: String, onQuery: (String) -> Unit) {
         description = t(RecipesMsg.SEARCH_MINE),
         placeholder = { Text(t(RecipesMsg.SEARCH_MINE)) },
         singleLine = true,
+        keyboardOptions = Typing.Plain,
         modifier = Modifier.fillMaxWidth(),
     )
 }

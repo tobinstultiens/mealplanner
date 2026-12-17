@@ -35,7 +35,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
@@ -97,7 +96,6 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
@@ -131,6 +129,7 @@ import dev.tobins.mealplanner.app.ui.PrimaryButton
 import dev.tobins.mealplanner.app.ui.SecondaryButton
 import dev.tobins.mealplanner.app.ui.SectionHeader
 import dev.tobins.mealplanner.app.ui.Spacing
+import dev.tobins.mealplanner.app.ui.Typing
 import dev.tobins.mealplanner.app.ui.UnsavedChangesGuard
 import dev.tobins.mealplanner.app.ui.appColors
 import dev.tobins.mealplanner.app.ui.formatGrams
@@ -282,7 +281,7 @@ fun RecipeEditorScreen(
                         placeholder = { Text(t(RecipesMsg.EDITOR_NAME_HINT)) },
                         enabled = enabled,
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardOptions = Typing.Sentence.copy(imeAction = ImeAction.Done),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     NumbersCard(
@@ -800,7 +799,7 @@ private fun Steps(state: RecipeEditorState, enabled: Boolean) {
                     description = t(RecipesMsg.EDITOR_NEXT_STEP),
                     placeholder = { Text(t(RecipesMsg.EDITOR_NEXT_STEP)) },
                     enabled = enabled,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                    keyboardOptions = Typing.Sentence.copy(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { add() }),
                 )
             }
@@ -912,7 +911,7 @@ private fun StepField(words: String, index: Int, enabled: Boolean, style: TextSt
         modifier.focusRequester(focus).semantics(mergeDescendants = true) { contentDescription = t(RecipesMsg.COOK_STEP_NUMBER, index + 1) },
         enabled = enabled,
         textStyle = style.copy(color = MaterialTheme.colorScheme.onSurface),
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+        keyboardOptions = Typing.Sentence.copy(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
     )
@@ -1242,7 +1241,7 @@ private fun AmountField(row: DraftRow, modifier: Modifier, onAmount: (String) ->
         isError = !row.amountValid,
         supportingText = if (row.amountValid) null else ({ Text(t(RecipesMsg.EDITOR_AMOUNT_UNREADABLE)) }),
         singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+        keyboardOptions = Typing.Plain.copy(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
         modifier = modifier.onFocusChanged { state ->
             if (state.isFocused) field = shown.copy(selection = TextRange(0, shown.text.length))
         },
@@ -1359,12 +1358,13 @@ private fun RowDialog(
                     newFood = (picked as? Found.NewFood)?.food
                     query = ""
                 }
-                AppTextField(rowText, { rowText = it }, label = { Text(t(RecipesMsg.EDITOR_ROW_TEXT)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                AppTextField(rowText, { rowText = it }, label = { Text(t(RecipesMsg.EDITOR_ROW_TEXT)) }, singleLine = true, keyboardOptions = Typing.Plain, modifier = Modifier.fillMaxWidth())
                 AppTextField(
                     group, { group = it },
                     label = { Text(t(RecipesMsg.EDITOR_GROUP)) },
                     supportingText = { Text(t(RecipesMsg.EDITOR_GROUP_HINT)) },
                     singleLine = true,
+                    keyboardOptions = Typing.Sentence,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -1409,6 +1409,7 @@ private fun PasteDialog(onDismiss: () -> Unit, onAdd: (String) -> Unit) {
                 label = { Text(t(RecipesMsg.EDITOR_PASTE_LINES)) },
                 supportingText = { Text(t(RecipesMsg.EDITOR_PASTE_HINT)) },
                 minLines = 5,
+                keyboardOptions = Typing.Plain,
                 modifier = Modifier.fillMaxWidth().focusRequester(field),
             )
         },
@@ -1449,7 +1450,7 @@ internal fun GroupNaming(title: String, name: String, onName: (String) -> Unit, 
             label = { Text(t(RecipesMsg.EDITOR_GROUP)) },
             supportingText = { Text(t(RecipesMsg.EDITOR_GROUP_HINT)) },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardOptions = Typing.Sentence.copy(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { onSave() }),
             modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
         )
@@ -1541,7 +1542,7 @@ private fun TypedTime(time: String, enabled: Boolean, onTime: (String) -> Unit) 
                 enabled = enabled,
                 singleLine = true,
                 textStyle = style.copy(color = muted, textAlign = TextAlign.End),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                keyboardOptions = Typing.Plain.copy(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             )
         }
@@ -1692,7 +1693,7 @@ private fun TagField(tags: List<String>, enabled: Boolean, onDone: () -> Unit, o
             label = { Text(t(RecipesMsg.EDITOR_ADD_TAG)) },
             enabled = enabled,
             singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardOptions = Typing.Plain.copy(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { add() }),
         )
     }

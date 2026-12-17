@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -36,6 +35,7 @@ import dev.tobins.mealplanner.app.ui.Illustrations
 import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.AppTextField
 import dev.tobins.mealplanner.app.ui.PrimaryButton
+import dev.tobins.mealplanner.app.ui.Typing
 
 /**
  * What the app shows while nobody is logged in: its name, one Log in button and the server it logs in
@@ -86,7 +86,7 @@ fun LoginScreen(
                     supportingText = { Text(t(AccountsMsg.SERVER_ADDRESS_HINT)) },
                     isError = url.isNotBlank() && !urlValid,
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    keyboardOptions = Typing.Plain.copy(keyboardType = KeyboardType.Uri),
                     modifier = narrow,
                 )
             }

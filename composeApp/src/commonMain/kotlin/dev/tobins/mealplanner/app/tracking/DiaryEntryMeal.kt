@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
@@ -53,6 +52,7 @@ import dev.tobins.mealplanner.app.ui.AppTextField
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.Overlay
 import dev.tobins.mealplanner.app.ui.SecondaryButton
+import dev.tobins.mealplanner.app.ui.Typing
 import dev.tobins.mealplanner.app.ui.appColors
 import dev.tobins.mealplanner.app.ui.dayLabel
 import dev.tobins.mealplanner.app.ui.plusDays
@@ -191,7 +191,7 @@ internal fun MoveOrCopy(title: String, date: String, time: String, onDismiss: ()
                 SecondaryButton({ picking = true }, Modifier.fillMaxWidth()) { Text(dayLabel(day, t.locale)) }
                 AppTextField(
                     timeText, { timeText = it }, label = { Text(t(TrackingMsg.ENTRY_TIME)) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = Typing.Plain.copy(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
                 )
             }
         },

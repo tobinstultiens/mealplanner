@@ -78,6 +78,7 @@ import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.ErrorBanner
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.LoadingState
+import dev.tobins.mealplanner.app.ui.Typing
 import dev.tobins.mealplanner.app.ui.appClock
 import dev.tobins.mealplanner.app.ui.appColors
 import dev.tobins.mealplanner.app.ui.dayLabel
@@ -312,6 +313,7 @@ private fun Search(state: LogFoodState, modifier: Modifier) {
             state.query, state::type,
             placeholder = { Text(t(TrackingMsg.LOG_SEARCH_EXAMPLE)) },
             singleLine = true,
+            keyboardOptions = Typing.Plain,
             modifier = modifier.fillMaxWidth(),
         )
         state.searchFailed?.let { failed ->
@@ -569,7 +571,7 @@ internal fun ComboNameDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(t(TrackingMsg.LOG_COMBO_TITLE)) },
-        text = { AppTextField(name, { name = it }, label = { Text(t(CommonMsg.NAME)) }, singleLine = true, modifier = Modifier.fillMaxWidth()) },
+        text = { AppTextField(name, { name = it }, label = { Text(t(CommonMsg.NAME)) }, singleLine = true, keyboardOptions = Typing.Sentence, modifier = Modifier.fillMaxWidth()) },
         confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onSave(name) }) { Text(t(CommonMsg.SAVE)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(t(CommonMsg.CANCEL)) } },
     )

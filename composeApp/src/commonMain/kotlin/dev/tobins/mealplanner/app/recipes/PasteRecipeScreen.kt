@@ -36,6 +36,7 @@ import dev.tobins.mealplanner.app.ui.AppTextField
 import dev.tobins.mealplanner.app.ui.PrimaryButton
 import dev.tobins.mealplanner.app.ui.SecondaryButton
 import dev.tobins.mealplanner.app.ui.Spacing
+import dev.tobins.mealplanner.app.ui.Typing
 import dev.tobins.mealplanner.recipes.pasted.PastedRecipe
 
 /**
@@ -76,6 +77,7 @@ fun PasteRecipeScreen(api: ApiClient, onRead: (PastedRecipe) -> Unit, onTypeInst
                     modifier = Modifier.weight(1f).fillMaxWidth().focusRequester(field),
                     description = t(RecipesMsg.PASTE_FIELD),
                     fillHeight = true,
+                    keyboardOptions = Typing.Sentence,
                     // Said aloud as it comes: the person pressed "Read it" and waits for an answer.
                     supportingText = (state.problem ?: t(RecipesMsg.LINK_READING).takeIf { state.reading })?.let { said ->
                         { Text(said, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }

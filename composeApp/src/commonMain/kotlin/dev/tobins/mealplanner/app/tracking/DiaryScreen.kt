@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FabPosition
@@ -82,6 +81,7 @@ import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.ErrorMessage
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.LoadingState
+import dev.tobins.mealplanner.app.ui.Typing
 import dev.tobins.mealplanner.app.ui.UndoBar
 import dev.tobins.mealplanner.app.ui.appColors
 import dev.tobins.mealplanner.app.ui.dayLabel
@@ -567,13 +567,13 @@ internal fun EntryFields(
     val food = entry.food?.takeIf { it.ingredientId != null }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(entry.food?.name ?: entry.description, style = MaterialTheme.typography.bodyMedium)
-        AppTextField(timeText, onTime, label = { Text(t(TrackingMsg.ENTRY_TIME)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        AppTextField(timeText, onTime, label = { Text(t(TrackingMsg.ENTRY_TIME)) }, singleLine = true, keyboardOptions = Typing.Plain, modifier = Modifier.fillMaxWidth())
         if (food != null) {
             AppTextField(
                 amountText, onAmount,
                 label = { Text(t(TrackingMsg.ENTRY_AMOUNT, food.unit)) },
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                keyboardOptions = Typing.Plain.copy(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth(),
             )
         }

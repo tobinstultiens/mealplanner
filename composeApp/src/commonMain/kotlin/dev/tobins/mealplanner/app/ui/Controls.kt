@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.semantics.contentDescription
@@ -176,6 +177,18 @@ fun SoftButton(
 }
 
 /**
+ * What a text field asks of the keyboard at the start of what is typed. Every text field says which of the two it is, so that
+ * none is left to the framework's default (`TextFieldsSayTheirKeyboardTest` reads the screens): [Sentence] for what is a name
+ * or a sentence (a recipe's, a food's, a group's, a step, a note, a shopping item), the keyboard starts with a capital;
+ * [Plain] for the rest (a search, an ingredient line with its amount, a tag, an address, a barcode, a number), the keyboard
+ * stays as it is. A field adds its keyboard type and action with `.copy(...)`. What is typed is saved as typed.
+ */
+object Typing {
+    val Sentence = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+    val Plain = KeyboardOptions.Default
+}
+
+/**
  * A text field without an outline: the surface colour, 14 corners and the hairline shadow around the field
  * (not around its [supportingText], which sits below it). Focus shows as a line in the primary colour under
  * the text and an error as one in the error colour, so neither depends on the shadow alone. [onCard]: the field sits
@@ -198,7 +211,7 @@ fun AppTextField(
     supportingText: @Composable (() -> Unit)? = null,
     isError: Boolean = false,
     visualTransformation: VisualTransformation = VisualTransformation.None,
-    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardOptions: KeyboardOptions,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     singleLine: Boolean = false,
     minLines: Int = 1,
@@ -220,7 +233,7 @@ fun AppTextField(
     label: @Composable (() -> Unit)? = null,
     supportingText: @Composable (() -> Unit)? = null,
     isError: Boolean = false,
-    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardOptions: KeyboardOptions,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     singleLine: Boolean = false,
 ) = FieldWithSupport(modifier, supportingText, isError) { fieldModifier, shape, colors ->
