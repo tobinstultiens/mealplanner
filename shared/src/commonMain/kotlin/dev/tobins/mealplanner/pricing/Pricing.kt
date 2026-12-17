@@ -198,6 +198,8 @@ object Discounts {
     private const val MAX_COUNT = 1000
 
     private val free = Regex("""(\d+)\s*\+\s*(\d+)\s*gratis""")
+    // AH writes "2e gratis" for the second one free: the same deal as "1+1 gratis".
+    private val secondFree = Regex("""2\s*e\s*gratis""")
     // AH writes "2 stapelen voor 3.99" for "2 voor 3.99": stack that many packs for the price.
     private val multiPrice = Regex("""(\d+)\s*(?:stapelen\s*)?voor\s*(\d+(?:\.\d+)?)""")
     private val stacked = Regex("""(\d+)\s*stapelen""")
@@ -266,6 +268,7 @@ object Discounts {
         // A number too long to be one makes the whole text unread: null, never an exception.
         fun List<String>.number(i: Int) = get(i).toDouble().takeIf { it.isFinite() }
         free.whole()?.let { return DealKind.FreeItems(count(it[1]) ?: return null, count(it[2]) ?: return null) }
+        if (secondFree.matches(t)) return DealKind.FreeItems(1, 1)
         halfPriceNth.whole()?.let { return DealKind.NthHalfPrice(count(it[1]) ?: return null) }
         spelledHalfPrice.whole()?.let { return DealKind.NthHalfPrice(spelledNth.getValue(it[1])) }
         percent.whole()?.let { return DealKind.PercentOff(it.number(1) ?: return null) }
