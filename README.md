@@ -1539,7 +1539,9 @@ What a run takes from outside the repository, and what holds each still:
   attempt), and checked against `CHROME_SHA256` on every run, cached or not, before it is unpacked and handed
   to Karma as `CHROME_BIN`, with its setuid sandbox helper (`CHROME_DEVEL_SANDBOX`: Ubuntu forbids the user
   namespaces of Chrome's other sandbox). A new version needs both values (the hash of `chrome-linux64.zip`).
-  Locally Karma uses the Chrome it finds, or `CHROME_BIN`.
+  Locally Karma uses the Chrome it finds, or `CHROME_BIN`. The second test step runs in that same Chrome:
+  `scripts/without-network` hands its command the caller's environment, which the runner's `sudo` would reset
+  (`scripts/without-network --self-test` checks it).
 - **The JDK** is the latest Temurin 17 that `actions/setup-java` offers, and Gradle the wrapper's; each Gradle
   job prints them first (`./gradlew --version`), the `test` job also the browser's version.
 - **No test reaches the network.** Tests that need a server start one on the loopback; the one that checks

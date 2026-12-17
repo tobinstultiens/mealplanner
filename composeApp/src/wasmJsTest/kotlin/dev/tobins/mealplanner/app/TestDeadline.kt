@@ -30,6 +30,14 @@ internal class TestDeadline(private val budget: Duration = 10.seconds) {
             while (!condition() && started.elapsedNow() < budget) delay(10)
             condition()
         }
-        assertTrue(arrived, "$what did not come within $budget of the test's start")
+        assertTrue(arrived, "$what did not come within $budget of the test's start (in ${browserName()})")
     }
 }
+
+/**
+ * The browser's own name. A browser test that is too slow says which browser it was: CI's second test step once ran
+ * the runner's Chrome instead of the pinned one, and nothing in the log said so but the version in a test's name
+ * (issue 663).
+ */
+@JsFun("() => navigator.userAgent")
+private external fun browserName(): String
