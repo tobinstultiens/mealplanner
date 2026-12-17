@@ -45,6 +45,8 @@ class CompareStateTest {
         fetchedAt = "2026-12-17T09:00:00Z",
     )
 
+    private fun ComparedProduct.onOffer(text: String?) = copy(promotion = text)
+
     // AH: plain wraps (no piece), protein wraps (piece 40 g), without values (with a piece); Jumbo: low carb (piece 40 g, the
     // most fibre and fewest kcal), wholegrain (fibre not given, no pack size), and plain (piece 62 g).
     private val plain = product(Store.AH, "1", 305.0, protein = 8.1, fibre = 2.6, price = 1.19, packGrams = 496.0)
@@ -213,6 +215,41 @@ class CompareStateTest {
         // Per 100 g: plain 0.24, Jumbo's plain 0.29, protein 1.04, low carb 1.43; wholegrain has no pack size.
         assertEquals(listOf("1", "6", "2", "4", "5", "3"), state.order(), "without a pack size last, without values after")
         assertEquals(listOf(1, 2, 3, 4, 5, null), state.rows.map { it.rank })
+    }
+
+    @Test
+    fun bestMixIsTheMostProteinPlusFibreAndOfTwoTheSameTheFewerCaloriesWinAndASalsaIsNotFirst() = runTest {
+        val salsa = product(Store.AH, "7", 37.0, protein = 1.6, fibre = 1.0)
+        val heavy = product(Store.AH, "8", 300.0, protein = 8.0, fibre = 3.0)
+        val lean = product(Store.AH, "9", 220.0, protein = 9.0, fibre = 2.0)
+        val rich = product(Store.AH, "10", 400.0, protein = 20.0, fibre = null)
+        val screen = screen()
+        screen.state.type("wraps")
+        screen.state.search()
+        runCurrent()
+        screen.server.answer(Store.AH, ProductComparison("wraps", listOf(salsa, heavy, lean, rich, noValues), listOf(StoreSearch(Store.AH, "2026-12-17T09:00:00Z"))))
+        screen.server.answer(Store.JUMBO, ProductComparison("wraps", emptyList(), listOf(StoreSearch(Store.JUMBO, "2026-12-17T09:00:00Z"))))
+        runCurrent()
+        // Protein plus fibre: rich 20, heavy 11 and lean 11 (lean has the fewer calories), salsa 2.6, nothing last.
+        assertEquals(listOf("10", "9", "8", "7", "3"), screen.state.order())
+        screen.state.showPerPiece(true)
+        assertEquals(listOf("10", "9", "8", "7", "3"), screen.state.order(), "no piece known: the same")
+    }
+
+    @Test
+    fun aProductOnOfferKeepsItsPromotionTextAndItsRegularPrice() = runTest {
+        val offer = plain.onOffer("2e halve prijs bij aankoop van 2 verpakkingen")
+        val screen = screen()
+        screen.state.type("wraps")
+        screen.state.search()
+        runCurrent()
+        screen.server.answer(Store.AH, ProductComparison("wraps", listOf(offer, protein.onOffer("  ")), listOf(StoreSearch(Store.AH, "2026-12-17T09:00:00Z"))))
+        screen.server.answer(Store.JUMBO, jumboAnswer)
+        runCurrent()
+        val shown = screen.state.rows.map { it.product }
+        assertEquals("2e halve prijs bij aankoop van 2 verpakkingen", shown.first { it.id == "1" }.promotion)
+        assertEquals(1.19, shown.first { it.id == "1" }.priceEur, "the price stays the regular one")
+        assertEquals(listOf("1"), shown.filter { !it.promotion.isNullOrBlank() }.map { it.id })
     }
 
     @Test

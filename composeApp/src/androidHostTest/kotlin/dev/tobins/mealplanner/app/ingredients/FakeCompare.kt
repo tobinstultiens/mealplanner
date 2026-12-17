@@ -12,7 +12,7 @@ import dev.tobins.mealplanner.app.FakeBackend
 
 /*
  * The comparison's part of [FakeBackend] (issue 680): the products of both stores for any word, made up as the design's are,
- * with one product without values, one without the weight of a piece, one without its fibre and one with a long Dutch name.
+ * with one product without values, one without the weight of a piece, one without its fibre, one with a long Dutch name, a salsa with very few calories and one on offer with a long promotion text.
  */
 
 private fun values(kcal: Double, protein: Double, fibre: Double?, carbs: Double, fat: Double) =
@@ -38,6 +38,11 @@ internal val sampleAh: List<ComparedProduct> = listOf(
         Store.AH, "441230", "AH Maïs tortilla's", "AH", "12 stuks", 1.59,
         pack = PackSize(grams = 300.0), pieces = 12, piece = PackSize(grams = 25.0), fetchedAt = FETCHED,
     ),
+    // Not a wrap at all: very few calories, so that counting protein and fibre per calorie would put it first (issue 696).
+    ComparedProduct(
+        Store.AH, "441240", "AH Verse tomatensalsa", "AH", "300 g", 1.89, basis = FoodBasis.PER_100_G,
+        per100 = values(37.0, 1.6, 1.0, 6.0, 0.3), pack = PackSize(grams = 300.0), fetchedAt = FETCHED,
+    ),
 )
 
 /** Jumbo's products of the sample word, in Jumbo's order, each with its barcode. */
@@ -56,6 +61,7 @@ internal val sampleJumbo: List<ComparedProduct> = listOf(
         Store.JUMBO, "778050ZK", "Jumbo Tortilla wraps naturel 6 stuks", "Jumbo", "6 stuks", 1.09, ean = "8718452012352",
         basis = FoodBasis.PER_100_G, per100 = values(312.0, 7.9, 2.4, 53.0, 7.0),
         pack = PackSize(grams = 372.0), pieces = 6, piece = PackSize(grams = 62.0), fetchedAt = FETCHED,
+        promotion = "2e halve prijs bij aankoop van 2 verpakkingen",
     ),
 )
 

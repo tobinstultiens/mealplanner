@@ -325,6 +325,13 @@ private fun packText(product: ComparedProduct, t: Strings): String? {
     return if (pieces != null && piece != null) t.plural(IngredientsPlural.COMPARE_PIECES_OF, pieces, piece) else product.packSize
 }
 
+/** The store's promotion text of a product on offer, as the store gives it, on its own line under the pack and price; nothing without one. */
+@Composable
+private fun Promotion(product: ComparedProduct, size: Int) {
+    val promotion = product.promotion?.trim()?.takeIf { it.isNotEmpty() } ?: return
+    Text(promotion, style = text(size), color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
 /** The pack and its price, each part kept on one line. */
 private fun packAndPrice(product: ComparedProduct, t: Strings): String =
     listOfNotNull(packText(product, t), product.priceEur?.let { formatEuro(it, t.locale) }).joinToString(" · ") { it.replace(' ', ' ') }
@@ -373,6 +380,7 @@ private fun ProductRow(
                     packAndPrice(product, t).takeIf { it.isNotEmpty() }, verdictMark(product, t)?.replace(' ', '\u00A0'), t(IngredientsMsg.COMPARE_IN_YOUR_FOODS).takeIf { saved },
                 ).joinToString(" · ")
                 if (sub.isNotEmpty()) Text(sub, style = text(12), color = colors.onSurfaceVariant)
+                Promotion(product, 12)
                 if (noPiece) {
                     val hundred = t(if (product.perMl) IngredientsMsg.COMPARE_PER_100_ML else IngredientsMsg.COMPARE_PER_100_G)
                     Text(t(IngredientsMsg.COMPARE_NO_PIECE, hundred), style = text(12), color = colors.onSurfaceVariant)
@@ -687,6 +695,7 @@ private fun ProductSheet(state: CompareState, row: CompareRow) {
                 Text(product.name, style = text(19, FontWeight.Bold).copy(letterSpacing = (-0.3).sp))
                 val sub = listOfNotNull(product.store?.shortName(), packAndPrice(product, t).takeIf { it.isNotEmpty() }).joinToString(" · ")
                 Text(sub, style = text(13), color = colors.onSurfaceVariant)
+                Promotion(product, 13)
             }
             CloseWord(state::closeSheet)
         }

@@ -220,7 +220,7 @@ enum class IngredientsMsg(override val english: String, override val dutch: Stri
     COMPARE_SORT_CALORIES("Calories", "Calorieën"),
     COMPARE_SORT_FIBRE("Fibre", "Vezels"),
     COMPARE_SORT_PRICE("Price", "Prijs"),
-    COMPARE_ORDER_MIX("most protein and fibre for the calories first", "meeste eiwit en vezels voor de calorieën eerst"),
+    COMPARE_ORDER_MIX("most protein and fibre first", "meeste eiwit en vezels eerst"),
     COMPARE_ORDER_PROTEIN("most protein first", "meeste eiwit eerst"),
     COMPARE_ORDER_CALORIES("fewest calories first", "minste calorieën eerst"),
     COMPARE_ORDER_FIBRE("most fibre first", "meeste vezels eerst"),

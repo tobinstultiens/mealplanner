@@ -680,12 +680,15 @@ watch it: `docs/deploy.md`, "Fetched ahead at night".
 that answers first show while the other is still asked; a store that does not answer is named with "Try again", and one
 answered from an older stored list says so with its age. The products are listed per 100 g (or 100 ml); "Per piece" is
 offered when two or more listed products give the weight of a piece, and then one without it comes after them with its
-values per 100 g, and says so. "Best mix" sorts by protein and fibre per kcal (an unknown fibre counts as none, and is
-shown as "–"); "Price" sorts by the price of 100 g of the pack, one without a pack size last; a product without values
+values per 100 g, and says so. "Best mix" sorts by protein plus fibre in the measure shown, most first, and fewer calories
+first of two the same (an unknown fibre counts as none, and is shown as "–"); "Price" sorts by the price of 100 g of the
+pack, one without a pack size last; a product without values
 is last in every order. The best number of each column among the products with values is green and heavier. Two or three
 ticked open "Side by side" (a fourth tick takes the place of the oldest); a product opened shows its values per 100 g and
 per piece, and "Save to my foods" saves it as one of the account's foods with its values, pack, piece and barcode. The
-word, the stores, the order, per piece, the ticks and the open sheet stay over a re-created activity.
+word, the stores, the order, per piece, the ticks and the open sheet stay over a re-created activity. A product on offer
+shows the store's promotion text on its own line under its pack and price, in the list and in its sheet; the price stays the
+regular one.
 
 A product's sheet asks "Tried it?" with "Good", "Fine" and "Not again" (issue 681): a press gives that verdict, a press on
 the one given takes it back, and it shows at once; when the server refuses, the verdict it has comes back and the failure
