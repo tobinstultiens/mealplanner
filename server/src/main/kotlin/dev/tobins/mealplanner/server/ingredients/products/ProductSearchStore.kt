@@ -66,12 +66,12 @@ class ProductSearchStore(private val db: Database) {
 
     /**
      * Deletes every store's lists fetched before [time], then the hits of no list (those a deletion without foreign
-     * keys left), then the products no list has.
+     * keys left), then the products no list has and whose values were fetched before [valuesTime].
      */
-    fun deleteSearchesBefore(time: Long) = db.writing {
+    fun deleteSearchesBefore(time: Long, valuesTime: Long) = db.writing {
         q.deleteSearchesBefore(time)
         q.deleteHitsWithoutSearch()
-        q.deleteUnlistedProducts()
+        q.deleteUnlistedProducts(valuesTime)
     }
 
     private fun SearchedProduct.toCompared() = ComparedProduct(

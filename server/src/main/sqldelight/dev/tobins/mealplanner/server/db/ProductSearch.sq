@@ -100,8 +100,8 @@ DELETE FROM productSearchHit WHERE NOT EXISTS (
     SELECT 1 FROM productSearch s WHERE s.store = productSearchHit.store AND s.word = productSearchHit.word
 );
 
--- The products no stored list has.
+-- The products no stored list has and whose values were fetched before the given time (epoch seconds): younger ones are kept.
 deleteUnlistedProducts:
-DELETE FROM searchedProduct WHERE NOT EXISTS (
+DELETE FROM searchedProduct WHERE valuesFetchedAt < ? AND NOT EXISTS (
     SELECT 1 FROM productSearchHit h WHERE h.store = searchedProduct.store AND h.productId = searchedProduct.productId
 );

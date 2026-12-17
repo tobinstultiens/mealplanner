@@ -1038,12 +1038,17 @@ products (server)"), at AH and at Jumbo, which are fetched side by side. It asks
 **Politeness.** AH is asked only when an account asks for a word, with the word alone (in lower case, nothing of the
 account), never for a category or the assortment. One word at a time and one call at a time, half a second after the
 end of the call before, whichever word or account it is for (`StoreTurn`); a word two accounts ask at once is fetched
-once. A word costs one search and one call for each product whose values are not stored from the last 7 days
-(`MEALPLANNER_PRODUCT_DAYS`), so at most 16 calls, and a word asked again within that time costs none. One account
-starts at most 5 fetches a minute. A call that fails, or a fetch that takes over 2 minutes, makes the whole word fail: the
-stored list, if any, is given and said to be old, and nothing new is stored.
+once. A new word costs one search and one call for each product whose values are not stored from the last 90 days
+(`MEALPLANNER_PRODUCT_VALUES_DAYS`), so at most 16 calls. A word asked again within 7 days (`MEALPLANNER_PRODUCT_DAYS`)
+costs none; after them it costs the one search, and a call only for a product new on the list or whose values are older
+than the 90 days. One account starts at most 5 new words a minute: a word counts once, also when AH and Jumbo are asked
+for it in two requests. A search that fails, or a fetch that takes over 2 minutes, makes the whole word fail: the stored
+list, if any, is given and said to be old, and nothing new is stored. A values call that fails for a product with older
+values stored does not: the kept values are given, the new list is stored, no further values are asked for in that
+fetch, and the store is not said to have failed (the products' `fetchedAt` shows the age). The next word that lists the
+product tries again. A product with no values stored whose call fails fails the word.
 
-**Jumbo (issue 679).** One call a word, to the endpoint and with the headers of "Jumbo: search and product data" below:
+**Jumbo (issue 679).** One call a word (also after the 7 days: nothing else is asked, and the tables it gives replace the kept values and their time), to the endpoint and with the headers of "Jumbo: search and product data" below:
 `POST https://www.jumbo.com/api/graphql`, the operation `SearchMobileProducts` with `{"input": {"searchType": "keyword",
 "searchTerms": <the word>, "offSet": 0}}`, the headers `content-type: application/json`, `apollographql-client-name:
 JUMBO_WEB`, `apollographql-client-version: master-v41.1.0-web` and the browser `User-Agent` the offers reader sends

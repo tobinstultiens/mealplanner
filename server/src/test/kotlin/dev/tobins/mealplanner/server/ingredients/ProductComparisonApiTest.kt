@@ -89,6 +89,16 @@ class ProductComparisonApiTest {
     }
 
     @Test
+    fun theTimeAProductsValuesAreKeptIsASettingInWholeDaysOfNinetyUnlessSet() {
+        assertEquals(Duration.ofDays(90), ServerConfig.fromEnv(emptyMap()).productValuesFreshFor)
+        assertEquals(Duration.ofDays(30), ServerConfig.fromEnv(mapOf("MEALPLANNER_PRODUCT_VALUES_DAYS" to " 30 ")).productValuesFreshFor)
+        assertEquals(Duration.ofDays(90), ServerConfig.fromEnv(mapOf("MEALPLANNER_PRODUCT_VALUES_DAYS" to " ")).productValuesFreshFor)
+        for (wrong in listOf("0", "-1", "1.5", "three months")) {
+            assertFailsWith<IllegalArgumentException>(wrong) { ServerConfig.fromEnv(mapOf("MEALPLANNER_PRODUCT_VALUES_DAYS" to wrong)) }
+        }
+    }
+
+    @Test
     fun theTimeAWordIsAnsweredFromWhatIsStoredIsASettingInWholeDays() {
         assertEquals(ProductComparisons.FRESH_FOR, ServerConfig.fromEnv(emptyMap()).productFreshFor)
         assertEquals(Duration.ofDays(7), ProductComparisons.FRESH_FOR)

@@ -35,6 +35,9 @@ class RecordedSources {
     /** While set, AH answers every request after the token with this status. */
     var ahStatus: HttpStatusCode? = null
 
+    /** While set, AH answers every call for a product's values (`/graphql`) with this status, and its search as usual. */
+    var ahGraphqlStatus: HttpStatusCode? = null
+
     /** Changes a recorded answer of AH before it is served, as AH could have written it. */
     var ahEdit: (String) -> String = { it }
 
@@ -82,6 +85,7 @@ class RecordedSources {
         if (request.headers[HttpHeaders.Authorization] != "Bearer tok") return respond("", HttpStatusCode.Unauthorized)
         val answer = when {
             path == "/graphql" -> {
+                ahGraphqlStatus?.let { return respond("", it) }
                 val sent = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
                 val id = sent.getValue("variables").jsonObject.getValue("productId").jsonPrimitive.int
                 recording("ah-graphql-product-$id.json") ?: recording("ah-graphql-unknown-id.json")

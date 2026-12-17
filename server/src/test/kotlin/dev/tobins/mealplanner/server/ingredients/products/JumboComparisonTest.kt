@@ -32,7 +32,7 @@ class JumboComparisonTest {
 
     private val db = openDatabase("jdbc:sqlite::memory:").second
 
-    private val now: Instant = Instant.parse("2026-12-17T12:00:00Z")
+    private var now: Instant = Instant.parse("2026-12-17T12:00:00Z")
 
     private val alice = 1L
 
@@ -41,7 +41,7 @@ class JumboComparisonTest {
     @AfterTest
     fun stop() = scope.cancel()
 
-    private fun comparisons(vararg sources: ProductSource) = ProductComparisons(ProductSearchStore(db), sources.toList(), Duration.ofDays(7), scope) { now }
+    private fun comparisons(vararg sources: ProductSource) = ProductComparisons(ProductSearchStore(db), sources.toList(), Duration.ofDays(7), Duration.ofDays(90), scope) { now }
 
     @Test
     fun oneAnswerHoldsTheProductsOfBothStoresInTheirOwnOrder() = runBlocking {
@@ -76,6 +76,21 @@ class JumboComparisonTest {
         comparisons.compare(alice, "tortilla wraps")
 
         assertEquals(1, recorded.jumboRequests.size, "no call per product, none for the stored word")
+    }
+
+    @Test
+    fun jumbosNewerTableReplacesTheKeptOneWhenTheWordIsListedAgain() = runBlocking {
+        val comparisons = comparisons(recorded.jumbo)
+        val first = comparisons.compare(alice, "tortilla wraps").products.first()
+        recorded.jumboEdit = { it.replace("294.0 kCal", "301.0 kCal") }
+
+        now += Duration.ofDays(8)
+        val again = comparisons.compare(alice, "tortilla wraps").products.first()
+
+        assertEquals(294.0, first.per100.kcal)
+        assertEquals(301.0, again.per100.kcal, "the table of the new list")
+        assertEquals(now.toString(), again.fetchedAt, "with its time")
+        assertEquals(2, recorded.jumboRequests.size, "still one call a word")
     }
 
     @Test

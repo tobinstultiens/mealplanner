@@ -331,10 +331,15 @@ or 100 ml, pieces, the barcode where Jumbo gives one, and when its values were f
 a word, nor when, nor what else they asked. AH and Jumbo see the home's public address and the word.
 
 A word is answered from these tables without asking the stores for 7 days after it was fetched; asked later, it is fetched
-again then. `MEALPLANNER_PRODUCT_DAYS` in the container's `env` (in `docker/mealplanner.yml` of the Ansible repo) sets
-another number of whole days; a value that is not one stops the server at start. A word not fetched again for 30 days
-after that is removed, with the products no other word lists, the next time any word is fetched; so the tables hold the
-words asked in the last weeks, with at most 15 products each from AH and about 27 from Jumbo.
+again then (the list, prices and promotions). `MEALPLANNER_PRODUCT_DAYS` in the container's `env` (in
+`docker/mealplanner.yml` of the Ansible repo) sets another number of whole days. A product's nutrition values are kept
+90 days, whichever word lists it, and fetched again at the next word that lists the product after that (AH costs a call
+each, so a word asked again after the week asks only for the new products and the old values);
+`MEALPLANNER_PRODUCT_VALUES_DAYS` sets another number of whole days. A value of either that is not one stops the server
+at start. A word not fetched again for 30 days after the 7 is removed, the next time any word is fetched, and its
+products with it, unless another word lists them or their values are younger than the 90 days; so the tables hold the
+words asked in the last weeks and the products of the last months, with at most 15 products each from AH and about 27
+from Jumbo per word.
 
 The tables can be emptied at any time without losing anything: the next word asked is fetched from the store again.
 As the database's owner (see "Which user" under "Backing up the database"):
