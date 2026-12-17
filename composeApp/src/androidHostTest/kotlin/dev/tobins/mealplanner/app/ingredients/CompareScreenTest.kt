@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -23,6 +24,8 @@ import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.FakeBackend
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.Strings
+import dev.tobins.mealplanner.app.recipes.RecipesMsg
+import dev.tobins.mealplanner.app.shopping.ShoppingMsg
 import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Rule
@@ -166,7 +169,10 @@ class CompareScreenTest {
         var fromRecipe by mutableStateOf(false)
         compose.setContent {
             CompositionLocalProvider(LocalStrings provides Strings.English) {
-                CompareScreen(api, onBack = {}, onUse = if (fromRecipe) { product, saved -> used += product.name to saved } else null)
+                CompareScreen(
+                    api, onBack = {},
+                    use = if (fromRecipe) CompareUse(RecipesMsg.EDITOR_COMPARE_USE, countedOnly = true) { product, saved -> used += product.name to saved } else null,
+                )
             }
         }
         search("tortilla wraps")
@@ -192,6 +198,30 @@ class CompareScreenTest {
         waitFor("In your foods")
         compose.onNodeWithText("Use in the recipe").performScrollTo().performClick()
         assertTrue(used.last().second != null, "the food it was saved as: $used")
+    }
+
+    /**
+     * Issue 683: opened from a row of the shopping list, a product's sheet has "To the shopping list" as its main button, also
+     * for a product without values, which a recipe cannot count but a list can take; it gives the product.
+     */
+    @Test
+    fun toTheShoppingListIsTheMainButtonFromARowAlsoForAProductWithoutValues() {
+        val taken = mutableListOf<String>()
+        compose.setContent {
+            CompositionLocalProvider(LocalStrings provides Strings.English) {
+                CompareScreen(
+                    api, onBack = {}, start = CompareState.Place(typed = "tortillawraps", word = "tortillawraps"),
+                    use = CompareUse(ShoppingMsg.TO_THE_LIST, countedOnly = false) { product, _ -> taken += "${product.store}:${product.id}" },
+                )
+            }
+        }
+        waitFor("AH Maïs tortilla's")
+        compose.onNode(hasSetTextAction(), useUnmergedTree = true).assertTextContains("tortillawraps")
+        compose.onNodeWithText("AH Maïs tortilla's").performScrollTo().performClick()
+        waitFor("To the shopping list")
+        assertTrue(compose.onAllNodesWithText("Use in the recipe").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText("To the shopping list").performScrollTo().performClick()
+        assertEquals(listOf("AH:441230"), taken)
     }
 
     @Test

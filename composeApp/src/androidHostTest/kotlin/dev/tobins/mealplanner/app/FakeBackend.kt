@@ -116,6 +116,8 @@ class FakeBackend(
     internal val shoppingChecked: MutableSet<String> = ConcurrentHashMap.newKeySet<String>().apply { add("i1") }
     internal val ownItems: MutableList<ShoppingRow> = CopyOnWriteArrayList()
     internal val stockedUp: MutableSet<Long> = ConcurrentHashMap.newKeySet()
+    /** The products taken for the foods on the shopping list (issue 683), by ingredient id; a test may set them before the list loads. */
+    internal val shoppingProducts: MutableMap<Long, dev.tobins.mealplanner.api.ShoppingProduct> = ConcurrentHashMap()
 
     /** Every call the server got, as `GET /api/recipes/bank`, for a test to tell that something was asked (or not). */
     val requests: MutableList<String> = CopyOnWriteArrayList()

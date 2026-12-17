@@ -4,7 +4,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.tobins.mealplanner.api.ShoppingProductInput
 import dev.tobins.mealplanner.api.StockUpSuggestion
+import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.app.AppFront
 import dev.tobins.mealplanner.app.Msg
@@ -45,6 +47,9 @@ import kotlin.time.Duration.Companion.seconds
  * server ([canChangeExtras]): they go through the same queue, their answer is the list like a
  * tick's, and without a connection nothing is queued and a notice says so. Ticking works offline
  * for any row, an own item too.
+ *
+ * Taking a store's product for a food (issue 683, [chooseProduct]) and clearing it ([clearProduct]) need the server too, in
+ * the same way; the answer is the list with the row going by the product, or by the plain food again.
  *
  * Ticks are written to the [cache] before they are sent (see [ShoppingTicks]); the ones left from
  * before, of every week, go out before each list is fetched. So does "Not this ingredient"
@@ -296,6 +301,48 @@ internal class ShoppingSession(
                 }
             } finally {
                 stockingUp -= ingredientId
+            }
+        }
+    }
+
+    /** The foods whose product is being taken or cleared, so that a second press does not send it twice. */
+    var choosingProduct: Set<Long> by mutableStateOf(emptySet())
+        private set
+
+    /**
+     * "To the shopping list" in the comparison opened from a row (issue 683): takes [store]'s product [id] for the food
+     * [ingredientId], every week from now on (the server keeps it). The answer is the list, whose row then names the product
+     * under its store. Needs a connection; a failure is a notice, and without an answer in time the list is asked for again.
+     */
+    fun chooseProduct(ingredientId: Long, store: Store, id: String) =
+        changeProduct(ingredientId, ShoppingMsg.PRODUCT_CHOOSE_FAILED) { week -> server.chooseProduct(week, ingredientId, ShoppingProductInput(store, id)) }
+
+    /** "Clear the product" on a row: its food is the plain row again, as the picks and the week's offers make it. As [chooseProduct]. */
+    fun clearProduct(ingredientId: Long) =
+        changeProduct(ingredientId, ShoppingMsg.PRODUCT_CLEAR_FAILED) { week -> server.clearProduct(week, ingredientId) }
+
+    private fun changeProduct(ingredientId: Long, failed: Msg, request: suspend (String) -> Load<WeekShopping>) {
+        if (ingredientId in choosingProduct) return
+        if (!online) {
+            waitingNotices += Notice(ShoppingMsg.PRODUCT_NEEDS_CONNECTION, "")
+            return
+        }
+        val week = weekStart
+        choosingProduct += ingredientId
+        scope.launch {
+            try {
+                turn.withLock {
+                    when (val result = timed { request(week) }) {
+                        is Load.Ready -> {
+                            cache.save(result.value, nowIso())
+                            display(week, ticksOf(week).reset(result.value))
+                        }
+                        is Load.Failed -> waitingNotices += noAnswerNotice(week, result) ?: noticeFor(failed, result)
+                        Load.Loading -> Unit
+                    }
+                }
+            } finally {
+                choosingProduct -= ingredientId
             }
         }
     }

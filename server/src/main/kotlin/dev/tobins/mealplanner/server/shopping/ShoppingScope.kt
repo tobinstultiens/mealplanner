@@ -43,6 +43,7 @@ class ShoppingScope(
         productImages = { prices.productImages(ingredients) },
         eatenOften = EatenOften(ingredients, daysLogged, today),
         chosen = products::byFood,
+        compareWords = { FoodsInUse.words(ingredients) },
     )
     /** The foods the account uses, for the night's fetch of their products at the stores ([FoodsInUse], issue 690). */
     val foodsInUse = FoodsInUse(week, ingredients, today)

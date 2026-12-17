@@ -45,6 +45,8 @@ class WeekShoppingView(
     private val eatenOften: EatenOften,
     /** The products the account takes for its foods, by ingredient id ([ChosenProducts.byFood]). */
     private val chosen: () -> Map<Long, ChosenProduct>,
+    /** The word the night's fetch asks the stores for each food, by ingredient id ([FoodsInUse.words]): a row's "Compare". */
+    private val compareWords: () -> Map<Long, String> = { emptyMap() },
 ) {
     /**
      * A row of the list: [item] says it with its amounts, recipes, tick and regular price, which a tick remembers and a
@@ -85,7 +87,7 @@ class WeekShoppingView(
     /** The list of the week starting [weekStart], a Monday (any other date is a 400). */
     fun get(weekStart: String): WeekShopping = get(parseWeek(weekStart))
 
-    internal fun get(start: LocalDate): WeekShopping = list(start).answer()
+    internal fun get(start: LocalDate): WeekShopping = list(start).answer(compareWords())
 
     /** The list of the week starting [start] before it is put in groups, for a change to check a suggestion to stock up by. */
     internal fun listed(start: LocalDate): Listed = list(start)
@@ -176,17 +178,21 @@ class WeekShoppingView(
         }
 
     /** The list in its groups: a store's in the order of [Store], then "Any store"; one without rows is left out. */
-    private fun Listed.answer(): WeekShopping {
+    private fun Listed.answer(words: Map<Long, String>): WeekShopping {
         val byStore = rows.groupBy { it.store }
         val groups = (Store.entries + null).mapNotNull { store ->
             byStore[store]?.let { rows ->
-                ShoppingGroup(store, rows.map { it.answer() }, rows.sumOf { it.saving ?: 0.0 }, rows.sumOf { it.product?.price ?: 0.0 })
+                ShoppingGroup(store, rows.map { it.answer(words) }, rows.sumOf { it.saving ?: 0.0 }, rows.sumOf { it.product?.price ?: 0.0 })
             }
         }
         return WeekShopping(start.toString(), groups, staples, toTaste, groups.sumOf { it.saving }, stockUp, groups.sumOf { it.productsPrice })
     }
 
-    private fun ListedRow.answer() = ShoppingRow(
+    /**
+     * The row as the app gets it. Only a row of a food that a pick needs has the word "Compare" searches ([words]), as only
+     * such a row can have a product: not an own item, a line linked to no food, or a bought row no pick needs any more.
+     */
+    private fun ListedRow.answer(words: Map<Long, String>) = ShoppingRow(
         key = item.key,
         name = item.name,
         category = item.category,
@@ -205,5 +211,6 @@ class WeekShoppingView(
         boughtPieces = item.boughtPieces,
         boughtSaving = item.boughtSaving,
         product = product,
+        compareWord = (ShoppingKey.parseOrNull(item.key) as? ShoppingKey.Ingredient)?.takeIf { !noLongerNeeded }?.let { words[it.id] },
     )
 }

@@ -20,6 +20,16 @@ enum class ShoppingMsg(override val english: String, override val dutch: String)
     // --- The way into the comparison of the stores' products (issue 680)
     COMPARE_PRODUCTS("Compare products at the stores", "Producten vergelijken bij de winkels"),
 
+    // --- A row compared, and the product taken for its food (issue 683)
+    ROW_COMPARE("Compare", "Vergelijken"),
+    ROW_COMPARE_NAMED("Compare {0} at the stores", "Vergelijk {0} bij de winkels"),
+    TO_THE_LIST("To the shopping list", "Op de boodschappenlijst"),
+    PRODUCT_GONE("No longer sold, price as of {0}", "Niet meer te koop, prijs van {0}"),
+    PRODUCT_CLEAR("Clear the product", "Product wissen"),
+    PRODUCT_NEEDS_CONNECTION("Choosing a product needs a connection", "Een product kiezen kan alleen met een verbinding"),
+    PRODUCT_CHOOSE_FAILED("Could not put the product on the list: {0}", "Het product op de lijst zetten is niet gelukt: {0}"),
+    PRODUCT_CLEAR_FAILED("Could not clear the product: {0}", "Het product wissen is niet gelukt: {0}"),
+
     // --- Stock up
     STOCK_UP_TITLE("Stock up", "Inslaan"),
     STOCK_UP_HINT(

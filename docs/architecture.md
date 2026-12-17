@@ -445,9 +445,15 @@ the product in its store's answer at once and put back when the server refuses i
 the `Place`: a re-created screen asks again and gets the verdicts with the products. The Shopping tab only says it was
 asked (`onCompare`); the root `App` opens the screen, as `shopping` may not use `ingredients`.
 Opened from the recipe editor's search (issue 682), the comparison is drawn by `RecipeEditorScreen` in place of the
-editor, as the product form is, while `RecipeEditorState.comparing` holds the word; it learns it was opened from a recipe
-only by its `onUse` callback, which hands the chosen product (and the food it was saved as there, if it was) to
-`RecipeEditorState.useCompared`, which opens the amount sheet as a scanned store's product does (`comparedFood`).
+editor, as the product form is, while `RecipeEditorState.comparing` holds the word; it learns where it was opened from only
+by its `CompareUse`: the main button's label, in the texts of the feature that opened it, and the callback that hands the
+chosen product (and the food it was saved as there, if it was) back. From a recipe that is "Use in the recipe", for a
+product that can be counted, to `RecipeEditorState.useCompared`, which opens the amount sheet as a scanned store's product
+does (`comparedFood`). From a row of the shopping list (issue 683) the Shopping tab says which row (`onCompareRow`, a
+`RowComparison` of the food and the server's `compareWord`); the root `App` keeps it (`OpenScreens.comparingRow`, saved over
+a re-created activity), opens the comparison at that word under a key of its own (`compare:i<id>`), and its
+`CompareUse` "To the shopping list" calls `ShoppingSession.chooseProduct` and closes the comparison; the list shows the
+server's answer. `ShoppingSession.clearProduct` is the row's "Clear the product".
 
 The account screens and the shell (`accounts/ProfileScreenState.kt`, `ConnectionCheck.kt`, `AppState.kt`) follow it with a server
 interface each (`ProfileServer`, `ConnectionServer`, and `AppServer` in the root), made from the `api` the screen is given, so the

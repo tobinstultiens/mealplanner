@@ -2,6 +2,7 @@ package dev.tobins.mealplanner.app.shopping
 
 import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.ShoppingGroup
+import dev.tobins.mealplanner.api.ShoppingProduct
 import dev.tobins.mealplanner.api.ShoppingRow
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.WeekShopping
@@ -87,5 +88,22 @@ class WeekShoppingRowsTest {
         val plain = row("b").shownAtTick("2026-11-17")
         assertEquals(0.0, plain.saving)
         assertNull(plain.savingStore)
+    }
+
+    /** Issue 683: what a row with a product says of it: the store, the packs it takes, its price; and when it is no longer sold. */
+    @Test
+    fun aProductsLineNamesItsStorePacksAndPriceAndOneNoLongerSoldTheDayOfItsLastPrice() {
+        fun line(product: ShoppingProduct, locale: FormatLocale = en) = product.line(locale).replace('\u00A0', ' ')
+        val wraps = ShoppingProduct(Store.AH, "441215", "AH Protein wraps", "6 stuks", 2.49, "2026-11-18T09:00:00Z", packs = 2, price = 4.98)
+        assertEquals("AH · 2 × 6 stuks · €4.98", line(wraps))
+        assertEquals("AH · 2 × 6 stuks · €4,98", line(wraps, nl))
+        assertEquals("AH · 6 stuks · €2.49", line(wraps.copy(packs = 1, price = 2.49)))
+        assertEquals("AH · 6 stuks · €2.49", line(wraps.copy(packs = null, price = 2.49)), "one pack when the two do not compare")
+        assertEquals("Jumbo", line(wraps.copy(store = Store.JUMBO, packSize = null, packs = null, price = null)))
+        assertEquals(listOf("AH\u00A0·", "2\u00A0×\u00A06\u00A0stuks\u00A0·", "€4.98"), wraps.line(en).split(' '), "a line breaks only after a dot")
+
+        assertNull(wraps.lastPriceDay(en), "still sold")
+        assertEquals("4 Nov", wraps.copy(stored = false, priceKnownAt = "2026-11-04T09:00:00Z").lastPriceDay(en))
+        assertNull(wraps.copy(stored = false, priceKnownAt = null).lastPriceDay(en))
     }
 }

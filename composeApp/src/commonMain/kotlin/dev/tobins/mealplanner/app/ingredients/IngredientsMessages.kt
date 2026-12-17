@@ -280,7 +280,6 @@ enum class IngredientsMsg(override val english: String, override val dutch: Stri
     COMPARE_SAVE_TO_FOODS("Save to my foods", "Opslaan in mijn producten"),
     COMPARE_CANNOT_SAVE("Without its calories per 100 g or 100 ml it cannot be saved as a food from here.", "Zonder calorieën per 100 g of 100 ml kan het hier niet als product opgeslagen worden."),
     COMPARE_SAVED("Saved to your foods: {0}", "Opgeslagen in je producten: {0}"),
-    COMPARE_USE_IN_RECIPE("Use in the recipe", "Gebruiken in het recept"),
 
     // The account's verdict on a product (issue 681): asked on its sheet, shown on its row.
     COMPARE_VERDICT_ASK("Tried it? Your verdict is kept for next time", "Geprobeerd? Je oordeel wordt bewaard voor de volgende keer"),

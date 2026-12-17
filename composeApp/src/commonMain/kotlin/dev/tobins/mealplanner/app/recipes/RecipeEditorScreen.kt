@@ -114,6 +114,7 @@ import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ingredients.BarcodeScanner
 import dev.tobins.mealplanner.app.ingredients.CompareScreen
 import dev.tobins.mealplanner.app.ingredients.CompareState
+import dev.tobins.mealplanner.app.ingredients.CompareUse
 import dev.tobins.mealplanner.app.ingredients.ProductScreen
 import dev.tobins.mealplanner.app.ingredients.ScanCameraScreen
 import dev.tobins.mealplanner.app.ingredients.rememberBarcodeScanner
@@ -255,7 +256,10 @@ fun RecipeEditorScreen(
     // its sheets, whose draft and typed word wait as they are: Back or Cancel is the search sheet again, and "Use in the
     // recipe" the product's amount sheet. It keeps its own place over a re-created activity, as the editor keeps the word.
     state.comparing?.let { word ->
-        CompareScreen(api, onBack = state::closeCompare, start = CompareState.Place(typed = word, word = word), onUse = state::useCompared)
+        CompareScreen(
+            api, onBack = state::closeCompare, start = CompareState.Place(typed = word, word = word),
+            use = CompareUse(RecipesMsg.EDITOR_COMPARE_USE, countedOnly = true, use = state::useCompared),
+        )
         return
     }
 
