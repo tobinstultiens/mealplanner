@@ -323,6 +323,8 @@ enum class Shot(
     val dutch: Boolean = false,
     val heightDp: Int = 640,
     val profile: Profile? = null,
+    /** A width of its own instead of the looks' (360 and 411 dp), for a phone narrower than the design draws. */
+    val widthDp: Int? = null,
     /** A font scale of its own instead of the look's, for a size a screen must survive that the looks do not cover. */
     val fontScale: Float? = null,
     /** The fake backend for writing recipes (issue 342): a catalogue with foods, foods to add, the stew taken with its groups. */
@@ -613,6 +615,16 @@ enum class Shot(
     RECIPE_EDITOR_SCROLLED_X2_NL(
         writing = true, dutch = true, heightDp = 1600, fontScale = 2.0f, profile = sampleProfile, shows = "coriander",
         scrollTo = "Label toevoegen" to "Eén van 2 porties", content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) },
+    ),
+    // On a phone of 308 dp (narrower than the 360 dp the design draws) at the font scale 1.3: the slim bar with the steps
+    // card in view under it (the editor scrolled to its end), no word broken, every number there. In both languages.
+    RECIPE_EDITOR_NARROW(
+        writing = true, widthDp = 308, heightDp = 1000, profile = sampleProfile, shows = "coriander", scrolledToEnd = true,
+        content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) },
+    ),
+    RECIPE_EDITOR_NARROW_NL(
+        writing = true, dutch = true, widthDp = 308, heightDp = 1000, profile = sampleProfile, shows = "coriander", scrolledToEnd = true,
+        content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) },
     ),
     RECIPE_EDITOR_FOOD_SHEET(writing = true, heightDp = 640, shows = "Coriander fresh", content = { api, _ -> foodSheet(api) }),
     RECIPE_EDITOR_FOOD_SHEET_NL(writing = true, dutch = true, heightDp = 640, shows = "Koriander vers", content = { api, _ -> foodSheet(api) }),
@@ -1312,7 +1324,7 @@ class ScreenshotTest(private val shot: Shot, private val look: Look) {
         @Parameters(name = "{0} {1}")
         fun cases(): List<Array<Any>> = Shot.entries.flatMap { shot ->
             listOf(Look(dark = false, widthDp = 360, fontScale = 1.3f), Look(dark = true, widthDp = 411, fontScale = 1.0f))
-                .map { arrayOf<Any>(shot, it) }
+                .map { arrayOf<Any>(shot, shot.widthDp?.let { width -> it.copy(widthDp = width) } ?: it) }
         }
     }
 }
