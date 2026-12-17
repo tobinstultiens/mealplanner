@@ -52,7 +52,8 @@ class RecordedSources {
 
     private val http = HttpClient(engine)
 
-    val ah = AhProducts(AhApp(http))
+    /** Without a pause between calls: the tests that need one give a source of their own. */
+    val ah = AhProducts(AhApp(http), pause = Duration.ZERO)
 
     fun off(contact: String = "owner@example.org") = OpenFoodFacts(http, contact, limit)
 

@@ -68,3 +68,35 @@ fun packOf(texts: List<String>): PackSize? {
     val quantity = read.firstOrNull { it.count != null } ?: read.firstOrNull() ?: return null
     return if (quantity.ml) PackSize(ml = quantity.amount, single = quantity.count != null) else PackSize(grams = quantity.amount, single = quantity.count != null)
 }
+
+/** A pack's net content, and how many pieces it holds and what one weighs; the two are null unless both are known. */
+data class Pieces(val pack: PackSize?, val count: Int? = null, val piece: PackSize? = null)
+
+/** `8 stuks`, `12 Stuks`, `1 stuk`: a count of pieces, as AH and Jumbo write it in a pack's size or a product's title. */
+private val PIECES = Regex("""\b(\d{1,3})\s*stuks?\b""", RegexOption.IGNORE_CASE)
+
+private fun amount(grams: Boolean, amount: Double): PackSize = if (grams) PackSize(grams = amount) else PackSize(ml = amount)
+
+/**
+ * What the pack [texts] (its net contents, then the store's pack size) and the product's [title] say of its pieces
+ * (issue 678): of a multi-pack (`6 x 250 ml`) its items; of a pack whose texts or title count pieces (`8 stuks`,
+ * `Tortilla Naturel 12 Stuks` with `740 g`) its weight shared by them. [packOf] is a multi-pack sold as one of that many
+ * items, [texts] being one item's: each item is a piece. A count without a weight, or a weight without a count, gives
+ * no piece: nothing is guessed.
+ */
+fun piecesOf(texts: List<String>, title: String, packOf: Int? = null): Pieces {
+    val read = texts.mapNotNull(::quantity)
+    val items = read.firstOrNull { it.count != null }
+    val quantity = items ?: read.firstOrNull() ?: return Pieces(pack = null)
+    val grams = !quantity.ml
+    val count = when {
+        packOf != null -> packOf * (items?.count ?: 1)
+        items != null -> items.count
+        else -> (texts + title).firstNotNullOfOrNull { PIECES.find(it)?.groupValues?.get(1)?.toInt() }?.takeIf { it >= 1 }
+    }
+    if (count == null) return Pieces(amount(grams, quantity.amount))
+    // A multi-pack's amount is one item's; a pack counted in pieces has its whole weight.
+    val single = packOf != null || items != null
+    val pack = if (single) quantity.amount * count else quantity.amount
+    return Pieces(amount(grams, pack), count, amount(grams, if (single) quantity.amount else quantity.amount / count))
+}

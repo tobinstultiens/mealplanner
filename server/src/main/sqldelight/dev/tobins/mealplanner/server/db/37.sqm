@@ -1,0 +1,48 @@
+-- Version 37 -> 38: what the stores answered for the comparison of products (issue 678). Three new tables that start
+-- empty and an index; no row of another table changes, and no other table refers to them. They hold nothing of an
+-- account, and emptying them loses nothing: the next word asked is fetched from the store again.
+
+CREATE TABLE productSearch (
+    store TEXT NOT NULL,
+    word TEXT NOT NULL,
+    fetchedAt INTEGER NOT NULL,
+    PRIMARY KEY (store, word)
+);
+
+CREATE TABLE productSearchHit (
+    store TEXT NOT NULL,
+    word TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    productId TEXT NOT NULL,
+    PRIMARY KEY (store, word, position),
+    FOREIGN KEY (store, word) REFERENCES productSearch(store, word) ON DELETE CASCADE
+);
+
+CREATE INDEX productSearchHit_product ON productSearchHit(store, productId);
+
+CREATE TABLE searchedProduct (
+    store TEXT NOT NULL,
+    productId TEXT NOT NULL,
+    name TEXT NOT NULL,
+    brand TEXT,
+    packSize TEXT,
+    priceEur REAL,
+    promotion TEXT,
+    imageUrl TEXT,
+    basis TEXT,
+    kcal REAL,
+    proteinG REAL,
+    fatG REAL,
+    saturatedFatG REAL,
+    carbsG REAL,
+    sugarG REAL,
+    fibreG REAL,
+    sodiumMg REAL,
+    packGrams REAL,
+    packMl REAL,
+    pieces INTEGER,
+    pieceGrams REAL,
+    pieceMl REAL,
+    valuesFetchedAt INTEGER NOT NULL,
+    PRIMARY KEY (store, productId)
+);

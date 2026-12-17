@@ -1,0 +1,158 @@
+package dev.tobins.mealplanner.server.ingredients.products
+
+import dev.tobins.mealplanner.api.ProductComparison
+import dev.tobins.mealplanner.api.Store
+import dev.tobins.mealplanner.api.StoreSearch
+import dev.tobins.mealplanner.api.StoreSearchProblem
+import dev.tobins.mealplanner.server.recipes.links.AttemptLimit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeoutOrNull
+import org.slf4j.LoggerFactory
+import java.time.Duration
+import java.time.Instant
+import java.util.Locale
+import kotlin.coroutines.cancellation.CancellationException
+
+/**
+ * The stores' products for a word with their values, to compare them by (issue 678): what a store answered is stored
+ * ([ProductSearchStore]) and belongs to no account. A word whose list at a store is younger than [freshFor] is answered
+ * from the stored list without a call; an older one, or one not stored, is fetched again while the person waits. A
+ * product whose values were fetched within [freshFor], for whichever word, is not asked for again.
+ *
+ * A store is asked one word at a time, one call at a time with its pause between calls ([StoreTurn]), and only the word
+ * reaches it. A word two accounts ask at once is fetched once: the second waits for the first's fetch. One account
+ * starts at most [NEW_WORDS_PER_MINUTE] fetches a minute; a word it asks beyond that is answered with what is stored,
+ * however old, and said to be refused. A store that fails gives its stored list, however old, said to be failed.
+ *
+ * A fetch runs in [scope], the server's, not the request's: a person who stops waiting does not cancel what another
+ * waits for, and what was fetched is stored all the same.
+ */
+class ProductComparisons(
+    private val store: ProductSearchStore,
+    private val sources: List<ProductSource>,
+    private val freshFor: Duration,
+    private val scope: CoroutineScope,
+    private val now: () -> Instant = Instant::now,
+) {
+    private val log = LoggerFactory.getLogger(ProductComparisons::class.java)
+
+    private val turns = sources.associate { it.store to StoreTurn(it.pause) }
+
+    /** The fetches running, by store and word, and the accounts' fetches of the last minute; both under this lock. */
+    private val lock = Any()
+    private val fetching = mutableMapOf<Pair<Store, String>, Deferred<Boolean>>()
+    private val limit = AttemptLimit(NEW_WORDS_PER_MINUTE, Duration.ofMinutes(1))
+
+    /** The products of every store for [text] (2 to 80 characters), fetched first where the stored list is too old. */
+    suspend fun compare(accountId: Long, text: String?): ProductComparison {
+        val word = wordOf(text)
+        val problems = fetches(accountId, word).mapValues { (_, fetch) ->
+            when {
+                fetch == null -> StoreSearchProblem.TOO_MANY_SEARCHES
+                fetch.await() -> null
+                else -> StoreSearchProblem.FAILED
+            }
+        }
+        return ProductComparison(
+            query = word,
+            products = sources.flatMap { store.listed(it.store, word) },
+            stores = sources.map { source ->
+                StoreSearch(source.store, store.fetchedAt(source.store, word)?.let { Instant.ofEpochSecond(it).toString() }, problems[source.store])
+            },
+        )
+    }
+
+    /**
+     * The fetch of [word] at each store whose stored list is too old: one running already, or one started for
+     * [accountId]; null for the stores whose fetch would be the account's one too many. A list is checked under the
+     * lock, so that a fetch that just ended is not started again.
+     */
+    private fun fetches(accountId: Long, word: String): Map<Store, Deferred<Boolean>?> = synchronized(lock) {
+        val at = now()
+        val stale = sources.filter { source -> (source.store to word) in fetching || !isFresh(store.fetchedAt(source.store, word), at) }
+        val running = stale.mapNotNull { source -> fetching[source.store to word]?.let { source.store to it } }.toMap()
+        val new = stale.filter { it.store !in running }
+        if (new.isEmpty()) return running
+        val key = accountId.toString()
+        if (limit.wait(key, at) != null) return running + new.associate { it.store to null }
+        limit.take(key, at)
+        running + new.associate { it.store to start(it, word) }
+    }
+
+    /** Starts fetching [word] at [source]; under the lock. The fetch is true when it stored the store's list. */
+    private fun start(source: ProductSource, word: String): Deferred<Boolean> {
+        val key = source.store to word
+        val fetch = scope.async(start = CoroutineStart.LAZY) {
+            try {
+                fetched(source, word)
+            } finally {
+                synchronized(lock) { fetching.remove(key) }
+            }
+        }
+        fetching[key] = fetch
+        fetch.start()
+        return fetch
+    }
+
+    /** Fetches and stores [word]'s list at [source] in its turn; false when the store failed or took too long, which is logged. */
+    private suspend fun fetched(source: ProductSource, word: String): Boolean = turns.getValue(source.store).word {
+        try {
+            val done = withTimeoutOrNull(FETCH_LIMIT.toMillis()) { fetch(source, word) } != null
+            if (!done) log.warn("${source.store}'s products for a comparison took longer than $FETCH_LIMIT")
+            done
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log.warn("${source.store}'s products for a comparison failed: ${e.message}")
+            false
+        }
+    }
+
+    /**
+     * Asks [source] for [word]'s list and the values of each product on it that has none stored within [freshFor], then
+     * stores the list with them in one transaction, and removes the lists of every store that were not fetched for
+     * [KEEP_STALE] beyond [freshFor], with the products no list has any more.
+     */
+    private suspend fun fetch(source: ProductSource, word: String) {
+        val turn = turns.getValue(source.store)
+        val listed = turn.call { source.list(word) }.distinctBy { it.productId }
+        val at = now()
+        val fresh = store.valuesFetchedAt(source.store, listed.map { it.productId }).filterValues { isFresh(it, at) }.keys
+        val rows = listed.map { listing -> listing to (listing.values ?: if (listing.productId in fresh) null else turn.call { source.values(listing) }) }
+        store.writing {
+            store.replaceSearch(source.store, word, at.epochSecond, listed.map { it.productId })
+            for ((listing, values) in rows) {
+                if (values == null) store.updateListing(source.store, listing) else store.replaceProduct(source.store, listing, values, at.epochSecond)
+            }
+            store.deleteSearchesBefore((at - freshFor - KEEP_STALE).epochSecond)
+        }
+    }
+
+    private fun isFresh(fetchedAt: Long?, at: Instant): Boolean = fetchedAt != null && fetchedAt > (at - freshFor).epochSecond
+
+    companion object {
+        /** How long a store's list for a word is answered without asking the store, unless `MEALPLANNER_PRODUCT_DAYS` says otherwise. */
+        val FRESH_FOR: Duration = Duration.ofDays(7)
+
+        /**
+         * The fetches one account may start in a minute: a person compares a few foods at a time, and each new word costs
+         * AH up to 16 calls ([AhProducts.SEARCH_SIZE] and its search).
+         */
+        const val NEW_WORDS_PER_MINUTE = 5
+
+        /** The longest one store's fetch of one word may take before it counts as failed: 16 calls of AH take about 15 seconds. */
+        val FETCH_LIMIT: Duration = Duration.ofMinutes(2)
+
+        /**
+         * How long a list is kept after it went stale: given while its store fails, and not asked for again within that
+         * time it is removed, so that the tables hold the words asked lately and no more.
+         */
+        val KEEP_STALE: Duration = Duration.ofDays(30)
+
+        /** The word as it is stored and sent to the store: [ProductFinder.searchText]'s, in lower case, one space between words. */
+        fun wordOf(text: String?): String = ProductFinder.searchText(text).lowercase(Locale.ROOT).replace(Regex("""\s+"""), " ")
+    }
+}

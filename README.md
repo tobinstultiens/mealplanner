@@ -600,6 +600,32 @@ answer `ProductLookup`: `product` (`source`, `name`, `brand`, `basis`, `per100` 
 the answer is `off_busy`. Where the values are read and under which terms: `docs/data-sources.md`, "Nutrition: a
 product's label".
 
+### Comparing a food's products (server)
+
+`GET /api/products/compare?q=<2 to 80 characters>` (issue 678; no screen uses it yet) answers `ProductComparison`: the
+word as the server keeps it (`query`: trimmed, lower case, one space between words, so "Tortilla wrap" and
+"tortilla  wrap" are one), the products AH lists for it in AH's order, its first page of up to 15, and per store
+(`stores`) when its list was fetched (`fetchedAt`) and, when it could not be fetched now, why (`problem`: `failed` or
+`too_many_searches`; an app takes a code it does not know as a problem). Each product (`ComparedProduct`) has its
+`store`, the store's own number (`id`), `name`, `brand`, `packSize` as the store writes it, the regular price
+(`priceEur`), the store's offer text (`promotion`, none from AH yet), a picture (`imageUrl`), the values per 100 g or
+100 ml as the label gives them (`basis`, `per100`, salt as sodium; a value the label does not give is null, not 0, and a
+product without a table has none), the net content the price buys (`pack`), and where the pack says both how many
+pieces it holds and what it weighs, `pieces` and the weight of one (`piece`), and when its values were fetched
+(`fetchedAt`).
+
+What a store answered is stored on the server for every account and holds nothing of one. A word asked again within
+`MEALPLANNER_PRODUCT_DAYS` (7 unless set) is answered from what is stored without asking the store; older, it is fetched
+again while the person waits, and a product whose values were fetched within that time for another word is not asked for
+again. When a store fails, the answer gives its stored list with its `fetchedAt`, however old, and `problem` `failed`;
+with nothing stored only the problem. One account starts at most 5 fetches of new words a minute; a word beyond that is
+answered as stored, with `too_many_searches`, and a word another account is fetching at that moment is waited for,
+fetched once, and costs nothing. A new word costs AH one search and one call per product not stored within the time
+(up to 16 calls, half a second apart: about 10 to 15 seconds); a store's fetch of one word is given up after 2 minutes,
+and words at one store are fetched one at a time, so a request can wait for the words asked just before it too. The
+calls and the politeness kept: `docs/data-sources.md`, "Comparing a food's products"; what is stored and how to empty it:
+`docs/deploy.md`, "Products stored for the comparison".
+
 ## Portion per meal
 
 The profile keeps a portion range for the planner, which sized every meal within it: `Profile.minPortions` to
@@ -1622,6 +1648,7 @@ installed side by side: they share the application id but not the signing key.
 | `MEALPLANNER_OIDC_ISSUER` | unset | OpenID Connect issuer whose access tokens are accepted, e.g. `https://authelia.example.nl`; without it nobody can log in |
 | `MEALPLANNER_OIDC_CLIENT_ID` | `mealplanner` | The app's client id at the issuer |
 | `MEALPLANNER_OIDC_GROUP` | unset | Only accounts whose access token lists this group (`groups` claim) may use the server; unset: every account of the issuer. Switch it on only as `docs/deploy.md`, "Who may use it", says, or people are locked out |
+| `MEALPLANNER_PRODUCT_DAYS` | `7` | How long the stores' products fetched for a word in the comparison are answered without asking the store again, in whole days (1 or more; anything else stops the server at start). Older, they are fetched again when the word is asked. See "Comparing a food's products (server)" |
 | `MEALPLANNER_LOGIN_DAYS` | `90` | How long the server's own login of a device lasts since it was last used, in whole days (1 or more; anything else stops the server at start). Every use renews it. See "The server's own login" and `docs/deploy.md`, "How long a login lasts, and ending one", for how the owner ends an account's logins |
 | `MEALPLANNER_OWNER` | unset | Username that claims the data from before accounts; unset: the first login |
 | `MEALPLANNER_ANDROID_CERTS` | unset | SHA-256 fingerprints of the app's signing certificates, for `assetlinks.json` |
@@ -1654,7 +1681,8 @@ recipe, `PUT /api/recipes/added` and `PUT /api/recipes/rotation` with `{"ids": [
 answering my recipes; see "Recipes: the bank, my recipes and the rotation"; `GET /api/recipes/ranked`, see "Picks and
 recipes on offer"), `/api/picks/{weekStart}` (the week's picks, same section), `/api/sync/cooking`, `/api/foods` (NEVO
 search), `/api/ingredients` (catalogue), `/api/products` (a product's label looked up at AH and Open Food Facts, saving
-nothing; see "An ingredient's nutrition and its portions"), `/api/ingredients/sections` (each ingredient's shop section,
+nothing; see "An ingredient's nutrition and its portions"; `GET /api/products/compare` a word's products at the stores
+with their values, stored for every account, see "Comparing a food's products (server)"), `/api/ingredients/sections` (each ingredient's shop section,
 which orders the shopping list; `PUT /api/ingredients/{id}/section` corrects one for the account), `/api/mappings`
 (links from recipe ingredient texts to catalogue ingredients), `/api/profile` (body data, daily targets and the portion
 range; see "Portion per meal"), `/api/shops` (the stores the account shops at; only their offers count for costs, picks
