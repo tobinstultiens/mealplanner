@@ -89,6 +89,7 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     EDITOR_EMPTY_HINT("Nothing in it yet. Add the first food and the card above starts counting.", "Er staat nog niets in. Voeg het eerste voedingsmiddel toe en de kaart hierboven begint te tellen."),
     EDITOR_SEARCH_PLACEHOLDER("chicken, or 400 ml coconut milk", "kip, of 400 ml kokosmelk"),
     EDITOR_SEARCH_DESCRIPTION("Search a food, or type an amount and a food", "Zoek een voedingsmiddel, of typ een hoeveelheid en een voedingsmiddel"),
+    EDITOR_ANOTHER_FOOD_PLACEHOLDER("chicken", "kip"),
     EDITOR_USED_LATELY("Used lately", "Laatst gebruikt"),
     EDITOR_OTHER_FOOD("Or choose another food", "Of kies een ander voedingsmiddel"),
     EDITOR_FOODS_FOUND("Foods", "Voedingsmiddelen"),

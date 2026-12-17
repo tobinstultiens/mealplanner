@@ -165,8 +165,9 @@ internal fun SearchSheet(state: RecipeEditorState, api: ApiClient, onNewProduct:
         AppTextField(
             query, state::search,
             onCard = true,
-            description = t(RecipesMsg.EDITOR_SEARCH_DESCRIPTION),
-            placeholder = { Text(t(RecipesMsg.EDITOR_SEARCH_PLACEHOLDER), maxLines = 1) },
+            // The search of "Another food" takes a food's name only: the row keeps its amount, so typing one would be ignored.
+            description = t(if (another) RecipesMsg.EDITOR_SEARCH_FOOD else RecipesMsg.EDITOR_SEARCH_DESCRIPTION),
+            placeholder = { Text(t(if (another) RecipesMsg.EDITOR_ANOTHER_FOOD_PLACEHOLDER else RecipesMsg.EDITOR_SEARCH_PLACEHOLDER), maxLines = 1) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp).focusRequester(field),
