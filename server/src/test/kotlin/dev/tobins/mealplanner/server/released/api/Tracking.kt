@@ -1,4 +1,4 @@
-// Frozen from v0.1.18 (f35009e587c334c55b87e7344ee0a2003e723c4f) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
+// Frozen from v0.1.19 (79dfba64fb35973fadd50aa4b60eff919e7dcd66) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
 package dev.tobins.mealplanner.released.api
 
 import kotlinx.serialization.EncodeDefault
@@ -114,6 +114,11 @@ data class DiaryDay(
     val groups: List<DiaryGroup>,
     /** Everything above added up; a value an entry does not know adds nothing. */
     val eaten: DiaryTotals,
+    /**
+     * Only in the answer of a route that logs (foods, a combo, a recipe, a pick): the ids of exactly the entries that one
+     * call inserted, which "Undo" removes. Empty in every other answer, and in that of a server from before it was added.
+     */
+    val addedEntryIds: List<Long> = emptyList(),
 )
 
 /**

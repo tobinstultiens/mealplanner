@@ -1,4 +1,4 @@
-// Frozen from v0.1.18 (f35009e587c334c55b87e7344ee0a2003e723c4f) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
+// Frozen from v0.1.19 (79dfba64fb35973fadd50aa4b60eff919e7dcd66) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
 package dev.tobins.mealplanner.released.api
 
 import kotlinx.serialization.EncodeDefault
@@ -14,7 +14,10 @@ enum class MealSlot(val share: Double) {
     SNACK(0.10),
 }
 
-/** One meal in a week plan. */
+/**
+ * One meal in a week plan, of the plan with days that issue 479 removed. It stays, with the types it holds, as the type of
+ * [DayView.meals]: the installed app requires that field, which the server sends empty.
+ */
 @Serializable
 data class PlannedMeal(
     /** 0 is the plan's first day. */
@@ -48,7 +51,7 @@ data class PlannedMeal(
      */
     val fibreG: Double? = null,
     /**
-     * True when what was in this meal differs from its recipe (issue 226, [MealLines]). Then [kcal],
+     * True when what was in this meal differs from its recipe (issue 226). Then [kcal],
      * [proteinG] and [fibreG] are those of the meal as adjusted, worked out when read; an app that
      * does not know adjustments shows the right numbers without this.
      */
@@ -63,7 +66,7 @@ data class PlannedMeal(
     /**
      * The side next to this meal's main, taken from a prepped batch (issue 234, step 2); null for a meal without
      * one and from a server before sides. The main keeps its own [portions], [kcal], [proteinG], [fibreG] and
-     * [cost]: the side's are its own, and the day's totals ([PlanDay], [DayView]) count both. It shares the
+     * [cost]: the side's are its own, and the day's totals ([DayView]) count both. It shares the
      * meal's [status]: eaten, skipped or planned with it. An app that does not know sides shows the main alone.
      */
     val side: MealSide? = null,
@@ -150,127 +153,3 @@ data class PrepMeal(
     /** True when this is a side next to the meal at [date]'s [slot], whose status it shares, rather than the meal itself. */
     val side: Boolean = false,
 )
-
-/** A lunch or dinner on one date, as a prep names its meals. */
-@OptIn(ExperimentalSerializationApi::class)
-@Serializable
-data class PrepSlot(
-    /** ISO date. */
-    val date: String,
-    val slot: MealSlot,
-    /**
-     * Only in what the app sends (issue 269): in [PrepInput.meals], the batch is eaten here as a side of this many servings
-     * (0.25 or 0.5) next to the slot's meal, null as the meal itself; in `POST .../preps/{id}/sides`, the side's servings.
-     * Null in every answer. Left out of the JSON when null, so a slot reads and is sent as before it was there: a server
-     * from before issue 269 refuses a field it does not know, also in a [SpareMove].
-     */
-    @EncodeDefault(EncodeDefault.Mode.NEVER)
-    val side: Double? = null,
-)
-
-/**
- * Body of `POST /api/plans/{weekStart}/preps`: [recipeId] made on [madeOn] in a normal box or [vacuum]
- * sealed, and eaten in [meals] (lunches and dinners, the first on [madeOn], none after the day the
- * recipe's keeps allow). A meal of it gets the portion the planner would give that slot, within the profile's range;
- * a side next to a slot's meal, which keeps its main, is of the servings its [PrepSlot.side] says (issue 269), so one
- * batch may be eaten partly as meals and partly as sides.
- * [side] is how apps before issue 269 ask for a batch eaten only as sides: every one of [meals] a side of that many
- * servings. It is null when the meals say it each; both at once is a 400.
- */
-@Serializable
-data class PrepInput(
-    val recipeId: Long,
-    val madeOn: String,
-    val vacuum: Boolean = false,
-    val meals: List<PrepSlot>,
-    val side: Double? = null,
-)
-
-/**
- * The share of a skipped meal of a batch, still in the box (`GET /api/preps/spare/{date}`): to eat in a
- * later lunch or dinner up to [lastDay]. On [lastDay] itself it is to eat that day or throw away; after
- * it, it is not offered at all.
- */
-@Serializable
-data class SparePortion(
-    val prepId: Long,
-    val recipeId: Long,
-    val title: String,
-    val portions: Double,
-    /** The meal that was skipped. */
-    val skipped: PrepSlot,
-    val lastDay: String,
-    /**
-     * The lunches and dinners it can still be eaten in, from the date asked about on, earliest first: empty or free to
-     * plan; for a [side], those with a meal still to eat that has no side yet.
-     */
-    val room: List<PrepSlot>,
-    /** True when the share is a side, which goes next to the meal it is eaten with. */
-    val side: Boolean = false,
-    /**
-     * The next free lunch or dinner of [room], which the app offers to eat it in with one tap (issue 263): the earliest
-     * that is empty, in whichever week; for a [side], the earliest of [room], as each is a meal still to eat without a
-     * side. Null when none is free: a meal planned there is only replaced by the user's own choice from [room].
-     */
-    val proposed: PrepSlot? = null,
-)
-
-/** Body of `POST /api/plans/{weekStart}/preps/{id}/spare`: eat the share of the skipped meal [from] in [to] instead. */
-@Serializable
-data class SpareMove(val from: PrepSlot, val to: PrepSlot)
-
-/**
- * The recipe the user puts in a meal's slot themselves (`PUT /api/plans/{weekStart}/meals/{day}/{slot}`).
- * A request type only: the answer is the week's [WeekPlan], unchanged. Leaving a meal out is the
- * existing status route with [MealStatus.SKIPPED].
- */
-@Serializable
-data class MealChoice(val recipeId: Long)
-
-@Serializable
-data class PlanDay(
-    /** ISO date, e.g. `2026-11-16`. */
-    val date: String,
-    val meals: List<PlannedMeal>,
-    val kcal: Double,
-    val proteinG: Double,
-    /** Fibre of the meals not skipped, as [kcal]; null from a server before fibre counted. */
-    val fibreG: Double? = null,
-)
-
-@Serializable
-data class WeekPlan(
-    /** ISO date of the first day. */
-    val weekStart: String,
-    val targets: DailyTargets,
-    val days: List<PlanDay>,
-    /** Slots the planner had no suitable recipe for. */
-    val emptySlots: List<MealSlot>,
-    /** Estimated euros for every planned meal with the week's offers, and at regular prices. */
-    val cost: Double? = null,
-    val costWithoutOffers: Double? = null,
-    /**
-     * The fresh ingredients the week's shopping leaves over in small amounts (issue 244), largest first; empty
-     * when there are none and from a server before this. Only rests under half of the pack count ([OpenPacks]).
-     */
-    val rest: List<WeekRest> = emptyList(),
-    /**
-     * The account's batches still to make (no meal of them eaten) whose days, from the made-on day to the last day, reach
-     * into this week, also those with no meal or side in it: what "Add a prepped side…" offers (issue 263). Empty from a
-     * server before this.
-     */
-    val batchesToMake: List<BatchToMake> = emptyList(),
-    /**
-     * How many dinners were chosen on the planning screen ([WeekPlanning.picks], issue 255) and are not on a day yet:
-     * while there are any, the Plan offers "Continue planning". 0 from a server before this.
-     */
-    val dinnersChosen: Int = 0,
-)
-
-/** A batch still to make ([WeekPlan.batchesToMake]): its recipe's id and [title], and the batch. */
-@Serializable
-data class BatchToMake(val recipeId: Long, val title: String, val prep: MealPrep)
-
-/** What the week leaves of a fresh ingredient: [grams] of it, worth [euros] of its pack's regular price. */
-@Serializable
-data class WeekRest(val ingredient: String, val grams: Double, val euros: Double)

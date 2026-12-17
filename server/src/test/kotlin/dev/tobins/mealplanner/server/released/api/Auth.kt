@@ -1,4 +1,4 @@
-// Frozen from v0.1.18 (f35009e587c334c55b87e7344ee0a2003e723c4f) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
+// Frozen from v0.1.19 (79dfba64fb35973fadd50aa4b60eff919e7dcd66) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
 package dev.tobins.mealplanner.released.api
 
 import kotlinx.serialization.EncodeDefault
@@ -19,6 +19,14 @@ data class AuthConfig(
 )
 
 /**
+ * The server's own login of one device (issue 578), from `POST /api/auth/login`: [token] is sent as the bearer token
+ * from then on instead of the provider's access token, and lasts [days] since it was last used, renewed by every use.
+ * It has no refresh token; once the server answers it 401, it has ended. `DELETE /api/auth/login` ends it.
+ */
+@Serializable
+data class LoginToken(val token: String, val days: Int)
+
+/**
  * The machine-readable `reason` next to the `error` sentence of the 403 a server answers to a valid login that may
  * not use it (`MEALPLANNER_OIDC_GROUP`), on every route. The app tells them apart by these, not by the wording.
  */
@@ -31,13 +39,6 @@ object LoginRefusal {
      * the provider does not put them in its access tokens (only its owner can fix that).
      */
     const val NO_GROUPS = "no_groups"
-
-    /**
-     * Not a `reason` but the optional `detail` next to [NOT_IN_GROUP]: the account asked for access itself (issue 314) and
-     * the owner has not decided yet. The reason stays [NOT_IN_GROUP], which installed apps act on (they end the session);
-     * an app that knows the detail says "Your request is waiting for approval" instead of "may not use".
-     */
-    const val WAITING_FOR_APPROVAL = "waiting_for_approval"
 }
 
 /** The logged-in account, from `GET /api/me`. */
@@ -45,8 +46,6 @@ object LoginRefusal {
 data class Me(
     val username: String?,
     val displayName: String?,
-    /** Whether this account approves the requests for an account (issue 314): the owner's, on a server with registration set up. */
-    val approvesRequests: Boolean = false,
 )
 
 /**

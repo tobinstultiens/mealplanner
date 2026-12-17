@@ -1,4 +1,4 @@
-// Frozen from v0.1.18 (f35009e587c334c55b87e7344ee0a2003e723c4f) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
+// Frozen from v0.1.19 (79dfba64fb35973fadd50aa4b60eff919e7dcd66) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
 package dev.tobins.mealplanner.released.api
 
 import kotlinx.serialization.EncodeDefault
@@ -30,10 +30,9 @@ data class RecipeSummary(
     /** Estimated cost per serving; null when nothing in it could be priced. */
     val cost: RecipeCost? = null,
     /**
-     * The recipe's picture from the cooking site, relative to the server, e.g.
-     * `/api/recipes/12/image?v=3f2a…`; fetched with the login like any other call. The URL
-     * changes when the picture does, so it can be cached for good. Null when there is none
-     * (always for recipes made in the app).
+     * The recipe's picture, relative to the server, e.g. `/api/recipes/12/image?v=3f2a…`: the account's own photo of it
+     * (`PUT /api/recipes/{id}/photo`, issue 538), else the cooking site's picture; fetched with the login like any other
+     * call. The URL changes when the picture does, so it can be cached for good. Null when there is none.
      */
     val imageUrl: String? = null,
     /**
@@ -45,15 +44,6 @@ data class RecipeSummary(
     val inRotation: Boolean = true,
     /** Its file has left the cooking site; an added recipe stays one of my recipes all the same. */
     val removedFromSite: Boolean = false,
-    /** Days it keeps once made in a normal box (issue 234); null: not for prepping that way, and from a server before preps. */
-    val keepsDays: Int? = null,
-    /** Days it keeps once made and vacuum sealed; null as [keepsDays]. */
-    val keepsVacuumDays: Int? = null,
-    /**
-     * A standard meal (issue 265): one of my meals I can always make from what is at home, offered in one tap where a
-     * meal of one of its [mealSlots] falls away. The planner picks it as any other recipe. False from a server before them.
-     */
-    val standardMeal: Boolean = false,
     /**
      * Saved with a change in the app (issue 342; a save that changes nothing does not count). A recipe taken from the
      * cooking site that was has no bank to go back to: putting it back is refused (409), it is deleted instead. False
@@ -65,20 +55,9 @@ data class RecipeSummary(
      * each once, without amounts. Empty from a server before it.
      */
     val ingredientNames: List<String> = emptyList(),
+    /** How long it takes to make, in minutes (issue 538); null when that is not said, and from a server before it. */
+    val minutes: Int? = null,
 )
-
-/**
- * Body of `PUT /api/recipes/{id}/keeps`: how many days the recipe keeps once made, in a normal box and
- * vacuum sealed, each 1 to [MAX_DAYS]; null for a way it is not prepped. Its own route, so that released
- * apps saving [RecipeSettings] leave it alone.
- */
-@Serializable
-data class RecipeKeeps(val days: Int? = null, val vacuumDays: Int? = null) {
-    companion object {
-        /** A cooked meal keeps a week at most, also vacuum sealed: so a batch reaches into the next plan week, never further. */
-        const val MAX_DAYS = 7
-    }
-}
 
 /** Body of `PUT /api/recipes/{id}/added`: adds a bank recipe to my recipes, or puts it back in the bank. */
 @Serializable
@@ -121,6 +100,10 @@ data class RecipeCost(
 @Serializable
 data class RatingInput(val rating: Int?)
 
+/**
+ * How a recipe was to be generated, a request of the generation that issue 479 removed. It stays while a release whose
+ * frozen types have it is supported: `ReleasedAppTest` checks every frozen enum against this module's.
+ */
 enum class GenerationMode {
     /** A recipe that fits the slot and the wish. */
     PREFERENCE,
@@ -128,19 +111,6 @@ enum class GenerationMode {
     /** Something different from what was eaten lately, built from what is at home and on offer. */
     TASTE_BREAKER,
 }
-
-/** Body of `POST /api/recipes/generate`. */
-@Serializable
-data class GenerateRequest(
-    val mode: GenerationMode = GenerationMode.PREFERENCE,
-    val slot: MealSlot = MealSlot.DINNER,
-    /** Free text, e.g. "Korean, spicy, under 30 minutes". */
-    val wish: String = "",
-)
-
-/** Recipes eaten every day in a slot, chosen by the user instead of the planner. */
-@Serializable
-data class Routines(val breakfast: Long? = null, val snack: Long? = null)
 
 /**
  * Body for creating (`POST /api/recipes`) or replacing (`PUT /api/recipes/{id}`) a recipe of mine: one made in the app,
@@ -168,7 +138,19 @@ data class RecipeInput(
      */
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val lines: List<RecipeLineInput>? = null,
-)
+    /**
+     * How long it takes, 1 to [MAX_MINUTES] minutes (issue 538); 0 for no time. Null leaves the time a replaced recipe has as
+     * it is (a new one has none): what released apps send, which know nothing of it, so that their save keeps a time the
+     * recipe was given in a newer app. Never sent when null, so that such a body is the one apps sent before.
+     */
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val minutes: Int? = null,
+) {
+    companion object {
+        /** The longest time a recipe can say, which four digits hold: almost a week. */
+        const val MAX_MINUTES = 9999
+    }
+}
 
 /**
  * One ingredient line of [RecipeInput.lines]: what `amount | unit | text` under the heading [group] says, and the
@@ -206,8 +188,6 @@ data class RecipeDetail(
     /** Markdown. */
     val instructions: String,
     val problems: List<String>,
-    /** The account's optional toppings of the recipe ([RecipeTopping]), in their order; empty from a server from before them. */
-    val toppings: List<RecipeTopping> = emptyList(),
 )
 
 /**
@@ -221,6 +201,28 @@ data class DeletedRecipe(
     val title: String,
     val toBank: Boolean,
 )
+
+/**
+ * The `reason` beside the `error` sentence of a photo the server did not take (`PUT /api/recipes/{id}/photo`, issue 538), so
+ * that the app says it in its own words and language. Strings, not an enum: a reason added later must not break an installed
+ * app, which then says the server's sentence.
+ */
+object RecipePhotoReason {
+    /** 415: what was sent is no JPEG or PNG picture the server can read. */
+    const val NOT_A_PICTURE = "not_a_picture"
+
+    /** 413: what was sent is larger than a photo may be ([MAX_UPLOAD_BYTES]). */
+    const val TOO_LARGE = "too_large"
+
+    /** 409: the account's photos take all the room an account has ([ACCOUNT_BYTES]); one must go before another comes. */
+    const val FULL = "photos_full"
+
+    /** The most a photo sent may be: a phone's photo as it is, which the server reduces. */
+    const val MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+
+    /** The room an account's photos have, as the server stores them reduced: some 500 photos. */
+    const val ACCOUNT_BYTES = 50L * 1024 * 1024
+}
 
 /** When the server last read the cooking site, from `GET /api/sync/cooking`. */
 @Serializable
