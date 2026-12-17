@@ -37,6 +37,7 @@ import dev.tobins.mealplanner.api.RankedRecipes
 import dev.tobins.mealplanner.api.WeekPicks
 import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.api.RecentFood
+import dev.tobins.mealplanner.api.UsedFood
 import dev.tobins.mealplanner.api.LogFoodsInput
 import dev.tobins.mealplanner.api.TypedEntry
 import dev.tobins.mealplanner.api.FoodBasis
@@ -329,6 +330,10 @@ class AccountsTest {
         // Bob sees none of it.
         assertEquals(emptyList(), bob.get("/api/combos").body<List<Combo>>())
         assertEquals(emptyList(), bob.get("/api/diary/recent-foods").body<List<RecentFood>>())
+        // Nor the foods Alice used lately (issue 639), logged or in a recipe of hers.
+        alice.post("/api/recipes") { setBody(RecipeInput("Banana bowl", 1, lines = listOf(RecipeLineInput(1.0, "piece", "banana", aliceBanana.id)))) }
+        assertEquals(listOf(UsedFood(aliceBanana.id, "Banana")), alice.get("/api/foods/used-lately").body<List<UsedFood>>())
+        assertEquals(emptyList(), bob.get("/api/foods/used-lately").body<List<UsedFood>>())
 
         // Nor logs, renames, changes or deletes Alice's combo, nor makes one of her banana or her group.
         val bobsFood = listOf(MealFoodInput(bobBanana.id, 1.0, "piece"))

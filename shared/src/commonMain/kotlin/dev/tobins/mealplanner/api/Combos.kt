@@ -51,3 +51,10 @@ data class LogComboInput(val date: String, val time: String? = null, val comboId
  */
 @Serializable
 data class RecentFood(val ingredientId: Long, val name: String, val amount: Double, val unit: String)
+
+/**
+ * A food of the account used lately (`GET /api/foods/used-lately`, issue 639): put into one of its recipes or logged in its
+ * diary. [name] is the food's name now.
+ */
+@Serializable
+data class UsedFood(val ingredientId: Long, val name: String)

@@ -174,6 +174,18 @@ insertIngredient:
 INSERT INTO recipeIngredient (recipeId, position, amount, unit, dimension, baseAmount, item, groupName, ingredientId)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
 
+-- The foods of the lines of my recipes that were saved with a food of their own (issue 639), the recipe saved last first and
+-- within a recipe in the order of its lines; a food may come more than once, the reader keeps its first. When a recipe was
+-- saved is compared as a moment (julianday), as the diary compares when a food was picked. The foods of a slot of the plan
+-- (slotFoods) are no recipe to the person and are left out.
+selectRecentRecipeFoods:
+SELECT ri.ingredientId, i.name
+FROM recipeIngredient ri
+JOIN recipe r ON r.id = ri.recipeId
+JOIN ingredient i ON i.id = ri.ingredientId AND i.userId = :userId
+WHERE r.userId = :userId AND r.addedAt IS NOT NULL AND r.slotFoods = 0 AND ri.ingredientId IS NOT NULL
+ORDER BY julianday(COALESCE(r.editedAt, r.addedAt)) DESC, r.id DESC, ri.position;
+
 -- The account's own photo of its recipe; none for a recipe of another account.
 selectPhoto:
 SELECT p.jpeg FROM recipePhoto p JOIN recipe r ON r.id = p.recipeId WHERE r.userId = ? AND p.recipeId = ?;

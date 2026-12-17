@@ -8,6 +8,7 @@ import dev.tobins.mealplanner.api.ProfileState
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeInput
 import dev.tobins.mealplanner.api.RecipeLineInput
+import dev.tobins.mealplanner.api.UsedFood
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.createIngredient
 import dev.tobins.mealplanner.app.ingredients
@@ -37,6 +38,9 @@ internal interface RecipeEditorServer {
     /** The account's profile, for its daily calorie target, which the numbers card sets one serving against (issue 638). */
     suspend fun profile(): ProfileState
 
+    /** The foods the account used lately, in its recipes first and then in its diary, which the search lists first (issue 639). */
+    suspend fun usedLately(): List<UsedFood>
+
     suspend fun createRecipe(input: RecipeInput): RecipeDetail
 
     suspend fun updateRecipe(id: Long, input: RecipeInput): RecipeDetail
@@ -52,6 +56,7 @@ internal fun ApiClient.recipeEditorServer(): RecipeEditorServer {
         override suspend fun readLines(lines: List<RecipeLineInput>) = api.readLines(lines)
         override suspend fun linkText(request: MappingRequest) = api.linkText(request)
         override suspend fun profile() = api.profile()
+        override suspend fun usedLately() = api.usedLately()
         override suspend fun createRecipe(input: RecipeInput) = api.createRecipe(input)
         override suspend fun updateRecipe(id: Long, input: RecipeInput) = api.updateRecipe(id, input)
     }

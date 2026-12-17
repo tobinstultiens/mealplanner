@@ -18,6 +18,7 @@ import dev.tobins.mealplanner.api.RecipeLineInput
 import dev.tobins.mealplanner.recipes.PlainLines
 import dev.tobins.mealplanner.recipes.pasted.PastedRecipe
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -27,8 +28,10 @@ import kotlinx.serialization.Serializable
  * loads the account's ingredients and the recipe of [recipeId], looks typed and pasted lines up, links a row's word to the
  * food chosen for it (making an ingredient of a NEVO food) and saves; [say] shows a failure's sentence (a snackbar). Adding and looking up take one turn at a time ([busy]), and a
  * save once ([saving]); what each answers goes into the draft as it is when the answer comes. A failed load is [failure],
- * with a retry ([reload]). It also reads the account's calorie target for the numbers card ([dayKcal]). What is typed,
- * which dialog is open and where the focus is stay with the composable.
+ * with a retry ([reload]). It also reads the account's calorie target for the numbers card ([dayKcal]). It holds the sheets
+ * of "Add ingredient" (issue 639): the search ([searching], with the foods used lately and the line typed into it read by
+ * the server, [quick]) and the amount sheet of a food picked or a counted row pressed ([amount]). What is typed in the
+ * other fields, which dialog is open and where the focus is stay with the composable.
  */
 internal class RecipeEditorState(
     private val server: RecipeEditorServer,
@@ -45,7 +48,8 @@ internal class RecipeEditorState(
      * unsaved; null before it is loaded) and the id a new recipe got once saved, so that saved again it is changed, not made twice.
      * A recipe read from a pasted text (issue 536) also has the ingredient lines still to look up ([toRead], until the
      * server answered) and whether its text had no ingredient, which is said once ([sayNoIngredients]). The numbers card
-     * keeps whether it shows the whole recipe ([wholeRecipe]) or one serving.
+     * keeps whether it shows the whole recipe ([wholeRecipe]) or one serving. An open search sheet keeps what is typed in it
+     * ([searching]) and an open amount sheet the food and the amount as they are ([amount]), issue 639.
      */
     @Serializable
     data class Place(
@@ -55,6 +59,8 @@ internal class RecipeEditorState(
         val toRead: String? = null,
         val sayNoIngredients: Boolean = false,
         val wholeRecipe: Boolean = false,
+        val searching: String? = null,
+        val amount: IngredientAmount? = null,
     ) {
         companion object {
             /**
@@ -111,7 +117,28 @@ internal class RecipeEditorState(
         private set
 
     /** What the screen keeps over a re-created activity. */
-    val place: Place get() = Place(draft, baseline, savedId, toRead, sayNoIngredients, wholeRecipe)
+    val place: Place get() = Place(draft, baseline, savedId, toRead, sayNoIngredients, wholeRecipe, searching, amount)
+
+    /** The search sheet "Add an ingredient" while it is open (issue 639): what is typed in it; null while it is closed. */
+    var searching: String? by mutableStateOf(place.searching)
+        private set
+
+    /** The amount sheet while it is open: a food being added, or a counted row pressed ([IngredientAmount]); null while it is closed. */
+    var amount: IngredientAmount? by mutableStateOf(place.amount)
+        private set
+
+    /** The ids of the foods used lately, as the server lists them; empty until the search asked, and when that failed. */
+    private var usedIds: List<Long> by mutableStateOf(emptyList())
+
+    /** The account's foods used lately that it still has, in the server's order: what the search lists before a word is typed. */
+    val usedLately: List<Ingredient>
+        get() {
+            val byId = ingredients.orEmpty().associateBy { it.id }
+            return usedIds.mapNotNull(byId::get)
+        }
+
+    /** What the server read in the line typed into the search: the text it read and the food it means, null for none. */
+    private var reading: Pair<String, Long?>? by mutableStateOf(null)
 
     /** The account's ingredients: the spinner, the list, or why there is none. */
     var catalogue: Load<List<Ingredient>> by mutableStateOf(Load.Loading)
@@ -159,6 +186,8 @@ internal class RecipeEditorState(
         }
         // Beside the rest, not before it: the editor does not wait for the line of the day.
         if (dayKcal == null) scope.launch { dayKcal = (load { server.profile() } as? Load.Ready)?.value?.targets?.kcal }
+        // A search sheet kept over a re-created activity lists the foods used lately again.
+        if (searching != null && usedIds.isEmpty()) loadUsedLately()
         catalogue = load { server.ingredients() }
         toRead?.let { text ->
             val lines = PlainLines.read(text)
@@ -277,6 +306,166 @@ internal class RecipeEditorState(
         Load.Loading -> emptyList()
     }
 
+    /** Opens the search sheet "Add an ingredient", empty, and asks for the foods used lately beside it. */
+    fun openSearch() {
+        amount = null
+        searching = ""
+        loadUsedLately()
+    }
+
+    /** The foods used lately, beside what is shown: without them (an older server, a failure) the search is whole, so nothing is said. */
+    private fun loadUsedLately() {
+        scope.launch { usedIds = (load { server.usedLately() } as? Load.Ready)?.value?.map { it.ingredientId }.orEmpty() }
+    }
+
+    /** What is typed into the search sheet. */
+    fun search(query: String) {
+        if (searching != null) searching = query
+    }
+
+    /**
+     * "Another food" in the sheet of a row in the recipe: the search opens over it, and a food chosen there comes back to the
+     * same row's sheet ([pick]). The row's sheet waits as it is ([amount]); nothing changes in the recipe until "Change the amount".
+     */
+    fun anotherFood() {
+        if (amount?.changing != true) return
+        searching = ""
+        loadUsedLately()
+    }
+
+    /** Whether the open search chooses another food for the row of [amount] rather than a food to add. */
+    val choosingAnother: Boolean get() = searching != null && amount?.changing == true
+
+    /**
+     * Closes the sheet that is open and changes nothing ("Cancel", Back, a tap beside it): the search of "Another food" goes
+     * back to its row's sheet; any other closes.
+     */
+    fun closeSheets() {
+        if (choosingAnother) {
+            searching = null
+            return
+        }
+        searching = null
+        amount = null
+    }
+
+    /**
+     * Reads the amount and food typed into the search ([typedLine]) as a pasted line is read, after a pause in typing: the
+     * screen runs it in an effect keyed by the query, so typing on cancels it. The food the server finds for its words (a
+     * word linked before, issue 534) is the one the one-press row adds; without one, or without an answer, the first food the
+     * search found is.
+     */
+    suspend fun readTyped(query: String) {
+        val line = typedLine(query) ?: return
+        if (reading?.first == query) return
+        delay(READ_PAUSE_MILLIS)
+        val read = load { server.readLines(listOf(line)) }
+        reading = query to (read as? Load.Ready)?.value?.singleOrNull()?.ingredientId?.takeIf { id -> ingredients.orEmpty().any { it.id == id } }
+    }
+
+    /**
+     * The one-press row of the search for [query]: the line typed with it and the food it adds, which is the one the server
+     * read in it, else the first of [found]. Null while the query has no amount and food, while the server has not answered
+     * for it, and when nothing is found.
+     */
+    fun quick(query: String, found: List<Found>): Pair<RecipeLineInput, Found>? {
+        val line = typedLine(query) ?: return null
+        val read = reading?.takeIf { it.first == query } ?: return null
+        val food = read.second?.let { id -> ingredients?.firstOrNull { it.id == id } }?.let(Found::Mine) ?: found.firstOrNull() ?: return null
+        return line to food
+    }
+
+    /** The amount sheet for [found], picked in the search: in the amount typed with it ("400 ml"), else the one it starts in. */
+    fun pick(found: Found) {
+        val query = searching.orEmpty()
+        val row = amount
+        amount = if (choosingAnother && row != null) row.withFood(found, ingredients.orEmpty())
+        else IngredientAmount.adding(found, ingredients.orEmpty(), typedLine(query)?.copy(text = ""))
+        searching = null
+    }
+
+    /** A product made from the search ("New product"), now one of the account's foods: its amount sheet opens to add it. */
+    fun pickMade(made: Ingredient) {
+        catalogue = Load.Ready(ingredients.orEmpty().filter { it.id != made.id } + made)
+        searching = null
+        val row = amount?.takeIf { it.changing }
+        amount = row?.withFood(Found.Mine(made), ingredients.orEmpty()) ?: IngredientAmount.adding(Found.Mine(made), ingredients.orEmpty())
+    }
+
+    /** The one-press row: [line] typed with [found] added as it reads, and the sheet closes. */
+    fun addQuick(line: RecipeLineInput, found: Found) {
+        val sheet = IngredientAmount.adding(found, ingredients.orEmpty(), line)
+        adding(sheet)
+    }
+
+    /** Opens the amount sheet of counted row [key]. */
+    fun openRow(key: Long) {
+        val row = draft.rows.firstOrNull { it.key == key } ?: return
+        val food = row.ingredientId?.let { id -> ingredients?.firstOrNull { it.id == id } } ?: return
+        amount = IngredientAmount.changing(row, food)
+    }
+
+    /** The amount sheet as [change] makes it: a step, a chip, what is typed. */
+    fun changeAmount(change: (IngredientAmount) -> IngredientAmount) {
+        amount = amount?.let(change)
+    }
+
+    /** The groups a row can be moved to in its sheet: the recipe's headings, in their order; none when it has no groups. */
+    val groupNames: List<String> get() = (draft.rows.mapNotNull { it.group } + draft.groups).distinct()
+
+    /**
+     * "Add to the recipe" or "Change the amount": the row goes into the draft as the sheet has it, and the sheet closes. A
+     * NEVO food is made an ingredient of the account first; when that fails it is said and the sheet stays open.
+     */
+    fun confirmAmount() {
+        val sheet = amount?.takeIf { it.ready } ?: return
+        if (sheet.changing) {
+            val newFood = sheet.newFood
+            if (newFood == null) {
+                draft = draft.changing(sheet.row.key) { sheet.row }
+                amount = null
+            } else if (!busy) {
+                // Another food of the food table: an ingredient of the account first, as when one is added.
+                busy = true
+                scope.launch {
+                    ingredientOf(Found.NewFood(newFood))?.let { made ->
+                        draft = draft.changing(sheet.row.key) { sheet.row.copy(ingredientId = made.id) }
+                        amount = null
+                    }
+                    busy = false
+                }
+            }
+        } else {
+            adding(sheet)
+        }
+    }
+
+    /** "Remove from the recipe": the row of the open sheet is gone, and the sheet closes. */
+    fun removeAmountRow() {
+        val sheet = amount?.takeIf { it.changing } ?: return
+        draft = draft.removing(sheet.row.key)
+        amount = null
+    }
+
+    /** Adds the row of [sheet] to the draft, once its food is the account's, and closes the sheets; one at a time ([busy]). */
+    private fun adding(sheet: IngredientAmount) {
+        if (busy || !sheet.ready) return
+        val newFood = sheet.newFood
+        if (newFood == null) {
+            draft = draft.adding(sheet.row)
+            closeSheets()
+            return
+        }
+        busy = true
+        scope.launch {
+            ingredientOf(Found.NewFood(newFood))?.let { made ->
+                draft = draft.adding(sheet.row.copy(ingredientId = made.id))
+                closeSheets()
+            }
+            busy = false
+        }
+    }
+
     /** The empty groups a save is waiting to be told about; the screen asks and answers with [saveWithoutThem] or [keepEditing]. */
     var askingAbout: List<String> by mutableStateOf(emptyList())
         private set
@@ -318,5 +507,10 @@ internal class RecipeEditorState(
                 Load.Loading -> Unit
             }
         }
+    }
+
+    private companion object {
+        /** A pause in typing before the typed line is read, as the search waits ([FoodSearchState]). */
+        const val READ_PAUSE_MILLIS = 300L
     }
 }

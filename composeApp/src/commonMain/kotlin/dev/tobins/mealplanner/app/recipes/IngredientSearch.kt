@@ -130,7 +130,7 @@ private fun FoundRow(found: Found, enabled: Boolean, detail: String?, onPick: ()
 }
 
 /** `165 kcal · 31 g protein per 100 g`, or per 100 ml for what is counted so: the values of a label or of a NEVO food. */
-private fun per100Text(values: Values, t: Strings): String =
+internal fun per100Text(values: Values, t: Strings): String =
     t(RecipesMsg.FOUND_PER_100, (values.per100.kcal ?: 0.0).roundToLong(), (values.per100.proteinG ?: 0.0).roundToLong(), per100(values.basis))
 
 /** `100 g`, or `100 ml` for what is counted per volume. */

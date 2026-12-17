@@ -3,6 +3,7 @@ package dev.tobins.mealplanner.server.tracking
 import dev.tobins.mealplanner.server.accounts.Profiles
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.ingredients.Catalogue
+import dev.tobins.mealplanner.server.recipes.MyRecipes
 import dev.tobins.mealplanner.server.recipes.Picks
 import dev.tobins.mealplanner.server.recipes.RecipeServings
 
@@ -19,6 +20,8 @@ class TrackingScope(
     /** A serving of a recipe, and of a pick of the week, as the diary logs it eaten (issue 471). */
     servings: RecipeServings,
     picks: Picks,
+    /** My recipes, whose foods put in lately the recipe editor lists first ([UsedLately]). */
+    mine: MyRecipes,
     /** The entries the account removed lately, which "Undo" brings back ([RemovedEntries]). */
     removed: RemovedEntries.Of,
 ) {
@@ -32,4 +35,5 @@ class TrackingScope(
     val eaten = EatenServings(store, diary, servings, picks)
     val scanning = Scanning(store, ingredients)
     val changes = DiaryChanges(store, diary, removed)
+    val usedLately = UsedLately(diary, mine)
 }

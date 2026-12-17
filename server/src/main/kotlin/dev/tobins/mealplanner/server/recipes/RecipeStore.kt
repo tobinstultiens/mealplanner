@@ -7,6 +7,7 @@ import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.db.Recipe
 import dev.tobins.mealplanner.server.db.SelectBankPictures
+import dev.tobins.mealplanner.server.db.SelectRecentRecipeFoods
 import dev.tobins.mealplanner.server.db.SelectSynced
 import dev.tobins.mealplanner.server.writing
 import dev.tobins.mealplanner.units.Dimension
@@ -53,6 +54,9 @@ class RecipeStore(private val db: Database, private val userId: Long) {
             ingredientId = it.ingredientId,
         )
     }
+
+    /** The foods of my recipes' lines saved with one, the recipe saved last first, each as often as a line has it. */
+    fun recentFoods(): List<SelectRecentRecipeFoods> = q.selectRecentRecipeFoods(userId).executeAsList()
 
     /** Recipe [recipeId]'s lines become [lines], in their order, in place of those it had. */
     fun replaceLines(recipeId: Long, lines: List<IngredientLine>) {

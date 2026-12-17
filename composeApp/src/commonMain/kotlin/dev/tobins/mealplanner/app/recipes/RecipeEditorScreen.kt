@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -80,6 +81,7 @@ import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
@@ -93,7 +95,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -141,13 +142,15 @@ import kotlinx.serialization.builtins.nullable
 
 /**
  * Writes a recipe (issue 342), or edits one of mine ([recipeId] set), also one taken from the cooking site, as
- * `docs/design/recipes-ux/New.dc.html` draws it (issue 534), with the numbers of `docs/design/recipe-editor-ux/` (issue
- * 638): the name, the numbers card ([NumbersCard]) with the servings, the ingredients as one row each, the field that adds a
- * line, the steps, the time, the tags, and a footer with one serving's calories and "Save"; scrolled past the card, the slim
- * bar ([SlimBar]) keeps the numbers in view. A typed line is read as pasted lines are ([RecipeEditorState.paste]); a row whose food is not known opens the
- * sheet "Which food is …?" ([FoodSheet]), and any other opens what changes its amount, unit, food, text and group
- * ([RowDialog]). Groups, "Paste lines" and the tags sit below the rows and the steps, as before the redesign; what is
- * not changed (the meal types, which no screen shows) is saved as it was ([DraftRow.input]).
+ * `docs/design/recipes-ux/New.dc.html` draws it (issue 534), with the numbers and the adding of
+ * `docs/design/recipe-editor-ux/` (issues 638 and 639): the name, the numbers card ([NumbersCard]) with the servings, the
+ * ingredients as one row each with "Add ingredient" and "Paste a list" under them, the steps, the time, the tags, and a
+ * footer with one serving's calories and "Save"; scrolled past the card, the slim bar ([SlimBar]) keeps the numbers in view.
+ * "Add ingredient" opens the search sheet and a food found the amount sheet ([SearchSheet], [AmountSheet]); a counted row
+ * opens its amount sheet. A row whose food is not known opens the sheet "Which food is …?" ([FoodSheet]), and any other that
+ * does not count opens what changes its amount, unit, food, text and group ([RowDialog]). Pasted lines are read as before
+ * ([RecipeEditorState.paste]). Groups and the tags sit below the rows and the steps, as before the redesign; what is not
+ * changed (the meal types, which no screen shows) is saved as it was ([DraftRow.input]).
  *
  * A new recipe starts empty, or with [pasted], a recipe read from a text (issue 536): filled in and not saved, its
  * ingredient lines read as typed ones are ([RecipeEditorState.Place.pasted]), or with [copied], one of the account's recipes
@@ -205,7 +208,8 @@ fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit,
         ProductScreen(
             api, null,
             onDone = { made ->
-                state.adoptFor(key, made)
+                // Made from the search, it is added with an amount; made for a row's word, it is that row's food.
+                if (key == NEW_PRODUCT_FROM_SEARCH) state.pickMade(made) else state.adoptFor(key, made)
                 productFor = null
             },
             onCancel = { productFor = null },
@@ -260,9 +264,17 @@ fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit,
                     Ingredients(
                         state, numbers, byId, enabled,
                         onOpen = { row ->
-                            opening { if (row.count(row.ingredientId?.let(byId::get)) == RowCount.NO_INGREDIENT) foodFor = row.key else openRow = row.key }
+                            opening {
+                                when {
+                                    row.count(row.ingredientId?.let(byId::get)) == RowCount.NO_INGREDIENT -> foodFor = row.key
+                                    // A counted row opens its amount sheet (issue 639); any other its dialog, as before.
+                                    numbers.share(row.key) != null -> state.openRow(row.key)
+                                    else -> openRow = row.key
+                                }
+                            }
                         },
                         onRename = { group -> opening { renaming = group } },
+                        onAdd = { opening { state.openSearch() } },
                         onPaste = { opening { pasting = true } },
                         onNewGroup = { opening { newGroup = true } },
                     )
@@ -277,6 +289,10 @@ fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit,
         }
     }
 
+    if (ready) {
+        SearchSheet(state, api, onNewProduct = { name -> state.closeSheets(); productName = name; productFor = NEW_PRODUCT_FROM_SEARCH })
+        AmountSheet(state, byId)
+    }
     foodFor?.let { key -> state.draft.rows.firstOrNull { it.key == key } }?.let { row ->
         ModalBottomSheet(
             onDismissRequest = { foodFor = null },
@@ -337,6 +353,12 @@ fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit,
         })
     }
 }
+
+/** The tag of an ingredient's row, by which a test counts them: a counted row has no cross of its own to count by. */
+internal const val INGREDIENT_ROW = "ingredient row"
+
+/** What the product form is opened for when it is opened from the search sheet, not for a row's word. */
+private const val NEW_PRODUCT_FROM_SEARCH = -1L
 
 /** The title and the sentence of the question Save asks about the [groups] that have no ingredient. */
 internal fun emptyGroupSentences(t: Strings, groups: List<String>): Pair<String, String> =
@@ -451,7 +473,8 @@ private fun StepButton(sign: String, description: String, enabled: Boolean, colo
 
 /**
  * The card of the ingredients: how many rows count, the lines a site's recipe could not read, the rows under their
- * groups' headings, the field that adds a line, and "Paste lines" and "New group" below it.
+ * groups' headings (with a line that says how to start while there is none), "Add ingredient" and "Paste a list" side by
+ * side as the design has them (issue 639), and "New group" below them.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -462,6 +485,7 @@ private fun Ingredients(
     enabled: Boolean,
     onOpen: (DraftRow) -> Unit,
     onRename: (String) -> Unit,
+    onAdd: () -> Unit,
     onPaste: () -> Unit,
     onNewGroup: () -> Unit,
 ) {
@@ -487,7 +511,7 @@ private fun Ingredients(
                         GroupHeading(row.group, enabled) { onRename(row.group) }
                     }
                     DraftRowItem(
-                        row, row.ingredientId?.let(byId::get), numbers, enabled,
+                        row, row.ingredientId?.let(byId::get), numbers, enabled && !state.busy,
                         onOpen = { onOpen(row) }, onRemove = { state.draft = state.draft.removing(row.key) },
                     )
                 }
@@ -497,47 +521,23 @@ private fun Ingredients(
                 GroupHeading(empty, enabled) { onRename(empty) }
                 if (empty == draft.addingTo) Text(t(RecipesMsg.EDITOR_NEXT_GROUP), style = text(12), color = muted)
             }
-            HorizontalDivider(color = MaterialTheme.appColors.rowDivider)
-            AddLine(state, enabled)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Related)) {
-                TextButton(onClick = onPaste, enabled = enabled && !state.busy) { Text(t(RecipesMsg.EDITOR_PASTE)) }
-                TextButton(onClick = onNewGroup, enabled = enabled) { Text(t(RecipesMsg.EDITOR_NEW_GROUP)) }
+            if (draft.rows.isEmpty()) {
+                HorizontalDivider(color = MaterialTheme.appColors.rowDivider)
+                Text(t(RecipesMsg.EDITOR_EMPTY_HINT), Modifier.padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 14.dp), style = text(13), color = muted)
             }
+            HorizontalDivider(color = MaterialTheme.appColors.rowDivider)
+            // "Add ingredient" and "Paste a list" share the row, each half of it; a word that does not fit wraps in its button.
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PrimaryButton(onAdd, Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp), enabled = enabled && !state.busy, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)) {
+                    Text(t(RecipesMsg.EDITOR_ADD), style = text(14, FontWeight.Bold), textAlign = TextAlign.Center)
+                }
+                SecondaryButton(onPaste, Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp), enabled = enabled && !state.busy, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)) {
+                    Text(t(RecipesMsg.EDITOR_PASTE), style = text(14, FontWeight.SemiBold), textAlign = TextAlign.Center)
+                }
+            }
+            // Groups are not drawn in the design and stay as they were, under the two buttons.
+            TextButton(onClick = onNewGroup, enabled = enabled) { Text(t(RecipesMsg.EDITOR_NEW_GROUP)) }
         }
-    }
-}
-
-/**
- * The field that adds a line ("2 tbsp olive oil") and its button; Enter adds it too. The line is read as pasted lines
- * are, and the field keeps the focus for the next one, in view above the keyboard as the rows above it grow.
- */
-@Composable
-private fun AddLine(state: RecipeEditorState, enabled: Boolean) {
-    val t = LocalStrings.current
-    var line by rememberSaveable { mutableStateOf("") }
-    var focused by remember { mutableStateOf(false) }
-    fun add() {
-        if (state.paste(line)) line = ""
-    }
-    Row(
-        Modifier.fillMaxWidth().padding(top = 8.dp).keptInView(focused, state.draft.rows.size),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.Related),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AppTextField(
-            line, { line = it },
-            onCard = true,
-            // The hint is the example alone, so it fits beside "Add" at 360 dp and font scale 1.3 in both languages;
-            // what the field is for is said to a screen reader.
-            description = t(RecipesMsg.EDITOR_ADD_INGREDIENT),
-            placeholder = { Text(t(RecipesMsg.EDITOR_ADD_LINE), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            enabled = enabled,
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { add() }),
-            modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
-        )
-        SecondaryButton(::add, enabled = enabled && !state.busy && line.isNotBlank()) { Text(t(CommonMsg.ADD)) }
     }
 }
 
@@ -545,7 +545,8 @@ private fun AddLine(state: RecipeEditorState, enabled: Boolean) {
  * One row. A counted row is drawn as `docs/design/recipe-editor-ux/Main.dc.html` has it (issue 638): the food it counts
  * as, its amount as typed and the calories it adds, and under them a bar and the words of its share of the recipe's calories. Any other row is the
  * line as it was typed ([typed]) with why it does not count under it, in the check colour when that makes the numbers too
- * low. A press opens it ([onOpen]), the cross removes it.
+ * low. A press opens it ([onOpen]): a counted row's amount sheet (issue 639), which removes it too; any other row has a cross
+ * that removes it.
  */
 @Composable
 private fun DraftRowItem(row: DraftRow, ingredient: Ingredient?, numbers: RecipeNumbers, enabled: Boolean, onOpen: () -> Unit, onRemove: () -> Unit) {
@@ -554,7 +555,7 @@ private fun DraftRowItem(row: DraftRow, ingredient: Ingredient?, numbers: Recipe
     val counts = row.countsAsWritten(ingredient, count)
     val typed = row.typed(ingredient, t)
     val share = numbers.share(row.key)
-    Column(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth().testTag(INGREDIENT_ROW)) {
         HorizontalDivider(color = MaterialTheme.appColors.rowDivider)
         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val press = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(enabled = enabled, role = Role.Button, onClick = onOpen)
@@ -570,13 +571,15 @@ private fun DraftRowItem(row: DraftRow, ingredient: Ingredient?, numbers: Recipe
                     )
                 }
             }
-            Box(Modifier.offset(x = 4.dp)) { BarAction(AppIcons.Close, t(RecipesMsg.EDITOR_REMOVE_ROW, typed), onRemove, enabled = enabled) }
+            // A counted row is removed in its amount sheet, as the design has it; any other keeps its cross.
+            if (share == null) Box(Modifier.offset(x = 4.dp)) { BarAction(AppIcons.Close, t(RecipesMsg.EDITOR_REMOVE_ROW, typed), onRemove, enabled = enabled) }
         }
     }
 }
 
 /**
- * A counted row's name, amount and [kcal], and its [share] of the recipe's calories as a bar and in words. Where the name
+ * A counted row's name, amount and [kcal], under the name the recipe's own words where they say more ([ownWords]), and its
+ * [share] of the recipe's calories as a bar and in words. Where the name
  * does not fit on one line beside the amount and the calories (a long name, a large font) it has a line of its own above
  * them, so that it is not squeezed to a few letters.
  */
@@ -587,6 +590,8 @@ private fun CountedRow(row: DraftRow, ingredient: Ingredient?, kcal: Double, sha
     // The food it counts as, as the design names a row: what a typed word was taken for shows (the text stays the recipe's).
     val name = ingredient?.name ?: row.typedName(ingredient)
     val amount = row.typedAmount(ingredient, t)
+    // The recipe's own words, small under the food's name, where they say more than it (issue 639, the owner's "Food name, note below").
+    val own = ingredient?.let { row.ownWords(it) }
     Column(modifier.heightIn(min = 60.dp).padding(horizontal = 4.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)) {
         NameBeside(
             name = { Text(name, style = text(15, FontWeight.SemiBold)) },
@@ -603,6 +608,7 @@ private fun CountedRow(row: DraftRow, ingredient: Ingredient?, kcal: Double, sha
                 }
             },
         )
+        own?.let { Text(it, style = text(12), color = muted) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             ShareBar(share, MaterialTheme.appColors.quietFill, MaterialTheme.colorScheme.primary, 5.dp, Modifier.weight(1f))
             Text(
