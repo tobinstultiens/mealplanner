@@ -1,0 +1,197 @@
+{
+ "page": {
+  "size": 15,
+  "totalElements": 48,
+  "totalPages": 4,
+  "number": 0
+ },
+ "products": [
+  {
+   "webshopId": 197227,
+   "title": "De Zaanse Hoeve Jong belegen 48+ plakken voordeelpak",
+   "brand": "De Zaanse Hoeve",
+   "salesUnitSize": "400 g",
+   "mainCategory": "Kaas",
+   "subCategory": "Jong belegen kaas (plakken)"
+  },
+  {
+   "webshopId": 2601,
+   "title": "AH Goudse jong belegen 48+ plakken",
+   "brand": "AH",
+   "salesUnitSize": "190 g",
+   "mainCategory": "Kaas",
+   "subCategory": "Jong belegen kaas (plakken)"
+  },
+  {
+   "webshopId": 197208,
+   "title": "De Zaanse Hoeve Jong belegen 30+ plakken",
+   "brand": "De Zaanse Hoeve",
+   "salesUnitSize": "300 g",
+   "mainCategory": "Kaas",
+   "subCategory": "Jong belegen kaas (plakken)"
+  },
+  {
+   "webshopId": 104394,
+   "title": "AH Zaanlander Jong belegen 48+ plakken",
+   "brand": "AH Zaanlander",
+   "salesUnitSize": "ca. 210 g",
+   "mainCategory": "Kaas",
+   "subCategory": "Jong belegen kaas (plakken)"
+  },
+  {
+   "webshopId": 618100,
+   "title": "AH Zaanlander Jong belegen 48+ plakken 3-pack",
+   "brand": "AH Zaanlander",
+   "salesUnitSize": "3 stuks",
+   "mainCategory": "Kaas",
+   "subCategory": "Jong belegen kaas (plakken)"
+  },
+  {
+   "webshopId": 618101,
+   "title": "AH Zaanlander Jong belegen 48+ plakken 4-pack",
+   "brand": "AH Zaanlander",
+   "salesUnitSize": "4 stuks",
+   "mainCategory": "Kaas",
+   "subCategory": "Jong belegen kaas (plakken)"
+  },
+  {
+   "webshopId": 136084,
+   "title": "AH Goudse jong belegen 30+ plakken",
+   "brand": "AH",
+   "salesUnitSize": "190 g",
+   "mainCategory": "Kaas",
+   "subCategory": "Jong belegen kaas (plakken)"
+  },
+  {
+   "webshopId": 185784,
+   "title": "AH Biologisch Jong belegen 50+ plakken",
+   "brand": "AH Biologisch",
+   "salesUnitSize": "ca. 210 g",
+   "mainCategory": "Kaas",
+   "subCategory": "Jong belegen kaas (plakken)"
+  },
+  {
+   "webshopId": 121168,
+   "title": "AH Goudse jong belegen 48+ plakken",
+   "brand": "AH",
+   "salesUnitSize": "400 g",
+   "mainCategory": "Kaas",
+   "subCategory": "Jong belegen kaas (plakken)"
+  },
+  {
+   "webshopId": 618061,
+   "title": "AH Goudse jong belegen 48+ plakken 3pk",
+   "brand": "AH",
+   "salesUnitSize": "3 stuks",
+   "mainCategory": "Kaas",
+   "subCategory": "Jong belegen kaas (plakken)"
+  },
+  {
+   "webshopId": 409195,
+   "title": "AH Biologisch Jong belegen 30+ plakken",
+   "brand": "AH Biologisch",
+   "salesUnitSize": "ca. 185 g",
+   "mainCategory": "Kaas",
+   "subCategory": "Jong belegen kaas (plakken)"
+  },
+  {
+   "webshopId": 617255,
+   "title": "AH Biologisch Jong belegen 30+ plakken 3-pack",
+   "brand": "AH Biologisch",
+   "salesUnitSize": "3 stuks",
+   "mainCategory": "Kaas",
+   "subCategory": "Jong belegen kaas (plakken)"
+  },
+  {
+   "webshopId": 419552,
+   "title": "Beemster Jong belegen 48+ plakken voordeel",
+   "brand": "Beemster",
+   "salesUnitSize": "250 g",
+   "mainCategory": "Kaas",
+   "subCategory": "Jong belegen kaas (plakken)"
+  },
+  {
+   "webshopId": 617256,
+   "title": "AH Biologisch Jong belegen 30+ plakken 4-pack",
+   "brand": "AH Biologisch",
+   "salesUnitSize": "4 stuks",
+   "mainCategory": "Kaas",
+   "subCategory": "Jong belegen kaas (plakken)"
+  },
+  {
+   "webshopId": 409183,
+   "title": "Beemster Jong belegen 48+ plakken",
+   "brand": "Beemster",
+   "salesUnitSize": "150 g",
+   "mainCategory": "Kaas",
+   "subCategory": "Jong belegen kaas (plakken)"
+  }
+ ],
+ "filters": [
+  {
+   "id": "brand",
+   "options": [
+    {
+     "id": "AH",
+     "label": "AH",
+     "count": 12
+    },
+    {
+     "id": "AH Biologisch",
+     "label": "AH Biologisch",
+     "count": 4
+    },
+    {
+     "id": "AH Excellent",
+     "label": "AH Excellent",
+     "count": 1
+    },
+    {
+     "id": "AH Zaanlander",
+     "label": "AH Zaanlander",
+     "count": 16
+    },
+    {
+     "id": "Beemster",
+     "label": "Beemster",
+     "count": 3
+    },
+    {
+     "id": "De Zaanse Hoeve",
+     "label": "De Zaanse Hoeve",
+     "count": 3
+    },
+    {
+     "id": "Maaslander",
+     "label": "Maaslander",
+     "count": 2
+    },
+    {
+     "id": "Milner",
+     "label": "Milner",
+     "count": 6
+    },
+    {
+     "id": "Zaanlander",
+     "label": "Zaanlander",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "id": "taxonomy",
+   "options": [
+    {
+     "id": "1926",
+     "label": "Jong belegen kaas (plakken)",
+     "count": 48
+    },
+    {
+     "id": "8444",
+     "label": "Plakken kaas",
+     "count": 48
+    }
+   ]
+  }
+ ]
+}

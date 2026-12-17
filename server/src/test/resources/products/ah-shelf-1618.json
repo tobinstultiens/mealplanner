@@ -1,0 +1,177 @@
+{
+ "page": {
+  "size": 15,
+  "totalElements": 40,
+  "totalPages": 3,
+  "number": 0
+ },
+ "products": [
+  {
+   "webshopId": 582864,
+   "title": "AH Tortilla volkoren wraps medium",
+   "brand": "AH",
+   "salesUnitSize": "320 g",
+   "mainCategory": "Pasta, rijst, wereldkeuken",
+   "subCategory": "Taco, tortilla, wrap, burrito"
+  },
+  {
+   "webshopId": 140637,
+   "title": "AH Tortilla naturel wraps large 6 stuks",
+   "brand": "AH",
+   "salesUnitSize": "370 g",
+   "mainCategory": "Pasta, rijst, wereldkeuken",
+   "subCategory": "Taco, tortilla, wrap, burrito"
+  },
+  {
+   "webshopId": 453733,
+   "title": "AH Tortilla wraps volkoren large",
+   "brand": "AH",
+   "salesUnitSize": "370 g",
+   "mainCategory": "Pasta, rijst, wereldkeuken",
+   "subCategory": "Taco, tortilla, wrap, burrito"
+  },
+  {
+   "webshopId": 136836,
+   "title": "AH Tortilla naturel wraps medium 8 stuks",
+   "brand": "AH",
+   "salesUnitSize": "320 g",
+   "mainCategory": "Pasta, rijst, wereldkeuken",
+   "subCategory": "Taco, tortilla, wrap, burrito"
+  },
+  {
+   "webshopId": 417523,
+   "title": "Santa Maria Tortilla wraps original 8x medium",
+   "brand": "Santa Maria",
+   "salesUnitSize": "320 g",
+   "mainCategory": "Pasta, rijst, wereldkeuken",
+   "subCategory": "Taco, tortilla, wrap, burrito"
+  },
+  {
+   "webshopId": 173410,
+   "title": "AH Tortilla naturel wraps large 12 stuks",
+   "brand": "AH",
+   "salesUnitSize": "740 g",
+   "mainCategory": "Pasta, rijst, wereldkeuken",
+   "subCategory": "Taco, tortilla, wrap, burrito"
+  },
+  {
+   "webshopId": 425972,
+   "title": "Santa Maria Tortilla wraps met volkorentarwe 8x med",
+   "brand": "Santa Maria",
+   "salesUnitSize": "320 g",
+   "mainCategory": "Pasta, rijst, wereldkeuken",
+   "subCategory": "Taco, tortilla, wrap, burrito"
+  },
+  {
+   "webshopId": 417518,
+   "title": "Santa Maria Tortilla wraps original 6x large",
+   "brand": "Santa Maria",
+   "salesUnitSize": "371 g",
+   "mainCategory": "Pasta, rijst, wereldkeuken",
+   "subCategory": "Taco, tortilla, wrap, burrito"
+  },
+  {
+   "webshopId": 615179,
+   "title": "Santa Maria Tortilla wraps original 6x large 3-pack",
+   "brand": "Santa Maria",
+   "salesUnitSize": "3 stuks",
+   "mainCategory": "Pasta, rijst, wereldkeuken",
+   "subCategory": "Taco, tortilla, wrap, burrito"
+  },
+  {
+   "webshopId": 615180,
+   "title": "Santa Maria Tortilla wraps original 6x large 6-pack",
+   "brand": "Santa Maria",
+   "salesUnitSize": "6 stuks",
+   "mainCategory": "Pasta, rijst, wereldkeuken",
+   "subCategory": "Taco, tortilla, wrap, burrito"
+  },
+  {
+   "webshopId": 417521,
+   "title": "Santa Maria Taco schelpen",
+   "brand": "Santa Maria",
+   "salesUnitSize": "135 g",
+   "mainCategory": "Pasta, rijst, wereldkeuken",
+   "subCategory": "Taco, tortilla, wrap, burrito"
+  },
+  {
+   "webshopId": 164955,
+   "title": "AH Tortilla naturel wraps mini",
+   "brand": "AH",
+   "salesUnitSize": "232 g",
+   "mainCategory": "Pasta, rijst, wereldkeuken",
+   "subCategory": "Taco, tortilla, wrap, burrito"
+  },
+  {
+   "webshopId": 140638,
+   "title": "AH Taco schelpen",
+   "brand": "AH",
+   "salesUnitSize": "158 g",
+   "mainCategory": "Pasta, rijst, wereldkeuken",
+   "subCategory": "Taco, tortilla, wrap, burrito"
+  },
+  {
+   "webshopId": 496270,
+   "title": "Santa Maria Tortilla wraps met volkorentarwe 6x larg",
+   "brand": "Santa Maria",
+   "salesUnitSize": "371 g",
+   "mainCategory": "Pasta, rijst, wereldkeuken",
+   "subCategory": "Taco, tortilla, wrap, burrito"
+  },
+  {
+   "webshopId": 615177,
+   "title": "Santa Maria Tortilla wraps volkoren 6x large 3-pack",
+   "brand": "Santa Maria",
+   "salesUnitSize": "3 stuks",
+   "mainCategory": "Pasta, rijst, wereldkeuken",
+   "subCategory": "Taco, tortilla, wrap, burrito"
+  }
+ ],
+ "filters": [
+  {
+   "id": "brand",
+   "options": [
+    {
+     "id": "AH",
+     "label": "AH",
+     "count": 9
+    },
+    {
+     "id": "Bertolli",
+     "label": "Bertolli",
+     "count": 1
+    },
+    {
+     "id": "Body & Fit",
+     "label": "Body & Fit",
+     "count": 1
+    },
+    {
+     "id": "La Morena",
+     "label": "La Morena",
+     "count": 9
+    },
+    {
+     "id": "Santa Maria",
+     "label": "Santa Maria",
+     "count": 20
+    }
+   ]
+  },
+  {
+   "id": "taxonomy",
+   "options": [
+    {
+     "id": "4182",
+     "label": "Mexicaanse keuken",
+     "count": 40
+    },
+    {
+     "id": "1618",
+     "label": "Taco, tortilla, wrap, burrito",
+     "count": 40
+    }
+   ]
+  }
+ ]
+}

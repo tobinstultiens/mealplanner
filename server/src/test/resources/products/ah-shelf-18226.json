@@ -1,0 +1,202 @@
+{
+ "page": {
+  "size": 15,
+  "totalElements": 34,
+  "totalPages": 3,
+  "number": 0
+ },
+ "products": [
+  {
+   "webshopId": 569985,
+   "title": "AH Volkoren havermout fijne vlokken",
+   "brand": "AH",
+   "salesUnitSize": "1 kg",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Havermout"
+  },
+  {
+   "webshopId": 500173,
+   "title": "AH Biologisch Havermout fijne vlokken",
+   "brand": "AH Biologisch",
+   "salesUnitSize": "500 g",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Havermout"
+  },
+  {
+   "webshopId": 48405,
+   "title": "AH Volkoren havermout fijne vlokken",
+   "brand": "AH",
+   "salesUnitSize": "500 g",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Havermout"
+  },
+  {
+   "webshopId": 569945,
+   "title": "AH Volkoren havermout grove vlokken",
+   "brand": "AH",
+   "salesUnitSize": "1 kg",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Havermout"
+  },
+  {
+   "webshopId": 414776,
+   "title": "Quaker Havermout voordeelverpakking",
+   "brand": "Quaker",
+   "salesUnitSize": "600 g",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Havermout"
+  },
+  {
+   "webshopId": 603723,
+   "title": "Bolletje Havermout to-go appel-kaneel",
+   "brand": "Bolletje",
+   "salesUnitSize": "200 g",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Havermout"
+  },
+  {
+   "webshopId": 603725,
+   "title": "Bolletje Havermout to-go banaan",
+   "brand": "Bolletje",
+   "salesUnitSize": "200 g",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Havermout"
+  },
+  {
+   "webshopId": 509276,
+   "title": "AH Volkoren havermout grove vlokken",
+   "brand": "AH",
+   "salesUnitSize": "500 g",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Havermout"
+  },
+  {
+   "webshopId": 600009,
+   "title": "AH Volkoren graanontbijt",
+   "brand": "AH",
+   "salesUnitSize": "500 g",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Havermout"
+  },
+  {
+   "webshopId": 225308,
+   "title": "Quaker Oats express kaneel havermout",
+   "brand": "Quaker",
+   "salesUnitSize": "330 g",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Havermout"
+  },
+  {
+   "webshopId": 215499,
+   "title": "Quaker Oats express naturel havermout",
+   "brand": "Quaker",
+   "salesUnitSize": "324 g",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Havermout"
+  },
+  {
+   "webshopId": 471000,
+   "title": "AH Volkoren havermout proteine",
+   "brand": "AH",
+   "salesUnitSize": "350 g",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Havermout"
+  },
+  {
+   "webshopId": 410050,
+   "title": "Brinta Havermout",
+   "brand": "Brinta",
+   "salesUnitSize": "450 g",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Havermout"
+  },
+  {
+   "webshopId": 604185,
+   "title": "Upfront Oats chocolade smaak",
+   "brand": "Upfront",
+   "salesUnitSize": "300 g",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Havermout"
+  },
+  {
+   "webshopId": 604184,
+   "title": "Upfront Oats appel kaneel smaak",
+   "brand": "Upfront",
+   "salesUnitSize": "300 g",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Havermout"
+  }
+ ],
+ "filters": [
+  {
+   "id": "brand",
+   "options": [
+    {
+     "id": "3Bears",
+     "label": "3Bears",
+     "count": 4
+    },
+    {
+     "id": "AH",
+     "label": "AH",
+     "count": 6
+    },
+    {
+     "id": "AH Biologisch",
+     "label": "AH Biologisch",
+     "count": 1
+    },
+    {
+     "id": "Bolletje",
+     "label": "Bolletje",
+     "count": 2
+    },
+    {
+     "id": "Brinta",
+     "label": "Brinta",
+     "count": 1
+    },
+    {
+     "id": "Elovena",
+     "label": "Elovena",
+     "count": 5
+    },
+    {
+     "id": "Kleinsteontbijtfabr",
+     "label": "Kleinsteontbijtfabr",
+     "count": 2
+    },
+    {
+     "id": "Quaker",
+     "label": "Quaker",
+     "count": 8
+    },
+    {
+     "id": "Upfront",
+     "label": "Upfront",
+     "count": 5
+    }
+   ]
+  },
+  {
+   "id": "taxonomy",
+   "options": [
+    {
+     "id": "18226",
+     "label": "Havermout",
+     "count": 34
+    },
+    {
+     "id": "20839",
+     "label": "Havermout, pap, granen",
+     "count": 34
+    },
+    {
+     "id": "1019",
+     "label": "Ontbijtgranen",
+     "count": 34
+    }
+   ]
+  }
+ ]
+}

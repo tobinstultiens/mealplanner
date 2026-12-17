@@ -1,0 +1,301 @@
+{
+ "data": {
+  "searchProducts": {
+   "start": 0,
+   "count": 1807,
+   "categoryId": "SG5",
+   "breadcrumbs": [
+    {
+     "text": "Producten"
+    },
+    {
+     "text": "Wereldkeukens, kruiden, pasta en rijst"
+    }
+   ],
+   "categoryTiles": [
+    {
+     "count": 193,
+     "catId": "004932",
+     "name": "Maaltijdpakketten en mixen",
+     "friendlyUrl": "wereldkeukens,-kruiden,-pasta-en-rijst/maaltijdpakketten-en-mixen/"
+    },
+    {
+     "count": 426,
+     "catId": "005067",
+     "name": "Kruiden en specerijen",
+     "friendlyUrl": "wereldkeukens,-kruiden,-pasta-en-rijst/kruiden-en-specerijen/"
+    },
+    {
+     "count": 140,
+     "catId": "005999",
+     "name": "Rijst, mie en noedels",
+     "friendlyUrl": "wereldkeukens,-kruiden,-pasta-en-rijst/rijst,-mie-en-noedels/"
+    },
+    {
+     "count": 588,
+     "catId": "004991",
+     "name": "Aziatische keuken",
+     "friendlyUrl": "wereldkeukens,-kruiden,-pasta-en-rijst/aziatische-keuken/"
+    },
+    {
+     "count": 300,
+     "catId": "004957",
+     "name": "Mediterrane keuken",
+     "friendlyUrl": "wereldkeukens,-kruiden,-pasta-en-rijst/mediterrane-keuken/"
+    },
+    {
+     "count": 107,
+     "catId": "004940",
+     "name": "Mexicaanse keuken",
+     "friendlyUrl": "wereldkeukens,-kruiden,-pasta-en-rijst/mexicaanse-keuken/"
+    },
+    {
+     "count": 162,
+     "catId": "005980",
+     "name": "Pasta",
+     "friendlyUrl": "wereldkeukens,-kruiden,-pasta-en-rijst/pasta/"
+    },
+    {
+     "count": 82,
+     "catId": "005993",
+     "name": "Pastasauzen",
+     "friendlyUrl": "wereldkeukens,-kruiden,-pasta-en-rijst/pastasauzen/"
+    },
+    {
+     "count": 17,
+     "catId": "006013",
+     "name": "Couscous, quinoa en bulgur",
+     "friendlyUrl": "wereldkeukens,-kruiden,-pasta-en-rijst/couscous,-quinoa-en-bulgur/"
+    },
+    {
+     "count": 34,
+     "catId": "006038",
+     "name": "Midden-Oosterse keuken",
+     "friendlyUrl": "wereldkeukens,-kruiden,-pasta-en-rijst/middenoosterse-keuken/"
+    },
+    {
+     "count": 14,
+     "catId": "004988",
+     "name": "Hollandse keuken",
+     "friendlyUrl": "wereldkeukens,-kruiden,-pasta-en-rijst/hollandse-keuken/"
+    },
+    {
+     "count": 68,
+     "catId": "005014",
+     "name": "Meer wereldkeukens",
+     "friendlyUrl": "wereldkeukens,-kruiden,-pasta-en-rijst/meer-wereldkeukens/"
+    }
+   ],
+   "products": [
+    {
+     "id": "703728ZK",
+     "title": "Knorr Mac & Cheese Maaltijd Mix 64g",
+     "subtitle": null,
+     "brand": "Knorr",
+     "ean": "8721201953897",
+     "link": "/producten/knorr-mac-cheese-maaltijd-mix-64g-703728ZK"
+    },
+    {
+     "id": "220631ZK",
+     "title": "Jumbo Kroepoek Naturel 66 g",
+     "subtitle": "66 g",
+     "brand": "Jumbo",
+     "ean": "8726900012630",
+     "link": "/producten/jumbo-kroepoek-naturel-66-g-220631ZK"
+    },
+    {
+     "id": "762807ZK",
+     "title": "MAGGI Kruidenmix Air Fryer Crispy Bloemkool 40 g",
+     "subtitle": null,
+     "brand": "Maggi",
+     "ean": "8445292683944",
+     "link": "/producten/maggi-kruidenmix-air-fryer-crispy-bloemkool-40-g-762807ZK"
+    },
+    {
+     "id": "218376DS",
+     "title": "Jumbo Tomatenblokjes 400 g",
+     "subtitle": "400 g",
+     "brand": "Jumbo",
+     "ean": "8718452504497",
+     "link": "/producten/jumbo-tomatenblokjes-400-g-218376DS"
+    },
+    {
+     "id": "714721ZK",
+     "title": "Jumbo Penne Durum Tarwe 500 g",
+     "subtitle": "500 g",
+     "brand": "Jumbo",
+     "ean": "8718452931811",
+     "link": "/producten/jumbo-penne-durum-tarwe-500-g-714721ZK"
+    },
+    {
+     "id": "703740ZK",
+     "title": "Knorr Sweet & Sour Maaltijd Mix 59g",
+     "subtitle": null,
+     "brand": "Knorr",
+     "ean": "8721201955914",
+     "link": "/producten/knorr-sweet-sour-maaltijd-mix-59g-703740ZK"
+    },
+    {
+     "id": "719353ZK",
+     "title": "Jumbo Macaroni Vlugkokend 500 g",
+     "subtitle": "500 g",
+     "brand": "Jumbo",
+     "ean": "8718452931842",
+     "link": "/producten/jumbo-macaroni-vlugkokend-500-g-719353ZK"
+    },
+    {
+     "id": "94842DS",
+     "title": "Jumbo Witte Snelkookrijst Voordeelverpakking 1 kg",
+     "subtitle": "1 kg",
+     "brand": "Jumbo",
+     "ean": "8718452548545",
+     "link": "/producten/jumbo-witte-snelkookrijst-voordeelverpakking-1-kg-94842DS"
+    },
+    {
+     "id": "714719ZK",
+     "title": "Jumbo Spaghetti Vlugkokend 500 g",
+     "subtitle": "500 g",
+     "brand": "Jumbo",
+     "ean": "8718452931835",
+     "link": "/producten/jumbo-spaghetti-vlugkokend-500-g-714719ZK"
+    },
+    {
+     "id": "506057DS",
+     "title": "Jumbo Tomatenpuree 4 x 140 g",
+     "subtitle": "4 x 140 g",
+     "brand": "Jumbo",
+     "ean": "8718452627752",
+     "link": "/producten/jumbo-tomatenpuree-4-x-140-g-506057DS"
+    },
+    {
+     "id": "220628ZK",
+     "title": "Jumbo Cassave Kroepoek 75 g",
+     "subtitle": "75 g",
+     "brand": "Jumbo",
+     "ean": "8718452361847",
+     "link": "/producten/jumbo-cassave-kroepoek-75-g-220628ZK"
+    },
+    {
+     "id": "778049ZK",
+     "title": "Jumbo Large Tortilla Naturel 12 Stuks",
+     "subtitle": "740 g",
+     "brand": "Jumbo",
+     "ean": "8726900010537",
+     "link": "/producten/jumbo-large-tortilla-naturel-12-stuks-778049ZK"
+    },
+    {
+     "id": "433340BAK",
+     "title": "Jumbo Milde Satésaus 500 g",
+     "subtitle": "500 g",
+     "brand": "Jumbo",
+     "ean": "8718452896370",
+     "link": "/producten/jumbo-milde-satesaus-500-g-433340BAK"
+    },
+    {
+     "id": "79839FLS",
+     "title": "Inproba Gehakte Knoflook 200 g",
+     "subtitle": null,
+     "brand": "Inproba",
+     "ean": "8710518731885",
+     "link": "/producten/inproba-gehakte-knoflook-200-g-79839FLS"
+    },
+    {
+     "id": "186364ZK",
+     "title": "Jumbo Basmati Rijst Voordeelverpakking 1 kg",
+     "subtitle": "1 kg",
+     "brand": "Jumbo",
+     "ean": "8726900044662",
+     "link": "/producten/jumbo-basmati-rijst-voordeelverpakking-1-kg-186364ZK"
+    },
+    {
+     "id": "723887PAK",
+     "title": "Jumbo Tomaten Gezeefd Passata 500 g",
+     "subtitle": "500 g",
+     "brand": "Jumbo",
+     "ean": "8718452504435",
+     "link": "/producten/jumbo-tomaten-gezeefd-passata-500-g-723887PAK"
+    },
+    {
+     "id": "57014PAK",
+     "title": "Jumbo à la Minute Aardappelpuree 3 x 60 g",
+     "subtitle": "3 x 60 g",
+     "brand": "Jumbo",
+     "ean": "8711715823748",
+     "link": "/producten/jumbo-a-la-minute-aardappelpuree-3-x-60-g-57014PAK"
+    },
+    {
+     "id": "646183POT",
+     "title": "Jumbo Pastasaus Traditioneel 510 g",
+     "subtitle": "510 g",
+     "brand": "Jumbo",
+     "ean": "8718452876617",
+     "link": "/producten/jumbo-pastasaus-traditioneel-510-g-646183POT"
+    },
+    {
+     "id": "485371BAK",
+     "title": "Jumbo Biologische Verse Gember",
+     "subtitle": null,
+     "brand": "Jumbo",
+     "ean": "8718452633517",
+     "link": "/producten/jumbo-biologische-verse-gember-485371BAK"
+    },
+    {
+     "id": "443279CUP",
+     "title": "Jumbo Gebakken Uitjes 150 g",
+     "subtitle": "150 g",
+     "brand": "Jumbo",
+     "ean": "8718452563715",
+     "link": "/producten/jumbo-gebakken-uitjes-150-g-443279CUP"
+    },
+    {
+     "id": "439989ZK",
+     "title": "Knorr Maaltijdmix Ovenpasta Ham-Kaas 60 g",
+     "subtitle": "60 g",
+     "brand": "Knorr",
+     "ean": "8710522987766",
+     "link": "/producten/knorr-maaltijdmix-ovenpasta-ham-kaas-60-g-439989ZK"
+    },
+    {
+     "id": "717144ZK",
+     "title": "Jumbo Fusilli 500 g",
+     "subtitle": "500 g",
+     "brand": "Jumbo",
+     "ean": "8718452931859",
+     "link": "/producten/jumbo-fusilli-500-g-717144ZK"
+    },
+    {
+     "id": "779112ZK",
+     "title": "Jumbo Large Tortilla Volkoren 6 Stuks",
+     "subtitle": "370 g",
+     "brand": "Jumbo",
+     "ean": "8726900010544",
+     "link": "/producten/jumbo-large-tortilla-volkoren-6-stuks-779112ZK"
+    },
+    {
+     "id": "748613DS",
+     "title": "Jumbo Mix voor Spaghetti & Macaroni 40 g",
+     "subtitle": "40 g",
+     "brand": "Jumbo",
+     "ean": "8718452992393",
+     "link": "/producten/jumbo-mix-voor-spaghetti-macaroni-40-g-748613DS"
+    },
+    {
+     "id": "436630DS",
+     "title": "Jumbo Witte Snelkookrijst 400 g",
+     "subtitle": "400 g",
+     "brand": "Jumbo",
+     "ean": "8718452548538",
+     "link": "/producten/jumbo-witte-snelkookrijst-400-g-436630DS"
+    },
+    {
+     "id": "778047ZK",
+     "title": "Jumbo Medium Tortilla Volkoren 8 Stuks",
+     "subtitle": "320 g",
+     "brand": "Jumbo",
+     "ean": "8726900010568",
+     "link": "/producten/jumbo-medium-tortilla-volkoren-8-stuks-778047ZK"
+    }
+   ]
+  }
+ }
+}

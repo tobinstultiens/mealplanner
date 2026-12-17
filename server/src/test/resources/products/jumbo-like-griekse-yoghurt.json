@@ -1,0 +1,129 @@
+{
+ "data": {
+  "searchProducts": {
+   "count": 33,
+   "products": [
+    {
+     "id": "428922BKR",
+     "title": "Campina Griekse Stijl Yoghurt 2% Vet 1 kg",
+     "subtitle": "1 kg",
+     "brand": "Campina",
+     "ean": "8712800100775",
+     "link": "/producten/campina-griekse-stijl-yoghurt-2-vet-1-kg-428922BKR"
+    },
+    {
+     "id": "777323POT",
+     "title": "Dodoni Authentieke Griekse Yoghurt 10% Vet 1 kg",
+     "subtitle": null,
+     "brand": "Dodoni",
+     "ean": "5201168415865",
+     "link": "/producten/dodoni-authentieke-griekse-yoghurt-10-vet-1-kg-777323POT"
+    },
+    {
+     "id": "736026CUP",
+     "title": "Campina High Protein Greek-Style Yoghurt 5% Fat 450 g",
+     "subtitle": "450 g",
+     "brand": "Campina",
+     "ean": "8712800011989",
+     "link": "/producten/campina-high-protein-greek-style-yoghurt-5-fat-450-g-736026CUP"
+    },
+    {
+     "id": "293850EM",
+     "title": "Jumbo Yoghurt Griekse Stijl Naturel 10% Vet 1KG",
+     "subtitle": "1000 g",
+     "brand": "Jumbo",
+     "ean": "8718452520671",
+     "link": "/producten/jumbo-yoghurt-griekse-stijl-naturel-10-vet-1kg-293850EM"
+    },
+    {
+     "id": "257455BKR",
+     "title": "Dodoni Authentieke Griekse Yoghurt 5% Vet 500 g",
+     "subtitle": "500 g",
+     "brand": "Dodoni",
+     "ean": "5201168418125",
+     "link": "/producten/dodoni-authentieke-griekse-yoghurt-5-vet-500-g-257455BKR"
+    },
+    {
+     "id": "736025CUP",
+     "title": "Campina High Protein Greek Style Yoghurt 1,5 % Fat 450 g",
+     "subtitle": "450 g",
+     "brand": "Campina",
+     "ean": "8712800011996",
+     "link": "/producten/campina-high-protein-greek-style-yoghurt-1,5-fat-450-g-736025CUP"
+    },
+    {
+     "id": "612036EM",
+     "title": "Jumbo Yoghurt Griekse Stijl 0,1% Vet 1 kg",
+     "subtitle": "1 kg",
+     "brand": "Jumbo",
+     "ean": "8718452820047",
+     "link": "/producten/jumbo-yoghurt-griekse-stijl-0,1-vet-1-kg-612036EM"
+    },
+    {
+     "id": "577802CUP",
+     "title": "Dodoni Authentieke Griekse Yoghurt 10% Vet 170 g",
+     "subtitle": null,
+     "brand": "Dodoni",
+     "ean": "5201168415803",
+     "link": "/producten/dodoni-authentieke-griekse-yoghurt-10-vet-170-g-577802CUP"
+    },
+    {
+     "id": "577793CUP",
+     "title": "Dodoni Authentieke Griekse Yoghurt 0% Vet 170 g",
+     "subtitle": "170 g",
+     "brand": "Dodoni",
+     "ean": "5201168415810",
+     "link": "/producten/dodoni-authentieke-griekse-yoghurt-0-vet-170-g-577793CUP"
+    },
+    {
+     "id": "561928PAK",
+     "title": "Jumbo Yoghurt Griekse Stijl Honing 4 x 150 g",
+     "subtitle": "4 x 150 g",
+     "brand": "Jumbo",
+     "ean": "8718452724536",
+     "link": "/producten/jumbo-yoghurt-griekse-stijl-honing-4-x-150-g-561928PAK"
+    },
+    {
+     "id": "430618EM",
+     "title": "Jumbo Yoghurt Griekse Stijl Aardbei 1 kg",
+     "subtitle": "1000 g",
+     "brand": "Jumbo",
+     "ean": "8718452528561",
+     "link": "/producten/jumbo-yoghurt-griekse-stijl-aardbei-1-kg-430618EM"
+    },
+    {
+     "id": "738866PAK",
+     "title": "Jumbo Yoghurt Griekse Stijl Naturel 4 x 150 g",
+     "subtitle": "4 x 150 g",
+     "brand": "Jumbo",
+     "ean": "8718452969364",
+     "link": "/producten/jumbo-yoghurt-griekse-stijl-naturel-4-x-150-g-738866PAK"
+    },
+    {
+     "id": "430751EM",
+     "title": "Jumbo Yoghurt Griekse Stijl Perzik Passievrucht 1 kg",
+     "subtitle": "1000 g",
+     "brand": "Jumbo",
+     "ean": "8718452528578",
+     "link": "/producten/jumbo-yoghurt-griekse-stijl-perzik-passievrucht-1-kg-430751EM"
+    },
+    {
+     "id": "257407BKR",
+     "title": "Dodoni Authentieke Griekse Yoghurt 0% Vet 500 g",
+     "subtitle": null,
+     "brand": "Dodoni",
+     "ean": "5201168418118",
+     "link": "/producten/dodoni-authentieke-griekse-yoghurt-0-vet-500-g-257407BKR"
+    },
+    {
+     "id": "500820EM",
+     "title": "Jumbo Yoghurt Griekse Stijl Vanille 1 kg",
+     "subtitle": "1 kg",
+     "brand": "Jumbo",
+     "ean": "8718452635207",
+     "link": "/producten/jumbo-yoghurt-griekse-stijl-vanille-1-kg-500820EM"
+    }
+   ]
+  }
+ }
+}

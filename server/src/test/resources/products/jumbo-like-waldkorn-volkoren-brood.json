@@ -1,0 +1,419 @@
+{
+ "data": {
+  "searchProducts": {
+   "start": 0,
+   "count": 35,
+   "categoryId": "",
+   "breadcrumbs": [],
+   "categoryTiles": [],
+   "facets": [
+    {
+     "key": "category",
+     "displayName": "Categorieën",
+     "values": [
+      {
+       "id": "005200",
+       "count": 32,
+       "name": "Brood en gebak",
+       "parent": "",
+       "friendlyUrl": "brood-en-gebak/?searchType=keyword&searchTerms=waldkorn volkoren brood",
+       "selected": false
+      },
+      {
+       "id": "brg_dyn_lzxc7b7oh2",
+       "count": 25,
+       "name": "Bewuste voeding",
+       "parent": "producten",
+       "friendlyUrl": "bewuste-voeding/?searchType=keyword&searchTerms=waldkorn volkoren brood",
+       "selected": false
+      },
+      {
+       "id": "SG7",
+       "count": 2,
+       "name": "Ontbijt, broodbeleg en bakproducten",
+       "parent": "",
+       "friendlyUrl": "ontbijt,-broodbeleg-en-bakproducten/?searchType=keyword&searchTerms=waldkorn volkoren brood",
+       "selected": false
+      },
+      {
+       "id": "SG5",
+       "count": 1,
+       "name": "Wereldkeukens, kruiden, pasta en rijst",
+       "parent": "",
+       "friendlyUrl": "wereldkeukens,-kruiden,-pasta-en-rijst/?searchType=keyword&searchTerms=waldkorn volkoren brood",
+       "selected": false
+      },
+      {
+       "id": "SG6",
+       "count": 1,
+       "name": "Diepvries",
+       "parent": "",
+       "friendlyUrl": "diepvries/?searchType=keyword&searchTerms=waldkorn volkoren brood",
+       "selected": false
+      }
+     ]
+    },
+    {
+     "key": "Merken",
+     "displayName": "Merken",
+     "values": [
+      {
+       "id": "Jumbo",
+       "count": 16,
+       "name": "Jumbo",
+       "parent": null,
+       "friendlyUrl": "jumbo/?searchType=keyword&searchTerms=waldkorn volkoren brood",
+       "selected": false
+      },
+      {
+       "id": "Merkloos",
+       "count": 8,
+       "name": "Merkloos",
+       "parent": null,
+       "friendlyUrl": "merkloos/?searchType=keyword&searchTerms=waldkorn volkoren brood",
+       "selected": false
+      },
+      {
+       "id": "Soma",
+       "count": 5,
+       "name": "Soma",
+       "parent": null,
+       "friendlyUrl": "soma/?searchType=keyword&searchTerms=waldkorn volkoren brood",
+       "selected": false
+      },
+      {
+       "id": "Jumbo's",
+       "count": 2,
+       "name": "Jumbo's",
+       "parent": null,
+       "friendlyUrl": "jumbos/?searchType=keyword&searchTerms=waldkorn volkoren brood",
+       "selected": false
+      },
+      {
+       "id": "Koopmans",
+       "count": 1,
+       "name": "Koopmans",
+       "parent": null,
+       "friendlyUrl": "koopmans/?searchType=keyword&searchTerms=waldkorn volkoren brood",
+       "selected": false
+      },
+      {
+       "id": "Molensteen",
+       "count": 1,
+       "name": "Molensteen",
+       "parent": null,
+       "friendlyUrl": "molensteen/?searchType=keyword&searchTerms=waldkorn volkoren brood",
+       "selected": false
+      },
+      {
+       "id": "Neutraal (merkloos)",
+       "count": 1,
+       "name": "Neutraal (merkloos)",
+       "parent": null,
+       "friendlyUrl": "neutraal-merkloos/?searchType=keyword&searchTerms=waldkorn volkoren brood",
+       "selected": false
+      },
+      {
+       "id": "Souq",
+       "count": 1,
+       "name": "Souq",
+       "parent": null,
+       "friendlyUrl": "souq/?searchType=keyword&searchTerms=waldkorn volkoren brood",
+       "selected": false
+      }
+     ]
+    },
+    {
+     "key": "Aanbiedingen",
+     "displayName": "Aanbiedingen",
+     "values": [
+      {
+       "id": "Alle aanbiedingen",
+       "count": 5,
+       "name": "Alle aanbiedingen",
+       "parent": null,
+       "friendlyUrl": "alle-aanbiedingen/?searchType=keyword&searchTerms=waldkorn volkoren brood",
+       "selected": false
+      },
+      {
+       "id": "Korting op je bezorging",
+       "count": 0,
+       "name": "Korting op je bezorging",
+       "parent": null,
+       "friendlyUrl": "?searchType=keyword&searchTerms=waldkorn volkoren brood&filters=Aanbiedingen:Korting op je bezorging",
+       "selected": false
+      }
+     ]
+    },
+    {
+     "key": "Dieetvoorkeur",
+     "displayName": "Dieetvoorkeur",
+     "values": [
+      {
+       "id": "Plantaardig",
+       "count": 5,
+       "name": "Plantaardig",
+       "parent": null,
+       "friendlyUrl": "?searchType=keyword&searchTerms=waldkorn volkoren brood&filters=Dieetvoorkeur:Plantaardig",
+       "selected": false
+      },
+      {
+       "id": "Eiwitrijk",
+       "count": 1,
+       "name": "Eiwitrijk",
+       "parent": null,
+       "friendlyUrl": "?searchType=keyword&searchTerms=waldkorn volkoren brood&filters=Dieetvoorkeur:Eiwitrijk",
+       "selected": false
+      },
+      {
+       "id": "Geschikt bij lactoseintolerantie",
+       "count": 1,
+       "name": "Geschikt bij lactoseintolerantie",
+       "parent": null,
+       "friendlyUrl": "?searchType=keyword&searchTerms=waldkorn volkoren brood&filters=Dieetvoorkeur:Geschikt bij lactoseintolerantie",
+       "selected": false
+      },
+      {
+       "id": "Koolhydraatrijk",
+       "count": 1,
+       "name": "Koolhydraatrijk",
+       "parent": null,
+       "friendlyUrl": "?searchType=keyword&searchTerms=waldkorn volkoren brood&filters=Dieetvoorkeur:Koolhydraatrijk",
+       "selected": false
+      },
+      {
+       "id": "Vrij van lactose",
+       "count": 1,
+       "name": "Vrij van lactose",
+       "parent": null,
+       "friendlyUrl": "?searchType=keyword&searchTerms=waldkorn volkoren brood&filters=Dieetvoorkeur:Vrij van lactose",
+       "selected": false
+      }
+     ]
+    },
+    {
+     "key": "Diepvries brood",
+     "displayName": "Diepvries brood",
+     "values": [
+      {
+       "id": "Nee",
+       "count": 1,
+       "name": "Nee",
+       "parent": null,
+       "friendlyUrl": "?searchType=keyword&searchTerms=waldkorn volkoren brood&filters=Diepvries brood:Nee",
+       "selected": false
+      }
+     ]
+    },
+    {
+     "key": "Home baked",
+     "displayName": "Home baked",
+     "values": [
+      {
+       "id": "Nee",
+       "count": 1,
+       "name": "Nee",
+       "parent": null,
+       "friendlyUrl": "?searchType=keyword&searchTerms=waldkorn volkoren brood&filters=Home baked:Nee",
+       "selected": false
+      }
+     ]
+    }
+   ],
+   "products": [
+    {
+     "id": "779538STK",
+     "title": "Waldkorn - Volkoren Brood",
+     "subtitle": null,
+     "brand": "Merkloos",
+     "ean": "8726900077509",
+     "link": "/producten/waldkorn-volkoren-brood-779538STK"
+    },
+    {
+     "id": "779542STK",
+     "title": "Waldkorn - Volkoren Brood - Half",
+     "subtitle": null,
+     "brand": "Merkloos",
+     "ean": "8726900077516",
+     "link": "/producten/waldkorn-volkoren-brood-half-779542STK"
+    },
+    {
+     "id": "779533STK",
+     "title": "Waldkorn - Meergranenbrood Bruin",
+     "subtitle": null,
+     "brand": "Merkloos",
+     "ean": "8726900077530",
+     "link": "/producten/waldkorn-meergranenbrood-bruin-779533STK"
+    },
+    {
+     "id": "317238STK",
+     "title": "Jumbo - Volkoren Brood Koolhydraatarm - Half",
+     "subtitle": null,
+     "brand": "Jumbo",
+     "ean": "8718452610938",
+     "link": "/producten/jumbo-volkoren-brood-koolhydraatarm-half-317238STK"
+    },
+    {
+     "id": "524202STK",
+     "title": "Jumbo's - Schotel Volkoren - Verlaagd Koolhydraat - Knapperig en Vers",
+     "subtitle": null,
+     "brand": "Jumbo's",
+     "ean": "8718452891528",
+     "link": "/producten/jumbo-s-schotel-volkoren-verlaagd-koolhydraat-knapperig-en-vers-524202STK"
+    },
+    {
+     "id": "430651STK",
+     "title": "Jumbo - Rond Fijn Volkoren - Knapperig en Vers",
+     "subtitle": null,
+     "brand": "Jumbo",
+     "ean": "8718452891436",
+     "link": "/producten/jumbo-rond-fijn-volkoren-knapperig-en-vers-430651STK"
+    },
+    {
+     "id": "779492STK",
+     "title": "Jumbo Fijn Volkoren - Heel",
+     "subtitle": null,
+     "brand": "Jumbo",
+     "ean": "8726900077486",
+     "link": "/producten/jumbo-fijn-volkoren-heel-779492STK"
+    },
+    {
+     "id": "705295ZK",
+     "title": "Fijn Volkorenbrood",
+     "subtitle": null,
+     "brand": "Neutraal (merkloos)",
+     "ean": "8718452706761",
+     "link": "/producten/fijn-volkorenbrood-705295ZK"
+    },
+    {
+     "id": "463665STK",
+     "title": "Jumbo's - Schotel Meergranen Volkoren - Knapperig en Vers",
+     "subtitle": null,
+     "brand": "Jumbo's",
+     "ean": "8718452891511",
+     "link": "/producten/jumbo-s-schotel-meergranen-volkoren-knapperig-en-vers-463665STK"
+    },
+    {
+     "id": "779506STK",
+     "title": "Waldkorn - Meergranen Brood - Half",
+     "subtitle": null,
+     "brand": "Merkloos",
+     "ean": "8726900077523",
+     "link": "/producten/waldkorn-meergranen-brood-half-779506STK"
+    },
+    {
+     "id": "631885STK",
+     "title": "Jumbo - Boeren Tijger Volkoren",
+     "subtitle": null,
+     "brand": "Jumbo",
+     "ean": "8718452811632",
+     "link": "/producten/jumbo-boeren-tijger-volkoren-631885STK"
+    },
+    {
+     "id": "221360STK",
+     "title": "Jumbo - Boeren Tijger Volkoren - Knapperig en Vers",
+     "subtitle": null,
+     "brand": "Jumbo",
+     "ean": "8718452891337",
+     "link": "/producten/jumbo-boeren-tijger-volkoren-knapperig-en-vers-221360STK"
+    },
+    {
+     "id": "430634STK",
+     "title": "Jumbo - Rond Fijn Volkoren - Half - Knapperig en Vers",
+     "subtitle": null,
+     "brand": "Jumbo",
+     "ean": "8718452891429",
+     "link": "/producten/jumbo-rond-fijn-volkoren-half-knapperig-en-vers-430634STK"
+    },
+    {
+     "id": "631837STK",
+     "title": "Jumbo - Boeren Tijgerbrood Volkoren - Half",
+     "subtitle": null,
+     "brand": "Jumbo",
+     "ean": "8718452811649",
+     "link": "/producten/jumbo-boeren-tijgerbrood-volkoren-half-631837STK"
+    },
+    {
+     "id": "779500STK",
+     "title": "  Jumbo - Fijn Volkoren - Half",
+     "subtitle": null,
+     "brand": "Jumbo",
+     "ean": "8726900077493",
+     "link": "/producten/jumbo-fijn-volkoren-half-779500STK"
+    },
+    {
+     "id": "430630STK",
+     "title": "Jumbo - Rond Grof Volkoren - Knapperig en Vers",
+     "subtitle": null,
+     "brand": "Jumbo",
+     "ean": "8718452891412",
+     "link": "/producten/jumbo-rond-grof-volkoren-knapperig-en-vers-430630STK"
+    },
+    {
+     "id": "430736STK",
+     "title": "Jumbo - Boeren Donker Volkoren Meergranen - Knapperig en Vers",
+     "subtitle": null,
+     "brand": "Jumbo",
+     "ean": "8718452891504",
+     "link": "/producten/jumbo-boeren-donker-volkoren-meergranen-knapperig-en-vers-430736STK"
+    },
+    {
+     "id": "227520STK",
+     "title": "Jumbo - Volkoren Boeren Tijger - Half - Knapperig en Vers",
+     "subtitle": null,
+     "brand": "Jumbo",
+     "ean": "8718452891344",
+     "link": "/producten/jumbo-volkoren-boeren-tijger-half-knapperig-en-vers-227520STK"
+    },
+    {
+     "id": "430616STK",
+     "title": "Jumbo - Rond Korn Volkoren - Knapperig en Vers",
+     "subtitle": null,
+     "brand": "Jumbo",
+     "ean": "8718452891405",
+     "link": "/producten/jumbo-rond-korn-volkoren-knapperig-en-vers-430616STK"
+    },
+    {
+     "id": "705246ZK",
+     "title": "Jumbo - Tostibrood Volkoren - Half",
+     "subtitle": null,
+     "brand": "Jumbo",
+     "ean": "8718452798988",
+     "link": "/producten/jumbo-tostibrood-volkoren-half-705246ZK"
+    },
+    {
+     "id": "407164KRT",
+     "title": "Jumbo - Stevig Volkoren Zonnepit - Knapperig en Vers",
+     "subtitle": null,
+     "brand": "Jumbo",
+     "ean": "8718452891368",
+     "link": "/producten/jumbo-stevig-volkoren-zonnepit-knapperig-en-vers-407164KRT"
+    },
+    {
+     "id": "430733STK",
+     "title": "Jumbo - Boeren Donker Volkoren Meergranen - Half",
+     "subtitle": null,
+     "brand": "Jumbo",
+     "ean": "8718452891498",
+     "link": "/producten/jumbo-boeren-donker-volkoren-meergranen-half-430733STK"
+    },
+    {
+     "id": "797363STK",
+     "title": "Borrelbrood Ui Peterselie 350 g",
+     "subtitle": "350 g",
+     "brand": "Merkloos",
+     "ean": "8718927189655",
+     "link": "/producten/borrelbrood-ui-peterselie-350-g-797363STK"
+    },
+    {
+     "id": "430675STK",
+     "title": "Jumbo - Boeren Pompoen Volkoren - Knapperig en Vers",
+     "subtitle": null,
+     "brand": "Jumbo",
+     "ean": "8718452891450",
+     "link": "/producten/jumbo-boeren-pompoen-volkoren-knapperig-en-vers-430675STK"
+    }
+   ]
+  }
+ }
+}

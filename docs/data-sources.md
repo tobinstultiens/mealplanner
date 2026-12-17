@@ -1275,3 +1275,142 @@ column where it says so.
   agent as the offers, and give up quietly (say "Jumbo did not answer") on any answer that is not a 200 with `data`. The
   endpoint is the site's own and may change without notice; the tables are free text, so every value read has to be
   checked (a missing fibre is not 0) and nothing may be guessed.
+
+## Scanning a product and finding ones like it (issue 702)
+
+For the scan in the shop (issue 674, the third board of the mock-up): the scanned product on top, "Products like it:
+<word>" with "Change", and the stores' products under it with the difference against it. Found out on 17 December 2026
+from **32 requests** to the stores' public routes (AH 21, Jumbo 11), one at a time, at least 2.5 seconds apart, with the
+headers the server sends itself (AH: the anonymous token, `User-Agent: Appie/8.60.0`, `x-application: AHWEBSHOP`;
+Jumbo: the browser `User-Agent` and the two `apollographql-client-*` headers of "Jumbo: search and product data"), no
+login, no cookie, nothing that names the owner, this project or this machine. **None was refused or slowed**: all 200,
+in 0.09 to 0.59 seconds. One AH answer was lost to a full disk on this machine and asked again, so AH's count has it
+twice. The answers are under `server/src/test/resources/products/` (`ah-gtin-*`, `ah-like-*`, `ah-shelf-*`,
+`jumbo-ean-*`, `jumbo-like-*`, `jumbo-shelf-*`): AH's cut to the fields read here, Jumbo's as answered (cut to 15
+products and the fields of a title where the earlier look recorded them: `jumbo-like-griekse-yoghurt`, `-pindakaas`,
+`-havermout`, `-coca-cola`); each request body is the `SEARCH_QUERY` of `JumboProducts` with the fields named below.
+`LikeProductsLookTest` checks this section against them.
+
+### The findings
+
+1. **Jumbo answers a barcode.** `SearchMobileProducts` with the barcode as `searchTerms` (`searchType: "keyword"`, as for
+   a word) returns that product alone (`count` 1, the same `ean`) for both barcodes tried (`8726900010537`, a Jumbo
+   tortilla; `8712800100775`, a Campina yoghurt that Jumbo and AH both sell). It is the call `JumboProducts` already
+   makes, so no other operation is needed; the answer holds the table too when the query asks for it (the recorded ones
+   did not, to stay small). Not tried: a barcode Jumbo does not have (`count` 0 is expected), 12 or 14 digits.
+2. **AH's barcode route names the shelf.** `GET /mobile-services/product/search/v1/gtin/<barcode>` gives, besides what
+   `AhProducts.barcode` reads, `mainCategory` and `subCategory` as Dutch text: the wraps (`7311310331276`) are
+   "Pasta, rijst, wereldkeuken" / "Taco, tortilla, wrap, burrito"; the Campina yoghurt "Zuivel, eieren" / "Griekse
+   yoghurt"; Coca-Cola Zero (`5000112646719`) "Frisdrank, sappen, water" / "Cola zero, suikervrij, light". Every product
+   of a search answer has the same two fields. No id comes with the names.
+3. **AH's search can be narrowed to a shelf.** Its answer has `filters`; the one with `id` `taxonomy` ("Soort") lists
+   the shelves of the matches as `{id, label, count}` (for "tortilla wraps": `1618` "Taco, tortilla, wrap, burrito" 24,
+   `4182` "Mexicaanse keuken" 32, `44383` "Groentewraps" 7, ...: a product is in more than one, at different levels).
+   `&taxonomyId=<id>` on the same search route narrows it (24 of the 32 for the wraps, the count of the filter), and
+   **without `query`** it lists the whole shelf (`taxonomyId=1618`: 40 products, among them taco shells the word does not
+   find). One call either way, 15 a page (`size`; the answer gave 15 to 18 products to `size=15`: 4 of the 15 lists
+   had more, so the first 15 are read). So from a scan: the barcode (1 call), a search of a word for the id of the shelf
+   whose label is the `subCategory` (1 call, and it is the word's own list), the shelf (1 call).
+4. **Jumbo files a product under a group only; shelves can be walked.** The search answer has no category on a product
+   (the site's own product fields were not kept by the earlier look and no field was guessed), but it carries
+   `facets` (the one with `key` `category` lists the groups the matches are in: the barcode of the tortilla gives
+   "Wereldkeukens, kruiden, pasta en rijst", the yoghurt "Zuivel, boter en eieren", the word "tortilla wraps" ten groups
+   with the number in each), `breadcrumbs { text }`, `categoryId` and `categoryTiles { count catId name friendlyUrl }`.
+   A shelf is `searchType: "category"`, `searchTerms: "producten"` and `friendlyUrl: "<group>/<shelf>/"` as the facet or
+   tile gives it: it answers the shelf's products (24 to 26, `offSet` pages) and the tiles one level down. Picking the
+   group from the barcode's search again (`friendlyUrl` with the keyword search) shows no deeper tile. The wraps are
+   found at "Wereldkeukens, kruiden, pasta en rijst" (1807 products) > "Mexicaanse keuken" (107) > "Wraps en taco's"
+   (47) > "Wraps" (42): **one call per level, and a choice among 12 tiles at each**, which nothing but a person or a
+   word match can make. The tree's root (the site's `MobileCategoryAisles`) and the leaf "Wraps" were not asked.
+5. **The word is the same for both stores and tables come with it.** One call lists 24 to 27 products at Jumbo with
+   their tables; at AH one search and then a call per product for the values, as the comparison does.
+
+### The comparison
+
+The word is made by `likeWord` (in `LikeProductsLookTest`, to move to main) from a product's title and brand, below.
+"Same kind" was judged by hand on the first 15 products of each list (AH's list is cut at 15): the kind is named in the
+first column; a flavour, size, pack or fat percentage of the same kind counts, a different food does not. "Shelf" is
+the store's category (AH: `taxonomyId`; Jumbo: its shelf listing, tried for the wraps only, as it takes 3 or 4 calls and a
+choice at each level). The ones left out are in the test.
+
+| Scanned product (barcode) | Word by the rule | Jumbo, word | AH, word | AH, shelf | Jumbo, shelf |
+|---|---|---|---|---|---|
+| wraps: Santa Maria Tortilla Wraps Medium 8 Stuks 320 g (7311310331276) | `tortilla wraps` | 13 of 15 (a salsa, a meal kit) | 15 of 15 | 13 of 15 (2 taco-shell packs) | 15 of 15 (`wraps-en-tacos`) |
+| Greek yoghurt: Campina Griekse Stijl Yoghurt 2% Vet 1 kg (8712800100775) | `griekse yoghurt` | 15 of 15 | 15 of 15 | 15 of 15 | not tried |
+| cola zero: Coca-Cola Zero Sugar 6 x 1,5 L (5000112646856) | `zero sugar` | 4 of 15 (Fanta, Cruesli, Monster, Jumbo's drinks) | 2 of 15 (sauces, syrups, ice tea) | 15 of 15 (9 Coca-Cola, 3 Pepsi, 3 AH) | not tried |
+| bread: Waldkorn - Volkoren Brood (8726900077509) | `waldkorn volkoren brood` | 13 of 15 (2 multigrain) | 15 of 15 | 13 of 13 (the shelf has 13, all AH's own) | not tried |
+| peanut butter: Calvé Pindakaas Regular 350 g (8711200428953) | `pindakaas` | 15 of 15 | 15 of 15 (4 multi-packs) | 15 of 15 (9 multi-packs of Calvé's pot) | not tried |
+| cheese: Beemster Jong Belegen Kaas 6 Plakken 0,150 kg (8712243044452) | `jong belegen kaas` | 15 of 15 (6 are blocks) | 15 of 15 | 15 of 15 (slices only) | not tried |
+| oats: Quaker Havermout 600 gr (8710398507631) | `havermout` | 13 of 15 (a muesli, a wheat porridge) | 6 of 15 (8 protein bars, a porridge drink) | 15 of 15 | not tried |
+| **Together** (without the cola) | | **88 of 105** (84 of 90) | **83 of 105** (81 of 90) | **101 of 103** | |
+
+What the table says:
+
+- **The rule works where the name says what the product is** (six of seven words are what a person would type, and 15
+  of 15 at both stores for the yoghurt, peanut butter and cheese). It fails where the brand is the kind: "Coca-Cola Zero
+  Sugar" becomes `zero sugar`, which finds sauces and syrups. The recorded `coca cola` finds 15 colas at Jumbo, all
+  Coca-Cola's own (no other brand to compare with). Jumbo names with no brand in front (`Waldkorn - Volkoren Brood`, brand
+  field "Merkloos", or "Neutraal (merkloos)") keep the brand word in front: still found (15 of 15 at AH, 13 at Jumbo).
+- **The word finds what AH calls something else in too**: for oats AH's word lists protein bars that say
+  "havermout" in the name, 6 of 15.
+- **AH's shelf is the better list** (101 of 103) and the only one that saves the two failures, but it is **AH only**, takes
+  the barcode being known at AH, and its leaf can be narrow (13 products, all AH's own, for the Waldkorn loaf) or hold
+  other things (taco shells). Multi-packs of one product fill it (9 of 15 for peanut butter, 4 in the word's).
+- **Jumbo's shelf cannot be found from a scan** without a choice among tiles at each level; for the wraps, where it was
+  walked, it is as good as AH's.
+- **AH's titles name the same things in other words** (`Santa Maria Tortilla wraps original 8x medium`, `Campina Yoghurt
+  Griekse stijl 2%`): the rule makes `tortilla wraps` and `yoghurt griekse` of them (checked in the test), a different
+  order but a word AH finds.
+
+### The rule for the word
+
+From the title of the product as the store that knows it writes it, and its brand:
+
+1. Lower case; ` - ` (Jumbo's bakery names) is a space.
+2. Remove what is a pack or a count: a number with `g`, `gr`, `gram`, `kg`, `ml`, `cl`, `l`, `liter`, `stuks`, `stuk`,
+   `st`, `plakken`, `x` or `-pack` (`320 g`, `0,150 kg`, `8 Stuks`, `6 Plakken`, `8x`, `2-pack`), also as `6 x 1,5 L`,
+   and a number with `%` or `+` (`2%`, `48+`).
+3. Remove the brand when the title starts with it (the store's `brand` field), unless nothing is left.
+4. Remove the words that only size or dress a pack: `mini`, `medium`, `large`, `xl`, `original`, `regular`, `stijl`, `vet`,
+   `heel`, `half`, `voordeelverpakking`, `ca`.
+5. Keep the first three words that are left.
+
+The server issue that follows may add words to the list, but only from products like these: every word is a guess
+about what a person means.
+
+### Recommendation
+
+**Use the word, at both stores, for the first version.** One rule, one text the person can see and change, the same
+call that "Compare" already makes for a typed word (its stored lists, its seven days, its nightly run and the limit of
+5 new words a minute all apply), and it needs no category in the answer of either store. Of the two ways it is the one
+that works at Jumbo; AH's shelf is better but would be a second path that only AH has.
+
+- **What the person sees:** the scanned product with its values on top (from the store that knows the barcode); under
+  it "Products like it: tortilla wraps" with "Change"; below, both stores' products with the difference against the
+  scanned one, the better ones first. "Change" is a text field: the word typed is searched as any word of "Compare" is,
+  at both stores, and the line says the word that was used. When the list is poor the person sees it in the names and
+  changes the word; this is the answer to the failures above (`zero sugar` → `cola`).
+- **A barcode known at one store only:** the name and brand come from that store (Jumbo's `title` and `brand`; AH's
+  `title` and `brand` from the gtin route) and the word is made as above; the other store is asked for the word.
+  Known at neither: Open Food Facts is asked (its `product_name` and `brands`, the call of the label lookup) only when
+  the server has a contact set, and its name goes through the same rule; with no contact, or an unknown barcode, the
+  screen shows the barcode with the word field empty ("Type what it is") and nothing is searched until the person types.
+- **What the first scan costs:** at **Jumbo** 2 calls, the barcode and then the word, about 0.2 to 0.3 s each plus the
+  one second of its turn (the table of the scanned product comes with the barcode call): about 2 seconds. At **AH** the barcode
+  (1), the word's search (1) and the values of the products whose values are not stored (up to 15, one of them the
+  scanned product's if it is not in the list), each after the 0.5 s of AH's turn: up to 17 calls, about 10 to 12 seconds
+  when nothing is stored, and the barcode call alone when the word was fetched within 7 days and the values are kept. The two stores
+  are asked side by side, so the app can show Jumbo's part (`?stores=`) first.
+- **Not in the first version, and why:** AH's shelf. When the word's list at AH is mostly another shelf than the scanned
+  product's (the gtin route says it; for the cola 2 of 15, for oats 6 of 15) the shelf by `taxonomyId` would give a
+  better AH list for 2 calls more. A follow-up issue can add that if changing the word turns out to be needed too often.
+  Jumbo's shelf is not worth trying: it cannot be found from a scan.
+
+### Not found out
+
+- A barcode Jumbo has not got, a barcode of 12 or 14 digits at Jumbo, and whether Jumbo's barcode search finds a product
+  by an `ean` it lists only as a multi-pack's.
+- Whether AH's shelf list pages by `page` (the answer's `links.next` says so; not asked), and whether `taxonomyId` has
+  a parent to climb to (the filter lists levels together, with no parent field).
+- Jumbo's product field for its shelf, if the site's own query has one: the earlier look did not keep that query.
+- Whether the sites' terms allow this: the owner chose to go on (issue 702).

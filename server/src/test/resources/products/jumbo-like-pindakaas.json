@@ -1,0 +1,129 @@
+{
+ "data": {
+  "searchProducts": {
+   "count": 48,
+   "products": [
+    {
+     "id": "737614POT",
+     "title": "Whole Earth Crunchy Pindakaas 600 g",
+     "subtitle": "600 g",
+     "brand": "Whole Earth",
+     "ean": "8710532477431",
+     "link": "/producten/whole-earth-crunchy-pindakaas-600-g-737614POT"
+    },
+    {
+     "id": "783022POT",
+     "title": "Jumbo's Pindakaas Naturel 350 g",
+     "subtitle": "350 g",
+     "brand": "Jumbo's",
+     "ean": "8726900065032",
+     "link": "/producten/jumbo-s-pindakaas-naturel-350-g-783022POT"
+    },
+    {
+     "id": "730862POT",
+     "title": "Whole Earth Smooth Pindakaas 600 g",
+     "subtitle": "600 g",
+     "brand": "Whole Earth",
+     "ean": "8710532477417",
+     "link": "/producten/whole-earth-smooth-pindakaas-600-g-730862POT"
+    },
+    {
+     "id": "783023POT",
+     "title": "Jumbo's Pindakaas met Stukjes 350 g",
+     "subtitle": "350 g",
+     "brand": "Jumbo's",
+     "ean": "8726900065056",
+     "link": "/producten/jumbo-s-pindakaas-met-stukjes-350-g-783023POT"
+    },
+    {
+     "id": "668552POT",
+     "title": "Jumbo's 100% Pindakaas Naturel 600 g",
+     "subtitle": "600 g",
+     "brand": "Jumbo's",
+     "ean": "8718452861224",
+     "link": "/producten/jumbo-s-100-pindakaas-naturel-600-g-668552POT"
+    },
+    {
+     "id": "730861POT",
+     "title": "Whole Earth Crunchy Pindakaas 340 g",
+     "subtitle": "340 g",
+     "brand": "Whole Earth",
+     "ean": "8710532478940",
+     "link": "/producten/whole-earth-crunchy-pindakaas-340-g-730861POT"
+    },
+    {
+     "id": "216438STK",
+     "title": "Calvé Pindakaas Regular 350 g",
+     "subtitle": "350 g",
+     "brand": "Calvé",
+     "ean": "8711200428953",
+     "link": "/producten/calve-pindakaas-regular-350-g-216438STK"
+    },
+    {
+     "id": "216435STK",
+     "title": "Calvé Pindakaas Regular 650 g",
+     "subtitle": "650 g",
+     "brand": "Calvé",
+     "ean": "8711200431632",
+     "link": "/producten/calve-pindakaas-regular-650-g-216435STK"
+    },
+    {
+     "id": "668551POT",
+     "title": "Jumbo's 100% Pindakaas Naturel 350g",
+     "subtitle": "350 g",
+     "brand": "Jumbo's",
+     "ean": "8718452861309",
+     "link": "/producten/jumbo-s-100-pindakaas-naturel-350g-668551POT"
+    },
+    {
+     "id": "732032FLS",
+     "title": "Jumbo's 100% Pindakaas Naturel 300 g",
+     "subtitle": "300 g",
+     "brand": "Jumbo's",
+     "ean": "8718452982370",
+     "link": "/producten/jumbo-s-100-pindakaas-naturel-300-g-732032FLS"
+    },
+    {
+     "id": "783024POT",
+     "title": "Jumbo's Pindakaas Naturel 600 g",
+     "subtitle": "600 g",
+     "brand": "Jumbo's",
+     "ean": "8726900065049",
+     "link": "/producten/jumbo-s-pindakaas-naturel-600-g-783024POT"
+    },
+    {
+     "id": "216434STK",
+     "title": "Calvé Pindakaas Stukjes Pinda 650 g",
+     "subtitle": "650 g",
+     "brand": "Calvé",
+     "ean": "8711200431571",
+     "link": "/producten/calve-pindakaas-stukjes-pinda-650-g-216434STK"
+    },
+    {
+     "id": "216636STK",
+     "title": "Calvé Pindakaas Stukjes Pinda 350 g",
+     "subtitle": "350 g",
+     "brand": "Calvé",
+     "ean": "8711200430925",
+     "link": "/producten/calve-pindakaas-stukjes-pinda-350-g-216636STK"
+    },
+    {
+     "id": "668565EM",
+     "title": "Jumbo's 100% Pindakaas Naturel 1 kg",
+     "subtitle": "1 kg",
+     "brand": "Jumbo's",
+     "ean": "8718452861248",
+     "link": "/producten/jumbo-s-100-pindakaas-naturel-1-kg-668565EM"
+    },
+    {
+     "id": "216639STK",
+     "title": "Calvé Pindakaas Regular 1 kg",
+     "subtitle": null,
+     "brand": "Calvé",
+     "ean": "8711200432394",
+     "link": "/producten/calve-pindakaas-regular-1-kg-216639STK"
+    }
+   ]
+  }
+ }
+}

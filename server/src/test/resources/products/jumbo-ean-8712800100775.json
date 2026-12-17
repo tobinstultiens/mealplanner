@@ -1,0 +1,73 @@
+{
+ "data": {
+  "searchProducts": {
+   "start": 0,
+   "count": 1,
+   "categoryId": "",
+   "breadcrumbs": [],
+   "categoryTiles": [],
+   "facets": [
+    {
+     "key": "category",
+     "displayName": "Categorieën",
+     "values": [
+      {
+       "id": "SG8",
+       "count": 1,
+       "name": "Zuivel, boter en eieren",
+       "parent": "",
+       "friendlyUrl": "zuivel,-boter-en-eieren/?searchType=keyword&searchTerms=8712800100775",
+       "selected": false
+      }
+     ]
+    },
+    {
+     "key": "Aanbiedingen",
+     "displayName": "Aanbiedingen",
+     "values": [
+      {
+       "id": "Alle aanbiedingen",
+       "count": 0,
+       "name": "Alle aanbiedingen",
+       "parent": null,
+       "friendlyUrl": "alle-aanbiedingen/?searchType=keyword&searchTerms=8712800100775",
+       "selected": false
+      },
+      {
+       "id": "Korting op je bezorging",
+       "count": 1,
+       "name": "Korting op je bezorging",
+       "parent": null,
+       "friendlyUrl": "?searchType=keyword&searchTerms=8712800100775&filters=Aanbiedingen:Korting op je bezorging",
+       "selected": false
+      }
+     ]
+    },
+    {
+     "key": "Merken",
+     "displayName": "Merken",
+     "values": [
+      {
+       "id": "Campina",
+       "count": 1,
+       "name": "Campina",
+       "parent": null,
+       "friendlyUrl": "campina/?searchType=keyword&searchTerms=8712800100775",
+       "selected": false
+      }
+     ]
+    }
+   ],
+   "products": [
+    {
+     "id": "428922BKR",
+     "title": "Campina Griekse Stijl Yoghurt 2% Vet 1 kg",
+     "subtitle": "1 kg",
+     "brand": "Campina",
+     "ean": "8712800100775",
+     "link": "/producten/campina-griekse-stijl-yoghurt-2-vet-1-kg-428922BKR"
+    }
+   ]
+  }
+ }
+}

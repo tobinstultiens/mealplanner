@@ -1,0 +1,182 @@
+{
+ "page": {
+  "size": 15,
+  "totalElements": 39,
+  "totalPages": 3,
+  "number": 0
+ },
+ "products": [
+  {
+   "webshopId": 216237,
+   "title": "De Zaanse Hoeve Yoghurt Griekse stijl 10% vet",
+   "brand": "De Zaanse Hoeve",
+   "salesUnitSize": "1 kg",
+   "mainCategory": "Zuivel, eieren",
+   "subCategory": "Griekse yoghurt"
+  },
+  {
+   "webshopId": 407959,
+   "title": "De Zaanse Hoeve Yoghurt Griekse stijl 2% vet",
+   "brand": "De Zaanse Hoeve",
+   "salesUnitSize": "1 kg",
+   "mainCategory": "Zuivel, eieren",
+   "subCategory": "Griekse yoghurt"
+  },
+  {
+   "webshopId": 451172,
+   "title": "AH Biologisch Yoghurt Griekse stijl",
+   "brand": "AH Biologisch",
+   "salesUnitSize": "1 kg",
+   "mainCategory": "Zuivel, eieren",
+   "subCategory": "Griekse yoghurt"
+  },
+  {
+   "webshopId": 575467,
+   "title": "Dodoni Authentiek Griekse yoghurt 5% vet",
+   "brand": "Dodoni",
+   "salesUnitSize": "1 kg",
+   "mainCategory": "Zuivel, eieren",
+   "subCategory": "Griekse yoghurt"
+  },
+  {
+   "webshopId": 575465,
+   "title": "Dodoni Griekse yoghurt 0% vet",
+   "brand": "Dodoni",
+   "salesUnitSize": "1 kg",
+   "mainCategory": "Zuivel, eieren",
+   "subCategory": "Griekse yoghurt"
+  },
+  {
+   "webshopId": 419839,
+   "title": "AH Yoghurt Griekse stijl 10% vet",
+   "brand": "AH",
+   "salesUnitSize": "500 g",
+   "mainCategory": "Zuivel, eieren",
+   "subCategory": "Griekse yoghurt"
+  },
+  {
+   "webshopId": 585849,
+   "title": "Campina High protein Greek yoghurt 1,5% fat",
+   "brand": "Campina",
+   "salesUnitSize": "1 kg",
+   "mainCategory": "Zuivel, eieren",
+   "subCategory": "Griekse yoghurt"
+  },
+  {
+   "webshopId": 498204,
+   "title": "Campina Yoghurt Griekse stijl 2%",
+   "brand": "Campina",
+   "salesUnitSize": "1 kg",
+   "mainCategory": "Zuivel, eieren",
+   "subCategory": "Griekse yoghurt"
+  },
+  {
+   "webshopId": 469187,
+   "title": "Campina Griekse stijl yoghurt",
+   "brand": "Campina",
+   "salesUnitSize": "1 kg",
+   "mainCategory": "Zuivel, eieren",
+   "subCategory": "Griekse yoghurt"
+  },
+  {
+   "webshopId": 520130,
+   "title": "Arla Lactofree Griekse stijl yoghurt",
+   "brand": "Arla",
+   "salesUnitSize": "450 g",
+   "mainCategory": "Zuivel, eieren",
+   "subCategory": "Griekse yoghurt"
+  },
+  {
+   "webshopId": 575718,
+   "title": "Campina Griekse stijl yoghurt 1kg 2-pack",
+   "brand": "Campina",
+   "salesUnitSize": "2 stuks",
+   "mainCategory": "Zuivel, eieren",
+   "subCategory": "Griekse yoghurt"
+  },
+  {
+   "webshopId": 412578,
+   "title": "AH Yoghurt Griekse stijl",
+   "brand": "AH",
+   "salesUnitSize": "600 g",
+   "mainCategory": "Zuivel, eieren",
+   "subCategory": "Griekse yoghurt"
+  },
+  {
+   "webshopId": 609426,
+   "title": "Campina Yoghurt Griekse stijl 2% 2-pack",
+   "brand": "Campina",
+   "salesUnitSize": "2 stuks",
+   "mainCategory": "Zuivel, eieren",
+   "subCategory": "Griekse yoghurt"
+  },
+  {
+   "webshopId": 614747,
+   "title": "Arla Lactofree Griekse stijl yoghurt 3-pack",
+   "brand": "Arla",
+   "salesUnitSize": "3 stuks",
+   "mainCategory": "Zuivel, eieren",
+   "subCategory": "Griekse yoghurt"
+  },
+  {
+   "webshopId": 438678,
+   "title": "AH Yoghurt Griekse stijl",
+   "brand": "AH",
+   "salesUnitSize": "150 g",
+   "mainCategory": "Zuivel, eieren",
+   "subCategory": "Griekse yoghurt"
+  }
+ ],
+ "filters": [
+  {
+   "id": "brand",
+   "options": [
+    {
+     "id": "AH",
+     "label": "AH",
+     "count": 7
+    },
+    {
+     "id": "AH Biologisch",
+     "label": "AH Biologisch",
+     "count": 2
+    },
+    {
+     "id": "Arla",
+     "label": "Arla",
+     "count": 3
+    },
+    {
+     "id": "Campina",
+     "label": "Campina",
+     "count": 18
+    },
+    {
+     "id": "De Zaanse Hoeve",
+     "label": "De Zaanse Hoeve",
+     "count": 3
+    },
+    {
+     "id": "Dodoni",
+     "label": "Dodoni",
+     "count": 6
+    }
+   ]
+  },
+  {
+   "id": "taxonomy",
+   "options": [
+    {
+     "id": "9909",
+     "label": "Griekse yoghurt",
+     "count": 39
+    },
+    {
+     "id": "20878",
+     "label": "Yoghurt en skyr",
+     "count": 39
+    }
+   ]
+  }
+ ]
+}

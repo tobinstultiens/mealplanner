@@ -1,0 +1,256 @@
+{
+ "data": {
+  "searchProducts": {
+   "start": 0,
+   "count": 107,
+   "categoryId": "004940",
+   "breadcrumbs": [
+    {
+     "text": "Producten"
+    },
+    {
+     "text": "Wereldkeukens, kruiden, pasta en rijst"
+    },
+    {
+     "text": "Mexicaanse keuken"
+    }
+   ],
+   "categoryTiles": [
+    {
+     "count": 47,
+     "catId": "004945",
+     "name": "Wraps en taco's",
+     "friendlyUrl": "wereldkeukens,-kruiden,-pasta-en-rijst/mexicaanse-keuken/wraps-en-tacos/"
+    },
+    {
+     "count": 32,
+     "catId": "004944",
+     "name": "Salsa, sauzen en pepers",
+     "friendlyUrl": "wereldkeukens,-kruiden,-pasta-en-rijst/mexicaanse-keuken/salsa,-sauzen-en-pepers/"
+    },
+    {
+     "count": 9,
+     "catId": "004953",
+     "name": "Tortillachips",
+     "friendlyUrl": "wereldkeukens,-kruiden,-pasta-en-rijst/mexicaanse-keuken/tortillachips/"
+    },
+    {
+     "count": 19,
+     "catId": "004942",
+     "name": "Kruidenmixen",
+     "friendlyUrl": "wereldkeukens,-kruiden,-pasta-en-rijst/mexicaanse-keuken/kruidenmixen/"
+    }
+   ],
+   "products": [
+    {
+     "id": "619904ZK",
+     "title": "Knorr Wraps Wortel 6 stuks",
+     "subtitle": "240 g",
+     "brand": "Knorr",
+     "ean": "8720182761019",
+     "link": "/producten/knorr-wraps-wortel-6-stuks-619904ZK"
+    },
+    {
+     "id": "779132ZK",
+     "title": "Jumbo Medium Tortilla Naturel 8 Stuks",
+     "subtitle": "320 g",
+     "brand": "Jumbo",
+     "ean": "8726900010551",
+     "link": "/producten/jumbo-medium-tortilla-naturel-8-stuks-779132ZK"
+    },
+    {
+     "id": "439496ZK",
+     "title": "Knorr Maaltijdmix Chili con Carne 42 g",
+     "subtitle": "42 g",
+     "brand": "Knorr",
+     "ean": "8710522982587",
+     "link": "/producten/knorr-maaltijdmix-chili-con-carne-42-g-439496ZK"
+    },
+    {
+     "id": "703228ZK",
+     "title": "La Morena Gele Maïs Tortilla 250g",
+     "subtitle": null,
+     "brand": "La Morena",
+     "ean": "727452001507",
+     "link": "/producten/la-morena-gele-mais-tortilla-250g-703228ZK"
+    },
+    {
+     "id": "169910STK",
+     "title": "Santa Maria Fajita Kruidenmix 28 g",
+     "subtitle": "28 g",
+     "brand": "Santa Maria",
+     "ean": "7311310313678",
+     "link": "/producten/santa-maria-fajita-kruidenmix-28-g-169910STK"
+    },
+    {
+     "id": "778049ZK",
+     "title": "Jumbo Large Tortilla Naturel 12 Stuks",
+     "subtitle": "740 g",
+     "brand": "Jumbo",
+     "ean": "8726900010537",
+     "link": "/producten/jumbo-large-tortilla-naturel-12-stuks-778049ZK"
+    },
+    {
+     "id": "648702POT",
+     "title": "Jumbo's Salsa Mild 230 g",
+     "subtitle": "230 g",
+     "brand": "Jumbo's",
+     "ean": "8718452814206",
+     "link": "/producten/jumbo-s-salsa-mild-230-g-648702POT"
+    },
+    {
+     "id": "703285POT",
+     "title": "La Morena Home Made Salsa 230g",
+     "subtitle": null,
+     "brand": "La Morena",
+     "ean": "727452000623",
+     "link": "/producten/la-morena-home-made-salsa-230g-703285POT"
+    },
+    {
+     "id": "779112ZK",
+     "title": "Jumbo Large Tortilla Volkoren 6 Stuks",
+     "subtitle": "370 g",
+     "brand": "Jumbo",
+     "ean": "8726900010544",
+     "link": "/producten/jumbo-large-tortilla-volkoren-6-stuks-779112ZK"
+    },
+    {
+     "id": "170270STK",
+     "title": "Santa Maria Taco Kruidenmix Mild 28 g",
+     "subtitle": "28 g",
+     "brand": "Santa Maria",
+     "ean": "7311310310172",
+     "link": "/producten/santa-maria-taco-kruidenmix-mild-28-g-170270STK"
+    },
+    {
+     "id": "646196ZK",
+     "title": "Jumbo's Fajita Kruidenmix 15 g",
+     "subtitle": "15 g",
+     "brand": "Jumbo's",
+     "ean": "8718452861101",
+     "link": "/producten/jumbo-s-fajita-kruidenmix-15-g-646196ZK"
+    },
+    {
+     "id": "648704POT",
+     "title": "Jumbo's Cheese Dip Salsa 300 g",
+     "subtitle": "300 g",
+     "brand": "Jumbo's",
+     "ean": "8718452861057",
+     "link": "/producten/jumbo-s-cheese-dip-salsa-300-g-648704POT"
+    },
+    {
+     "id": "646195ZK",
+     "title": "Jumbo's Taco Kruidenmix 15 g",
+     "subtitle": "15 g",
+     "brand": "Jumbo's",
+     "ean": "8718452861118",
+     "link": "/producten/jumbo-s-taco-kruidenmix-15-g-646195ZK"
+    },
+    {
+     "id": "648701POT",
+     "title": "Jumbo's Guacamole Salsa 300 g",
+     "subtitle": "300 g",
+     "brand": "Jumbo's",
+     "ean": "8718452861033",
+     "link": "/producten/jumbo-s-guacamole-salsa-300-g-648701POT"
+    },
+    {
+     "id": "646194ZK",
+     "title": "Jumbo's Burrito Kruidenmix 15 g",
+     "subtitle": "15 g",
+     "brand": "Jumbo's",
+     "ean": "8718452861125",
+     "link": "/producten/jumbo-s-burrito-kruidenmix-15-g-646194ZK"
+    },
+    {
+     "id": "703575FLS",
+     "title": "La Morena Mayo met Chipotle 250ml",
+     "subtitle": null,
+     "brand": "La Morena",
+     "ean": "8720604472769",
+     "link": "/producten/la-morena-mayo-met-chipotle-250ml-703575FLS"
+    },
+    {
+     "id": "778047ZK",
+     "title": "Jumbo Medium Tortilla Volkoren 8 Stuks",
+     "subtitle": "320 g",
+     "brand": "Jumbo",
+     "ean": "8726900010568",
+     "link": "/producten/jumbo-medium-tortilla-volkoren-8-stuks-778047ZK"
+    },
+    {
+     "id": "703286POT",
+     "title": "La Morena Green Salsa 230g",
+     "subtitle": null,
+     "brand": "La Morena",
+     "ean": "727452000906",
+     "link": "/producten/la-morena-green-salsa-230g-703286POT"
+    },
+    {
+     "id": "81319ZK",
+     "title": "Santa Maria Tortilla Wraps Medium 8 Stuks 320 g",
+     "subtitle": "320 g",
+     "brand": "Santa Maria",
+     "ean": "7311310331276",
+     "link": "/producten/santa-maria-tortilla-wraps-medium-8-stuks-320-g-81319ZK"
+    },
+    {
+     "id": "740234PAK",
+     "title": "Consenza Glutenvrije proteine wraps 3st 180g",
+     "subtitle": "3 x 60 g",
+     "brand": "Consenza",
+     "ean": "8719153060602",
+     "link": "/producten/consenza-glutenvrije-proteine-wraps-3st-180g-740234PAK"
+    },
+    {
+     "id": "703576POT",
+     "title": "La Morena Chipotle Saus 230g",
+     "subtitle": null,
+     "brand": "La Morena",
+     "ean": "727452000722",
+     "link": "/producten/la-morena-chipotle-saus-230g-703576POT"
+    },
+    {
+     "id": "619905ZK",
+     "title": "Knorr Wraps Tomaten 6 stuks",
+     "subtitle": "240 g",
+     "brand": "Knorr",
+     "ean": "8720182761187",
+     "link": "/producten/knorr-wraps-tomaten-6-stuks-619905ZK"
+    },
+    {
+     "id": "744058ZK",
+     "title": "BFree High Protein Wraps 4 Stuks",
+     "subtitle": null,
+     "brand": "BFree",
+     "ean": "5391521691323",
+     "link": "/producten/bfree-high-protein-wraps-4-stuks-744058ZK"
+    },
+    {
+     "id": "703284ZK",
+     "title": "La Morena Tortilla Mais 320g",
+     "subtitle": null,
+     "brand": "La Morena",
+     "ean": "8717662265310",
+     "link": "/producten/la-morena-tortilla-mais-320g-703284ZK"
+    },
+    {
+     "id": "703229BLK",
+     "title": "La Morena Chipotle Peper Heel 100g",
+     "subtitle": null,
+     "brand": "La Morena",
+     "ean": "727452002801",
+     "link": "/producten/la-morena-chipotle-peper-heel-100g-703229BLK"
+    },
+    {
+     "id": "87594PAK",
+     "title": "Santa Maria Tortilla Wraps Large 6 Stuks 371 g",
+     "subtitle": "371 g",
+     "brand": "Santa Maria",
+     "ean": "7311310312879",
+     "link": "/producten/santa-maria-tortilla-wraps-large-6-stuks-371-g-87594PAK"
+    }
+   ]
+  }
+ }
+}

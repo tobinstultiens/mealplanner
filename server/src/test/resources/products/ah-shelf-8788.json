@@ -1,0 +1,182 @@
+{
+ "page": {
+  "size": 15,
+  "totalElements": 51,
+  "totalPages": 4,
+  "number": 0
+ },
+ "products": [
+  {
+   "webshopId": 137739,
+   "title": "Coca-Cola Zero sugar",
+   "brand": "Coca-Cola",
+   "salesUnitSize": "1,5 l",
+   "mainCategory": "Frisdrank, sappen, water",
+   "subCategory": "Cola zero, suikervrij, light"
+  },
+  {
+   "webshopId": 572502,
+   "title": "Coca-Cola Zero sugar 4-pack",
+   "brand": "Coca-Cola",
+   "salesUnitSize": "4 stuks",
+   "mainCategory": "Frisdrank, sappen, water",
+   "subCategory": "Cola zero, suikervrij, light"
+  },
+  {
+   "webshopId": 476710,
+   "title": "AH Cola no sugar",
+   "brand": "AH",
+   "salesUnitSize": "1,5 l",
+   "mainCategory": "Frisdrank, sappen, water",
+   "subCategory": "Cola zero, suikervrij, light"
+  },
+  {
+   "webshopId": 137741,
+   "title": "Coca-Cola Zero sugar",
+   "brand": "Coca-Cola",
+   "salesUnitSize": "1 l",
+   "mainCategory": "Frisdrank, sappen, water",
+   "subCategory": "Cola zero, suikervrij, light"
+  },
+  {
+   "webshopId": 476713,
+   "title": "Coca-Cola Zero sugar 8-pack",
+   "brand": "Coca-Cola",
+   "salesUnitSize": "8 x 0,25 l",
+   "mainCategory": "Frisdrank, sappen, water",
+   "subCategory": "Cola zero, suikervrij, light"
+  },
+  {
+   "webshopId": 477062,
+   "title": "Pepsi Zero sugar",
+   "brand": "Pepsi",
+   "salesUnitSize": "1 l",
+   "mainCategory": "Frisdrank, sappen, water",
+   "subCategory": "Cola zero, suikervrij, light"
+  },
+  {
+   "webshopId": 436664,
+   "title": "Pepsi Zero sugar",
+   "brand": "Pepsi",
+   "salesUnitSize": "1,5 l",
+   "mainCategory": "Frisdrank, sappen, water",
+   "subCategory": "Cola zero, suikervrij, light"
+  },
+  {
+   "webshopId": 516934,
+   "title": "Coca-Cola Zero sugar tray",
+   "brand": "Coca-Cola",
+   "salesUnitSize": "24 x 0,33 l",
+   "mainCategory": "Frisdrank, sappen, water",
+   "subCategory": "Cola zero, suikervrij, light"
+  },
+  {
+   "webshopId": 63923,
+   "title": "AH Cola light",
+   "brand": "AH",
+   "salesUnitSize": "1,5 l",
+   "mainCategory": "Frisdrank, sappen, water",
+   "subCategory": "Cola zero, suikervrij, light"
+  },
+  {
+   "webshopId": 2799,
+   "title": "Coca-Cola Light",
+   "brand": "Coca-Cola",
+   "salesUnitSize": "1,5 l",
+   "mainCategory": "Frisdrank, sappen, water",
+   "subCategory": "Cola zero, suikervrij, light"
+  },
+  {
+   "webshopId": 137749,
+   "title": "Pepsi Zero sugar cola 4-pack",
+   "brand": "Pepsi",
+   "salesUnitSize": "4 x 1,5 l",
+   "mainCategory": "Frisdrank, sappen, water",
+   "subCategory": "Cola zero, suikervrij, light"
+  },
+  {
+   "webshopId": 480794,
+   "title": "AH Cola zero sugar 6-pack",
+   "brand": "AH",
+   "salesUnitSize": "6 x 0,33 l",
+   "mainCategory": "Frisdrank, sappen, water",
+   "subCategory": "Cola zero, suikervrij, light"
+  },
+  {
+   "webshopId": 519031,
+   "title": "Coca-Cola Zero sugar 12-pack",
+   "brand": "Coca-Cola",
+   "salesUnitSize": "12 x 0,33 l",
+   "mainCategory": "Frisdrank, sappen, water",
+   "subCategory": "Cola zero, suikervrij, light"
+  },
+  {
+   "webshopId": 626900,
+   "title": "Coca-Cola Zero sugar holiday creamy vanilla 4-pack",
+   "brand": "Coca-Cola",
+   "salesUnitSize": "1 l",
+   "mainCategory": "Frisdrank, sappen, water",
+   "subCategory": "Cola zero, suikervrij, light"
+  },
+  {
+   "webshopId": 607668,
+   "title": "Coca-Cola Zero sugar mini 8-pack",
+   "brand": "Coca-Cola",
+   "salesUnitSize": "1,2 l",
+   "mainCategory": "Frisdrank, sappen, water",
+   "subCategory": "Cola zero, suikervrij, light"
+  }
+ ],
+ "filters": [
+  {
+   "id": "brand",
+   "options": [
+    {
+     "id": "AH",
+     "label": "AH",
+     "count": 13
+    },
+    {
+     "id": "Coca-Cola",
+     "label": "Coca-Cola",
+     "count": 22
+    },
+    {
+     "id": "Dr Foots",
+     "label": "Dr Foots",
+     "count": 1
+    },
+    {
+     "id": "Dr Pepper",
+     "label": "Dr Pepper",
+     "count": 2
+    },
+    {
+     "id": "Pepsi",
+     "label": "Pepsi",
+     "count": 12
+    },
+    {
+     "id": "Summit",
+     "label": "Summit",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "id": "taxonomy",
+   "options": [
+    {
+     "id": "5586",
+     "label": "Cola",
+     "count": 51
+    },
+    {
+     "id": "8788",
+     "label": "Cola zero, suikervrij, light",
+     "count": 51
+    }
+   ]
+  }
+ ]
+}

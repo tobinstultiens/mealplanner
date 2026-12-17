@@ -1,0 +1,278 @@
+{
+ "page": {
+  "size": 15,
+  "totalElements": 150,
+  "totalPages": 10,
+  "number": 0
+ },
+ "products": [
+  {
+   "webshopId": 220739,
+   "title": "Calvé Pindakaas pot",
+   "brand": "Calvé",
+   "salesUnitSize": "650 g",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Pindakaas"
+  },
+  {
+   "webshopId": 32847,
+   "title": "Calvé Pindakaas stukjes pinda",
+   "brand": "Calvé",
+   "salesUnitSize": "350 g",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Pindakaas"
+  },
+  {
+   "webshopId": 608620,
+   "title": "Calvé Pindakaas pot 4-pack",
+   "brand": "Calvé",
+   "salesUnitSize": "4 stuks",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Pindakaas"
+  },
+  {
+   "webshopId": 620343,
+   "title": "AH Terra Plantaardig 100% pindakaas naturl 3-pack",
+   "brand": "AH Terra",
+   "salesUnitSize": "3 stuks",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Pindakaas"
+  },
+  {
+   "webshopId": 564838,
+   "title": "AH Terra Plantaardig 100% pindakaas naturel",
+   "brand": "AH Terra",
+   "salesUnitSize": "600 g",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Pindakaas"
+  },
+  {
+   "webshopId": 220740,
+   "title": "Calvé Pindakaas met stukjes pinda",
+   "brand": "Calvé",
+   "salesUnitSize": "650 g",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Pindakaas"
+  },
+  {
+   "webshopId": 3579,
+   "title": "Calvé Pindakaas pot",
+   "brand": "Calvé",
+   "salesUnitSize": "350 g",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Pindakaas"
+  },
+  {
+   "webshopId": 620342,
+   "title": "AH Terra Plantaardig 100% pindakaas naturel 2-pck",
+   "brand": "AH Terra",
+   "salesUnitSize": "2 stuks",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Pindakaas"
+  },
+  {
+   "webshopId": 479791,
+   "title": "AH Terra Plantaardig 100% pindakaas naturel",
+   "brand": "AH Terra",
+   "salesUnitSize": "1 kg",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Pindakaas"
+  },
+  {
+   "webshopId": 564827,
+   "title": "AH Terra Plantaardig 100% pindakaas naturel",
+   "brand": "AH Terra",
+   "salesUnitSize": "350 g",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Pindakaas"
+  },
+  {
+   "webshopId": 608619,
+   "title": "Calvé Pindakaas pot 3-pack",
+   "brand": "Calvé",
+   "salesUnitSize": "3 stuks",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Pindakaas"
+  },
+  {
+   "webshopId": 123432,
+   "title": "AH Smeuïge pindakaas",
+   "brand": "AH",
+   "salesUnitSize": "600 g",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Pindakaas"
+  },
+  {
+   "webshopId": 503358,
+   "title": "AH Terra Plantaardig 100% pindakaas met stukjes",
+   "brand": "AH Terra",
+   "salesUnitSize": "1 kg",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Pindakaas"
+  },
+  {
+   "webshopId": 564843,
+   "title": "AH Terra Plantaardig 100% pindakaas stukjes",
+   "brand": "AH Terra",
+   "salesUnitSize": "600 g",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Pindakaas"
+  },
+  {
+   "webshopId": 564839,
+   "title": "AH Terra Plantaardig biologisch 100% pindakaas",
+   "brand": "AH Terra",
+   "salesUnitSize": "350 g",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Pindakaas"
+  },
+  {
+   "webshopId": 123431,
+   "title": "AH Smeuïge pindakaas stukjes noot",
+   "brand": "AH",
+   "salesUnitSize": "600 g",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Pindakaas"
+  },
+  {
+   "webshopId": 624018,
+   "title": "Calvé 100% Naturel pindakaas 3-pack",
+   "brand": "Calvé",
+   "salesUnitSize": "3 stuks",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Pindakaas"
+  }
+ ],
+ "filters": [
+  {
+   "id": "brand",
+   "options": [
+    {
+     "id": "AH",
+     "label": "AH",
+     "count": 49
+    },
+    {
+     "id": "AH Biologisch",
+     "label": "AH Biologisch",
+     "count": 4
+    },
+    {
+     "id": "AH Terra",
+     "label": "AH Terra",
+     "count": 32
+    },
+    {
+     "id": "Calvé",
+     "label": "Calvé",
+     "count": 48
+    },
+    {
+     "id": "De Kleine Keuken",
+     "label": "De Kleine Keuken",
+     "count": 1
+    },
+    {
+     "id": "Flower Farm",
+     "label": "Flower Farm",
+     "count": 2
+    },
+    {
+     "id": "Rosewood",
+     "label": "Rosewood",
+     "count": 4
+    },
+    {
+     "id": "SingingFriend",
+     "label": "SingingFriend",
+     "count": 1
+    },
+    {
+     "id": "Skippy",
+     "label": "Skippy",
+     "count": 1
+    },
+    {
+     "id": "Upfront",
+     "label": "Upfront",
+     "count": 1
+    },
+    {
+     "id": "Whole earth",
+     "label": "Whole earth",
+     "count": 7
+    }
+   ]
+  },
+  {
+   "id": "taxonomy",
+   "options": [
+    {
+     "id": "44096",
+     "label": "Broodbeleg (dreumes en peuter)",
+     "count": 1
+    },
+    {
+     "id": "20724",
+     "label": "Dreumes- en peutervoeding",
+     "count": 1
+    },
+    {
+     "id": "11642",
+     "label": "Fruit-, noten-, haver-, mueslirepen",
+     "count": 1
+    },
+    {
+     "id": "11515",
+     "label": "Granola",
+     "count": 4
+    },
+    {
+     "id": "1246",
+     "label": "Koek",
+     "count": 1
+    },
+    {
+     "id": "20838",
+     "label": "Muesli, granola",
+     "count": 4
+    },
+    {
+     "id": "1019",
+     "label": "Ontbijtgranen",
+     "count": 4
+    },
+    {
+     "id": "19868",
+     "label": "Pindakaas",
+     "count": 139
+    },
+    {
+     "id": "20865",
+     "label": "Pindakaas, notenboter",
+     "count": 139
+    },
+    {
+     "id": "18339",
+     "label": "Proteïnerepen",
+     "count": 1
+    },
+    {
+     "id": "10866",
+     "label": "Sportvoeding",
+     "count": 1
+    },
+    {
+     "id": "2033",
+     "label": "Vissen (huisdier) en vogel",
+     "count": 5
+    },
+    {
+     "id": "962",
+     "label": "Zoet beleg",
+     "count": 139
+    }
+   ]
+  }
+ ]
+}

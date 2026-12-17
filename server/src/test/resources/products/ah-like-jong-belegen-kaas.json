@@ -1,0 +1,297 @@
+{
+ "page": {
+  "size": 15,
+  "totalElements": 121,
+  "totalPages": 9,
+  "number": 0
+ },
+ "products": [
+  {
+   "webshopId": 197227,
+   "title": "De Zaanse Hoeve Jong belegen 48+ plakken voordeelpak",
+   "brand": "De Zaanse Hoeve",
+   "salesUnitSize": "400 g",
+   "mainCategory": "Kaas",
+   "subCategory": "Jong belegen kaas (plakken)"
+  },
+  {
+   "webshopId": 447741,
+   "title": "De Zaanse Hoeve Goudse jong belegen 48+ stuk voordeel",
+   "brand": "De Zaanse Hoeve",
+   "salesUnitSize": "ca. 1006 g",
+   "mainCategory": "Kaas",
+   "subCategory": "Jong belegen kaas (stuk)"
+  },
+  {
+   "webshopId": 618100,
+   "title": "AH Zaanlander Jong belegen 48+ plakken 3-pack",
+   "brand": "AH Zaanlander",
+   "salesUnitSize": "3 stuks",
+   "mainCategory": "Kaas",
+   "subCategory": "Jong belegen kaas (plakken)"
+  },
+  {
+   "webshopId": 2601,
+   "title": "AH Goudse jong belegen 48+ plakken",
+   "brand": "AH",
+   "salesUnitSize": "190 g",
+   "mainCategory": "Kaas",
+   "subCategory": "Jong belegen kaas (plakken)"
+  },
+  {
+   "webshopId": 447743,
+   "title": "De Zaanse Hoeve Jong belegen 48+ stuk",
+   "brand": "De Zaanse Hoeve",
+   "salesUnitSize": "ca. 440 g",
+   "mainCategory": "Kaas",
+   "subCategory": "Jong belegen kaas (stuk)"
+  },
+  {
+   "webshopId": 486703,
+   "title": "AH Goudse jong belegen 48+ stuk",
+   "brand": "AH",
+   "salesUnitSize": "ca. 535 g",
+   "mainCategory": "Kaas",
+   "subCategory": "Jong belegen kaas (stuk)"
+  },
+  {
+   "webshopId": 121168,
+   "title": "AH Goudse jong belegen 48+ plakken",
+   "brand": "AH",
+   "salesUnitSize": "400 g",
+   "mainCategory": "Kaas",
+   "subCategory": "Jong belegen kaas (plakken)"
+  },
+  {
+   "webshopId": 51245,
+   "title": "AH Zaanlander Jong belegen 48+ stuk",
+   "brand": "AH Zaanlander",
+   "salesUnitSize": "ca. 435 g",
+   "mainCategory": "Kaas",
+   "subCategory": "Jong belegen kaas (stuk)"
+  },
+  {
+   "webshopId": 444863,
+   "title": "De Zaanse Hoeve Jong belegen 48+ plakken",
+   "brand": "De Zaanse Hoeve",
+   "salesUnitSize": "190 g",
+   "mainCategory": "Kaas",
+   "subCategory": "Jong belegen kaas (plakken)"
+  },
+  {
+   "webshopId": 104394,
+   "title": "AH Zaanlander Jong belegen 48+ plakken",
+   "brand": "AH Zaanlander",
+   "salesUnitSize": "ca. 210 g",
+   "mainCategory": "Kaas",
+   "subCategory": "Jong belegen kaas (plakken)"
+  },
+  {
+   "webshopId": 544744,
+   "title": "AH Goudse jong belegen 48+ plakken 4-pack",
+   "brand": "AH",
+   "salesUnitSize": "4 stuks",
+   "mainCategory": "Kaas",
+   "subCategory": "Jong belegen kaas (plakken)"
+  },
+  {
+   "webshopId": 197208,
+   "title": "De Zaanse Hoeve Jong belegen 30+ plakken",
+   "brand": "De Zaanse Hoeve",
+   "salesUnitSize": "300 g",
+   "mainCategory": "Kaas",
+   "subCategory": "Jong belegen kaas (plakken)"
+  },
+  {
+   "webshopId": 59670,
+   "title": "AH Goudse jong belegen 48+ stuk",
+   "brand": "AH",
+   "salesUnitSize": "ca. 440 g",
+   "mainCategory": "Kaas",
+   "subCategory": "Jong belegen kaas (stuk)"
+  },
+  {
+   "webshopId": 618103,
+   "title": "AH Zaanlander Jong belegen 48+ stuk 4-pack",
+   "brand": "AH Zaanlander",
+   "salesUnitSize": "4 stuks",
+   "mainCategory": "Kaas",
+   "subCategory": "Jong belegen kaas (stuk)"
+  },
+  {
+   "webshopId": 59673,
+   "title": "AH Goudse jong belegen 48+ plakken",
+   "brand": "AH",
+   "salesUnitSize": "ca. 245 g",
+   "mainCategory": "Kaas",
+   "subCategory": "Jong belegen kaas (plakken)"
+  }
+ ],
+ "filters": [
+  {
+   "id": "brand",
+   "options": [
+    {
+     "id": "AH",
+     "label": "AH",
+     "count": 52
+    },
+    {
+     "id": "AH Biologisch",
+     "label": "AH Biologisch",
+     "count": 10
+    },
+    {
+     "id": "AH Excellent",
+     "label": "AH Excellent",
+     "count": 1
+    },
+    {
+     "id": "AH Zaanlander",
+     "label": "AH Zaanlander",
+     "count": 31
+    },
+    {
+     "id": "Beemster",
+     "label": "Beemster",
+     "count": 4
+    },
+    {
+     "id": "De Zaanse Hoeve",
+     "label": "De Zaanse Hoeve",
+     "count": 7
+    },
+    {
+     "id": "Leerdammer",
+     "label": "Leerdammer",
+     "count": 2
+    },
+    {
+     "id": "Maaslander",
+     "label": "Maaslander",
+     "count": 4
+    },
+    {
+     "id": "Milner",
+     "label": "Milner",
+     "count": 6
+    },
+    {
+     "id": "Streeckgenoten",
+     "label": "Streeckgenoten",
+     "count": 3
+    },
+    {
+     "id": "Zaanlander",
+     "label": "Zaanlander",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "id": "taxonomy",
+   "options": [
+    {
+     "id": "4508",
+     "label": "Borrelhapjes",
+     "count": 6
+    },
+    {
+     "id": "18575",
+     "label": "Feta, geitenkaas, witte kaas",
+     "count": 5
+    },
+    {
+     "id": "1093",
+     "label": "Gatenkaas (plakken)",
+     "count": 3
+    },
+    {
+     "id": "4675",
+     "label": "Geitenkaas (plakken)",
+     "count": 5
+    },
+    {
+     "id": "1103",
+     "label": "Geitenkaas (stuk)",
+     "count": 5
+    },
+    {
+     "id": "18551",
+     "label": "Gekruide kaas (plakken)",
+     "count": 4
+    },
+    {
+     "id": "4238",
+     "label": "Geraspte kaas",
+     "count": 12
+    },
+    {
+     "id": "1926",
+     "label": "Jong belegen kaas (plakken)",
+     "count": 48
+    },
+    {
+     "id": "4629",
+     "label": "Jong belegen kaas (stuk)",
+     "count": 30
+    },
+    {
+     "id": "1920",
+     "label": "Jonge kaas (plakken)",
+     "count": 3
+    },
+    {
+     "id": "4656",
+     "label": "Kaas van de boerderij (plakken)",
+     "count": 1
+    },
+    {
+     "id": "1929",
+     "label": "Kaas van de boerderij (stuk)",
+     "count": 1
+    },
+    {
+     "id": "18539",
+     "label": "Kaas voor borrel",
+     "count": 11
+    },
+    {
+     "id": "18541",
+     "label": "Kaas voor maaltijden",
+     "count": 17
+    },
+    {
+     "id": "4684",
+     "label": "Kaasblokjes",
+     "count": 6
+    },
+    {
+     "id": "44491",
+     "label": "Koude borrelhapjes",
+     "count": 6
+    },
+    {
+     "id": "8444",
+     "label": "Plakken kaas",
+     "count": 64
+    },
+    {
+     "id": "20547",
+     "label": "Regio zuid kaas",
+     "count": 3
+    },
+    {
+     "id": "20544",
+     "label": "Streeckgenoten kaas",
+     "count": 3
+    },
+    {
+     "id": "8572",
+     "label": "Stukken kaas",
+     "count": 36
+    }
+   ]
+  }
+ ]
+}

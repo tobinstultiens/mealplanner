@@ -1,0 +1,231 @@
+{
+ "data": {
+  "searchProducts": {
+   "start": 0,
+   "count": 47,
+   "categoryId": "004945",
+   "breadcrumbs": [
+    {
+     "text": "Producten"
+    },
+    {
+     "text": "Wereldkeukens, kruiden, pasta en rijst"
+    },
+    {
+     "text": "Mexicaanse keuken"
+    },
+    {
+     "text": "Wraps en taco's"
+    }
+   ],
+   "categoryTiles": [
+    {
+     "count": 42,
+     "catId": "004951",
+     "name": "Wraps",
+     "friendlyUrl": "wereldkeukens,-kruiden,-pasta-en-rijst/mexicaanse-keuken/wraps-en-tacos/wraps/"
+    },
+    {
+     "count": 5,
+     "catId": "004952",
+     "name": "Taco's",
+     "friendlyUrl": "wereldkeukens,-kruiden,-pasta-en-rijst/mexicaanse-keuken/wraps-en-tacos/tacos/"
+    }
+   ],
+   "products": [
+    {
+     "id": "619904ZK",
+     "title": "Knorr Wraps Wortel 6 stuks",
+     "subtitle": "240 g",
+     "brand": "Knorr",
+     "ean": "8720182761019",
+     "link": "/producten/knorr-wraps-wortel-6-stuks-619904ZK"
+    },
+    {
+     "id": "778049ZK",
+     "title": "Jumbo Large Tortilla Naturel 12 Stuks",
+     "subtitle": "740 g",
+     "brand": "Jumbo",
+     "ean": "8726900010537",
+     "link": "/producten/jumbo-large-tortilla-naturel-12-stuks-778049ZK"
+    },
+    {
+     "id": "81319ZK",
+     "title": "Santa Maria Tortilla Wraps Medium 8 Stuks 320 g",
+     "subtitle": "320 g",
+     "brand": "Santa Maria",
+     "ean": "7311310331276",
+     "link": "/producten/santa-maria-tortilla-wraps-medium-8-stuks-320-g-81319ZK"
+    },
+    {
+     "id": "779132ZK",
+     "title": "Jumbo Medium Tortilla Naturel 8 Stuks",
+     "subtitle": "320 g",
+     "brand": "Jumbo",
+     "ean": "8726900010551",
+     "link": "/producten/jumbo-medium-tortilla-naturel-8-stuks-779132ZK"
+    },
+    {
+     "id": "779112ZK",
+     "title": "Jumbo Large Tortilla Volkoren 6 Stuks",
+     "subtitle": "370 g",
+     "brand": "Jumbo",
+     "ean": "8726900010544",
+     "link": "/producten/jumbo-large-tortilla-volkoren-6-stuks-779112ZK"
+    },
+    {
+     "id": "778047ZK",
+     "title": "Jumbo Medium Tortilla Volkoren 8 Stuks",
+     "subtitle": "320 g",
+     "brand": "Jumbo",
+     "ean": "8726900010568",
+     "link": "/producten/jumbo-medium-tortilla-volkoren-8-stuks-778047ZK"
+    },
+    {
+     "id": "740234PAK",
+     "title": "Consenza Glutenvrije proteine wraps 3st 180g",
+     "subtitle": "3 x 60 g",
+     "brand": "Consenza",
+     "ean": "8719153060602",
+     "link": "/producten/consenza-glutenvrije-proteine-wraps-3st-180g-740234PAK"
+    },
+    {
+     "id": "703294ZK",
+     "title": "Old El Paso Wrap Tortilla Medium 8 Stuks",
+     "subtitle": null,
+     "brand": "Old el Paso",
+     "ean": "8727200502005",
+     "link": "/producten/old-el-paso-wrap-tortilla-medium-8-stuks-703294ZK"
+    },
+    {
+     "id": "619905ZK",
+     "title": "Knorr Wraps Tomaten 6 stuks",
+     "subtitle": "240 g",
+     "brand": "Knorr",
+     "ean": "8720182761187",
+     "link": "/producten/knorr-wraps-tomaten-6-stuks-619905ZK"
+    },
+    {
+     "id": "703228ZK",
+     "title": "La Morena Gele Maïs Tortilla 250g",
+     "subtitle": null,
+     "brand": "La Morena",
+     "ean": "727452001507",
+     "link": "/producten/la-morena-gele-mais-tortilla-250g-703228ZK"
+    },
+    {
+     "id": "744058ZK",
+     "title": "BFree High Protein Wraps 4 Stuks",
+     "subtitle": null,
+     "brand": "BFree",
+     "ean": "5391521691323",
+     "link": "/producten/bfree-high-protein-wraps-4-stuks-744058ZK"
+    },
+    {
+     "id": "703284ZK",
+     "title": "La Morena Tortilla Mais 320g",
+     "subtitle": null,
+     "brand": "La Morena",
+     "ean": "8717662265310",
+     "link": "/producten/la-morena-tortilla-mais-320g-703284ZK"
+    },
+    {
+     "id": "87594PAK",
+     "title": "Santa Maria Tortilla Wraps Large 6 Stuks 371 g",
+     "subtitle": "371 g",
+     "brand": "Santa Maria",
+     "ean": "7311310312879",
+     "link": "/producten/santa-maria-tortilla-wraps-large-6-stuks-371-g-87594PAK"
+    },
+    {
+     "id": "703579ZK",
+     "title": "Old El Paso Original Gluten Free Tortillas 216g",
+     "subtitle": null,
+     "brand": "Old el Paso",
+     "ean": "8410076474001",
+     "link": "/producten/old-el-paso-original-gluten-free-tortillas-216g-703579ZK"
+    },
+    {
+     "id": "408278ZK",
+     "title": "Santa Maria Tortilla with Whole Wheat & Wheat Large 6 Stuks 371 g",
+     "subtitle": "371 g",
+     "brand": "Santa Maria",
+     "ean": "7311311022401",
+     "link": "/producten/santa-maria-tortilla-with-whole-wheat-wheat-large-6-stuks-371-g-408278ZK"
+    },
+    {
+     "id": "779114ZK",
+     "title": "Jumbo Large Tortilla Naturel 6 Stuks",
+     "subtitle": "370 g",
+     "brand": "Jumbo",
+     "ean": "8726900010575",
+     "link": "/producten/jumbo-large-tortilla-naturel-6-stuks-779114ZK"
+    },
+    {
+     "id": "703578TRA",
+     "title": "Old El Paso Tortilla Pocket Wrap 223g",
+     "subtitle": null,
+     "brand": "Old el Paso",
+     "ean": "8410076474629",
+     "link": "/producten/old-el-paso-tortilla-pocket-wrap-223g-703578TRA"
+    },
+    {
+     "id": "535712DS",
+     "title": "Jumbo's Taco Schelpen 12 Stuks",
+     "subtitle": "135 g",
+     "brand": "Jumbo's",
+     "ean": "8718452860708",
+     "link": "/producten/jumbo-s-taco-schelpen-12-stuks-535712DS"
+    },
+    {
+     "id": "703280DS",
+     "title": "La Morena Taco Schelpen Naturel 6 Stuks",
+     "subtitle": null,
+     "brand": "La Morena",
+     "ean": "8720604472707",
+     "link": "/producten/la-morena-taco-schelpen-naturel-6-stuks-703280DS"
+    },
+    {
+     "id": "295052STK",
+     "title": "Santa Maria Tortilla Wraps Corn&Wheat Medium 8 Stuks 336 g",
+     "subtitle": "336 g",
+     "brand": "Santa Maria",
+     "ean": "7311311020643",
+     "link": "/producten/santa-maria-tortilla-wraps-cornwheat-medium-8-stuks-336-g-295052STK"
+    },
+    {
+     "id": "175412STK",
+     "title": "Schär Wraps  Glutenvrij 2 Stuks 160 g",
+     "subtitle": "160 g",
+     "brand": "Schar",
+     "ean": "8008698011683",
+     "link": "/producten/schar-wraps-glutenvrij-2-stuks-160-g-175412STK"
+    },
+    {
+     "id": "786579ZK",
+     "title": "Old El Paso Glutenvrije Tortilla Wraps 215 g",
+     "subtitle": null,
+     "brand": "Old el Paso",
+     "ean": "8410076474834",
+     "link": "/producten/old-el-paso-glutenvrije-tortilla-wraps-215-g-786579ZK"
+    },
+    {
+     "id": "408279ZK",
+     "title": "Santa Maria Tortilla Wraps Corn & Wheat Mini 8 stuks 200 g",
+     "subtitle": "200 G",
+     "brand": "Santa Maria",
+     "ean": "7311311022395",
+     "link": "/producten/santa-maria-tortilla-wraps-corn-wheat-mini-8-stuks-200-g-408279ZK"
+    },
+    {
+     "id": "295054STK",
+     "title": "Santa Maria Super Soft Medium Tortilla with Whole Wheat & Wheat 8 Stuks 320 g",
+     "subtitle": "320 g",
+     "brand": "Santa Maria",
+     "ean": "7311311020636",
+     "link": "/producten/santa-maria-super-soft-medium-tortilla-with-whole-wheat-wheat-8-stuks-320-g-295054STK"
+    }
+   ]
+  }
+ }
+}
