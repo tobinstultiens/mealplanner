@@ -5,16 +5,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -24,13 +24,16 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -54,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -69,7 +73,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
@@ -84,11 +94,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.tobins.mealplanner.api.Food
 import dev.tobins.mealplanner.api.Ingredient
-import dev.tobins.mealplanner.api.RecipeNutrition
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.KeyboardMakesRoom
 import dev.tobins.mealplanner.app.LocalStrings
@@ -101,37 +113,38 @@ import dev.tobins.mealplanner.app.ui.AppSnackbarHost
 import dev.tobins.mealplanner.app.ui.AppTextField
 import dev.tobins.mealplanner.app.ui.BarAction
 import dev.tobins.mealplanner.app.ui.CommonMsg
+import dev.tobins.mealplanner.app.ui.ConfirmDialog
+import dev.tobins.mealplanner.app.ui.ConfirmQuestion
 import dev.tobins.mealplanner.app.ui.ErrorMessage
 import dev.tobins.mealplanner.app.ui.LoadingState
 import dev.tobins.mealplanner.app.ui.PrimaryButton
 import dev.tobins.mealplanner.app.ui.SecondaryButton
 import dev.tobins.mealplanner.app.ui.SectionHeader
 import dev.tobins.mealplanner.app.ui.Spacing
-import dev.tobins.mealplanner.app.ui.ConfirmDialog
-import dev.tobins.mealplanner.app.ui.ConfirmQuestion
 import dev.tobins.mealplanner.app.ui.UnsavedChangesGuard
 import dev.tobins.mealplanner.app.ui.appColors
 import dev.tobins.mealplanner.app.ui.formatGrams
 import dev.tobins.mealplanner.app.ui.formatMillilitres
 import dev.tobins.mealplanner.app.ui.hairlineShadow
-import dev.tobins.mealplanner.app.ui.headline
 import dev.tobins.mealplanner.app.ui.jsonSaver
 import dev.tobins.mealplanner.app.ui.numeric
+import dev.tobins.mealplanner.app.ui.unbrokenParts
 import dev.tobins.mealplanner.nutrition.NutritionCalculator
 import dev.tobins.mealplanner.nutrition.inPortionOf
 import dev.tobins.mealplanner.nutrition.measured
 import dev.tobins.mealplanner.recipes.oneLine
 import dev.tobins.mealplanner.recipes.pasted.PastedRecipe
 import dev.tobins.mealplanner.units.Dimension
+import kotlin.math.roundToLong
 import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.nullable
-import kotlin.math.roundToLong
 
 /**
  * Writes a recipe (issue 342), or edits one of mine ([recipeId] set), also one taken from the cooking site, as
- * `docs/design/recipes-ux/New.dc.html` draws it (issue 534): the name, the servings with less and more, the ingredients
- * as one row each as it was typed, the field that adds a line, the steps, and a footer with what a serving has and
- * "Save". A typed line is read as pasted lines are ([RecipeEditorState.paste]); a row whose food is not known opens the
+ * `docs/design/recipes-ux/New.dc.html` draws it (issue 534), with the numbers of `docs/design/recipe-editor-ux/` (issue
+ * 638): the name, the numbers card ([NumbersCard]) with the servings, the ingredients as one row each, the field that adds a
+ * line, the steps, the time, the tags, and a footer with one serving's calories and "Save"; scrolled past the card, the slim
+ * bar ([SlimBar]) keeps the numbers in view. A typed line is read as pasted lines are ([RecipeEditorState.paste]); a row whose food is not known opens the
  * sheet "Which food is …?" ([FoodSheet]), and any other opens what changes its amount, unit, food, text and group
  * ([RowDialog]). Groups, "Paste lines" and the tags sit below the rows and the steps, as before the redesign; what is
  * not changed (the meal types, which no screen shows) is saved as it was ([DraftRow.input]).
@@ -206,7 +219,7 @@ fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit,
         Modifier.imePadding(),
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { AppSnackbarHost(snackbar) },
-        bottomBar = { if (ready) Footer(state.draft, byId, enabled = state.draft.canSave && !state.saving && !state.busy, onSave = state::save) },
+        bottomBar = { if (ready) Footer(RecipeNumbers(state.draft, byId), enabled = state.draft.canSave && !state.saving && !state.busy, onSave = state::save) },
     ) { padding ->
         Column(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize()) {
             EditorHeader(t(if (recipeId == null) RecipesMsg.NEW_RECIPE else RecipesMsg.EDIT_RECIPE), onClose = leave)
@@ -220,31 +233,46 @@ fun RecipeEditorScreen(api: ApiClient, recipeId: Long?, onDone: (Long?) -> Unit,
                 return@Column
             }
             val enabled = !state.saving
-            Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = Spacing.ScreenEdge, end = Spacing.ScreenEdge, bottom = Spacing.ScreenEdge),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                AppTextField(
-                    state.draft.title, { state.draft = state.draft.copy(title = it) },
-                    label = { Text(t(CommonMsg.NAME)) },
-                    placeholder = { Text(t(RecipesMsg.EDITOR_NAME_HINT)) },
-                    enabled = enabled,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                ServingsAndTime(state.draft, enabled, onStep = { state.draft = state.draft.stepServings(it) }, onTime = { state.draft = state.draft.timing(it) })
-                Ingredients(
-                    state, byId, enabled,
-                    onOpen = { row ->
-                        opening { if (row.count(row.ingredientId?.let(byId::get)) == RowCount.NO_INGREDIENT) foodFor = row.key else openRow = row.key }
-                    },
-                    onRename = { group -> opening { renaming = group } },
-                    onPaste = { opening { pasting = true } },
-                    onNewGroup = { opening { newGroup = true } },
-                )
-                Steps(state.draft.instructions, enabled) { state.draft = state.draft.copy(instructions = it) }
-                TagsEditor(state.draft.tags, enabled) { state.draft = state.draft.copy(tags = it) }
+            val numbers = RecipeNumbers(state.draft, byId)
+            // Where the numbers card ends and where the scrolling part begins, on the screen: once the card is wholly
+            // above it, the slim bar under the title keeps one serving's numbers in view.
+            var cardBottom by remember { mutableFloatStateOf(Float.MAX_VALUE) }
+            var viewTop by remember { mutableFloatStateOf(0f) }
+            Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { viewTop = it.positionInRoot().y }) {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = Spacing.ScreenEdge, end = Spacing.ScreenEdge, bottom = Spacing.ScreenEdge),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    AppTextField(
+                        state.draft.title, { state.draft = state.draft.copy(title = it) },
+                        label = { Text(t(CommonMsg.NAME)) },
+                        placeholder = { Text(t(RecipesMsg.EDITOR_NAME_HINT)) },
+                        enabled = enabled,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    NumbersCard(
+                        numbers, state.wholeRecipe, onWhole = { state.wholeRecipe = it }, state.dayKcal, enabled,
+                        onStep = { state.draft = state.draft.stepServings(it) },
+                        Modifier.onGloballyPositioned { cardBottom = it.positionInRoot().y + it.size.height },
+                    )
+                    Ingredients(
+                        state, numbers, byId, enabled,
+                        onOpen = { row ->
+                            opening { if (row.count(row.ingredientId?.let(byId::get)) == RowCount.NO_INGREDIENT) foodFor = row.key else openRow = row.key }
+                        },
+                        onRename = { group -> opening { renaming = group } },
+                        onPaste = { opening { pasting = true } },
+                        onNewGroup = { opening { newGroup = true } },
+                    )
+                    Steps(state.draft.instructions, enabled) { state.draft = state.draft.copy(instructions = it) }
+                    // The time stays a typed field until its own issue; with the servings in the numbers card it sits
+                    // after the steps, where the design has it.
+                    TimeCard(state.draft.time, enabled, Modifier.fillMaxWidth()) { state.draft = state.draft.timing(it) }
+                    TagsEditor(state.draft.tags, enabled) { state.draft = state.draft.copy(tags = it) }
+                }
+                if (cardBottom <= viewTop) SlimBar(numbers)
             }
         }
     }
@@ -345,28 +373,16 @@ internal fun EditorHeader(title: String, onClose: () -> Unit) {
     }
 }
 
-/**
- * The servings and the time side by side, as `docs/design/recipes-ux/New.dc.html` draws them (issue 538), each half as wide;
- * where a card's words and its control do not fit on one line (a narrow phone, a large font) the control goes under them,
- * and both cards are as tall.
- */
-@Composable
-private fun ServingsAndTime(draft: RecipeDraft, enabled: Boolean, onStep: (Int) -> Unit, onTime: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Servings(draft.servingCount ?: 1, enabled, Modifier.weight(1f).fillMaxHeight(), onStep)
-        TimeCard(draft.time, enabled, Modifier.weight(1f).fillMaxHeight(), onTime)
-    }
-}
-
-/** The servings, with a button for one fewer and one more: from 1 to [MAX_SERVINGS]; the request to a chat assistant has it too. */
+/** The servings, with a button for one fewer and one more: from 1 to [MAX_SERVINGS]; for the request to a chat assistant. */
 @Composable
 internal fun Servings(count: Int, enabled: Boolean, modifier: Modifier = Modifier.fillMaxWidth(), onStep: (Int) -> Unit) {
     val t = LocalStrings.current
+    val colors = MaterialTheme.colorScheme
     FieldCard(t(RecipesMsg.SERVINGS), modifier.padding(end = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            StepButton("−", t(RecipesMsg.EDITOR_FEWER_SERVINGS), enabled && count > 1) { onStep(-1) }
+            StepButton("−", t(RecipesMsg.EDITOR_FEWER_SERVINGS), enabled && count > 1, colors.onSurface, colors.onSurfaceVariant) { onStep(-1) }
             Text(count.toString(), Modifier.defaultMinSize(minWidth = 18.dp), style = text(16, FontWeight.Bold), textAlign = TextAlign.Center)
-            StepButton("+", t(RecipesMsg.EDITOR_MORE_SERVINGS), enabled && count < MAX_SERVINGS) { onStep(1) }
+            StepButton("+", t(RecipesMsg.EDITOR_MORE_SERVINGS), enabled && count < MAX_SERVINGS, colors.onSurface, colors.onSurfaceVariant) { onStep(1) }
         }
     }
 }
@@ -421,16 +437,15 @@ private fun FieldCard(label: String, modifier: Modifier, control: @Composable ()
     }
 }
 
-/** A 44 square button that shows [sign] and is read as [description]. */
+/** A 44 square button that shows [sign] in [color] (or [disabledColor]) and is read as [description]. */
 @Composable
-private fun StepButton(sign: String, description: String, enabled: Boolean, onClick: () -> Unit) {
+private fun StepButton(sign: String, description: String, enabled: Boolean, color: Color, disabledColor: Color, onClick: () -> Unit) {
     Box(
         Modifier.size(44.dp).clip(MaterialTheme.shapes.small).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        val color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-        Text(sign, Modifier.clearAndSetSemantics { }, style = text(20), color = color)
+        Text(sign, Modifier.clearAndSetSemantics { }, style = text(20), color = if (enabled) color else disabledColor)
     }
 }
 
@@ -442,6 +457,7 @@ private fun StepButton(sign: String, description: String, enabled: Boolean, onCl
 @Composable
 private fun Ingredients(
     state: RecipeEditorState,
+    numbers: RecipeNumbers,
     byId: Map<Long, Ingredient>,
     enabled: Boolean,
     onOpen: (DraftRow) -> Unit,
@@ -456,7 +472,7 @@ private fun Ingredients(
         Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 10.dp)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(t(RecipesMsg.INGREDIENTS), Modifier.padding(end = 8.dp), style = text(13, FontWeight.SemiBold), color = muted)
-                Text(countedText(draft, byId, t), Modifier.weight(1f), style = text(12), color = muted, textAlign = TextAlign.End)
+                Text(headingText(numbers, t), Modifier.weight(1f), style = text(12), color = muted, textAlign = TextAlign.End)
             }
             if (draft.unread.isNotEmpty()) {
                 UnreadLines(draft.unread, enabled = enabled && !state.busy) {
@@ -470,7 +486,10 @@ private fun Ingredients(
                     if (row.group != null && row.group != draft.rows.getOrNull(index - 1)?.group) {
                         GroupHeading(row.group, enabled) { onRename(row.group) }
                     }
-                    DraftRowItem(row, row.ingredientId?.let(byId::get), enabled, onOpen = { onOpen(row) }, onRemove = { state.draft = state.draft.removing(row.key) })
+                    DraftRowItem(
+                        row, row.ingredientId?.let(byId::get), numbers, enabled,
+                        onOpen = { onOpen(row) }, onRemove = { state.draft = state.draft.removing(row.key) },
+                    )
                 }
             }
             // The groups without a row keep their headings below the rows; the one new rows go under says so.
@@ -485,17 +504,6 @@ private fun Ingredients(
                 TextButton(onClick = onNewGroup, enabled = enabled) { Text(t(RecipesMsg.EDITOR_NEW_GROUP)) }
             }
         }
-    }
-}
-
-/** "3 of 5 counted", "All 5 counted", or "None yet" without rows. */
-internal fun countedText(draft: RecipeDraft, byId: Map<Long, Ingredient>, t: Strings): String {
-    val rows = draft.rows.size
-    val open = draft.notCounted(byId)
-    return when {
-        rows == 0 -> t(RecipesMsg.EDITOR_NONE_YET)
-        open == 0 -> t.plural(RecipesPlural.EDITOR_ALL_COUNTED, rows, rows)
-        else -> t(RecipesMsg.EDITOR_COUNTED_SOME, rows - open, rows)
     }
 }
 
@@ -534,30 +542,33 @@ private fun AddLine(state: RecipeEditorState, enabled: Boolean) {
 }
 
 /**
- * One row: the line as it was typed ([typed]), and under it the food it counts as with its weight and kcal, or why it
- * does not count, in the check colour when that makes the numbers too low; a press opens it ([onOpen]), the cross
- * removes it.
+ * One row. A counted row is drawn as `docs/design/recipe-editor-ux/Main.dc.html` has it (issue 638): the food it counts
+ * as, its amount as typed and the calories it adds, and under them a bar and the words of its share of the recipe's calories. Any other row is the
+ * line as it was typed ([typed]) with why it does not count under it, in the check colour when that makes the numbers too
+ * low. A press opens it ([onOpen]), the cross removes it.
  */
 @Composable
-private fun DraftRowItem(row: DraftRow, ingredient: Ingredient?, enabled: Boolean, onOpen: () -> Unit, onRemove: () -> Unit) {
+private fun DraftRowItem(row: DraftRow, ingredient: Ingredient?, numbers: RecipeNumbers, enabled: Boolean, onOpen: () -> Unit, onRemove: () -> Unit) {
     val t = LocalStrings.current
     val count = row.count(ingredient)
     val counts = row.countsAsWritten(ingredient, count)
     val typed = row.typed(ingredient, t)
+    val share = numbers.share(row.key)
     Column(Modifier.fillMaxWidth()) {
         HorizontalDivider(color = MaterialTheme.appColors.rowDivider)
         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(
-                Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).clickable(enabled = enabled, role = Role.Button, onClick = onOpen)
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-            ) {
-                Text(typed, style = text(15, FontWeight.Medium))
-                Text(
-                    rowNote(row, ingredient, count, t),
-                    style = text(12, if (counts) FontWeight.Normal else FontWeight.SemiBold),
-                    color = if (counts) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.appColors.checkText,
-                )
+            val press = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(enabled = enabled, role = Role.Button, onClick = onOpen)
+            if (share != null) {
+                CountedRow(row, ingredient, numbers.rowKcal[row.key] ?: 0.0, share, press)
+            } else {
+                Column(press.heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
+                    Text(typed, style = text(15, FontWeight.Medium))
+                    Text(
+                        rowNote(row, ingredient, count, t),
+                        style = text(12, if (counts) FontWeight.Normal else FontWeight.SemiBold),
+                        color = if (counts) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.appColors.checkText,
+                    )
+                }
             }
             Box(Modifier.offset(x = 4.dp)) { BarAction(AppIcons.Close, t(RecipesMsg.EDITOR_REMOVE_ROW, typed), onRemove, enabled = enabled) }
         }
@@ -565,16 +576,102 @@ private fun DraftRowItem(row: DraftRow, ingredient: Ingredient?, enabled: Boolea
 }
 
 /**
+ * A counted row's name, amount and [kcal], and its [share] of the recipe's calories as a bar and in words. Where the name
+ * does not fit on one line beside the amount and the calories (a long name, a large font) it has a line of its own above
+ * them, so that it is not squeezed to a few letters.
+ */
+@Composable
+private fun CountedRow(row: DraftRow, ingredient: Ingredient?, kcal: Double, share: Double, modifier: Modifier) {
+    val t = LocalStrings.current
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    // The food it counts as, as the design names a row: what a typed word was taken for shows (the text stays the recipe's).
+    val name = ingredient?.name ?: row.typedName(ingredient)
+    val amount = row.typedAmount(ingredient, t)
+    Column(modifier.heightIn(min = 60.dp).padding(horizontal = 4.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)) {
+        NameBeside(
+            name = { Text(name, style = text(15, FontWeight.SemiBold)) },
+            beside = {
+                Row {
+                    if (amount.isNotEmpty()) {
+                        Text(amount, Modifier.padding(start = 8.dp).alignByBaseline(), style = text(13, FontWeight.SemiBold), color = MaterialTheme.appColors.greenText, maxLines = 1)
+                    }
+                    Text(
+                        t(RecipesMsg.EDITOR_ROW_KCAL, kcal.roundToLong()),
+                        Modifier.padding(start = 8.dp).widthIn(min = 74.dp).alignByBaseline(),
+                        style = text(13, FontWeight.Bold), textAlign = TextAlign.End, maxLines = 1,
+                    )
+                }
+            },
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ShareBar(share, MaterialTheme.appColors.quietFill, MaterialTheme.colorScheme.primary, 5.dp, Modifier.weight(1f))
+            Text(
+                t(RecipesMsg.EDITOR_ROW_SHARE, percent(share)),
+                Modifier.padding(start = 8.dp).widthIn(min = 74.dp),
+                style = text(12), color = muted, textAlign = TextAlign.End, maxLines = 1,
+            )
+        }
+    }
+}
+
+/**
+ * [name] on the left and [beside] at the end of one line, on their first baselines, when the name fits there on one line;
+ * else the name on a line of its own and [beside] under it at the end.
+ */
+@Composable
+private fun NameBeside(name: @Composable () -> Unit, beside: @Composable () -> Unit) {
+    Layout(content = { name(); beside() }) { (nameM, besideM), constraints ->
+        val width = constraints.maxWidth
+        val end = besideM.measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val room = (width - end.width).coerceAtLeast(0)
+        if (nameM.maxIntrinsicWidth(Constraints.Infinity) <= room) {
+            val first = nameM.measure(Constraints(maxWidth = room))
+            val nameBase = first[FirstBaseline].takeIf { it != AlignmentLine.Unspecified } ?: first.height
+            val endBase = end[FirstBaseline].takeIf { it != AlignmentLine.Unspecified } ?: end.height
+            val top = maxOf(nameBase, endBase)
+            val height = maxOf(top - nameBase + first.height, top - endBase + end.height)
+            layout(width, height) {
+                first.place(0, top - nameBase)
+                end.place(width - end.width, top - endBase)
+            }
+        } else {
+            val first = nameM.measure(Constraints(maxWidth = width))
+            val gap = 2.dp.roundToPx()
+            layout(width, first.height + gap + end.height) {
+                first.place(0, 0)
+                end.place(width - end.width, first.height + gap)
+            }
+        }
+    }
+}
+
+/** A bar of [height] on [track], filled with [fill] for [share] of it (0 to 1); drawn only, as words beside it say it. */
+@Composable
+private fun ShareBar(share: Double, track: Color, fill: Color, height: Dp, modifier: Modifier = Modifier.fillMaxWidth()) {
+    val shape = RoundedCornerShape(height / 2)
+    Box(modifier.height(height).clip(shape).background(track)) {
+        val part = share.toFloat().coerceIn(0f, 1f)
+        if (part > 0f) Box(Modifier.fillMaxWidth(part).fillMaxHeight().clip(shape).background(fill))
+    }
+}
+
+/**
  * A row as it was typed: its amount, its unit as the app's language writes it, and what it names (`400 ml coconut milk`,
  * `1 lemon, juiced`). A count of pieces says no unit (`2 Egg`), and a unit that names the ingredient is in the name.
  */
-internal fun DraftRow.typed(ingredient: Ingredient?, t: Strings): String {
+internal fun DraftRow.typed(ingredient: Ingredient?, t: Strings): String =
+    listOfNotNull(typedAmount(ingredient, t).ifEmpty { null }, typedName(ingredient).ifEmpty { null }).joinToString(" ")
+
+/** The amount part of [typed]: the amount with its unit (`400 ml`, `2` for pieces); empty without an amount. */
+internal fun DraftRow.typedAmount(ingredient: Ingredient?, t: Strings): String {
     val line = line()
     val unitInName = line?.unitIsTheIngredient == true && (ingredient == null || !line.inPortionOf(ingredient))
     val unitShown = unit?.takeIf { amount.isNotBlank() && it != PIECE && !unitInName }?.let { unitLabel(it, t) }
-    val name = label(ingredient).ifBlank { ingredient?.name.orEmpty() }
-    return listOfNotNull(amount.trim().ifEmpty { null }, unitShown, name.ifEmpty { null }).joinToString(" ")
+    return listOfNotNull(amount.trim().ifEmpty { null }, unitShown).joinToString(" ")
 }
+
+/** The name part of [typed]: what the row names, or the ingredient's name when it names nothing. */
+internal fun DraftRow.typedName(ingredient: Ingredient?): String = label(ingredient).ifBlank { ingredient?.name.orEmpty() }
 
 /**
  * What a row says under its line: the ingredient with its weight and kcal, or why it is not counted. A volume of an
@@ -640,14 +737,14 @@ private fun Steps(steps: String, enabled: Boolean, onChange: (String) -> Unit) {
 }
 
 /**
- * What a serving has as the saved recipe will have it ([RecipeDraft.nutrition]), and under it how many lines are not
- * counted (in the check colour) or of how many servings; with "Save", on the surface with a hairline above.
+ * One serving's calories as the saved recipe will have them ([footerText]), and under them, while some lines do not count,
+ * how many (in the check colour); with "Save", on the surface with a hairline above.
  */
 @Composable
-private fun Footer(draft: RecipeDraft, byId: Map<Long, Ingredient>, enabled: Boolean, onSave: () -> Unit) {
+private fun Footer(numbers: RecipeNumbers, enabled: Boolean, onSave: () -> Unit) {
     val t = LocalStrings.current
     val line = MaterialTheme.appColors.barLine
-    val open = draft.notCounted(byId)
+    val open = numbers.notCounted
     Row(
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)
             .drawBehind { drawLine(line, Offset.Zero, Offset(size.width, 0f), strokeWidth = 1.dp.toPx()) }
@@ -656,22 +753,175 @@ private fun Footer(draft: RecipeDraft, byId: Map<Long, Ingredient>, enabled: Boo
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(perServingText(draft, draft.nutrition(byId), t), style = text(15, FontWeight.Bold))
-            Text(
-                if (open > 0) t.plural(RecipesPlural.EDITOR_NOT_COUNTED, open, open) else t(RecipesMsg.EDITOR_PER_SERVING_OF, draft.servingCount ?: 1),
-                style = text(12, if (open > 0) FontWeight.SemiBold else FontWeight.Normal),
-                color = if (open > 0) MaterialTheme.appColors.checkText else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Text(footerText(numbers, t), style = text(15, FontWeight.Bold))
+            if (open > 0) {
+                Text(t.plural(RecipesPlural.EDITOR_NOT_COUNTED, open, open), style = text(12, FontWeight.SemiBold), color = MaterialTheme.appColors.checkText)
+            }
         }
         PrimaryButton(onSave, Modifier.heightIn(min = 48.dp), enabled = enabled) { Text(t(CommonMsg.SAVE), style = text(15, FontWeight.Bold)) }
     }
 }
 
-/** `612 kcal · 38 g protein` a serving; or that there is nothing to count yet. */
-internal fun perServingText(draft: RecipeDraft, nutrition: RecipeNutrition?, t: Strings): String = when {
-    draft.rows.isEmpty() -> t(RecipesMsg.EDITOR_NO_INGREDIENTS)
-    nutrition == null -> t(RecipesMsg.EDITOR_NOTHING_COUNTED)
-    else -> nutrition.headline(t)
+/**
+ * The numbers card under the name, as `docs/design/recipe-editor-ux/Main.dc.html` draws it (issue 638), on the forest
+ * panel: "One serving" or "Whole recipe", the calories large with the servings that divide them beside them, protein,
+ * carbs, fat and fibre in four tiles, and how much of the account's day ([dayKcal]) one serving is, which an account
+ * without a calorie target does not have. Where the calories and the servings do not fit on one line (a narrow phone, a
+ * large font) the servings go under them.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NumbersCard(
+    numbers: RecipeNumbers,
+    wholeRecipe: Boolean,
+    onWhole: (Boolean) -> Unit,
+    dayKcal: Int?,
+    enabled: Boolean,
+    onStep: (Int) -> Unit,
+    modifier: Modifier,
+) {
+    val t = LocalStrings.current
+    val app = MaterialTheme.appColors
+    val shown = numbers.shown(wholeRecipe)
+    Column(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(app.forest).padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        WholeOrServing(wholeRecipe, onWhole)
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(Modifier.padding(end = 8.dp)) {
+                Text(
+                    numbers.kcalText(shown.kcal), Modifier.alignByBaseline(),
+                    style = text(40, FontWeight.ExtraBold).copy(letterSpacing = (-0.03).em, lineHeight = 44.sp), color = app.onForest, maxLines = 1,
+                )
+                Text(t(RecipesMsg.EDITOR_KCAL), Modifier.padding(start = 8.dp).alignByBaseline(), style = text(15, FontWeight.SemiBold), color = app.lime)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(t(RecipesMsg.EDITOR_SERVES), Modifier.padding(end = 8.dp), style = text(12), color = app.mutedOnForest)
+                val count = numbers.servings
+                Row(Modifier.clip(RoundedCornerShape(14.dp)).background(app.onForest.copy(alpha = 0.10f)), verticalAlignment = Alignment.CenterVertically) {
+                    StepButton("−", t(RecipesMsg.EDITOR_FEWER_SERVINGS), enabled && count > 1, app.onForest, app.mutedOnForest) { onStep(-1) }
+                    Text(count.toString(), Modifier.defaultMinSize(minWidth = 18.dp), style = text(16, FontWeight.Bold), color = app.onForest, textAlign = TextAlign.Center)
+                    StepButton("+", t(RecipesMsg.EDITOR_MORE_SERVINGS), enabled && count < MAX_SERVINGS, app.onForest, app.mutedOnForest) { onStep(1) }
+                }
+            }
+        }
+        MacroTiles(shown)
+        dayText(numbers, dayKcal, t)?.let { words ->
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                ShareBar(dayKcal?.let(numbers::dayShare) ?: 0.0, app.onForest.copy(alpha = 0.16f), app.lime, 6.dp)
+                Text(words, style = text(12), color = app.mutedOnForest)
+            }
+        }
+    }
+}
+
+/** "One serving" and "Whole recipe" side by side on the forest panel, the one shown raised; one press changes what the card shows. */
+@Composable
+private fun WholeOrServing(wholeRecipe: Boolean, onWhole: (Boolean) -> Unit) {
+    val t = LocalStrings.current
+    val app = MaterialTheme.appColors
+    Row(
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(14.dp)).background(app.onForest.copy(alpha = 0.10f)).padding(4.dp).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        for ((whole, label) in listOf(false to RecipesMsg.EDITOR_ONE_SERVING, true to RecipesMsg.EDITOR_WHOLE_RECIPE)) {
+            val selected = whole == wholeRecipe
+            Box(
+                Modifier.weight(1f).fillMaxHeight().heightIn(min = 44.dp).clip(RoundedCornerShape(11.dp))
+                    .background(if (selected) app.onForest else Color.Transparent)
+                    .selectable(selected, role = Role.RadioButton, onClick = { onWhole(whole) })
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(t(label), style = text(13, FontWeight.Bold), color = if (selected) app.forest else app.onForest, textAlign = TextAlign.Center)
+            }
+        }
+    }
+}
+
+/**
+ * Protein, carbs, fat and fibre of [macros] in tiles: four side by side, or two by two, or one under the other, as many
+ * as fit with their words whole (Dutch "Koolhydraten", a large font).
+ */
+@Composable
+private fun MacroTiles(macros: Macros) {
+    val t = LocalStrings.current
+    val app = MaterialTheme.appColors
+    val tiles = listOf(
+        RecipesMsg.EDITOR_PROTEIN to macros.proteinG,
+        RecipesMsg.EDITOR_CARBS to macros.carbsG,
+        RecipesMsg.EDITOR_FAT to macros.fatG,
+        RecipesMsg.EDITOR_FIBRE to macros.fibreG,
+    )
+    Layout(
+        content = {
+            tiles.forEach { (label, grams) ->
+                Column(
+                    Modifier.clip(RoundedCornerShape(12.dp)).background(app.onForest.copy(alpha = 0.08f)).padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(t(RecipesMsg.EDITOR_GRAMS, grams.roundToLong()), style = text(16, FontWeight.Bold), color = app.onForest, maxLines = 1)
+                    Text(t(label), style = text(12), color = app.mutedOnForest, maxLines = 1)
+                }
+            }
+        },
+    ) { measurables, constraints ->
+        val gap = 8.dp.roundToPx()
+        val width = constraints.maxWidth
+        fun columnWidth(columns: Int) = (width - gap * (columns - 1)) / columns
+        val widest = measurables.maxOf { it.maxIntrinsicWidth(Constraints.Infinity) }
+        val columns = listOf(4, 2).firstOrNull { widest <= columnWidth(it) } ?: 1
+        val tileWidth = columnWidth(columns)
+        val lines = measurables.chunked(columns).map { line ->
+            val height = line.maxOf { it.maxIntrinsicHeight(tileWidth) }
+            line.map { it.measure(Constraints.fixed(tileWidth, height)) }
+        }
+        val total = lines.sumOf { line -> line.maxOf { it.height } } + gap * (lines.size - 1)
+        layout(width, total) {
+            var y = 0
+            lines.forEach { line ->
+                line.forEachIndexed { i, placeable -> placeable.place(i * (tileWidth + gap), y) }
+                y += line.maxOf { it.height } + gap
+            }
+        }
+    }
+}
+
+/**
+ * The slim bar under the title once the numbers card is scrolled out of sight, as `docs/design/recipe-editor-ux/Steps.dc.html`
+ * draws it: one serving's calories, protein, carbs and fat, and which serving of how many and how many foods. On the
+ * screen's ground, so that what scrolls under it does not show beside it.
+ */
+@Composable
+private fun SlimBar(numbers: RecipeNumbers) {
+    val t = LocalStrings.current
+    val app = MaterialTheme.appColors
+    val (macros, servings) = slimTexts(numbers, t)
+    Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(start = Spacing.ScreenEdge, end = Spacing.ScreenEdge, bottom = 10.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(app.forest).padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row {
+                Text(
+                    numbers.kcalText(numbers.perServing.kcal), Modifier.alignByBaseline(),
+                    style = text(22, FontWeight.ExtraBold).copy(letterSpacing = (-0.02).em), color = app.onForest, maxLines = 1,
+                )
+                Text(t(RecipesMsg.EDITOR_KCAL), Modifier.padding(start = 5.dp).alignByBaseline(), style = text(13, FontWeight.SemiBold), color = app.lime, maxLines = 1)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(unbrokenParts(macros), style = text(13, FontWeight.SemiBold), color = app.onForest)
+                Text(servings, style = text(12), color = app.mutedOnForest)
+            }
+        }
+    }
 }
 
 /**

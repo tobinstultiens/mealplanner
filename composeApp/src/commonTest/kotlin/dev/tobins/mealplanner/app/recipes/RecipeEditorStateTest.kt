@@ -1,5 +1,6 @@
 package dev.tobins.mealplanner.app.recipes
 
+import dev.tobins.mealplanner.api.DailyTargets
 import dev.tobins.mealplanner.api.Food
 import dev.tobins.mealplanner.api.FoodBasis
 import dev.tobins.mealplanner.api.Ingredient
@@ -8,6 +9,7 @@ import dev.tobins.mealplanner.api.MappedLine
 import dev.tobins.mealplanner.api.MappingRequest
 import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.api.Nutrition
+import dev.tobins.mealplanner.api.ProfileState
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeInput
 import dev.tobins.mealplanner.api.RecipeKind
@@ -72,6 +74,12 @@ class RecipeEditorStateTest {
         var read = emptyList<Long?>()
         val linked = mutableListOf<MappingRequest>()
 
+        /** The account's daily calorie target; null for an account without a profile. */
+        var dayKcal: Int? = null
+
+        /** How often the profile was read: kept apart from [asked], as it is read beside the rest for the line of the day only. */
+        var profileReads = 0
+
         private suspend fun <T> call(name: String, answer: () -> T): T {
             asked += name
             delay(100)
@@ -95,6 +103,13 @@ class RecipeEditorStateTest {
             linked += request
             catalogue.firstOrNull { it.id == request.ingredientId }
                 ?: Ingredient(60L + linked.size, request.name ?: request.text, request.nevoCode?.let { food(it, request.name ?: request.text) }, null, null, null, null, false)
+        }
+        override suspend fun profile(): ProfileState {
+            profileReads++
+            delay(100)
+            failing["profile"]?.let { throw it }
+            val targets = dayKcal?.let { DailyTargets(it, 130) }
+            return ProfileState(null, targets, targets, null)
         }
         override suspend fun createRecipe(input: RecipeInput) = call("createRecipe") { sent += input; detail(30, input) }
         override suspend fun updateRecipe(id: Long, input: RecipeInput) = call("updateRecipe $id") { sent += input; detail(id, input) }
@@ -356,7 +371,46 @@ class RecipeEditorStateTest {
 
         screen.state.draft = screen.state.draft.removing(screen.state.draft.rows[0].key)
         assertNull(screen.state.draft.nutrition(byId), "nothing to count")
-        assertEquals("No ingredients yet", perServingText(screen.state.draft, null, Strings.English))
+        assertEquals("No ingredients yet", footerText(RecipeNumbers(screen.state.draft, byId), Strings.English))
+    }
+
+    @Test
+    fun theAccountsCalorieTargetIsReadBesideTheRestForTheLineOfTheDay() = runTest {
+        val server = FakeServer(null, listOf(rice)).also { it.dayKcal = 2100 }
+        val screen = newRecipe(server)
+        screen.state.load()
+        assertTrue(screen.state.ready, "the editor does not wait for it")
+        advanceUntilIdle()
+
+        assertEquals(2100, screen.state.dayKcal)
+        assertEquals(1, server.profileReads)
+    }
+
+    @Test
+    fun anAccountWithoutATargetOrWhoseProfileCouldNotBeReadHasNoLineOfTheDayAndNothingIsSaid() = runTest {
+        val none = newRecipe()
+        none.state.load()
+        advanceUntilIdle()
+        assertNull(none.state.dayKcal)
+
+        val server = FakeServer(null, listOf(rice)).also { it.dayKcal = 2100; it.failing["profile"] = IOException("offline") }
+        val failed = newRecipe(server)
+        failed.state.load()
+        advanceUntilIdle()
+        assertNull(failed.state.dayKcal)
+        assertEquals(emptyList(), failed.said)
+        assertTrue(failed.state.ready)
+    }
+
+    @Test
+    fun wholeRecipeChosenIsKeptOverARecreatedActivity() = runTest {
+        val screen = ready()
+        assertFalse(screen.state.wholeRecipe, "one serving first")
+        screen.state.wholeRecipe = true
+
+        val back = screen(screen.server, recipeId = null, place = Json.decodeFromString(RecipeEditorState.Place.serializer(), Json.encodeToString(RecipeEditorState.Place.serializer(), screen.state.place)))
+
+        assertTrue(back.state.wholeRecipe)
     }
 
     @Test

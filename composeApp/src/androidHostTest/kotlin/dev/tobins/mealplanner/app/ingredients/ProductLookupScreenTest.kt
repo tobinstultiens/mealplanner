@@ -113,11 +113,16 @@ class ProductLookupScreenTest {
 
     private fun shown(label: String, index: Int = 0): String = field(label, index).fetchSemanticsNode().config[SemanticsProperties.EditableText].text
 
-    /** Types [line] in the editor's field under the rows and adds it, and waits for its row. */
+    /** Types [line] in the editor's field under the rows and adds it, and waits for its row (whose cross removes it by its line). */
     private fun addLine(line: String) {
         compose.onNode(hasContentDescription("Add an ingredient") and hasSetTextAction()).performScrollTo().performTextReplacement(line)
         compose.onAllNodes(hasText("Add") and hasClickAction())[0].performScrollTo().performClick()
-        waitFor(line.substringAfter(' ').substringAfter(' '))
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(hasContentDescription("Remove $line")).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** Waits for the counted row of [food] in [amount] that adds [kcal] (issue 638: the food, the amount as typed, the kcal). */
+    private fun waitForRow(food: String, amount: String, kcal: Int) = compose.waitUntil(timeoutMillis = 10_000) {
+        compose.onAllNodes(hasText(food) and hasText(amount) and hasText("$kcal kcal") and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
     }
 
     private fun says(text: String) = compose.onNodeWithText(text, useUnmergedTree = true).performScrollTo().assertExists()
@@ -289,23 +294,22 @@ class ProductLookupScreenTest {
         showEditor()
         waitFor("Name")
         addLine("330 ml drink yoghurt")
-        waitFor("Drink yoghurt · 330 ml · 102 kcal")
+        waitForRow("Drink yoghurt", "330 ml", 102)
 
         // In the row's dialog, ml to its pack and back.
-        tap("330 ml drink yoghurt")
+        tap("Drink yoghurt")
         compose.onNode(hasText("ml") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
         compose.onNode(hasText("pack") and hasAnyAncestor(isPopup())).performClick()
         compose.waitUntil(timeoutMillis = 10_000) { shown("Amount") == "0.33" }
         compose.onNode(hasText("Save") and hasAnyAncestor(isDialog())).performClick()
-        waitFor("Drink yoghurt · 330 ml · 102 kcal")
+        waitForRow("Drink yoghurt", "0.33 pack", 102)
 
-        tap("0.33 pack drink yoghurt")
+        tap("Drink yoghurt")
         compose.onNode(hasText("pack") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
         compose.onNode(hasText("ml") and hasAnyAncestor(isPopup())).performClick()
         compose.waitUntil(timeoutMillis = 10_000) { shown("Amount") == "330" }
         compose.onNode(hasText("Save") and hasAnyAncestor(isDialog())).performClick()
-        waitFor("330 ml drink yoghurt")
-        waitFor("Drink yoghurt · 330 ml · 102 kcal")
+        waitForRow("Drink yoghurt", "330 ml", 102)
     }
 
     @Test
@@ -354,7 +358,7 @@ class ProductLookupScreenTest {
         type("Energy", "63")
         type("Protein", "11")
         compose.onNodeWithText("Save").performClick()
-        waitFor("Skyr · 150 g · 95 kcal")
+        waitForRow("Skyr", "150 g", 95)
         assertEquals("Breakfast", shown("Name"))
         val linked = backend.changes.last { it.startsWith("PUT /api/mappings ") }
         assertTrue("\"text\":\"skyr\"" in linked, linked)
