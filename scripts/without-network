@@ -7,13 +7,48 @@
 #
 # Stop the Gradle daemon first (`./gradlew --stop`): one outside the namespace cannot be asked over the loopback
 # to release Gradle's cache locks, and the build inside waits for them.
+#
+# The command gets the environment of the caller, unchanged (issue 663). `sudo -E` is not honoured by every sudo (the
+# runner's prints "preserving the entire environment is not supported, '-E' is ignored" and resets it), so the
+# command lost CHROME_BIN and the browser tests ran in the runner's own Chrome instead of the pinned one the first
+# test step used. The variables are therefore handed over as arguments of `env`, which every sudo keeps.
+#
+#   scripts/without-network --self-test
 set -euo pipefail
+
+# The caller's environment as NAME=value words, without what bash exports for functions.
+environment() {
+  while IFS= read -r -d '' variable; do
+    case $variable in BASH_FUNC_*) ;; *) printf '%s\0' "$variable" ;; esac
+  done < <(env -0)
+}
+
+# Proves with a sudo that resets the environment, as the runner's does, that a variable still reaches the command.
+# The tools that need root are replaced by stand-ins that only pass the command on.
+self_test() {
+  local seen
+  bin=$(mktemp -d)
+  trap 'rm -rf "$bin"' EXIT
+  printf '#!/bin/sh\nexec env -i PATH="$PATH" SUDO_USER=x SUDO_UID=0 SUDO_GID=0 "$@"\n' > "$bin/sudo"
+  printf '#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done; shift; exec "$@"\n' > "$bin/unshare"
+  cp "$bin/unshare" "$bin/setpriv"
+  printf '#!/bin/sh\nexit 6\n' > "$bin/curl"
+  printf '#!/bin/sh\nexit 0\n' > "$bin/ip"
+  chmod +x "$bin"/*
+  seen=$(PATH="$bin:$PATH" CHROME_BIN=/pinned/chrome "$0" sh -c 'printf %s "$CHROME_BIN"')
+  [ "$seen" = /pinned/chrome ] || { echo "without-network: CHROME_BIN did not reach the command (got '$seen')" >&2; exit 1; }
+  echo "without-network: self-test passed"
+}
+
 [ $# -gt 0 ] || { echo "usage: scripts/without-network <command...>" >&2; exit 2; }
-exec sudo -E unshare --net -- bash -c '
+if [ "$1" = --self-test ]; then self_test; exit; fi
+
+mapfile -d '' -t variables < <(environment)
+exec sudo env -- "${variables[@]}" unshare --net -- bash -c '
   ip link set lo up
   if curl -sS --max-time 5 -o /dev/null https://repo.maven.apache.org/; then
     echo "without-network: Maven Central is reachable, so this is no check" >&2
     exit 1
   fi
-  exec sudo -E -u "$SUDO_USER" -- "$@"
+  exec setpriv --reuid "$SUDO_UID" --regid "$SUDO_GID" --init-groups -- "$@"
 ' without-network "$@"
