@@ -1,0 +1,167 @@
+{
+ "page": {
+  "size": 15,
+  "totalElements": 16,
+  "totalPages": 2,
+  "number": 0
+ },
+ "products": [
+  {
+   "webshopId": 596719,
+   "title": "AH Extra lang lekker waldkorn volkoren heel",
+   "brand": "AH",
+   "salesUnitSize": "per stuk",
+   "mainCategory": "Bakkerij",
+   "subCategory": "Extra lang lekker en waldkorn volkoren"
+  },
+  {
+   "webshopId": 596720,
+   "title": "AH Extra lang lekker waldkorn volkoren half",
+   "brand": "AH",
+   "salesUnitSize": "per stuk",
+   "mainCategory": "Bakkerij",
+   "subCategory": "Extra lang lekker en waldkorn volkoren"
+  },
+  {
+   "webshopId": 596722,
+   "title": "AH Extra lang lekker waldkorn authentic",
+   "brand": "AH",
+   "salesUnitSize": "per stuk",
+   "mainCategory": "Bakkerij",
+   "subCategory": "Extra lang lekker en waldkorn volkoren"
+  },
+  {
+   "webshopId": 562110,
+   "title": "AH Vloerbrood waldkorn",
+   "brand": "AH",
+   "salesUnitSize": "per stuk",
+   "mainCategory": "Bakkerij",
+   "subCategory": "Bakkersbrood volkoren"
+  },
+  {
+   "webshopId": 582990,
+   "title": "AH Extra lang lekker Zaans volkoren heel",
+   "brand": "AH",
+   "salesUnitSize": "per stuk",
+   "mainCategory": "Bakkerij",
+   "subCategory": "Extra lang lekker en waldkorn volkoren"
+  },
+  {
+   "webshopId": 596721,
+   "title": "AH Extra lang lekker waldkorn authentic",
+   "brand": "AH",
+   "salesUnitSize": "per stuk",
+   "mainCategory": "Bakkerij",
+   "subCategory": "Extra lang lekker en waldkorn volkoren"
+  },
+  {
+   "webshopId": 582991,
+   "title": "AH Extra lang lekker Zaans volkoren half",
+   "brand": "AH",
+   "salesUnitSize": "per stuk",
+   "mainCategory": "Bakkerij",
+   "subCategory": "Extra lang lekker en waldkorn volkoren"
+  },
+  {
+   "webshopId": 523365,
+   "title": "AH Extra lang lekker tijger volkoren heel",
+   "brand": "AH",
+   "salesUnitSize": "per stuk",
+   "mainCategory": "Bakkerij",
+   "subCategory": "Extra lang lekker en waldkorn volkoren"
+  },
+  {
+   "webshopId": 582987,
+   "title": "AH Extra lang lekker Zaans volkoren heel",
+   "brand": "AH",
+   "salesUnitSize": "per stuk",
+   "mainCategory": "Bakkerij",
+   "subCategory": "Extra lang lekker en waldkorn volkoren"
+  },
+  {
+   "webshopId": 582986,
+   "title": "AH Extra lang lekker zaans volkoren half",
+   "brand": "AH",
+   "salesUnitSize": "per stuk",
+   "mainCategory": "Bakkerij",
+   "subCategory": "Extra lang lekker en waldkorn volkoren"
+  },
+  {
+   "webshopId": 523355,
+   "title": "AH Extra lang lekker tijger volkoren half",
+   "brand": "AH",
+   "salesUnitSize": "per stuk",
+   "mainCategory": "Bakkerij",
+   "subCategory": "Extra lang lekker en waldkorn volkoren"
+  },
+  {
+   "webshopId": 589882,
+   "title": "AH Extra lang lekker volkoren heel",
+   "brand": "AH",
+   "salesUnitSize": "per stuk",
+   "mainCategory": "Bakkerij",
+   "subCategory": "Extra lang lekker en waldkorn volkoren"
+  },
+  {
+   "webshopId": 553742,
+   "title": "AH Extra lang lekker tostibrood volkoren",
+   "brand": "AH",
+   "salesUnitSize": "per stuk",
+   "mainCategory": "Bakkerij",
+   "subCategory": "Extra lang lekker en waldkorn volkoren"
+  },
+  {
+   "webshopId": 561020,
+   "title": "AH Vloer waldkorn half",
+   "brand": "AH",
+   "salesUnitSize": "per stuk",
+   "mainCategory": "Bakkerij",
+   "subCategory": "Bakkersbrood volkoren"
+  },
+  {
+   "webshopId": 561021,
+   "title": "AH Vloer waldkorn heel",
+   "brand": "AH",
+   "salesUnitSize": "per stuk",
+   "mainCategory": "Bakkerij",
+   "subCategory": "Bakkersbrood volkoren"
+  }
+ ],
+ "filters": [
+  {
+   "id": "brand",
+   "options": [
+    {
+     "id": "AH",
+     "label": "AH",
+     "count": 16
+    }
+   ]
+  },
+  {
+   "id": "taxonomy",
+   "options": [
+    {
+     "id": "20206",
+     "label": "Bakkersbrood volkoren",
+     "count": 3
+    },
+    {
+     "id": "2186",
+     "label": "Brood",
+     "count": 16
+    },
+    {
+     "id": "20208",
+     "label": "Extra lang lekker en waldkorn volkoren",
+     "count": 13
+    },
+    {
+     "id": "8214",
+     "label": "Volkoren brood",
+     "count": 16
+    }
+   ]
+  }
+ ]
+}

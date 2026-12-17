@@ -1,0 +1,146 @@
+{
+ "page": {
+  "size": 15,
+  "totalElements": 13,
+  "totalPages": 1,
+  "number": 0
+ },
+ "products": [
+  {
+   "webshopId": 523365,
+   "title": "AH Extra lang lekker tijger volkoren heel",
+   "brand": "AH",
+   "salesUnitSize": "per stuk",
+   "mainCategory": "Bakkerij",
+   "subCategory": "Extra lang lekker en waldkorn volkoren"
+  },
+  {
+   "webshopId": 582990,
+   "title": "AH Extra lang lekker Zaans volkoren heel",
+   "brand": "AH",
+   "salesUnitSize": "per stuk",
+   "mainCategory": "Bakkerij",
+   "subCategory": "Extra lang lekker en waldkorn volkoren"
+  },
+  {
+   "webshopId": 582991,
+   "title": "AH Extra lang lekker Zaans volkoren half",
+   "brand": "AH",
+   "salesUnitSize": "per stuk",
+   "mainCategory": "Bakkerij",
+   "subCategory": "Extra lang lekker en waldkorn volkoren"
+  },
+  {
+   "webshopId": 589882,
+   "title": "AH Extra lang lekker volkoren heel",
+   "brand": "AH",
+   "salesUnitSize": "per stuk",
+   "mainCategory": "Bakkerij",
+   "subCategory": "Extra lang lekker en waldkorn volkoren"
+  },
+  {
+   "webshopId": 596719,
+   "title": "AH Extra lang lekker waldkorn volkoren heel",
+   "brand": "AH",
+   "salesUnitSize": "per stuk",
+   "mainCategory": "Bakkerij",
+   "subCategory": "Extra lang lekker en waldkorn volkoren"
+  },
+  {
+   "webshopId": 523355,
+   "title": "AH Extra lang lekker tijger volkoren half",
+   "brand": "AH",
+   "salesUnitSize": "per stuk",
+   "mainCategory": "Bakkerij",
+   "subCategory": "Extra lang lekker en waldkorn volkoren"
+  },
+  {
+   "webshopId": 596720,
+   "title": "AH Extra lang lekker waldkorn volkoren half",
+   "brand": "AH",
+   "salesUnitSize": "per stuk",
+   "mainCategory": "Bakkerij",
+   "subCategory": "Extra lang lekker en waldkorn volkoren"
+  },
+  {
+   "webshopId": 596722,
+   "title": "AH Extra lang lekker waldkorn authentic",
+   "brand": "AH",
+   "salesUnitSize": "per stuk",
+   "mainCategory": "Bakkerij",
+   "subCategory": "Extra lang lekker en waldkorn volkoren"
+  },
+  {
+   "webshopId": 596721,
+   "title": "AH Extra lang lekker waldkorn authentic",
+   "brand": "AH",
+   "salesUnitSize": "per stuk",
+   "mainCategory": "Bakkerij",
+   "subCategory": "Extra lang lekker en waldkorn volkoren"
+  },
+  {
+   "webshopId": 582986,
+   "title": "AH Extra lang lekker zaans volkoren half",
+   "brand": "AH",
+   "salesUnitSize": "per stuk",
+   "mainCategory": "Bakkerij",
+   "subCategory": "Extra lang lekker en waldkorn volkoren"
+  },
+  {
+   "webshopId": 582987,
+   "title": "AH Extra lang lekker Zaans volkoren heel",
+   "brand": "AH",
+   "salesUnitSize": "per stuk",
+   "mainCategory": "Bakkerij",
+   "subCategory": "Extra lang lekker en waldkorn volkoren"
+  },
+  {
+   "webshopId": 553742,
+   "title": "AH Extra lang lekker tostibrood volkoren",
+   "brand": "AH",
+   "salesUnitSize": "per stuk",
+   "mainCategory": "Bakkerij",
+   "subCategory": "Extra lang lekker en waldkorn volkoren"
+  },
+  {
+   "webshopId": 596717,
+   "title": "AH Extra lang lekker waldkorn eiwit half",
+   "brand": "AH",
+   "salesUnitSize": "per stuk",
+   "mainCategory": "Bakkerij",
+   "subCategory": "Extra lang lekker en waldkorn volkoren"
+  }
+ ],
+ "filters": [
+  {
+   "id": "brand",
+   "options": [
+    {
+     "id": "AH",
+     "label": "AH",
+     "count": 13
+    }
+   ]
+  },
+  {
+   "id": "taxonomy",
+   "options": [
+    {
+     "id": "2186",
+     "label": "Brood",
+     "count": 13
+    },
+    {
+     "id": "20208",
+     "label": "Extra lang lekker en waldkorn volkoren",
+     "count": 13
+    },
+    {
+     "id": "8214",
+     "label": "Volkoren brood",
+     "count": 13
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,486 @@
+{
+ "page": {
+  "size": 15,
+  "totalElements": 157,
+  "totalPages": 11,
+  "number": 0
+ },
+ "products": [
+  {
+   "webshopId": 449713,
+   "title": "Verstegen Sweet chili saus zero added sugar",
+   "brand": "Verstegen",
+   "salesUnitSize": "285 ml",
+   "mainCategory": "Soepen, sauzen, kruiden, olie",
+   "subCategory": "Chilisaus"
+  },
+  {
+   "webshopId": 580694,
+   "title": "Verstegen Smokey BBQ saus zero added sugar",
+   "brand": "Verstegen",
+   "salesUnitSize": "285 ml",
+   "mainCategory": "Soepen, sauzen, kruiden, olie",
+   "subCategory": "BBQ saus"
+  },
+  {
+   "webshopId": 573408,
+   "title": "Coca-Cola Zero sugar zero caffeïne 4-pack",
+   "brand": "Coca-Cola",
+   "salesUnitSize": "4 stuks",
+   "mainCategory": "Frisdrank, sappen, water",
+   "subCategory": "Cola caffeïnevrij"
+  },
+  {
+   "webshopId": 572502,
+   "title": "Coca-Cola Zero sugar 4-pack",
+   "brand": "Coca-Cola",
+   "salesUnitSize": "4 stuks",
+   "mainCategory": "Frisdrank, sappen, water",
+   "subCategory": "Cola zero, suikervrij, light"
+  },
+  {
+   "webshopId": 624407,
+   "title": "Lipton Ice tea sparkling zero sugar 12-pack",
+   "brand": "Lipton",
+   "salesUnitSize": "3 stuks",
+   "mainCategory": "Frisdrank, sappen, water",
+   "subCategory": "Ice tea zero"
+  },
+  {
+   "webshopId": 589887,
+   "title": "Verstegen Hot chili saus zero added sugar",
+   "brand": "Verstegen",
+   "salesUnitSize": "285 ml",
+   "mainCategory": "Soepen, sauzen, kruiden, olie",
+   "subCategory": "Chilisaus"
+  },
+  {
+   "webshopId": 624391,
+   "title": "Lipton Ice tea green zero sugar 2-pack",
+   "brand": "Lipton",
+   "salesUnitSize": "2 stuks",
+   "mainCategory": "Frisdrank, sappen, water",
+   "subCategory": "Ice tea zero"
+  },
+  {
+   "webshopId": 389544,
+   "title": "Raak Vruchtensiroop frambozen zero sugar",
+   "brand": "Raak",
+   "salesUnitSize": "0,75 l",
+   "mainCategory": "Frisdrank, sappen, water",
+   "subCategory": "Limonadesiroop (suikerbewust en suikervrij)"
+  },
+  {
+   "webshopId": 369371,
+   "title": "Raak Vruchtensiroop multivruchten zero sugar",
+   "brand": "Raak",
+   "salesUnitSize": "0,75 l",
+   "mainCategory": "Frisdrank, sappen, water",
+   "subCategory": "Limonadesiroop (suikerbewust en suikervrij)"
+  },
+  {
+   "webshopId": 161329,
+   "title": "Fanta Orange zero sugar",
+   "brand": "Fanta",
+   "salesUnitSize": "1,5 l",
+   "mainCategory": "Frisdrank, sappen, water",
+   "subCategory": "Sinas"
+  },
+  {
+   "webshopId": 389513,
+   "title": "Raak Vruchtensiroop aardbeien zero sugar",
+   "brand": "Raak",
+   "salesUnitSize": "0,75 l",
+   "mainCategory": "Frisdrank, sappen, water",
+   "subCategory": "Limonadesiroop (suikerbewust en suikervrij)"
+  },
+  {
+   "webshopId": 538554,
+   "title": "Quaker Zero sugar added strawberry & peach",
+   "brand": "Quaker",
+   "salesUnitSize": "400 g",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Krokante muesli"
+  },
+  {
+   "webshopId": 161332,
+   "title": "Fanta Lemon zero sugar",
+   "brand": "Fanta",
+   "salesUnitSize": "1,5 l",
+   "mainCategory": "Frisdrank, sappen, water",
+   "subCategory": "Lemon en lime"
+  },
+  {
+   "webshopId": 556544,
+   "title": "Raak Vruchtensiroop reine claude zero sugar",
+   "brand": "Raak",
+   "salesUnitSize": "0,75 l",
+   "mainCategory": "Frisdrank, sappen, water",
+   "subCategory": "Limonadesiroop (suikerbewust en suikervrij)"
+  },
+  {
+   "webshopId": 553872,
+   "title": "Sprite Zero sugar lemon-lime",
+   "brand": "Sprite",
+   "salesUnitSize": "1 l",
+   "mainCategory": "Frisdrank, sappen, water",
+   "subCategory": "Lemon en lime"
+  },
+  {
+   "webshopId": 594063,
+   "title": "AH Sinas zero sugar 6-pack",
+   "brand": "AH",
+   "salesUnitSize": "6 x 0,33 l",
+   "mainCategory": "Frisdrank, sappen, water",
+   "subCategory": "Sinas"
+  },
+  {
+   "webshopId": 518825,
+   "title": "Sisi Sinas zero sugar",
+   "brand": "Sisi",
+   "salesUnitSize": "1,5 l",
+   "mainCategory": "Frisdrank, sappen, water",
+   "subCategory": "Sinas"
+  },
+  {
+   "webshopId": 511929,
+   "title": "Fanta Orange zero sugar",
+   "brand": "Fanta",
+   "salesUnitSize": "1 l",
+   "mainCategory": "Frisdrank, sappen, water",
+   "subCategory": "Sinas"
+  }
+ ],
+ "filters": [
+  {
+   "id": "brand",
+   "options": [
+    {
+     "id": "7up",
+     "label": "7up",
+     "count": 3
+    },
+    {
+     "id": "AA Drink",
+     "label": "AA Drink",
+     "count": 4
+    },
+    {
+     "id": "AH",
+     "label": "AH",
+     "count": 15
+    },
+    {
+     "id": "Aquarius",
+     "label": "Aquarius",
+     "count": 2
+    },
+    {
+     "id": "Coca-Cola",
+     "label": "Coca-Cola",
+     "count": 27
+    },
+    {
+     "id": "Dr Foots",
+     "label": "Dr Foots",
+     "count": 1
+    },
+    {
+     "id": "Fanta",
+     "label": "Fanta",
+     "count": 12
+    },
+    {
+     "id": "Fernandes",
+     "label": "Fernandes",
+     "count": 1
+    },
+    {
+     "id": "Jack Daniels",
+     "label": "Jack Daniels",
+     "count": 1
+    },
+    {
+     "id": "Lipton",
+     "label": "Lipton",
+     "count": 21
+    },
+    {
+     "id": "Orangina",
+     "label": "Orangina",
+     "count": 1
+    },
+    {
+     "id": "Pepsi",
+     "label": "Pepsi",
+     "count": 18
+    },
+    {
+     "id": "Powerade",
+     "label": "Powerade",
+     "count": 1
+    },
+    {
+     "id": "Quaker",
+     "label": "Quaker",
+     "count": 12
+    },
+    {
+     "id": "Raak",
+     "label": "Raak",
+     "count": 11
+    },
+    {
+     "id": "Remia",
+     "label": "Remia",
+     "count": 4
+    },
+    {
+     "id": "Sisi",
+     "label": "Sisi",
+     "count": 7
+    },
+    {
+     "id": "Sprite",
+     "label": "Sprite",
+     "count": 5
+    },
+    {
+     "id": "Summit",
+     "label": "Summit",
+     "count": 1
+    },
+    {
+     "id": "Verstegen",
+     "label": "Verstegen",
+     "count": 9
+    },
+    {
+     "id": "Waterdrop",
+     "label": "Waterdrop",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "id": "taxonomy",
+   "options": [
+    {
+     "id": "10206",
+     "label": "Aziatische keuken",
+     "count": 1
+    },
+    {
+     "id": "8825",
+     "label": "BBQ saus",
+     "count": 3
+    },
+    {
+     "id": "978",
+     "label": "Cassis",
+     "count": 1
+    },
+    {
+     "id": "4424",
+     "label": "Chilisaus",
+     "count": 6
+    },
+    {
+     "id": "5586",
+     "label": "Cola",
+     "count": 57
+    },
+    {
+     "id": "8793",
+     "label": "Cola caffeïnevrij",
+     "count": 6
+    },
+    {
+     "id": "20917",
+     "label": "Cola cherry, vanille, lemon",
+     "count": 13
+    },
+    {
+     "id": "8788",
+     "label": "Cola zero, suikervrij, light",
+     "count": 38
+    },
+    {
+     "id": "4213",
+     "label": "Currysaus",
+     "count": 1
+    },
+    {
+     "id": "21304",
+     "label": "Currysaus, ketchup",
+     "count": 2
+    },
+    {
+     "id": "20915",
+     "label": "Energy drink, sportdranken",
+     "count": 8
+    },
+    {
+     "id": "2218",
+     "label": "Energydrinks",
+     "count": 1
+    },
+    {
+     "id": "8316",
+     "label": "Frisse fruitdranken",
+     "count": 1
+    },
+    {
+     "id": "1900",
+     "label": "Fritessaus",
+     "count": 1
+    },
+    {
+     "id": "21294",
+     "label": "Hete sauzen",
+     "count": 6
+    },
+    {
+     "id": "4124",
+     "label": "Ice tea",
+     "count": 21
+    },
+    {
+     "id": "20931",
+     "label": "Ice tea zero",
+     "count": 21
+    },
+    {
+     "id": "1177",
+     "label": "Indonesische keuken",
+     "count": 1
+    },
+    {
+     "id": "1217",
+     "label": "Ketchup",
+     "count": 1
+    },
+    {
+     "id": "8324",
+     "label": "Krokante muesli",
+     "count": 12
+    },
+    {
+     "id": "10194",
+     "label": "Lemon en lime",
+     "count": 11
+    },
+    {
+     "id": "2815",
+     "label": "Limonadesiroop (suikerbewust en suikervrij)",
+     "count": 10
+    },
+    {
+     "id": "6284",
+     "label": "Mixdranken",
+     "count": 1
+    },
+    {
+     "id": "20866",
+     "label": "Mixdranken, seltzers",
+     "count": 1
+    },
+    {
+     "id": "18401",
+     "label": "Mixdranken, seltzers, aperitieven",
+     "count": 1
+    },
+    {
+     "id": "20838",
+     "label": "Muesli, granola",
+     "count": 12
+    },
+    {
+     "id": "1019",
+     "label": "Ontbijtgranen",
+     "count": 12
+    },
+    {
+     "id": "1490",
+     "label": "Satésaus",
+     "count": 1
+    },
+    {
+     "id": "10480",
+     "label": "Sauzen",
+     "count": 13
+    },
+    {
+     "id": "5604",
+     "label": "Sinas",
+     "count": 18
+    },
+    {
+     "id": "20913",
+     "label": "Sinas, lemon, cassis",
+     "count": 30
+    },
+    {
+     "id": "2223",
+     "label": "Siroop",
+     "count": 10
+    },
+    {
+     "id": "1584",
+     "label": "Sportdrank fles",
+     "count": 7
+    },
+    {
+     "id": "10826",
+     "label": "Sportdranken",
+     "count": 7
+    },
+    {
+     "id": "10866",
+     "label": "Sportvoeding",
+     "count": 7
+    },
+    {
+     "id": "20920",
+     "label": "Surinaams, Antiliaans fris",
+     "count": 1
+    },
+    {
+     "id": "4539",
+     "label": "Surinaamse, Antiliaanse keuken",
+     "count": 1
+    },
+    {
+     "id": "1616",
+     "label": "Tonic",
+     "count": 2
+    },
+    {
+     "id": "20914",
+     "label": "Tonic, ginger, bitter, crafts en speciaal fris",
+     "count": 3
+    },
+    {
+     "id": "2403",
+     "label": "Variatiesauzen",
+     "count": 3
+    },
+    {
+     "id": "1677",
+     "label": "Vruchtensappen en fruitdrank",
+     "count": 1
+    },
+    {
+     "id": "2221",
+     "label": "Water met smaak",
+     "count": 1
+    },
+    {
+     "id": "19628",
+     "label": "Water, water met smaak, vitamin water",
+     "count": 1
+    }
+   ]
+  }
+ ]
+}

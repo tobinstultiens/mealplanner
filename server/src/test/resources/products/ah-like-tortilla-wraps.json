@@ -1,0 +1,192 @@
+{
+ "page": {
+  "size": 15,
+  "totalElements": 32,
+  "totalPages": 3,
+  "number": 0
+ },
+ "products": [
+  {
+   "webshopId": 136836,
+   "title": "AH Tortilla naturel wraps medium 8 stuks",
+   "brand": "AH",
+   "salesUnitSize": "320 g",
+   "mainCategory": "Pasta, rijst, wereldkeuken",
+   "subCategory": "Taco, tortilla, wrap, burrito"
+  },
+  {
+   "webshopId": 140637,
+   "title": "AH Tortilla naturel wraps large 6 stuks",
+   "brand": "AH",
+   "salesUnitSize": "370 g",
+   "mainCategory": "Pasta, rijst, wereldkeuken",
+   "subCategory": "Taco, tortilla, wrap, burrito"
+  },
+  {
+   "webshopId": 163250,
+   "title": "AH Tortilla meergranen wraps",
+   "brand": "AH",
+   "salesUnitSize": "320 g",
+   "mainCategory": "Pasta, rijst, wereldkeuken",
+   "subCategory": "Taco, tortilla, wrap, burrito"
+  },
+  {
+   "webshopId": 173410,
+   "title": "AH Tortilla naturel wraps large 12 stuks",
+   "brand": "AH",
+   "salesUnitSize": "740 g",
+   "mainCategory": "Pasta, rijst, wereldkeuken",
+   "subCategory": "Taco, tortilla, wrap, burrito"
+  },
+  {
+   "webshopId": 599402,
+   "title": "AH Tortilla volkoren wraps mini",
+   "brand": "AH",
+   "salesUnitSize": "232 g",
+   "mainCategory": "Pasta, rijst, wereldkeuken",
+   "subCategory": "Taco, tortilla, wrap, burrito"
+  },
+  {
+   "webshopId": 453733,
+   "title": "AH Tortilla wraps volkoren large",
+   "brand": "AH",
+   "salesUnitSize": "370 g",
+   "mainCategory": "Pasta, rijst, wereldkeuken",
+   "subCategory": "Taco, tortilla, wrap, burrito"
+  },
+  {
+   "webshopId": 425972,
+   "title": "Santa Maria Tortilla wraps met volkorentarwe 8x med",
+   "brand": "Santa Maria",
+   "salesUnitSize": "320 g",
+   "mainCategory": "Pasta, rijst, wereldkeuken",
+   "subCategory": "Taco, tortilla, wrap, burrito"
+  },
+  {
+   "webshopId": 417518,
+   "title": "Santa Maria Tortilla wraps original 6x large",
+   "brand": "Santa Maria",
+   "salesUnitSize": "371 g",
+   "mainCategory": "Pasta, rijst, wereldkeuken",
+   "subCategory": "Taco, tortilla, wrap, burrito"
+  },
+  {
+   "webshopId": 582864,
+   "title": "AH Tortilla volkoren wraps medium",
+   "brand": "AH",
+   "salesUnitSize": "320 g",
+   "mainCategory": "Pasta, rijst, wereldkeuken",
+   "subCategory": "Taco, tortilla, wrap, burrito"
+  },
+  {
+   "webshopId": 164955,
+   "title": "AH Tortilla naturel wraps mini",
+   "brand": "AH",
+   "salesUnitSize": "232 g",
+   "mainCategory": "Pasta, rijst, wereldkeuken",
+   "subCategory": "Taco, tortilla, wrap, burrito"
+  },
+  {
+   "webshopId": 417523,
+   "title": "Santa Maria Tortilla wraps original 8x medium",
+   "brand": "Santa Maria",
+   "salesUnitSize": "320 g",
+   "mainCategory": "Pasta, rijst, wereldkeuken",
+   "subCategory": "Taco, tortilla, wrap, burrito"
+  },
+  {
+   "webshopId": 496270,
+   "title": "Santa Maria Tortilla wraps met volkorentarwe 6x larg",
+   "brand": "Santa Maria",
+   "salesUnitSize": "371 g",
+   "mainCategory": "Pasta, rijst, wereldkeuken",
+   "subCategory": "Taco, tortilla, wrap, burrito"
+  },
+  {
+   "webshopId": 582863,
+   "title": "AH Tortilla 35% wortel volkoren wraps",
+   "brand": "AH",
+   "salesUnitSize": "320 g",
+   "mainCategory": "Groente, aardappelen",
+   "subCategory": "Groentewraps"
+  },
+  {
+   "webshopId": 401080,
+   "title": "Santa Maria Tortilla wraps organic bio 8x medium",
+   "brand": "Santa Maria",
+   "salesUnitSize": "320 g",
+   "mainCategory": "Pasta, rijst, wereldkeuken",
+   "subCategory": "Taco, tortilla, wrap, burrito"
+  },
+  {
+   "webshopId": 415002,
+   "title": "La Morena Tortilla wraps original medium",
+   "brand": "La Morena",
+   "salesUnitSize": "320 g",
+   "mainCategory": "Pasta, rijst, wereldkeuken",
+   "subCategory": "Taco, tortilla, wrap, burrito"
+  }
+ ],
+ "filters": [
+  {
+   "id": "brand",
+   "options": [
+    {
+     "id": "AH",
+     "label": "AH",
+     "count": 9
+    },
+    {
+     "id": "La Morena",
+     "label": "La Morena",
+     "count": 4
+    },
+    {
+     "id": "No Fairytales",
+     "label": "No Fairytales",
+     "count": 6
+    },
+    {
+     "id": "Old el Paso",
+     "label": "Old el Paso",
+     "count": 1
+    },
+    {
+     "id": "Santa Maria",
+     "label": "Santa Maria",
+     "count": 12
+    }
+   ]
+  },
+  {
+   "id": "taxonomy",
+   "options": [
+    {
+     "id": "20749",
+     "label": "Glutenvrije wereldkeuken",
+     "count": 1
+    },
+    {
+     "id": "7322",
+     "label": "Glutenvrije wraps",
+     "count": 1
+    },
+    {
+     "id": "44383",
+     "label": "Groentewraps",
+     "count": 7
+    },
+    {
+     "id": "4182",
+     "label": "Mexicaanse keuken",
+     "count": 32
+    },
+    {
+     "id": "1618",
+     "label": "Taco, tortilla, wrap, burrito",
+     "count": 24
+    }
+   ]
+  }
+ ]
+}

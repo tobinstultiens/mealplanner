@@ -1,0 +1,129 @@
+{
+ "data": {
+  "searchProducts": {
+   "count": 35,
+   "products": [
+    {
+     "id": "708609DS",
+     "title": "Quaker Cruesli Zero Sugar Added Nuts & Seeds Voordeelverpakking 720 gr",
+     "subtitle": "720 GRM",
+     "brand": "Quaker",
+     "ean": "8710398533838",
+     "link": "/producten/quaker-cruesli-zero-sugar-added-nuts-seeds-voordeelverpakking-720-gr-708609DS"
+    },
+    {
+     "id": "676477TAS",
+     "title": "Jumbo Havermout Fijne Vlokken Volkoren Voordeelverpakking 1 kg",
+     "subtitle": "1 kg",
+     "brand": "Jumbo",
+     "ean": "8718452887354",
+     "link": "/producten/jumbo-havermout-fijne-vlokken-volkoren-voordeelverpakking-1-kg-676477TAS"
+    },
+    {
+     "id": "676476TAS",
+     "title": "Jumbo Havermout Fijne Vlokken Volkoren 500 g",
+     "subtitle": "500 g",
+     "brand": "Jumbo",
+     "ean": "8718452887330",
+     "link": "/producten/jumbo-havermout-fijne-vlokken-volkoren-500-g-676476TAS"
+    },
+    {
+     "id": "638144ZK",
+     "title": "Jumbo Biologisch Volkoren Havermout 500 g",
+     "subtitle": "500 g",
+     "brand": "Jumbo",
+     "ean": "8718452842247",
+     "link": "/producten/jumbo-biologisch-volkoren-havermout-500-g-638144ZK"
+    },
+    {
+     "id": "676478TAS",
+     "title": "Jumbo Havermout Grove Vlokken Volkoren 500 g",
+     "subtitle": "500 g",
+     "brand": "Jumbo",
+     "ean": "8718452887347",
+     "link": "/producten/jumbo-havermout-grove-vlokken-volkoren-500-g-676478TAS"
+    },
+    {
+     "id": "187774DS",
+     "title": "Quaker Havermout 600 gr",
+     "subtitle": "600 Gram",
+     "brand": "Quaker",
+     "ean": "8710398507631",
+     "link": "/producten/quaker-havermout-600-gr-187774DS"
+    },
+    {
+     "id": "120904KST",
+     "title": "Quaker Oats Express Havermout Naturel 324 gr",
+     "subtitle": "324 Gram",
+     "brand": "Quaker",
+     "ean": "8710398168764",
+     "link": "/producten/quaker-oats-express-havermout-naturel-324-gr-120904KST"
+    },
+    {
+     "id": "159374DS",
+     "title": "Brinta Havermout 450 g",
+     "subtitle": null,
+     "brand": "Brinta",
+     "ean": "8715700421797",
+     "link": "/producten/brinta-havermout-450-g-159374DS"
+    },
+    {
+     "id": "638128ZK",
+     "title": "Jumbo Biologisch Volkoren Havervlokken 500 g",
+     "subtitle": "500 g",
+     "brand": "Jumbo",
+     "ean": "8718452842223",
+     "link": "/producten/jumbo-biologisch-volkoren-havervlokken-500-g-638128ZK"
+    },
+    {
+     "id": "148497DS",
+     "title": "Brinta Volkoren graanontbijt 500 g",
+     "subtitle": null,
+     "brand": "Brinta",
+     "ean": "8715700124872",
+     "link": "/producten/brinta-volkoren-graanontbijt-500-g-148497DS"
+    },
+    {
+     "id": "648630STK",
+     "title": "Simply Free by Leev - Havermout Glutenvrij 450g",
+     "subtitle": "450 g",
+     "brand": "Simply free",
+     "ean": "8718215838203",
+     "link": "/producten/simply-free-by-leev-havermout-glutenvrij-450g-648630STK"
+    },
+    {
+     "id": "626468ZK",
+     "title": "Smaakt Bio Volkoren Havervlokken 500 g",
+     "subtitle": "500 g",
+     "brand": "Smaakt",
+     "ean": "8718215063063",
+     "link": "/producten/smaakt-bio-volkoren-havervlokken-500-g-626468ZK"
+    },
+    {
+     "id": "770794DS",
+     "title": "Bolletje Havermout To Go Banaan 200 g",
+     "subtitle": "200 gram",
+     "brand": "Bolletje",
+     "ean": "8710482535052",
+     "link": "/producten/bolletje-havermout-to-go-banaan-200-g-770794DS"
+    },
+    {
+     "id": "776284ZK",
+     "title": "Quaker Overnight Oats Blueberry 350 gr",
+     "subtitle": null,
+     "brand": "Quaker",
+     "ean": "8710398537423",
+     "link": "/producten/quaker-overnight-oats-blueberry-350-gr-776284ZK"
+    },
+    {
+     "id": "770795DS",
+     "title": "Bolletje Protein Havermout To Go Appel - Kaneel 200 g",
+     "subtitle": "200 gram",
+     "brand": "Bolletje",
+     "ean": "8710482535007",
+     "link": "/producten/bolletje-protein-havermout-to-go-appel-kaneel-200-g-770795DS"
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,94 @@
+{
+ "data": {
+  "searchProducts": {
+   "start": 0,
+   "count": 1,
+   "categoryId": "SG5",
+   "breadcrumbs": [
+    {
+     "text": "Producten"
+    },
+    {
+     "text": "Wereldkeukens, kruiden, pasta en rijst"
+    }
+   ],
+   "categoryTiles": [],
+   "facets": [
+    {
+     "key": "category",
+     "displayName": "Categorieën",
+     "values": [
+      {
+       "id": "SG5",
+       "count": 1,
+       "name": "Wereldkeukens, kruiden, pasta en rijst",
+       "parent": "",
+       "friendlyUrl": "wereldkeukens,-kruiden,-pasta-en-rijst/?searchType=keyword&searchTerms=8726900010537",
+       "selected": true
+      }
+     ]
+    },
+    {
+     "key": "Merken",
+     "displayName": "Merken",
+     "values": [
+      {
+       "id": "Jumbo",
+       "count": 1,
+       "name": "Jumbo",
+       "parent": null,
+       "friendlyUrl": "wereldkeukens,-kruiden,-pasta-en-rijst/jumbo/?searchType=keyword&searchTerms=8726900010537",
+       "selected": false
+      }
+     ]
+    },
+    {
+     "key": "Dieetvoorkeur",
+     "displayName": "Dieetvoorkeur",
+     "values": [
+      {
+       "id": "Plantaardig",
+       "count": 1,
+       "name": "Plantaardig",
+       "parent": null,
+       "friendlyUrl": "wereldkeukens,-kruiden,-pasta-en-rijst/?searchType=keyword&searchTerms=8726900010537&filters=Dieetvoorkeur:Plantaardig",
+       "selected": false
+      }
+     ]
+    },
+    {
+     "key": "Aanbiedingen",
+     "displayName": "Aanbiedingen",
+     "values": [
+      {
+       "id": "Alle aanbiedingen",
+       "count": 0,
+       "name": "Alle aanbiedingen",
+       "parent": null,
+       "friendlyUrl": "wereldkeukens,-kruiden,-pasta-en-rijst/alle-aanbiedingen/?searchType=keyword&searchTerms=8726900010537",
+       "selected": false
+      },
+      {
+       "id": "Korting op je bezorging",
+       "count": 0,
+       "name": "Korting op je bezorging",
+       "parent": null,
+       "friendlyUrl": "wereldkeukens,-kruiden,-pasta-en-rijst/?searchType=keyword&searchTerms=8726900010537&filters=Aanbiedingen:Korting op je bezorging",
+       "selected": false
+      }
+     ]
+    }
+   ],
+   "products": [
+    {
+     "id": "778049ZK",
+     "title": "Jumbo Large Tortilla Naturel 12 Stuks",
+     "subtitle": "740 g",
+     "brand": "Jumbo",
+     "ean": "8726900010537",
+     "link": "/producten/jumbo-large-tortilla-naturel-12-stuks-778049ZK"
+    }
+   ]
+  }
+ }
+}

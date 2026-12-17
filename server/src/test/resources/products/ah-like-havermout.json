@@ -1,0 +1,307 @@
+{
+ "page": {
+  "size": 15,
+  "totalElements": 83,
+  "totalPages": 6,
+  "number": 0
+ },
+ "products": [
+  {
+   "webshopId": 569985,
+   "title": "AH Volkoren havermout fijne vlokken",
+   "brand": "AH",
+   "salesUnitSize": "1 kg",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Havermout"
+  },
+  {
+   "webshopId": 607928,
+   "title": "Trek Protein havermout salted caramel 2-pack",
+   "brand": "Trek",
+   "salesUnitSize": "2 stuks",
+   "mainCategory": "Tussendoortjes",
+   "subCategory": "Haverrepen"
+  },
+  {
+   "webshopId": 607929,
+   "title": "Trek Protein havermout salted caramel 4-pack",
+   "brand": "Trek",
+   "salesUnitSize": "4 stuks",
+   "mainCategory": "Tussendoortjes",
+   "subCategory": "Haverrepen"
+  },
+  {
+   "webshopId": 607922,
+   "title": "Trek Protein havermout repen cocoa 2-pack",
+   "brand": "Trek",
+   "salesUnitSize": "2 stuks",
+   "mainCategory": "Tussendoortjes",
+   "subCategory": "Haverrepen"
+  },
+  {
+   "webshopId": 500173,
+   "title": "AH Biologisch Havermout fijne vlokken",
+   "brand": "AH Biologisch",
+   "salesUnitSize": "500 g",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Havermout"
+  },
+  {
+   "webshopId": 607920,
+   "title": "Trek Protein havermout choc raspberry 2-pack",
+   "brand": "Trek",
+   "salesUnitSize": "2 stuks",
+   "mainCategory": "Tussendoortjes",
+   "subCategory": "Haverrepen"
+  },
+  {
+   "webshopId": 607930,
+   "title": "Trek Protein havermout smooth lemon 2-pack",
+   "brand": "Trek",
+   "salesUnitSize": "2 stuks",
+   "mainCategory": "Tussendoortjes",
+   "subCategory": "Notenrepen"
+  },
+  {
+   "webshopId": 607931,
+   "title": "Trek Protein havermout smooth lemon 4-pack",
+   "brand": "Trek",
+   "salesUnitSize": "4 stuks",
+   "mainCategory": "Tussendoortjes",
+   "subCategory": "Notenrepen"
+  },
+  {
+   "webshopId": 607921,
+   "title": "Trek Protein havermout choc raspberry 4-pack",
+   "brand": "Trek",
+   "salesUnitSize": "4 stuks",
+   "mainCategory": "Tussendoortjes",
+   "subCategory": "Haverrepen"
+  },
+  {
+   "webshopId": 569945,
+   "title": "AH Volkoren havermout grove vlokken",
+   "brand": "AH",
+   "salesUnitSize": "1 kg",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Havermout"
+  },
+  {
+   "webshopId": 48405,
+   "title": "AH Volkoren havermout fijne vlokken",
+   "brand": "AH",
+   "salesUnitSize": "500 g",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Havermout"
+  },
+  {
+   "webshopId": 607923,
+   "title": "Trek Protein havermout repen cocoa 4-pack",
+   "brand": "Trek",
+   "salesUnitSize": "4 stuks",
+   "mainCategory": "Tussendoortjes",
+   "subCategory": "Haverrepen"
+  },
+  {
+   "webshopId": 414776,
+   "title": "Quaker Havermout voordeelverpakking",
+   "brand": "Quaker",
+   "salesUnitSize": "600 g",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Havermout"
+  },
+  {
+   "webshopId": 509285,
+   "title": "AH Biologisch Volkoren havermout grove vlokken",
+   "brand": "AH Biologisch",
+   "salesUnitSize": "500 g",
+   "mainCategory": "Ontbijtgranen, beleg",
+   "subCategory": "Graanvlokken, gepoft"
+  },
+  {
+   "webshopId": 609692,
+   "title": "Melkunie Havermoutpap 4-pack",
+   "brand": "Melkunie",
+   "salesUnitSize": "4 stuks",
+   "mainCategory": "Zuivel, eieren",
+   "subCategory": "Pap"
+  }
+ ],
+ "filters": [
+  {
+   "id": "brand",
+   "options": [
+    {
+     "id": "3Bears",
+     "label": "3Bears",
+     "count": 4
+    },
+    {
+     "id": "AH",
+     "label": "AH",
+     "count": 9
+    },
+    {
+     "id": "AH Biologisch",
+     "label": "AH Biologisch",
+     "count": 3
+    },
+    {
+     "id": "AH Glutenvrij",
+     "label": "AH Glutenvrij",
+     "count": 8
+    },
+    {
+     "id": "AH Terra",
+     "label": "AH Terra",
+     "count": 1
+    },
+    {
+     "id": "Bolletje",
+     "label": "Bolletje",
+     "count": 3
+    },
+    {
+     "id": "Brinta",
+     "label": "Brinta",
+     "count": 1
+    },
+    {
+     "id": "Elovena",
+     "label": "Elovena",
+     "count": 7
+    },
+    {
+     "id": "Kleinsteontbijtfabr",
+     "label": "Kleinsteontbijtfabr",
+     "count": 2
+    },
+    {
+     "id": "Leev",
+     "label": "Leev",
+     "count": 1
+    },
+    {
+     "id": "Melkunie",
+     "label": "Melkunie",
+     "count": 6
+    },
+    {
+     "id": "Quaker",
+     "label": "Quaker",
+     "count": 8
+    },
+    {
+     "id": "Sultana",
+     "label": "Sultana",
+     "count": 3
+    },
+    {
+     "id": "Trek",
+     "label": "Trek",
+     "count": 18
+    },
+    {
+     "id": "Upfront",
+     "label": "Upfront",
+     "count": 8
+    },
+    {
+     "id": "Zonnatura",
+     "label": "Zonnatura",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "id": "taxonomy",
+   "options": [
+    {
+     "id": "20724",
+     "label": "Dreumes- en peutervoeding",
+     "count": 1
+    },
+    {
+     "id": "11642",
+     "label": "Fruit-, noten-, haver-, mueslirepen",
+     "count": 22
+    },
+    {
+     "id": "20746",
+     "label": "Glutenvrij ontbijt",
+     "count": 15
+    },
+    {
+     "id": "20781",
+     "label": "Glutenvrije havermout en pap",
+     "count": 15
+    },
+    {
+     "id": "20758",
+     "label": "Glutenvrije ontbijtgranen",
+     "count": 15
+    },
+    {
+     "id": "8329",
+     "label": "Graanvlokken, gepoft",
+     "count": 1
+    },
+    {
+     "id": "18226",
+     "label": "Havermout",
+     "count": 34
+    },
+    {
+     "id": "20839",
+     "label": "Havermout, pap, granen",
+     "count": 56
+    },
+    {
+     "id": "20008",
+     "label": "Haverrepen",
+     "count": 19
+    },
+    {
+     "id": "1246",
+     "label": "Koek",
+     "count": 22
+    },
+    {
+     "id": "20725",
+     "label": "Melk, pap (dreumes en peuter)",
+     "count": 1
+    },
+    {
+     "id": "7332",
+     "label": "Notenrepen",
+     "count": 3
+    },
+    {
+     "id": "44243",
+     "label": "Ontbijtcups",
+     "count": 4
+    },
+    {
+     "id": "1019",
+     "label": "Ontbijtgranen",
+     "count": 56
+    },
+    {
+     "id": "5185",
+     "label": "Pap",
+     "count": 6
+    },
+    {
+     "id": "19401",
+     "label": "Pap vanaf 15 maanden",
+     "count": 1
+    },
+    {
+     "id": "2331",
+     "label": "Vla en pap",
+     "count": 6
+    }
+   ]
+  }
+ ]
+}
