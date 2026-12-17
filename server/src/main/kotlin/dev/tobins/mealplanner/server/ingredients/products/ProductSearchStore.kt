@@ -74,6 +74,11 @@ class ProductSearchStore(private val db: Database) {
         q.deleteUnlistedProducts(valuesTime)
     }
 
+    /** What the last night's fetch ahead did ([ProductsAhead], issue 690), as it wrote it: counts and times only. Null before the first. */
+    fun lastAheadRun(): String? = db.foodQueries.selectMeta(AHEAD_RUN_KEY).executeAsOneOrNull()
+
+    fun setLastAheadRun(text: String) = db.writing { db.foodQueries.upsertMeta(AHEAD_RUN_KEY, text) }
+
     private fun SearchedProduct.toCompared() = ComparedProduct(
         store = Store.valueOf(store),
         id = productId,
@@ -93,4 +98,9 @@ class ProductSearchStore(private val db: Database) {
     )
 
     private fun size(grams: Double?, ml: Double?): PackSize? = if (grams == null && ml == null) null else PackSize(grams, ml)
+
+    private companion object {
+        /** The key in the shared `meta` table (`Food.sq`). */
+        const val AHEAD_RUN_KEY = "productsAheadRun"
+    }
 }

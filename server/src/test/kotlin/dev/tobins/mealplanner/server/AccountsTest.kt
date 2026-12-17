@@ -79,7 +79,10 @@ import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.WeightLog
 import dev.tobins.mealplanner.api.ProductComparison
 import dev.tobins.mealplanner.api.StoreSearchProblem
+import dev.tobins.mealplanner.server.ingredients.products.OneNight
 import dev.tobins.mealplanner.server.ingredients.products.ProductComparisons
+import dev.tobins.mealplanner.server.ingredients.products.RecordedSources
+import dev.tobins.mealplanner.server.ingredients.products.WordStore
 import dev.tobins.mealplanner.server.ingredients.products.ProductSource
 import dev.tobins.mealplanner.server.ingredients.products.ProductValues
 import dev.tobins.mealplanner.server.ingredients.products.StoreListing
@@ -105,6 +108,8 @@ import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -1361,6 +1366,64 @@ class AccountsTest {
         assertNull(bob.compare("word0"), "Alice's word, stored")
         assertNull(alice.compare("wraps"), "Bob's word, stored, for Alice too")
         assertEquals(List(ProductComparisons.NEW_WORDS_PER_MINUTE) { "word$it" } + "wraps", asked.toList())
+    }
+
+    /**
+     * The night's fetch ahead (issue 690) reads every account's foods, and what it stores and tells is no account's: the
+     * stores get the words alone, each food two accounts use is asked once, the tables of what the stores answered have no
+     * account, and the health page has times and counts, never a word. Another account sees a word's products only by
+     * asking that word, as it would see them had it asked first.
+     */
+    @Test
+    fun theNightsFetchAheadAsksTheStoresForEveryAccountsFoodsAsWordsAloneAndKeepsNothingOfAnAccount() = testApplication {
+        val ah = WordStore(Store.AH)
+        val jumbo = RecordedSources()
+        val night = OneNight()
+        val config = ServerConfig(port = 0, databaseUrl = "jdbc:sqlite::memory:", cookingRepo = null, fetchAhead = true)
+        val (driver, db) = openDatabase(config.databaseUrl)
+        application {
+            module(
+                config, db, offerSources = emptyList(), priceSource = null, verifier = TestTokens, today = { today },
+                productSources = listOf(ah, jumbo.jumbo), night = night.night,
+            )
+        }
+        val alice = clientFor("alice")
+        val bob = clientFor("bob")
+        // Both cook with chicken; Alice's tacos want avocado, and Bob has wraps on his list.
+        for (account in listOf(alice, bob)) account.post("/api/ingredients") { setBody(IngredientInput("Kipfilet")) }
+        alice.post("/api/recipes") { setBody(RecipeInput("Tacos", 2, "300 | g | kipfilet\n1 | | avocado", "Fry.")) }
+        val tacos = alice.get("/api/recipes").body<List<RecipeSummary>>().single()
+        alice.put("/api/picks/$today/${tacos.id}") { setBody(PickInput(2)) }
+        bob.post("/api/recipes") { setBody(RecipeInput("Stir fry", 2, "300 | g | kipfilet", "Fry.")) }
+        bob.post("/api/shopping/$today/extras") { setBody(ShoppingExtraInput("Wraps")) }
+
+        night.pass()
+
+        assertEquals(listOf("avocado", "kipfilet", "wraps"), ah.asked, "each food once, as its word alone")
+        val sent = jumbo.jumboRequests.map { (_, body) -> Json.parseToJsonElement(body).jsonObject.getValue("variables").jsonObject.getValue("input").jsonObject }
+        assertEquals(listOf("avocado", "kipfilet", "wraps"), sent.map { it.getValue("searchTerms").jsonPrimitive.content }, "Jumbo the same")
+        for ((headers, body) in jumbo.jumboRequests) {
+            for (account in listOf("alice", "bob", "Alice", "Bob")) assertFalse(account in body || headers.entries().any { (_, v) -> v.any { account in it } }, body)
+        }
+        // What the stores answered is stored with no account: not a column of it, not a value.
+        for (table in listOf("productSearch", "productSearchHit", "searchedProduct")) {
+            val columns = driver.executeQuery(null, "PRAGMA table_info($table)", { row ->
+                val names = mutableListOf<String>()
+                while (row.next().value) names += row.getString(1)!!
+                app.cash.sqldelight.db.QueryResult.Value(names)
+            }, 0).value
+            assertTrue(columns.none { it.contains("user", ignoreCase = true) || it.contains("account", ignoreCase = true) }, "$table: $columns")
+        }
+        val health = client.get("/health/fetch-ahead").bodyAsText()
+        for (secret in listOf("avocado", "kipfilet", "wraps", "alice", "bob", "Tacos")) assertFalse(secret in health, health)
+        assertTrue("\"words\":3" in health, health)
+        // Bob sees Alice's avocado's products only by asking for avocado, the word alone, as public store data.
+        val asked = ah.asked.size
+        val avocado = bob.get("/api/products/compare?q=avocado&stores=AH").body<ProductComparison>()
+        assertEquals(listOf("avocado 1", "avocado 2"), avocado.products.map { it.name })
+        assertEquals(asked, ah.asked.size, "answered as stored")
+        val alicesNew = (0..ProductComparisons.NEW_WORDS_PER_MINUTE).map { alice.get("/api/products/compare?q=new$it&stores=AH").body<ProductComparison>().stores.single().problem }
+        assertEquals(List(ProductComparisons.NEW_WORDS_PER_MINUTE) { null } + StoreSearchProblem.TOO_MANY_SEARCHES, alicesNew, "the run used none of Alice's words")
     }
 
     /**

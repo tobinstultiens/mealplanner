@@ -287,7 +287,7 @@ shows the new `.sqm` files) soon after the nightly update.
 
 ## What runs, and whether its data is fresh
 
-Both answers are public and say nothing about any account.
+All three answers are public and say nothing about any account.
 
 - **What runs.** `curl -s https://mealplanner.<DOMAIN>/health` answers
   `{"status":"ok","version":"0.1.3","commit":"<sha>"}`: the latest `v*` tag the build can see (without
@@ -301,6 +301,14 @@ Both answers are public and say nothing about any account.
   check warns that its page looks stale, or when the last complete regular-price lookup is more than 14
   days ago. The texts are the ones the apps show and the server logs, except that a store's error is cut to its first line and about 200 characters here (the Offers screen has all of it). With `MEALPLANNER_FETCH_OFFERS=off`
   it is always 200. Nothing recorded yet (a new server) is not a problem.
+
+- **What the night's fetch ahead did.** `curl -s https://mealplanner.<DOMAIN>/health/fetch-ahead` answers
+  `{"on":true,"hour":4,"wordsPerNight":50,"running":false,"lastRun":{"startedAt":"...","endedAt":"...","words":42,"stores":[{"store":"AH","due":42,"fetched":40,"failed":2,"stopped":false},...]}}`:
+  whether it is on, when it starts, how many words it may fetch at each store, whether it runs now, and when its last run
+  started and ended, how many words the foods in use came to, and per store how many were due, fetched and failed and
+  whether it stopped after 3 failures in a row. `lastRun` is null until the first run ends; it is kept in the database,
+  so a restart does not lose it. Counts only, never a word. It is always 200: the run only saves people a wait, so a
+  night it could not fetch is no reason for an alarm (see "Fetched ahead at night").
 
 To be told about a broken scraper, add a Gatus check on `/health/data` next to the one on `/health`
 (in the Ansible repo), e.g. condition `[STATUS] == 200` with an interval of an hour. Keep `/health`
@@ -351,6 +359,35 @@ All three: the `sqlite3` shell does not enforce foreign keys unless told to, so 
 delete the places of the products in each list (`productSearchHit`). The server copes with such leftovers (it deletes a
 word's hits before it stores the word again, and the hits of no list whenever it removes old lists), but the command
 leaves none.
+
+### Fetched ahead at night
+
+Every night at 04:00 (the server's time zone, Amsterdam) the server fetches, at AH and Jumbo, the products of the foods
+the accounts use: the ingredients of their own recipes and the rows of their shopping lists of this week and the next,
+one word per food (issue 690; README, "Comparing a food's products (server)", "Fetched ahead at night"). It goes through
+the comparison's own fetch, so it fills the three tables above exactly as a search does: nothing in them says that a
+word came from the night, or from whose foods. Only the word reaches the stores, and the log has counts only.
+
+At each store it fetches at most 50 words a night, those never fetched first and then the oldest lists, and only words
+whose list is missing or goes stale within a day. A new word costs AH one search and one call per product whose values
+are not kept from the last 90 days (up to 16 calls, half a second apart, so about 15 seconds), a word fetched before one
+search; Jumbo one call a word, a second apart. So the first nights take about 13 minutes at AH for 50 new words and a
+minute or two at Jumbo, and after that a few minutes a night, as each word comes back every 6 days at one search. It
+cannot take longer than 50 words of 2 minutes each (a store's fetch of a word is given up after 2) at each store, and a
+store that fails 3 words in a row is left for the night. Its calls are a background run's in the store's turn, as the
+weekly price lookup's are: people's calls go first, and a run that meets the price lookup takes turns with it.
+
+The settings go in the container's `env` (in `docker/mealplanner.yml` of the Ansible repo):
+
+- `MEALPLANNER_FETCH_AHEAD=off` (or `false`, `0`) switches it off: nothing is fetched ahead, and a food is fetched when
+  someone compares it, as before. What was fetched stays until it is removed as any word is.
+- `MEALPLANNER_FETCH_AHEAD_HOUR` sets another hour, 0 to 23, in the server's time zone. Keep it clear of the database
+  backup and Watchtower's nightly update: a restart during the run ends it, and the words it did not reach are fetched
+  the next night.
+- `MEALPLANNER_FETCH_AHEAD_WORDS` sets another number of words a night at each store, 1 or more.
+
+A value that is not one of these stops the server at start. `/health/fetch-ahead` (above, "What runs, and whether its
+data is fresh") says what the last run did.
 
 ## Connecting the app
 

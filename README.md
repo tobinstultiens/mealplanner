@@ -635,9 +635,34 @@ account is fetching at that moment is waited for, fetched once, and costs nothin
 one call per product not stored within the values' time (up to 16 calls, half a second apart: about 10 to 15 seconds;
 every call to AH, also the weekly price lookup's and the label lookup's, waits in one turn, where a person's go first)
 and Jumbo one call, at least a second after the one before; a store's fetch of one word is given up after 2 minutes,
-and words at one store are fetched one at a time, so a request can wait for the words asked just before it too. The
-calls and the politeness kept: `docs/data-sources.md`, "Comparing a food's products"; what is stored and how to empty it:
-`docs/deploy.md`, "Products stored for the comparison".
+and the words people ask at one store are fetched one at a time, so a request can wait for the words asked just before
+it too. The calls and the politeness kept: `docs/data-sources.md`, "Comparing a food's products"; what is stored and how
+to empty it: `docs/deploy.md`, "Products stored for the comparison".
+
+**Fetched ahead at night** (issue 690). So that the first comparison of a food the household cooks with is answered at
+once too, the server fetches the products of the foods the accounts use every night at 04:00 in the server's time zone
+(Amsterdam; `MEALPLANNER_FETCH_AHEAD_HOUR`), at both stores, through the comparison's own fetch: what it fetches is
+stored and answered exactly as a search's. The foods are the ingredients of every account's own recipes (not the bank's)
+and the rows of its shopping lists of this week and the next (the picks' foods and its own items), without what only
+seasons (the negligible ingredients), Water and Salt (`FoodsInUse`). Each food is asked by one word, as a new word costs
+AH up to 16 calls: of its names (its own name, then the aliases its account gave it), the last that is a word a
+comparison takes, as the weekly price lookup takes them last first so that a Dutch name comes first. The default
+catalogue's aliases end with the Dutch name ("Chicken fillet" is asked as "kipfilet"); an alias the account added later,
+such as a recipe's text it linked, comes after that and is asked instead. A row of the list no ingredient is linked to,
+and an own item, is asked by the list's name. The word is kept as a search
+keeps it (lower case, one space between words). Two accounts' same food is one word. At each store, side by side, the
+words whose list is missing or goes stale within a day (before the next night) are fetched one after the other, never
+fetched ones first and then the oldest list, at most 50 a night (`MEALPLANNER_FETCH_AHEAD_WORDS`); a store that fails 3
+words in a row is left for the night while the other goes on, and a word not fetched is tried another night. Its calls
+wait in the store's turn as a background run's, so a person's calls go first: a comparison asked meanwhile waits for the
+run's call in flight, not for its word, and a person who asks the word the run is fetching waits for that fetch, whose
+calls are a person's from then on. A list that is still fresh is answered as stored also while the run fetches it again.
+The run counts against no account's 5 new words a minute and tells no person anything; it stores nothing that says
+which account's food a word was, and logs counts only. `MEALPLANNER_FETCH_AHEAD=off` switches it off. `GET
+/health/fetch-ahead` (public, for whoever runs the server; no app reads it) answers whether it is on, its hour, its
+words a night, whether it runs now, and what its last run did: when it started and ended, how many words the foods came
+to, and per store how many were due, fetched and failed and whether it stopped; never a word. What it costs and how to
+watch it: `docs/deploy.md`, "Fetched ahead at night".
 
 ### Comparing a food's products (app)
 
@@ -1677,6 +1702,9 @@ installed side by side: they share the application id but not the signing key.
 | `MEALPLANNER_OIDC_GROUP` | unset | Only accounts whose access token lists this group (`groups` claim) may use the server; unset: every account of the issuer. Switch it on only as `docs/deploy.md`, "Who may use it", says, or people are locked out |
 | `MEALPLANNER_PRODUCT_DAYS` | `7` | How long the stores' products fetched for a word in the comparison are answered without asking the store again, in whole days (1 or more; anything else stops the server at start). Older, they are fetched again when the word is asked. See "Comparing a food's products (server)" |
 | `MEALPLANNER_PRODUCT_VALUES_DAYS` | `90` | How long a product's nutrition values in the comparison are kept and not fetched again, in whole days (1 or more; anything else stops the server at start). Older, they are fetched again at the next word that lists the product. See "Comparing a food's products (server)" |
+| `MEALPLANNER_FETCH_AHEAD` | on | Set to `off` (or `false`, `0`) to stop fetching the products of the foods the accounts use at night. See "Comparing a food's products (server)", "Fetched ahead at night" |
+| `MEALPLANNER_FETCH_AHEAD_HOUR` | `4` | The hour (0 to 23, in the server's time zone, Amsterdam) at which the night's fetch ahead starts; anything else stops the server at start |
+| `MEALPLANNER_FETCH_AHEAD_WORDS` | `50` | The most words the night's fetch ahead fetches at each store in a night (1 or more; anything else stops the server at start). A new word costs AH up to 16 calls, half a second apart |
 | `MEALPLANNER_LOGIN_DAYS` | `90` | How long the server's own login of a device lasts since it was last used, in whole days (1 or more; anything else stops the server at start). Every use renews it. See "The server's own login" and `docs/deploy.md`, "How long a login lasts, and ending one", for how the owner ends an account's logins |
 | `MEALPLANNER_OWNER` | unset | Username that claims the data from before accounts; unset: the first login |
 | `MEALPLANNER_ANDROID_CERTS` | unset | SHA-256 fingerprints of the app's signing certificates, for `assetlinks.json` |

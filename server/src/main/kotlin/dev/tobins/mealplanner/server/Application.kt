@@ -61,6 +61,7 @@ import dev.tobins.mealplanner.server.ingredients.products.ProductComparisons
 import dev.tobins.mealplanner.server.ingredients.products.ProductFinder
 import dev.tobins.mealplanner.server.ingredients.products.ProductSearchStore
 import dev.tobins.mealplanner.server.ingredients.products.ProductSource
+import dev.tobins.mealplanner.server.ingredients.products.ProductsAhead
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
@@ -112,6 +113,15 @@ data class ServerConfig(
      * 688): 90 days unless set. See [ProductComparisons].
      */
     val productValuesFreshFor: Duration = ProductComparisons.VALUES_FRESH_FOR,
+    /**
+     * Whether the products of the foods the accounts use are fetched ahead at night (`MEALPLANNER_FETCH_AHEAD`, issue 690):
+     * on unless set off, and off here, so that a test never reaches a store. See [ProductsAhead].
+     */
+    val fetchAhead: Boolean = false,
+    /** The hour (0 to 23) of the server's zone at which the night's fetch ahead starts (`MEALPLANNER_FETCH_AHEAD_HOUR`): 4 unless set. */
+    val fetchAheadHour: Int = ProductsAhead.HOUR,
+    /** The most words the night's fetch ahead fetches at each store (`MEALPLANNER_FETCH_AHEAD_WORDS`): 50 unless set. */
+    val fetchAheadWords: Int = ProductsAhead.WORDS_PER_NIGHT,
     /** Username that takes over the data from before accounts; unset: the first account to log in. */
     val owner: String? = null,
     /** Where per-account files (cooking repo clones) go. */
@@ -160,6 +170,9 @@ data class ServerConfig(
                 loginLifetime = env["MEALPLANNER_LOGIN_DAYS"]?.takeIf { it.isNotBlank() }?.let(::days) ?: ServerLogins.LIFETIME,
                 productFreshFor = env["MEALPLANNER_PRODUCT_DAYS"]?.takeIf { it.isNotBlank() }?.let(::days) ?: ProductComparisons.FRESH_FOR,
                 productValuesFreshFor = env["MEALPLANNER_PRODUCT_VALUES_DAYS"]?.takeIf { it.isNotBlank() }?.let(::days) ?: ProductComparisons.VALUES_FRESH_FOR,
+                fetchAhead = env["MEALPLANNER_FETCH_AHEAD"]?.trim()?.lowercase() !in setOf("false", "off", "0"),
+                fetchAheadHour = env["MEALPLANNER_FETCH_AHEAD_HOUR"]?.takeIf { it.isNotBlank() }?.let(::hour) ?: ProductsAhead.HOUR,
+                fetchAheadWords = env["MEALPLANNER_FETCH_AHEAD_WORDS"]?.takeIf { it.isNotBlank() }?.let(::words) ?: ProductsAhead.WORDS_PER_NIGHT,
                 owner = env["MEALPLANNER_OWNER"]?.takeIf { it.isNotBlank() },
                 androidCertificates = env["MEALPLANNER_ANDROID_CERTS"].orEmpty().split(',', ' ').map { it.trim() }.filter { it.isNotEmpty() },
                 dataDir = dataDir,
@@ -175,6 +188,12 @@ data class ServerConfig(
             val days = requireNotNull(text.trim().toLongOrNull()?.takeIf { it >= 1 }) { "Not a number of days: '$text'" }
             return Duration.ofDays(days)
         }
+
+        /** An hour of the day, 0 to 23; anything else stops the start rather than being guessed at. */
+        private fun hour(text: String): Int = requireNotNull(text.trim().toIntOrNull()?.takeIf { it in 0..23 }) { "Not an hour from 0 to 23: '$text'" }
+
+        /** A whole number of words, 1 or more; anything else stops the start rather than being guessed at. */
+        private fun words(text: String): Int = requireNotNull(text.trim().toIntOrNull()?.takeIf { it >= 1 }) { "Not a number of words: '$text'" }
 
         /** A whole number of minutes, 0 or more; anything else stops the start rather than being guessed at. */
         private fun minutes(text: String): Duration {
@@ -206,6 +225,8 @@ fun Application.module(
     productSources: List<ProductSource> = defaultProductSources(),
     /** The time, for the server's own logins (issue 578) and the age of stored products (issue 678); a test moves it. */
     now: () -> Instant = Instant::now,
+    /** Waits for the next night's fetch ahead of the foods' products (issue 690), at its hour; a test says when. */
+    night: suspend () -> Unit = { untilHour(config.fetchAheadHour) },
 ) {
     if (config.oidcIssuer == null && verifier === NoLogin) log.error("MEALPLANNER_OIDC_ISSUER is not set: nobody can log in")
     if (config.openFoodFactsContact == null) log.info("MEALPLANNER_OPENFOODFACTS_CONTACT is not set: a barcode is looked up at AH only")
@@ -216,7 +237,8 @@ fun Application.module(
     val offers = priceScope.offers
     val prices = priceScope.prices
     // The stores' products compared by their values, stored for every account; fetched in the server's scope (this).
-    val comparisons = ProductComparisons(ProductSearchStore(database), productSources, config.productFreshFor, config.productValuesFreshFor, this, now)
+    val productSearches = ProductSearchStore(database)
+    val comparisons = ProductComparisons(productSearches, productSources, config.productFreshFor, config.productValuesFreshFor, this, now)
     // The accounts, which belong to none, and logging in.
     val users = AccountStore(database)
     val logins = Logins(users)
@@ -229,6 +251,8 @@ fun Application.module(
     fun scope(accountId: Long) = UserScope(accountId, database, foods, offers, prices, config.imageDir, today, deletedRecipes, removedEntries)
     val serverSite = CookingSync.serverSite(config.cookingRepo, config.cookingRepoUrl, config.dataDir)
     val cooking = CookingSync(users, config.dataDir, serverSite, config.cookingRepoShared, ::scope, config.cookingFetchInterval)
+    // The stores' products of the foods the accounts use, fetched at night through the comparison (issue 690).
+    val ahead = ProductsAhead(comparisons, productSearches, { foodsInUse(users.all(), ::scope) }, config.fetchAheadWords, now)
 
     // Cooking sites the server fetches itself: synced a few times a day.
     launch { repeatEvery(CookingSync.EVERY_HOURS.hours, "Cooking site sync") { cooking.syncScheduled() } }
@@ -246,6 +270,7 @@ fun Application.module(
             }
         }
     }
+    if (config.fetchAhead) launch { repeatNightly(night, "Fetching products ahead") { ahead.run() } }
     // First start with a dataset configured: import it so nutrition works without a manual step.
     config.nevoFile?.takeIf { it.isFile && foods.dataset().foodCount == 0 }?.let {
         log.info("Imported ${foods.importNevo(it)} foods from ${it.name}")
@@ -292,7 +317,7 @@ fun Application.module(
     attributes.put(ScopeFactory, ::scope)
 
     routing {
-        publicRoutes(config, verifier, offers, priceScope.lookup)
+        publicRoutes(config, verifier, offers, priceScope.lookup, ahead)
         authenticate("api") {
             serverLoginRoutes(serverLogins)
             accountRoutes()
@@ -306,6 +331,20 @@ fun Application.module(
             offerRoutes(offers, prices, priceScope.lookup)
             productRoutes(products, comparisons)
         }
+    }
+}
+
+/**
+ * The foods every account uses ([dev.tobins.mealplanner.server.shopping.FoodsInUse]), each read through the account's own
+ * scope and handed on as names alone, for the night's fetch ahead (issue 690). An account whose foods cannot be read is
+ * left out, and the log says so without naming it.
+ */
+private fun Application.foodsInUse(accounts: List<Long>, scope: (Long) -> UserScope): List<List<String>> = accounts.flatMap { accountId ->
+    try {
+        scope(accountId).shopping.foodsInUse.foods()
+    } catch (e: Exception) {
+        log.warn("The foods of an account could not be read for fetching ahead: ${e.message}")
+        emptyList()
     }
 }
 

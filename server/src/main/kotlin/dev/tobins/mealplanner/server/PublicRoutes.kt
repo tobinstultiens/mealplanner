@@ -9,6 +9,8 @@ import dev.tobins.mealplanner.server.accounts.appIntentUrl
 import dev.tobins.mealplanner.server.accounts.appReturnPage
 import dev.tobins.mealplanner.server.accounts.assetLinks
 import dev.tobins.mealplanner.server.accounts.loginScopes
+import dev.tobins.mealplanner.server.ingredients.products.AheadRun
+import dev.tobins.mealplanner.server.ingredients.products.ProductsAhead
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.http.content.staticResources
@@ -18,10 +20,19 @@ import io.ktor.server.response.respondRedirect
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
+import kotlinx.serialization.Serializable
 import java.time.Instant
 
+/**
+ * Response of `GET /health/fetch-ahead` (issue 690): whether the night's fetch ahead is [on], at which [hour] of the
+ * server's zone it starts, the most words it fetches at each store, whether it is [running] now, and what its last run did
+ * ([lastRun], null before the first). The server's own, for whoever runs it: no app reads it.
+ */
+@Serializable
+data class FetchAheadHealth(val on: Boolean, val hour: Int, val wordsPerNight: Int, val running: Boolean, val lastRun: AheadRun?)
+
 /** What needs no login: the web client, the readiness probe, where and how clients log in, and the Android app links. */
-fun Route.publicRoutes(config: ServerConfig, verifier: TokenVerifier, offers: WeeklyOffers, priceLookup: PriceLookup) {
+fun Route.publicRoutes(config: ServerConfig, verifier: TokenVerifier, offers: WeeklyOffers, priceLookup: PriceLookup, ahead: ProductsAhead) {
     // The web client, when the jar includes it (see server/build.gradle.kts). Public: it holds no data,
     // and asks for the token itself.
     staticResources("/", "web")
@@ -44,6 +55,12 @@ fun Route.publicRoutes(config: ServerConfig, verifier: TokenVerifier, offers: We
         } else {
             call.respond(HttpStatusCode.ServiceUnavailable, DataHealth("stale", problems))
         }
+    }
+
+    // Unauthenticated, for whoever runs the server: whether the night's fetch ahead of the foods' products is on, and what
+    // its last run did (issue 690). Times and counts only: no word, and nothing of any account.
+    get("/health/fetch-ahead") {
+        call.respond(FetchAheadHealth(config.fetchAhead, config.fetchAheadHour, config.fetchAheadWords, ahead.isRunning, ahead.last()))
     }
 
     // Unauthenticated: where and how clients log in. The scopes follow the server's group setting, not the
