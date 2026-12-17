@@ -4,8 +4,21 @@ import dev.tobins.mealplanner.api.FoodBasis
 import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.api.PackSize
 import dev.tobins.mealplanner.nutrition.Salt
+import dev.tobins.mealplanner.server.prices.offers.StoreTurn
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockEngineConfig
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
@@ -290,5 +303,31 @@ class JumboProductsTest {
     fun jumboIsAskedWithAPauseOfAtLeastASecondAfterEachCall() {
         assertTrue(JumboProducts.PAUSE >= java.time.Duration.ofSeconds(1))
         assertEquals(JumboProducts.PAUSE, JumboProducts(io.ktor.client.HttpClient(io.ktor.client.engine.mock.MockEngine { error("not asked") })).pause)
+    }
+
+    /**
+     * Jumbo's one turn (issue 687) holds whoever asks: a comparison's search and a background run's (as the fetch ahead
+     * of issue 690 will make) never overlap, and the second starts a second after the first ended. On the test's clock.
+     */
+    @Test
+    fun jumbosCallsWaitTheirTurnWhoeverAsks() = runTest {
+        val calls = mutableListOf<Pair<Long, Long>>()
+        val config = MockEngineConfig().apply {
+            dispatcher = StandardTestDispatcher(testScheduler)
+            addHandler {
+                val start = currentTime
+                delay(300)
+                calls += start to currentTime
+                respond(recording("jumbo-search-tortilla-wraps.json"), headers = headersOf(HttpHeaders.ContentType, "application/json"))
+            }
+        }
+        val jumbo = JumboProducts(HttpClient(MockEngine(config)), clock = testScheduler.timeSource)
+
+        val run = launch(StoreTurn.Background) { jumbo.list("tortilla wraps") }
+        val person = async { jumbo.list("tortilla wraps") }
+        run.join()
+
+        assertTrue(person.await().isNotEmpty())
+        assertEquals(listOf(0L to 300L, 1_300L to 1_600L), calls.sortedBy { it.first })
     }
 }

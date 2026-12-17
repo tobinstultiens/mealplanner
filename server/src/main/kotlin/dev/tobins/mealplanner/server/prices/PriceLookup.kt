@@ -6,8 +6,9 @@ import dev.tobins.mealplanner.server.ingredients.NevoFoods
 import dev.tobins.mealplanner.server.prices.history.RegularPriceSighting
 import dev.tobins.mealplanner.server.prices.offers.OfferMatcher
 import dev.tobins.mealplanner.server.prices.offers.StoreImages
+import dev.tobins.mealplanner.server.prices.offers.StoreTurn
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import java.time.Duration
 import java.time.Instant
@@ -64,9 +65,10 @@ class PriceLookup(
      * One lookup at a time; a second call while one runs returns at once. An ingredient
      * whose search or save fails keeps its previous price; so do all of them when the lookup found a price
      * again for under half of the names priced before (the next round tries again). Each price found is also kept in the price
-     * history ([PriceHistory.recordRegularPrice]), in the transaction that stores it.
+     * history ([PriceHistory.recordRegularPrice]), in the transaction that stores it. Its searches are a background run's
+     * at the store ([StoreTurn.Background]): the store's turn spaces them and lets a person's calls go first.
      */
-    suspend fun refresh(olderThan: Duration? = null, now: Instant = Instant.now(), pause: Duration = Duration.ofMillis(300)) {
+    suspend fun refresh(olderThan: Duration? = null, now: Instant = Instant.now()) {
         val source = source ?: return
         val last = stored.pricesFetchedAt()?.let(Instant::parse)
         if (olderThan != null && last != null && Duration.between(last, now) < olderThan) return
@@ -89,7 +91,7 @@ class PriceLookup(
             }
             for ((ingredient, names) in catalogue) {
                 val price = try {
-                    lookUp(source, ingredient, names, matcher, pause)
+                    lookUp(source, ingredient, names, matcher)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -152,14 +154,11 @@ class PriceLookup(
         ingredient: Ingredient,
         names: List<String>,
         matcher: OfferMatcher,
-        pause: Duration,
     ): Pair<StoreProduct, Double>? {
         // Where AH sells this kind of food; null for kinds without a known aisle.
         val aisles = AhAisles.forGroup(ingredient.food?.groupEn)
         val queries = names.reversed().map { it.trim().lowercase() }.filter { it.length >= 3 }.distinct().take(MAX_SEARCHES)
-        val priced = queries.flatMap { query ->
-            source.search(query).also { delay(pause.toMillis()) }
-        }
+        val priced = queries.flatMap { query -> withContext(StoreTurn.Background) { source.search(query) } }
             .distinctBy { it.title }
             .filter { product ->
                 if (aisles == null) matcher.match(product.title, product.category) == ingredient.id

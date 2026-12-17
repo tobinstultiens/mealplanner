@@ -69,7 +69,7 @@ class RecordedSources {
     private val http = HttpClient(engine)
 
     /** Without a pause between calls: the tests that need one give a source of their own. */
-    val ah = AhProducts(AhApp(http), pause = Duration.ZERO)
+    val ah = AhProducts(AhApp(http, pause = Duration.ZERO))
 
     /** Without a pause between calls: the tests that need one give a source of their own. */
     val jumbo = JumboProducts(http, pause = Duration.ZERO)

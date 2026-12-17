@@ -107,7 +107,7 @@ class PricesTest {
         offers.refresh()
         val prices = priceScope.prices
 
-        priceScope.lookup.refresh(pause = Duration.ZERO)
+        priceScope.lookup.refresh()
         val state = prices.state(ingredients)
 
         // The middle of the three cheapest chicken fillets per kg; one search per name, duplicates once.
@@ -129,7 +129,7 @@ class PricesTest {
 
         // A second call within the week does nothing.
         store.searched.clear()
-        priceScope.lookup.refresh(olderThan = Duration.ofDays(7), pause = Duration.ZERO)
+        priceScope.lookup.refresh(olderThan = Duration.ofDays(7))
         assertEquals(emptyList(), store.searched)
 
         // Prices are shared: another account's ingredient of the same name gets the same one,
@@ -159,7 +159,7 @@ class PricesTest {
                 "tofu" to listOf(StoreProduct("AH Tofu naturel", "375 g", 2.5, null, null, imageUrl = tofuPicture)),
             ),
         )
-        PriceScope(db, emptyList(), store, foods).lookup.refresh(pause = Duration.ZERO)
+        PriceScope(db, emptyList(), store, foods).lookup.refresh()
         val prices = PriceScope(db, emptyList(), null, foods).prices
 
         assertEquals(mapOf(chicken.id to chickenPicture), prices.productImages(alice), "not the onion's foreign picture, nor tofu priced by hand")
@@ -189,7 +189,7 @@ class PricesTest {
         val priceScope = PriceScope(db, emptyList(), broken, foods)
         val prices = priceScope.prices
 
-        priceScope.lookup.refresh(now = Instant.parse("2026-11-13T10:00:00Z"), pause = Duration.ZERO)
+        priceScope.lookup.refresh(now = Instant.parse("2026-11-13T10:00:00Z"))
         val state = prices.state(ingredients)
 
         assertEquals(5, broken.calls)
@@ -209,7 +209,7 @@ class PricesTest {
         var first = true
         writes.refuse = { sql -> "INSERT" in sql && "price" in sql.lowercase() && first.also { first = false } }
 
-        priceScope.lookup.refresh(now = Instant.parse("2026-11-13T10:00:00Z"), pause = Duration.ZERO)
+        priceScope.lookup.refresh(now = Instant.parse("2026-11-13T10:00:00Z"))
 
         assertEquals(9, prices.state(ingredients).prices.size, "the nine others are priced")
         assertNotNull(prices.state(ingredients).fetchedAt, "the lookup ran to its end")
@@ -228,13 +228,13 @@ class PricesTest {
         val db = openDatabase("jdbc:sqlite::memory:").second
         val foods = NevoFoods(FoodStore(db))
         val (ingredients, products) = tenNames(db)
-        PriceScope(db, emptyList(), FakeStore(products), foods).lookup.refresh(now = Instant.parse("2026-11-13T10:00:00Z"), pause = Duration.ZERO)
+        PriceScope(db, emptyList(), FakeStore(products), foods).lookup.refresh(now = Instant.parse("2026-11-13T10:00:00Z"))
         val before = db.priceQueries.selectPrices().executeAsList()
         assertEquals(10, before.size)
 
         val priceScope = PriceScope(db, emptyList(), FakeStore(emptyMap()), foods)
         val prices = priceScope.prices
-        priceScope.lookup.refresh(now = Instant.parse("2026-11-14T10:00:00Z"), pause = Duration.ZERO)
+        priceScope.lookup.refresh(now = Instant.parse("2026-11-14T10:00:00Z"))
 
         assertEquals(before, db.priceQueries.selectPrices().executeAsList(), "prices, aisles and pictures as they were")
         assertEquals("2026-11-13T10:00:00Z", prices.state(ingredients).fetchedAt, "the next round tries again")
@@ -245,9 +245,9 @@ class PricesTest {
         val db = openDatabase("jdbc:sqlite::memory:").second
         val foods = NevoFoods(FoodStore(db))
         val (_, products) = tenNames(db)
-        PriceScope(db, emptyList(), FakeStore(products), foods).lookup.refresh(now = Instant.parse("2026-11-13T10:00:00Z"), pause = Duration.ZERO)
+        PriceScope(db, emptyList(), FakeStore(products), foods).lookup.refresh(now = Instant.parse("2026-11-13T10:00:00Z"))
 
-        PriceScope(db, emptyList(), FakeStore(products - "uien"), foods).lookup.refresh(now = Instant.parse("2026-11-14T10:00:00Z"), pause = Duration.ZERO)
+        PriceScope(db, emptyList(), FakeStore(products - "uien"), foods).lookup.refresh(now = Instant.parse("2026-11-14T10:00:00Z"))
 
         assertEquals(9, db.priceQueries.selectPrices().executeAsList().size)
         assertTrue(db.priceQueries.selectPrices().executeAsList().none { it.name == "Uien" })

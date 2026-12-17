@@ -7,6 +7,7 @@ import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.nutrition.Salt
 import dev.tobins.mealplanner.server.prices.offers.BROWSER_AGENT
 import dev.tobins.mealplanner.server.prices.offers.StoreImages
+import dev.tobins.mealplanner.server.prices.offers.StoreTurn
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -30,20 +31,25 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import java.time.Duration
 import kotlin.math.abs
+import kotlin.time.TimeSource
 
 /**
  * Jumbo's products for a word, for the comparison (issue 679), from the search of its site: one call gives up to 27
  * products with their pack, price, promotion, picture, barcode and nutrition table, so no call per product follows. What
  * the call needs and how Jumbo answered is in `docs/data-sources.md`, "Jumbo: search and product data". The server sends
- * Jumbo the word and the headers named there and nothing else: no account, no contact, nothing of this server. Throws
+ * Jumbo the word and the headers named there and nothing else: no account, no contact, nothing of this server. Every
+ * call waits its turn in one [StoreTurn], [pause] after the end of the one before, whoever asks (issue 687). Throws
  * when Jumbo does not answer with a 200 and `data`, or answers in a form that is not understood.
  */
 class JumboProducts(
     private val http: HttpClient,
-    override val pause: Duration = PAUSE,
+    val pause: Duration = PAUSE,
     private val url: String = "https://www.jumbo.com/api/graphql",
+    clock: TimeSource = TimeSource.Monotonic,
 ) : ProductSource {
     override val store = Store.JUMBO
+
+    private val turn = StoreTurn(pause, clock)
 
     /** The first page of Jumbo's search for [word] (never a further one), with each product's values. */
     override suspend fun list(word: String): List<StoreListing> {
@@ -58,12 +64,14 @@ class JumboProducts(
                 }
             }
         }
-        val response = http.post(url) {
-            contentType(ContentType.Application.Json)
-            header(HttpHeaders.UserAgent, BROWSER_AGENT)
-            header("apollographql-client-name", CLIENT_NAME)
-            header("apollographql-client-version", CLIENT_VERSION)
-            setBody(body.toString())
+        val response = turn.call {
+            http.post(url) {
+                contentType(ContentType.Application.Json)
+                header(HttpHeaders.UserAgent, BROWSER_AGENT)
+                header("apollographql-client-name", CLIENT_NAME)
+                header("apollographql-client-version", CLIENT_VERSION)
+                setBody(body.toString())
+            }
         }
         check(response.status == HttpStatusCode.OK) { "jumbo.com answered ${response.status.value}" }
         return JumboProductReader.listings(response.bodyAsText())

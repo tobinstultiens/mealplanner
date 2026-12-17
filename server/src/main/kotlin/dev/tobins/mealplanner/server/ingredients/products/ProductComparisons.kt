@@ -4,11 +4,14 @@ import dev.tobins.mealplanner.api.ProductComparison
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.StoreSearch
 import dev.tobins.mealplanner.api.StoreSearchProblem
+import dev.tobins.mealplanner.server.prices.offers.StoreTurn
 import dev.tobins.mealplanner.server.recipes.links.AttemptLimit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
 import java.time.Duration
@@ -24,11 +27,12 @@ import kotlin.coroutines.cancellation.CancellationException
  * cost AH a call each, so they are kept [valuesFreshFor] (90 days unless set), for whichever word: a product whose
  * values were fetched within that time is not asked for again, one that is older or new is.
  *
- * A store is asked one word at a time, one call at a time with its pause between calls ([StoreTurn]), and only the word
- * reaches it. A word two accounts ask at once is fetched once: the second waits for the first's fetch. One account
- * starts at most [NEW_WORDS_PER_MINUTE] new words a minute, a word counting once however many stores it is fetched at
- * and in how many requests; a word it asks beyond that is answered with what is stored, however old, and said to be
- * refused. A store that fails gives its stored list, however old, said to be failed. When the list came but the call for
+ * A store is asked one word at a time, and only the word reaches it; each call waits its turn at the store with every
+ * other call the server makes there, one at a time with the store's pause after each, a person's before the weekly
+ * price lookup's ([StoreTurn]). A word two accounts ask at once is fetched once: the second waits for the first's fetch.
+ * One account starts at most [NEW_WORDS_PER_MINUTE] new words a minute, a word counting once however many stores it is
+ * fetched at and in how many requests; a word it asks beyond that is answered with what is stored, however old, and said
+ * to be refused. A store that fails gives its stored list, however old, said to be failed. When the list came but the call for
  * a product's values failed, the product keeps the values it had (older than [valuesFreshFor]) and the new list is
  * stored and not said to be failed; a product that has none stored fails the fetch.
  *
@@ -45,7 +49,8 @@ class ProductComparisons(
 ) {
     private val log = LoggerFactory.getLogger(ProductComparisons::class.java)
 
-    private val turns = sources.associate { it.store to StoreTurn(it.pause) }
+    /** Each store's words, fetched one at a time. */
+    private val words = sources.associate { it.store to Mutex() }
 
     /** The fetches running, by store and word, and the accounts' fetches of the last minute; both under this lock. */
     private val lock = Any()
@@ -119,8 +124,8 @@ class ProductComparisons(
         return fetch
     }
 
-    /** Fetches and stores [word]'s list at [source] in its turn; false when the store failed or took too long, which is logged. */
-    private suspend fun fetched(source: ProductSource, word: String): Boolean = turns.getValue(source.store).word {
+    /** Fetches and stores [word]'s list at [source], one word at a time; false when the store failed or took too long, which is logged. */
+    private suspend fun fetched(source: ProductSource, word: String): Boolean = words.getValue(source.store).withLock {
         try {
             val done = withTimeoutOrNull(FETCH_LIMIT.toMillis()) { fetch(source, word) } != null
             if (!done) log.warn("${source.store}'s products for a comparison took longer than $FETCH_LIMIT")
@@ -141,8 +146,7 @@ class ProductComparisons(
      * made in this fetch); for a product with none it fails the fetch.
      */
     private suspend fun fetch(source: ProductSource, word: String) {
-        val turn = turns.getValue(source.store)
-        val listed = turn.call { source.list(word) }.distinctBy { it.productId }
+        val listed = source.list(word).distinctBy { it.productId }
         val at = now()
         val kept = store.valuesFetchedAt(source.store, listed.map { it.productId })
         var valuesFailed = false
@@ -152,9 +156,9 @@ class ProductComparisons(
                 listing.values != null -> listing.values
                 isFresh(stored, at, valuesFreshFor) -> null
                 stored != null && valuesFailed -> null
-                stored == null -> turn.call { source.values(listing) }
+                stored == null -> source.values(listing)
                 else -> try {
-                    turn.call { source.values(listing) }
+                    source.values(listing)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

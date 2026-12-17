@@ -235,6 +235,31 @@ cheap, the server keeps a regular price per kg for each ingredient (`PriceLookup
 - A price set by hand on the ingredient (`pricePerKg`) wins. Ingredients without a price are
   costed at the median price per kg and named in the recipe's cost.
 
+### All calls to AH share one turn (issue 687)
+
+Every call the server makes to AH for products waits its turn in one place (`StoreTurn`, held by `AhApp`): the price
+lookup's searches, the label lookup's calls (by name, by barcode, a product's table) and the comparison's. AH gets one
+call at a time, and the next starts half a second after the end of the one before, whoever made either (the price lookup
+used to wait 300 ms after each search of its own, beside the comparison's calls).
+
+- **Who goes next** is chosen when that half second is over: a call a person waits for (a label lookup, a comparison)
+  before one of the price lookup, which runs with nobody waiting for it; each kind in the order it came. So a person
+  waits for at most the lookup's call in flight and its pause, not for the whole lookup, and the products of one
+  comparison follow each other.
+- **The lookup still ends.** A call of it that waits lets at most 16 people's calls go first (one word of a comparison at
+  AH is at most 16), so while people keep asking it still gets one call in 17. Its results and its rule of stopping after
+  five failures are as before; it only takes a little longer.
+- **A call that fails**, or whose person left while it ran, ends its turn as an answer does, and the half second follows
+  it all the same. A call still waiting whose person left (or that ran out of time) gives up its place at once.
+- The token, renewed every half hour, is fetched within the turn of the call that needs it.
+- **The weekly offers are not in the turn.** They are not product calls: they ask other routes (the bonus metadata and
+  its sections) with a token of their own, a few calls about once a day, in the same round as the scheduled price lookup
+  and just before it. Only a lookup or a comparison someone asks in those few seconds, or an offers refresh asked by hand
+  during a price lookup, meets them.
+
+Jumbo has a turn of its own, held by `JumboProducts`, by the same rules with a second between calls (see "Comparing a
+food's products").
+
 ### Packs
 
 The pack size and pack price of the product a regular price comes from (`IngredientPrice.packSize`, `packPrice`) are
@@ -1036,9 +1061,9 @@ products (server)"), at AH and at Jumbo, which are fetched side by side. It asks
   which count pieces in the title), so whether AH writes the count in `salesUnitSize`, the title or neither is not known.
 
 **Politeness.** AH is asked only when an account asks for a word, with the word alone (in lower case, nothing of the
-account), never for a category or the assortment. One word at a time and one call at a time, half a second after the
-end of the call before, whichever word or account it is for (`StoreTurn`); a word two accounts ask at once is fetched
-once. A new word costs one search and one call for each product whose values are not stored from the last 90 days
+account), never for a category or the assortment. One word at a time, and each call in AH's one turn ("All calls to
+AH share one turn" above): half a second after the end of the call before, whichever word, account or lookup it was
+for, and ahead of the weekly price lookup's calls; a word two accounts ask at once is fetched once. A new word costs one search and one call for each product whose values are not stored from the last 90 days
 (`MEALPLANNER_PRODUCT_VALUES_DAYS`), so at most 16 calls. A word asked again within 7 days (`MEALPLANNER_PRODUCT_DAYS`)
 costs none; after them it costs the one search, and a call only for a product new on the list or whose values are older
 than the 90 days. One account starts at most 5 new words a minute: a word counts once, also when AH and Jumbo are asked
@@ -1074,7 +1099,8 @@ answer gives everything the tables hold, so **no call per product follows**.
 **Politeness kept for Jumbo.** Jumbo is asked only when an account searches a word that is not stored from the last 7
 days, never for a category or the assortment, and only the first page of the word (`offSet` 0, 24 to 27 products; no
 paging). One call at a time for the whole server and at least one second after the end of the one before
-(`StoreTurn`, whichever word or account), and the two stores do not wait for each other. A word asked again within the time
+(Jumbo's `StoreTurn`, whoever asks, a person's call before a background run's), and the two stores do not wait for each
+other. A word asked again within the time
 is answered from the stored list without a call. Any answer that is not a 200 with `data` and the page of products
 (a status, an `errors` answer, a form not understood) is "did not answer": the stored list is given and said to be
 failed, and the other store's products come all the same. A request may leave one store out (`?stores=`), so that an

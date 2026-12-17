@@ -24,7 +24,6 @@ import dev.tobins.mealplanner.shopping.ShopSection
 import dev.tobins.mealplanner.released.api.WeekShopping as ReleasedWeekShopping
 import io.ktor.serialization.kotlinx.json.DefaultJson
 import kotlinx.coroutines.runBlocking
-import java.time.Duration
 import kotlin.io.path.createTempDirectory
 import kotlin.io.path.createTempFile
 import kotlin.test.Test
@@ -166,7 +165,7 @@ class ShopSectionsTest {
         // Editing the ingredient and a new price lookup leave it alone.
         user.ingredients.update(gouda.id, IngredientInput("Gouda", nevoCode = gouda.food!!.nevoCode, gramsPerPiece = 20.0))
         val lookup = PriceScope(setup.db, emptyList(), OneProductStore(StoreProduct("AH Jong belegen Gouda", "500 g", 6.0, null, "Kaas", "Goudse kaas")), NevoFoods(FoodStore(setup.db))).lookup
-        lookup.refresh(pause = Duration.ZERO)
+        lookup.refresh()
         assertEquals("Albert Heijn: Kaas › Goudse kaas", gouda().source, "the store's category, now known, comes before the food group")
         assertEquals(ShopSection.DAIRY.name, gouda().section)
         assertEquals("Dairy and eggs", user.shopping.week.get(setup.week).groups.single().rows.single { it.name == "Gouda" }.category)

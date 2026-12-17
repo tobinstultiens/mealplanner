@@ -327,15 +327,16 @@ val io.ktor.server.application.ApplicationCall.accountId: Long get() = principal
 val io.ktor.server.application.ApplicationCall.user: UserScope
     get() = attributes.computeIfAbsent(CallScope) { application.attributes[ScopeFactory](accountId) }
 
-/** AH's app API, whose token the regular prices and the product lookup share. */
+/** AH's app API, whose token and turn the regular prices, the label lookup and the comparison share (issue 687). */
 private val defaultAh by lazy { AhApp(HttpClient(OkHttp) { install(HttpTimeout) { requestTimeoutMillis = 30_000 } }) }
 
 fun defaultPriceSource(): PriceSource = AhPriceSource(defaultAh)
 
-private val defaultJumbo by lazy { HttpClient(OkHttp) { install(HttpTimeout) { requestTimeoutMillis = 30_000 } } }
+/** Jumbo's products, one for the server, so that whatever asks Jumbo waits in its one turn. */
+private val defaultJumbo by lazy { JumboProducts(HttpClient(OkHttp) { install(HttpTimeout) { requestTimeoutMillis = 30_000 } }) }
 
-/** The stores a word's products are compared across: AH, on the token the prices and the lookup share, and Jumbo. */
-fun defaultProductSources(): List<ProductSource> = listOf(AhProducts(defaultAh), JumboProducts(defaultJumbo))
+/** The stores a word's products are compared across: AH, on the token and turn the prices and the lookup share, and Jumbo. */
+fun defaultProductSources(): List<ProductSource> = listOf(AhProducts(defaultAh), defaultJumbo)
 
 /** The product lookup at AH and, with a contact configured, at Open Food Facts; a person waits for it, so not too long. */
 fun defaultProductFinder(config: ServerConfig): ProductFinder = ProductFinder(

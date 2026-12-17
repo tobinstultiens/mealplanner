@@ -415,7 +415,7 @@ class PriceHistoryTest {
     }
 
     private fun lookUp(store: FakeStore, at: Instant) = runBlocking {
-        PriceScope(db, emptyList(), store, NevoFoods(FoodStore(db))).lookup.refresh(now = at, pause = Duration.ZERO)
+        PriceScope(db, emptyList(), store, NevoFoods(FoodStore(db))).lookup.refresh(now = at)
     }
 
     @Test
