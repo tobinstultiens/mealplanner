@@ -138,7 +138,8 @@ internal fun CompareScreen(
     // On opening, and after a re-created activity: the word's products are asked again (the server has them stored).
     LaunchedEffect(state) { state.ask() }
     KeyboardMakesRoom()
-    BackHandler(enabled = true, onBack = onBack)
+    // A sheet that is open but not drawn yet (re-created screen, stores not answered) is still closed first by back.
+    BackHandler(enabled = true) { if (state.sheet != null) state.closeSheet() else onBack() }
 
     Scaffold(
         Modifier.imePadding(),
@@ -194,14 +195,11 @@ private fun Controls(state: CompareState) {
         }
         val count = state.rows.size
         Text(
-            if (count == 0) t(IngredientsMsg.COMPARE_NOTHING_YET) else t.plural(IngredientsPlural.COMPARE_PRODUCTS, count, t(state.sort.order)),
+            if (count == 0) t(IngredientsMsg.COMPARE_NOTHING_YET) else t.plural(IngredientsPlural.COMPARE_PRODUCTS, count, t(state.orderLine)),
             style = text(12), color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
-
-/** Whether the values of the [listed] products with values are all per 100 ml. */
-private fun allPerMl(listed: List<ComparedProduct>): Boolean = listed.filter { it.hasValues }.let { it.isNotEmpty() && it.all { p -> p.perMl } }
 
 /**
  * A chip for each store, and where per piece is offered the choice of per 100 g or per piece beside them; where that choice
@@ -211,7 +209,7 @@ private fun allPerMl(listed: List<ComparedProduct>): Boolean = listed.filter { i
 private fun StoresAndMeasure(state: CompareState) {
     val t = LocalStrings.current
     val offered = state.pieceOffered
-    val hundred = t(if (allPerMl(state.listed)) IngredientsMsg.COMPARE_PER_100_ML else IngredientsMsg.COMPARE_PER_100_G)
+    val hundred = t(if (state.allPerMl) IngredientsMsg.COMPARE_PER_100_ML else IngredientsMsg.COMPARE_PER_100_G)
     Layout(
         content = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -382,7 +380,7 @@ private fun ProductRow(
         ) {
             Rank(row.rank)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(product.name, style = text(15, FontWeight.SemiBold))
+                Text(product.name, style = text(15, FontWeight.SemiBold).copy(hyphens = Hyphens.Auto, localeList = LocaleList("nl")))
                 val sub = listOfNotNull(
                     packAndPrice(product, t).takeIf { it.isNotEmpty() }, verdictMark(product, t)?.replace(' ', '\u00A0'), t(IngredientsMsg.COMPARE_IN_YOUR_FOODS).takeIf { saved },
                 ).joinToString(" · ")

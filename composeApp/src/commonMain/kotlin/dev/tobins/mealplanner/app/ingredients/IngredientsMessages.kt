@@ -225,6 +225,7 @@ enum class IngredientsMsg(override val english: String, override val dutch: Stri
     COMPARE_ORDER_CALORIES("fewest calories first", "minste calorieën eerst"),
     COMPARE_ORDER_FIBRE("most fibre first", "meeste vezels eerst"),
     COMPARE_ORDER_PRICE("cheapest per 100 g first", "goedkoopst per 100 g eerst"),
+    COMPARE_ORDER_PRICE_ML("cheapest per 100 ml first", "goedkoopst per 100 ml eerst"),
     COMPARE_NOTHING_YET("Nothing to show yet", "Nog niets te zien"),
 
     // --- What the list says when it has nothing, or a store has not answered as it should

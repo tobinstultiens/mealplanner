@@ -698,12 +698,13 @@ that answers first show while the other is still asked; a store that does not an
 answered from an older stored list says so with its age. The products are listed per 100 g (or 100 ml); "Per piece" is
 offered when two or more listed products give the weight of a piece, and then one without it comes after them with its
 values per 100 g, and says so. "Best mix" sorts by protein plus fibre in the measure shown, most first, and fewer calories
-first of two the same (an unknown fibre counts as none, and is shown as "–"); "Price" sorts by the price of 100 g of the
-pack, one without a pack size last; a product without values
+first of two whose sums are the same to one decimal (an unknown fibre counts as none, and is shown as "–"); "Price" sorts by
+the price of 100 g (100 ml when every product is a drink) of the pack, one without a pack size last; a product without values
 is last in every order. The best number of each column among the products with values is green and heavier. Two or three
 ticked open "Side by side" (a fourth tick takes the place of the oldest); a product opened shows its values per 100 g and
 per piece, and "Save to my foods" saves it as one of the account's foods with its values, pack, piece and barcode. The
-word, the stores, the order, per piece, the ticks and the open sheet stay over a re-created activity. A product on offer
+word, the stores, the order, per piece, the ticks and the open sheet stay over a re-created activity (back closes the sheet
+first, also before the stores have answered again). A product on offer
 shows the store's promotion text on its own line under its pack and price, in the list and in its sheet; the price stays the
 regular one.
 

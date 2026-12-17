@@ -5,6 +5,7 @@ import dev.tobins.mealplanner.api.FoodBasis
 import dev.tobins.mealplanner.api.PackSize
 import dev.tobins.mealplanner.api.ProductVerdict
 import dev.tobins.mealplanner.app.Msg
+import kotlin.math.roundToLong
 
 /*
  * The comparison's list as plain functions (issue 680): which products show, in which order, with which values, which of
@@ -111,7 +112,8 @@ data class Bests(val kcal: Double?, val proteinG: Double?, val fibreG: Double?) 
 
 /** How [values] rank in [sort], lower first; null comes last. */
 private fun sortKey(sort: CompareSort, product: ComparedProduct, values: ShownValues?): Double? = when (sort) {
-    CompareSort.MIX -> values?.proteinAndFibre?.let { -it }
+    // Sums are compared as the row shows them, to one decimal: 0.1 + 0.2 and 0.3 are the same number there.
+    CompareSort.MIX -> values?.proteinAndFibre?.let { -(it * 10).roundToLong() / 10.0 }
     CompareSort.PROTEIN -> values?.proteinG?.let { -it }
     CompareSort.CALORIES -> values?.kcal
     CompareSort.FIBRE -> values?.fibreG?.let { -it }
