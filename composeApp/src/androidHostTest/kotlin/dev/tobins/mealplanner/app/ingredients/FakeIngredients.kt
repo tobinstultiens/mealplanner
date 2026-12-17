@@ -61,6 +61,7 @@ internal fun FakeBackend.productLookup(by: String, key: String): ProductLookup =
     (by == "ah" && key == "61758") || (by == "barcode" && key == "8712800035626") -> ProductLookup(optimel)
     by == "barcode" && key == AH_WITHOUT_TABLE ->
         ProductLookup(FoundProduct("ah:609144", "Optimel Proteine extra 4-pack", "Optimel", pack = PackSize(ml = 330.0, single = true), packOf = 4), listOf(LookupProblem.AH_NO_TABLE))
+    by == "barcode" && key == FakeBackend.OFF_NOT_SET_UP -> ProductLookup(problems = listOf(LookupProblem.OFF_NOT_CONFIGURED))
     by == "barcode" && key == OFF_WITHOUT_VALUES -> ProductLookup(FoundProduct("off:$key", "Cola zero", "Brand", pack = PackSize(ml = 330.0)))
     by == "barcode" && key == FIBRE_UNREAD -> ProductLookup(
         FoundProduct(

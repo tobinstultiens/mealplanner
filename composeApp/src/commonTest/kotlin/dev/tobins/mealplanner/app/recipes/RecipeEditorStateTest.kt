@@ -759,6 +759,47 @@ class RecipeEditorStateTest {
     }
 
     @Test
+    fun aBarcodeOnlyOpenFoodFactsCouldHaveKnownOnAServerWithoutItIsUnknownAndKeepsItsWordAndBarcodeForTheNewProduct() = runTest {
+        val screen = adding()
+        screen.server.storeBarcodes["8712345678906"] = ProductLookup(problems = listOf(LookupProblem.OFF_NOT_CONFIGURED))
+        screen.state.load()
+        screen.scanning(word = "bea")
+        screen.state.scanned("8712345678906")
+        advanceUntilIdle()
+
+        assertNull(screen.state.scan, "the camera closes")
+        assertEquals("bea", screen.state.searching)
+        assertEquals("8712345678906", screen.state.unknownBarcode)
+        assertTrue(screen.state.unknownBarcodeNotAsked)
+        assertEquals(emptyList(), screen.said, "nothing is said over the camera")
+        val place = Json.decodeFromString(RecipeEditorState.Place.serializer(), Json.encodeToString(RecipeEditorState.Place.serializer(), screen.state.place))
+        assertTrue(screen(screen.server, recipeId = null, place = place).state.unknownBarcodeNotAsked, "a turned phone keeps it")
+
+        screen.state.openNewProduct()
+        assertEquals("8712345678906", screen.state.newProductBarcode)
+
+        // A store that could not be asked besides: a passing failure, said over the camera, which reads again.
+        screen.state.productClosed()
+        screen.state.openSearch()
+        val again = screen.scanning(word = "bea")
+        screen.server.storeBarcodes["8710400000014"] = ProductLookup(problems = listOf(LookupProblem.AH_FAILED, LookupProblem.OFF_NOT_CONFIGURED))
+        screen.state.scanned("8710400000014")
+        advanceUntilIdle()
+        assertTrue(screen.state.scan === again)
+        assertNull(screen.state.unknownBarcode)
+        assertFalse(screen.state.unknownBarcodeNotAsked)
+        assertEquals(1, screen.said.size)
+
+        // The word changed after the message: it is gone.
+        screen.scanning(word = "bea")
+        screen.state.scanned("8712345678906")
+        advanceUntilIdle()
+        assertTrue(screen.state.unknownBarcodeNotAsked)
+        screen.state.search("bean")
+        assertFalse(screen.state.unknownBarcodeNotAsked)
+    }
+
+    @Test
     fun theProductFormOpenedFromTheMessageOfAnUnknownBarcodeCarriesItAndNoOtherDoes() = runTest {
         val screen = adding()
         screen.state.load()

@@ -106,6 +106,10 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
         "Barcode {0} is not one of your foods, and no store has its values. Scan another pack, or add it as a new food.",
         "Streepjescode {0} is geen van je producten, en geen winkel heeft de waarden ervan. Scan een andere verpakking, of voeg het toe als nieuw product.",
     ),
+    EDITOR_BARCODE_NOT_ASKED(
+        "Barcode {0} is not one of your foods. Open Food Facts is not set up on this server, so it was not asked. Scan another pack, or add it as a new food.",
+        "Streepjescode {0} is geen van je producten. Open Food Facts is niet ingesteld op deze server en is dus niet gevraagd. Scan een andere verpakking, of voeg het toe als nieuw product.",
+    ),
     EDITOR_QUICK_NAME("{0} · {1}", "{0} · {1}"),
     EDITOR_QUICK_ADDS("Adds {0} kcal · {1} g protein", "Voegt {0} kcal · {1} g eiwit toe"),
     EDITOR_AMOUNT_ADDS("{0} kcal · {1} g protein", "{0} kcal · {1} g eiwit"),

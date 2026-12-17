@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
+import dev.tobins.mealplanner.api.LookupProblem
 import dev.tobins.mealplanner.api.MappingRequest
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeInput
@@ -63,7 +64,8 @@ internal class RecipeEditorState(
      * is [openStep] (issue 641); its words as typed are in the draft. The recipe's own picture as loaded is [picture]; a
      * photo chosen and not saved yet is held by [ChosenPhotos] under [photoKey], and [photoRemoved] says the recipe's own is
      * to be taken off on Save (issue 645). The camera opened from the search sheet is [scan], and a barcode nobody knows, which
-     * the search sheet says, [unknownBarcode] (issue 640); the product form opened from that message is saved with it,
+     * the search sheet says, [unknownBarcode] (issue 640), with whether Open Food Facts was not asked ([unknownBarcodeNotAsked],
+     * issue 668); the product form opened from that message is saved with it,
      * [newProductBarcode] (issue 666).
      */
     @Serializable
@@ -82,6 +84,7 @@ internal class RecipeEditorState(
         val photoRemoved: Boolean = false,
         val scan: IngredientScan.Place? = null,
         val unknownBarcode: String? = null,
+        val unknownBarcodeNotAsked: Boolean = false,
         val newProductBarcode: String? = null,
     ) {
         companion object {
@@ -142,7 +145,7 @@ internal class RecipeEditorState(
     val place: Place
         get() = Place(
             draft, baseline, savedId, toRead, sayNoIngredients, wholeRecipe, searching, amount, openStep, picture, photoKey, photoRemoved,
-            scan?.place, unknownBarcode, newProductBarcode,
+            scan?.place, unknownBarcode, unknownBarcodeNotAsked, newProductBarcode,
         )
 
     /** The saved recipe's own picture, its address on the server as the server gives it; null for none and for a new recipe. */
@@ -205,6 +208,13 @@ internal class RecipeEditorState(
 
     /** A barcode the last scan read that no food of the account and no store's product can be added by; the search sheet says so. */
     var unknownBarcode: String? by mutableStateOf(place.unknownBarcode)
+        private set
+
+    /**
+     * Whether [unknownBarcode] is not known only because the server has no contact for Open Food Facts, so that nobody asked
+     * it (issue 668): the search sheet then says so, and does not claim that no store has the values.
+     */
+    var unknownBarcodeNotAsked: Boolean by mutableStateOf(place.unknownBarcodeNotAsked)
         private set
 
     /**
@@ -453,7 +463,7 @@ internal class RecipeEditorState(
     fun openSearch() {
         amount = null
         searching = ""
-        unknownBarcode = null
+        forgetUnknownBarcode()
         loadUsedLately()
     }
 
@@ -465,7 +475,7 @@ internal class RecipeEditorState(
     /** What is typed into the search sheet. */
     fun search(query: String) {
         if (searching == null) return
-        if (query != searching) unknownBarcode = null
+        if (query != searching) forgetUnknownBarcode()
         searching = query
     }
 
@@ -480,10 +490,16 @@ internal class RecipeEditorState(
         newProductBarcode = null
     }
 
+    /** The search sheet no longer says a barcode is unknown. */
+    private fun forgetUnknownBarcode() {
+        unknownBarcode = null
+        unknownBarcodeNotAsked = false
+    }
+
     /** The scan button of the search sheet: the camera opens over it, which keeps what is typed in it. */
     fun scanBarcode() {
         if (searching == null || busy) return
-        unknownBarcode = null
+        forgetUnknownBarcode()
         scan = IngredientScan()
     }
 
@@ -507,7 +523,8 @@ internal class RecipeEditorState(
      * Looks [digits] up as the diary's scanner does: the account's own food of it, else the product of it at a store. The
      * account's food, or a store's product that can be counted ([scannedProduct]), opens the amount sheet in place of the
      * camera and the search, and nothing is added until "Add to the recipe"; a barcode neither knows goes back to the search
-     * sheet, which says so ([unknownBarcode]). A failure is said and the camera reads again. What comes after the camera was
+     * sheet, which says so ([unknownBarcode]), also when only Open Food Facts could not be asked for it not being set up on the
+     * server ([unknownBarcodeNotAsked]). Any other failure is said and the camera reads again. What comes after the camera was
      * closed is dropped.
      */
     private fun lookUpBarcode(digits: String) {
@@ -534,12 +551,19 @@ internal class RecipeEditorState(
             if (scan !== camera) return@launch
             val found = lookup.product
             val t = strings()
-            if (found == null && lookup.problems.isNotEmpty()) {
+            // Only Open Food Facts not being set up is no failure: nobody could know the barcode, which the search says.
+            val notAsked = found == null && lookup.problems == listOf(LookupProblem.OFF_NOT_CONFIGURED)
+            if (found == null && lookup.problems.isNotEmpty() && !notAsked) {
                 return@launch scanFailed(camera, t(RecipesMsg.EDITOR_SCAN_FAILED, lookup.problems.joinToString(" ") { problemText(it, t) }))
             }
             val product = found?.let { scannedProduct(it, digits, ingredients.orEmpty(), t) }
             scan = null
-            if (product != null) pickProduct(product) else unknownBarcode = digits
+            if (product != null) {
+                pickProduct(product)
+            } else {
+                unknownBarcode = digits
+                unknownBarcodeNotAsked = notAsked
+            }
         }
     }
 
@@ -557,7 +581,7 @@ internal class RecipeEditorState(
     fun anotherFood() {
         if (amount?.changing != true) return
         searching = ""
-        unknownBarcode = null
+        forgetUnknownBarcode()
         loadUsedLately()
     }
 
@@ -570,7 +594,7 @@ internal class RecipeEditorState(
      */
     fun closeSheets() {
         scan = null
-        unknownBarcode = null
+        forgetUnknownBarcode()
         if (choosingAnother) {
             searching = null
             return
