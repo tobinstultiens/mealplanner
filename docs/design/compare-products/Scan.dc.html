@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scan a product in the shop, see what beats it</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#111312}
+a{color:#1F5C2E}a:hover{color:#123C1D}
+button,input{font-family:inherit}
+button{cursor:pointer}
+</style>
+</helmet>
+<div style="width: 390px; box-sizing: border-box; display: flex; flex-direction: column; font-variant-numeric: tabular-nums">
+
+<div style="height: 88px; overflow: hidden; box-sizing: border-box; padding: 8px 12px 8px 16px; background: #111312; color: #FDFDFD; display: flex; flex-direction: column; justify-content: center; gap: 5px">
+<span style="font-size: 12px; color: #C9D0CA; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{caption}}</span>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; background: rgba(255,255,255,0.10); border-radius: 12px; padding: 3px">
+<sc-for list="{{ steps }}" as="s" hint-placeholder-count="3">
+<button type="button" aria-pressed="{{s.on}}" onClick="{{ s.pick }}" style="min-height: 44px; border: none; border-radius: 9px; background: {{s.bg}}; color: {{s.fg}}; font-size: 13px; font-weight: 700">{{s.label}}</button>
+</sc-for>
+</div>
+</div>
+
+<div style="position: relative; width: 390px; height: 844px; overflow: hidden; background: #F1F5EE; display: flex; flex-direction: column">
+
+<sc-if value="{{ listOn }}" hint-placeholder-val="{{ true }}">
+<header style="padding: 12px 16px 8px; display: flex; align-items: center; gap: 12px">
+<h1 style="margin: 0; flex: 1; letter-spacing: -0.025em; font-size: 24px; font-weight: 700">Shopping</h1>
+</header>
+<main style="padding: 0 16px 12px; display: flex; flex-direction: column; gap: 10px; flex-grow: 1">
+<div style="display: flex; gap: 8px">
+<div style="flex: 1; min-width: 0; min-height: 52px; border-radius: 14px; background: #FFFFFF; box-shadow: 0 0 0 1px rgba(17,19,18,0.08); padding: 0 14px; display: flex; align-items: center; gap: 10px">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+<span style="flex: 1; font-size: 15px; font-weight: 600">Compare products</span>
+</div>
+<button type="button" onClick="{{ toScan }}" style="flex: none; min-height: 52px; padding: 0 14px; border: none; border-radius: 14px; background: #1B6B3C; color: #FEFEFE; font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; outline: 3px solid #E8590C; outline-offset: 2px">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7V5h3M17 5h3v2M20 17v2h-3M7 19H4v-2M8 9v6M11 9v6M14 9v6M17 9v6"/></svg>
+Scan
+</button>
+</div>
+<section style="background: #FFFFFF; box-shadow: 0 0 0 1px rgba(17,19,18,0.05), 0 1px 3px rgba(17,19,18,0.06); border-radius: 22px; padding: 6px 14px 8px">
+<div style="min-height: 40px; display: flex; align-items: center; justify-content: space-between">
+<span style="font-size: 13px; font-weight: 600; color: #56605A">For this week</span>
+<span style="font-size: 12px; color: #56605A">3 to buy</span>
+</div>
+<sc-for list="{{ items }}" as="it" hint-placeholder-count="3">
+<div style="min-height: 60px; border-top: 1px solid #EEF0EC; display: flex; align-items: center; gap: 8px">
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 15px; font-weight: 600">{{it.name}}</span>
+<span style="font-size: 12px; color: #56605A">{{it.detail}}</span>
+</span>
+<span style="flex: none; min-height: 44px; padding: 0 12px; border-radius: 12px; background: #E6ECE3; color: #111312; font-size: 13px; font-weight: 700; display: flex; align-items: center">Compare</span>
+</div>
+</sc-for>
+</section>
+<p style="margin: 0; padding: 0 4px; font-size: 12px; color: #56605A; line-height: 1.45">In the shop, scan what you hold. The app shows its numbers and what AH and Jumbo sell like it, the better ones first.</p>
+</main>
+</sc-if>
+
+<sc-if value="{{ scanOn }}" hint-placeholder-val="{{ false }}">
+<div style="flex-grow: 1; background: #111312; color: #FDFDFD; display: flex; flex-direction: column">
+<header style="padding: 12px 16px 8px; display: flex; align-items: center; gap: 12px">
+<h1 style="margin: 0; flex: 1; letter-spacing: -0.02em; font-size: 20px; font-weight: 700">Scan a product</h1>
+<button type="button" onClick="{{ toList }}" style="min-height: 44px; padding: 0 8px; border: none; background: none; color: #CFF57A; font-size: 14px; font-weight: 600">Close</button>
+</header>
+<div style="flex-grow: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 0 32px">
+<button type="button" aria-label="Pretend the barcode was read" onClick="{{ toAlts }}" style="width: 280px; height: 170px; border: 3px solid #CFF57A; border-radius: 20px; background: rgba(255,255,255,0.06); color: #FDFDFD; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" width="170" height="80" viewBox="0 0 170 80" fill="currentColor"><rect x="0" width="6" height="80"/><rect x="12" width="3" height="80"/><rect x="21" width="9" height="80"/><rect x="36" width="3" height="80"/><rect x="45" width="6" height="80"/><rect x="57" width="3" height="80"/><rect x="66" width="12" height="80"/><rect x="84" width="3" height="80"/><rect x="93" width="6" height="80"/><rect x="105" width="9" height="80"/><rect x="120" width="3" height="80"/><rect x="129" width="6" height="80"/><rect x="141" width="3" height="80"/><rect x="150" width="9" height="80"/><rect x="165" width="5" height="80"/></svg>
+</button>
+<span style="font-size: 15px; font-weight: 600; text-align: center; line-height: 1.4">Point the camera at the barcode on the pack</span>
+<button type="button" style="min-height: 48px; padding: 0 18px; border: 1px solid rgba(255,255,255,0.35); border-radius: 14px; background: none; color: #FDFDFD; font-size: 14px; font-weight: 600">Type the number</button>
+</div>
+<p style="margin: 0; padding: 0 24px 28px; font-size: 12px; color: #C9D0CA; line-height: 1.45; text-align: center">The camera the app already uses for the diary and the recipes. In this mock-up, tap the barcode.</p>
+</div>
+</sc-if>
+
+<sc-if value="{{ altsOn }}" hint-placeholder-val="{{ false }}">
+<header style="padding: 12px 16px 8px; display: flex; align-items: center; gap: 12px">
+<button type="button" aria-label="Back" onClick="{{ toList }}" style="width: 44px; height: 44px; margin-left: -10px; border: none; background: none; color: #111312; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+</button>
+<h1 style="margin: 0; flex: 1; letter-spacing: -0.025em; font-size: 22px; font-weight: 700">Alternatives</h1>
+</header>
+<main style="padding: 0 16px 16px; display: flex; flex-direction: column; gap: 10px; flex-grow: 1; min-height: 0; overflow-y: auto">
+
+<section style="background: #123C1D; color: #FDFDFD; border-radius: 22px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: flex-start; gap: 8px">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px">
+<span style="font-size: 12px; font-weight: 600; color: #CFF57A">You scanned</span>
+<span style="font-size: 16px; font-weight: 700; line-height: 1.25">Jumbo Tortilla wraps naturel 8 stuks</span>
+<span style="font-size: 12px; color: #C9D0CA">320 g · €1.19</span>
+</div>
+<span style="flex: none; padding: 4px 9px; border-radius: 8px; background: rgba(255,255,255,0.14); font-size: 12px; font-weight: 700">Jumbo</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<div style="display: flex; flex-direction: column; gap: 1px"><span style="font-size: 20px; font-weight: 800; letter-spacing: -0.02em">305</span><span style="font-size: 12px; color: #C9D0CA">kcal</span></div>
+<div style="display: flex; flex-direction: column; gap: 1px"><span style="font-size: 20px; font-weight: 800; letter-spacing: -0.02em">8.1 g</span><span style="font-size: 12px; color: #C9D0CA">protein</span></div>
+<div style="display: flex; flex-direction: column; gap: 1px"><span style="font-size: 20px; font-weight: 800; letter-spacing: -0.02em">2.6 g</span><span style="font-size: 12px; color: #C9D0CA">fibre</span></div>
+</div>
+<span style="font-size: 12px; color: #C9D0CA">per 100 g</span>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<button type="button" style="min-height: 44px; border: none; border-radius: 12px; background: #CFF57A; color: #123C1D; font-size: 13px; font-weight: 700">To the shopping list</button>
+<button type="button" style="min-height: 44px; border: 1px solid rgba(255,255,255,0.35); border-radius: 12px; background: none; color: #FDFDFD; font-size: 13px; font-weight: 700">Save to my foods</button>
+</div>
+</section>
+
+<div style="min-height: 48px; border-radius: 14px; background: #FFFFFF; box-shadow: 0 0 0 1px rgba(17,19,18,0.08); padding: 0 6px 0 14px; display: flex; align-items: center; gap: 8px">
+<span style="font-size: 13px; color: #56605A">Products like it:</span>
+<span style="flex: 1; min-width: 0; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">tortilla wraps</span>
+<button type="button" style="min-height: 44px; padding: 0 10px; border: none; background: none; color: #1F5C2E; font-size: 14px; font-weight: 600">Change</button>
+</div>
+
+<div style="display: flex; gap: 6px; overflow-x: auto; padding: 1px">
+<sc-for list="{{ sorts }}" as="o" hint-placeholder-count="5">
+<button type="button" aria-pressed="{{o.on}}" onClick="{{ o.pick }}" style="flex: none; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid {{o.border}}; background: {{o.bg}}; color: {{o.fg}}; font-size: 13px; font-weight: 700">{{o.label}}</button>
+</sc-for>
+</div>
+
+<section style="background: #FFFFFF; box-shadow: 0 0 0 1px rgba(17,19,18,0.05), 0 1px 3px rgba(17,19,18,0.06); border-radius: 22px; padding: 4px 14px 6px">
+<div style="min-height: 40px; display: flex; align-items: center">
+<span style="font-size: 13px; font-weight: 700; color: #1F5C2E">{{betterTitle}}</span>
+</div>
+<sc-for list="{{ better }}" as="r" hint-placeholder-count="3">
+<div style="border-top: 1px solid #EEF0EC; padding: 10px 0; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: flex-start; gap: 8px">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 15px; font-weight: 600; line-height: 1.25">{{r.name}}</span>
+<span style="font-size: 12px; color: #56605A">{{r.pack}}</span>
+</div>
+<span style="flex: none; padding: 4px 9px; border-radius: 8px; background: #E6ECE3; font-size: 12px; font-weight: 700">{{r.store}}</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<div style="display: flex; flex-direction: column; gap: 1px">
+<span style="font-size: 16px; font-weight: 700">{{r.v1}}</span>
+<span style="font-size: 12px; color: #56605A">{{r.l1}}</span>
+<span style="font-size: 12px; font-weight: {{r.w1}}; color: {{r.c1}}">{{r.d1}}</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 1px">
+<span style="font-size: 16px; font-weight: 700">{{r.v2}}</span>
+<span style="font-size: 12px; color: #56605A">{{r.l2}}</span>
+<span style="font-size: 12px; font-weight: {{r.w2}}; color: {{r.c2}}">{{r.d2}}</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 1px">
+<span style="font-size: 16px; font-weight: 700">{{r.v3}}</span>
+<span style="font-size: 12px; color: #56605A">{{r.l3}}</span>
+<span style="font-size: 12px; font-weight: {{r.w3}}; color: {{r.c3}}">{{r.d3}}</span>
+</div>
+</div>
+</div>
+</sc-for>
+<sc-if value="{{ noBetter }}" hint-placeholder-val="{{ false }}">
+<div style="border-top: 1px solid #EEF0EC; padding: 14px 0; font-size: 14px; color: #3F4A43; line-height: 1.45">Nothing here beats yours on this. You hold the best one.</div>
+</sc-if>
+</section>
+
+<section style="background: #FFFFFF; box-shadow: 0 0 0 1px rgba(17,19,18,0.05); border-radius: 22px; padding: 4px 14px 6px">
+<div style="min-height: 40px; display: flex; align-items: center">
+<span style="font-size: 13px; font-weight: 600; color: #56605A">{{restTitle}}</span>
+</div>
+<sc-for list="{{ rest }}" as="r" hint-placeholder-count="2">
+<div style="border-top: 1px solid #EEF0EC; padding: 10px 0; display: flex; align-items: center; gap: 8px">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 14px; font-weight: 600; color: #3F4A43; line-height: 1.25">{{r.name}}</span>
+<span style="font-size: 12px; color: #56605A">{{r.line}}</span>
+</div>
+<span style="flex: none; padding: 4px 9px; border-radius: 8px; background: #E6ECE3; font-size: 12px; font-weight: 700">{{r.store}}</span>
+</div>
+</sc-for>
+</section>
+
+<p style="margin: 0; padding: 0 4px; font-size: 12px; color: #56605A; line-height: 1.45">Tap a product to open it, as in the comparison: put it on the list in place of yours, or save it to your foods. "More" and "less" are against the product you scanned.</p>
+</main>
+</sc-if>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":932}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { step: 'list', sort: 'mix' }; }
+  renderVals() {
+    const step = this.state.step, sort = this.state.sort;
+    const mine = { kcal: 305, protein: 8.1, fibre: 2.6, per100: 1.19 / 3.2 };
+    const all = [
+      { name: 'Jumbo Low carb wraps 4 stuks', store: 'Jumbo', pack: '160 g · €2.29', kcal: 214, protein: 14, fibre: 21, per100: 2.29 / 1.6 },
+      { name: 'AH Protein wraps', store: 'AH', pack: '240 g · €2.49', kcal: 262, protein: 21, fibre: 9.5, per100: 2.49 / 2.4 },
+      { name: "AH Volkoren tortilla's", store: 'AH', pack: '496 g · €1.49', kcal: 288, protein: 9, fibre: 6.4, per100: 1.49 / 4.96 },
+      { name: 'AH Tortilla wraps naturel', store: 'AH', pack: '370 g · €0.95', kcal: 312, protein: 7.9, fibre: 2.4, per100: 0.95 / 3.7 },
+      { name: 'Santa Maria Tortilla Original 8 stuks', store: 'Jumbo', pack: '320 g · €2.19', kcal: 291, protein: 8.9, fibre: null, per100: 2.19 / 3.2 },
+    ];
+    const mix = p => p.protein + (p.fibre || 0);
+    const score = { mix: mix, protein: p => p.protein, kcal: p => -p.kcal, fibre: p => (p.fibre == null ? -1 : p.fibre), price: p => -p.per100 }[sort];
+    const one = n => (Math.round(n * 10) / 10).toString();
+    const diff = (v, base, unit, lowerIsBetter) => {
+      if (v == null) return { diff: 'not known', good: false };
+      const d = Math.round((v - base) * 10) / 10;
+      if (d === 0) return { diff: 'the same', good: false };
+      const good = lowerIsBetter ? d < 0 : d > 0;
+      return { diff: one(Math.abs(d)) + unit + (d > 0 ? ' more' : ' less'), good: good };
+    };
+    const row = p => {
+      const ds = [diff(p.kcal, mine.kcal, '', true), diff(p.protein, mine.protein, ' g', false), diff(p.fibre, mine.fibre, ' g', false)];
+      const r = {
+        name: p.name, store: p.store, pack: p.pack,
+        v1: '' + p.kcal, l1: 'kcal', v2: one(p.protein) + ' g', l2: 'protein', v3: p.fibre == null ? '–' : one(p.fibre) + ' g', l3: 'fibre',
+        line: p.kcal + ' kcal · ' + one(p.protein) + ' g protein · ' + (p.fibre == null ? 'fibre not on the label' : one(p.fibre) + ' g fibre') + ' · ' + p.pack.split(' · ')[1],
+      };
+      ds.forEach((d, i) => { r['d' + (i + 1)] = d.diff; r['c' + (i + 1)] = d.good ? '#1F5C2E' : '#56605A'; r['w' + (i + 1)] = d.good ? 700 : 500; });
+      return r;
+    };
+    const sorted = all.slice().sort((a, b) => score(b) - score(a));
+    const better = sorted.filter(p => score(p) > score(mine)).map(row);
+    const rest = sorted.filter(p => !(score(p) > score(mine))).map(row);
+    const what = { mix: 'more protein and fibre', protein: 'more protein', kcal: 'fewer calories', fibre: 'more fibre', price: 'a lower price per 100 g' }[sort];
+    const labels = [['mix', 'Best mix'], ['protein', 'Protein'], ['kcal', 'Calories'], ['fibre', 'Fibre'], ['price', 'Price']];
+    const stepLabels = [['list', 'The list'], ['scan', 'The scan'], ['alts', 'Alternatives']];
+    const captions = {
+      list: 'A scan button on the Shopping tab, beside the search.',
+      scan: 'The camera reads the barcode on the pack.',
+      alts: 'Your product on top, the better ones under it.',
+    };
+    return {
+      caption: captions[step],
+      steps: stepLabels.map(s => ({ label: s[1], on: step === s[0], pick: () => this.setState({ step: s[0] }), bg: step === s[0] ? '#FDFDFD' : 'transparent', fg: step === s[0] ? '#123C1D' : '#FDFDFD' })),
+      listOn: step === 'list', scanOn: step === 'scan', altsOn: step === 'alts',
+      toList: () => this.setState({ step: 'list' }), toScan: () => this.setState({ step: 'scan' }), toAlts: () => this.setState({ step: 'alts' }),
+      items: [
+        { name: 'Tortilla wraps', detail: '8 · for Chicken wraps' },
+        { name: 'Greek yoghurt', detail: '500 g · for Breakfast bowl' },
+        { name: 'Chicken fillet', detail: '400 g · AH, 25% off this week' },
+      ],
+      sorts: labels.map(l => ({ label: l[1], on: sort === l[0], pick: () => this.setState({ sort: l[0] }), bg: sort === l[0] ? '#1B6B3C' : '#FFFFFF', fg: sort === l[0] ? '#FEFEFE' : '#111312', border: sort === l[0] ? '#1B6B3C' : '#D5DCD2' })),
+      better: better, rest: rest, noBetter: better.length === 0,
+      betterTitle: better.length === 0 ? 'Better than yours' : better.length + ' with ' + what + ' than yours',
+      restTitle: rest.length === 0 ? 'Every other one beats yours on this' : 'No better than yours',
+    };
+  }
+}
+</script>
+</body>
+</html>

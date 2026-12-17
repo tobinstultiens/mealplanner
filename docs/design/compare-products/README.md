@@ -12,9 +12,12 @@ here.
 |---|---|---|
 | The comparison | `Main.dc.html` | The search for a food, the products of the stores listed with calories, protein and fibre, the sorts, the switch between per 100 g and per piece, the plus that ticks up to three products, the side-by-side sheet, the product sheet with "Good", "Fine" and "Not again" |
 | Where it opens from | `Entry.dc.html` | A recipe's "Add ingredient" search, which also offers the stores, and the shopping list, where every row can be compared |
+| Scanning in the shop | `Scan.dc.html` | One "Scan" button beside the search on the Shopping tab, the camera screen, and the result: the scanned product on top with its calories, protein and fibre per 100 g, "To the shopping list" and "Save to my foods", the word the like products were found by with "Change", the sorts, the products that beat it with how much more or less each has, and under them the ones that do not |
 
-Each file plays its flow by itself, with a caption in the dark bar for each moment; a press takes over from there. The
-script's `frames` are the moments.
+`Main` and `Entry` play their flow by themselves, with a caption in the dark bar for each moment; a press takes over from
+there. The script's `frames` are the moments. `Scan` has no autoplay: its three steps are switched with the three
+buttons in the dark bar ("The list", "The scan", "Alternatives"), and tapping the barcode on the camera screen stands for
+a barcode that was read.
 
 ## What the owner approved
 
@@ -42,6 +45,11 @@ What follows from it:
   it is asked for.
 - Whether Jumbo can give the same values was to be investigated first (issue 675); the boards show both stores.
 
+Asked on 17 December 2026 whether the scan should be built as the board `Scan.dc.html` draws it, the owner chose "Build
+it as drawn (Recommended)": "One Scan button on the Shopping tab; the result screen as on the board. I first have a short
+look at how similar products are best found (a word from the name, or AH's shelf category)." Asked which store's products
+are suggested, the owner chose "Both stores, mixed".
+
 ## What is the demonstration and not the app
 
 - The dark bar above the phone, with the title, a caption and "Replay".
@@ -60,6 +68,14 @@ The issues decide these:
 - The per-piece view of a product whose piece weight is not known.
 - How long a product chosen for the shopping list is kept (issue 683 waits for the owner's answers).
 
+The scan board does not know, and the issues decide:
+
+- How products like the scanned one are found: `docs/data-sources.md`, "Scanning a product and finding ones like it"
+  (issue 702). The server's route is issue 708 and the screen is issue 709.
+- What "Best mix" is: protein plus fibre, as issue 696 decided.
+- The store tags ("AH", "Jumbo") are neutral in the app as built, not coloured by store.
+- Every product, brand, price and number on the board is a made-up example.
+
 Dark is not drawn: every value is a role of the redesign's table and takes its dark value.
 
 ## The issues that build it
@@ -70,3 +86,4 @@ Dark is not drawn: every value is a role of the redesign's table and takes its d
 - 681: "Not again", so a product that tastes bad does not come up on top again.
 - 682: from a recipe, a store's product is compared and chosen as an ingredient.
 - 683: from the shopping list, a row is compared and says which product to take.
+- 703: the scan board, `Scan.dc.html`, is kept here.
