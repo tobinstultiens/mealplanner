@@ -442,6 +442,10 @@ and the side-by-side table are plain functions of the listed products (`CompareL
 the product in its store's answer at once and put back when the server refuses it, so it is kept with the answers, not in
 the `Place`: a re-created screen asks again and gets the verdicts with the products. The Shopping tab only says it was
 asked (`onCompare`); the root `App` opens the screen, as `shopping` may not use `ingredients`.
+Opened from the recipe editor's search (issue 682), the comparison is drawn by `RecipeEditorScreen` in place of the
+editor, as the product form is, while `RecipeEditorState.comparing` holds the word; it learns it was opened from a recipe
+only by its `onUse` callback, which hands the chosen product (and the food it was saved as there, if it was) to
+`RecipeEditorState.useCompared`, which opens the amount sheet as a scanned store's product does (`comparedFood`).
 
 The account screens and the shell (`accounts/ProfileScreenState.kt`, `ConnectionCheck.kt`, `AppState.kt`) follow it with a server
 interface each (`ProfileServer`, `ConnectionServer`, and `AppServer` in the root), made from the `api` the screen is given, so the

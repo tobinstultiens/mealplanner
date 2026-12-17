@@ -112,6 +112,8 @@ import dev.tobins.mealplanner.app.KeyboardMakesRoom
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ingredients.BarcodeScanner
+import dev.tobins.mealplanner.app.ingredients.CompareScreen
+import dev.tobins.mealplanner.app.ingredients.CompareState
 import dev.tobins.mealplanner.app.ingredients.ProductScreen
 import dev.tobins.mealplanner.app.ingredients.ScanCameraScreen
 import dev.tobins.mealplanner.app.ingredients.rememberBarcodeScanner
@@ -158,7 +160,8 @@ import kotlinx.serialization.builtins.nullable
  * the card, the slim bar ([SlimBar]) keeps the numbers in view.
  * "Add ingredient" opens the search sheet and a food found the amount sheet ([SearchSheet], [AmountSheet]); a counted row
  * opens its amount sheet. The search sheet's scan button opens the diary's camera ([ScanCameraScreen], issue 640) with
- * [scanner], or where there is none (the browser) only the field to type the number. A row whose food is not known opens the sheet "Which food is …?" ([FoodSheet]), and any other that
+ * [scanner], or where there is none (the browser) only the field to type the number; its band "Compare at AH and Jumbo"
+ * opens the comparison of the stores' products in place of the editor ([CompareScreen], issue 682). A row whose food is not known opens the sheet "Which food is …?" ([FoodSheet]), and any other that
  * does not count opens what changes its amount, unit, food, text and group ([RowDialog]). Pasted lines are read as before
  * ([RecipeEditorState.paste]). Groups stay with the rows, as before the redesign; what is not changed (the meal types,
  * which no screen shows) is saved as it was ([DraftRow.input]). Save closes the editor and the recipe's page opens; the
@@ -245,6 +248,14 @@ fun RecipeEditorScreen(
             catalogue = ingredients.orEmpty(),
             barcode = state.newProductBarcode,
         )
+        return
+    }
+
+    // The comparison of the stores' products of the word typed in the search sheet (issue 682), in place of the editor and
+    // its sheets, whose draft and typed word wait as they are: Back or Cancel is the search sheet again, and "Use in the
+    // recipe" the product's amount sheet. It keeps its own place over a re-created activity, as the editor keeps the word.
+    state.comparing?.let { word ->
+        CompareScreen(api, onBack = state::closeCompare, start = CompareState.Place(typed = word, word = word), onUse = state::useCompared)
         return
     }
 

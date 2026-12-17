@@ -714,6 +714,14 @@ liked says "You liked it" on its row. One said "Not again" of is listed last, un
 without a rank, in every order and per piece, and loses its tick; the ranks and the green best numbers count only the
 products above that heading. "Fine" changes nothing in the list.
 
+From a recipe (issue 682), the search sheet of "Add ingredient" (and of "Another food") shows "Compare at AH and Jumbo"
+under its results once a word of two letters or more is typed; "Compare" opens the comparison with that word, without
+an amount typed before it ("200 g tortilla" asks "tortilla"), in place of the editor, whose draft waits. There a
+product's sheet has "Use in the recipe", for a product with its calories per 100 g or 100 ml: the editor's amount sheet
+opens for it, in the amount typed in the search, and "Add to the recipe" adds the row. Only then does the product become
+one of the account's foods, as a scanned store's product does (one saved from the comparison first is that food). Back
+from the comparison is the search sheet with its word; the comparison and the editor stay over a re-created activity.
+
 ## Portion per meal
 
 The profile keeps a portion range for the planner, which sized every meal within it: `Profile.minPortions` to

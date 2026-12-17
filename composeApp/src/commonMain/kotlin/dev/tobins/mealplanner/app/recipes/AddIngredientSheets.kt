@@ -152,7 +152,8 @@ private fun SheetTitle(title: String, onCancel: () -> Unit, subtitle: String? = 
  * account's foods and the food table, each pressed to give it an amount; and, where a word finds nothing, so said, with
  * "New product" named as typed ([onNewProduct]). The field has the focus as the sheet opens. Beside the field, the square
  * button scans a pack's barcode (issue 640): the camera opens in place of the sheet ([RecipeEditorState.scanBarcode]), and
- * a barcode nobody knows is said under the field, with "New product".
+ * a barcode nobody knows is said under the field, with "New product". With a word typed, the band "Compare at AH and Jumbo"
+ * under all of it opens the comparison of what the stores sell under the word (issue 682, [CompareBand]).
  */
 @Composable
 internal fun SearchSheet(state: RecipeEditorState, api: ApiClient, onNewProduct: (String) -> Unit) {
@@ -209,7 +210,37 @@ internal fun SearchSheet(state: RecipeEditorState, api: ApiClient, onNewProduct:
             }
             words.length >= 2 && found.isEmpty() && failed == null -> NothingFound(t(RecipesMsg.EDITOR_NOTHING_UNDER_WORD), words, onNewProduct)
         }
+        state.compareWord?.let { word -> CompareBand(word, another, enabled = !state.busy, onCompare = state::compare) }
     }
+}
+
+/**
+ * The band of `docs/design/compare-products/Entry.dc.html` under what the search found: "Compare at AH and Jumbo", what it
+ * shows for [word], and "Compare"; under it, what becomes of the product chosen there, which for "Another food" ([another])
+ * comes back to the row's sheet.
+ */
+@Composable
+private fun CompareBand(word: String, another: Boolean, enabled: Boolean, onCompare: () -> Unit) {
+    val t = LocalStrings.current
+    val app = MaterialTheme.appColors
+    Row(
+        Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(app.softGreen)
+            .padding(start = 14.dp, top = 12.dp, end = 10.dp, bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(t(RecipesMsg.EDITOR_COMPARE_TITLE), style = text(15, FontWeight.Bold), color = app.onSoftGreen)
+            Text(t(RecipesMsg.EDITOR_COMPARE_WHAT, word), style = text(12).copy(lineHeight = 17.sp), color = app.onSoftGreen)
+        }
+        PrimaryButton(onCompare, enabled = enabled) { Text(t(RecipesMsg.EDITOR_COMPARE), style = text(14, FontWeight.Bold)) }
+    }
+    Text(
+        t(if (another) RecipesMsg.EDITOR_COMPARE_NOTE_ANOTHER else RecipesMsg.EDITOR_COMPARE_NOTE),
+        Modifier.padding(start = 4.dp, top = 10.dp, end = 4.dp),
+        style = text(12).copy(lineHeight = 17.sp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 /** The design's square beside the search field: a barcode on the quiet fill, read as "Scan a barcode". */

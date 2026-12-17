@@ -237,6 +237,38 @@ class ScreensKeepPlaceTest {
         assertEquals(0, compose.onAllNodesWithText("Compare 2 side by side").fetchSemanticsNodes().size, "and then the comparison")
     }
 
+    /**
+     * Issue 682: the comparison opened from a recipe's search keeps its place and the editor's draft when Android re-creates
+     * the activity; Back closes the product's sheet first, then the comparison, and the search is back with its word.
+     */
+    @Test
+    fun theComparisonOpenedFromARecipeKeepsItsPlaceAndTheDraftOverARecreatedActivityAndBackIsTheSearchWithItsWord() {
+        startApp(AddressBar("#/recipes/new"))
+        waitFor("None yet")
+        compose.onNodeWithText("Name").performTextInput("Wrap lunch")
+        compose.onNodeWithText("Add ingredient").performScrollTo().performClick()
+        val search = hasContentDescription("Search a food, or type an amount and a food") and hasSetTextAction()
+        await("the search") { compose.onAllNodes(search).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(search).performTextReplacement("2 tortilla wraps")
+        waitFor("Compare at AH and Jumbo")
+        compose.onNode(hasText("Compare") and hasClickAction()).performScrollTo().performClick()
+        waitFor("Jumbo Low carb wraps 4 stuks")
+        compose.onNodeWithText("Jumbo Low carb wraps 4 stuks").performScrollTo().performClick()
+        waitFor("Use in the recipe")
+
+        restoration.emulateSavedInstanceStateRestore()
+        waitFor("Use in the recipe")
+
+        compose.runOnUiThread { dispatcher!!.onBackPressed() }
+        waitFor("AH Protein wraps")
+        compose.onNode(hasSetTextAction(), useUnmergedTree = true).assertTextContains("tortilla wraps")
+        compose.runOnUiThread { dispatcher!!.onBackPressed() }
+        waitFor("Compare at AH and Jumbo")
+        compose.onNode(search).assertTextContains("2 tortilla wraps")
+        compose.onNodeWithText("Cancel").performClick()
+        waitFor("Wrap lunch")
+    }
+
     /** Issue 617: New food, opened from the diary's Log food, still asks "Discard your changes?" after a re-created activity. */
     @Test
     fun newFoodOpenedFromTheDiaryAsksAfterARecreatedActivityWithTheTypingKept() {

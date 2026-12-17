@@ -207,7 +207,8 @@ private val comparing = CompareState.Place(typed = "tortilla wraps", word = "tor
 private val sideBySide = comparing.copy(ticked = listOf("AH:441215", "JUMBO:81319ZK", "JUMBO:778049ZK"), sheet = CompareSheet.SideBySide)
 
 @Composable
-private fun compare(api: ApiClient, place: CompareState.Place = comparing) = CompareScreen(api, onBack = {}, start = place)
+private fun compare(api: ApiClient, place: CompareState.Place = comparing, fromRecipe: Boolean = false) =
+    CompareScreen(api, onBack = {}, start = place, onUse = if (fromRecipe) { _, _ -> } else null)
 
 /** The account's verdicts (issue 681): the low carb wraps, first by best mix, "Not again"; the protein wraps "Good". */
 private fun judged(backend: FakeBackend) {
@@ -546,6 +547,15 @@ enum class Shot(
         inApp = true, dutch = true, heightDp = 900, shows = "Opslaan in mijn producten",
         content = { api, _ -> compare(api, comparing.copy(sheet = CompareSheet.Product("AH:441215"))) },
     ),
+    // Opened from a recipe's search (issue 682): the product's sheet with "Use in the recipe" as its main button, in English and Dutch.
+    COMPARE_PRODUCT_RECIPE(
+        inApp = true, heightDp = 900, shows = "Use in the recipe",
+        content = { api, _ -> compare(api, comparing.copy(sheet = CompareSheet.Product("AH:441215")), fromRecipe = true) },
+    ),
+    COMPARE_PRODUCT_RECIPE_NL(
+        inApp = true, dutch = true, heightDp = 900, shows = "Gebruiken in het recept",
+        content = { api, _ -> compare(api, comparing.copy(sheet = CompareSheet.Product("AH:441215")), fromRecipe = true) },
+    ),
     // The verdicts (issue 681): the list with a product said "Not again" of, last under its heading, and one liked; the sheet
     // of the one said "Not again" of, in English and Dutch.
     COMPARE_NOT_AGAIN(heightDp = 1800, shows = "You did not like these", setup = ::judged, content = { api, _ -> compare(api) }),
@@ -735,6 +745,19 @@ enum class Shot(
         taps = listOf("Ingrediënt toevoegen" to "Laatst gebruikt"),
         fillsAfter = listOf("Zoek een voedingsmiddel, of typ een hoeveelheid en een voedingsmiddel" to "sambal oelek"),
         tapsAfter = listOf("Geen voedingsmiddel onder dat woord. Scan de verpakking, of voeg het toe als nieuw product." to "Nieuw product"), content = { api, _ -> RecipeEditorScreen(api, null, {}, {}) },
+    ),
+    // A word typed in the search (issue 682): what it found, and under it the band "Compare at AH and Jumbo" with what becomes
+    // of the product chosen there, in both languages (in Dutch at 360 dp and the font 1.3 too, as every light picture is).
+    RECIPE_EDITOR_SEARCH_COMPARE(
+        writing = true, inApp = true, heightDp = 800, profile = sampleProfile, shows = "None yet",
+        taps = listOf("Add ingredient" to "Used lately"), fillsAfter = listOf("Search a food, or type an amount and a food" to "greek yoghurt"),
+        tapsAfter = listOf("Compare at AH and Jumbo" to "Foods"), content = { api, _ -> RecipeEditorScreen(api, null, {}, {}) },
+    ),
+    RECIPE_EDITOR_SEARCH_COMPARE_NL(
+        writing = true, dutch = true, inApp = true, heightDp = 800, profile = sampleProfile, shows = "Nog geen",
+        taps = listOf("Ingrediënt toevoegen" to "Laatst gebruikt"),
+        fillsAfter = listOf("Zoek een voedingsmiddel, of typ een hoeveelheid en een voedingsmiddel" to "greek yoghurt"),
+        tapsAfter = listOf("Vergelijk bij AH en Jumbo" to "Voedingsmiddelen"), content = { api, _ -> RecipeEditorScreen(api, null, {}, {}) },
     ),
     // A pack scanned from the search sheet (issue 640): the diary's camera with the sheet's title, in both languages; a
     // barcode nobody knows, said in the search under the word typed before, in both languages; and a store's product the
