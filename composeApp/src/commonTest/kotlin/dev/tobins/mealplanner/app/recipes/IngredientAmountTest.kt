@@ -158,6 +158,39 @@ class IngredientAmountTest {
         assertEquals(listOf("150", "g", "Chicken thigh fillet"), toChicken.row.let { listOf(it.amount, it.unit, it.text) })
     }
 
+    /** Issue 657: the recipe's own words of a row, in a field of its sheet. */
+    @Test
+    fun aRowsOwnWordsAreTypedInItsSheetAndEmptiedReadAsTheFoodsName() {
+        val juiced = IngredientAmount.changing(DraftRow(5, "200", "g", "lemon, juiced", lemon.id, null), lemon)
+        assertEquals("lemon, juiced", juiced.shownWords)
+        val zest = juiced.naming("zest only ")
+        assertEquals("zest only ", zest.shownWords, "as typed")
+        assertEquals("zest only", zest.row.text)
+        val emptied = zest.naming("")
+        assertEquals("", emptied.shownWords)
+        assertEquals("Lemon", emptied.row.text, "emptied, the food's name")
+
+        // A row named after its food: the field is empty, with the name as its hint; typing the name does not empty it.
+        val named = IngredientAmount.changing(DraftRow(6, "150", "g", "Lemon", lemon.id, null), lemon)
+        assertEquals("", named.shownWords)
+        assertEquals("Lemon", named.naming("Lemon").shownWords)
+    }
+
+    @Test
+    fun wordsTypedStayWithAnotherFoodAndTheOwnUnitAndAnEmptiedRowIsNamedAfterTheNewFood() {
+        val row = DraftRow(5, "1", "lemon", "juiced", lemon.id, null)
+        val typed = IngredientAmount.changing(row, lemon).naming("squeezed")
+        val toOil = typed.withFood(Found.Mine(oil), catalogue)
+        assertEquals(listOf("squeezed", "squeezed"), listOf(toOil.row.text, toOil.shownWords))
+
+        // Grams chosen, then the row's own unit again: the words typed stay.
+        val back = typed.choosing(typed.chips.first()).let { it.choosing(it.chips.single { chip -> chip.ownUnit }) }
+        assertEquals(listOf("1", "lemon", "squeezed"), back.row.let { listOf(it.amount, it.unit, it.text) })
+
+        val emptied = typed.naming(" ").withFood(Found.Mine(chicken), catalogue)
+        assertEquals(listOf("Chicken thigh fillet", " "), listOf(emptied.row.text, emptied.shownWords))
+    }
+
     @Test
     fun aRowsGroupIsChangedInItsSheet() {
         val sheet = IngredientAmount.changing(DraftRow(1, "100", "g", "chicken", chicken.id, "Stew"), chicken)

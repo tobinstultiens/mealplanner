@@ -606,9 +606,9 @@ enum class Shot(
     // with the foods used lately; an amount and a food typed, with the row that adds them in one press above the foods
     // found; a word that finds nothing. The amount sheet of a food picked (the chicken, which starts as one fillet of its
     // known weight); of a counted row pressed (the spinach in grams), with "Remove from the recipe"; and of a row with a unit
-    // of its own (the taken stew's "1 lemon"), which opens in it. A row of the stew, which has groups, has "Another food" and its
-    // group in its sheet; "Another food" opens the search over it. The editor's own picture above shows the recipe's own
-    // words ("juiced") under the lemon's name. Each in both languages.
+    // of its own (the taken stew's "1 lemon"), which opens in it. A row of the stew, which has groups, has the recipe's own
+    // words of the row in a field (issue 657), "Another food" and its group in its sheet; "Another food" opens the search over
+    // it. The editor's own picture above shows the recipe's own words ("juiced") under the lemon's name. Each in both languages.
     RECIPE_EDITOR_SEARCH(
         writing = true, inApp = true, heightDp = 800, profile = sampleProfile, shows = "None yet",
         taps = listOf("Add ingredient" to "Used lately"), content = { api, _ -> RecipeEditorScreen(api, null, {}, {}) },
@@ -670,6 +670,17 @@ enum class Shot(
     RECIPE_EDITOR_AMOUNT_OWN_UNIT_NL(
         writing = true, dutch = true, inApp = true, heightDp = 1100, profile = sampleProfile, shows = "coriander",
         taps = listOf("Lemon" to "Hoeveelheid wijzigen"), content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) },
+    ),
+    // The field of the recipe's own words of a row (issue 657) emptied: the food's name is its hint, and what the row reads as.
+    RECIPE_EDITOR_AMOUNT_WORDS_EMPTIED(
+        writing = true, inApp = true, heightDp = 1100, profile = sampleProfile, shows = "coriander",
+        taps = listOf("Spinach" to "Change the amount"), fillsAfter = listOf("Written in the recipe as" to ""),
+        content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) },
+    ),
+    RECIPE_EDITOR_AMOUNT_WORDS_EMPTIED_NL(
+        writing = true, dutch = true, inApp = true, heightDp = 1100, profile = sampleProfile, shows = "coriander",
+        taps = listOf("Spinach" to "Hoeveelheid wijzigen"), fillsAfter = listOf("In het recept geschreven als" to ""),
+        content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) },
     ),
     // The dialog of a group's heading (issue 623): renaming it, with "Remove group" beside Cancel and Save, in both languages;
     // and the dialog of "New group", which has nothing to remove yet.

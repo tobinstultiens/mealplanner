@@ -556,6 +556,41 @@ class RecipeEditorStateTest {
         assertEquals(listOf("2", "tbsp", "olijfolie"), screen.state.amount!!.row.let { listOf(it.amount, it.unit, it.text) })
     }
 
+    /** Issue 657: the recipe's own words of a row are changed in its sheet, saved with the recipe, and emptied are the food's name. */
+    @Test
+    fun aRowsOwnWordsChangedInItsSheetAreSavedAndCancelKeepsThemAndEmptiedTheyAreTheFoodsName() = runTest {
+        val screen = adding()
+        screen.server.read = listOf(rice.id, oil.id)
+        screen.state.load()
+        screen.state.paste("200 g rice\n2 el olijfolie")
+        advanceUntilIdle()
+        val (riceRow, oilRow) = screen.state.draft.rows
+
+        // Typed, then cancelled: nothing changes.
+        screen.state.openRow(riceRow.key)
+        assertEquals("rice", screen.state.amount!!.shownWords)
+        screen.state.changeAmount { it.naming("basmati, rinsed") }
+        assertEquals("rice", screen.state.draft.rows[0].text, "not before Change the amount")
+        screen.state.closeSheets()
+        assertEquals(riceRow, screen.state.draft.rows[0])
+
+        // Typed and changed; the oil emptied reads as its food's name.
+        screen.state.openRow(riceRow.key)
+        screen.state.changeAmount { it.naming("basmati, rinsed") }
+        screen.state.confirmAmount()
+        screen.state.openRow(oilRow.key)
+        screen.state.changeAmount { it.naming("") }
+        screen.state.confirmAmount()
+        assertEquals(listOf("basmati, rinsed", "Olive oil"), screen.state.draft.rows.map { it.text })
+
+        screen.state.save()
+        advanceUntilIdle()
+        val lines = screen.server.sent.single().lines!!
+        assertEquals(listOf("basmati, rinsed", "Olive oil"), lines.map { it.text })
+        assertEquals(listOf(rice.id, oil.id), lines.map { it.ingredientId })
+        assertEquals(listOf(200.0 to "g", 2.0 to "tbsp"), lines.map { it.amount to it.unit })
+    }
+
     @Test
     fun aRowIsMovedToAnotherGroupInItsSheet() = runTest {
         val screen = adding()
@@ -671,6 +706,11 @@ class RecipeEditorStateTest {
         assertTrue(over.state.choosingAnother)
         assertEquals("eg", over.state.searching)
         assertEquals("175", over.state.amount!!.row.amount)
+
+        // The recipe's own words half typed in a row's sheet (issue 657).
+        screen.state.closeSheets()
+        screen.state.changeAmount { it.naming("long grain, ") }
+        assertEquals("long grain, ", again(screen).state.amount!!.shownWords)
     }
 
     @Test

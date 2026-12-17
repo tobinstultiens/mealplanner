@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.SemanticsMatcher
@@ -323,6 +324,64 @@ class RecipeEditorScreenTest {
         compose.onNode(hasContentDescription("Amount in", substring = true) and hasSetTextAction() and inSheet).assert(hasText("300"))
         compose.onNode(hasText("Change the amount") and inSheet).performScrollTo().performClick()
         waitForRow("Chicken thigh fillet", "300 g", 540)
+    }
+
+    /** The field of the recipe's own words in a row's sheet (issue 657). */
+    private val wordsField get() = compose.onNode(hasContentDescription("Written in the recipe as") and hasSetTextAction() and inSheet)
+
+    /**
+     * Issue 657: the recipe's own words typed in a row's sheet, kept half typed over a re-created activity, show under the
+     * food's name once "Change the amount" is pressed and are what the recipe saves. A row named after its food has an empty
+     * field, with the name as its hint; a row whose sheet is opened to add it has no such field.
+     */
+    @Test
+    fun aRowsOwnWordsTypedInItsSheetShowUnderTheFoodsNameAndAreSaved() {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            CompositionLocalProvider(LocalStrings provides Strings.English) { RecipeEditorScreen(api, null, onDone = { saved = it }, onCancel = {}) }
+        }
+        waitFor("Name")
+        name("Bowl")
+        addLine("200 g kipdijfilet")
+
+        // Not while a food is added.
+        openSearch()
+        searchField.performTextReplacement("olijfolie")
+        val oil = hasText("Olive oil") and hasClickAction()
+        waitInSheet(oil)
+        compose.onNode(oil and inSheet).performClick()
+        waitInSheet(hasText("Add to the recipe"))
+        compose.onAllNodes(hasContentDescription("Written in the recipe as")).assertCountEquals(0)
+        compose.onNode(hasText("Cancel") and hasClickAction() and inSheet).performClick()
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(inSheet).fetchSemanticsNodes().isEmpty() }
+
+        openCounted("Chicken thigh fillet")
+        waitInSheet(hasText("Change the amount"))
+        wordsField.assert(hasText("kipdijfilet"))
+        wordsField.performTextReplacement("thighs, diced")
+        restoration.emulateSavedInstanceStateRestore()
+
+        waitInSheet(hasText("Change the amount"))
+        wordsField.assert(hasText("thighs, diced"))
+        compose.onNode(hasText("Change the amount") and inSheet).performScrollTo().performClick()
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(inSheet).fetchSemanticsNodes().isEmpty() }
+        compose.onNode(counted("Chicken thigh fillet", "200 g", 360) and hasText("thighs, diced")).assertExists()
+
+        // Emptied, it is named after its food again, and its field is empty with the name as its hint.
+        openCounted("Chicken thigh fillet")
+        waitInSheet(hasText("Change the amount"))
+        wordsField.performTextReplacement("")
+        compose.onNode(hasText("Change the amount") and inSheet).performScrollTo().performClick()
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(inSheet).fetchSemanticsNodes().isEmpty() }
+        compose.onAllNodes(hasText("thighs, diced")).assertCountEquals(0)
+        openCounted("Chicken thigh fillet")
+        waitInSheet(hasText("Change the amount"))
+        wordsField.assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))
+        wordsField.performTextReplacement("thighs, diced")
+        compose.onNode(hasText("Change the amount") and inSheet).performScrollTo().performClick()
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(inSheet).fetchSemanticsNodes().isEmpty() }
+        save()
+        assertEquals(listOf("thighs, diced"), sent("POST", "/api/recipes").lines!!.map { it.text })
     }
 
     /**

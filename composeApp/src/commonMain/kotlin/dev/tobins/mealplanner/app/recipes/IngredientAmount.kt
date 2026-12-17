@@ -30,6 +30,9 @@ import kotlin.math.max
  * through any other unit by one (by a half from one down). The chips are the design's: 100 of the base unit and each portion
  * of the food as what it weighs, which set the amount in the base unit; and, for a row that opened in a unit of its own, that
  * unit with the amount it had, which goes back to it.
+ *
+ * The sheet of a row in the recipe also has a field for the recipe's own words of the row (issue 657): [words] is what was
+ * typed in it, null until something is ([shownWords]).
  */
 @Serializable
 data class IngredientAmount(
@@ -38,6 +41,7 @@ data class IngredientAmount(
     val opened: DraftRow,
     val changing: Boolean,
     val newFood: Food? = null,
+    val words: String? = null,
 ) {
     /** The unit the food is weighed in: millilitres for one counted per 100 ml, else grams. */
     val baseUnit: String get() = if (food.values?.basis == FoodBasis.PER_100_ML) "ml" else "g"
@@ -50,6 +54,17 @@ data class IngredientAmount(
         val kept = text.filter { it.isDigit() || it == '.' || it == ',' }.take(MAX_TYPED)
         return copy(row = row.copy(amount = kept))
     }
+
+    /**
+     * What the field of the recipe's own words shows: what was typed in it; before that the row's words, or nothing while
+     * they are only the food's name, which the field then shows as its hint.
+     */
+    val shownWords: String get() = words ?: row.text.takeUnless { it.trim() == food.name.trim() }.orEmpty()
+
+    /** The recipe's own words of the row as typed in the sheet's field ([words]); emptied, the row reads as the food's name. */
+    fun naming(typed: String): IngredientAmount = copy(words = typed, row = row.copy(text = wordsOrName(typed)))
+
+    private fun wordsOrName(typed: String): String = typed.trim().ifEmpty { food.name }
 
     /** One step less ("−"); nothing while there is no amount or a step would leave none. */
     fun less(): IngredientAmount = stepped(up = false)
@@ -95,7 +110,8 @@ data class IngredientAmount(
 
     /** With the amount of [chip]: the opened unit and amount again, or that amount in the base unit. */
     fun choosing(chip: AmountChip): IngredientAmount = when {
-        chip.ownUnit -> copy(row = row.copy(amount = opened.amount, unit = opened.unit, text = opened.text, converted = opened.converted))
+        // The words typed in the sheet stay: only the amount and unit go back.
+        chip.ownUnit -> copy(row = row.copy(amount = opened.amount, unit = opened.unit, text = words?.let(::wordsOrName) ?: opened.text, converted = opened.converted))
         else -> copy(row = row.inUnit(chip.unit, food).copy(amount = amountText(chip.amount), converted = null))
     }
 
@@ -104,7 +120,8 @@ data class IngredientAmount(
      * "Change the amount". The amount and unit stay when they count for the new food ("300 g", "2 tbsp" of another oil); a
      * unit that does not ("1 lemon" given to olive oil) becomes what it weighed, in the new food's base unit (100 g), and one
      * whose weight is not known either the amount the new food starts in. The recipe's own words stay the row's, unless the
-     * row was named after its food, which it then is after the new one, as the row's dialog did.
+     * row was named after its food, which it then is after the new one, as the row's dialog did. So words typed in the sheet
+     * stay, and a field emptied is the new food's name.
      */
     fun withFood(found: Found, catalogue: List<Ingredient>): IngredientAmount {
         val (next, made) = when (found) {
