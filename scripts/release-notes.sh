@@ -47,7 +47,7 @@ git log "$range" --format='%x01%s%x02%b%x03' --name-only -- composeApp androidAp
       NR > 1 {
         t = index($0, "\002"); e = index($0, "\003")
         title = substr($0, 1, t - 1); body = substr($0, t + 1, e - t - 1); files = substr($0, e + 1)
-        sub(/( \((Closes |Refs )?#[0-9]+((, | and |, and )#[0-9]+)*\))+$/, "", title)
+        sub(/( \((Closes_X |Refs )?#[0-9]+((, | and |, and )#[0-9]+)*\))+$/, "", title)
         if (title == "" || not_needed(body)) next
         n = split(files, names, "\n")
         for (i = 1; i <= n; i++)
