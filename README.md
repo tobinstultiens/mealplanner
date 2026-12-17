@@ -1041,7 +1041,8 @@ The app shows these in the Recipes tab (issue 472, `docs/design/redesign/Recipes
 - The tab ranks my recipes for this week with the chips of the stores the account shops at (a chip switches that store's
   offers off for the ranking only; the account's own stores stay) and the order "Biggest saving", "Most protein" or "Most
   fibre", one word at the end of the chips' row that opens the three (issue 581; under the chips where it does not fit beside
-  them). Each card has the saving and its store, the cost per serving, kcal, protein, fibre, the offers on its ingredients
+  them). Each card has the recipe's photo (issue 622: its own or the cooking site's, a small rounded square at the start of the
+  title, only when the recipe has one, so a card without has no empty place), the saving and its store, the cost per serving, kcal, protein, fibre, the offers on its ingredients
   and "Pick for this week", which picks the recipe for the servings it makes (so that the shopping list holds a whole recipe)
   and, as "Picked for this week", takes the pick back. The bar at the top counts the picks and leads to the Shopping tab.
   With every store switched off the ranking is not asked for; with no recipe that is a meal with servings it says so.
