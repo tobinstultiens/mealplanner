@@ -32,7 +32,25 @@ commit 'Both server and app (#16)' server/src/main/G.kt composeApp/src/commonMai
 commit 'Docs only (#17)' README.md
 commit 'Number (#18) in the middle stays (#19)' shared/src/commonMain/H.kt
 
-expected='- Number (#18) in the middle stays
+# commit_body "title" "body" file: a commit with a message body.
+commit_body() {
+  local title="$1" body="$2" f="$3"
+  mkdir -p "$(dirname "$f")"; echo "$title" >> "$f"; git add "$f"
+  git commit -q -m "$title" -m "$body"
+}
+
+commit_body 'Refactoring (Closes #20) (#21)' $'Closes #20\n\n## Changes\n- moved a class\n\n## App release\nnot needed: no behaviour changed' composeApp/src/commonMain/I.kt
+commit_body 'Wanted one (#22)' $'## App release\nwanted: a new screen' composeApp/src/commonMain/J.kt
+commit_body 'Required one (#23)' $'## App release\n\n- Required: a new field' shared/src/commonMain/K.kt
+commit_body 'Mentions it only (#24)' $'The old rule said not needed here.\nIt changes composeApp/src/commonMain/L.kt\n\n## App release\nwanted: yes\n\n## Notes\nnot needed' composeApp/src/commonMain/L.kt
+commit_body 'Capital letters (#25)' $'## App release\n  Not needed: tidy' androidApp/src/main/M.kt
+commit_body 'Body only mentions (#26)' $'This is not needed for the release.' shared/src/commonMain/N.kt
+
+expected='- Body only mentions
+- Mentions it only
+- Required one
+- Wanted one
+- Number (#18) in the middle stays
 - Both server and app
 - Plain number
 - Shared refers to two
@@ -52,6 +70,6 @@ check() {
 check "notes after a tag" "$("$script" v0.0.1 HEAD)" "$expected"
 check "notes without a tag" "$("$script" "" HEAD)" "$expected"
 check "nothing left" "$("$script" HEAD HEAD; echo "status $?")" "status 0"
-check "only a server change" "$("$script" v0.0.1 HEAD~9; echo "status $?")" "status 0"
+check "only a server change" "$("$script" v0.0.1 HEAD~15; echo "status $?")" "status 0"
 
 if [ "$failed" = 0 ]; then echo "release-notes tests passed"; else echo "release-notes tests failed" >&2; exit 1; fi

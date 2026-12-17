@@ -255,6 +255,8 @@ jobs:
         run: |
           scripts/agent-cost --self-test
           scripts/code-map --self-test
+          scripts/test-release-notes.sh
+          scripts/without-network --self-test
       # The helpers for the emulator (scripts/emulator): plain Python on made-up input; the clock shim's
       # test builds a small C library and skips itself without gcc (ubuntu-latest has it).
       - name: Self-tests of the emulator helpers
