@@ -73,7 +73,7 @@ class CompareScreenTest {
         waitFor("AH Protein wraps")
         waitFor("Jumbo Low carb wraps 4 stuks")
         assertTrue(backend.requests.count { it == "GET /api/products/compare" } == 2, "each store asked on its own")
-        waitFor("7 products · most protein and fibre for the calories first")
+        waitFor("8 products · most protein and fibre first")
 
         compose.onNodeWithContentDescription("Compare: AH Protein wraps at AH").performScrollTo().performClick()
         waitFor("Tick two or three")
@@ -83,6 +83,18 @@ class CompareScreenTest {
         waitFor("Carbs")
         compose.onNodeWithText("Close").performClick()
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Protein for €1").fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
+    fun aProductOnOfferShowsTheStoresPromotionTextInTheListAndTheSheetAndOneWithoutShowsNone() {
+        show()
+        search("tortilla wraps")
+        waitFor("Jumbo Tortilla wraps naturel 6 stuks")
+        val promotion = "2e halve prijs bij aankoop van 2 verpakkingen"
+        assertEquals(1, compose.onAllNodesWithText(promotion).fetchSemanticsNodes().size, "one product is on offer, once in the list")
+        compose.onNodeWithText("Jumbo Tortilla wraps naturel 6 stuks").performScrollTo().performClick()
+        waitFor("Save to my foods")
+        assertEquals(2, compose.onAllNodesWithText(promotion).fetchSemanticsNodes().size, "in the list and in the sheet")
     }
 
     @Test

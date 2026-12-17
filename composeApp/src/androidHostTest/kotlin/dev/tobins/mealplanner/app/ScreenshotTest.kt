@@ -558,6 +558,16 @@ enum class Shot(
         inApp = true, dutch = true, heightDp = 900, shows = "Geprobeerd? Je oordeel wordt bewaard voor de volgende keer", setup = ::judged,
         content = { api, _ -> compare(api, comparing.copy(sheet = CompareSheet.Product("JUMBO:778049ZK"))) },
     ),
+    // A product on offer (issue 696): its promotion text under its pack and price. The list pictures above show it on the Jumbo naturel
+    // wraps at every look (360 dp at font 1.3 too); here its sheet, in English and Dutch.
+    COMPARE_PROMOTION_SHEET(
+        inApp = true, heightDp = 900, shows = "Save to my foods",
+        content = { api, _ -> compare(api, comparing.copy(sheet = CompareSheet.Product("JUMBO:778050ZK"))) },
+    ),
+    COMPARE_PROMOTION_SHEET_NL(
+        inApp = true, dutch = true, heightDp = 900, shows = "Opslaan in mijn producten",
+        content = { api, _ -> compare(api, comparing.copy(sheet = CompareSheet.Product("JUMBO:778050ZK"))) },
+    ),
     // The Recipes tab's part "My recipes" (issue 533): the search, the filters with their counts, and a row per recipe with its
     // photo or the picture's ground, its numbers or why it is not ranked, and this week's saving. In both languages, with two
     // recipes ticked, and with "To check" chosen.

@@ -15,7 +15,7 @@ import dev.tobins.mealplanner.app.Msg
 
 /** The orders of the list, "Best mix" first: the standard. */
 enum class CompareSort(val label: Msg, val order: Msg) {
-    /** The most protein and fibre for the calories: (protein + fibre) per kcal, fibre not known counting as none. */
+    /** The most protein plus fibre in the measure shown, fewer calories first of two the same; fibre not known counts as none. */
     MIX(IngredientsMsg.COMPARE_SORT_MIX, IngredientsMsg.COMPARE_ORDER_MIX),
     PROTEIN(IngredientsMsg.COMPARE_SORT_PROTEIN, IngredientsMsg.COMPARE_ORDER_PROTEIN),
     CALORIES(IngredientsMsg.COMPARE_SORT_CALORIES, IngredientsMsg.COMPARE_ORDER_CALORIES),
@@ -69,16 +69,8 @@ val ComparedProduct.perMl: Boolean get() = basis == FoodBasis.PER_100_ML
 
 /** The values of a product as a row shows them: of 100 g (or ml), or of one piece; fibre null when the label does not give it. */
 data class ShownValues(val kcal: Double, val proteinG: Double?, val fibreG: Double?, val carbsG: Double?, val fatG: Double?) {
-    /** Protein and fibre per kcal; fibre not known counts as none. */
-    val mix: Double
-        get() {
-            val good = (proteinG ?: 0.0) + (fibreG ?: 0.0)
-            return when {
-                kcal > 0 -> good / kcal
-                good > 0 -> Double.MAX_VALUE
-                else -> 0.0
-            }
-        }
+    /** Protein plus fibre; fibre not known counts as none. */
+    val proteinAndFibre: Double get() = (proteinG ?: 0.0) + (fibreG ?: 0.0)
 }
 
 /** [this] product's values for [amount] g or ml of it (100 for per 100 g); null without values. */
@@ -119,7 +111,7 @@ data class Bests(val kcal: Double?, val proteinG: Double?, val fibreG: Double?) 
 
 /** How [values] rank in [sort], lower first; null comes last. */
 private fun sortKey(sort: CompareSort, product: ComparedProduct, values: ShownValues?): Double? = when (sort) {
-    CompareSort.MIX -> values?.mix?.let { -it }
+    CompareSort.MIX -> values?.proteinAndFibre?.let { -it }
     CompareSort.PROTEIN -> values?.proteinG?.let { -it }
     CompareSort.CALORIES -> values?.kcal
     CompareSort.FIBRE -> values?.fibreG?.let { -it }
@@ -130,7 +122,7 @@ private fun sortKey(sort: CompareSort, product: ComparedProduct, values: ShownVa
  * The [listed] products in the order of [sort], per piece when [perPiece] (and [pieceOffered]): first those whose values
  * are in the list's measure, ranked; then, per piece, those whose piece is not known, with their values per 100 g; then
  * those without values; and last, in the same parts, those the account said "Not again" of, none of them ranked. Within
- * each part in the order of [sort], what it cannot rank by last, and otherwise as the stores listed them.
+ * each part in the order of [sort], what it cannot rank by last, "Best mix" with the same sum by fewer calories, and otherwise as the stores listed them.
  */
 fun compareRows(listed: List<ComparedProduct>, sort: CompareSort, perPiece: Boolean): List<CompareRow> {
     val piece = perPiece && pieceOffered(listed)
@@ -146,6 +138,7 @@ fun compareRows(listed: List<ComparedProduct>, sort: CompareSort, perPiece: Bool
     val order = compareBy<Pair<Int, CompareRow>> { it.second.product.disliked }
         .thenBy { it.first }
         .thenBy(nullsLast()) { sortKey(sort, it.second.product, it.second.values) }
+        .thenBy(nullsLast()) { if (sort == CompareSort.MIX) it.second.values?.kcal else null }
     var rank = 0
     return parts.sortedWith(order).map { (part, row) -> if (part == 0 && !row.product.disliked) row.copy(rank = ++rank) else row }
 }
