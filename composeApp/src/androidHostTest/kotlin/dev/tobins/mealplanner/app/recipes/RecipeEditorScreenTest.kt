@@ -431,6 +431,27 @@ class RecipeEditorScreenTest {
         note("1 line is not counted yet").assertExists()
     }
 
+    /** Issue 649: a row moved to another group in its sheet stands under that group's heading, and each heading shows once. */
+    @Test
+    fun aRowMovedToAnotherGroupShowsUnderItsHeadingAndEachHeadingOnce() {
+        editThenOpen(4)
+        waitForRows(6)
+        openCounted("Chicken thigh fillet")
+        waitInSheet(hasText("Change the amount"))
+        compose.onNode(hasContentDescription("Group: Stew. Move to another group") and inSheet).performScrollTo().performClick()
+        compose.onNode(hasText("To serve") and hasClickAction()).performClick()
+        compose.onNode(hasText("Change the amount") and inSheet).performScrollTo().performClick()
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(inSheet).fetchSemanticsNodes().isEmpty() }
+        waitForRow("Chicken thigh fillet", "700 g", 1260)
+
+        assertEquals(1, compose.onAllNodesWithText("Stew").fetchSemanticsNodes().size)
+        assertEquals(1, compose.onAllNodesWithText("To serve").fetchSemanticsNodes().size)
+        save()
+        val lines = sent("PUT", "/api/recipes/4").lines!!
+        assertEquals(listOf("Stew", "To serve"), lines.mapNotNull { it.group }.distinct(), "saved in the order shown")
+        assertEquals(listOf("Stew", "Stew", "Stew", "Stew", "To serve", "To serve"), lines.map { it.group })
+    }
+
     @Test
     fun aTakenRecipeWithOneAmountChangedKeepsAllElseAndCountsAsChangedInTheApp() {
         val before = runBlocking { api.recipe(4) }

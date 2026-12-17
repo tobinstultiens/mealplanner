@@ -571,11 +571,13 @@ class RecipeEditorStateTest {
         assertEquals("Sauce", screen.state.draft.rows.first().group, "not before Change the amount")
         screen.state.confirmAmount()
         assertEquals(listOf("Base", "Base"), screen.state.draft.rows.map { it.group })
+        assertEquals(oilRow.key, screen.state.draft.rows.last().key, "the last row of its new group")
 
         screen.state.openRow(oilRow.key)
         screen.state.changeAmount { it.inGroup(null) }
         screen.state.confirmAmount()
-        assertNull(screen.state.draft.rows.first { it.key == oilRow.key }.group)
+        assertNull(screen.state.draft.rows.first().group, "without a group it stands above the first heading")
+        assertEquals(oilRow.key, screen.state.draft.rows.first().key)
     }
 
     @Test
