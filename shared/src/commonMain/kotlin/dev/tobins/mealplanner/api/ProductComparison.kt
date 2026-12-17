@@ -47,7 +47,7 @@ object StoreSearchProblem {
 }
 
 /**
- * A product a store sells under the word. [id] is the store's own number for it (AH's `webshopId`). [packSize] is the
+ * A product a store sells under the word. [id] is the store's own number for it (AH's `webshopId`, Jumbo's sku). [packSize] is the
  * pack as the store writes it (`740 g`, `4 stuks`) and [priceEur] its regular price, without any offer; [promotion]
  * the store's own text of an offer on it, when the store gives one in its list. The values are per 100 g or 100 ml
  * ([basis]) as the label gives them, salt as sodium, each null when the label does not give it or gives it in a form
@@ -67,6 +67,8 @@ data class ComparedProduct(
     val priceEur: Double? = null,
     val promotion: String? = null,
     val imageUrl: String? = null,
+    /** The barcode (digits) when the store's list gives it; a later issue saves the product as a food with it. Jumbo gives it, AH's search does not. */
+    val ean: String? = null,
     val basis: FoodBasis? = null,
     val per100: Nutrition = Nutrition(null, null, null, null, null, null, null, null),
     val pack: PackSize? = null,

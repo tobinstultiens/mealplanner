@@ -55,6 +55,7 @@ import dev.tobins.mealplanner.server.prices.offers.OfferSource
 import dev.tobins.mealplanner.server.prices.AhPriceSource
 import dev.tobins.mealplanner.server.prices.PriceSource
 import dev.tobins.mealplanner.server.ingredients.products.AhProducts
+import dev.tobins.mealplanner.server.ingredients.products.JumboProducts
 import dev.tobins.mealplanner.server.ingredients.products.OpenFoodFacts
 import dev.tobins.mealplanner.server.ingredients.products.ProductComparisons
 import dev.tobins.mealplanner.server.ingredients.products.ProductFinder
@@ -325,8 +326,10 @@ private val defaultAh by lazy { AhApp(HttpClient(OkHttp) { install(HttpTimeout) 
 
 fun defaultPriceSource(): PriceSource = AhPriceSource(defaultAh)
 
-/** The stores a word's products are compared across: AH, on the token the prices and the lookup share. */
-fun defaultProductSources(): List<ProductSource> = listOf(AhProducts(defaultAh))
+private val defaultJumbo by lazy { HttpClient(OkHttp) { install(HttpTimeout) { requestTimeoutMillis = 30_000 } } }
+
+/** The stores a word's products are compared across: AH, on the token the prices and the lookup share, and Jumbo. */
+fun defaultProductSources(): List<ProductSource> = listOf(AhProducts(defaultAh), JumboProducts(defaultJumbo))
 
 /** The product lookup at AH and, with a contact configured, at Open Food Facts; a person waits for it, so not too long. */
 fun defaultProductFinder(config: ServerConfig): ProductFinder = ProductFinder(

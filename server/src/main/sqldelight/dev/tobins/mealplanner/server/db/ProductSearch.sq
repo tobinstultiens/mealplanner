@@ -46,6 +46,7 @@ CREATE TABLE searchedProduct (
     pieceGrams REAL,
     pieceMl REAL,
     valuesFetchedAt INTEGER NOT NULL,     -- epoch seconds
+    ean TEXT,                             -- the barcode, where the list gives it (Jumbo's; added in migration 38, so last)
     PRIMARY KEY (store, productId)
 );
 
@@ -80,13 +81,13 @@ INSERT INTO productSearchHit (store, word, position, productId) VALUES (?, ?, ?,
 -- A product with its values fetched now, in place of what was stored of it.
 replaceProduct:
 INSERT OR REPLACE INTO searchedProduct (store, productId, name, brand, packSize, priceEur, promotion, imageUrl, basis, kcal,
-    proteinG, fatG, saturatedFatG, carbsG, sugarG, fibreG, sodiumMg, packGrams, packMl, pieces, pieceGrams, pieceMl, valuesFetchedAt)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    proteinG, fatG, saturatedFatG, carbsG, sugarG, fibreG, sodiumMg, packGrams, packMl, pieces, pieceGrams, pieceMl, valuesFetchedAt, ean)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- A product listed again whose values are kept: only what the list says of it changes.
 updateListing:
 UPDATE searchedProduct SET name = :name, brand = :brand, packSize = :packSize, priceEur = :priceEur, promotion = :promotion,
-    imageUrl = :imageUrl
+    imageUrl = :imageUrl, ean = :ean
 WHERE store = :store AND productId = :productId;
 
 -- The words of every store fetched before the given time (epoch seconds), with their hits.

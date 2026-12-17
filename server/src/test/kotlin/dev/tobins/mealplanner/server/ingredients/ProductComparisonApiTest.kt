@@ -37,7 +37,7 @@ class ProductComparisonApiTest {
         application {
             module(
                 config, openDatabase(config.databaseUrl).second, offerSources = emptyList(), priceSource = null,
-                verifier = TestTokens, productSources = listOf(sources.ah), now = { now },
+                verifier = TestTokens, productSources = listOf(sources.ah, sources.jumbo), now = { now },
             )
         }
         return createClient { install(ContentNegotiation) { json() } }
@@ -50,10 +50,32 @@ class ProductComparisonApiTest {
         val answer = http.get("/api/products/compare") { bearerAuth("alice"); parameter("q", "Drinkyoghurt") }.body<ProductComparison>()
 
         assertEquals("drinkyoghurt", answer.query)
-        assertEquals(listOf(StoreSearch(Store.AH, now.toString())), answer.stores)
-        assertEquals(11, answer.products.size)
+        assertEquals(listOf(StoreSearch(Store.AH, now.toString()), StoreSearch(Store.JUMBO, now.toString())), answer.stores)
+        assertEquals(11, answer.products.size, "Jumbo recorded nothing for the word")
         assertEquals(FoodBasis.PER_100_ML, answer.products.first().basis)
         assertEquals(31.0, answer.products.first().per100.kcal)
+    }
+
+    @Test
+    fun aParameterLeavesAStoreOutAndAnUnknownStoreIsRefused() = testApplication {
+        val http = start()
+
+        val jumbo = http.get("/api/products/compare") { bearerAuth("alice"); parameter("q", "tortilla wraps"); parameter("stores", "jumbo") }.body<ProductComparison>()
+        assertEquals(listOf(StoreSearch(Store.JUMBO, now.toString())), jumbo.stores)
+        assertEquals(6, jumbo.products.size)
+        assertEquals(listOf("www.jumbo.com /api/graphql"), sources.requests)
+
+        val both = http.get("/api/products/compare") { bearerAuth("alice"); parameter("q", "drinkyoghurt"); parameter("stores", "AH, JUMBO") }.body<ProductComparison>()
+        assertEquals(listOf(Store.AH, Store.JUMBO), both.stores.map { it.store })
+
+        sources.requests.clear()
+        for (wrong in listOf("", "lidl", "ah,", "AH;JUMBO", "bogus")) {
+            assertEquals(
+                HttpStatusCode.BadRequest,
+                http.get("/api/products/compare") { bearerAuth("alice"); parameter("q", "kwark"); parameter("stores", wrong) }.status, wrong,
+            )
+        }
+        assertEquals(emptyList(), sources.requests)
     }
 
     @Test

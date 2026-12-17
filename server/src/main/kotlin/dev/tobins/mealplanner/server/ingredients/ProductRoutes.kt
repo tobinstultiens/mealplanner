@@ -1,5 +1,6 @@
 package dev.tobins.mealplanner.server.ingredients
 
+import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.server.accountId
 import dev.tobins.mealplanner.server.ingredients.products.ProductComparisons
 import dev.tobins.mealplanner.server.ingredients.products.ProductFinder
@@ -11,7 +12,8 @@ import io.ktor.server.routing.get
  * Looking a product's label up (issue 354): suggestions for the product's form from AH and Open Food Facts, which save
  * nothing and read nothing of the account. Behind the login all the same, so that only accounts make the server ask.
  * And the stores' products for a word with their values, to compare them by (issue 678): stored for every account,
- * the account only counting how many new words it asks.
+ * the account only counting how many new words it asks. `?stores=` leaves a store out, so that an app can ask each store on
+ * its own and show the faster one first (issue 679).
  */
 fun Route.productRoutes(finder: ProductFinder, comparisons: ProductComparisons) {
     get("/api/products/search") { call.respond(finder.search(call.request.queryParameters["q"])) }
@@ -20,5 +22,13 @@ fun Route.productRoutes(finder: ProductFinder, comparisons: ProductComparisons) 
 
     get("/api/products/barcode/{code}") { call.respond(finder.barcode(call.parameters["code"])) }
 
-    get("/api/products/compare") { call.respond(comparisons.compare(call.accountId, call.request.queryParameters["q"])) }
+    get("/api/products/compare") {
+        val stores = call.request.queryParameters["stores"]?.let(::storesOf)
+        call.respond(comparisons.compare(call.accountId, call.request.queryParameters["q"], stores))
+    }
+}
+
+/** The stores of `?stores=AH,JUMBO`, in any case; a name that is no store is an [IllegalArgumentException] (a 400). */
+private fun storesOf(text: String): List<Store> = text.split(',').map { name ->
+    Store.entries.firstOrNull { it.name.equals(name.trim(), ignoreCase = true) } ?: throw IllegalArgumentException("No store is named '$name'")
 }

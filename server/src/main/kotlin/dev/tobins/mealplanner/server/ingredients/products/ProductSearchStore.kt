@@ -52,7 +52,7 @@ class ProductSearchStore(private val db: Database) {
         q.replaceProduct(
             store.name, listing.productId, listing.name, listing.brand, listing.packSize, listing.priceEur, listing.promotion, listing.imageUrl,
             values.basis?.name, n.kcal, n.proteinG, n.fatG, n.saturatedFatG, n.carbsG, n.sugarG, n.fibreG, n.sodiumMg,
-            pieces.pack?.grams, pieces.pack?.ml, pieces.count?.toLong(), pieces.piece?.grams, pieces.piece?.ml, at,
+            pieces.pack?.grams, pieces.pack?.ml, pieces.count?.toLong(), pieces.piece?.grams, pieces.piece?.ml, at, listing.ean,
         )
     }
 
@@ -60,7 +60,7 @@ class ProductSearchStore(private val db: Database) {
     fun updateListing(store: Store, listing: StoreListing) = db.writing {
         q.updateListing(
             name = listing.name, brand = listing.brand, packSize = listing.packSize, priceEur = listing.priceEur,
-            promotion = listing.promotion, imageUrl = listing.imageUrl, store = store.name, productId = listing.productId,
+            promotion = listing.promotion, imageUrl = listing.imageUrl, ean = listing.ean, store = store.name, productId = listing.productId,
         )
     }
 
@@ -83,6 +83,7 @@ class ProductSearchStore(private val db: Database) {
         priceEur = priceEur,
         promotion = promotion,
         imageUrl = imageUrl,
+        ean = ean,
         basis = basis?.let(FoodBasis::valueOf),
         per100 = Nutrition(kcal, proteinG, fatG, saturatedFatG, carbsG, sugarG, fibreG, sodiumMg),
         pack = size(packGrams, packMl),

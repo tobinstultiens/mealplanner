@@ -11,12 +11,13 @@ import java.net.URI
 object StoreImages {
     /**
      * Host and path prefix of each store's pictures. AH keeps product pictures and the pictures of
-     * bonus groups (several products in one) apart; Jumbo and Lidl serve theirs from their main sites.
+     * bonus groups (several products in one) apart; Jumbo and Lidl serve theirs from their main sites (Jumbo's offers from `/INTERSHOP/static/`, its products' from `/dam-images/`).
      */
     private val places = listOf(
         "static.ah.nl" to "/dam/product/",
         "static.ah.nl" to "/mam/bonus/",
         "www.jumbo.com" to "/INTERSHOP/static/",
+        "www.jumbo.com" to "/dam-images/",
         "www.lidl.nl" to "/assets/",
     )
 

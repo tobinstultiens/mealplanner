@@ -19,8 +19,8 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * AH and Open Food Facts as they answered on 26 November 2026 (issue 339, step 0): trimmed copies of their answers under
- * `/products`, served by a fake HTTP client, so that no test asks a real source. A product, barcode or search with no
+ * AH and Open Food Facts as they answered on 26 November 2026 (issue 339, step 0) and Jumbo as it answered on 17 December
+ * (issue 675): trimmed copies of their answers under `/products`, served by a fake HTTP client, so that no test asks a real source. A product, barcode or search with no
  * recording is one the source does not have. [requests] has each request as `host path`.
  */
 class RecordedSources {
@@ -45,15 +45,31 @@ class RecordedSources {
 
     private val json = headersOf(HttpHeaders.ContentType, "application/json")
 
+    /** While set, Jumbo answers every request with this status and an empty body. */
+    var jumboStatus: HttpStatusCode? = null
+
+    /** Changes a recorded answer of Jumbo before it is served. */
+    var jumboEdit: (String) -> String = { it }
+
+    /** Each request to Jumbo: its headers and its body, as Jumbo got them. */
+    val jumboRequests: MutableList<Pair<io.ktor.http.Headers, String>> = java.util.Collections.synchronizedList(mutableListOf())
+
     private val engine = MockEngine { request ->
         requests += "${request.url.host} ${request.url.encodedPath}"
-        if (request.url.host == "world.openfoodfacts.org") off(request) else ah(request)
+        when (request.url.host) {
+            "world.openfoodfacts.org" -> off(request)
+            "www.jumbo.com" -> jumbo(request)
+            else -> ah(request)
+        }
     }
 
     private val http = HttpClient(engine)
 
     /** Without a pause between calls: the tests that need one give a source of their own. */
     val ah = AhProducts(AhApp(http), pause = Duration.ZERO)
+
+    /** Without a pause between calls: the tests that need one give a source of their own. */
+    val jumbo = JumboProducts(http, pause = Duration.ZERO)
 
     fun off(contact: String = "owner@example.org") = OpenFoodFacts(http, contact, limit)
 
@@ -78,6 +94,17 @@ class RecordedSources {
             else -> null
         }
         return answer?.let { respond(ahEdit(it), headers = json) } ?: respond("", HttpStatusCode.NotFound)
+    }
+
+    /** The search of the word sent, as `jumbo-search-<word>.json` (spaces as hyphens); a word with no recording finds nothing. */
+    private fun MockRequestHandleScope.jumbo(request: HttpRequestData): HttpResponseData {
+        val text = (request.body as TextContent).text
+        jumboRequests += request.headers to text
+        jumboStatus?.let { return respond("", it) }
+        val word = Json.parseToJsonElement(text).jsonObject.getValue("variables").jsonObject.getValue("input").jsonObject.getValue("searchTerms").jsonPrimitive.content
+        val answer = recording("jumbo-search-${word.replace(' ', '-')}.json")
+            ?: """{"data":{"searchProducts":{"start":0,"count":0,"products":[]}}}"""
+        return respond(jumboEdit(answer), headers = json)
     }
 
     private fun MockRequestHandleScope.off(request: HttpRequestData): HttpResponseData {
