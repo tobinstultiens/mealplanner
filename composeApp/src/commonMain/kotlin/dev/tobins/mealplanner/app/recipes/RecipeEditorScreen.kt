@@ -1116,11 +1116,7 @@ private fun SlimBar(numbers: RecipeNumbers) {
     val app = MaterialTheme.appColors
     val (macros, servings) = slimTexts(numbers, t)
     Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(start = Spacing.ScreenEdge, end = Spacing.ScreenEdge, bottom = 10.dp)) {
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(app.forest).padding(horizontal = 14.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        val calories = @Composable {
             Row {
                 Text(
                     numbers.kcalText(numbers.perServing.kcal), Modifier.alignByBaseline(),
@@ -1128,9 +1124,24 @@ private fun SlimBar(numbers: RecipeNumbers) {
                 )
                 Text(t(RecipesMsg.EDITOR_KCAL), Modifier.padding(start = 5.dp).alignByBaseline(), style = text(13, FontWeight.SemiBold), color = app.lime, maxLines = 1)
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        }
+        val lines = @Composable { modifier: Modifier ->
+            Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(unbrokenParts(macros), style = text(13, FontWeight.SemiBold), color = app.onForest)
                 Text(servings, style = text(12), color = app.mutedOnForest)
+            }
+        }
+        val shape = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(app.forest).padding(horizontal = 14.dp, vertical = 10.dp)
+        // The calories beside the two lines, as drawn; at the largest fonts above them, where beside them a word would break.
+        if (LocalDensity.current.fontScale <= 1.5f) {
+            Row(shape, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                calories()
+                lines(Modifier.weight(1f))
+            }
+        } else {
+            Column(shape, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                calories()
+                lines(Modifier.fillMaxWidth())
             }
         }
     }
