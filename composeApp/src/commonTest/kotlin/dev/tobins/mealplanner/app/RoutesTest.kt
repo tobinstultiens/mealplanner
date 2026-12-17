@@ -11,7 +11,7 @@ class RoutesTest {
 
     private val allRoutes = Tab.bar.map { Route.TabRoute(it) } + listOf(
         Route.Recipe(12), Route.RecipeEditor(12), Route.RecipeEditor(null), Route.MyRecipes, Route.Bank, Route.Profile, Route.Settings,
-        Route.PasteRecipe, Route.AskAssistant,
+        Route.PasteRecipe, Route.AskAssistant, Route.Compare,
     )
 
     @Test
@@ -66,6 +66,17 @@ class RoutesTest {
         assertEquals("#/recipes/ask", addressFor(asking.copy(recipesPart = RecipesPart.MINE), loggedIn = true))
         assertEquals(Route.RecipeEditor(null), asking.copy(editing = -1).route)
         assertEquals(today, parseRoute("#/recipes/ask/extra"))
+    }
+
+    /** Issue 680: the comparison of the stores' products has an address of its own in front of the Shopping tab, and closes for the diary. */
+    @Test
+    fun theComparisonHasAnAddressInFrontOfTheShoppingTab() {
+        val comparing = OpenScreens(tab = Tab.SHOPPING, comparing = true)
+        assertEquals("#/shopping/compare", Route.Compare.hash)
+        assertEquals(comparing, parseRoute("#/shopping/compare").openScreens())
+        assertEquals("#/shopping/compare", addressFor(comparing, loggedIn = true))
+        assertEquals(OpenScreens(tab = Tab.TODAY), comparing.backToTheDiary(keepTyping = true))
+        assertEquals(today, parseRoute("#/shopping/compare/extra"))
     }
 
     @Test

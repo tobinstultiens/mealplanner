@@ -52,7 +52,7 @@ class ShoppingScreensTest {
         compose.setContent {
             val scope = rememberCoroutineScope()
             val session = remember { ShoppingSession(scope, api.shoppingServer(), ShoppingCache(MemorySettingsStorage())) }
-            CompositionLocalProvider(LocalStrings provides Strings.English) { ShoppingScreen(session) }
+            CompositionLocalProvider(LocalStrings provides Strings.English) { ShoppingScreen(session, onCompare = {}) }
         }
     }
 

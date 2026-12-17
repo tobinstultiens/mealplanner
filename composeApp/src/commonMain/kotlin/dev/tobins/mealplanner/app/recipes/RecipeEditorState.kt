@@ -1,5 +1,7 @@
 package dev.tobins.mealplanner.app.recipes
 
+import dev.tobins.mealplanner.app.ingredients.scannedProduct
+import dev.tobins.mealplanner.app.ingredients.freeName
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf

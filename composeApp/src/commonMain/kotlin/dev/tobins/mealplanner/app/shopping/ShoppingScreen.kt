@@ -1,6 +1,7 @@
 package dev.tobins.mealplanner.app.shopping
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -85,6 +86,7 @@ import dev.tobins.mealplanner.app.ui.Typing
 import dev.tobins.mealplanner.app.ui.appColors
 import dev.tobins.mealplanner.app.ui.dealText
 import dev.tobins.mealplanner.app.ui.formatEuro
+import dev.tobins.mealplanner.app.ui.hairlineShadow
 import dev.tobins.mealplanner.app.ui.instantLabel
 import dev.tobins.mealplanner.app.ui.numeric
 import dev.tobins.mealplanner.app.ui.shortName
@@ -93,10 +95,11 @@ import dev.tobins.mealplanner.app.ui.shortName
  * The short shopping list of the redesign (issue 476), as `docs/design/redesign/Shopping.dc.html` draws it: how many rows
  * are ticked and what the week's offers save, the suggestions to stock up on, then what the picks need per store, and a
  * field for something else to buy. The week, the list and its ticks live in [session], which the app keeps: leaving the
- * tab for a recipe or another tab loses none of it.
+ * tab for a recipe or another tab loses none of it. [onCompare] opens the comparison of the stores' products (issue 680),
+ * which `docs/design/compare-products/Entry.dc.html` puts at the top of the list.
  */
 @Composable
-internal fun ShoppingScreen(session: ShoppingSession) {
+internal fun ShoppingScreen(session: ShoppingSession, onCompare: () -> Unit) {
     val t = LocalStrings.current
     val snackbar = remember { SnackbarHostState() }
     val scroll = rememberScrollState()
@@ -135,6 +138,7 @@ internal fun ShoppingScreen(session: ShoppingSession) {
                     Modifier.padding(start = Spacing.ScreenEdge, end = Spacing.ScreenEdge, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(Spacing.BetweenCards),
                 ) {
+                    CompareEntry(onCompare)
                     StockUp(session.suggestions(current.value), session)
                     ThisWeek(current.value, session)
                     OwnItem(session)
@@ -202,6 +206,21 @@ private fun Notes(session: ShoppingSession) {
             color = muted,
             modifier = Modifier.padding(horizontal = Spacing.ScreenEdge),
         )
+    }
+}
+
+/** "Compare products at the stores": a row with a magnifier that opens the comparison. */
+@Composable
+private fun CompareEntry(onCompare: () -> Unit) {
+    val shape = MaterialTheme.shapes.small
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).hairlineShadow(shape).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer)
+            .clickable(role = Role.Button, onClick = onCompare).padding(horizontal = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(AppIcons.Search, contentDescription = null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface)
+        Text(LocalStrings.current(ShoppingMsg.COMPARE_PRODUCTS), Modifier.weight(1f).padding(vertical = 12.dp), style = text(15, FontWeight.SemiBold))
     }
 }
 

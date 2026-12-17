@@ -34,6 +34,8 @@ class StringsTest {
         TrackingMsg.PLACE_AT, TrackingMsg.MOVE_DAY_PICKED, RecipesMsg.TIME_UNIT, RecipesMsg.TIME_MINUTES,
         RecipesMsg.EDITOR_KCAL, RecipesMsg.EDITOR_GRAMS, RecipesMsg.EDITOR_HEADING, RecipesMsg.EDITOR_ROW_KCAL, RecipesMsg.EDITOR_SLIM_SERVINGS,
         RecipesMsg.EDITOR_QUICK_NAME, RecipesMsg.EDITOR_STEPS_AND_TIME,
+        IngredientsMsg.COMPARE_PER_100_G, IngredientsMsg.COMPARE_PER_100_ML, IngredientsMsg.COMPARE_KCAL,
+        IngredientsMsg.COMPARE_PRICE_PER_100_G, IngredientsMsg.COMPARE_PRICE_PER_100_ML,
     )
 
     @Test

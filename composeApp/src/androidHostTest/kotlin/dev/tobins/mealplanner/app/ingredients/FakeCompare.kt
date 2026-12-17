@@ -1,0 +1,70 @@
+package dev.tobins.mealplanner.app.ingredients
+
+import dev.tobins.mealplanner.api.ComparedProduct
+import dev.tobins.mealplanner.api.FoodBasis
+import dev.tobins.mealplanner.api.Nutrition
+import dev.tobins.mealplanner.api.PackSize
+import dev.tobins.mealplanner.api.ProductComparison
+import dev.tobins.mealplanner.api.Store
+import dev.tobins.mealplanner.api.StoreSearch
+import dev.tobins.mealplanner.app.FakeBackend
+
+/*
+ * The comparison's part of [FakeBackend] (issue 680): the products of both stores for any word, made up as the design's are,
+ * with one product without values, one without the weight of a piece, one without its fibre and one with a long Dutch name.
+ */
+
+private fun values(kcal: Double, protein: Double, fibre: Double?, carbs: Double, fat: Double) =
+    Nutrition(kcal, protein, fat, null, carbs, null, fibre, null)
+
+private const val FETCHED = "2026-11-18T09:00:00Z"
+
+/** AH's products of the sample word, in AH's order. */
+internal val sampleAh: List<ComparedProduct> = listOf(
+    ComparedProduct(
+        Store.AH, "441210", "AH Tortilla wraps naturel", "AH", "8 stuks", 1.19, basis = FoodBasis.PER_100_G,
+        per100 = values(305.0, 8.1, 2.6, 52.0, 6.5), pack = PackSize(grams = 496.0), fetchedAt = FETCHED,
+    ),
+    ComparedProduct(
+        Store.AH, "441215", "AH Protein wraps", "AH", "6 stuks", 2.49, basis = FoodBasis.PER_100_G,
+        per100 = values(262.0, 21.0, 9.5, 24.0, 7.5), pack = PackSize(grams = 240.0), pieces = 6, piece = PackSize(grams = 40.0), fetchedAt = FETCHED,
+    ),
+    ComparedProduct(
+        Store.AH, "441220", "AH Volkoren tortilla's", "AH", "8 stuks", 1.49, basis = FoodBasis.PER_100_G,
+        per100 = values(288.0, 9.0, 6.4, 46.0, 6.2), pack = PackSize(grams = 496.0), pieces = 8, piece = PackSize(grams = 62.0), fetchedAt = FETCHED,
+    ),
+    ComparedProduct(
+        Store.AH, "441230", "AH Maïs tortilla's", "AH", "12 stuks", 1.59,
+        pack = PackSize(grams = 300.0), pieces = 12, piece = PackSize(grams = 25.0), fetchedAt = FETCHED,
+    ),
+)
+
+/** Jumbo's products of the sample word, in Jumbo's order, each with its barcode. */
+internal val sampleJumbo: List<ComparedProduct> = listOf(
+    ComparedProduct(
+        Store.JUMBO, "81319ZK", "Santa Maria Tortillawraps Volkorenmeel Original Medium 8 Stuks", "Santa Maria", "8 stuks, 320 g", 2.19,
+        ean = "7311311015826", basis = FoodBasis.PER_100_G, per100 = values(291.0, 8.9, null, 48.0, 6.6),
+        pack = PackSize(grams = 320.0), pieces = 8, piece = PackSize(grams = 40.0), fetchedAt = FETCHED,
+    ),
+    ComparedProduct(
+        Store.JUMBO, "778049ZK", "Jumbo Low carb wraps 4 stuks", "Jumbo", "4 stuks", 2.29, ean = "8718452012345",
+        basis = FoodBasis.PER_100_G, per100 = values(214.0, 14.0, 21.0, 9.0, 8.0),
+        pack = PackSize(grams = 160.0), pieces = 4, piece = PackSize(grams = 40.0), fetchedAt = FETCHED,
+    ),
+    ComparedProduct(
+        Store.JUMBO, "778050ZK", "Jumbo Tortilla wraps naturel 6 stuks", "Jumbo", "6 stuks", 1.09, ean = "8718452012352",
+        basis = FoodBasis.PER_100_G, per100 = values(312.0, 7.9, 2.4, 53.0, 7.0),
+        pack = PackSize(grams = 372.0), pieces = 6, piece = PackSize(grams = 62.0), fetchedAt = FETCHED,
+    ),
+)
+
+/**
+ * `GET /api/products/compare?q=&stores=`: the sample products of the stores asked (both without `stores`) for any word; for
+ * "nothing at all", none.
+ */
+internal fun FakeBackend.comparison(query: Map<String, String>): ProductComparison {
+    val word = query.getValue("q").trim().lowercase()
+    val stores = query["stores"]?.split(',')?.map { Store.valueOf(it.trim().uppercase()) } ?: listOf(Store.AH, Store.JUMBO)
+    val products = if (word == "nothing at all") emptyList() else stores.flatMap { if (it == Store.AH) sampleAh else sampleJumbo }
+    return ProductComparison(word, products, stores.map { StoreSearch(it, FETCHED) })
+}

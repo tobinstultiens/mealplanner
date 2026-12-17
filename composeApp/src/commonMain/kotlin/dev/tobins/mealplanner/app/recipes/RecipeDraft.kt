@@ -1,5 +1,6 @@
 package dev.tobins.mealplanner.app.recipes
 
+import dev.tobins.mealplanner.app.ingredients.freeName
 import dev.tobins.mealplanner.api.Food
 import dev.tobins.mealplanner.api.FoodBasis
 import dev.tobins.mealplanner.api.Ingredient

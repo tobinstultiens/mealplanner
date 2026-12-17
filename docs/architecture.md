@@ -244,7 +244,7 @@ screen uses to draw. A feature's screens, the classes they read (`ShoppingSessio
 | `ui` | Theme, icons, illustrations, the bars and chrome, loading and failure sentences, formatting and dates, the focus ring, unsaved changes, markdown, the switch row, the layer over the whole app (`Overlay`); it uses no feature |
 | `shopping` | The Shopping tab: the week's list of the picks, its rows, ticks, cache, server calls and the shops in use |
 | `recipes` | The Recipes tab and a recipe's page with its menu and "Undo", the bank, my recipes, the recipe editor and draft, the ingredient search, pictures, cook mode |
-| `ingredients` | The product form and its lookups, the new-food form, the barcode scanner and the camera part of the scanner that the diary and the recipe editor draw (`ScanCamera.kt`) |
+| `ingredients` | The product form and its lookups, the new-food form, the barcode scanner and the camera part of the scanner that the diary and the recipe editor draw (`ScanCamera.kt`), the comparison of the stores' products of a word (`Compare*.kt`) and the food a found product becomes (`ProductFood.kt`) |
 | `prices` | The queue of excluded offers and "not this ingredient" |
 | `tracking` | The diary, the log-food screen and the progress screen |
 | `accounts` | Login, the account's shops, the profile, the server settings |
@@ -430,6 +430,12 @@ what keeps saving off, the barcode lookup (one at a time, an answer nobody knows
 are the state class's. It takes the log-food screen only through `onSaved(food, log)`: "Save and log" opens the amount sheet in `LogFoodState.adopt` (issue 525). Started on a saved
 food (`NewFoodState.start(food, locale)`, issue 501) it is the form that changes it: the same `ProductDraft` with `original` set, saved with
 `updateIngredient`, from the log-food screen (`LogFoodState.edit`, `changed`) and from a diary entry (`DiaryState.editableFood`, `foodChanged`).
+
+The comparison of the stores' products (`ingredients/CompareState.kt`, `CompareServer`, issue 680) keeps in its `Place` the word,
+the stores, the order, per piece, the ticks, the open sheet and the products saved. It asks each store on its own and keeps
+each answer apart (`StoreAnswer`), so one store's products show while the other is asked. The order, the ranks, the bests
+and the side-by-side table are plain functions of the listed products (`CompareList.kt`). The Shopping tab only says it was
+asked (`onCompare`); the root `App` opens the screen, as `shopping` may not use `ingredients`.
 
 The account screens and the shell (`accounts/ProfileScreenState.kt`, `ConnectionCheck.kt`, `AppState.kt`) follow it with a server
 interface each (`ProfileServer`, `ConnectionServer`, and `AppServer` in the root), made from the `api` the screen is given, so the

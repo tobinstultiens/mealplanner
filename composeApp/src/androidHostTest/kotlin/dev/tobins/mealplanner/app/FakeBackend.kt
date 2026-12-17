@@ -34,6 +34,7 @@ import dev.tobins.mealplanner.app.tracking.diaryWeekRoute
 import dev.tobins.mealplanner.app.tracking.logUsual
 import dev.tobins.mealplanner.app.tracking.sampleWeek
 import dev.tobins.mealplanner.app.ingredients.changeIngredient
+import dev.tobins.mealplanner.app.ingredients.comparison
 import dev.tobins.mealplanner.app.ingredients.createIngredient
 import dev.tobins.mealplanner.app.ingredients.foodsMatching
 import dev.tobins.mealplanner.app.ingredients.linkText
@@ -147,6 +148,13 @@ class FakeBackend(
     @Volatile
     var bankAnswer: java.util.concurrent.CountDownLatch? = null
 
+    /**
+     * While set, AH's part of the comparison (`GET /api/products/compare?stores=AH`) is read at once but its answer is sent only
+     * once it opens, on a thread of its own: Jumbo answers first, as a new word costs AH ten to fifteen seconds (issue 680).
+     */
+    @Volatile
+    var ahComparisonAnswer: java.util.concurrent.CountDownLatch? = null
+
     internal val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
         createContext("/") { exchange ->
             val frozen = changesHeld
@@ -157,7 +165,8 @@ class FakeBackend(
             }
             val recipe = recipeAnswer?.takeIf { exchange.requestMethod == "GET" && path.matches(Regex("/api/recipes/\\d+")) }
             val bank = bankAnswer?.takeIf { exchange.requestMethod == "GET" && path == "/api/recipes/bank" }
-            exchange.respond(heldUntil = recipe ?: bank)
+            val ah = ahComparisonAnswer?.takeIf { path == "/api/products/compare" && queryOf(exchange.requestURI.rawQuery)["stores"] == "AH" }
+            exchange.respond(heldUntil = recipe ?: bank ?: ah)
         }
         start()
     }
@@ -281,6 +290,7 @@ class FakeBackend(
             )
             path == "/api/foods" -> json.encodeToString(foodsMatching(query.getValue("q")))
             path == "/api/products/search" -> json.encodeToString(productSearch(query.getValue("q")))
+            path == "/api/products/compare" -> json.encodeToString(comparison(query))
             parts.getOrNull(1) == "products" && parts.size == 4 -> json.encodeToString(productLookup(parts[2], parts[3]))
             // Never chosen: every store, as for an account that never opened the per-store list.
             path == "/api/shops" -> json.encodeToString(ShopsSetting())

@@ -17,6 +17,9 @@ enum class ShoppingMsg(override val english: String, override val dutch: String)
     SAVED("{0} saved", "{0} bespaard"),
     SAVED_WITH_OFFERS("with this week's offers.", "met de aanbiedingen van deze week."),
 
+    // --- The way into the comparison of the stores' products (issue 680)
+    COMPARE_PRODUCTS("Compare products at the stores", "Producten vergelijken bij de winkels"),
+
     // --- Stock up
     STOCK_UP_TITLE("Stock up", "Inslaan"),
     STOCK_UP_HINT(

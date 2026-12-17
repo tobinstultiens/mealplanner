@@ -602,7 +602,7 @@ product's label".
 
 ### Comparing a food's products (server)
 
-`GET /api/products/compare?q=<2 to 80 characters>` (issues 678 and 679; no screen uses it yet) answers
+`GET /api/products/compare?q=<2 to 80 characters>` (issues 678 and 679) answers
 `ProductComparison`: the word as the server keeps it (`query`: trimmed, lower case, one space between words, so "Tortilla
 wrap" and "tortilla  wrap" are one), the products AH and Jumbo list for it, each in its store's order, the first page
 only (up to 15 of AH's, 24 to 27 of Jumbo's), AH's first, and per store
@@ -632,6 +632,20 @@ one before; a store's fetch of one word is given up after 2 minutes,
 and words at one store are fetched one at a time, so a request can wait for the words asked just before it too. The
 calls and the politeness kept: `docs/data-sources.md`, "Comparing a food's products"; what is stored and how to empty it:
 `docs/deploy.md`, "Products stored for the comparison".
+
+### Comparing a food's products (app)
+
+"Compare products at the stores", at the top of the Shopping tab, opens "Compare products" (`#/shopping/compare`, issue
+680). A word typed and searched (two letters or more) asks AH and Jumbo each on its own, and the products of the store
+that answers first show while the other is still asked; a store that does not answer is named with "Try again", and one
+answered from an older stored list says so with its age. The products are listed per 100 g (or 100 ml); "Per piece" is
+offered when two or more listed products give the weight of a piece, and then one without it comes after them with its
+values per 100 g, and says so. "Best mix" sorts by protein and fibre per kcal (an unknown fibre counts as none, and is
+shown as "–"); "Price" sorts by the price of 100 g of the pack, one without a pack size last; a product without values
+is last in every order. The best number of each column among the products with values is green and heavier. Two or three
+ticked open "Side by side" (a fourth tick takes the place of the oldest); a product opened shows its values per 100 g and
+per piece, and "Save to my foods" saves it as one of the account's foods with its values, pack, piece and barcode. The
+word, the stores, the order, per piece, the ticks and the open sheet stay over a re-created activity.
 
 ## Portion per meal
 

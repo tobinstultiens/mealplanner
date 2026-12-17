@@ -27,6 +27,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import dev.tobins.mealplanner.app.accounts.LoginExchange
@@ -195,6 +196,43 @@ class ScreensKeepPlaceTest {
 
     private fun openTab(name: String) {
         compose.onAllNodesWithText(name).onFirst().performClick()
+    }
+
+    /**
+     * Issue 680: the comparison opened from the Shopping tab keeps its word, its order, per piece, the ticks and the open
+     * side-by-side sheet when Android re-creates the activity; back closes the sheet first, then the comparison.
+     */
+    @Test
+    fun theComparisonKeepsItsPlaceOverARecreatedActivityAndBackClosesTheSheetFirst() {
+        startApp()
+        waitFor("Today")
+        openTab("Shopping")
+        waitFor("Compare products at the stores")
+        compose.onNodeWithText("Compare products at the stores").performClick()
+        await("the search") { compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(hasSetTextAction()).performTextInput("tortilla wraps")
+        compose.onNode(hasSetTextAction()).performImeAction()
+        waitFor("AH Protein wraps")
+        compose.onNodeWithText("Fibre").performScrollTo().performClick()
+        compose.onNodeWithText("Per piece").performClick()
+        compose.onNodeWithContentDescription("Compare: AH Protein wraps at AH").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Compare: Jumbo Low carb wraps 4 stuks at Jumbo").performScrollTo().performClick()
+        compose.onNodeWithText("Compare 2 side by side").performClick()
+        waitFor("Protein for €1")
+
+        restoration.emulateSavedInstanceStateRestore()
+        waitFor("Protein for €1")
+
+        // The screen under the sheet is hidden from a screen reader, and so from the test, until the sheet is closed.
+        compose.runOnUiThread { dispatcher!!.onBackPressed() }
+        waitFor("Compare 2 side by side")
+        assertEquals(0, compose.onAllNodesWithText("Protein for €1").fetchSemanticsNodes().size, "back closed the sheet")
+        compose.onNode(hasSetTextAction(), useUnmergedTree = true).assertTextContains("tortilla wraps")
+        compose.onNode(hasText("Fibre") and isSelected()).assertExists()
+        compose.onNode(hasText("Per piece") and isSelected()).assertExists()
+        compose.runOnUiThread { dispatcher!!.onBackPressed() }
+        waitFor("Compare products at the stores")
+        assertEquals(0, compose.onAllNodesWithText("Compare 2 side by side").fetchSemanticsNodes().size, "and then the comparison")
     }
 
     /** Issue 617: New food, opened from the diary's Log food, still asks "Discard your changes?" after a re-created activity. */
