@@ -243,7 +243,7 @@ fun RecipePageScreen(
 }
 
 /** What the app says when no photo came from the camera or the phone's pictures. */
-private fun PhotoProblem.message(): RecipesMsg = when (this) {
+internal fun PhotoProblem.message(): RecipesMsg = when (this) {
     PhotoProblem.CAMERA_REFUSED -> RecipesMsg.PHOTO_CAMERA_REFUSED
     PhotoProblem.CAMERA_UNAVAILABLE -> RecipesMsg.PHOTO_CAMERA_UNAVAILABLE
     PhotoProblem.UNREADABLE -> RecipesMsg.PHOTO_UNREADABLE

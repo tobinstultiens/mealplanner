@@ -421,7 +421,7 @@ internal class RecipePageState(
 }
 
 /** The refusals of a photo the app says in its own words; any other is said as the server words it. */
-private val PHOTO_REASONS = mapOf(
+internal val PHOTO_REASONS = mapOf(
     RecipePhotoReason.FULL to RecipesMsg.PHOTOS_FULL,
     RecipePhotoReason.NOT_A_PICTURE to RecipesMsg.PHOTO_UNREADABLE,
     RecipePhotoReason.TOO_LARGE to RecipesMsg.PHOTO_UNREADABLE,

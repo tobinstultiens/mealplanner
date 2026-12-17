@@ -117,7 +117,17 @@ class RecipeEditorStateTest {
         override suspend fun usedLately() = call("usedLately") { usedLately }
         override suspend fun createRecipe(input: RecipeInput) = call("createRecipe") { sent += input; detail(30, input) }
         override suspend fun updateRecipe(id: Long, input: RecipeInput) = call("updateRecipe $id") { sent += input; detail(id, input) }
+
+        /** The photos sent, by the recipe's id (issue 645). */
+        val photos = mutableListOf<Pair<Long, ByteArray>>()
+        override suspend fun setPhoto(id: Long, jpeg: ByteArray) = call("setPhoto $id") {
+            photos += id to jpeg
+            withPicture(recipe ?: detail(id, RecipeInput("Rice pudding", 1)), "/api/recipes/$id/image?v=new")
+        }
+        override suspend fun removePhoto(id: Long) = call("removePhoto $id") { withPicture(recipe!!, null) }
     }
+
+    private fun withPicture(detail: RecipeDetail, imageUrl: String?) = detail.copy(summary = detail.summary.copy(imageUrl = imageUrl))
 
     private class Screen(val server: FakeServer, val state: RecipeEditorState, val said: MutableList<String>, val saved: MutableList<Long?>)
 
@@ -1343,5 +1353,141 @@ class RecipeEditorStateTest {
         advanceUntilIdle()
         assertEquals(stew.instructions, server.sent.last().instructions)
     }
-}
 
+    @Test
+    fun aChoiceSetsTheTimeAnotherReplacesItAndAPressOnTheChosenOneClearsIt() = runTest {
+        val state = newRecipe().state
+        state.chooseTime(45)
+        assertEquals(45, state.draft.minutes)
+        state.chooseTime(15)
+        assertEquals(15, state.draft.minutes)
+        state.chooseTime(15)
+        assertNull(state.draft.minutes)
+        assertEquals("", state.draft.time)
+    }
+
+    @Test
+    fun aTypedTimeThatIsNoneOfTheChoicesIsKeptAndAChoiceReplacesIt() = runTest {
+        val screen = ready()
+        screen.state.draft = screen.state.draft.timing("50")
+        assertTrue(50 !in TIME_CHOICES)
+        screen.state.save()
+        advanceUntilIdle()
+        assertEquals(50, screen.server.sent.single().minutes)
+
+        val other = ready()
+        other.state.draft = other.state.draft.timing("50")
+        other.state.chooseTime(30)
+        assertEquals(30, other.state.draft.minutes)
+    }
+
+    @Test
+    fun aPhotoChosenForANewRecipeIsSentAfterTheRecipeIsMadeAndTheScreenIsToldOnlyThen() = runTest {
+        val screen = ready()
+        val jpeg = byteArrayOf(1, 2, 3)
+        screen.state.choosePhoto(jpeg)
+        assertTrue(screen.state.unsaved)
+        assertTrue(screen.state.hasPhoto)
+        advanceUntilIdle()
+        assertEquals(emptyList(), screen.server.asked, "nothing is stored before Save")
+
+        screen.state.save()
+        advanceUntilIdle()
+
+        assertEquals(listOf("createRecipe", "setPhoto 30"), screen.server.asked)
+        assertEquals(30L, screen.server.photos.single().first)
+        assertTrue(jpeg.contentEquals(screen.server.photos.single().second))
+        assertEquals(listOf<Long?>(30), screen.saved)
+    }
+
+    @Test
+    fun aPhotoChosenAndLeftWithoutSaveIsNeverSent() = runTest {
+        val screen = ready()
+        screen.state.choosePhoto(byteArrayOf(1, 2, 3))
+        // Cancel closes the editor and calls nothing: the state is let go of.
+        advanceUntilIdle()
+        assertEquals(emptyList(), screen.server.asked)
+        assertTrue(screen.server.photos.isEmpty())
+    }
+
+    @Test
+    fun aPhotoChosenAndRemovedAgainIsNotSentAndIsNoChange() = runTest {
+        val screen = ready()
+        screen.state.choosePhoto(byteArrayOf(1, 2, 3))
+        screen.state.removePhoto()
+        assertFalse(screen.state.hasPhoto)
+        screen.state.save()
+        advanceUntilIdle()
+        assertEquals(listOf("createRecipe"), screen.server.asked)
+    }
+
+    @Test
+    fun aSavedRecipesPhotoTakenOffIsRemovedOnSaveOnlyAndIsAnUnsavedChangeUntilThen() = runTest {
+        val server = FakeServer(withPicture(stew, "/api/recipes/9/image?v=a"), listOf(rice))
+        val screen = screen(server, recipeId = 9)
+        screen.state.load()
+        assertEquals("/api/recipes/9/image?v=a", screen.state.picture)
+        assertFalse(screen.state.unsaved)
+
+        screen.state.removePhoto()
+        assertTrue(screen.state.unsaved)
+        assertFalse(screen.state.hasPhoto)
+        advanceUntilIdle()
+        assertEquals(listOf("ingredients", "recipe 9"), server.asked)
+
+        screen.state.save()
+        advanceUntilIdle()
+        assertEquals(listOf("ingredients", "recipe 9", "updateRecipe 9", "removePhoto 9"), server.asked)
+        assertEquals(listOf<Long?>(9), screen.saved)
+    }
+
+    @Test
+    fun aSavedRecipeWithoutAPhotoChangeSavesAsBefore() = runTest {
+        val server = FakeServer(withPicture(stew, "/api/recipes/9/image?v=a"), listOf(rice))
+        val screen = screen(server, recipeId = 9)
+        screen.state.load()
+        screen.state.save()
+        advanceUntilIdle()
+        assertEquals(listOf("ingredients", "recipe 9", "updateRecipe 9"), server.asked)
+    }
+
+    @Test
+    fun aPhotoThatFailsLeavesTheRecipeSavedAndTheEditorOpenAndTheNextSaveSendsIt() = runTest {
+        val screen = ready()
+        screen.server.failing["setPhoto 30"] = IOException("offline")
+        screen.state.choosePhoto(byteArrayOf(1, 2, 3))
+        screen.state.save()
+        advanceUntilIdle()
+
+        assertEquals(listOf("createRecipe", "setPhoto 30"), screen.server.asked)
+        assertEquals(emptyList(), screen.saved, "the editor stays")
+        assertFalse(screen.state.saving)
+        assertTrue(screen.said.single().startsWith("Could not save the photo"), screen.said.single())
+        assertTrue(screen.state.unsaved, "the photo is still to send")
+        assertEquals(screen.state.baseline, screen.state.draft, "the recipe itself is saved")
+
+        screen.server.failing.clear()
+        screen.state.save()
+        advanceUntilIdle()
+        assertEquals(listOf("createRecipe", "setPhoto 30", "updateRecipe 30", "setPhoto 30"), screen.server.asked)
+        assertEquals(listOf<Long?>(30), screen.saved)
+    }
+
+    @Test
+    fun aChosenPhotoIsKeptOverARecreatedActivityButNotOverTheEndOfTheProcess() = runTest {
+        val screen = ready()
+        val jpeg = byteArrayOf(4, 5, 6)
+        screen.state.choosePhoto(jpeg)
+        val place = screen.state.place
+
+        val again = screen(FakeServer(null, listOf(rice)), place = place)
+        assertTrue(jpeg.contentEquals(again.state.newPhoto))
+        assertTrue(again.state.unsaved)
+
+        // A new process starts without what the last one held: the place's key finds nothing.
+        place.photoKey?.let(ChosenPhotos::drop)
+        val afterDeath = screen(FakeServer(null, listOf(rice)), place = place)
+        assertNull(afterDeath.state.newPhoto)
+        assertFalse(afterDeath.state.hasPhoto)
+    }
+}

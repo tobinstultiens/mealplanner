@@ -1,5 +1,9 @@
 package dev.tobins.mealplanner.app
 
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
@@ -352,6 +356,8 @@ enum class Shot(
     val setup: (FakeBackend) -> Unit = {},
     /** A text scrolled into view last, so that the picture shows the screen scrolled down (the editor's slim bar), with a text to wait for then. */
     val scrollTo: Pair<String, String>? = null,
+    /** Whether the screen's scrolling part is scrolled to its end last, so that the picture shows its last card whole. */
+    val scrolledToEnd: Boolean = false,
     val content: @Composable (ApiClient, ServerSettings) -> Unit,
 ) {
     // The diary (issue 466): a day of three groups with the ring and the bars, in both languages;
@@ -751,6 +757,33 @@ enum class Shot(
     ),
     RECIPE_EDITOR_STEP_OPEN_X2_NL(
         writing = true, dutch = true, fontScale = 2.0f, heightDp = 3700, shows = "coriander", taps = listOf("Stir in the spinach until it wilts." to "Omhoog"),
+        content = { api, _ -> RecipeEditorScreen(api, null, {}, {}, pasted = RecipeReader.read(pastedSample)) },
+    ),
+    // The card of the time, the photo and the tags (issue 645), scrolled into view: a saved recipe with its photo, its time
+    // one of the five choices and two tags; a pasted recipe without a photo, whose 50 minutes are none of the choices. In both
+    // languages, and in Dutch at twice the font, the second with the field "Add a tag" opens.
+    RECIPE_EDITOR_TIME_PHOTO(
+        writing = true, heightDp = 800, profile = sampleProfile, shows = "coriander",
+        scrolledToEnd = true, content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) },
+    ),
+    RECIPE_EDITOR_TIME_PHOTO_NL(
+        writing = true, dutch = true, heightDp = 800, profile = sampleProfile, shows = "coriander",
+        scrolledToEnd = true, content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) },
+    ),
+    RECIPE_EDITOR_TIME_PHOTO_X2_NL(
+        writing = true, dutch = true, fontScale = 2.0f, heightDp = 1200, profile = sampleProfile, shows = "coriander",
+        scrolledToEnd = true, content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) },
+    ),
+    RECIPE_EDITOR_NO_PHOTO(
+        writing = true, heightDp = 800, shows = "coriander", scrolledToEnd = true,
+        content = { api, _ -> RecipeEditorScreen(api, null, {}, {}, pasted = RecipeReader.read(pastedSample)) },
+    ),
+    RECIPE_EDITOR_NO_PHOTO_NL(
+        writing = true, dutch = true, heightDp = 800, shows = "coriander", scrolledToEnd = true,
+        content = { api, _ -> RecipeEditorScreen(api, null, {}, {}, pasted = RecipeReader.read(pastedSample)) },
+    ),
+    RECIPE_EDITOR_TAG_FIELD_X2_NL(
+        writing = true, dutch = true, fontScale = 2.0f, heightDp = 2900, shows = "coriander", taps = listOf("Label toevoegen" to "Label toevoegen"),
         content = { api, _ -> RecipeEditorScreen(api, null, {}, {}, pasted = RecipeReader.read(pastedSample)) },
     ),
     RECIPE_EDITOR_PASTED_NO_INGREDIENTS(
@@ -1155,6 +1188,10 @@ class ScreenshotTest(private val shot: Shot, private val look: Look) {
                 waitForText(target)
                 compose.onNodeWithText(target, useUnmergedTree = true).performScrollTo()
                 waitForText(shown)
+                compose.waitForIdle()
+            }
+            if (shot.scrolledToEnd) {
+                compose.onAllNodes(hasScrollAction()).onFirst().performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) }
                 compose.waitForIdle()
             }
             compose.onNodeWithTag(FRAME).captureRoboImage(

@@ -37,6 +37,20 @@ The recipes, foods and numbers are sample data, made up for the mockup.
 - A row's share is its part of the recipe's calories.
 - The line of the day sets one serving against the account's calorie target.
 
+## Where the app differs, as the owner decided
+
+The owner's answers of 17 December 2026 (issue 645):
+
+- The sheet after Save ("Saved to my recipes", with "Keep editing" and "Open the recipe") is not built. Save does what it
+  did before: the editor closes and the recipe's page opens.
+- The time is the five choices, and another number of minutes can still be typed: the time at the end of the card's
+  heading ("45 min", "Not set") is a field, and a press on it opens the keyboard of numbers. A time that is none of the
+  five shows there with no choice marked, and is kept.
+- The photo's place opens the same choices as the recipe's page ("Take a photo", "Choose a photo", "Remove the photo").
+  What is chosen is stored with the recipe on Save, for a new recipe and for a saved one; Cancel stores nothing.
+- "Add a tag" opens a field under the photo and the tags, with "Add", as the tags were typed before; a press on a tag takes
+  it off.
+
 ## Left as it is
 
 Groups of ingredients and their dialog, a row that is not counted and its sheet, "Paste a recipe", "Copy one of mine" and

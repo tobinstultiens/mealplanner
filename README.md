@@ -278,6 +278,12 @@ permission is asked the first time), "Choose a photo" (the system's photo picker
 "Remove the photo" (asked first). The phone sends the photo upright as a JPEG of at most 1600 pixels; a spinner stands on
 the picture's place while it is sent, and a failure is said in a snackbar, in the app's words for a full account or a
 picture that cannot be used. The web app shows photos and offers none of this (`RecipePhotoPicker.kt` and its `actual`s).
+The editor offers the same choices from the photo's place in its card "Photo and tags" (issue 645), without the question
+before "Remove the photo": there nothing is stored until Save. A new recipe is made first and its photo sent after it; a
+saved recipe's photo is changed or removed after the recipe is. When the photo fails the recipe is saved, the editor stays
+with the photo still to send, and the next Save sends it. The JPEG chosen is held in memory (`ChosenPhotos`), not in what
+Android keeps of a re-created activity, which holds about 1 MB for everything: it lives through a turned phone, not through
+the end of the app's process.
 
 ### A recipe's lines and their ingredients
 
@@ -399,9 +405,12 @@ with "Paste a recipe". Platform code: `TextSharing.kt` and its `actual`s.
 **Writing a recipe in the app** (issues 342 and 534). "New recipe" on the Recipes tab, and Edit on any of my recipes,
 also one taken from the cooking site, open the editor (`RecipeEditorScreen.kt`, the same on Android and the web), as
 `docs/design/recipes-ux/New.dc.html` drew it, with the numbers of `docs/design/recipe-editor-ux/` (issue 638): the name, the
-numbers card, the ingredients as one row each, "Add ingredient" and "Paste a list" under them, the steps, the time, typed in minutes (digits
-only, at most 4; "Not set" while empty, and saved as none), the tags, and a footer with one serving's calories ("584 kcal a
-serving") and "Save". The numbers card, on the forest panel under the name, shows one serving or, after a press on "Whole
+numbers card, the ingredients as one row each, "Add ingredient" and "Paste a list" under them, the steps, a card with the
+time and "Photo and tags" (issue 645), and a footer with one serving's calories ("584 kcal a serving") and "Save". The time
+is one press on 15, 30, 45, 60 or 90 min (a press on the chosen one clears it), or typed in minutes into the time at the
+end of the card's heading (digits only, at most 4; "Not set" while empty, and saved as none); a typed time that is none of
+the five is marked by no choice. Beside the photo's place (see "A recipe's time and photo") the tags are chips, a press on
+one takes it off, and "Add a tag" opens the field that adds one. Save closes the editor and opens the recipe's page. The numbers card, on the forest panel under the name, shows one serving or, after a press on "Whole
 recipe", the whole recipe (kept when the phone is turned): the calories large, the servings with "−" and "+" (1 to 100)
 beside them, protein, carbs, fat and fibre in four tiles (two by two where their words do not fit side by side), and, for
 an account with a calorie target (`GET /api/profile`), a bar and a line saying how much of the day one serving is ("One
