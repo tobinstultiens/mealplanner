@@ -11,6 +11,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
+import dev.tobins.mealplanner.app.ui.Typing
 import dev.tobins.mealplanner.app.ui.appColors
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
@@ -233,6 +234,7 @@ internal fun CookingSiteChoices(
                 label = { Text(t(RecipesMsg.REPO_URL)) },
                 placeholder = { Text(t(RecipesMsg.REPO_URL_EXAMPLE)) },
                 singleLine = true,
+                keyboardOptions = Typing.Plain,
                 modifier = Modifier.fillMaxWidth(),
             )
         }

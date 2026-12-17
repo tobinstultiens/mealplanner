@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -65,6 +64,7 @@ import dev.tobins.mealplanner.app.ui.AppTextField
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.MealPlannerTheme
 import dev.tobins.mealplanner.app.ui.Overlay
+import dev.tobins.mealplanner.app.ui.Typing
 import dev.tobins.mealplanner.app.ui.aimingFrame
 import dev.tobins.mealplanner.app.ui.appColors
 import dev.tobins.mealplanner.app.ui.numeric
@@ -303,7 +303,7 @@ private fun TypeNumberDialog(onDismiss: () -> Unit, onLookUp: (String) -> Unit) 
                 number, { number = it },
                 placeholder = { Text(t(IngredientsMsg.CAMERA_TYPE_FIELD)) },
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardOptions = Typing.Plain.copy(keyboardType = KeyboardType.Number),
                 description = t(IngredientsMsg.CAMERA_TYPE_TITLE),
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
             )

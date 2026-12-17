@@ -17,7 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
@@ -82,6 +81,7 @@ import dev.tobins.mealplanner.app.ui.LoadingState
 import dev.tobins.mealplanner.app.ui.PrimaryButton
 import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.Spot
+import dev.tobins.mealplanner.app.ui.Typing
 import dev.tobins.mealplanner.app.ui.appColors
 import dev.tobins.mealplanner.app.ui.dealText
 import dev.tobins.mealplanner.app.ui.formatEuro
@@ -361,7 +361,7 @@ private fun OwnItem(session: ShoppingSession) {
             supportingText = if (enabled) null else ({ Text(t(ShoppingMsg.EXTRA_NEEDS_CONNECTION, "")) }),
             enabled = enabled,
             singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardOptions = Typing.Sentence.copy(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { add() }),
             modifier = Modifier.fillMaxWidth().focusRequester(focus),
         )

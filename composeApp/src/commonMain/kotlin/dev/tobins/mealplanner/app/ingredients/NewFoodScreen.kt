@@ -24,7 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -89,6 +88,7 @@ import dev.tobins.mealplanner.app.ui.Outline
 import dev.tobins.mealplanner.app.recipes.Segments
 import dev.tobins.mealplanner.app.ui.PrimaryButton
 import dev.tobins.mealplanner.app.ui.SecondaryButton
+import dev.tobins.mealplanner.app.ui.Typing
 import dev.tobins.mealplanner.app.ui.UnsavedChangesGuard
 import dev.tobins.mealplanner.app.ui.appColors
 import dev.tobins.mealplanner.app.ui.failureSentence
@@ -333,7 +333,7 @@ private fun BarcodePanel(state: NewFoodState, scanner: BarcodeScanner?, scanProb
             enabled = !busy,
             placeholder = { Text(t(IngredientsMsg.NEW_FOOD_BARCODE_FIELD)) },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Search),
+            keyboardOptions = Typing.Plain.copy(keyboardType = KeyboardType.Number, imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { state.lookUp() }),
             description = t(IngredientsMsg.NEW_FOOD_BARCODE_FIELD),
             modifier = Modifier.fillMaxWidth(),
@@ -529,7 +529,7 @@ private fun NameField(state: NewFoodState) {
                 textStyle = text(16).copy(color = MaterialTheme.colorScheme.onSurface),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                keyboardOptions = Typing.Sentence.copy(imeAction = ImeAction.Next),
             )
         }
         problem?.let { Text(it, style = text(12), color = MaterialTheme.colorScheme.error) }
@@ -633,7 +633,7 @@ private fun ValueBox(
             textStyle = text(18, FontWeight.Bold).copy(color = MaterialTheme.colorScheme.onSurface),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = if (done) ImeAction.Done else ImeAction.Next),
+            keyboardOptions = Typing.Plain.copy(keyboardType = KeyboardType.Decimal, imeAction = if (done) ImeAction.Done else ImeAction.Next),
             keyboardActions = if (done) KeyboardActions(onDone = { focus.clearFocus(); keyboard?.hide() }) else KeyboardActions.Default,
         )
     }
@@ -649,9 +649,9 @@ private fun PortionCard(state: NewFoodState) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             FieldLabel(t(IngredientsMsg.NEW_FOOD_PORTION))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                PortionField(row.name, state::setPortionName, t(IngredientsMsg.NEW_FOOD_PORTION_NAME), t(IngredientsMsg.NEW_FOOD_PORTION_NAME_HINT), !state.saving, Modifier.weight(1f), KeyboardType.Text, FontWeight.Normal)
+                PortionField(row.name, state::setPortionName, t(IngredientsMsg.NEW_FOOD_PORTION_NAME), t(IngredientsMsg.NEW_FOOD_PORTION_NAME_HINT), !state.saving, Modifier.weight(1f), decimal = false, weight = FontWeight.Normal)
                 Text("=", style = text(15), color = colors.onSurfaceVariant)
-                PortionField(row.size, state::setPortionSize, t(IngredientsMsg.NEW_FOOD_PORTION_SIZE, state.portionUnit), state.portionUnit, !state.saving, Modifier.width(84.dp), KeyboardType.Decimal, FontWeight.Bold)
+                PortionField(row.size, state::setPortionSize, t(IngredientsMsg.NEW_FOOD_PORTION_SIZE, state.portionUnit), state.portionUnit, !state.saving, Modifier.width(84.dp), decimal = true, weight = FontWeight.Bold)
                 Text(state.portionUnit, style = text(15), color = colors.onSurfaceVariant)
             }
             if (state.edited) {
@@ -681,7 +681,7 @@ private fun PortionField(
     hint: String,
     enabled: Boolean,
     modifier: Modifier,
-    type: KeyboardType,
+    decimal: Boolean,
     weight: FontWeight,
 ) {
     Box(
@@ -695,7 +695,7 @@ private fun PortionField(
             textStyle = text(16, weight).copy(color = MaterialTheme.colorScheme.onSurface),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = type, imeAction = ImeAction.Next),
+            keyboardOptions = (if (decimal) Typing.Plain.copy(keyboardType = KeyboardType.Decimal) else Typing.Sentence).copy(imeAction = ImeAction.Next),
             decorationBox = { field ->
                 // What the field is for, faint, while it is empty.
                 if (value.isEmpty()) Text(hint, style = text(16, weight), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))

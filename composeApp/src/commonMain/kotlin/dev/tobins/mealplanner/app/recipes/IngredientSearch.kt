@@ -31,6 +31,7 @@ import dev.tobins.mealplanner.app.ui.AppIcons
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.Spacing
+import dev.tobins.mealplanner.app.ui.Typing
 import dev.tobins.mealplanner.app.ui.failureSentence
 import dev.tobins.mealplanner.app.ui.numeric
 import dev.tobins.mealplanner.nutrition.Values
@@ -77,6 +78,7 @@ internal fun IngredientSearch(
             label = if (inSheet) null else ({ Text(t(RecipesMsg.EDITOR_ADD_INGREDIENT)) }),
             supportingText = if (inSheet) null else ({ Text(t(RecipesMsg.EDITOR_SEARCH_HINT)) }),
             singleLine = true,
+            keyboardOptions = Typing.Plain,
             modifier = Modifier.fillMaxWidth().onFocusChanged { typing = it.isFocused },
         )
         failed?.let { Text(failureSentence(it, RecipesMsg.EDITOR_SEARCH_FAILED), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }

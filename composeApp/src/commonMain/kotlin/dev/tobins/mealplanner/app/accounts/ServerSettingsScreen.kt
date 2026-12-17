@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -54,6 +53,7 @@ import dev.tobins.mealplanner.app.prices.chooseWithUndo
 import dev.tobins.mealplanner.app.ui.SwitchRow
 import dev.tobins.mealplanner.app.saveNotificationOn
 import dev.tobins.mealplanner.app.shopping.ShopsInUse
+import dev.tobins.mealplanner.app.ui.Typing
 import dev.tobins.mealplanner.app.ui.failureSentence
 import dev.tobins.mealplanner.app.ui.shortName
 import dev.tobins.mealplanner.app.systemColorsAvailable
@@ -127,7 +127,7 @@ internal fun ServerSettingsScreen(
                     supportingText = { Text(t(AccountsMsg.SERVER_ADDRESS_HINT)) },
                     isError = url.isNotBlank() && !urlValid,
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    keyboardOptions = Typing.Plain.copy(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.BetweenCards)) {

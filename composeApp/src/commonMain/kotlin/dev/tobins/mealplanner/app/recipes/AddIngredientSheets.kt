@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -78,6 +77,7 @@ import dev.tobins.mealplanner.app.ui.AppTextField
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.Overlay
 import dev.tobins.mealplanner.app.ui.PrimaryButton
+import dev.tobins.mealplanner.app.ui.Typing
 import dev.tobins.mealplanner.app.ui.appColors
 import dev.tobins.mealplanner.app.ui.failureSentence
 import dev.tobins.mealplanner.app.ui.formatAmount
@@ -183,7 +183,7 @@ internal fun SearchSheet(state: RecipeEditorState, api: ApiClient, onNewProduct:
                 // field grows with it; what is typed stays on one line.
                 placeholder = { Text(t(if (another) RecipesMsg.EDITOR_ANOTHER_FOOD_PLACEHOLDER else RecipesMsg.EDITOR_SEARCH_PLACEHOLDER), maxLines = 2) },
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardOptions = Typing.Plain.copy(imeAction = ImeAction.Search),
                 modifier = Modifier.weight(1f).focusRequester(field),
             )
             ScanSquare(enabled = !state.busy, onClick = state::scanBarcode)
@@ -390,7 +390,7 @@ private fun RowWords(sheet: IngredientAmount, onType: (String) -> Unit) {
             description = label,
             placeholder = { Text(sheet.food.name, maxLines = 1) },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardOptions = Typing.Plain.copy(imeAction = ImeAction.Done),
         )
     }
 }
@@ -474,7 +474,7 @@ private fun AmountBox(sheet: IngredientAmount, modifier: Modifier, onType: (Stri
                 Modifier.width(IntrinsicSize.Min).semantics { contentDescription = t(RecipesMsg.EDITOR_AMOUNT_IN, unit) },
                 singleLine = true,
                 textStyle = style,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                keyboardOptions = Typing.Plain.copy(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             )
             Text(" $unit", style = text(15, FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)

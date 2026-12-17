@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -58,6 +57,7 @@ import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.KeyboardMakesRoom
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.Strings
+import dev.tobins.mealplanner.app.ui.Typing
 import dev.tobins.mealplanner.app.ui.jsonSaver
 import dev.tobins.mealplanner.app.recipes.Found
 import dev.tobins.mealplanner.app.recipes.per100
@@ -204,7 +204,7 @@ fun ProductScreen(
                 },
                 enabled = enabled,
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                keyboardOptions = Typing.Sentence.copy(imeAction = ImeAction.Next),
                 modifier = Modifier.fillMaxWidth(),
             )
             draft.source?.let { SourceLine(it) }
@@ -296,7 +296,7 @@ private fun LookupPanel(
         label = { Text(t(IngredientsMsg.LOOKUP_FIELD)) },
         enabled = enabled && !busy,
         singleLine = true,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardOptions = Typing.Plain.copy(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { onLookUp() }),
         modifier = Modifier.fillMaxWidth(),
     )
@@ -396,7 +396,7 @@ private fun ValueField(draft: ProductDraft, value: LabelValue, enabled: Boolean,
         supportingText = problem?.let { { Text(numberProblemText(it, t(IngredientsMsg.PRODUCT_NEEDS_ENERGY), t)) } },
         enabled = enabled,
         singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = next.imeAction),
+        keyboardOptions = Typing.Plain.copy(keyboardType = KeyboardType.Decimal, imeAction = next.imeAction),
         keyboardActions = next.actions,
         modifier = Modifier.fillMaxWidth().padding(start = if (partOf) 24.dp else 0.dp),
     )
@@ -448,7 +448,7 @@ private fun PortionField(
             },
             enabled = enabled,
             singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            keyboardOptions = Typing.Sentence.copy(imeAction = ImeAction.Next),
             keyboardActions = Next.To(sizeFocus).actions,
             modifier = Modifier.weight(1f).focusRequester(nameFocus),
         )
@@ -465,7 +465,7 @@ private fun PortionField(
             supportingText = sizeProblem?.let { { Text(numberProblemText(it, t(IngredientsMsg.PORTION_SIZE_NEEDED, unit), t)) } },
             enabled = enabled,
             singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = next.imeAction),
+            keyboardOptions = Typing.Plain.copy(keyboardType = KeyboardType.Decimal, imeAction = next.imeAction),
             keyboardActions = next.actions,
             modifier = Modifier.weight(1f).focusRequester(sizeFocus),
         )
