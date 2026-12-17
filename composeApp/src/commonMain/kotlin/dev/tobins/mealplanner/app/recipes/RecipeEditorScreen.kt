@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -789,8 +790,7 @@ private fun Steps(state: RecipeEditorState, enabled: Boolean) {
                 )
             }
             HorizontalDivider(color = MaterialTheme.appColors.rowDivider)
-            // At the largest fonts the field beside "Add" would break its words; "Add" goes under it then, as wide.
-            val beside = LocalDensity.current.fontScale <= 1.5f
+            // On a narrow phone or at the largest fonts the field beside "Add" would break its words; "Add" goes under it then, as wide.
             val field = @Composable { modifier: Modifier ->
                 AppTextField(
                     next, { next = RecipeSteps.typed(it) },
@@ -808,15 +808,17 @@ private fun Steps(state: RecipeEditorState, enabled: Boolean) {
                     Text(t(CommonMsg.ADD), style = text(14, FontWeight.Bold))
                 }
             }
-            if (beside) {
-                Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    field(Modifier.weight(1f))
-                    addButton(Modifier)
-                }
-            } else {
-                Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    field(Modifier.fillMaxWidth())
-                    addButton(Modifier.fillMaxWidth())
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                if (roomBeside(maxWidth)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        field(Modifier.weight(1f))
+                        addButton(Modifier)
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        field(Modifier.fillMaxWidth())
+                        addButton(Modifier.fillMaxWidth())
+                    }
                 }
             }
         }
@@ -1130,6 +1132,20 @@ private fun MacroTiles(macros: Macros) {
     }
 }
 
+/** The width inside a card (the screen less its edges and the card's padding) of a 360 dp phone, the narrowest the design draws. */
+private val DRAWN_INSIDE_WIDTH = 300.dp
+
+/**
+ * Whether a field and its button, or the calories and their two lines, fit side by side in [inside] dp without breaking a
+ * word: always at a normal font, at a larger one (up to 1.5) only from the width of a 360 dp phone, never above 1.5.
+ * Narrower than the design draws, the stacked forms the largest fonts use take over.
+ */
+@Composable
+private fun roomBeside(inside: Dp): Boolean {
+    val fontScale = LocalDensity.current.fontScale
+    return fontScale <= 1.5f && (fontScale <= 1.1f || inside >= DRAWN_INSIDE_WIDTH)
+}
+
 /**
  * The slim bar under the title once the numbers card is scrolled out of sight, as `docs/design/recipe-editor-ux/Steps.dc.html`
  * draws it: one serving's calories, protein, carbs and fat, and which serving of how many and how many foods. On the
@@ -1140,7 +1156,7 @@ private fun SlimBar(numbers: RecipeNumbers) {
     val t = LocalStrings.current
     val app = MaterialTheme.appColors
     val (macros, servings) = slimTexts(numbers, t)
-    Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(start = Spacing.ScreenEdge, end = Spacing.ScreenEdge, bottom = 10.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(start = Spacing.ScreenEdge, end = Spacing.ScreenEdge, bottom = 10.dp)) {
         val calories = @Composable {
             Row {
                 Text(
@@ -1157,8 +1173,8 @@ private fun SlimBar(numbers: RecipeNumbers) {
             }
         }
         val shape = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(app.forest).padding(horizontal = 14.dp, vertical = 10.dp)
-        // The calories beside the two lines, as drawn; at the largest fonts above them, where beside them a word would break.
-        if (LocalDensity.current.fontScale <= 1.5f) {
+        // The calories beside the two lines, as drawn; on a narrow phone or at the largest fonts above them, where beside them a word would break.
+        if (roomBeside(maxWidth - 28.dp)) {
             Row(shape, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 calories()
                 lines(Modifier.weight(1f))
