@@ -62,6 +62,7 @@ import dev.tobins.mealplanner.api.ActivityLevel
 import dev.tobins.mealplanner.api.PlanPriority
 import dev.tobins.mealplanner.api.WeightLog
 import dev.tobins.mealplanner.api.Profile
+import dev.tobins.mealplanner.api.ProductVerdict
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.api.Sex
@@ -207,6 +208,12 @@ private val sideBySide = comparing.copy(ticked = listOf("AH:441215", "JUMBO:8131
 
 @Composable
 private fun compare(api: ApiClient, place: CompareState.Place = comparing) = CompareScreen(api, onBack = {}, start = place)
+
+/** The account's verdicts (issue 681): the low carb wraps, first by best mix, "Not again"; the protein wraps "Good". */
+private fun judged(backend: FakeBackend) {
+    backend.productVerdicts["JUMBO:778049ZK"] = ProductVerdict.NOT_AGAIN
+    backend.productVerdicts["AH:441215"] = ProductVerdict.GOOD
+}
 
 /** A saved profile with its own targets, for the profile screen, and the planner's fields it no longer shows (issue 478). */
 private val sampleProfile = Profile(
@@ -538,6 +545,18 @@ enum class Shot(
     COMPARE_PRODUCT_NL(
         inApp = true, dutch = true, heightDp = 900, shows = "Opslaan in mijn producten",
         content = { api, _ -> compare(api, comparing.copy(sheet = CompareSheet.Product("AH:441215"))) },
+    ),
+    // The verdicts (issue 681): the list with a product said "Not again" of, last under its heading, and one liked; the sheet
+    // of the one said "Not again" of, in English and Dutch.
+    COMPARE_NOT_AGAIN(heightDp = 1800, shows = "You did not like these", setup = ::judged, content = { api, _ -> compare(api) }),
+    COMPARE_NOT_AGAIN_NL(dutch = true, heightDp = 1800, shows = "Deze vond je niet lekker", setup = ::judged, content = { api, _ -> compare(api) }),
+    COMPARE_PRODUCT_VERDICT(
+        inApp = true, heightDp = 900, shows = "Tried it? Your verdict is kept for next time", setup = ::judged,
+        content = { api, _ -> compare(api, comparing.copy(sheet = CompareSheet.Product("JUMBO:778049ZK"))) },
+    ),
+    COMPARE_PRODUCT_VERDICT_NL(
+        inApp = true, dutch = true, heightDp = 900, shows = "Geprobeerd? Je oordeel wordt bewaard voor de volgende keer", setup = ::judged,
+        content = { api, _ -> compare(api, comparing.copy(sheet = CompareSheet.Product("JUMBO:778049ZK"))) },
     ),
     // The Recipes tab's part "My recipes" (issue 533): the search, the filters with their counts, and a row per recipe with its
     // photo or the picture's ground, its numbers or why it is not ranked, and this week's saving. In both languages, with two

@@ -213,6 +213,8 @@ class ScreensKeepPlaceTest {
         compose.onNode(hasSetTextAction()).performTextInput("tortilla wraps")
         compose.onNode(hasSetTextAction()).performImeAction()
         waitFor("AH Protein wraps")
+        // Each store answers on its own: Jumbo's product is ticked below, so its answer is waited for too.
+        waitFor("Jumbo Low carb wraps 4 stuks")
         compose.onNodeWithText("Fibre").performScrollTo().performClick()
         compose.onNodeWithText("Per piece").performClick()
         compose.onNodeWithContentDescription("Compare: AH Protein wraps at AH").performScrollTo().performClick()

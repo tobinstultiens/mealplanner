@@ -5,6 +5,7 @@ import dev.tobins.mealplanner.api.FoodBasis
 import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.api.PackSize
 import dev.tobins.mealplanner.api.ProductComparison
+import dev.tobins.mealplanner.api.ProductVerdictInput
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.StoreSearch
 import dev.tobins.mealplanner.app.FakeBackend
@@ -59,12 +60,19 @@ internal val sampleJumbo: List<ComparedProduct> = listOf(
 )
 
 /**
- * `GET /api/products/compare?q=&stores=`: the sample products of the stores asked (both without `stores`) for any word; for
- * "nothing at all", none.
+ * `GET /api/products/compare?q=&stores=`: the sample products of the stores asked (both without `stores`) for any word, each
+ * with the account's verdict of [FakeBackend.productVerdicts]; for "nothing at all", none.
  */
 internal fun FakeBackend.comparison(query: Map<String, String>): ProductComparison {
     val word = query.getValue("q").trim().lowercase()
     val stores = query["stores"]?.split(',')?.map { Store.valueOf(it.trim().uppercase()) } ?: listOf(Store.AH, Store.JUMBO)
     val products = if (word == "nothing at all") emptyList() else stores.flatMap { if (it == Store.AH) sampleAh else sampleJumbo }
-    return ProductComparison(word, products, stores.map { StoreSearch(it, FETCHED) })
+    return ProductComparison(word, products.map { it.copy(verdict = productVerdicts["${it.store}:${it.id}"]) }, stores.map { StoreSearch(it, FETCHED) })
+}
+
+/** `PUT /api/products/{store}/{id}/verdict` keeps the verdict sent in [FakeBackend.productVerdicts]; `DELETE` takes it back. */
+internal fun FakeBackend.judge(method: String, store: String, id: String, sent: String): String {
+    val key = "$store:$id"
+    if (method == "DELETE") productVerdicts.remove(key) else productVerdicts[key] = json.decodeFromString<ProductVerdictInput>(sent).verdict
+    return ""
 }

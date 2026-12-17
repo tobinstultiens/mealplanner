@@ -1,0 +1,21 @@
+-- What an account thought of a product of the comparison it tried (issue 681): "Good", "Fine" or "Not again", kept by the
+-- store and the store's own number for the product. The account's own: the stored products (ProductSearch.sq) stay shared
+-- and hold no verdict; a verdict is joined into a comparison for the account that asks. A verdict on a product no store
+-- lists any more is kept and shows again if the product comes back.
+CREATE TABLE productVerdict (
+    userId INTEGER NOT NULL REFERENCES appUser(id) ON DELETE CASCADE,
+    store TEXT NOT NULL,                  -- Store: AH, JUMBO
+    productId TEXT NOT NULL,              -- the store's own number, as searchedProduct.productId
+    verdict TEXT NOT NULL,                -- ProductVerdict: GOOD, FINE, NOT_AGAIN
+    PRIMARY KEY (userId, store, productId)
+);
+
+-- A verdict given again replaces the one before.
+upsertVerdict:
+INSERT OR REPLACE INTO productVerdict (userId, store, productId, verdict) VALUES (?, ?, ?, ?);
+
+deleteVerdict:
+DELETE FROM productVerdict WHERE userId = ? AND store = ? AND productId = ?;
+
+selectVerdicts:
+SELECT store, productId, verdict FROM productVerdict WHERE userId = ?;

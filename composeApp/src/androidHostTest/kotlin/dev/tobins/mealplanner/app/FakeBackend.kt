@@ -35,6 +35,7 @@ import dev.tobins.mealplanner.app.tracking.logUsual
 import dev.tobins.mealplanner.app.tracking.sampleWeek
 import dev.tobins.mealplanner.app.ingredients.changeIngredient
 import dev.tobins.mealplanner.app.ingredients.comparison
+import dev.tobins.mealplanner.app.ingredients.judge
 import dev.tobins.mealplanner.app.ingredients.createIngredient
 import dev.tobins.mealplanner.app.ingredients.foodsMatching
 import dev.tobins.mealplanner.app.ingredients.linkText
@@ -154,6 +155,9 @@ class FakeBackend(
      */
     @Volatile
     var ahComparisonAnswer: java.util.concurrent.CountDownLatch? = null
+
+    /** The account's verdicts on the compared products (issue 681), by product key (`AH:441215`); a test may set them before the screen loads. */
+    internal val productVerdicts = java.util.concurrent.ConcurrentHashMap<String, dev.tobins.mealplanner.api.ProductVerdict>()
 
     internal val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
         createContext("/") { exchange ->
@@ -291,6 +295,7 @@ class FakeBackend(
             path == "/api/foods" -> json.encodeToString(foodsMatching(query.getValue("q")))
             path == "/api/products/search" -> json.encodeToString(productSearch(query.getValue("q")))
             path == "/api/products/compare" -> json.encodeToString(comparison(query))
+            parts.getOrNull(1) == "products" && parts.getOrNull(4) == "verdict" -> judge(method, parts[2], parts[3], sent)
             parts.getOrNull(1) == "products" && parts.size == 4 -> json.encodeToString(productLookup(parts[2], parts[3]))
             // Never chosen: every store, as for an account that never opened the per-store list.
             path == "/api/shops" -> json.encodeToString(ShopsSetting())
