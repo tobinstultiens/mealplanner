@@ -32,6 +32,8 @@ class ShoppingScope(
     /** Today as the household sees it: the day a tick's saving is worked out for, and the last day counted for eating often. */
     today: () -> LocalDate = ::serverToday,
 ) {
+    /** The products the account takes for its foods on the list (issue 711). */
+    private val products = ChosenProducts(store, ingredients)
     /**
      * The list of the week's picks (issue 474), which suggests what the account eats often to stock up on (issue 475).
      */
@@ -40,9 +42,10 @@ class ShoppingScope(
         weekOffers = { start, stores -> WeekOffers.of(prices, ingredients, start, stores) },
         productImages = { prices.productImages(ingredients) },
         eatenOften = EatenOften(ingredients, daysLogged, today),
+        chosen = products::byFood,
     )
     /** The foods the account uses, for the night's fetch of their products at the stores ([FoodsInUse], issue 690). */
     val foodsInUse = FoodsInUse(week, ingredients, today)
     private val ticking = Ticking(store, shops, PriceHistory(PriceStore(db))::offered, today)
-    val weekChanges = WeekShoppingChanges(store, week, ticking, OwnItems(store), ingredients)
+    val weekChanges = WeekShoppingChanges(store, week, ticking, OwnItems(store), ingredients, products)
 }

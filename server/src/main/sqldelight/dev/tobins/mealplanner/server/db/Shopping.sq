@@ -77,3 +77,67 @@ UPDATE shoppingExtra SET boughtWeek = NULL WHERE userId = :userId AND id = :id A
 
 deleteExtra:
 DELETE FROM shoppingExtra WHERE userId = ? AND id = ?;
+
+-- The product an account takes for one of its foods on the shopping list (issue 711): a store's product as the comparison
+-- of products stored it (searchedProduct, ProductSearch.sq), kept for every week until it is changed or cleared. The
+-- account's own: the stored products stay shared and hold no choice, and a choice keeps no stored product. The other
+-- columns copy what the row shows of the product, refreshed as the list shows it, so that the row still names it with
+-- its last price when the stored products no longer hold it. Its rows go with their account and with their food.
+CREATE TABLE shoppingProduct (
+    userId INTEGER NOT NULL REFERENCES appUser(id) ON DELETE CASCADE,
+    ingredientId INTEGER NOT NULL REFERENCES ingredient(id) ON DELETE CASCADE,
+    store TEXT NOT NULL,                  -- Store: AH, JUMBO
+    productId TEXT NOT NULL,              -- the store's own number, as searchedProduct.productId
+    name TEXT NOT NULL,
+    packSize TEXT,                        -- as the store writes it
+    packGrams REAL,
+    packMl REAL,
+    pieces INTEGER,
+    priceEur REAL,                        -- the regular price of one pack
+    priceAt INTEGER NOT NULL,             -- epoch seconds: when priceEur was known
+    imageUrl TEXT,
+    PRIMARY KEY (userId, ingredientId)
+);
+
+-- The account's chosen products, each with what the stored products say of it now: the stored* columns are NULL when
+-- they no longer hold it. A stored product's price is as of the later of its values' fetch (storedValuesAt) and the
+-- latest stored list that has it (storedListedAt, NULL without one): each wrote the price.
+selectChosenProducts:
+SELECT c.ingredientId, c.store, c.productId, c.name, c.packSize, c.packGrams, c.packMl, c.pieces, c.priceEur, c.priceAt, c.imageUrl,
+    p.name AS storedName, p.packSize AS storedPackSize, p.packGrams AS storedPackGrams, p.packMl AS storedPackMl,
+    p.pieces AS storedPieces, p.priceEur AS storedPriceEur, p.promotion AS storedPromotion, p.imageUrl AS storedImageUrl,
+    p.valuesFetchedAt AS storedValuesAt, l.listedAt AS storedListedAt
+FROM shoppingProduct c
+LEFT JOIN searchedProduct p ON p.store = c.store AND p.productId = c.productId
+LEFT JOIN (
+    SELECT h.store, h.productId, max(s.fetchedAt) AS listedAt FROM productSearchHit h
+    JOIN productSearch s ON s.store = h.store AND s.word = h.word
+    GROUP BY h.store, h.productId
+) l ON l.store = c.store AND l.productId = c.productId
+WHERE c.userId = ?;
+
+-- A product as stored, for an account to choose; valuesFetchedAt and listedAt as above.
+selectStoredProduct:
+SELECT p.name, p.packSize, p.packGrams, p.packMl, p.pieces, p.priceEur, p.imageUrl, p.valuesFetchedAt, l.listedAt
+FROM searchedProduct p
+LEFT JOIN (
+    SELECT h.store, h.productId, max(s.fetchedAt) AS listedAt FROM productSearchHit h
+    JOIN productSearch s ON s.store = h.store AND s.word = h.word
+    GROUP BY h.store, h.productId
+) l ON l.store = p.store AND l.productId = p.productId
+WHERE p.store = ? AND p.productId = ?;
+
+-- A product chosen for a food, in place of one chosen before.
+upsertChosenProduct:
+INSERT OR REPLACE INTO shoppingProduct (userId, ingredientId, store, productId, name, packSize, packGrams, packMl, pieces, priceEur, priceAt, imageUrl)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- The copy of a chosen product brought up to date, only while the food's choice is still that product: a choice changed
+-- or cleared meanwhile stays as it is.
+updateChosenCopy:
+UPDATE shoppingProduct SET name = :name, packSize = :packSize, packGrams = :packGrams, packMl = :packMl, pieces = :pieces,
+    priceEur = :priceEur, priceAt = :priceAt, imageUrl = :imageUrl
+WHERE userId = :userId AND ingredientId = :ingredientId AND store = :store AND productId = :productId;
+
+deleteChosenProduct:
+DELETE FROM shoppingProduct WHERE userId = ? AND ingredientId = ?;

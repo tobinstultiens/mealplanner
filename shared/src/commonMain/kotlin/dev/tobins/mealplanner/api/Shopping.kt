@@ -36,7 +36,8 @@ data class ShoppingItem(
     /**
      * Euros the needed amount costs at the regular price (AH's, or one set by hand in the
      * catalogue): what an offer's saving is measured against, with [Offer.paidShare]. Null when the
-     * ingredient has no regular price or the amount isn't known in grams.
+     * ingredient has no regular price or the amount isn't known in grams. On a row of the week's list whose food has a
+     * chosen product: what the row costs at that product ([ShoppingProduct.price]).
      */
     val regularPrice: Double? = null,
     /**

@@ -129,8 +129,11 @@ object PackSize {
         return packs
     }
 
-    /** Whole packs; a hair over a whole number (rounding in the sums) does not call for one more. */
-    private fun packsFor(ratio: Double): Int? = ceil(ratio - 1e-9).takeIf { it.isFinite() && it <= MAX_PACKS }?.toInt()?.coerceAtLeast(1)
+    /**
+     * The whole packs for [ratio], the need divided by a pack, at least one; a hair over a whole number (rounding in the
+     * sums) does not call for one more. Null for more packs than a misread size would give ([MAX_PACKS]).
+     */
+    fun packsFor(ratio: Double): Int? = ceil(ratio - 1e-9).takeIf { it.isFinite() && it <= MAX_PACKS }?.toInt()?.coerceAtLeast(1)
 
     /** More packs than this to cover one item means the size was misread, not that they are needed. */
     private const val MAX_PACKS = 100_000.0

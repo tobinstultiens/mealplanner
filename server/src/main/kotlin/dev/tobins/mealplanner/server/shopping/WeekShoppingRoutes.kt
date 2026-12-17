@@ -2,6 +2,7 @@ package dev.tobins.mealplanner.server.shopping
 
 import dev.tobins.mealplanner.api.ShoppingCheck
 import dev.tobins.mealplanner.api.ShoppingExtraInput
+import dev.tobins.mealplanner.api.ShoppingProductInput
 import dev.tobins.mealplanner.api.ShoppingRowKey
 import dev.tobins.mealplanner.server.user
 import io.ktor.http.HttpStatusCode
@@ -16,8 +17,8 @@ import io.ktor.server.routing.put
 import io.ktor.server.routing.route
 
 /**
- * The shopping list of the week's picks (issue 474) with its suggestions to stock up (issue 475), each route answering
- * the week's [dev.tobins.mealplanner.api.WeekShopping].
+ * The shopping list of the week's picks (issue 474) with its suggestions to stock up (issue 475) and the products taken
+ * for its foods (issue 711), each route answering the week's [dev.tobins.mealplanner.api.WeekShopping].
  */
 fun Route.weekShoppingRoutes() {
     route("/api/shopping/{weekStart}") {
@@ -45,6 +46,14 @@ fun Route.weekShoppingRoutes() {
 
         // Dismisses a suggestion to stock up for this week.
         delete("/stock-up/{ingredientId}") { call.respond(call.user.shopping.weekChanges.dismissStockUp(call.weekStart(), call.ingredientId())) }
+
+        // Takes a store's product for a food, every week, in place of one taken before (issue 711).
+        put("/product/{ingredientId}") {
+            call.respond(call.user.shopping.weekChanges.chooseProduct(call.weekStart(), call.ingredientId(), call.receive<ShoppingProductInput>()))
+        }
+
+        // Takes the plain food again.
+        delete("/product/{ingredientId}") { call.respond(call.user.shopping.weekChanges.clearProduct(call.weekStart(), call.ingredientId())) }
     }
 }
 

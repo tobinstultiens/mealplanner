@@ -352,6 +352,8 @@ from Jumbo per word.
 The tables can be emptied at any time without losing anything: the next word asked is fetched from the store again.
 The accounts' verdicts on the products ("Good", "Fine", "Not again" in `productVerdict`, issue 681) are the accounts' own
 data and not among these tables: emptying the three leaves them, and they show again when a word lists their products.
+So are the products the accounts take for their foods on the shopping list (`shoppingProduct`, issue 711): emptied, the
+rows keep naming them with the last price the list showed and from when, until a word lists them again.
 As the database's owner (see "Which user" under "Backing up the database"):
 
     sudo -u '#<uid>' sqlite3 -cmd '.timeout 10000' <docker_config_dir>/mealplanner/mealplanner.db \
