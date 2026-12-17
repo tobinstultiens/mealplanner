@@ -610,9 +610,9 @@ internal class RecipeEditorState(
     /**
      * "Use in the recipe" on a store's [product] in the comparison: its amount sheet opens, or for "Another food" the row's
      * sheet with it, as a scanned store's product does ([pickProduct]); it is made one of the account's foods only when it is
-     * added. A product already saved as one of the account's foods from the comparison ([savedFood]) is that food, not a
-     * second one; when the editor does not have it yet, the account's foods are read again first. Nothing happens for a
-     * product that cannot be counted ([comparedFood]).
+     * added. A product that is one of the account's foods already ([savedFood]: saved from the comparison, or before it, as
+     * the server says, issue 715) is that food, not a second one; when the editor does not have it yet, the account's foods
+     * are read again first. Nothing happens for a product that cannot be counted ([comparedFood]).
      */
     fun useCompared(product: ComparedProduct, savedFood: Long?) {
         if (comparing == null || searching == null || busy) return

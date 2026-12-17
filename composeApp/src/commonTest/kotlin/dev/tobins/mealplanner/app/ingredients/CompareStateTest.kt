@@ -423,6 +423,39 @@ class CompareStateTest {
         assertEquals(1, screen.server.sent.size, "saved once")
     }
 
+    /**
+     * Issue 715: a product the server says is one of the account's foods already ([ComparedProduct.ingredientId]) is that food
+     * from the start, as one saved here is: it is not saved again, and one without values can still be used as that food.
+     */
+    @Test
+    fun aProductThatIsAFoodAlreadyIsThatFoodAndIsNotSavedAgain() = runTest {
+        val screen = screen()
+        screen.state.type("wraps")
+        screen.state.search()
+        runCurrent()
+        screen.server.answer(Store.AH, ahAnswer.copy(products = listOf(plain, protein, noValues.copy(ingredientId = 12))))
+        screen.server.answer(Store.JUMBO, jumboAnswer.copy(products = listOf(lowCarb.copy(ingredientId = 9), wholegrain, jumboPlain)))
+        runCurrent()
+        val listed = screen.state.listed.associateBy { it.key }
+
+        assertEquals(9L, screen.state.foodOf(listed.getValue("JUMBO:4")))
+        assertNull(screen.state.foodOf(listed.getValue("AH:1")))
+        screen.state.save(listed.getValue("JUMBO:4"))
+        advanceUntilIdle()
+        assertEquals(emptyList(), screen.server.sent, "no second food")
+        assertEquals(emptyList(), screen.said)
+
+        val withoutValues = listed.getValue("AH:3")
+        assertFalse(screen.state.canSave(withoutValues))
+        assertTrue(screen.state.counted(withoutValues), "it is a food of the account, which a recipe can count")
+        assertFalse(screen.state.counted(listed.getValue("AH:1").copy(basis = null)))
+
+        // Saved here, the food it became is the one this visit knows.
+        screen.state.save(listed.getValue("AH:1"))
+        advanceUntilIdle()
+        assertEquals(70L, screen.state.foodOf(listed.getValue("AH:1")))
+    }
+
     @Test
     fun anAhProductKeepsItsSourceAndOneWithoutValuesCannotBeSaved() = runTest {
         val input = comparedFood(protein, emptyList(), Strings.English)!!

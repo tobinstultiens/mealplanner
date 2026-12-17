@@ -118,8 +118,9 @@ import kotlin.math.roundToLong
 
 /**
  * The main button of a product's sheet, by where the comparison was opened from: its [label], in the texts of the feature
- * that opened it, and what a press does ([use]: the product, and the account's food it was saved as from here, if it was).
- * [countedOnly]: offered only for a product that can be counted as a food ([CompareState.canSave]), as a recipe needs.
+ * that opened it, and what a press does ([use]: the product, and the account's food it already is, if it is one:
+ * [CompareState.foodOf]). [countedOnly]: offered only for a product that can be counted as a food ([CompareState.counted]),
+ * as a recipe needs.
  */
 internal class CompareUse(
     val label: Msg,
@@ -290,7 +291,7 @@ private fun ProductList(state: CompareState) {
                     divider = index > 0 || notes.isNotEmpty() || empty != null,
                     heading = index == firstDisliked,
                     ticked = row.product.key in state.ticked,
-                    saved = row.product.key in state.saved,
+                    saved = state.foodOf(row.product) != null,
                     noPiece = state.perPieceShown && !row.perPiece && row.values != null,
                     onOpen = { state.open(row.product.key) },
                     onTick = { state.tick(row.product.key) },
@@ -739,7 +740,7 @@ private fun ProductSheet(state: CompareState, row: CompareRow, use: CompareUse?)
         }
         Verdicts(product.verdict) { state.judge(product.key, it) }
         when {
-            product.key in state.saved -> Box(
+            state.foodOf(product) != null -> Box(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.appColors.softGreen),
                 contentAlignment = Alignment.Center,
             ) { Text(t(IngredientsMsg.COMPARE_IN_YOUR_FOODS), Modifier.padding(horizontal = 16.dp), style = text(14, FontWeight.SemiBold), color = MaterialTheme.appColors.onSoftGreen) }
@@ -748,8 +749,8 @@ private fun ProductSheet(state: CompareState, row: CompareRow, use: CompareUse?)
             }
             else -> Text(t(IngredientsMsg.COMPARE_CANNOT_SAVE), style = text(13).copy(lineHeight = 18.sp), color = colors.onSurfaceVariant)
         }
-        if (use != null && (!use.countedOnly || state.canSave(product))) {
-            PrimaryButton({ use.use(product, state.saved[product.key]) }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = state.saving == null) {
+        if (use != null && (!use.countedOnly || state.counted(product))) {
+            PrimaryButton({ use.use(product, state.foodOf(product)) }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = state.saving == null) {
                 Text(t(use.label), style = text(15, FontWeight.Bold))
             }
         }
