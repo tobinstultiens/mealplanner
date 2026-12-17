@@ -102,6 +102,10 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     EDITOR_PIECE("piece", "stuk"),
     EDITOR_ADD_TO_RECIPE("Add to the recipe", "Aan het recept toevoegen"),
     EDITOR_CHANGE_AMOUNT("Change the amount", "Hoeveelheid wijzigen"),
+    EDITOR_ANOTHER_FOOD("Another food", "Ander voedingsmiddel"),
+    EDITOR_ROW_GROUP("Group: {0}", "Groep: {0}"),
+    EDITOR_NO_GROUP("No group", "Geen groep"),
+    EDITOR_MOVE_TO_GROUP("Group: {0}. Move to another group", "Groep: {0}. Naar een andere groep"),
     EDITOR_REMOVE_FROM_RECIPE("Remove from the recipe", "Uit het recept verwijderen"),
 
     // --- A recipe's time (issue 538), on its page, in "My recipes" and in the editor's field; a number and its unit never on two lines

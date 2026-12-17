@@ -323,8 +323,28 @@ internal class RecipeEditorState(
         if (searching != null) searching = query
     }
 
-    /** Closes the sheet that is open, search or amount, and changes nothing ("Cancel", Back, a tap beside it). */
+    /**
+     * "Another food" in the sheet of a row in the recipe: the search opens over it, and a food chosen there comes back to the
+     * same row's sheet ([pick]). The row's sheet waits as it is ([amount]); nothing changes in the recipe until "Change the amount".
+     */
+    fun anotherFood() {
+        if (amount?.changing != true) return
+        searching = ""
+        loadUsedLately()
+    }
+
+    /** Whether the open search chooses another food for the row of [amount] rather than a food to add. */
+    val choosingAnother: Boolean get() = searching != null && amount?.changing == true
+
+    /**
+     * Closes the sheet that is open and changes nothing ("Cancel", Back, a tap beside it): the search of "Another food" goes
+     * back to its row's sheet; any other closes.
+     */
     fun closeSheets() {
+        if (choosingAnother) {
+            searching = null
+            return
+        }
         searching = null
         amount = null
     }
@@ -358,7 +378,9 @@ internal class RecipeEditorState(
     /** The amount sheet for [found], picked in the search: in the amount typed with it ("400 ml"), else the one it starts in. */
     fun pick(found: Found) {
         val query = searching.orEmpty()
-        amount = IngredientAmount.adding(found, ingredients.orEmpty(), typedLine(query)?.copy(text = ""))
+        val row = amount
+        amount = if (choosingAnother && row != null) row.withFood(found, ingredients.orEmpty())
+        else IngredientAmount.adding(found, ingredients.orEmpty(), typedLine(query)?.copy(text = ""))
         searching = null
     }
 
@@ -366,7 +388,8 @@ internal class RecipeEditorState(
     fun pickMade(made: Ingredient) {
         catalogue = Load.Ready(ingredients.orEmpty().filter { it.id != made.id } + made)
         searching = null
-        amount = IngredientAmount.adding(Found.Mine(made), ingredients.orEmpty())
+        val row = amount?.takeIf { it.changing }
+        amount = row?.withFood(Found.Mine(made), ingredients.orEmpty()) ?: IngredientAmount.adding(Found.Mine(made), ingredients.orEmpty())
     }
 
     /** The one-press row: [line] typed with [found] added as it reads, and the sheet closes. */
@@ -387,6 +410,9 @@ internal class RecipeEditorState(
         amount = amount?.let(change)
     }
 
+    /** The groups a row can be moved to in its sheet: the recipe's headings, in their order; none when it has no groups. */
+    val groupNames: List<String> get() = (draft.rows.mapNotNull { it.group } + draft.groups).distinct()
+
     /**
      * "Add to the recipe" or "Change the amount": the row goes into the draft as the sheet has it, and the sheet closes. A
      * NEVO food is made an ingredient of the account first; when that fails it is said and the sheet stays open.
@@ -394,8 +420,21 @@ internal class RecipeEditorState(
     fun confirmAmount() {
         val sheet = amount?.takeIf { it.ready } ?: return
         if (sheet.changing) {
-            draft = draft.changing(sheet.row.key) { sheet.row }
-            amount = null
+            val newFood = sheet.newFood
+            if (newFood == null) {
+                draft = draft.changing(sheet.row.key) { sheet.row }
+                amount = null
+            } else if (!busy) {
+                // Another food of the food table: an ingredient of the account first, as when one is added.
+                busy = true
+                scope.launch {
+                    ingredientOf(Found.NewFood(newFood))?.let { made ->
+                        draft = draft.changing(sheet.row.key) { sheet.row.copy(ingredientId = made.id) }
+                        amount = null
+                    }
+                    busy = false
+                }
+            }
         } else {
             adding(sheet)
         }

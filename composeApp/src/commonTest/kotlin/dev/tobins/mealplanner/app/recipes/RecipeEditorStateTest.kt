@@ -518,6 +518,96 @@ class RecipeEditorStateTest {
     }
 
     @Test
+    fun aRowIsGivenAnotherFoodWithItsAmountAndWordsKeptAndNothingChangesBeforeChangeTheAmount() = runTest {
+        val screen = adding()
+        screen.server.read = listOf(rice.id, oil.id)
+        screen.state.load()
+        screen.state.paste("200 g rice\n2 el olijfolie")
+        advanceUntilIdle()
+        val (riceRow, oilRow) = screen.state.draft.rows
+        val before = screen.state.draft
+
+        // "Another food" opens the search over the row's sheet; Cancel goes back to the sheet as it was.
+        screen.state.openRow(riceRow.key)
+        screen.state.anotherFood()
+        assertTrue(screen.state.choosingAnother)
+        screen.state.closeSheets()
+        assertNull(screen.state.searching)
+        assertEquals(riceRow, screen.state.amount!!.row)
+
+        // The egg in the rice's place: 200 g stays, and so do the recipe's words; the recipe changes only on "Change the amount".
+        screen.state.anotherFood()
+        screen.state.pick(Found.Mine(egg))
+        val sheet = screen.state.amount!!
+        assertEquals(listOf("200", "g", "rice", egg.id), listOf(sheet.row.amount, sheet.row.unit, sheet.row.text, sheet.row.ingredientId))
+        assertEquals(riceRow.key, sheet.row.key)
+        assertEquals(before, screen.state.draft)
+        screen.state.confirmAmount()
+        assertEquals(egg.id, screen.state.draft.rows[0].ingredientId)
+        assertEquals(listOf(oilRow), screen.state.draft.rows.drop(1))
+        // 200 g of egg at 100 kcal per 100 g and the oil, in two servings.
+        assertEquals(100 + TBSP_G, screen.numbers().perServing.kcal, 1e-6)
+        assertFalse("linkText" in screen.server.asked, "the word is not linked to the new food, as the row's dialog did not")
+
+        // A unit that still counts for the new food stays: 2 tbsp of oil given to the egg is 2 tbsp of egg.
+        screen.state.openRow(oilRow.key)
+        screen.state.anotherFood()
+        screen.state.pick(Found.Mine(egg))
+        assertEquals(listOf("2", "tbsp", "olijfolie"), screen.state.amount!!.row.let { listOf(it.amount, it.unit, it.text) })
+    }
+
+    @Test
+    fun aRowIsMovedToAnotherGroupInItsSheet() = runTest {
+        val screen = adding()
+        screen.server.read = listOf(oil.id, rice.id)
+        screen.state.load()
+        screen.state.paste("# Sauce\n2 el olijfolie\n# Base\n200 g rice")
+        advanceUntilIdle()
+        assertEquals(listOf("Sauce", "Base"), screen.state.groupNames)
+        val oilRow = screen.state.draft.rows.first()
+
+        screen.state.openRow(oilRow.key)
+        screen.state.changeAmount { it.inGroup("Base") }
+        assertEquals("Sauce", screen.state.draft.rows.first().group, "not before Change the amount")
+        screen.state.confirmAmount()
+        assertEquals(listOf("Base", "Base"), screen.state.draft.rows.map { it.group })
+
+        screen.state.openRow(oilRow.key)
+        screen.state.changeAmount { it.inGroup(null) }
+        screen.state.confirmAmount()
+        assertNull(screen.state.draft.rows.first { it.key == oilRow.key }.group)
+    }
+
+    @Test
+    fun aRecipeWithoutGroupsHasNoneToMoveTo() = runTest {
+        val screen = adding()
+        screen.server.read = listOf(rice.id)
+        screen.state.load()
+        screen.state.paste("200 g rice")
+        advanceUntilIdle()
+        assertEquals(emptyList(), screen.state.groupNames)
+    }
+
+    @Test
+    fun aFoodOfTheFoodTableGivenToARowBecomesAnIngredientOnChangeTheAmount() = runTest {
+        val screen = adding()
+        screen.server.read = listOf(rice.id)
+        screen.state.load()
+        screen.state.paste("200 g rice")
+        advanceUntilIdle()
+        val row = screen.state.draft.rows.single()
+        screen.state.openRow(row.key)
+        screen.state.anotherFood()
+        screen.state.pick(Found.NewFood(oats))
+        assertEquals(emptyList(), screen.server.made, "nothing made before Change the amount")
+        screen.state.confirmAmount()
+        advanceUntilIdle()
+        val made = screen.state.ingredients!!.single { it.name == "Oats" }
+        assertEquals(listOf(made.id, "200"), screen.state.draft.rows.single().let { listOf(it.ingredientId, it.amount) })
+        assertNull(screen.state.amount)
+    }
+
+    @Test
     fun aSheetCancelledChangesNothing() = runTest {
         val screen = adding()
         screen.server.read = listOf(rice.id)
@@ -569,6 +659,16 @@ class RecipeEditorStateTest {
         val back = again(screen)
         assertEquals("175", back.state.amount!!.row.amount)
         assertEquals(rice, back.state.amount!!.food)
+
+        // "Another food" open over a row's sheet, with a word typed.
+        screen.state.confirmAmount()
+        screen.state.openRow(screen.state.draft.rows.single().key)
+        screen.state.anotherFood()
+        screen.state.search("eg")
+        val over = again(screen)
+        assertTrue(over.state.choosingAnother)
+        assertEquals("eg", over.state.searching)
+        assertEquals("175", over.state.amount!!.row.amount)
     }
 
     @Test

@@ -99,6 +99,31 @@ data class IngredientAmount(
         else -> copy(row = row.inUnit(chip.unit, food).copy(amount = amountText(chip.amount), converted = null))
     }
 
+    /**
+     * The sheet of the same row with another food ("Another food", issue 639), of which nothing is in the recipe until
+     * "Change the amount". The amount and unit stay when they count for the new food ("300 g", "2 tbsp" of another oil); a
+     * unit that does not ("1 lemon" given to olive oil) becomes what it weighed, in the new food's base unit (100 g), and one
+     * whose weight is not known either the amount the new food starts in. The recipe's own words stay the row's, unless the
+     * row was named after its food, which it then is after the new one, as the row's dialog did.
+     */
+    fun withFood(found: Found, catalogue: List<Ingredient>): IngredientAmount {
+        val (next, made) = when (found) {
+            is Found.Mine -> found.ingredient to null
+            is Found.NewFood -> newIngredient(found.food, catalogue) to found.food
+        }
+        val text = if (row.text.isBlank() || row.text == food.name) next.name else row.text
+        val kept = row.copy(ingredientId = next.id, text = text, converted = null)
+        val nextBase = if (next.values?.basis == FoodBasis.PER_100_ML) "ml" else "g"
+        val weighed = row.amountValue?.let { weightOf(it, row.unit ?: PIECE) }
+            ?.let { kept.copy(amount = amountText(it), unit = baseUnit).inUnit(nextBase, next).copy(converted = null) }
+        val starting = startingAmount(next).let { (amount, unit) -> kept.copy(amount = amountText(amount), unit = unit) }
+        val moved = listOfNotNull(kept, weighed, starting).first { it.count(next) == RowCount.COUNTED || it === starting }
+        return copy(food = next, newFood = made, row = moved, opened = moved)
+    }
+
+    /** The row under [group] (a heading of the recipe; null for none), which "Change the amount" moves it to. */
+    fun inGroup(group: String?): IngredientAmount = copy(row = row.copy(group = group))
+
     /** What [amount] of [unit] of the food weighs in the [baseUnit]; null when that is not known. */
     private fun weightOf(amount: Double, unit: String): Double? {
         val converted = DraftRow(0, amountText(amount), unit, row.text, food.id, null).inUnit(baseUnit, food).converted

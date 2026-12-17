@@ -606,7 +606,8 @@ enum class Shot(
     // with the foods used lately; an amount and a food typed, with the row that adds them in one press above the foods
     // found; a word that finds nothing. The amount sheet of a food picked (the chicken, which starts as one fillet of its
     // known weight); of a counted row pressed (the spinach in grams), with "Remove from the recipe"; and of a row with a unit
-    // of its own (the taken stew's "1 lemon"), which opens in it. The editor's own picture above shows the recipe's own
+    // of its own (the taken stew's "1 lemon"), which opens in it. A row of the stew, which has groups, has "Another food" and its
+    // group in its sheet; "Another food" opens the search over it. The editor's own picture above shows the recipe's own
     // words ("juiced") under the lemon's name. Each in both languages.
     RECIPE_EDITOR_SEARCH(
         writing = true, inApp = true, heightDp = 800, profile = sampleProfile, shows = "None yet",
@@ -653,6 +654,14 @@ enum class Shot(
     RECIPE_EDITOR_AMOUNT_CHANGE_NL(
         writing = true, dutch = true, inApp = true, heightDp = 1100, profile = sampleProfile, shows = "coriander",
         taps = listOf("Spinach" to "Hoeveelheid wijzigen"), content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) },
+    ),
+    RECIPE_EDITOR_ANOTHER_FOOD(
+        writing = true, inApp = true, heightDp = 1100, profile = sampleProfile, shows = "coriander",
+        taps = listOf("Spinach" to "Change the amount", "Another food" to "Used lately"), content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) },
+    ),
+    RECIPE_EDITOR_ANOTHER_FOOD_NL(
+        writing = true, dutch = true, inApp = true, heightDp = 1100, profile = sampleProfile, shows = "coriander",
+        taps = listOf("Spinach" to "Hoeveelheid wijzigen", "Ander voedingsmiddel" to "Laatst gebruikt"), content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) },
     ),
     RECIPE_EDITOR_AMOUNT_OWN_UNIT(
         writing = true, inApp = true, heightDp = 1100, profile = sampleProfile, shows = "coriander",

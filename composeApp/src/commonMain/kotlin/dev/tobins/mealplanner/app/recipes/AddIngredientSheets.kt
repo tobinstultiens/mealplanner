@@ -29,12 +29,17 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -152,8 +157,11 @@ internal fun SearchSheet(state: RecipeEditorState, api: ApiClient, onNewProduct:
     val shown = if (words.isEmpty()) state.usedLately.map(Found::Mine) else found
     val field = remember { FocusRequester() }
     LaunchedEffect(Unit) { field.requestFocus() }
-    BottomSheet(t(RecipesMsg.EDITOR_ADD_INGREDIENT), state::closeSheets) {
-        SheetTitle(t(RecipesMsg.EDITOR_ADD_INGREDIENT), state::closeSheets)
+    // "Another food" for a row in the recipe: the same search, which goes back to the row's sheet and adds nothing itself.
+    val another = state.choosingAnother
+    val title = t(if (another) RecipesMsg.EDITOR_ANOTHER_FOOD else RecipesMsg.EDITOR_ADD_INGREDIENT)
+    BottomSheet(title, state::closeSheets) {
+        SheetTitle(title, state::closeSheets)
         AppTextField(
             query, state::search,
             onCard = true,
@@ -166,12 +174,12 @@ internal fun SearchSheet(state: RecipeEditorState, api: ApiClient, onNewProduct:
         failed?.takeIf { words.length >= 2 }?.let {
             Text(failureSentence(it, RecipesMsg.EDITOR_SEARCH_FAILED), Modifier.padding(top = 8.dp), style = text(13), color = MaterialTheme.colorScheme.error)
         }
-        quick?.let { (line, food) ->
+        quick?.takeUnless { another }?.let { (line, food) ->
             QuickRow(line, food, catalogue, enabled = !state.busy) { state.addQuick(line, food) }
         }
         val label = when {
             words.isEmpty() -> RecipesMsg.EDITOR_USED_LATELY.takeIf { shown.isNotEmpty() }
-            quick != null -> RecipesMsg.EDITOR_OTHER_FOOD
+            quick != null && !another -> RecipesMsg.EDITOR_OTHER_FOOD
             else -> RecipesMsg.EDITOR_FOODS_FOUND.takeIf { shown.isNotEmpty() }
         }
         label?.let { Text(t(it), Modifier.padding(top = 10.dp, bottom = 6.dp), style = text(12, FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -263,6 +271,8 @@ private fun NothingFound(word: String, onNewProduct: (String) -> Unit) {
 internal fun AmountSheet(state: RecipeEditorState, byId: Map<Long, Ingredient>) {
     val t = LocalStrings.current
     val sheet = state.amount ?: return
+    // Under the search of "Another food", which comes back to it.
+    if (state.searching != null) return
     val food = sheet.food
     val colors = MaterialTheme.colorScheme
     val app = MaterialTheme.appColors
@@ -298,6 +308,7 @@ internal fun AmountSheet(state: RecipeEditorState, byId: Map<Long, Ingredient>) 
                 val after = sheet.servingAfter(state.draft, byId)
                 Text(t(RecipesMsg.EDITOR_SERVING_BECOMES, after.kcal.roundToLong()), style = text(12), color = colors.onSurfaceVariant)
             }
+            if (sheet.changing) RowChoices(sheet, state.groupNames, state::anotherFood) { group -> state.changeAmount { it.inGroup(group) } }
             if (sheet.changing) {
                 Button(
                     state::removeAmountRow,
@@ -311,6 +322,46 @@ internal fun AmountSheet(state: RecipeEditorState, byId: Map<Long, Ingredient>) 
             }
         }
     }
+}
+
+/**
+ * What else a row in the recipe can change in its sheet, quietly under the numbers (issue 639, the owner's "Add both to the
+ * sheet"): "Another food", and, when the recipe has [groups], the row's group with a menu of the others and "No group".
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RowChoices(sheet: IngredientAmount, groups: List<String>, onAnotherFood: () -> Unit, onGroup: (String?) -> Unit) {
+    val t = LocalStrings.current
+    val green = MaterialTheme.appColors.greenText
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        QuietChoice(t(RecipesMsg.EDITOR_ANOTHER_FOOD), green, onAnotherFood)
+        if (groups.isNotEmpty()) {
+            Box {
+                var open by remember { mutableStateOf(false) }
+                val group = sheet.row.group ?: t(RecipesMsg.EDITOR_NO_GROUP)
+                QuietChoice(t(RecipesMsg.EDITOR_ROW_GROUP, group) + " ▾", green, { open = true }, t(RecipesMsg.EDITOR_MOVE_TO_GROUP, group))
+                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                    (groups.map { it to it } + (null to t(RecipesMsg.EDITOR_NO_GROUP))).forEach { (choice, name) ->
+                        DropdownMenuItem(
+                            text = { Text(name, fontWeight = if (choice == sheet.row.group) FontWeight.Bold else null) },
+                            onClick = { open = false; onGroup(choice) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A quiet choice of the sheet: its words in [color], at least 44 high to press, read as [description] when given. */
+@Composable
+private fun QuietChoice(words: String, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit, description: String? = null) {
+    Box(
+        Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onClick)
+            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
+            .padding(horizontal = 6.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) { Text(words, style = text(14, FontWeight.SemiBold), color = color) }
 }
 
 /** A chip's words: `100 g`, `2 tbsp · 27 g`, `can · 400 ml`, `1 piece · 60 g`. */

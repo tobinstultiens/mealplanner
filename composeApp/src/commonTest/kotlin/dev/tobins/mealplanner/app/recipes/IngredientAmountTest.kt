@@ -137,6 +137,35 @@ class IngredientAmountTest {
     }
 
     @Test
+    fun anotherFoodKeepsTheAmountWhereItCountsAndElseWhatItWeighed() {
+        // 300 g of chicken given to the coconut milk: 300 of its unit, ml, would not be grams; the weight carries over as is.
+        val chickenRow = DraftRow(3, "300", "g", "chicken thighs", chicken.id, "Stew")
+        val toLemon = IngredientAmount.changing(chickenRow, chicken).withFood(Found.Mine(lemon), catalogue)
+        assertEquals(listOf("300", "g", "chicken thighs", lemon.id, "Stew"), toLemon.row.let { listOf(it.amount, it.unit, it.text, it.ingredientId, it.group) })
+        assertTrue(toLemon.changing)
+        assertEquals(3, toLemon.row.key)
+
+        // "1 lemon" given to the olive oil: a lemon is no unit of oil, so what it weighed, 100 g.
+        val lemonRow = DraftRow(5, "1", "lemon", "juiced", lemon.id, null)
+        val toOil = IngredientAmount.changing(lemonRow, lemon).withFood(Found.Mine(oil), catalogue)
+        assertEquals(listOf("100", "g", "juiced"), toOil.row.let { listOf(it.amount, it.unit, it.text) })
+        assertEquals(900.0, toOil.adds()!!.kcal, 1e-9)
+        assertEquals(listOf("g"), toOil.chips.map { it.name }, "no chip of the lemon's unit any more")
+
+        // A row named after its food is named after the new one.
+        val named = DraftRow(6, "150", "g", "Lemon", lemon.id, null)
+        val toChicken = IngredientAmount.changing(named, lemon).withFood(Found.Mine(chicken), catalogue)
+        assertEquals(listOf("150", "g", "Chicken thigh fillet"), toChicken.row.let { listOf(it.amount, it.unit, it.text) })
+    }
+
+    @Test
+    fun aRowsGroupIsChangedInItsSheet() {
+        val sheet = IngredientAmount.changing(DraftRow(1, "100", "g", "chicken", chicken.id, "Stew"), chicken)
+        assertEquals("To serve", sheet.inGroup("To serve").row.group)
+        assertNull(sheet.inGroup(null).row.group)
+    }
+
+    @Test
     fun anAmountAndAFoodTypedIntoTheSearchAreReadAsAPastedLine() {
         assertEquals(RecipeLineInput(400.0, "ml", "coconut milk"), typedLine("400 ml coconut milk"))
         assertEquals(RecipeLineInput(2.0, "tbsp", "olijfolie"), typedLine("2 el olijfolie"))

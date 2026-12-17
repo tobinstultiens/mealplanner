@@ -316,6 +316,38 @@ class RecipeEditorScreenTest {
         waitForRow("Chicken thigh fillet", "300 g", 540)
     }
 
+    /**
+     * "Another food" in a counted row's sheet: the search opens over it and is kept over a re-created activity; a food
+     * chosen comes back to the same row's sheet with its amount, and "Change the amount" gives the row that food.
+     */
+    @Test
+    fun aCountedRowIsGivenAnotherFoodFromItsSheetWithItsAmountKept() {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            CompositionLocalProvider(LocalStrings provides Strings.English) { RecipeEditorScreen(api, null, onDone = { saved = it }, onCancel = {}) }
+        }
+        waitFor("Name")
+        name("Bowl")
+        addLine("300 g spinazie")
+        openCounted("Spinach")
+        waitInSheet(hasText("Change the amount"))
+        compose.onNode(hasText("Another food") and hasClickAction() and inSheet).performScrollTo().performClick()
+        searchField.performTextReplacement("kip")
+        val chicken = hasText("Chicken thigh fillet") and hasClickAction()
+        waitInSheet(chicken)
+        restoration.emulateSavedInstanceStateRestore()
+
+        waitInSheet(chicken)
+        searchField.assert(hasText("kip"))
+        compose.onNode(chicken and inSheet).performClick()
+        // 300 g of chicken thigh: 540 kcal; the recipe changes only now.
+        waitInSheet(hasText("540 kcal · 54 g protein"))
+        waitForRow("Spinach", "300 g", 69)
+        compose.onNode(hasText("Change the amount") and inSheet).performScrollTo().performClick()
+        waitForRow("Chicken thigh fillet", "300 g", 540)
+        compose.onAllNodes(hasText("Spinach")).assertCountEquals(0)
+    }
+
     /** A word typed in the search and the sheet open are kept over a re-created activity too. */
     @Test
     fun aWordTypedInTheSearchSurvivesARecreatedActivity() {
