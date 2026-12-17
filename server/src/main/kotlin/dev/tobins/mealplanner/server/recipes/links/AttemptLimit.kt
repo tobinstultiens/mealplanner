@@ -5,8 +5,9 @@ import java.time.Instant
 
 /**
  * At most [max] attempts per key in any [window], kept in memory: a restart forgets them, which costs little, as each
- * window is short. Not for two threads at once: [RecipeLinks] asks and takes in one go. It came with the requests for an
- * account (issue 314); since those went (issue 479) only the links use it.
+ * window is short. Not for two threads at once: [RecipeLinks] asks and takes in one go, and the comparison of products
+ * (`ProductComparisons`, issue 678) under its lock. It came with the requests for an account (issue 314), which went
+ * (issue 479).
  */
 class AttemptLimit(private val max: Int, private val window: Duration) {
     private val attempts = mutableMapOf<String, ArrayDeque<Instant>>()

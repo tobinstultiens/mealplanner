@@ -4,8 +4,11 @@ import dev.tobins.mealplanner.api.FoundProduct
 import dev.tobins.mealplanner.api.LabelSource
 import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.api.ProductHit
+import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.nutrition.Salt
 import dev.tobins.mealplanner.server.prices.offers.AhApp
+import dev.tobins.mealplanner.server.prices.offers.AhParser
+import dev.tobins.mealplanner.server.prices.offers.StoreImages
 import dev.tobins.mealplanner.server.prices.offers.ok
 import io.ktor.client.request.parameter
 import io.ktor.client.request.setBody
@@ -20,6 +23,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -27,22 +31,31 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import java.time.Duration
 
 /**
  * AH's products through its app API (issue 354; `docs/data-sources.md`, "Nutrition: a product's label"): the product
  * search for a name, the barcode route for the id of a barcode, and the app's GraphQL endpoint for a product's table,
- * which no REST route gives any more. Throws when AH does not answer or answers in a form that is not understood.
+ * which no REST route gives any more. The same calls give a word's products for the comparison (issue 678), [pause]
+ * apart. Throws when AH does not answer or answers in a form that is not understood.
  */
-class AhProducts(private val ah: AhApp) {
+class AhProducts(private val ah: AhApp, override val pause: Duration = PAUSE) : ProductSource {
+    override val store = Store.AH
+
     /** The products AH finds for [text], at most [SEARCH_SIZE]. */
-    suspend fun search(text: String): List<ProductHit> {
-        val body = ah.get("/mobile-services/product/search/v2") {
-            parameter("query", text)
-            parameter("sortOn", "RELEVANCE")
-            parameter("size", SEARCH_SIZE)
-        }.ok().bodyAsText()
-        return AhProductReader.hits(body)
-    }
+    suspend fun search(text: String): List<ProductHit> = AhProductReader.hits(searchAnswer(text))
+
+    /** The products AH finds for [word] with their prices and pictures, at most [SEARCH_SIZE]; their values take a call each. */
+    override suspend fun list(word: String): List<StoreListing> = AhProductReader.listings(searchAnswer(word))
+
+    override suspend fun values(listing: StoreListing): ProductValues =
+        AhProductReader.values(productAnswer(listing.valuesId.toInt()), listing.name, listing.packOf)
+
+    private suspend fun searchAnswer(text: String): String = ah.get("/mobile-services/product/search/v2") {
+        parameter("query", text)
+        parameter("sortOn", "RELEVANCE")
+        parameter("size", SEARCH_SIZE)
+    }.ok().bodyAsText()
 
     /** The product of [barcode] (digits only), as a search lists it; null when AH has none (404). */
     suspend fun barcode(barcode: String): ProductHit? {
@@ -57,20 +70,24 @@ class AhProducts(private val ah: AhApp) {
      * Product [id] with its table; null when AH has no such product. [packOf] says it is one item of a multi-pack sold
      * as one, which the answer says on: AH cannot tell from the item itself.
      */
-    suspend fun product(id: Int, packOf: Int? = null): FoundProduct? {
+    suspend fun product(id: Int, packOf: Int? = null): FoundProduct? = AhProductReader.product(productAnswer(id), packOf)
+
+    private suspend fun productAnswer(id: Int): String {
         val body = buildJsonObject {
             put("query", PRODUCT_QUERY)
             putJsonObject("variables") { put("productId", id) }
         }
-        val answer = ah.post("/graphql") {
+        return ah.post("/graphql") {
             contentType(ContentType.Application.Json)
             setBody(body.toString())
         }.ok().bodyAsText()
-        return AhProductReader.product(answer, packOf)
     }
 
     companion object {
         const val SEARCH_SIZE = 15
+
+        /** Between two calls of a comparison: longer than the weekly price lookup's 300 ms, as a word costs up to 16 in a row. */
+        val PAUSE: Duration = Duration.ofMillis(500)
 
         /** Only what is read; the fields were confirmed on 26 November 2026 (issue 339, step 0). */
         const val PRODUCT_QUERY = "query FetchProduct(\$productId: Int!) { product(id: \$productId) { id title brand salesUnitSize " +
@@ -108,11 +125,45 @@ object AhProductReader {
     }
 
     /**
+     * The products of a search answer as a comparison lists them (issue 678): each as [hit] reads it, with its number
+     * (`webshopId`, a multi-pack's own), its regular price (`priceBeforeBonus`, also while it is on offer; null when AH
+     * gives none, as for a product only sold online) and its picture.
+     */
+    fun listings(body: String): List<StoreListing> =
+        json.parseToJsonElement(body).jsonObject["products"]?.jsonArray.orEmpty().mapNotNull { element ->
+            val hit = hit(element) ?: return@mapNotNull null
+            val product = element.jsonObject
+            StoreListing(
+                productId = product.long("webshopId").toString(),
+                name = hit.name,
+                brand = hit.brand,
+                packSize = hit.netContent,
+                priceEur = (product["priceBeforeBonus"] as? JsonPrimitive)?.doubleOrNull,
+                imageUrl = StoreImages.accept(AhParser.image(product)),
+                valuesId = hit.id.toString(),
+                packOf = hit.packOf,
+            )
+        }
+
+    /**
      * The product of a GraphQL answer with its table per 100 g or 100 ml, salt as sodium; null for `data: null`, which is
      * how AH answers an id it does not have. A product without such a table (a bundle, one per portion only) comes with
      * no basis and no values: a table on another basis is not converted.
      */
-    fun product(body: String, packOf: Int? = null): FoundProduct? {
+    fun product(body: String, packOf: Int? = null): FoundProduct? = read(body, packOf)?.first
+
+    /**
+     * The values of a GraphQL answer as a comparison keeps them (issue 678): [product]'s table, and its pack with the
+     * pieces its texts or [title] (the name the search listed it by) count; of a multi-pack sold as one of [packOf] items,
+     * the answer being one item's, each item is a piece. An id AH does not have (`data: null`) gives none.
+     */
+    fun values(body: String, title: String, packOf: Int?): ProductValues {
+        val (product, packTexts) = read(body, packOf) ?: return ProductValues.NONE
+        return ProductValues(product.basis, product.per100, piecesOf(packTexts, title, packOf))
+    }
+
+    /** [product]'s answer with the texts of its pack, its net contents first: what [product] and [values] read. */
+    private fun read(body: String, packOf: Int?): Pair<FoundProduct, List<String>>? {
         val answer = json.parseToJsonElement(body).jsonObject
         check("data" in answer) { "AH's GraphQL answer has no data: ${answer["errors"] ?: body.take(200)}" }
         val product = answer["data"].objectOrNull()?.get("product").objectOrNull() ?: return null
@@ -123,8 +174,9 @@ object AhProductReader {
         val netContents = trade?.get("contents").objectOrNull()?.get("netContents")?.takeIf { it !is JsonNull }?.jsonArray.orEmpty()
             .mapNotNull { it.jsonPrimitive.contentOrNull }
         val values = table?.let(::values)
-        val pack = packOf(netContents + listOfNotNull(product.text("salesUnitSize")))
-        return FoundProduct(
+        val packTexts = netContents + listOfNotNull(product.text("salesUnitSize"))
+        val pack = packOf(packTexts)
+        val found = FoundProduct(
             source = LabelSource(LabelSource.Origin.AH, id.toString()).toString(),
             name = product.text("title") ?: error("AH's product has no title"),
             brand = product.text("brand"),
@@ -134,6 +186,7 @@ object AhProductReader {
             pack = if (packOf != null) pack?.copy(single = true) else pack,
             packOf = packOf,
         )
+        return found to packTexts
     }
 
     /** The eight values of a table, by their GS1 nutrient codes, and the names of those given that did not read. */

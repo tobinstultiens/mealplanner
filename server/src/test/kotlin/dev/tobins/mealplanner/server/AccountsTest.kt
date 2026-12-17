@@ -77,6 +77,12 @@ import dev.tobins.mealplanner.api.ShopsSetting
 import dev.tobins.mealplanner.api.VerdictKind
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.WeightLog
+import dev.tobins.mealplanner.api.ProductComparison
+import dev.tobins.mealplanner.api.StoreSearchProblem
+import dev.tobins.mealplanner.server.ingredients.products.ProductComparisons
+import dev.tobins.mealplanner.server.ingredients.products.ProductSource
+import dev.tobins.mealplanner.server.ingredients.products.ProductValues
+import dev.tobins.mealplanner.server.ingredients.products.StoreListing
 import dev.tobins.mealplanner.server.prices.history.Verdict
 import dev.tobins.mealplanner.server.prices.offers.OfferSource
 import dev.tobins.mealplanner.shopping.ShopSection
@@ -129,12 +135,12 @@ class AccountsTest {
      * [group]: only its members may log in (`MEALPLANNER_OIDC_GROUP`); null, as by default, any account. [links]: reading a
      * recipe's link (issue 537), on pages a test writes; null, as by default, links are not read.
      */
-    private fun ApplicationTestBuilder.start(group: String? = null, links: RecipeLinks? = null) {
+    private fun ApplicationTestBuilder.start(group: String? = null, links: RecipeLinks? = null, productSources: List<ProductSource> = emptyList()) {
         val config = ServerConfig(port = 0, databaseUrl = "jdbc:sqlite::memory:", cookingRepo = null, oidcGroup = group)
         application {
             module(
                 config, openDatabase(config.databaseUrl).second, offerSources = emptyList(), priceSource = null,
-                verifier = TestTokens, today = { today }, links = links,
+                verifier = TestTokens, today = { today }, links = links, productSources = productSources,
             )
         }
     }
@@ -1324,6 +1330,38 @@ class AccountsTest {
         val other = openDatabase("jdbc:sqlite::memory:").second
         other.userQueries.insertUser(null, null, null, "2026-11-01T00:00:00Z")
         assertEquals(1L, Logins(AccountStore(other)).resolve(Identity("sub-carol", "carol")).id)
+    }
+
+    /**
+     * The stores' products for a word (issue 678) are stored for every account and hold nothing of one, so what is the
+     * account's own is how many new words it may make the server fetch: Alice using hers up leaves Bob his, a word she
+     * fetched is Bob's without a call, and the store is only ever sent the word.
+     */
+    @Test
+    fun anotherAccountsWordsUseUpNothingOfAnAccountsLimitAndReachTheStoreAsTheWordAlone() = testApplication {
+        val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val store = object : ProductSource {
+            override val store = Store.AH
+            override val pause: java.time.Duration = java.time.Duration.ZERO
+
+            override suspend fun list(word: String): List<StoreListing> {
+                asked += word
+                return listOf(StoreListing("1", "Wraps", values = ProductValues.NONE))
+            }
+
+            override suspend fun values(listing: StoreListing) = error("The list gives the values")
+        }
+        start(productSources = listOf(store))
+        val alice = clientFor("alice")
+        val bob = clientFor("bob")
+        suspend fun HttpClient.compare(word: String) = get("/api/products/compare?q=$word").body<ProductComparison>().stores.single().problem
+
+        repeat(ProductComparisons.NEW_WORDS_PER_MINUTE) { assertNull(alice.compare("word$it")) }
+        assertEquals(StoreSearchProblem.TOO_MANY_SEARCHES, alice.compare("wraps"))
+        assertNull(bob.compare("wraps"))
+        assertNull(bob.compare("word0"), "Alice's word, stored")
+        assertNull(alice.compare("wraps"), "Bob's word, stored, for Alice too")
+        assertEquals(List(ProductComparisons.NEW_WORDS_PER_MINUTE) { "word$it" } + "wraps", asked.toList())
     }
 
     /**

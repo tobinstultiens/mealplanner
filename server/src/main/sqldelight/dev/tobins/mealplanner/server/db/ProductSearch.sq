@@ -1,0 +1,106 @@
+-- What the stores answered for a word in the comparison of products (issue 678): the list of a word at a store
+-- (productSearch, with its products in the store's order in productSearchHit) and the products with their values
+-- (searchedProduct). Shared by every account and holding nothing of one: not who asked, not when, not what else.
+-- All of it can be fetched again: emptied, the next word asked is fetched from the store.
+CREATE TABLE productSearch (
+    store TEXT NOT NULL,                  -- Store: AH, JUMBO
+    word TEXT NOT NULL,                   -- trimmed, lower case, one space between words
+    fetchedAt INTEGER NOT NULL,           -- epoch seconds
+    PRIMARY KEY (store, word)
+);
+
+CREATE TABLE productSearchHit (
+    store TEXT NOT NULL,
+    word TEXT NOT NULL,
+    position INTEGER NOT NULL,            -- 0 for the store's first
+    productId TEXT NOT NULL,              -- searchedProduct.productId at the same store
+    PRIMARY KEY (store, word, position),
+    FOREIGN KEY (store, word) REFERENCES productSearch(store, word) ON DELETE CASCADE
+);
+
+CREATE INDEX productSearchHit_product ON productSearchHit(store, productId);
+
+-- A product as its store lists it (name to promotion, as of the latest list that had it) with its values per 100 g or
+-- 100 ml and its pack (basis to pieceMl, as of valuesFetchedAt).
+CREATE TABLE searchedProduct (
+    store TEXT NOT NULL,
+    productId TEXT NOT NULL,              -- the store's own number
+    name TEXT NOT NULL,
+    brand TEXT,
+    packSize TEXT,                        -- as the store writes it
+    priceEur REAL,                        -- regular price
+    promotion TEXT,                       -- the store's text of an offer
+    imageUrl TEXT,
+    basis TEXT,                           -- PER_100_G | PER_100_ML; NULL without a table
+    kcal REAL,
+    proteinG REAL,
+    fatG REAL,
+    saturatedFatG REAL,
+    carbsG REAL,
+    sugarG REAL,
+    fibreG REAL,
+    sodiumMg REAL,
+    packGrams REAL,
+    packMl REAL,
+    pieces INTEGER,
+    pieceGrams REAL,
+    pieceMl REAL,
+    valuesFetchedAt INTEGER NOT NULL,     -- epoch seconds
+    PRIMARY KEY (store, productId)
+);
+
+selectSearch:
+SELECT fetchedAt FROM productSearch WHERE store = ? AND word = ?;
+
+-- The products of a word's list at a store, in the store's order.
+selectListed:
+SELECT p.* FROM productSearchHit h
+JOIN searchedProduct p ON p.store = h.store AND p.productId = h.productId
+WHERE h.store = ? AND h.word = ?
+ORDER BY h.position;
+
+-- When the values of the products of a store were fetched, of those of them that are stored.
+selectValuesFetchedAt:
+SELECT productId, valuesFetchedAt FROM searchedProduct WHERE store = ? AND productId IN ?;
+
+-- Deleting a word's list deletes its hits (ON DELETE CASCADE), where foreign keys are enforced: the server's connections.
+deleteSearch:
+DELETE FROM productSearch WHERE store = ? AND word = ?;
+
+-- A word's hits, also those whose list is gone already (left by a deletion without foreign keys, as the sqlite3 shell's).
+deleteHits:
+DELETE FROM productSearchHit WHERE store = ? AND word = ?;
+
+insertSearch:
+INSERT INTO productSearch (store, word, fetchedAt) VALUES (?, ?, ?);
+
+insertHit:
+INSERT INTO productSearchHit (store, word, position, productId) VALUES (?, ?, ?, ?);
+
+-- A product with its values fetched now, in place of what was stored of it.
+replaceProduct:
+INSERT OR REPLACE INTO searchedProduct (store, productId, name, brand, packSize, priceEur, promotion, imageUrl, basis, kcal,
+    proteinG, fatG, saturatedFatG, carbsG, sugarG, fibreG, sodiumMg, packGrams, packMl, pieces, pieceGrams, pieceMl, valuesFetchedAt)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- A product listed again whose values are kept: only what the list says of it changes.
+updateListing:
+UPDATE searchedProduct SET name = :name, brand = :brand, packSize = :packSize, priceEur = :priceEur, promotion = :promotion,
+    imageUrl = :imageUrl
+WHERE store = :store AND productId = :productId;
+
+-- The words of every store fetched before the given time (epoch seconds), with their hits.
+deleteSearchesBefore:
+DELETE FROM productSearch WHERE fetchedAt < ?;
+
+-- The hits whose list is gone, which a deletion without foreign keys leaves.
+deleteHitsWithoutSearch:
+DELETE FROM productSearchHit WHERE NOT EXISTS (
+    SELECT 1 FROM productSearch s WHERE s.store = productSearchHit.store AND s.word = productSearchHit.word
+);
+
+-- The products no stored list has.
+deleteUnlistedProducts:
+DELETE FROM searchedProduct WHERE NOT EXISTS (
+    SELECT 1 FROM productSearchHit h WHERE h.store = searchedProduct.store AND h.productId = searchedProduct.productId
+);

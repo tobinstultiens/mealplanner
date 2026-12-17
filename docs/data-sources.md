@@ -1016,6 +1016,37 @@ in the form after the lookup, `;changed` follows
 the form shows at most three decimals, and a value whose text is left as shown is saved as the number it stood for, so a
 product opened and saved without a change is the same product.
 
+### Comparing a food's products (issue 678)
+
+`GET /api/products/compare` lists the products of a word at the stores with their values (README, "Comparing a food's
+products (server)"); only AH so far. It asks AH with the calls above, on the same anonymous token (`AhApp`):
+
+- **The list:** one product search, `GET /mobile-services/product/search/v2?query=<the word>&sortOn=RELEVANCE&size=15`,
+  of which each product's `webshopId` (a multi-pack's own number), `title`, `brand`, `salesUnitSize`, `priceBeforeBonus`
+  (the regular price, also while on offer; a product without one is still listed, without a price) and the picture of
+  `images` (as the regular prices take it, and only from AH's picture host, see "Product pictures") are kept. The first
+  page only: the 15 products AH ranks first.
+- **The values:** one GraphQL `FetchProduct` per product, of a multi-pack sold as one its first item, read as the lookup
+  reads it (per 100 g or 100 ml only, `<` as the number, kcal only, salt as sodium). An id AH answers with `data: null`,
+  and a product without such a table, are listed without values.
+- **Pieces:** from the same answer's `netContents` and `salesUnitSize` and the search's title. A multi-pack's item is a
+  piece (`6 x 250 ml`: 6 of 250 ml; a 4-pack sold as one of a 330 ml item: 4 of 330 ml). A pack whose texts or title
+  count pieces (`8 stuks`, `12 Stuks`) and that has a weight gives that weight over the count. A count without a weight,
+  or a weight without a count, gives no piece. AH's own texts for a pack of wraps were not recorded (only Jumbo's, below,
+  which count pieces in the title), so whether AH writes the count in `salesUnitSize`, the title or neither is not known.
+
+**Politeness.** AH is asked only when an account asks for a word, with the word alone (in lower case, nothing of the
+account), never for a category or the assortment. One word at a time and one call at a time, half a second after the
+end of the call before, whichever word or account it is for (`StoreTurn`); a word two accounts ask at once is fetched
+once. A word costs one search and one call for each product whose values are not stored from the last 7 days
+(`MEALPLANNER_PRODUCT_DAYS`), so at most 16 calls, and a word asked again within that time costs none. One account
+starts at most 5 fetches a minute. A call that fails, or a fetch that takes over 2 minutes, makes the whole word fail: the
+stored list, if any, is given and said to be old, and nothing new is stored.
+
+**What is stored** (`ProductSearch.sq`): per store and word the time of the list and its products in order, and per
+product what the list says and its values and pack as of when they were fetched. A list not fetched for 30 days after
+it went stale goes when the next word is fetched, with the products no list has any more; see `docs/deploy.md`.
+
 ### Read from a photo of the label (issue 470)
 
 In the Android app a photo of the nutrition table fills the new-food form. The table is read on the phone: no request is

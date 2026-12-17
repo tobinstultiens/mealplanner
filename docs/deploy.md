@@ -321,6 +321,32 @@ deploy. The server then fetches nothing for a link, and the app says that links 
 the recipe's text can be pasted instead; pasting a text works as before. The server's log says at start that links are
 not read.
 
+## Products stored for the comparison
+
+A word compared in the app (`GET /api/products/compare`, issue 678; README, "Comparing a food's products (server)") makes
+the server ask AH for its products and their values, on the account's request, and store the answer in three tables:
+`productSearch` (per store and word, when its list was fetched), `productSearchHit` (the products of that list, in the
+store's order) and `searchedProduct` (each product: name, brand, pack, regular price, picture address, values per 100 g
+or 100 ml, pieces, and when its values were fetched). They belong to no account and hold nothing of one: not who asked
+a word, nor when, nor what else they asked. AH sees the home's public address and the word.
+
+A word is answered from these tables without asking AH for 7 days after it was fetched; asked later, it is fetched
+again then. `MEALPLANNER_PRODUCT_DAYS` in the container's `env` (in `docker/mealplanner.yml` of the Ansible repo) sets
+another number of whole days; a value that is not one stops the server at start. A word not fetched again for 30 days
+after that is removed, with the products no other word lists, the next time any word is fetched; so the tables hold the
+words asked in the last weeks, with at most 15 products each from AH.
+
+The tables can be emptied at any time without losing anything: the next word asked is fetched from the store again.
+As the database's owner (see "Which user" under "Backing up the database"):
+
+    sudo -u '#<uid>' sqlite3 -cmd '.timeout 10000' <docker_config_dir>/mealplanner/mealplanner.db \
+      "DELETE FROM productSearchHit; DELETE FROM productSearch; DELETE FROM searchedProduct"
+
+All three: the `sqlite3` shell does not enforce foreign keys unless told to, so deleting `productSearch` alone does not
+delete the places of the products in each list (`productSearchHit`). The server copes with such leftovers (it deletes a
+word's hits before it stores the word again, and the hits of no list whenever it removes old lists), but the command
+leaves none.
+
 ## Connecting the app
 
 A release built with the server's address (README, "Releases") opens Authelia's login page at once.

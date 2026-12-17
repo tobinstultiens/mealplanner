@@ -63,4 +63,31 @@ class LabelTextTest {
         now = now.plusSeconds(1)
         assertTrue(limit.take())
     }
+
+    /**
+     * Issue 678: the weight of one piece where the pack gives both its pieces and its weight. AH's recorded answers count
+     * pieces only in a multi-pack (`6 x 250 ml`, or one sold as one: `4 stuks` of a 330 ml item); a weight counted in
+     * pieces is written as `docs/data-sources.md` saw it at Jumbo (`Tortilla Naturel 12 Stuks`, `740 g`), and AH's own
+     * texts for wraps were not recorded.
+     */
+    @Test
+    fun aPieceIsThePacksWeightSharedByItsPiecesWhereItSaysBoth() {
+        assertEquals(Pieces(PackSize(ml = 1500.0), 6, PackSize(ml = 250.0)), piecesOf(listOf("6 x 250 ml"), "Melk"))
+        assertEquals(Pieces(PackSize(ml = 1320.0), 4, PackSize(ml = 330.0)), piecesOf(listOf("330.0 Milliliter", "330 ml"), "Proteine 4-pack", packOf = 4))
+        assertEquals(Pieces(PackSize(grams = 320.0), 8, PackSize(grams = 40.0)), piecesOf(listOf("320.0 Gram", "8 stuks"), "Tortilla wraps"))
+        val large = piecesOf(listOf("740 g"), "Jumbo Large Tortilla Naturel 12 Stuks")
+        assertEquals(12, large.count)
+        assertEquals(740.0 / 12, large.piece?.grams)
+        assertEquals(PackSize(grams = 740.0), large.pack)
+        assertEquals(Pieces(PackSize(grams = 50.0), 1, PackSize(grams = 50.0)), piecesOf(listOf("50 g"), "Proteïne reep 1 stuk"))
+    }
+
+    @Test
+    fun aPackWithoutPiecesOrWithoutAWeightGivesNoPiece() {
+        assertEquals(Pieces(PackSize(ml = 1000.0)), piecesOf(listOf("1000.0 Milliliter", "1 l"), "Optimel Drinkyoghurt framboos"))
+        assertEquals(Pieces(pack = null), piecesOf(listOf("4 stuks"), "Optimel Proteine extra framboos aardbei 4-pack"))
+        assertEquals(Pieces(pack = null), piecesOf(emptyList(), "Wraps 6 stuks"))
+        assertEquals(Pieces(PackSize(grams = 500.0)), piecesOf(listOf("500 g"), "Kwark 0 stuks"), "no pieces is no count")
+        assertEquals(Pieces(PackSize(grams = 400.0)), piecesOf(listOf("400 g"), "Stukjes ananas"), "a word with stuk in it is no count")
+    }
 }

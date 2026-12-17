@@ -56,7 +56,10 @@ import dev.tobins.mealplanner.server.prices.AhPriceSource
 import dev.tobins.mealplanner.server.prices.PriceSource
 import dev.tobins.mealplanner.server.ingredients.products.AhProducts
 import dev.tobins.mealplanner.server.ingredients.products.OpenFoodFacts
+import dev.tobins.mealplanner.server.ingredients.products.ProductComparisons
 import dev.tobins.mealplanner.server.ingredients.products.ProductFinder
+import dev.tobins.mealplanner.server.ingredients.products.ProductSearchStore
+import dev.tobins.mealplanner.server.ingredients.products.ProductSource
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
@@ -98,6 +101,11 @@ data class ServerConfig(
      * days unless set. See [ServerLogins].
      */
     val loginLifetime: Duration = ServerLogins.LIFETIME,
+    /**
+     * How long the stores' products fetched for a word are answered without asking the store again
+     * (`MEALPLANNER_PRODUCT_DAYS`, issue 678): 7 days unless set. See [ProductComparisons].
+     */
+    val productFreshFor: Duration = ProductComparisons.FRESH_FOR,
     /** Username that takes over the data from before accounts; unset: the first account to log in. */
     val owner: String? = null,
     /** Where per-account files (cooking repo clones) go. */
@@ -144,6 +152,7 @@ data class ServerConfig(
                 oidcClientId = env["MEALPLANNER_OIDC_CLIENT_ID"]?.takeIf { it.isNotBlank() } ?: "mealplanner",
                 oidcGroup = env["MEALPLANNER_OIDC_GROUP"]?.trim()?.takeIf { it.isNotEmpty() },
                 loginLifetime = env["MEALPLANNER_LOGIN_DAYS"]?.takeIf { it.isNotBlank() }?.let(::days) ?: ServerLogins.LIFETIME,
+                productFreshFor = env["MEALPLANNER_PRODUCT_DAYS"]?.takeIf { it.isNotBlank() }?.let(::days) ?: ProductComparisons.FRESH_FOR,
                 owner = env["MEALPLANNER_OWNER"]?.takeIf { it.isNotBlank() },
                 androidCertificates = env["MEALPLANNER_ANDROID_CERTS"].orEmpty().split(',', ' ').map { it.trim() }.filter { it.isNotEmpty() },
                 dataDir = dataDir,
@@ -186,7 +195,9 @@ fun Application.module(
     products: ProductFinder = defaultProductFinder(config),
     /** Reads the recipe of a linked page (issue 537); null when links are not read. A test gives one on pages it writes. */
     links: RecipeLinks? = RecipeLinks.ofSetting(config.readLinks),
-    /** The time, for the server's own logins (issue 578); a test moves it to see one run out. */
+    /** The stores whose products a word is compared across (issue 678); a test gives ones that answer as it says. */
+    productSources: List<ProductSource> = defaultProductSources(),
+    /** The time, for the server's own logins (issue 578) and the age of stored products (issue 678); a test moves it. */
     now: () -> Instant = Instant::now,
 ) {
     if (config.oidcIssuer == null && verifier === NoLogin) log.error("MEALPLANNER_OIDC_ISSUER is not set: nobody can log in")
@@ -197,6 +208,8 @@ fun Application.module(
     val priceScope = PriceScope(database, offerSources, priceSource, foods)
     val offers = priceScope.offers
     val prices = priceScope.prices
+    // The stores' products compared by their values, stored for every account; fetched in the server's scope (this).
+    val comparisons = ProductComparisons(ProductSearchStore(database), productSources, config.productFreshFor, this, now)
     // The accounts, which belong to none, and logging in.
     val users = AccountStore(database)
     val logins = Logins(users)
@@ -284,7 +297,7 @@ fun Application.module(
             trackingRoutes(products)
             notificationRoutes()
             offerRoutes(offers, prices, priceScope.lookup)
-            productRoutes(products)
+            productRoutes(products, comparisons)
         }
     }
 }
@@ -311,6 +324,9 @@ val io.ktor.server.application.ApplicationCall.user: UserScope
 private val defaultAh by lazy { AhApp(HttpClient(OkHttp) { install(HttpTimeout) { requestTimeoutMillis = 30_000 } }) }
 
 fun defaultPriceSource(): PriceSource = AhPriceSource(defaultAh)
+
+/** The stores a word's products are compared across: AH, on the token the prices and the lookup share. */
+fun defaultProductSources(): List<ProductSource> = listOf(AhProducts(defaultAh))
 
 /** The product lookup at AH and, with a contact configured, at Open Food Facts; a person waits for it, so not too long. */
 fun defaultProductFinder(config: ServerConfig): ProductFinder = ProductFinder(

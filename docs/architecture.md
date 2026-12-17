@@ -7,7 +7,7 @@ a change to it touches is in one place, and what several features share is in a 
 |---|---|
 | `shopping` | The list of the week's picks with what is eaten often to stock up on, the shops, the sections of a shop |
 | `recipes` | The bank and the account's own recipes, their pictures, the cooking site, the week's picks and the recipes ranked by the week's offers |
-| `ingredients` | The account's ingredients, their foods (NEVO), products found by label or barcode |
+| `ingredients` | The account's ingredients, their foods (NEVO), products found by label or barcode, a food's products at the stores compared by their values |
 | `prices` | Offers, regular prices, the price history, deal verdicts, the stores' sources |
 | `tracking` | What was eaten, the weighings and the weigh-in that is due (the notifications), and the progress against the targets |
 | `accounts` | Login, the profile (weight, targets), the account's settings |
@@ -23,7 +23,7 @@ routes, rules and database code are in its package: its `*Routes.kt`, its stores
 its rules. Packages a feature had for one outside source go under it, and keep their name:
 `prices.offers` (the stores' offers), `prices.history` (price history and verdicts), `shopping.sections`
 (a shop's sections), `recipes.links` (a linked page fetched and its recipe read, with what keeps that fetch off the
-server's own network), `ingredients.products` (label and barcode lookup). The `.sq` files and the generated `db` package
+server's own network), `ingredients.products` (label and barcode lookup, and the stores' products of a word compared). The `.sq` files and the generated `db` package
 stay where they are: the tables are shared, not a feature's.
 
 ### What stays in the root package
@@ -147,10 +147,13 @@ The ingredients (`ingredients`), as their classes came out of `IngredientReposit
 | `IngredientEdits` | Checks and writes an ingredient's values: its name, NEVO food, weights, label and portions, new or replaced |
 | `TextMappings` | The texts the account links by hand: links one to an ingredient (made from a NEVO food if asked), takes a link back, and lists the texts still to link with suggestions |
 | `NevoFoods` | The NEVO foods: looks one up, searches them, imports a release; built once for every account |
+| `ProductSearchStore` | The store of the stores' products compared by their values (`ProductSearch.sq`, issue 678): a store's list of a word and its products with their values; shared by every account |
+| `ProductComparisons` | The stores' products of a word with their values: answered as stored while younger than the set time, else fetched one call at a time with a pause, once for accounts asking together, within each account's limit of new words; built once for every account in `Application.kt` |
 | `IngredientScope` | Builds the account's stores and these classes, as they call each other; `UserScope` builds it |
 
-The ingredients have two stores, by the rule above. `FoodStore` has the NEVO foods, which are not an account's: it is
-built once for the server, while `IngredientStore` is built for one account. Every other feature takes `Catalogue`, as it
+The ingredients have three stores, by the rule above. `FoodStore` has the NEVO foods and `ProductSearchStore` the
+stores' products compared, which are not an account's: they are built once for the server, while `IngredientStore` is
+built for one account. Every other feature takes `Catalogue`, as it
 took the repository before.
 
 The prices (`prices`), as their classes came out of `PriceRepository`, `OfferRepository`, `PriceHistoryRepository` and
