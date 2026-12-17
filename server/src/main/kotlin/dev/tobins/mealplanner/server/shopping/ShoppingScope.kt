@@ -41,6 +41,8 @@ class ShoppingScope(
         productImages = { prices.productImages(ingredients) },
         eatenOften = EatenOften(ingredients, daysLogged, today),
     )
+    /** The foods the account uses, for the night's fetch of their products at the stores ([FoodsInUse], issue 690). */
+    val foodsInUse = FoodsInUse(week, ingredients, today)
     private val ticking = Ticking(store, shops, PriceHistory(PriceStore(db))::offered, today)
     val weekChanges = WeekShoppingChanges(store, week, ticking, OwnItems(store), ingredients)
 }

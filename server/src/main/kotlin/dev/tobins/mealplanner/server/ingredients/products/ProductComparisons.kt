@@ -12,6 +12,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
 import java.time.Duration
@@ -27,9 +28,12 @@ import kotlin.coroutines.cancellation.CancellationException
  * cost AH a call each, so they are kept [valuesFreshFor] (90 days unless set), for whichever word: a product whose
  * values were fetched within that time is not asked for again, one that is older or new is.
  *
- * A store is asked one word at a time, and only the word reaches it; each call waits its turn at the store with every
- * other call the server makes there, one at a time with the store's pause after each, a person's before the weekly
- * price lookup's ([StoreTurn]). A word two accounts ask at once is fetched once: the second waits for the first's fetch.
+ * Only the word reaches a store, and each call waits its turn at the store with every other call the server makes there,
+ * one at a time with the store's pause after each, a person's before a background run's ([StoreTurn]). People's words
+ * are fetched one at a time per store. The night's fetch ahead ([fetchAhead], issue 690) is not held by that, nor holds
+ * it: its calls are a background run's, so a person's word goes between them and waits for the call in flight at most,
+ * not for the run's word. A word two accounts ask at once is fetched once: the second waits for the first's fetch; a
+ * person who asks the word the night's fetch is fetching waits for that one, whose calls are a person's from then on.
  * One account starts at most [NEW_WORDS_PER_MINUTE] new words a minute, a word counting once however many stores it is
  * fetched at and in how many requests; a word it asks beyond that is answered with what is stored, however old, and said
  * to be refused. A store that fails gives its stored list, however old, said to be failed. When the list came but the call for
@@ -42,23 +46,36 @@ import kotlin.coroutines.cancellation.CancellationException
 class ProductComparisons(
     private val store: ProductSearchStore,
     private val sources: List<ProductSource>,
-    private val freshFor: Duration,
+    /** How long a word's list is answered as stored ([FRESH_FOR] unless set). */
+    val freshFor: Duration,
     private val valuesFreshFor: Duration,
     private val scope: CoroutineScope,
     private val now: () -> Instant = Instant::now,
 ) {
     private val log = LoggerFactory.getLogger(ProductComparisons::class.java)
 
-    /** Each store's words, fetched one at a time. */
+    /** Each store's words asked by people, fetched one at a time. */
     private val words = sources.associate { it.store to Mutex() }
+
+    /**
+     * A fetch running: true when it stored the store's list. [forPerson] once a person waits for it: they started it, or
+     * asked the word while the night's fetch had it; from then on its calls go in the store's turn as a person's.
+     */
+    private class Fetch(val result: Deferred<Boolean>, @Volatile var forPerson: Boolean) {
+        /** Makes one call to the store, as a background run's while no person waits for this fetch. */
+        suspend fun <T> call(ask: suspend () -> T): T = if (forPerson) ask() else withContext(StoreTurn.Background) { ask() }
+    }
 
     /** The fetches running, by store and word, and the accounts' fetches of the last minute; both under this lock. */
     private val lock = Any()
-    private val fetching = mutableMapOf<Pair<Store, String>, Deferred<Boolean>>()
+    private val fetching = mutableMapOf<Pair<Store, String>, Fetch>()
     private val limit = AttemptLimit(NEW_WORDS_PER_MINUTE, LIMIT_WINDOW)
 
     /** When each account's word last counted against [limit]: a word asked at the other store, or again, within the minute is the same one. */
     private val counted = mutableMapOf<Pair<Long, String>, Instant>()
+
+    /** The stores whose products are compared, in their order. */
+    val stores: List<Store> get() = sources.map { it.store }
 
     /**
      * The products of the [stores] asked (every store when null; a store the server has no source for is an
@@ -89,14 +106,36 @@ class ProductComparisons(
     }
 
     /**
-     * The fetch of [word] at each of the [asked] stores whose stored list is too old: one running already, or one started
-     * for [accountId] (one count of its limit for the word, at every store and in every request within the minute); null
-     * for the stores whose fetch would be the account's one too many. A list is checked under the lock, so that a fetch that just ended is not started again.
+     * Fetches [word] (as [wordOf] gives it) at [store] for the night's fetch ahead (issue 690), however fresh its stored
+     * list: true when the store's list was stored, false when the store failed or took too long; null, without a call,
+     * when the word is being fetched there already. It counts against no account's limit, and its calls are a background
+     * run's until a person asks the word. It neither waits for the people's words at the store nor holds them up.
+     */
+    suspend fun fetchAhead(store: Store, word: String): Boolean? {
+        val source = requireNotNull(sources.firstOrNull { it.store == store }) { "$store's products are not compared" }
+        val fetch = synchronized(lock) {
+            if ((store to word) in fetching) return null
+            start(source, word, forPerson = false)
+        }
+        return fetch.result.await()
+    }
+
+    /**
+     * The fetch of [word] at each of the [asked] stores whose stored list is too old: one running already, which a person
+     * now waits for, or one started for [accountId] (one count of its limit for the word, at every store and in every
+     * request within the minute); null for the stores whose fetch would be the account's one too many. A fresh list is
+     * answered as stored, also while the night's fetch fetches it again. A list is checked under the lock, so that a fetch
+     * that just ended is not started again.
      */
     private fun fetches(accountId: Long, word: String, asked: List<ProductSource>): Map<Store, Deferred<Boolean>?> = synchronized(lock) {
         val at = now()
-        val stale = asked.filter { source -> (source.store to word) in fetching || !isFresh(store.fetchedAt(source.store, word), at) }
-        val running = stale.mapNotNull { source -> fetching[source.store to word]?.let { source.store to it } }.toMap()
+        val stale = asked.filter { source -> !isFresh(store.fetchedAt(source.store, word), at) }
+        val running = stale.mapNotNull { source ->
+            fetching[source.store to word]?.let { fetch ->
+                fetch.forPerson = true
+                source.store to fetch.result
+            }
+        }.toMap()
         val new = stale.filter { it.store !in running }
         if (new.isEmpty()) return running
         val key = accountId.toString()
@@ -106,36 +145,37 @@ class ProductComparisons(
             limit.take(key, at)
             counted[accountId to word] = at
         }
-        running + new.associate { it.store to start(it, word) }
+        running + new.associate { it.store to start(it, word, forPerson = true).result }
     }
 
-    /** Starts fetching [word] at [source]; under the lock. The fetch is true when it stored the store's list. */
-    private fun start(source: ProductSource, word: String): Deferred<Boolean> {
+    /** Starts fetching [word] at [source], for a person or for the night's fetch ahead; under the lock. */
+    private fun start(source: ProductSource, word: String, forPerson: Boolean): Fetch {
         val key = source.store to word
-        val fetch = scope.async(start = CoroutineStart.LAZY) {
+        val result = scope.async(start = CoroutineStart.LAZY) {
             try {
-                fetched(source, word)
+                val fetch = synchronized(lock) { fetching.getValue(key) }
+                // A person's word waits for the person's word before it at the store; the night's goes in the turn alone.
+                if (forPerson) words.getValue(source.store).withLock { fetched(source, word, fetch) } else fetched(source, word, fetch)
             } finally {
                 synchronized(lock) { fetching.remove(key) }
             }
         }
+        val fetch = Fetch(result, forPerson)
         fetching[key] = fetch
-        fetch.start()
+        result.start()
         return fetch
     }
 
-    /** Fetches and stores [word]'s list at [source], one word at a time; false when the store failed or took too long, which is logged. */
-    private suspend fun fetched(source: ProductSource, word: String): Boolean = words.getValue(source.store).withLock {
-        try {
-            val done = withTimeoutOrNull(FETCH_LIMIT.toMillis()) { fetch(source, word) } != null
-            if (!done) log.warn("${source.store}'s products for a comparison took longer than $FETCH_LIMIT")
-            done
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            log.warn("${source.store}'s products for a comparison failed: ${e.message}")
-            false
-        }
+    /** Fetches and stores [word]'s list at [source]; false when the store failed or took too long, which is logged. */
+    private suspend fun fetched(source: ProductSource, word: String, fetch: Fetch): Boolean = try {
+        val done = withTimeoutOrNull(FETCH_LIMIT.toMillis()) { fetch(source, word, fetch) } != null
+        if (!done) log.warn("${source.store}'s products for a comparison took longer than $FETCH_LIMIT")
+        done
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        log.warn("${source.store}'s products for a comparison failed: ${e.message}")
+        false
     }
 
     /**
@@ -143,10 +183,11 @@ class ProductComparisons(
      * then stores the list with them in one transaction, and removes the lists of every store that were not fetched for
      * [KEEP_STALE] beyond [freshFor], with the products no list has any more and whose values are older than
      * [valuesFreshFor]. A values call that fails for a product with older values stored keeps them (and no more calls are
-     * made in this fetch); for a product with none it fails the fetch.
+     * made in this fetch); for a product with none it fails the fetch. Each call is made as [fetch] says: a person's or a
+     * background run's.
      */
-    private suspend fun fetch(source: ProductSource, word: String) {
-        val listed = source.list(word).distinctBy { it.productId }
+    private suspend fun fetch(source: ProductSource, word: String, fetch: Fetch) {
+        val listed = fetch.call { source.list(word) }.distinctBy { it.productId }
         val at = now()
         val kept = store.valuesFetchedAt(source.store, listed.map { it.productId })
         var valuesFailed = false
@@ -156,9 +197,9 @@ class ProductComparisons(
                 listing.values != null -> listing.values
                 isFresh(stored, at, valuesFreshFor) -> null
                 stored != null && valuesFailed -> null
-                stored == null -> source.values(listing)
+                stored == null -> fetch.call { source.values(listing) }
                 else -> try {
-                    source.values(listing)
+                    fetch.call { source.values(listing) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -206,5 +247,12 @@ class ProductComparisons(
 
         /** The word as it is stored and sent to the store: [ProductFinder.searchText]'s, in lower case, one space between words. */
         fun wordOf(text: String?): String = ProductFinder.searchText(text).lowercase(Locale.ROOT).replace(Regex("""\s+"""), " ")
+
+        /** [wordOf] [text], or null where it is no word a comparison takes (not 2 to 80 characters once trimmed). */
+        fun wordOrNull(text: String?): String? = try {
+            wordOf(text)
+        } catch (e: IllegalArgumentException) {
+            null
+        }
     }
 }

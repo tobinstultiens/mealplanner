@@ -8,10 +8,13 @@ import dev.tobins.mealplanner.server.accounts.Logins
 import dev.tobins.mealplanner.server.ingredients.FoodStore
 import dev.tobins.mealplanner.server.ingredients.IngredientScope
 import dev.tobins.mealplanner.server.ingredients.NevoFoods
+import dev.tobins.mealplanner.server.ingredients.products.AheadAtStore
+import dev.tobins.mealplanner.server.ingredients.products.AheadRun
 import dev.tobins.mealplanner.server.ingredients.products.AhProducts
 import dev.tobins.mealplanner.server.ingredients.products.ProductComparisons
 import dev.tobins.mealplanner.server.ingredients.products.ProductFinder
 import dev.tobins.mealplanner.server.ingredients.products.ProductSearchStore
+import dev.tobins.mealplanner.server.ingredients.products.ProductsAhead
 import dev.tobins.mealplanner.server.ingredients.products.RecordedSources.Companion.recording
 import dev.tobins.mealplanner.server.openDatabase
 import dev.tobins.mealplanner.server.prices.AhPriceSource
@@ -42,8 +45,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Every call to AH waits in one turn (issue 687): the weekly price lookup, a comparison and a label lookup on one
- * [AhApp], as `Application.kt` builds them, against AH's recorded answers. Each call takes [CALL] of the test's clock
+ * Every call to AH waits in one turn (issue 687): the weekly price lookup, the night's fetch ahead (issue 690), a
+ * comparison and a label lookup on one [AhApp], as `Application.kt` builds them, against AH's recorded answers. Each call takes [CALL] of the test's clock
  * and the pause is AH's own ([AhApp.PAUSE]), so nothing sleeps and nothing reaches AH.
  */
 class AhTurnTest {
@@ -95,6 +98,14 @@ class AhTurnTest {
         return { lookup.refresh(now = Instant.parse("2026-12-17T03:00:00Z")) }
     }
 
+    /** The comparison of AH's products on [ah], fetched in the test's background. */
+    private fun TestScope.comparisonsOn(ah: AhApp) =
+        ProductComparisons(ProductSearchStore(db), listOf(AhProducts(ah)), Duration.ofDays(7), Duration.ofDays(90), backgroundScope) { NOW }
+
+    /** The night's fetch ahead of [words] through [comparisons]: a new word is AH's search and the values of its 11 products, 12 calls. */
+    private fun aheadOf(comparisons: ProductComparisons, vararg words: String) =
+        ProductsAhead(comparisons, ProductSearchStore(db), { words.map { listOf(it) } }, ProductsAhead.WORDS_PER_NIGHT) { NOW }
+
     /** The lookup's calls: every search but the comparison's word's. */
     private fun lookupCalls() = calls.filter { it.what.startsWith("search ") && it.what != "search drinkyoghurt" }
 
@@ -145,7 +156,48 @@ class AhTurnTest {
         assertTrue(lookupCalls().count { it.start > answered } >= NAMES.size - 5, "most of the run was still to come")
     }
 
+    @Test
+    fun aComparisonAskedDuringTheNightsFetchIsAnsweredAfterTheCallInFlightNotAfterTheRunsWord() = runTest {
+        val comparisons = comparisonsOn(ah())
+        val run = launch { aheadOf(comparisons, "kipfilet", "rijst", "wraps").run() }
+        // The run's first word: its fourth call (a product's values) is in flight from 2100 to 2300, and eight more follow.
+        delay(3 * (CALL + PAUSE) + 100)
+        val asked = currentTime
+        val answer = comparisons.compare(1L, "Kwark", listOf(Store.AH))
+        val answered = currentTime
+        run.join()
+
+        assertNull(answer.stores.single().problem)
+        assertEquals(11, answer.products.size)
+        val meanwhile = calls.filter { it.end > asked && it.start < answered }
+        assertEquals(1, meanwhile.count { it.start < asked }, "of the run's calls only the one in flight: ${calls.map { it.what }}")
+        assertEquals(12, meanwhile.count { it.start >= asked }, "then the search and its products' values, all the person's")
+        assertEquals(100 + 12 * (PAUSE + CALL), answered - asked, "the rest of that call, then twelve calls, each after the pause")
+        assertEquals(1, mostAtOnce, "never two calls at once")
+        assertEquals(3, calls.count { it.what in setOf("search kipfilet", "search rijst", "search wraps") }, "the run went on after it")
+    }
+
+    @Test
+    fun aPersonWhoAsksTheWordTheNightIsFetchingHasItsCallsMadeAsAPersonsFromThenOn() = runTest {
+        val comparisons = comparisonsOn(ah())
+        var night: AheadRun? = null
+        val run = launch { night = aheadOf(comparisons, "kipfilet").run() }
+        // The run's fourth call is in flight; Bob asks a new word of twelve calls, and Alice the word the run is fetching.
+        delay(3 * (CALL + PAUSE) + 100)
+        val bob = async { comparisons.compare(2L, "kwark", listOf(Store.AH)).also { assertNull(it.stores.single().problem) }; currentTime }
+        val alice = async { comparisons.compare(1L, "kipfilet", listOf(Store.AH)).also { assertEquals(11, it.products.size) }; currentTime }
+        run.join()
+
+        // As a background run's, the run's eight calls left would wait for all of Bob's; as a person's they take turns with his.
+        assertTrue(alice.await() < bob.await(), "Alice answered at ${alice.await()}, Bob at ${bob.await()}: ${calls.map { it.what }}")
+        assertEquals(listOf(AheadAtStore(Store.AH, 1, 1, 0, false)), night?.stores, "the run's word, fetched once for both")
+        assertEquals(1, calls.count { it.what == "search kipfilet" })
+        assertEquals(1, mostAtOnce)
+    }
+
     private companion object {
+        val NOW: Instant = Instant.parse("2026-12-18T03:00:00Z")
+        val PAUSE = AhApp.PAUSE.toMillis()
         const val CALL = 200L
         const val BARCODE = "8712800035626"
         val NAMES = listOf("Kipfilet", "Uien", "Tofu", "Kwark", "Melk", "Wraps", "Rijst", "Pasta", "Tomaten", "Paprika", "Spinazie", "Eieren")

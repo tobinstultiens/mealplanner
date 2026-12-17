@@ -238,12 +238,14 @@ cheap, the server keeps a regular price per kg for each ingredient (`PriceLookup
 ### All calls to AH share one turn (issue 687)
 
 Every call the server makes to AH for products waits its turn in one place (`StoreTurn`, held by `AhApp`): the price
-lookup's searches, the label lookup's calls (by name, by barcode, a product's table) and the comparison's. AH gets one
+lookup's searches, the label lookup's calls (by name, by barcode, a product's table) and the comparison's, also those
+the comparison makes for the night's fetch ahead (issue 690, "Fetched ahead at night" below). AH gets one
 call at a time, and the next starts half a second after the end of the one before, whoever made either (the price lookup
 used to wait 300 ms after each search of its own, beside the comparison's calls).
 
 - **Who goes next** is chosen when that half second is over: a call a person waits for (a label lookup, a comparison)
-  before one of the price lookup, which runs with nobody waiting for it; each kind in the order it came. So a person
+  before one of a background run, which runs with nobody waiting for it (the price lookup, the night's fetch ahead);
+  each kind in the order it came. So a person
   waits for at most the lookup's call in flight and its pause, not for the whole lookup, and the products of one
   comparison follow each other.
 - **The lookup still ends.** A call of it that waits lets at most 16 people's calls go first (one word of a comparison at
@@ -1060,8 +1062,9 @@ products (server)"), at AH and at Jumbo, which are fetched side by side. It asks
   or a weight without a count, gives no piece. AH's own texts for a pack of wraps were not recorded (only Jumbo's, below,
   which count pieces in the title), so whether AH writes the count in `salesUnitSize`, the title or neither is not known.
 
-**Politeness.** AH is asked only when an account asks for a word, with the word alone (in lower case, nothing of the
-account), never for a category or the assortment. One word at a time, and each call in AH's one turn ("All calls to
+**Politeness.** AH is asked only when an account asks for a word, or at night for the foods the accounts use (below),
+with the word alone (in lower case, nothing of the account), never for a category or the assortment. The words people
+ask one at a time, and each call in AH's one turn ("All calls to
 AH share one turn" above): half a second after the end of the call before, whichever word, account or lookup it was
 for, and ahead of the weekly price lookup's calls; a word two accounts ask at once is fetched once. A new word costs one search and one call for each product whose values are not stored from the last 90 days
 (`MEALPLANNER_PRODUCT_VALUES_DAYS`), so at most 16 calls. A word asked again within 7 days (`MEALPLANNER_PRODUCT_DAYS`)
@@ -1097,7 +1100,7 @@ answer gives everything the tables hold, so **no call per product follows**.
   in the title or a multi-pack's `n x`, makes no piece.
 
 **Politeness kept for Jumbo.** Jumbo is asked only when an account searches a word that is not stored from the last 7
-days, never for a category or the assortment, and only the first page of the word (`offSet` 0, 24 to 27 products; no
+days, or at night for the foods the accounts use (below), never for a category or the assortment, and only the first page of the word (`offSet` 0, 24 to 27 products; no
 paging). One call at a time for the whole server and at least one second after the end of the one before
 (Jumbo's `StoreTurn`, whoever asks, a person's call before a background run's), and the two stores do not wait for each
 other. A word asked again within the time
@@ -1109,6 +1112,30 @@ app can ask each on its own.
 **What is stored** (`ProductSearch.sq`): per store and word the time of the list and its products in order, and per
 product what the list says and its values and pack as of when they were fetched. A list not fetched for 30 days after
 it went stale goes when the next word is fetched, with the products no list has any more; see `docs/deploy.md`.
+
+#### Fetched ahead at night (issue 690)
+
+Every night at 04:00 in Amsterdam (`MEALPLANNER_FETCH_AHEAD_HOUR`; off with `MEALPLANNER_FETCH_AHEAD=off`) the server
+asks both stores for the words of the foods the accounts use, with exactly the calls above, so that a person's first
+comparison of such a food is answered from what is stored. What the stores are asked and how:
+
+- **The words.** One per food: of the ingredients of the accounts' own recipes and the rows of their shopping lists of
+  this week and the next, without what only seasons, Water and Salt; an ingredient by the last of its names (its own,
+  then its aliases) that is a word a comparison takes, as the weekly price lookup takes them last first; a row without
+  an ingredient by its name on the list. In lower case with one space between words, as a search stores it; a food two
+  accounts use is one word. The stores get the word alone, as for a search: nothing says which account uses the food.
+- **Which and how many.** Per store, only words whose list is missing or would go stale within a day, never fetched
+  ones first and then the oldest, at most 50 a night (`MEALPLANNER_FETCH_AHEAD_WORDS`). A word is the comparison's
+  fetch: at AH one search and a call per product whose values are not kept from the last 90 days (up to 16 calls), at
+  Jumbo one call.
+- **Pace.** The two stores side by side, each one word after the other, every call in the store's turn as a background
+  run's: half a second after the call before at AH, a second at Jumbo, and after any call a person is waiting for. A
+  person's word is not held by the run's: it waits for the call in flight at most. A word a person asks while the run
+  fetches it is fetched once, with its calls a person's from then on.
+- **Stopping.** A store that fails 3 words in a row (a word fails as a search does: the search fails, or the whole fetch
+  takes over 2 minutes) is asked nothing more that night; the other store goes on. A word not fetched is due again the
+  next night. With 50 new words the first nights cost AH about 800 calls (some 13 minutes) and Jumbo 50; after that
+  each food in use costs AH about one search and Jumbo one call every 6 days.
 
 ### Read from a photo of the label (issue 470)
 
