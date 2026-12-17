@@ -759,6 +759,37 @@ class RecipeEditorStateTest {
     }
 
     @Test
+    fun theProductFormOpenedFromTheMessageOfAnUnknownBarcodeCarriesItAndNoOtherDoes() = runTest {
+        val screen = adding()
+        screen.state.load()
+        screen.scanning(word = "bea")
+        screen.state.scanned("8712345678906")
+        advanceUntilIdle()
+
+        screen.state.openNewProduct()
+        assertEquals("8712345678906", screen.state.newProductBarcode)
+        val place = Json.decodeFromString(RecipeEditorState.Place.serializer(), Json.encodeToString(RecipeEditorState.Place.serializer(), screen.state.place))
+        assertEquals("8712345678906", screen(screen.server, recipeId = null, place = place).state.newProductBarcode, "a turned phone keeps it")
+        screen.state.productClosed()
+        assertNull(screen.state.newProductBarcode)
+
+        // The word changed after the message: it is gone, and so is the barcode.
+        screen.state.openSearch()
+        screen.scanning(word = "bea")
+        screen.state.scanned("8712345678906")
+        advanceUntilIdle()
+        screen.state.search("bean")
+        screen.state.openNewProduct()
+        assertNull(screen.state.newProductBarcode)
+
+        // A search that found nothing, with no scan.
+        screen.state.openSearch()
+        screen.state.search("zzyzx")
+        screen.state.openNewProduct()
+        assertNull(screen.state.newProductBarcode)
+    }
+
+    @Test
     fun closingTheCameraGoesBackToTheSearchAsItWasAndALookupThatFailedIsSaidWithTheCameraReadingAgain() = runTest {
         val screen = adding()
         screen.state.load()

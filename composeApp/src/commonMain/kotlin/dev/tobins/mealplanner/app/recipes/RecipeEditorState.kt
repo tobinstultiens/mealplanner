@@ -63,7 +63,8 @@ internal class RecipeEditorState(
      * is [openStep] (issue 641); its words as typed are in the draft. The recipe's own picture as loaded is [picture]; a
      * photo chosen and not saved yet is held by [ChosenPhotos] under [photoKey], and [photoRemoved] says the recipe's own is
      * to be taken off on Save (issue 645). The camera opened from the search sheet is [scan], and a barcode nobody knows, which
-     * the search sheet says, [unknownBarcode] (issue 640).
+     * the search sheet says, [unknownBarcode] (issue 640); the product form opened from that message is saved with it,
+     * [newProductBarcode] (issue 666).
      */
     @Serializable
     data class Place(
@@ -81,6 +82,7 @@ internal class RecipeEditorState(
         val photoRemoved: Boolean = false,
         val scan: IngredientScan.Place? = null,
         val unknownBarcode: String? = null,
+        val newProductBarcode: String? = null,
     ) {
         companion object {
             /**
@@ -140,7 +142,7 @@ internal class RecipeEditorState(
     val place: Place
         get() = Place(
             draft, baseline, savedId, toRead, sayNoIngredients, wholeRecipe, searching, amount, openStep, picture, photoKey, photoRemoved,
-            scan?.place, unknownBarcode,
+            scan?.place, unknownBarcode, newProductBarcode,
         )
 
     /** The saved recipe's own picture, its address on the server as the server gives it; null for none and for a new recipe. */
@@ -203,6 +205,14 @@ internal class RecipeEditorState(
 
     /** A barcode the last scan read that no food of the account and no store's product can be added by; the search sheet says so. */
     var unknownBarcode: String? by mutableStateOf(place.unknownBarcode)
+        private set
+
+    /**
+     * The barcode the product form, opened from the search sheet's "New product", saves its product with: the one the
+     * sheet said nobody knows when it was pressed, null after a search that merely found nothing. Kept in the place so that
+     * a turned phone between the form and its Save does not lose it.
+     */
+    var newProductBarcode: String? by mutableStateOf(place.newProductBarcode)
         private set
 
     /** The step pressed open (issue 641), its words in a field with "Move up", "Move down" and "Remove" under it; null for none. */
@@ -457,6 +467,17 @@ internal class RecipeEditorState(
         if (searching == null) return
         if (query != searching) unknownBarcode = null
         searching = query
+    }
+
+    /** "New product" in the search sheet: the sheet closes and the product form opens with the barcode the sheet said, if it did. */
+    fun openNewProduct() {
+        newProductBarcode = unknownBarcode
+        closeSheets()
+    }
+
+    /** The product form is closed, saved or not: its barcode is no longer wanted. */
+    fun productClosed() {
+        newProductBarcode = null
     }
 
     /** The scan button of the search sheet: the camera opens over it, which keeps what is typed in it. */

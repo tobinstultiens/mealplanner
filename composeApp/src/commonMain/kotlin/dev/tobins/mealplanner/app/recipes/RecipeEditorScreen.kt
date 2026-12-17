@@ -238,10 +238,12 @@ fun RecipeEditorScreen(
                 // Made from the search, it is added with an amount; made for a row's word, it is that row's food.
                 if (key == NEW_PRODUCT_FROM_SEARCH) state.pickMade(made) else state.adoptFor(key, made)
                 productFor = null
+                state.productClosed()
             },
-            onCancel = { productFor = null },
+            onCancel = { productFor = null; state.productClosed() },
             name = productName,
             catalogue = ingredients.orEmpty(),
+            barcode = state.newProductBarcode,
         )
         return
     }
@@ -314,7 +316,7 @@ fun RecipeEditorScreen(
     }
 
     if (ready) {
-        SearchSheet(state, api, onNewProduct = { name -> state.closeSheets(); productName = name; productFor = NEW_PRODUCT_FROM_SEARCH })
+        SearchSheet(state, api, onNewProduct = { name -> state.openNewProduct(); productName = name; productFor = NEW_PRODUCT_FROM_SEARCH })
         AmountSheet(state, byId)
         // The diary's camera, opened from the search sheet (issue 640): Close and Back go back to the sheet as it was.
         state.scan?.let { camera ->

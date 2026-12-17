@@ -30,6 +30,8 @@ internal class ProductState(
     private val server: ProductServer,
     private val scope: CoroutineScope,
     private val ingredientId: Long?,
+    /** The barcode a new product is saved with when the form was opened for one (the recipe editor's unknown barcode); null for none. */
+    private val barcode: String?,
     notes: ProductLookup?,
     /** Fills the form with what a lookup found. */
     private val onFound: (ProductLookup) -> Unit,
@@ -72,12 +74,13 @@ internal class ProductState(
     /** Looks up [hit], one of what a search found, and fills the form with it. */
     fun pick(hit: ProductHit) = looking({ server.ahProduct(hit) }, ::fill)
 
-    /** Sends [input]: changes the product, or makes a new one; a failure is said and saving can be tried again. Ignored while one runs. */
+    /** Sends [input] with the form's [barcode] when it has one: changes the product, or makes a new one; a failure is said and saving can be tried again. Ignored while one runs. */
     fun save(input: IngredientInput) {
         if (saving) return
+        val sent = if (barcode != null) input.copy(barcode = barcode) else input
         saving = true
         scope.launch {
-            when (val result = load { ingredientId?.let { server.updateIngredient(it, input) } ?: server.createIngredient(input) }) {
+            when (val result = load { ingredientId?.let { server.updateIngredient(it, sent) } ?: server.createIngredient(sent) }) {
                 is Load.Ready -> onSaved(result.value)
                 is Load.Failed -> {
                     saving = false
