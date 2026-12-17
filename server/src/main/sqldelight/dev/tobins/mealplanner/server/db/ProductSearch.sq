@@ -63,9 +63,13 @@ ORDER BY h.position;
 selectValuesFetchedAt:
 SELECT productId, valuesFetchedAt FROM searchedProduct WHERE store = ? AND productId IN ?;
 
--- Deleting a word's list deletes its hits (ON DELETE CASCADE).
+-- Deleting a word's list deletes its hits (ON DELETE CASCADE), where foreign keys are enforced: the server's connections.
 deleteSearch:
 DELETE FROM productSearch WHERE store = ? AND word = ?;
+
+-- A word's hits, also those whose list is gone already (left by a deletion without foreign keys, as the sqlite3 shell's).
+deleteHits:
+DELETE FROM productSearchHit WHERE store = ? AND word = ?;
 
 insertSearch:
 INSERT INTO productSearch (store, word, fetchedAt) VALUES (?, ?, ?);
@@ -88,6 +92,12 @@ WHERE store = :store AND productId = :productId;
 -- The words of every store fetched before the given time (epoch seconds), with their hits.
 deleteSearchesBefore:
 DELETE FROM productSearch WHERE fetchedAt < ?;
+
+-- The hits whose list is gone, which a deletion without foreign keys leaves.
+deleteHitsWithoutSearch:
+DELETE FROM productSearchHit WHERE NOT EXISTS (
+    SELECT 1 FROM productSearch s WHERE s.store = productSearchHit.store AND s.word = productSearchHit.word
+);
 
 -- The products no stored list has.
 deleteUnlistedProducts:

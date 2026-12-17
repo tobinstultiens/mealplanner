@@ -34,9 +34,13 @@ class ProductSearchStore(private val db: Database) {
     fun valuesFetchedAt(store: Store, ids: Collection<String>): Map<String, Long> =
         if (ids.isEmpty()) emptyMap() else q.selectValuesFetchedAt(store.name, ids).executeAsList().associate { it.productId to it.valuesFetchedAt }
 
-    /** [store]'s list for [word] becomes [productIds], in this order, fetched [at]. */
+    /**
+     * [store]'s list for [word] becomes [productIds], in this order, fetched [at]. Its old hits are deleted by name too,
+     * not only through the list's cascade: a list deleted where foreign keys are off (the sqlite3 shell) leaves them.
+     */
     fun replaceSearch(store: Store, word: String, at: Long, productIds: List<String>) = db.writing {
         q.deleteSearch(store.name, word)
+        q.deleteHits(store.name, word)
         q.insertSearch(store.name, word, at)
         productIds.forEachIndexed { position, id -> q.insertHit(store.name, word, position.toLong(), id) }
     }
@@ -60,9 +64,13 @@ class ProductSearchStore(private val db: Database) {
         )
     }
 
-    /** Deletes every store's lists fetched before [time], and then the products no list has. */
+    /**
+     * Deletes every store's lists fetched before [time], then the hits of no list (those a deletion without foreign
+     * keys left), then the products no list has.
+     */
     fun deleteSearchesBefore(time: Long) = db.writing {
         q.deleteSearchesBefore(time)
+        q.deleteHitsWithoutSearch()
         q.deleteUnlistedProducts()
     }
 

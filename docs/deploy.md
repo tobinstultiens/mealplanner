@@ -340,9 +340,12 @@ The tables can be emptied at any time without losing anything: the next word ask
 As the database's owner (see "Which user" under "Backing up the database"):
 
     sudo -u '#<uid>' sqlite3 -cmd '.timeout 10000' <docker_config_dir>/mealplanner/mealplanner.db \
-      "DELETE FROM productSearch; DELETE FROM searchedProduct"
+      "DELETE FROM productSearchHit; DELETE FROM productSearch; DELETE FROM searchedProduct"
 
-(deleting a word's list deletes its products' places in it, `productSearchHit`, with it).
+All three: the `sqlite3` shell does not enforce foreign keys unless told to, so deleting `productSearch` alone does not
+delete the places of the products in each list (`productSearchHit`). The server copes with such leftovers (it deletes a
+word's hits before it stores the word again, and the hits of no list whenever it removes old lists), but the command
+leaves none.
 
 ## Connecting the app
 

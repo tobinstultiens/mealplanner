@@ -7,6 +7,7 @@ import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.StoreSearch
 import dev.tobins.mealplanner.api.StoreSearchProblem
 import dev.tobins.mealplanner.nutrition.Salt
+import app.cash.sqldelight.db.QueryResult
 import dev.tobins.mealplanner.server.openDatabase
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CompletableDeferred
@@ -35,7 +36,24 @@ import kotlin.test.assertTrue
 class ProductComparisonsTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    private val db = openDatabase("jdbc:sqlite::memory:").second
+    private val opened = openDatabase("jdbc:sqlite::memory:")
+    private val db = opened.second
+
+    /** Runs [sql] as the sqlite3 shell would: without foreign keys, so that no deletion cascades. */
+    private fun withoutForeignKeys(sql: String) {
+        val driver = opened.first
+        driver.execute(null, "PRAGMA foreign_keys = OFF", 0)
+        try {
+            driver.execute(null, sql, 0)
+        } finally {
+            driver.execute(null, "PRAGMA foreign_keys = ON", 0)
+        }
+    }
+
+    /** How many hits of [word] the table has, whether or not their list and products are there. */
+    private fun hitCount(word: String): Long = opened.first.executeQuery(
+        null, "SELECT count(*) FROM productSearchHit WHERE word = '$word'", { row -> row.next(); QueryResult.Value(row.getLong(0)!!) }, 0,
+    ).value
 
     /** The time the comparison goes by; moved on by a test. */
     private var now: Instant = Instant.parse("2026-12-17T12:00:00Z")
@@ -264,6 +282,29 @@ class ProductComparisonsTest {
         assertEquals(emptyList(), gone.products)
         assertEquals(emptyList(), db.productSearchQueries.selectValuesFetchedAt("AH", listOf("wraps-1", "wraps-2")).executeAsList(), "its products are gone")
         assertEquals(2, db.productSearchQueries.selectListed("AH", "kwark").executeAsList().size)
+    }
+
+    /**
+     * The tables emptied as the sqlite3 shell does without foreign keys: the lists and products go, their hits stay. The
+     * word asked again is fetched and stored as new, and the hits of a word nobody asks again go with the old lists.
+     */
+    @Test
+    fun hitsLeftWithoutTheirListBreakNoWordAndGoWithTheOldLists() = runBlocking {
+        val store = FakeSource()
+        val comparisons = comparisons(store)
+        comparisons.compare(alice, "wraps")
+        comparisons.compare(alice, "kwark")
+        withoutForeignKeys("DELETE FROM productSearch")
+        withoutForeignKeys("DELETE FROM searchedProduct")
+        assertEquals(2L, hitCount("wraps"), "the hits stay without their list")
+
+        now += Duration.ofMinutes(1)
+        val again = comparisons.compare(alice, "wraps")
+
+        assertEquals(listOf(StoreSearch(Store.AH, now.toString())), again.stores)
+        assertEquals(listOf("wraps-1", "wraps-2"), again.products.map { it.id })
+        assertEquals(2L, hitCount("wraps"), "the new hits alone")
+        assertEquals(0L, hitCount("kwark"), "the old lists' removal takes the hits of no list too")
     }
 
     @Test
