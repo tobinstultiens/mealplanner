@@ -630,18 +630,29 @@ internal class RecipeEditorState(
         }
         busy = true
         scope.launch {
-            val food = (load { server.ingredients() } as? Load.Ready)?.value?.let { all ->
-                catalogue = Load.Ready(all)
-                all.firstOrNull { it.id == savedFood }
-            }
+            val answer = load { server.ingredients() }
             busy = false
             if (comparing == null || searching == null) return@launch
-            comparing = null
-            when {
-                food != null -> pick(Found.Mine(food))
-                // Not among the account's foods after all (removed since): it is made again when it is added.
-                else -> comparedFood(product, ingredients.orEmpty(), strings())?.let(::pickProduct)
+            if (answer !is Load.Ready) {
+                // The foods cannot be told apart from a deleted one: adding the product could make a second food.
+                say(failureSentence(answer as Load.Failed, RecipesMsg.EDITOR_COMPARED_FOOD_FAILED))
+                return@launch
             }
+            catalogue = Load.Ready(answer.value)
+            val food = answer.value.firstOrNull { it.id == savedFood }
+            if (food != null) {
+                comparing = null
+                pick(Found.Mine(food))
+                return@launch
+            }
+            // Removed since: the product is a new food again, made when it is added, if its values are known.
+            val input = comparedFood(product, answer.value, strings())
+            if (input == null) {
+                say(strings()(RecipesMsg.EDITOR_COMPARED_FOOD_GONE))
+                return@launch
+            }
+            comparing = null
+            pickProduct(input)
         }
     }
 
