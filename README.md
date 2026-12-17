@@ -632,7 +632,8 @@ is not said to have failed (each product's `fetchedAt` shows the age of its valu
 the word. One account starts at most 5 new words a minute, a word counting once however many requests ask it (the app may
 ask each store on its own); a word beyond that is answered as stored, with `too_many_searches`, and a word another
 account is fetching at that moment is waited for, fetched once, and costs nothing. A new word costs AH one search and
-one call per product not stored within the values' time (up to 16 calls, half a second apart: about 10 to 15 seconds)
+one call per product not stored within the values' time (up to 16 calls, half a second apart: about 10 to 15 seconds;
+every call to AH, also the weekly price lookup's and the label lookup's, waits in one turn, where a person's go first)
 and Jumbo one call, at least a second after the one before; a store's fetch of one word is given up after 2 minutes,
 and words at one store are fetched one at a time, so a request can wait for the words asked just before it too. The
 calls and the politeness kept: `docs/data-sources.md`, "Comparing a food's products"; what is stored and how to empty it:

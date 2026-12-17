@@ -1342,7 +1342,6 @@ class AccountsTest {
         val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
         val store = object : ProductSource {
             override val store = Store.AH
-            override val pause: java.time.Duration = java.time.Duration.ZERO
 
             override suspend fun list(word: String): List<StoreListing> {
                 asked += word

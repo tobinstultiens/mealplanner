@@ -31,15 +31,15 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
-import java.time.Duration
 
 /**
  * AH's products through its app API (issue 354; `docs/data-sources.md`, "Nutrition: a product's label"): the product
  * search for a name, the barcode route for the id of a barcode, and the app's GraphQL endpoint for a product's table,
- * which no REST route gives any more. The same calls give a word's products for the comparison (issue 678), [pause]
- * apart. Throws when AH does not answer or answers in a form that is not understood.
+ * which no REST route gives any more. The same calls give a word's products for the comparison (issue 678). Each call
+ * waits its turn at AH with every other the server makes there ([AhApp]). Throws when AH does not answer or answers in a
+ * form that is not understood.
  */
-class AhProducts(private val ah: AhApp, override val pause: Duration = PAUSE) : ProductSource {
+class AhProducts(private val ah: AhApp) : ProductSource {
     override val store = Store.AH
 
     /** The products AH finds for [text], at most [SEARCH_SIZE]. */
@@ -85,9 +85,6 @@ class AhProducts(private val ah: AhApp, override val pause: Duration = PAUSE) : 
 
     companion object {
         const val SEARCH_SIZE = 15
-
-        /** Between two calls of a comparison: longer than the weekly price lookup's 300 ms, as a word costs up to 16 in a row. */
-        val PAUSE: Duration = Duration.ofMillis(500)
 
         /** Only what is read; the fields were confirmed on 26 November 2026 (issue 339, step 0). */
         const val PRODUCT_QUERY = "query FetchProduct(\$productId: Int!) { product(id: \$productId) { id title brand salesUnitSize " +

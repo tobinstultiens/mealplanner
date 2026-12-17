@@ -329,10 +329,10 @@ class ProductComparisonsTest {
         assertEquals(List(ProductComparisons.NEW_WORDS_PER_MINUTE) { null }, bobsOwn, "joining a fetch costs nothing of the limit")
     }
 
+    /** The pause after each call is the store's own turn's (issue 687), tested with AH's in `AhTurnTest`. */
     @Test
-    fun aStoreIsAskedOneCallAtATimeWithItsPauseBetweenCalls() = runBlocking {
-        val pause = Duration.ofMillis(40)
-        val store = FakeSource(pause = pause)
+    fun aStoreIsAskedOneWordAtATimeSoItsCallsNeverOverlap() = runBlocking {
+        val store = FakeSource()
         val comparisons = comparisons(store)
 
         // Two words at once, each a list and two products' values: six calls in a row.
@@ -341,7 +341,7 @@ class ProductComparisonsTest {
         val calls = store.calls.sortedBy { it.first }
         assertEquals(6, calls.size)
         for ((before, after) in calls.zipWithNext()) {
-            assertTrue(after.first - before.second >= pause.toNanos(), "a pause of $pause after each call: ${(after.first - before.second) / 1_000_000} ms")
+            assertTrue(after.first >= before.second, "one call at a time")
         }
     }
 
@@ -421,7 +421,6 @@ class ProductComparisonsTest {
      */
     private class FakeSource(
         override val store: Store = Store.AH,
-        override val pause: Duration = Duration.ZERO,
         private val gate: CompletableDeferred<Unit>? = null,
     ) : ProductSource {
         val lists: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())

@@ -3,23 +3,15 @@ package dev.tobins.mealplanner.server.ingredients.products
 import dev.tobins.mealplanner.api.FoodBasis
 import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.api.Store
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import java.time.Duration
-import kotlin.time.TimeSource
-import kotlin.time.toKotlinDuration
 
 /**
  * A store's products for a word, for the comparison (issue 678): its search, and the values of a product its search
- * does not give them with. Each function is one call to the store and throws when the store does not answer or answers
- * in a form that is not understood. Only the word reaches the store.
+ * does not give them with. Each function is one call to the store, in the store's turn with every other call the server
+ * makes to it ([dev.tobins.mealplanner.server.prices.offers.StoreTurn]), and throws when the store does not answer or
+ * answers in a form that is not understood. Only the word reaches the store.
  */
 interface ProductSource {
     val store: Store
-
-    /** How long [ProductComparisons] waits after one call to the store before it makes the next. */
-    val pause: Duration
 
     /** The products the store lists for [word], in its order: its first page only. */
     suspend fun list(word: String): List<StoreListing>
@@ -53,28 +45,5 @@ data class ProductValues(val basis: FoodBasis?, val per100: Nutrition, val piece
     companion object {
         /** A product the store gives no table for, nor a pack that reads. */
         val NONE = ProductValues(null, Nutrition(null, null, null, null, null, null, null, null), Pieces(pack = null))
-    }
-}
-
-/**
- * One store's turn in the comparison: one word fetched at a time ([word]), and within it one call at a time ([call]),
- * each at least [pause] after the end of the one before, of whichever word.
- */
-class StoreTurn(private val pause: Duration) {
-    private val words = Mutex()
-
-    @Volatile
-    private var lastCall: TimeSource.Monotonic.ValueTimeMark? = null
-
-    suspend fun <T> word(fetch: suspend () -> T): T = words.withLock { fetch() }
-
-    /** Makes one call to the store; only within [word], whose lock keeps two calls apart. */
-    suspend fun <T> call(ask: suspend () -> T): T {
-        lastCall?.let { delay(pause.toKotlinDuration() - it.elapsedNow()) }
-        try {
-            return ask()
-        } finally {
-            lastCall = TimeSource.Monotonic.markNow()
-        }
     }
 }

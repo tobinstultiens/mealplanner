@@ -156,7 +156,6 @@ class JumboComparisonTest {
 
     /** A store that lists one product for any word once [gate] opens. */
     private class GatedSource(override val store: Store, private val gate: CompletableDeferred<Unit>) : ProductSource {
-        override val pause: Duration = Duration.ZERO
 
         @Volatile
         var asked = false
