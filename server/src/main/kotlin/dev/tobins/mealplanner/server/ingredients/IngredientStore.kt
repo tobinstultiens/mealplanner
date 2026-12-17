@@ -7,6 +7,7 @@ import dev.tobins.mealplanner.server.db.IngredientAlias
 import dev.tobins.mealplanner.server.db.SelectExcludedMatches
 import dev.tobins.mealplanner.server.db.SelectLinkedUnits
 import dev.tobins.mealplanner.server.db.SelectMyLines
+import dev.tobins.mealplanner.server.db.SelectProductFoods
 import dev.tobins.mealplanner.server.db.SelectSectionsByHand
 import dev.tobins.mealplanner.server.db.SelectTextChecks
 import dev.tobins.mealplanner.server.writing
@@ -49,6 +50,9 @@ class IngredientStore(private val db: Database, private val userId: Long) {
 
     /** The account's first food whose label came from [source] (`off:<barcode>`, `ah:<id>`), changed by hand or not; null for none. */
     fun byLabelSource(source: String): IngredientRow? = q.selectIngredientByLabelSource(userId, source).executeAsOneOrNull()
+
+    /** The account's foods with a label's source or a barcode, a row per barcode, the first made first ([ProductFoods]). */
+    fun productFoods(): List<SelectProductFoods> = q.selectProductFoods(userId).executeAsList()
 
     /** Makes [barcode] the account's barcode of ingredient [id], whichever food had it before. */
     fun setBarcode(id: Long, barcode: String) = q.setBarcode(barcode, userId, id)

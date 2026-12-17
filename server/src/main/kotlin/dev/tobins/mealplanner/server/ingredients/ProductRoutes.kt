@@ -1,5 +1,6 @@
 package dev.tobins.mealplanner.server.ingredients
 
+import dev.tobins.mealplanner.api.ComparedProduct
 import dev.tobins.mealplanner.api.ProductVerdictInput
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.server.accountId
@@ -22,8 +23,8 @@ import io.ktor.server.routing.put
  * And the stores' products for a word with their values, to compare them by (issue 678): stored for every account,
  * the account only counting how many new words it asks. `?stores=` leaves a store out, so that an app can ask each store on
  * its own and show the faster one first (issue 679). The answer carries the asking account's verdict on each product
- * (issue 681), added here to the shared answer, which is never stored with it. A barcode scanned in the shop is answered
- * the same way (issue 708).
+ * (issue 681) and the account's food each already is (issue 715), added here to the shared answer, which is never stored
+ * with them. A barcode scanned in the shop is answered the same way (issue 708).
  */
 fun Route.productRoutes(finder: ProductFinder, comparisons: ProductComparisons, scans: ProductScans) {
     get("/api/products/search") { call.respond(finder.search(call.request.queryParameters["q"])) }
@@ -35,14 +36,14 @@ fun Route.productRoutes(finder: ProductFinder, comparisons: ProductComparisons, 
     get("/api/products/compare") {
         val stores = call.request.queryParameters["stores"]?.let(::storesOf)
         val comparison = comparisons.compare(call.accountId, call.request.queryParameters["q"], stores)
-        call.respond(call.user.productVerdicts.marked(comparison))
+        call.respond(comparison.copy(products = call.accountsOwn(comparison.products)))
     }
 
     // A barcode scanned in the shop (issue 708): its products, the word for products like it, and what each store said. The
-    // account's verdicts are added as for a comparison; what the stores answered is stored for every account.
+    // account's verdicts and foods are added as for a comparison; what the stores answered is stored for every account.
     get("/api/products/scan") {
         val scan = scans.scan(call.accountId, call.request.queryParameters["barcode"])
-        call.respond(scan.copy(products = call.user.productVerdicts.markedProducts(scan.products)))
+        call.respond(scan.copy(products = call.accountsOwn(scan.products)))
     }
 
     // "Good", "Fine" or "Not again" on a store's product (issue 681), the account's own; DELETE takes it back.
@@ -56,6 +57,10 @@ fun Route.productRoutes(finder: ProductFinder, comparisons: ProductComparisons, 
         call.respond(HttpStatusCode.NoContent)
     }
 }
+
+/** [products] with what is the asking account's own of each: its verdict (issue 681) and its food (issue 715). */
+private fun ApplicationCall.accountsOwn(products: List<ComparedProduct>): List<ComparedProduct> =
+    user.productFoods.marked(user.productVerdicts.marked(products))
 
 /** The store of the path, `AH` or `ah`; a name that is no store is an [IllegalArgumentException] (a 400). */
 private fun ApplicationCall.store(): Store = storeNamed(parameters["store"].orEmpty())
