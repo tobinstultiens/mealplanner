@@ -478,7 +478,7 @@ private fun StepButton(sign: String, description: String, enabled: Boolean, colo
 /**
  * The card of the ingredients: how many rows count, the lines a site's recipe could not read, the rows under their
  * groups' headings (with a line that says how to start while there is none), "Add ingredient" and "Paste a list" side by
- * side as the design has them (issue 639), and "New group" below them.
+ * side as the design has them (issue 639; one under the other at the largest fonts, issue 652), and "New group" below them.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -530,13 +530,30 @@ private fun Ingredients(
                 Text(t(RecipesMsg.EDITOR_EMPTY_HINT), Modifier.padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 14.dp), style = text(13), color = muted)
             }
             HorizontalDivider(color = MaterialTheme.appColors.rowDivider)
-            // "Add ingredient" and "Paste a list" share the row, each half of it; a word that does not fit wraps in its button.
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PrimaryButton(onAdd, Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp), enabled = enabled && !state.busy, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)) {
+            // "Add ingredient" and "Paste a list" share the row, each half of it; at the largest fonts half a row would break a
+            // word in the middle (issue 652), so they go one under the other, as wide, as the steps' "Add" does.
+            val beside = LocalDensity.current.fontScale <= 1.5f
+            val buttons = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            val padding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+            val add = @Composable { modifier: Modifier ->
+                PrimaryButton(onAdd, modifier, enabled = enabled && !state.busy, contentPadding = padding) {
                     Text(t(RecipesMsg.EDITOR_ADD), style = text(14, FontWeight.Bold), textAlign = TextAlign.Center)
                 }
-                SecondaryButton(onPaste, Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp), enabled = enabled && !state.busy, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)) {
+            }
+            val paste = @Composable { modifier: Modifier ->
+                SecondaryButton(onPaste, modifier, enabled = enabled && !state.busy, contentPadding = padding) {
                     Text(t(RecipesMsg.EDITOR_PASTE), style = text(14, FontWeight.SemiBold), textAlign = TextAlign.Center)
+                }
+            }
+            if (beside) {
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    add(Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp))
+                    paste(Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp))
+                }
+            } else {
+                Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    add(buttons)
+                    paste(buttons)
                 }
             }
             // Groups are not drawn in the design and stay as they were, under the two buttons.

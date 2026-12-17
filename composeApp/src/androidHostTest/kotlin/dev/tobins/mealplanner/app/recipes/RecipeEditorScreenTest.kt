@@ -6,12 +6,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
@@ -377,6 +380,33 @@ class RecipeEditorScreenTest {
         compose.onNode(hasText("chicken") and inSheet).assertExists()
         compose.onNode(hasText("chicken, or 400 ml coconut milk") and inSheet).assertDoesNotExist()
         searchField.assertDoesNotExist()
+    }
+
+    /** Issue 652: the buttons under the ingredients share a row, and at twice the font size go one under the other. */
+    @Test
+    fun theButtonsUnderTheIngredientsShareARowAndAtTwiceTheFontSizeStandOneUnderTheOther() {
+        val scale = mutableStateOf(1f)
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalStrings provides Strings.English, LocalDensity provides Density(density.density, scale.value)) {
+                RecipeEditorScreen(api, null, onDone = {}, onCancel = {})
+            }
+        }
+        waitFor("Name")
+        val add = hasText("Add ingredient") and hasClickAction()
+        val paste = hasText("Paste a list") and hasClickAction()
+        // Both are measured at one scroll position, with the lower one in view.
+        fun bounds(matcher: SemanticsMatcher) = compose.onNode(matcher).getUnclippedBoundsInRoot()
+
+        compose.onNode(paste).performScrollTo()
+        assertEquals(bounds(add).top, bounds(paste).top, "side by side")
+        scale.value = 2f
+        compose.waitForIdle()
+        compose.onNode(paste).performScrollTo()
+        val (addBox, pasteBox) = bounds(add) to bounds(paste)
+        assertEquals(addBox.left, pasteBox.left, "one under the other")
+        assertEquals(addBox.right, pasteBox.right, "as wide")
+        assertTrue(pasteBox.top >= addBox.bottom)
     }
 
     /** A word typed in the search and the sheet open are kept over a re-created activity too. */
