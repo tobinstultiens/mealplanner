@@ -218,7 +218,22 @@ data class RecipeDraft(
     /** With [row] added after the others under [addingTo] (issue 639: a food found and given an amount), with a key of its own. */
     fun adding(row: DraftRow): RecipeDraft = copy(rows = rows + row.copy(key = nextKey, group = addingTo), nextKey = nextKey + 1)
 
-    fun changing(key: Long, change: (DraftRow) -> DraftRow): RecipeDraft = copy(rows = rows.map { if (it.key == key) change(it) else it })
+    /**
+     * With row [key] as [change] makes it. A row given another group moves to it (issue 649): as the last row of that group,
+     * or, with none, among the rows without a group above the first heading, as [ungrouping] puts them. A heading is drawn
+     * where the group changes, so a row left in its place would show under its old heading or give the new one twice.
+     */
+    fun changing(key: Long, change: (DraftRow) -> DraftRow): RecipeDraft {
+        val before = rows.firstOrNull { it.key == key } ?: return this
+        val after = change(before)
+        if (after.group == before.group) return copy(rows = rows.map { if (it.key == key) after else it })
+        val others = rows.filterNot { it.key == key }
+        val at = when (after.group) {
+            null -> others.indexOfFirst { it.group != null }.takeIf { it >= 0 } ?: others.size
+            else -> others.indexOfLast { it.group == after.group }.let { if (it >= 0) it + 1 else others.size }
+        }
+        return copy(rows = others.take(at) + after + others.drop(at))
+    }
 
     /**
      * With [ingredientId] as the food of every row that has none and whose [DraftRow.word] is [word] (issue 534): a food

@@ -304,6 +304,27 @@ class RecipeDraftTest {
     }
 
     @Test
+    fun aRowMovedToAnotherGroupIsItsLastRowAndOneMovedToNoGroupStandsAboveTheFirstHeading() {
+        val draft = RecipeDraft().startingGroup("Sauce").typing("2 tbsp olive oil", oil).typing("1 clove garlic", chicken)
+            .startingGroup("Base").typing("200 g rice", chicken)
+        val (oilRow, garlic, rice) = draft.rows
+
+        val toBase = draft.changing(oilRow.key) { it.copy(group = "Base") }
+        assertEquals(listOf(garlic.key, rice.key, oilRow.key), toBase.rows.map { it.key })
+        assertEquals(listOf("Sauce", "Base", "Base"), toBase.rows.map { it.group })
+
+        val toNone = draft.changing(garlic.key) { it.copy(group = null) }
+        assertEquals(listOf(garlic.key, oilRow.key, rice.key), toNone.rows.map { it.key })
+        assertEquals(listOf(null, "Sauce", "Base"), toNone.rows.map { it.group })
+
+        val sameGroup = draft.changing(oilRow.key) { it.copy(amount = "3") }
+        assertEquals(draft.rows.map { it.key }, sameGroup.rows.map { it.key }, "a row that stays in its group stays in its place")
+
+        val toEmpty = draft.startingGroup("To serve").changing(oilRow.key) { it.copy(group = "To serve") }
+        assertEquals(listOf(garlic.key, rice.key, oilRow.key), toEmpty.rows.map { it.key })
+    }
+
+    @Test
     fun aGroupWhoseLastRowIsRemovedStaysAsAnEmptyGroupInItsPlace() {
         val draft = RecipeDraft().startingGroup("Main").typing("200 g kip", chicken).startingGroup("Sauce").typing("2 el soja", oil)
         val without = draft.removing(draft.rows.first().key)
