@@ -98,6 +98,8 @@ import dev.tobins.mealplanner.server.ingredients.products.StoreListing
 import dev.tobins.mealplanner.server.prices.history.Verdict
 import dev.tobins.mealplanner.server.prices.offers.OfferSource
 import dev.tobins.mealplanner.shopping.ShopSection
+import app.cash.sqldelight.db.QueryResult
+import app.cash.sqldelight.db.SqlDriver
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -147,16 +149,19 @@ class AccountsTest {
 
     /**
      * [group]: only its members may log in (`MEALPLANNER_OIDC_GROUP`); null, as by default, any account. [links]: reading a
-     * recipe's link (issue 537), on pages a test writes; null, as by default, links are not read.
+     * recipe's link (issue 537), on pages a test writes; null, as by default, links are not read. Gives the database, for a
+     * test to look at what is stored.
      */
-    private fun ApplicationTestBuilder.start(group: String? = null, links: RecipeLinks? = null, productSources: List<ProductSource> = emptyList()) {
+    private fun ApplicationTestBuilder.start(group: String? = null, links: RecipeLinks? = null, productSources: List<ProductSource> = emptyList()): SqlDriver {
         val config = ServerConfig(port = 0, databaseUrl = "jdbc:sqlite::memory:", cookingRepo = null, oidcGroup = group)
+        val (driver, db) = openDatabase(config.databaseUrl)
         application {
             module(
-                config, openDatabase(config.databaseUrl).second, offerSources = emptyList(), priceSource = null,
+                config, db, offerSources = emptyList(), priceSource = null,
                 verifier = TestTokens, today = { today }, links = links, productSources = productSources,
             )
         }
+        return driver
     }
 
     private val recipe = RecipeInput(title = "Alice's stew", servings = 2, ingredients = "400 | g | beef\n1 | onion | large", instructions = "Stew.")
@@ -920,6 +925,60 @@ class AccountsTest {
     }
 
     /**
+     * The food a compared or scanned product already is (issue 715) is the account's own: a product Alice saved as a food,
+     * as the app saves one from the comparison (AH's with its source `ah:<id>`, Jumbo's with its barcode), is that food in
+     * her later comparisons of any word and in her scans, and in none of Bob's, whose food of the same name is not the
+     * product. The comparison and the scan stay shared: what is stored of them is the same before and after.
+     */
+    @Test
+    fun aProductSavedAsAFoodIsThatFoodForItsAccountAlone() = testApplication {
+        val ah = object : BarcodeSource {
+            override val store = Store.AH
+            val wraps = listOf(StoreListing("4711", "AH Protein wraps", values = ProductValues.NONE), StoreListing("4712", "AH Volkoren wraps", values = ProductValues.NONE))
+            override suspend fun list(word: String) = wraps
+            override suspend fun listing(barcode: String) = wraps.first().copy(ean = barcode).takeIf { barcode == "8710400000017" }
+            override suspend fun values(listing: StoreListing) = ProductValues.NONE
+        }
+        val jumbo = object : BarcodeSource {
+            override val store = Store.JUMBO
+            val wraps = listOf("123456PAK" to "8718452000017", "654321PAK" to "8718452000024")
+                .map { (id, ean) -> StoreListing(id, "Jumbo wraps $id", ean = ean, values = ProductValues.NONE) }
+            override suspend fun list(word: String) = wraps
+            override suspend fun listing(barcode: String) = wraps.firstOrNull { it.ean == barcode }
+            override suspend fun values(listing: StoreListing) = ProductValues.NONE
+        }
+        val driver = start(productSources = listOf(ah, jumbo))
+        val alice = clientFor("alice")
+        val bob = clientFor("bob")
+        suspend fun HttpClient.foods(word: String) = get("/api/products/compare?q=$word").body<ProductComparison>().products.associate { it.id to it.ingredientId }
+        suspend fun HttpClient.scanned(barcode: String) = get("/api/products/scan?barcode=$barcode").body<ProductScan>().products.associate { it.id to it.ingredientId }
+        suspend fun HttpClient.everything() = listOf(foods("wraps"), foods("tortilla"), scanned("8710400000017"), scanned("8718452000017"))
+        fun shared() = listOf("productSearch", "productSearchHit", "searchedProduct").associateWith { table -> driver.rows(table) }
+        val nothing = listOf(
+            mapOf("4711" to null, "4712" to null, "123456PAK" to null, "654321PAK" to null),
+            mapOf("4711" to null, "4712" to null, "123456PAK" to null, "654321PAK" to null),
+            mapOf("4711" to null),
+            mapOf("123456PAK" to null),
+        )
+        assertEquals(nothing, bob.everything())
+        val stored = shared()
+
+        // The bodies the app sends for a compared product ("Save to my foods", "Use in the recipe"): AH's search gives no
+        // barcode, so its food names the product; Jumbo's food has no source the app can write, but the product's barcode.
+        val label = LabelNutrition(FoodBasis.PER_100_G, Nutrition(300.0, 20.0, null, null, null, null, null, null))
+        val pack = listOf(Portion("pack", grams = 240.0))
+        val hersFromAh = alice.post("/api/ingredients") { setBody(IngredientInput("AH Protein wraps", label = label.copy(source = "ah:4711"), portions = pack)) }.body<Ingredient>()
+        val hersFromJumbo = alice.post("/api/ingredients") { setBody(IngredientInput("Jumbo wraps 123456PAK", label = label, portions = pack, barcode = "8718452000017")) }.body<Ingredient>()
+        // His foods of the same names are his words only, made from no product.
+        for (name in listOf("AH Protein wraps", "Jumbo wraps 123456PAK")) assertEquals(HttpStatusCode.Created, bob.post("/api/ingredients") { setBody(IngredientInput(name, label = label)) }.status)
+
+        val hers = mapOf("4711" to hersFromAh.id, "4712" to null, "123456PAK" to hersFromJumbo.id, "654321PAK" to null)
+        assertEquals(listOf(hers, hers, mapOf("4711" to hersFromAh.id), mapOf("123456PAK" to hersFromJumbo.id)), alice.everything())
+        assertEquals(nothing, bob.everything(), "her foods are not in his answers, and his of the same names are not the products")
+        assertEquals(stored, shared(), "the shared comparison holds nothing of hers")
+    }
+
+    /**
      * The product an account takes for a food on its shopping list (issue 711) is its own: the products are shared and
      * stored for every account, but another account neither sees the choice on its list nor sets, changes or clears it,
      * not even naming the food's id; its own choice of the same product for its own food changes nothing of the first's.
@@ -1561,5 +1620,19 @@ class AccountsTest {
         assertEquals(HttpStatusCode.OK, bob.read())
         assertEquals(emptyList(), alice.get("/api/recipes").body<List<RecipeSummary>>())
         assertEquals(emptyList(), bob.get("/api/recipes").body<List<RecipeSummary>>())
+    }
+
+    /** Every row of [table], each with its columns as text, in the order SQLite keeps them. */
+    private fun SqlDriver.rows(table: String): List<List<String?>> {
+        val columns = executeQuery(null, "PRAGMA table_info($table)", { cursor ->
+            val names = mutableListOf<String>()
+            while (cursor.next().value) names += cursor.getString(1)!!
+            QueryResult.Value(names)
+        }, 0).value
+        return executeQuery(null, "SELECT ${columns.joinToString()} FROM $table ORDER BY rowid", { cursor ->
+            val rows = mutableListOf<List<String?>>()
+            while (cursor.next().value) rows += columns.indices.map { cursor.getString(it) }
+            QueryResult.Value(rows)
+        }, 0).value
     }
 }

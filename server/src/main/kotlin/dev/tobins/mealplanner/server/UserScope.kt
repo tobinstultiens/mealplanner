@@ -56,6 +56,8 @@ class UserScope(
     val mappings = ingredientScope.mappings
     /** The account's verdicts on the compared products ([ProductVerdicts]). */
     val productVerdicts = ingredientScope.productVerdicts
+    /** The account's foods that the compared products already are ([ProductFoods]). */
+    val productFoods = ingredientScope.productFoods
     /**
      * The shopping list's store, built before the list's rules: the stores the account shops at ([shops]) are read
      * through it, and the recipes and the deal verdicts need those first.

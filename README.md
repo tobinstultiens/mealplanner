@@ -614,8 +614,13 @@ only (up to 15 of AH's, 24 to 27 of Jumbo's), AH's first, and per store
 100 ml as the label gives them (`basis`, `per100`, salt as sodium; a value the label does not give is null, not 0, and a
 product without a table has none), the net content the price buys (`pack`), and where the pack says both how many
 pieces it holds and what it weighs, `pieces` and the weight of one (`piece`), when its values were fetched
-(`fetchedAt`), and the asking account's own verdict on it (`verdict`: `GOOD`, `FINE` or `NOT_AGAIN`; left out when it gave
-none, issue 681).
+(`fetchedAt`), the asking account's own verdict on it (`verdict`: `GOOD`, `FINE` or `NOT_AGAIN`; left out when it gave
+none, issue 681), and the asking account's own food the product already is (`ingredientId`, issue 715; left out when it
+has none). A food is the product when its label's values came from it (`label.source` `ah:<id>`, changed by hand or not)
+or when it has the product's barcode (one it was saved with, or `off:<barcode>`, read as a scan reads a barcode: a
+12-digit UPC-A is its 13-digit EAN); a food of the same name alone is not. A Jumbo product has no source of its own (the
+app saves it with its barcode), so it is matched by its barcode only. Of several foods, the one made first. The account's
+foods are read once per answer, never stored with the products, so another account never sees them.
 
 `PUT /api/products/{store}/{id}/verdict` with `{"verdict": "GOOD"}` (or `FINE`, `NOT_AGAIN`) keeps the account's verdict
 on the store's product `id` (`store` in any case), in place of one given before; `DELETE` there takes it back (taken back
@@ -627,7 +632,7 @@ more): it is kept and shows again when a word lists the product.
 
 **Scanning a barcode** (issue 708): `GET /api/products/scan?barcode=<digits>` answers `ProductScan`: `barcode` (the 13-digit
 EAN a 12-digit UPC-A or a 14-digit code with a leading 0 stands for), `products` (`ComparedProduct`, with the asking
-account's `verdict` and the barcode as `ean`: the store's products that have it, the one with values first; AH's and
+account's `verdict` and `ingredientId` and the barcode as `ean`: the store's products that have it, the one with values first; AH's and
 Jumbo's, both when both know it), `word` (what finds products like the first one, made of its name by the rule of
 `docs/data-sources.md`, "The rule for the word"; left out when nothing is known) and `stores` (per store when its answer
 was fetched and, when it could not be asked, `problem` as for a comparison: `failed` or `too_many_searches`). A barcode

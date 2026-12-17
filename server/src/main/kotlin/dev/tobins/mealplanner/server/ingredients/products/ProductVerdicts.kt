@@ -1,7 +1,6 @@
 package dev.tobins.mealplanner.server.ingredients.products
 
 import dev.tobins.mealplanner.api.ComparedProduct
-import dev.tobins.mealplanner.api.ProductComparison
 import dev.tobins.mealplanner.api.ProductVerdict
 import dev.tobins.mealplanner.api.Store
 
@@ -13,11 +12,8 @@ import dev.tobins.mealplanner.api.Store
  * and shows when the product is listed again.
  */
 class ProductVerdicts(private val stored: ProductVerdictStore) {
-    /** [comparison] with the account's verdict on each of its products. */
-    fun marked(comparison: ProductComparison): ProductComparison = comparison.copy(products = markedProducts(comparison.products))
-
-    /** [products] with the account's verdict on each (a scan's, issue 708, the same as a comparison's). */
-    fun markedProducts(products: List<ComparedProduct>): List<ComparedProduct> {
+    /** [products] with the account's verdict on each, a comparison's or a scan's (issue 708). */
+    fun marked(products: List<ComparedProduct>): List<ComparedProduct> {
         val verdicts = stored.verdicts().mapNotNull { row ->
             // A verdict a later server wrote, which this one does not know, counts as none.
             val verdict = ProductVerdict.entries.firstOrNull { it.name == row.verdict } ?: return@mapNotNull null

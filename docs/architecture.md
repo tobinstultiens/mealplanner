@@ -153,6 +153,7 @@ The ingredients (`ingredients`), as their classes came out of `IngredientReposit
 | `ProductScans` | What a scanned barcode is (issue 708): the stores' products that have it, from what is stored, else from AH's and Jumbo's barcode calls side by side (`BarcodeSource`, each a person's call in the store's turn), else Open Food Facts; stores what they answered in the comparison's table, remembers a barcode a store does not have for a day, counts a scan against the account's limit, and makes the word for products like it (`likeWord`); built once for every account in `Application.kt` |
 | `ProductVerdictStore` | The verdicts' store: reads and writes the account's "Good", "Fine" and "Not again" on the compared products (`ProductVerdict.sq`, issue 681), for one account |
 | `ProductVerdicts` | The account's verdicts on the compared products: gives, changes and takes one back, and adds them to a comparison's shared answer for the account that asks, never to what is stored |
+| `ProductFoods` | Which of the account's foods each compared or scanned product already is (issue 715): by the label's source or the barcode, never the name alone, the first made of several; reads the account's foods through `IngredientStore` once per answer and adds them to the shared answer for the account that asks, never to what is stored |
 | `IngredientScope` | Builds the account's stores and these classes, as they call each other; `UserScope` builds it |
 
 The ingredients have four stores, by the rule above. `FoodStore` has the NEVO foods and `ProductSearchStore` the
