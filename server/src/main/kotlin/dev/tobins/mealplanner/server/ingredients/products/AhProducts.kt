@@ -39,7 +39,7 @@ import kotlinx.serialization.json.putJsonObject
  * waits its turn at AH with every other the server makes there ([AhApp]). Throws when AH does not answer or answers in a
  * form that is not understood.
  */
-class AhProducts(private val ah: AhApp) : ProductSource {
+class AhProducts(private val ah: AhApp) : BarcodeSource {
     override val store = Store.AH
 
     /** The products AH finds for [text], at most [SEARCH_SIZE]. */
@@ -64,6 +64,18 @@ class AhProducts(private val ah: AhApp) : ProductSource {
         if (response.status == HttpStatusCode.NotFound) return null
         return AhProductReader.hit(AhProductReader.json.parseToJsonElement(response.ok().bodyAsText()))
             ?: error("AH's answer for a barcode holds no product")
+    }
+
+    /**
+     * The product of [barcode] (as [ProductFinder.barcodeOf] gives it) as a comparison lists it, with the barcode as its
+     * [StoreListing.ean] (AH's search gives none); its values take a call of their own. One call; null when AH has none.
+     */
+    override suspend fun listing(barcode: String): StoreListing? {
+        val response = ah.get("/mobile-services/product/search/v1/gtin/$barcode")
+        if (response.status == HttpStatusCode.NotFound) return null
+        val product = AhProductReader.listing(AhProductReader.json.parseToJsonElement(response.ok().bodyAsText()))
+            ?: error("AH's answer for a barcode holds no product")
+        return product.copy(ean = barcode)
     }
 
     /**
@@ -127,20 +139,23 @@ object AhProductReader {
      * gives none, as for a product only sold online) and its picture.
      */
     fun listings(body: String): List<StoreListing> =
-        json.parseToJsonElement(body).jsonObject["products"]?.jsonArray.orEmpty().mapNotNull { element ->
-            val hit = hit(element) ?: return@mapNotNull null
-            val product = element.jsonObject
-            StoreListing(
-                productId = product.long("webshopId").toString(),
-                name = hit.name,
-                brand = hit.brand,
-                packSize = hit.netContent,
-                priceEur = (product["priceBeforeBonus"] as? JsonPrimitive)?.doubleOrNull,
-                imageUrl = StoreImages.accept(AhParser.image(product)),
-                valuesId = hit.id.toString(),
-                packOf = hit.packOf,
-            )
-        }
+        json.parseToJsonElement(body).jsonObject["products"]?.jsonArray.orEmpty().mapNotNull(::listing)
+
+    /** One product of a search answer, or the answer of the barcode route (the same form), as [listings] reads it; null without a number or a title. */
+    fun listing(element: JsonElement): StoreListing? {
+        val hit = hit(element) ?: return null
+        val product = element.jsonObject
+        return StoreListing(
+            productId = product.long("webshopId").toString(),
+            name = hit.name,
+            brand = hit.brand,
+            packSize = hit.netContent,
+            priceEur = (product["priceBeforeBonus"] as? JsonPrimitive)?.doubleOrNull,
+            imageUrl = StoreImages.accept(AhParser.image(product)),
+            valuesId = hit.id.toString(),
+            packOf = hit.packOf,
+        )
+    }
 
     /**
      * The product of a GraphQL answer with its table per 100 g or 100 ml, salt as sodium; null for `data: null`, which is

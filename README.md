@@ -610,7 +610,7 @@ only (up to 15 of AH's, 24 to 27 of Jumbo's), AH's first, and per store
 `too_many_searches`; an app takes a code it does not know as a problem). Each product (`ComparedProduct`) has its
 `store`, the store's own number (`id`), `name`, `brand`, `packSize` as the store writes it, the regular price
 (`priceEur`), the store's offer text (`promotion`, Jumbo's tags such as "2 voor 3,49"; none from AH yet), a picture
-(`imageUrl`), the barcode (`ean`, Jumbo's; AH's search gives none), the values per 100 g or
+(`imageUrl`), the barcode (`ean`, Jumbo's; AH's search gives none, but a product scanned at AH has the scanned one), the values per 100 g or
 100 ml as the label gives them (`basis`, `per100`, salt as sodium; a value the label does not give is null, not 0, and a
 product without a table has none), the net content the price buys (`pack`), and where the pack says both how many
 pieces it holds and what it weighs, `pieces` and the weight of one (`piece`), when its values were fetched
@@ -624,6 +624,23 @@ characters, or a verdict the server does not know is a 400. The verdict is the a
 (`productVerdict`, removed with the account) and never with the stored products: the server adds it to each comparison
 for the account that asks, so another account neither sees nor changes it. A verdict may name a product no list has (any
 more): it is kept and shows again when a word lists the product.
+
+**Scanning a barcode** (issue 708): `GET /api/products/scan?barcode=<digits>` answers `ProductScan`: `barcode` (the 13-digit
+EAN a 12-digit UPC-A or a 14-digit code with a leading 0 stands for), `products` (`ComparedProduct`, with the asking
+account's `verdict` and the barcode as `ean`: the store's products that have it, the one with values first; AH's and
+Jumbo's, both when both know it), `word` (what finds products like the first one, made of its name by the rule of
+`docs/data-sources.md`, "The rule for the word"; left out when nothing is known) and `stores` (per store when its answer
+was fetched and, when it could not be asked, `problem` as for a comparison: `failed` or `too_many_searches`). A barcode
+nobody knows is a 200 with no products and no word; one that is not 8, 12, 13 or 14 digits, or missing, is a 400 before any
+store is asked. What is stored is looked at first (a product whose barcode is known and whose values are younger than
+`MEALPLANNER_PRODUCT_VALUES_DAYS`), then AH (its barcode route, then the product's values unless they are kept) and
+Jumbo (the barcode as its search word; only a product whose own barcode is the scanned one counts) are asked side by side;
+Open Food Facts only when neither has it and `MEALPLANNER_OPENFOODFACTS_CONTACT` is set, its product with no `store` and
+not stored. What the stores answered is stored in the comparison's own table for every account, so a second scan, by
+anyone, costs no call, and a word's list later shows the same product with its barcode and without a second call for its
+values. That a store does not have a barcode is kept for a day. A scan that has to ask a store counts against the account:
+10 a minute, then the stores say `too_many_searches` and only what is stored answers; the app asks the word's products
+afterwards with `GET /api/products/compare?q=<word>`.
 
 `stores=AH`, `stores=JUMBO` or `stores=AH,JUMBO` (any case) asks only those stores, so an app can ask each on its own and
 show the faster one first; without it every store is asked, side by side, and one that fails does not hold back the

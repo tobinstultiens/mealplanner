@@ -70,6 +70,12 @@ class ProductFinder(private val ah: AhProducts, private val off: OpenFoodFacts?)
         }
     }
 
+    /** Whether the server has a contact for Open Food Facts, and so asks it. */
+    val asksOpenFoodFacts: Boolean get() = off != null
+
+    /** Open Food Facts' product of [barcode] (as [barcodeOf] gives it) for a scan (issue 708); null when it has none, is busy or failed. */
+    suspend fun openFoodFactsProduct(barcode: String): FoundProduct? = openFoodFacts(barcode).first
+
     private val FoundProduct.readable: Boolean get() = basis != null && per100.kcal != null
 
     /** Something found or not, told apart from a failure ([attempt] answers null for that). */

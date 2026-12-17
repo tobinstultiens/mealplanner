@@ -1,5 +1,6 @@
 package dev.tobins.mealplanner.server.ingredients.products
 
+import dev.tobins.mealplanner.api.ComparedProduct
 import dev.tobins.mealplanner.api.ProductComparison
 import dev.tobins.mealplanner.api.ProductVerdict
 import dev.tobins.mealplanner.api.Store
@@ -13,13 +14,16 @@ import dev.tobins.mealplanner.api.Store
  */
 class ProductVerdicts(private val stored: ProductVerdictStore) {
     /** [comparison] with the account's verdict on each of its products. */
-    fun marked(comparison: ProductComparison): ProductComparison {
+    fun marked(comparison: ProductComparison): ProductComparison = comparison.copy(products = markedProducts(comparison.products))
+
+    /** [products] with the account's verdict on each (a scan's, issue 708, the same as a comparison's). */
+    fun markedProducts(products: List<ComparedProduct>): List<ComparedProduct> {
         val verdicts = stored.verdicts().mapNotNull { row ->
             // A verdict a later server wrote, which this one does not know, counts as none.
             val verdict = ProductVerdict.entries.firstOrNull { it.name == row.verdict } ?: return@mapNotNull null
             (row.store to row.productId) to verdict
         }.toMap()
-        return comparison.copy(products = comparison.products.map { it.copy(verdict = verdicts[it.store?.name to it.id]) })
+        return products.map { it.copy(verdict = verdicts[it.store?.name to it.id]) }
     }
 
     /** Keeps [verdict] on [store]'s product [productId], in place of one given before. */

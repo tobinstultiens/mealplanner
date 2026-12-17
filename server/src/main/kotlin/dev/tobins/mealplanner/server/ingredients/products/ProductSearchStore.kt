@@ -30,6 +30,12 @@ class ProductSearchStore(private val db: Database) {
     /** The products of [store]'s list for [word], in the store's order. */
     fun listed(store: Store, word: String): List<ComparedProduct> = q.selectListed(store.name, word).executeAsList().map { it.toCompared() }
 
+    /** The products with [ean] as their barcode, at any store, whose values were fetched after [after], newest first. */
+    fun withEan(ean: String, after: Long): List<ComparedProduct> = q.selectByEan(ean, after).executeAsList().map { it.toCompared() }
+
+    /** [store]'s stored product [productId]; null when none is stored. */
+    fun product(store: Store, productId: String): ComparedProduct? = q.selectProduct(store.name, productId).executeAsOneOrNull()?.toCompared()
+
     /** When the values of those of [store]'s products [ids] that are stored were fetched, by id. */
     fun valuesFetchedAt(store: Store, ids: Collection<String>): Map<String, Long> =
         if (ids.isEmpty()) emptyMap() else q.selectValuesFetchedAt(store.name, ids).executeAsList().associate { it.productId to it.valuesFetchedAt }
@@ -45,18 +51,22 @@ class ProductSearchStore(private val db: Database) {
         productIds.forEachIndexed { position, id -> q.insertHit(store.name, word, position.toLong(), id) }
     }
 
-    /** [listing] with [values] fetched [at], in place of what was stored of it. */
+    /**
+     * [listing] with [values] fetched [at], in place of what was stored of it. A barcode the product had stays when the
+     * listing gives none (AH's search does not, its barcode route does), so that a word's list does not lose it.
+     */
     fun replaceProduct(store: Store, listing: StoreListing, values: ProductValues, at: Long) = db.writing {
+        val ean = listing.ean ?: q.selectProduct(store.name, listing.productId).executeAsOneOrNull()?.ean
         val n = values.per100
         val pieces = values.pieces
         q.replaceProduct(
             store.name, listing.productId, listing.name, listing.brand, listing.packSize, listing.priceEur, listing.promotion, listing.imageUrl,
             values.basis?.name, n.kcal, n.proteinG, n.fatG, n.saturatedFatG, n.carbsG, n.sugarG, n.fibreG, n.sodiumMg,
-            pieces.pack?.grams, pieces.pack?.ml, pieces.count?.toLong(), pieces.piece?.grams, pieces.piece?.ml, at, listing.ean,
+            pieces.pack?.grams, pieces.pack?.ml, pieces.count?.toLong(), pieces.piece?.grams, pieces.piece?.ml, at, ean,
         )
     }
 
-    /** What [listing] says of a stored product; its values stay. */
+    /** What [listing] says of a stored product; its values stay, and its barcode when the listing gives none. */
     fun updateListing(store: Store, listing: StoreListing) = db.writing {
         q.updateListing(
             name = listing.name, brand = listing.brand, packSize = listing.packSize, priceEur = listing.priceEur,

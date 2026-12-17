@@ -13,6 +13,7 @@ import dev.tobins.mealplanner.server.ingredients.products.AheadRun
 import dev.tobins.mealplanner.server.ingredients.products.AhProducts
 import dev.tobins.mealplanner.server.ingredients.products.ProductComparisons
 import dev.tobins.mealplanner.server.ingredients.products.ProductFinder
+import dev.tobins.mealplanner.server.ingredients.products.ProductScans
 import dev.tobins.mealplanner.server.ingredients.products.ProductSearchStore
 import dev.tobins.mealplanner.server.ingredients.products.ProductsAhead
 import dev.tobins.mealplanner.server.ingredients.products.RecordedSources.Companion.recording
@@ -173,6 +174,29 @@ class AhTurnTest {
         assertEquals(1, meanwhile.count { it.start < asked }, "of the run's calls only the one in flight: ${calls.map { it.what }}")
         assertEquals(12, meanwhile.count { it.start >= asked }, "then the search and its products' values, all the person's")
         assertEquals(100 + 12 * (PAUSE + CALL), answered - asked, "the rest of that call, then twelve calls, each after the pause")
+        assertEquals(1, mostAtOnce, "never two calls at once")
+        assertEquals(3, calls.count { it.what in setOf("search kipfilet", "search rijst", "search wraps") }, "the run went on after it")
+    }
+
+    @Test
+    fun aScanAskedDuringTheNightsFetchIsAnsweredAfterTheCallInFlightNotAfterTheRunsWord() = runTest {
+        val ah = ah()
+        val comparisons = comparisonsOn(ah)
+        val scans = ProductScans(ProductSearchStore(db), listOf(AhProducts(ah)), ProductFinder(AhProducts(ah), null), Duration.ofDays(90), backgroundScope) { NOW }
+        val run = launch { aheadOf(comparisons, "kipfilet", "rijst", "wraps").run() }
+        // The run's first word: its fourth call (a product's values) is in flight from 2100 to 2300, and eight more follow.
+        delay(3 * (CALL + PAUSE) + 100)
+        val asked = currentTime
+        val answer = scans.scan(1L, BARCODE)
+        val answered = currentTime
+        run.join()
+
+        assertEquals(listOf(Store.AH), answer.products.map { it.store })
+        assertEquals("Optimel Drinkyoghurt framboos", answer.products.single().name)
+        val meanwhile = calls.filter { it.end > asked && it.start < answered }
+        assertEquals(1, meanwhile.count { it.start < asked }, "of the run's calls only the one in flight: ${calls.map { it.what }}")
+        assertEquals(listOf("barcode", "values"), meanwhile.filter { it.start >= asked }.map { it.what.substringBefore(' ') }, "the barcode and its values, both the person's")
+        assertEquals(100 + 2 * (PAUSE + CALL), answered - asked, "the rest of that call, then two calls, each after the pause")
         assertEquals(1, mostAtOnce, "never two calls at once")
         assertEquals(3, calls.count { it.what in setOf("search kipfilet", "search rijst", "search wraps") }, "the run went on after it")
     }

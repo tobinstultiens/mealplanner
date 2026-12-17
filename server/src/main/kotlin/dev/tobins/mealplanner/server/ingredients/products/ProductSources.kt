@@ -21,6 +21,15 @@ interface ProductSource {
 }
 
 /**
+ * A [ProductSource] that also tells which product a barcode belongs to (issue 708, the scan in the shop): one call, in
+ * the store's turn like every other, and it throws when the store does not answer.
+ */
+interface BarcodeSource : ProductSource {
+    /** The product of [barcode] (digits, as [ProductFinder.barcodeOf] gives them) as the store lists it with [StoreListing.ean] set to it; null when the store has none. */
+    suspend fun listing(barcode: String): StoreListing?
+}
+
+/**
  * A product as a store's search lists it. [productId] is the store's number for what [priceEur] buys; [valuesId] the
  * number its values are asked by, which for a multi-pack sold as one ([packOf] items) is one item's. [imageUrl] is
  * checked already; [ean] is the barcode as the store lists it, digits only, null where it gives none ([dev.tobins.mealplanner.server.prices.offers.StoreImages]). [values] are there when the search gives

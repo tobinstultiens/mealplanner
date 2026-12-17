@@ -1301,7 +1301,7 @@ products and the fields of a title where the earlier look recorded them: `jumbo-
 2. **AH's barcode route names the shelf.** `GET /mobile-services/product/search/v1/gtin/<barcode>` gives, besides what
    `AhProducts.barcode` reads, `mainCategory` and `subCategory` as Dutch text: the wraps (`7311310331276`) are
    "Pasta, rijst, wereldkeuken" / "Taco, tortilla, wrap, burrito"; the Campina yoghurt "Zuivel, eieren" / "Griekse
-   yoghurt"; Coca-Cola Zero (`5000112646719`) "Frisdrank, sappen, water" / "Cola zero, suikervrij, light". Every product
+   yoghurt"; Coca-Cola Zero, the 1,5 L bottle (`5000112646719`; `5000112646856` is the 6 x 1,5 L pack of the table below, which was not asked at AH) "Frisdrank, sappen, water" / "Cola zero, suikervrij, light". Every product
    of a search answer has the same two fields. No id comes with the names.
 3. **AH's search can be narrowed to a shelf.** Its answer has `filters`; the one with `id` `taxonomy` ("Soort") lists
    the shelves of the matches as `{id, label, count}` (for "tortilla wraps": `1618` "Taco, tortilla, wrap, burrito" 24,
@@ -1327,7 +1327,7 @@ products and the fields of a title where the earlier look recorded them: `jumbo-
 
 ### The comparison
 
-The word is made by `likeWord` (in `LikeProductsLookTest`, to move to main) from a product's title and brand, below.
+The word is made by `likeWord` (`LikeWord.kt`, tested by `LikeProductsLookTest`) from a product's title and brand, below.
 "Same kind" was judged by hand on the first 15 products of each list (AH's list is cut at 15): the kind is named in the
 first column; a flavour, size, pack or fat percentage of the same kind counts, a different food does not. "Shelf" is
 the store's category (AH: `taxonomyId`; Jumbo: its shelf listing, tried for the wraps only, as it takes 3 or 4 calls and a
@@ -1375,7 +1375,7 @@ From the title of the product as the store that knows it writes it, and its bran
    `heel`, `half`, `voordeelverpakking`, `ca`.
 5. Keep the first three words that are left.
 
-The server issue that follows may add words to the list, but only from products like these: every word is a guess
+`likeWord` may get more words, but only from products like these: every word is a guess
 about what a person means.
 
 ### Recommendation
@@ -1405,6 +1405,24 @@ that works at Jumbo; AH's shelf is better but would be a second path that only A
   product's (the gtin route says it; for the cola 2 of 15, for oats 6 of 15) the shelf by `taxonomyId` would give a
   better AH list for 2 calls more. A follow-up issue can add that if changing the word turns out to be needed too often.
   Jumbo's shelf is not worth trying: it cannot be found from a scan.
+
+### What a scan costs (issue 708)
+
+The server answers `GET /api/products/scan?barcode=` (README, "Comparing a food's products (server)") with the calls
+above and no others; each is a person's call in the store's turn, so a scan waits for the call in flight at the store, not
+for the night's fetch. AH and Jumbo are asked side by side, and only for what is not stored:
+
+| Store | First scan of a barcode | Scan again within the time |
+|---|---|---|
+| Jumbo | 1 call: the barcode as the search word; the table comes with it. A product counts only when its own `ean` is the barcode. | none while the product's values are kept (90 days); a barcode Jumbo has not got is remembered for a day |
+| AH | 1 call: the barcode route (`gtin`), and 1 more, the product's values, when they are not stored | none while the values are kept (90 days); a barcode AH has not got is remembered for a day |
+| Open Food Facts | 1 call, only when neither store has the barcode and `MEALPLANNER_OPENFOODFACTS_CONTACT` is set; its own limit of 15 a minute for the whole server applies | asked again: its product is not stored (it has no store) |
+
+So a barcode both stores know costs at most 3 calls (about 2 seconds at Jumbo and 1 to 2 at AH, side by side), and a
+word asked afterwards by `GET /api/products/compare` lists the scanned product without a call for its values. A scan that
+asks a store counts one of the account's 10 a minute. Not asked live when this was written: a barcode Jumbo has not got
+(the server takes an answer with no product, or with another `ean`, as "not known"), and a 12-digit barcode at Jumbo
+(the server asks it as its 13-digit EAN, with a leading 0).
 
 ### Not found out
 
