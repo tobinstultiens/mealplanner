@@ -13,9 +13,10 @@ private const val SHOPS_KEY = "shops"
 
 /**
  * What the shopping list's rules read and write in the database for one account (`Shopping.sq`): the ticks of a
- * week's list (`shoppingCheck`, dismissed suggestions to stock up among them) and the account's own items
- * (`shoppingExtra`), and which stores the account shops at among its other small settings (`userMeta`, so no table
- * changes for it). Rows in, values out, and no rule of what may change. It is built for the account [userId], so a
+ * week's list (`shoppingCheck`, dismissed suggestions to stock up among them), the account's own items
+ * (`shoppingExtra`) and the products it takes for its foods (`shoppingProduct`, with what the shared stored products say
+ * of them), and which stores the account shops at among its other small settings (`userMeta`, so no table changes for
+ * it). Rows in, values out, and no rule of what may change. It is built for the account [userId], so a
  * caller never names one, and every query it runs is of that account only. The rules ([WeekShoppingView], [Ticking],
  * [OwnItems], [ShopChoice], ...) call it and no query.
  */
@@ -62,6 +63,41 @@ class ShoppingStore(private val db: Database, private val userId: Long) {
     /** Deletes own item [id]; gives how many were deleted, 0 or 1. */
     fun deleteOwnItem(id: Long): Long = q.deleteExtra(userId, id).value
 
+    /** The products the account chose for its foods, each with what the stored products say of it now. */
+    fun chosenProducts(): List<ChosenProductRow> = q.selectChosenProducts(userId).executeAsList().map { row ->
+        val stored = row.storedName?.let { name ->
+            row.storedValuesAt?.let { at ->
+                ProductCopy(
+                    name, row.storedPackSize, row.storedPackGrams, row.storedPackMl, row.storedPieces, row.storedPriceEur,
+                    priceAt(at, row.storedListedAt), row.storedImageUrl,
+                )
+            }
+        }
+        val copy = ProductCopy(row.name, row.packSize, row.packGrams, row.packMl, row.pieces, row.priceEur, row.priceAt, row.imageUrl)
+        ChosenProductRow(row.ingredientId, row.store, row.productId, copy, stored, row.storedPromotion)
+    }
+
+    /** [store]'s product [productId] as the stored products have it; null when they do not hold it. */
+    fun storedProduct(store: String, productId: String): ProductCopy? = q.selectStoredProduct(store, productId).executeAsOneOrNull()?.let {
+        ProductCopy(it.name, it.packSize, it.packGrams, it.packMl, it.pieces, it.priceEur, priceAt(it.valuesFetchedAt, it.listedAt), it.imageUrl)
+    }
+
+    /** When a stored product's price was written: by the fetch of its values or of the latest list that has it, whichever came later. */
+    private fun priceAt(valuesFetchedAt: Long, listedAt: Long?): Long = maxOf(valuesFetchedAt, listedAt ?: valuesFetchedAt)
+
+    /** Keeps [store]'s product [productId], with [copy] of it, for food [ingredientId], in place of one chosen before. */
+    fun putChosenProduct(ingredientId: Long, store: String, productId: String, copy: ProductCopy) = with(copy) {
+        q.upsertChosenProduct(userId, ingredientId, store, productId, name, packSize, packGrams, packMl, pieces, priceEur, priceAt, imageUrl)
+    }
+
+    /** Writes [copy] over the one kept of food [ingredientId]'s product, while that is still [store]'s [productId]. */
+    fun updateChosenCopy(ingredientId: Long, store: String, productId: String, copy: ProductCopy) = with(copy) {
+        q.updateChosenCopy(name, packSize, packGrams, packMl, pieces, priceEur, priceAt, imageUrl, userId, ingredientId, store, productId)
+    }
+
+    /** Clears the product chosen for food [ingredientId]; gives how many were deleted, 0 or 1. */
+    fun deleteChosenProduct(ingredientId: Long): Long = q.deleteChosenProduct(userId, ingredientId).value
+
     /** The names of the stores the account shops at, as stored, those this version does not know among them; null when never chosen. */
     fun shopNames(): List<String>? =
         db.userQueries.selectUserMeta(userId, SHOPS_KEY).executeAsOneOrNull()?.let { Json.decodeFromString<List<String>>(it) }
@@ -72,3 +108,28 @@ class ShoppingStore(private val db: Database, private val userId: Long) {
     /** The account has not chosen its stores any more. */
     fun deleteShopNames() = db.userQueries.deleteUserMeta(userId, SHOPS_KEY)
 }
+
+/** What a row shows of a chosen product, as the stored products have it or as kept with the choice; [priceAt] in epoch seconds. */
+data class ProductCopy(
+    val name: String,
+    val packSize: String?,
+    val packGrams: Double?,
+    val packMl: Double?,
+    val pieces: Long?,
+    val priceEur: Double?,
+    val priceAt: Long,
+    val imageUrl: String?,
+)
+
+/**
+ * The product chosen for food [ingredientId]: [store]'s [productId], as stored (names, not parsed here), with the [copy]
+ * kept of it and what the stored products say of it now ([stored], null when they no longer hold it, and its [promotion]).
+ */
+class ChosenProductRow(
+    val ingredientId: Long,
+    val store: String,
+    val productId: String,
+    val copy: ProductCopy,
+    val stored: ProductCopy?,
+    val promotion: String?,
+)

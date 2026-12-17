@@ -2,6 +2,7 @@ package dev.tobins.mealplanner.server.shopping
 
 import dev.tobins.mealplanner.api.ShoppingCheck
 import dev.tobins.mealplanner.api.ShoppingExtraInput
+import dev.tobins.mealplanner.api.ShoppingProductInput
 import dev.tobins.mealplanner.api.ShoppingRowKey
 import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.server.ConflictException
@@ -14,7 +15,7 @@ import dev.tobins.mealplanner.server.recipes.parseWeek
  * The changes of the list of the week's picks (issue 474), each answering it ([WeekShoppingView]): ticking a row off and
  * on, ticking one again for what the picks need now, and adding and deleting own items ([Ticking.insertTick] stores what a
  * tick remembers, [OwnItems] the own items). And putting a suggestion to stock up on the list, or dismissing it for the
- * week ([EatenOften], issue 475).
+ * week ([EatenOften], issue 475), and choosing or clearing the product taken for a food ([ChosenProducts], issue 711).
  */
 class WeekShoppingChanges(
     private val store: ShoppingStore,
@@ -22,6 +23,7 @@ class WeekShoppingChanges(
     private val ticking: Ticking,
     private val ownItems: OwnItems,
     private val ingredients: Catalogue,
+    private val products: ChosenProducts,
 ) {
     /**
      * Ticks a row off, or back on. A row of what the picks need remembers what it says as it is ticked and what its offer
@@ -110,6 +112,23 @@ class WeekShoppingChanges(
             ingredients.find(ingredientId) ?: throw NotFoundException("No ingredient with id $ingredientId")
             store.insertCheck(start, ShoppingKey.StockUpDismissed(ingredientId), null, null, null, null, null)
         }
+        return view.get(start)
+    }
+
+    /**
+     * Takes [input]'s product for food [ingredientId] from now on, every week, in place of one chosen before
+     * ([ChosenProducts.choose]); answers the list of the week starting [weekStart], which a bad week (400) is checked first.
+     */
+    fun chooseProduct(weekStart: String, ingredientId: Long, input: ShoppingProductInput): WeekShopping {
+        val start = parseWeek(weekStart)
+        products.choose(ingredientId, input)
+        return view.get(start)
+    }
+
+    /** Clears the product taken for food [ingredientId] ([ChosenProducts.clear]); answers the list of the week starting [weekStart]. */
+    fun clearProduct(weekStart: String, ingredientId: Long): WeekShopping {
+        val start = parseWeek(weekStart)
+        products.clear(ingredientId)
         return view.get(start)
     }
 }

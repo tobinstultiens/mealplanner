@@ -3,6 +3,7 @@ package dev.tobins.mealplanner.server.shopping
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.ShoppingItem
+import dev.tobins.mealplanner.api.ShoppingProduct
 import dev.tobins.mealplanner.nutrition.NutritionCalculator
 import dev.tobins.mealplanner.nutrition.inPortionOf
 import dev.tobins.mealplanner.recipes.IngredientLine
@@ -49,13 +50,17 @@ class ShoppingNeed(val key: ShoppingKey, val ingredient: Ingredient?, val name: 
         others.merge(unit.lowercase(), amount, Double::plus)
     }
 
-    /** The row on the list, with what is known about buying it; nothing is known to be at home. */
+    /**
+     * The row on the list, with what is known about buying it; nothing is known to be at home. A row with a [chosen]
+     * product (issue 711) costs what it costs at that product, and shows its picture, not the price lookup's.
+     */
     fun toItem(
         key: ShoppingKey,
         checked: Boolean,
         offers: List<Offer>,
         productImage: String?,
         perKg: Double?,
+        chosen: ShoppingProduct? = null,
     ) = ShoppingItem(
         key = key.toString(),
         name = name,
@@ -69,8 +74,8 @@ class ShoppingNeed(val key: ShoppingKey, val ingredient: Ingredient?, val name: 
         onHand = false,
         checked = checked,
         offers = offers,
-        imageUrl = bestOffer(offers)?.imageUrl ?: productImage,
-        regularPrice = totalGrams?.let { g -> perKg?.let { g / 1000 * it } },
+        imageUrl = if (chosen != null) chosen.imageUrl else bestOffer(offers)?.imageUrl ?: productImage,
+        regularPrice = if (chosen != null) chosen.price else totalGrams?.let { g -> perKg?.let { g / 1000 * it } },
     )
 }
 

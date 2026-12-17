@@ -17,6 +17,10 @@ import kotlinx.serialization.Serializable
  * as an own item (`PUT .../stock-up/{ingredientId}`) or dismissed for the week (`DELETE .../stock-up/{ingredientId}`),
  * each answering the list.
  *
+ * A food can have a product the account takes for it (issue 711): a [ShoppingProductInput] chooses or changes it
+ * (`PUT .../product/{ingredientId}`) and `DELETE .../product/{ingredientId}` clears it, each answering the list. It is kept
+ * with the food for every week, and its row names it ([ShoppingRow.product]).
+ *
  * It took the place of the list of the plan's days, which issue 479 removed. Its ticks and own items are kept where that
  * list kept them, so a row ticked there was still ticked here for the same week.
  */
@@ -32,18 +36,25 @@ data class WeekShopping(
     val saving: Double = 0.0,
     /** What the account eats often that is on offer this week and not on the list, the most days first, then by name. */
     val stockUp: List<StockUpSuggestion> = emptyList(),
+    /**
+     * Euros the rows with a chosen product cost at it, the sum of [ShoppingGroup.productsPrice]; 0 without one. The other
+     * rows have no price on the list, so this is not what the whole list costs.
+     */
+    val productsPrice: Double = 0.0,
 )
 
 /**
- * The rows of a [WeekShopping] to buy at one [store]: those whose [ShoppingRow.offer] is that store's. [store] is null
- * for "Any store", the rows without an offer, which comes last; the stores come in the order of [Store]. A group
- * without rows is left out. [saving] is the sum of its rows' [ShoppingRow.saving].
+ * The rows of a [WeekShopping] to buy at one [store]: those whose [ShoppingRow.offer] is that store's, and those whose
+ * chosen product ([ShoppingRow.product]) is. [store] is null for "Any store", the rows without either, which comes last;
+ * the stores come in the order of [Store]. A group without rows is left out. [saving] is the sum of its rows'
+ * [ShoppingRow.saving], [productsPrice] of their [ShoppingProduct.price].
  */
 @Serializable
 data class ShoppingGroup(
     val store: Store? = null,
     val rows: List<ShoppingRow>,
     val saving: Double = 0.0,
+    val productsPrice: Double = 0.0,
 )
 
 /**
@@ -94,7 +105,48 @@ data class ShoppingRow(
     val boughtPieces: Double? = null,
     /** As [ShoppingItem.boughtSaving]: what the row's offer saved when it was ticked off, which stays as it was. */
     val boughtSaving: Double? = null,
+    /**
+     * The product the account takes for the row's food (issue 711), with what the row costs at it; null for a row
+     * without one, and for an own item, a line linked to no food and a bought row no pick needs any more. A row with one
+     * is in the group of the product's store and has no [offer] and no [saving]: the week's offers are matched to the
+     * food, not to a product, so whether one is on this product is not known.
+     */
+    val product: ShoppingProduct? = null,
 )
+
+/**
+ * The product an account takes for a food on its shopping list (issue 711): a store's product ([store], the store's own
+ * number [id]) as the comparison of products stored it ([ComparedProduct]). [name], [packSize], [packPrice] and
+ * [imageUrl] are what the stored products say of it now, [packPrice] as of [priceKnownAt] (ISO instant); when the
+ * stored products no longer hold it ([stored] false) they are the last ones the list showed, and [promotion] is null.
+ *
+ * [packs] is what the row's amount needs of the pack: its weight by the pack's weight, or its pieces by the pack's
+ * pieces, rounded up to whole packs; null when the two can't be compared (a row with amounts that can't be weighed, a
+ * pack without a size). [price] is [packs] times [packPrice], one pack when [packs] is null; null without a price. The
+ * row's price is the product's regular price: [promotion], the store's text of an offer on it, is named and not counted.
+ */
+@Serializable
+data class ShoppingProduct(
+    /** Null only to an app that does not know the store, a later one (README, "API compatibility"). */
+    val store: Store? = null,
+    val id: String,
+    val name: String,
+    val packSize: String? = null,
+    val packPrice: Double? = null,
+    val priceKnownAt: String? = null,
+    val stored: Boolean = true,
+    val packs: Int? = null,
+    val price: Double? = null,
+    val promotion: String? = null,
+    val imageUrl: String? = null,
+)
+
+/**
+ * The product to take for a food on the shopping list (`PUT /api/shopping/{weekStart}/product/{ingredientId}`, issue 711):
+ * [store]'s product [id], one the comparison of products stored.
+ */
+@Serializable
+data class ShoppingProductInput(val store: Store, val id: String)
 
 /**
  * A food of the account's catalogue ([ingredientId], [name]) logged in the diary on [days] of the last [ofDays] days, that

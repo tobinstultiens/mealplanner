@@ -1163,7 +1163,8 @@ The week's shopping list holds what the picks need (issue 474). It took the plac
   one (the same offer the picks name for it, `WeekOffers`; of two stores the one whose deal takes off the largest share)
   and is under that store; every other row is under "Any store", last. A row's saving is what the picks count for that
   offer: each pick's saving per serving times its servings, added up. A group's saving is the sum of its rows', and the
-  list's the sum of the groups'. An own item has no amount, so its offer saves nothing known.
+  list's the sum of the groups'. An own item has no amount, so its offer saves nothing known. A row of a food the
+  account took a product for goes by that product instead (below, "The product taken for a food").
 - Ticks and own items are the rows of `shoppingCheck` and `shoppingExtra` the list of the plan's days had, under the same
   keys, so what was ticked there stays ticked. A tick remembers what the row said and
   what its offer saved, and a tick an app sends late keeps what the phone showed within the same bounds
@@ -1179,7 +1180,8 @@ The week's shopping list holds what the picks need (issue 474). It took the plac
   `checked`, `noLongerNeeded`, with what was bought, under the store its tick saved at; un-ticking it takes it off.
 
 Routes, each answering the `WeekShopping` (`groups` of `ShoppingGroup`, each a `store` or null for "Any store", its
-`rows` of `ShoppingRow` and its `saving`; `staples`, `toTaste` and the list's `saving`):
+`rows` of `ShoppingRow`, its `saving` and its `productsPrice`; `staples`, `toTaste`, the list's `saving` and its
+`productsPrice`; a row's `product`, see "The product taken for a food" below):
 
 - `GET /api/shopping/{weekStart}`; a week is named by its Monday, any other date is a 400.
 - `PUT /api/shopping/{weekStart}` with a `ShoppingCheck` (`{"key": "i12", "checked": true}`, with `shown` for a tick sent
@@ -1218,6 +1220,53 @@ it was logged on of the last `ofDays`, and the `offer` with its `deal` and `stor
 - `DELETE /api/shopping/{weekStart}/stock-up/{ingredientId}` dismisses it for the week.
 
 404 for an ingredient not in the account, 400 for an id that is no number or a week that is no Monday. No table changes.
+
+#### The product taken for a food
+
+An account can keep which product it takes for one of its foods (issue 711; the app's part is issue 683): a store's
+product as the comparison of products stored it ("Comparing a food's products (server)"). The owner chose on 17 December
+2026 that the choice is kept every week the food is on the list, until it is changed or cleared, and that the row's price
+follows the product, also when another product would be cheaper.
+
+- One product per food, for the account's own foods (a row with the key `i<id>`): not for an own item, though it may be
+  named like a food, nor for a line linked to no food, nor on a bought row no pick needs any more. The choice is the
+  account's own, in its own table (`shoppingProduct`, version 41 of the database, `40.sqm`), removed with the account and
+  with the food; the stored products stay shared and hold no choice, and a choice keeps no stored product from being
+  removed.
+- A row of a food with a chosen product has `product` (`ShoppingProduct`): the `store`, the store's own number (`id`),
+  `name`, `packSize`, the regular price of one pack (`packPrice`) and when that price was known (`priceKnownAt`, ISO), the
+  store's offer text on it (`promotion`), its picture (`imageUrl`, which is the row's picture then), whether the stored
+  products still hold it (`stored`), the packs the row needs (`packs`) and what the row costs at it (`price`).
+- The row's price is counted from the product's pack as the price lookup reads a product's pack and as an offer's packs
+  to buy are counted: the row's weight by the pack's weight (as the store gave it; else its volume at the food's density,
+  1 g/ml without one; else read from the pack's text, pieces by the food's weight of one), else, for a row whose every
+  amount is a weight or pieces, its pieces by the pack's pieces; rounded up to whole packs, times the pack's price. Where
+  neither compares (a row with an amount in bags, or a volume without a density; a pack without a size) the row costs
+  one pack and `packs` is null. A product without a price prices nothing.
+- The row is in the group of the product's store, also of a store the account does not shop at, and has no `offer` and
+  no `saving`: the week's offers are matched to a food by its names, not to a product, so whether an offer is on the
+  chosen product is not known. Its price is the product's regular price; the store's `promotion` is named, not counted.
+  So the groups' and the list's `saving` leave out the offers of foods with a chosen product, and `productsPrice` of a
+  group and of the list adds up the `price` of their rows with a chosen product, ticked ones too, as the savings do. The
+  other rows have no price on the list, so it is not what the whole list costs. A tick sent late is bounded by the
+  chosen product's price.
+- The price is the stored product's while the stored products hold it: each fetch of a word that lists it (a person's or
+  the night's) writes its price, and `priceKnownAt` is the latest such fetch, or the fetch of its values when that came
+  later. The choice keeps a copy of what the row shows (name, pack, price with its time, picture), brought up to date
+  whenever a list shows the product; once the stored products no longer hold it, the row shows the copy, with `stored`
+  false and no `promotion`. The list never asks a store.
+- Every field is new and has a default, so an installed app reads the list as before; the released app (v0.1.19) shows
+  such a row under the product's store without a saving, and the totals it shows follow.
+
+Routes, each answering the `WeekShopping` of the week named:
+
+- `PUT /api/shopping/{weekStart}/product/{ingredientId}` with a `ShoppingProductInput` (`{"store": "AH", "id": "61758"}`)
+  takes that product for the food from now on, in place of one taken before. A product the stored products do not hold
+  (never listed by a comparison, or removed since) is a 404, as is a food that is not the account's; an empty or blank
+  number, or one over 64 characters, is a 400.
+- `DELETE /api/shopping/{weekStart}/product/{ingredientId}` clears it; clearing one not taken changes nothing.
+
+404 for an ingredient not in the account, 400 for an id that is no number or a week that is no Monday.
 
 ### The Recipes tab and a recipe's page
 
@@ -1794,8 +1843,8 @@ verdict on one, see "Comparing a food's products (server)"), `/api/ingredients/s
 which orders the shopping list; `PUT /api/ingredients/{id}/section` corrects one for the account), `/api/mappings`
 (links from recipe ingredient texts to catalogue ingredients), `/api/profile` (body data, daily targets and the portion
 range; see "Portion per meal"), `/api/shops` (the stores the account shops at; only their offers count for costs, picks
-and the list), `/api/shopping/{weekStart}` (the shopping list of the picks with its ticks, own items and suggestions to
-stock up, see "The shopping list of the picks"), `/api/diary` and `/api/combos` (what was eaten, see "The diary"),
+and the list), `/api/shopping/{weekStart}` (the shopping list of the picks with its ticks, own items, suggestions to
+stock up and the products taken for its foods, see "The shopping list of the picks"), `/api/diary` and `/api/combos` (what was eaten, see "The diary"),
 `/api/days/{date}` and `/api/log` (the log as installed apps read it; a food of the catalogue logged with
 `/api/log/foods`, see "Food eaten outside the plan"), `/api/diary/week/{date}` (a week for Progress),
 `/api/notifications` (the weigh-in that is due, see "Android app", "Notifications"),

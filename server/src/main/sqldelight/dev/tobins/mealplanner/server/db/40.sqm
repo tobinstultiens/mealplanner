@@ -1,0 +1,18 @@
+-- Version 40 -> 41: the product an account takes for a food on the shopping list (issue 711). One new table that starts
+-- empty; no row of another table changes, and no other table refers to it. Its rows go with their account and their food.
+
+CREATE TABLE shoppingProduct (
+    userId INTEGER NOT NULL REFERENCES appUser(id) ON DELETE CASCADE,
+    ingredientId INTEGER NOT NULL REFERENCES ingredient(id) ON DELETE CASCADE,
+    store TEXT NOT NULL,
+    productId TEXT NOT NULL,
+    name TEXT NOT NULL,
+    packSize TEXT,
+    packGrams REAL,
+    packMl REAL,
+    pieces INTEGER,
+    priceEur REAL,
+    priceAt INTEGER NOT NULL,
+    imageUrl TEXT,
+    PRIMARY KEY (userId, ingredientId)
+);

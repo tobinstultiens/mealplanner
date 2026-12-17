@@ -17,6 +17,11 @@ import dev.tobins.mealplanner.server.recipes.PictureFixtures
 import dev.tobins.mealplanner.server.recipes.pickClient
 import dev.tobins.mealplanner.server.recipes.pickKitchen
 import dev.tobins.mealplanner.server.recipes.pickServer
+import dev.tobins.mealplanner.server.recipes.newRecipe
+import dev.tobins.mealplanner.server.recipes.pick
+import dev.tobins.mealplanner.server.ingredients.products.ProductSearchStore
+import dev.tobins.mealplanner.server.db.Database
+import dev.tobins.mealplanner.api.ShoppingProductInput
 import java.io.File
 import dev.tobins.mealplanner.api.AuthConfig
 import dev.tobins.mealplanner.api.CookingRepoSetting
@@ -912,6 +917,45 @@ class AccountsTest {
         assertEquals(HttpStatusCode.BadRequest, bob.get("/api/products/scan?barcode=12345").status)
         assertEquals(HttpStatusCode.BadRequest, bob.get("/api/products/scan").status)
         assertEquals(listOf("8712800100775"), asked)
+    }
+
+    /**
+     * The product an account takes for a food on its shopping list (issue 711) is its own: the products are shared and
+     * stored for every account, but another account neither sees the choice on its list nor sets, changes or clears it,
+     * not even naming the food's id; its own choice of the same product for its own food changes nothing of the first's.
+     * That the choice goes with its account is in `MigrationTest` (`aVersionFortyDatabaseKeepsEveryRowAndHasNoChosenProductsYet`).
+     */
+    @Test
+    fun anotherAccountsChosenProductsAreNeitherShownNorChanged() = testApplication {
+        val products = ProductSearchStore(Database(pickServer()))
+        products.replaceSearch(Store.AH, "rundvlees", 1_800_000_000, listOf("1", "2"))
+        for (id in listOf("1", "2")) products.replaceProduct(Store.AH, StoreListing(id, "Beef $id", packSize = "500 g", priceEur = 5.0), ProductValues.NONE, 1_800_000_000)
+        val week = PICK_WEEK
+        val alice = pickClient("alice")
+        val bob = pickClient("bob")
+        val hersFood = alice.pickKitchen().beef
+        val hisFood = bob.pickKitchen().beef
+        for (http in listOf(alice, bob)) http.pick(http.newRecipe("Stew", 2, "400 | g | Beef").id, 2)
+        suspend fun HttpClient.list() = get("/api/shopping/$week").body<WeekShopping>()
+        suspend fun HttpClient.product() = list().groups.flatMap { it.rows }.single().product?.id
+        suspend fun HttpClient.choose(food: Long, id: String) = put("/api/shopping/$week/product/$food") { setBody(ShoppingProductInput(Store.AH, id)) }.status
+
+        assertEquals(HttpStatusCode.OK, alice.choose(hersFood.id, "1"))
+        val hers = alice.list()
+        assertEquals("1", alice.product())
+        assertNull(bob.product(), "her choice is not on his list")
+
+        // Her food is not his to choose for, change or clear.
+        assertEquals(HttpStatusCode.NotFound, bob.choose(hersFood.id, "2"))
+        assertEquals(HttpStatusCode.NotFound, bob.delete("/api/shopping/$week/product/${hersFood.id}").status)
+        assertEquals(HttpStatusCode.Unauthorized, client.delete("/api/shopping/$week/product/${hersFood.id}").status)
+        assertEquals(hers, alice.list())
+
+        // His choice for his own beef is his alone, and clearing it leaves hers.
+        assertEquals(HttpStatusCode.OK, bob.choose(hisFood.id, "2"))
+        assertEquals("2" to "1", bob.product() to alice.product())
+        assertEquals(HttpStatusCode.OK, bob.delete("/api/shopping/$week/product/${hisFood.id}").status)
+        assertEquals(null to hers, bob.product() to alice.list())
     }
 
     @Test

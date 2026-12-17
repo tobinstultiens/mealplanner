@@ -40,6 +40,7 @@ import dev.tobins.mealplanner.server.prices.PriceScope
 import dev.tobins.mealplanner.server.prices.offers.OfferSource
 import dev.tobins.mealplanner.server.prices.sharedOffers
 import dev.tobins.mealplanner.server.recipes.SitePage
+import dev.tobins.mealplanner.server.shopping.ShoppingStore
 import kotlinx.coroutines.runBlocking
 import java.sql.DriverManager
 import java.sql.Statement
@@ -357,7 +358,13 @@ class MigrationTest {
 
     /** Version 40 added the accounts' verdicts on the compared products (39.sqm, issue 681): a table. */
     private fun dropProductVerdicts(statement: Statement) {
+        dropChosenProducts(statement)
         statement.execute("DROP TABLE $verdictTable")
+    }
+
+    /** Version 41 added the products the accounts take for their foods on the shopping list (40.sqm, issue 711): a table. */
+    private fun dropChosenProducts(statement: Statement) {
+        statement.execute("DROP TABLE $chosenProductTable")
     }
 
     /** The tables 37.sqm adds, which start empty; the hits first, as they refer to the lists. */
@@ -365,6 +372,9 @@ class MigrationTest {
 
     /** The table 39.sqm adds, which starts empty. */
     private val verdictTable = "productVerdict"
+
+    /** The table 40.sqm adds, which starts empty. */
+    private val chosenProductTable = "shoppingProduct"
 
     /** The columns 36.sqm drops, by table. */
     private val unreadColumns = mapOf("recipe" to listOf("keepsDays", "keepsVacuumDays", "standardMeal"), "ingredient" to listOf("keeps"))
@@ -2233,8 +2243,9 @@ class MigrationTest {
         assertEquals(Database.Schema.version.toInt(), version(url))
         val after = single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(",")
         assertEquals(
-            kept, after - "serverLogin" - "recipePhoto" - productSearchTables.toSet() - verdictTable,
-            "the removed tables are gone, and only the logins of 34.sqm, the photos of 35.sqm, the stored products of 37.sqm and the verdicts of 39.sqm came",
+            kept, after - "serverLogin" - "recipePhoto" - productSearchTables.toSet() - verdictTable - chosenProductTable,
+            "the removed tables are gone, and only the logins of 34.sqm, the photos of 35.sqm, the stored products of 37.sqm, the verdicts of 39.sqm " +
+                "and the chosen products of 40.sqm came",
         )
         val fresh = "jdbc:sqlite:${createTempFile("fresh", ".db").toFile().apply { delete() }.path}"
         openDatabase(fresh).first.close()
@@ -2585,6 +2596,64 @@ class MigrationTest {
         driver.close()
     }
 
+    /**
+     * Issue 711: a version 40 database keeps every row of every table, the stored products and the verdicts among them,
+     * and the products the accounts take for their foods start empty, in a table the server then writes and reads, whose
+     * rows go with their account and with their food. The database is made up here; no account's database was used.
+     */
+    @Test
+    fun aVersionFortyDatabaseKeepsEveryRowAndHasNoChosenProductsYet() {
+        val file = createTempFile("v40", ".db").toFile().apply { delete() }
+        val url = "jdbc:sqlite:${file.path}"
+        openDatabase(url).first.close()
+        DriverManager.getConnection(url).use { connection ->
+            connection.createStatement().use { statement ->
+                dropChosenProducts(statement)
+                statement.execute("INSERT INTO appUser (id, subject, createdAt) VALUES (1, 'alice', '2026-01-01T00:00:00Z'), (2, 'bob', '2026-01-01T00:00:00Z')")
+                statement.execute("INSERT INTO ingredient (id, userId, name, isStaple, negligible) VALUES (1, 1, 'Wraps', 0, 0), (2, 2, 'Wraps', 0, 0), (3, 1, 'Rice', 0, 0)")
+                statement.execute("INSERT INTO shoppingCheck (userId, weekStart, itemKey, name, grams) VALUES (1, '2026-12-14', 'i1', 'Wraps', 300.0)")
+                statement.execute("INSERT INTO productSearch (store, word, fetchedAt) VALUES ('AH', 'wraps', 1800000000)")
+                statement.execute("INSERT INTO productSearchHit (store, word, position, productId) VALUES ('AH', 'wraps', 0, '61758')")
+                statement.execute("INSERT INTO searchedProduct (store, productId, name, packSize, priceEur, valuesFetchedAt, ean) VALUES ('AH', '61758', 'AH Tortilla wraps', '8 stuks', 1.99, 1800000000, NULL)")
+                statement.execute("INSERT INTO productVerdict (userId, store, productId, verdict) VALUES (1, 'AH', '61758', 'GOOD')")
+                statement.execute("PRAGMA user_version = 40")
+            }
+        }
+        val tables = single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(",")
+        fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
+        fun rows() = tables.associateWith { table -> single(url, "SELECT ${columns(url, table).joinToString(" || '|' || ") { "coalesce(\"$it\", 'NULL')" }} FROM \"$table\" ORDER BY rowid") }
+        val before = counts() to rows()
+        val fixture = listOf("appUser", "ingredient", "shoppingCheck", "searchedProduct", "productVerdict")
+        assertTrue(fixture.none { before.first[it] == "0" }, "the fixture has rows: ${before.first}")
+
+        val (driver, db) = openDatabase(url)
+
+        assertEquals(Database.Schema.version.toInt(), version(url))
+        val fresh = "jdbc:sqlite:${createTempFile("fresh", ".db").toFile().apply { delete() }.path}"
+        openDatabase(fresh).first.close()
+        assertEquals(shapes(fresh), shapes(url), "every table as a fresh database has it")
+        assertEquals("ok" to "", single(url, "PRAGMA integrity_check") to single(url, "PRAGMA foreign_key_check"))
+        assertEquals(before, counts() to rows(), "every row of every table as it was")
+        assertEquals("0", single(url, "SELECT count(*) FROM $chosenProductTable"))
+
+        for ((account, food) in listOf(1L to 1L, 2L to 2L, 1L to 3L)) {
+            val store = ShoppingStore(db, account)
+            store.putChosenProduct(food, "AH", "61758", checkNotNull(store.storedProduct("AH", "61758")))
+        }
+        assertEquals(listOf(1L to "AH Tortilla wraps", 3L to "AH Tortilla wraps"), ShoppingStore(db, 1).chosenProducts().map { it.ingredientId to it.copy.name })
+        DriverManager.getConnection(url).use { connection ->
+            connection.createStatement().use { statement ->
+                statement.execute("PRAGMA foreign_keys = ON")
+                statement.execute("DELETE FROM ingredient WHERE id = 3")
+                assertEquals("1|1,2|2", single(url, "SELECT userId || '|' || ingredientId FROM $chosenProductTable ORDER BY userId"), "the choice went with its food")
+                statement.execute("DELETE FROM appUser WHERE id = 1")
+            }
+        }
+        assertEquals("2|2|AH|61758", single(url, "SELECT userId || '|' || ingredientId || '|' || store || '|' || productId FROM $chosenProductTable"), "Alice's choice went with her account")
+        assertEquals("1", single(url, "SELECT count(*) FROM searchedProduct"), "the stored product is shared, and stays")
+        driver.close()
+    }
+
     /** The rows of [table] in [columns] only, by id: a table compared by the columns it had before a migration added one. */
     private fun rowsOf(url: String, table: String, columns: List<String>): String =
         single(url, "SELECT ${columns.joinToString(" || '|' || ") { "coalesce($it, 'NULL')" }} FROM \"$table\" ORDER BY id")
@@ -2595,7 +2664,8 @@ class MigrationTest {
      * columns of slots' foods, which 27.sqm adds, and those of logged foods, of the diary and of the picks, which 28.sqm,
      * 29.sqm and 31.sqm add, and a recipe's time, which 35.sqm adds, are left out, so that a migration before them is
      * compared by what it changed. The tables 33.sqm drops are left out too ([keptTables]), and so are the columns 36.sqm
-     * drops ([unreadColumns]) and the tables 37.sqm and 39.sqm add ([productSearchTables], [verdictTable]), which start empty.
+     * drops ([unreadColumns]) and the tables 37.sqm, 39.sqm and 40.sqm add ([productSearchTables], [verdictTable],
+     * [chosenProductTable]), which start empty.
      */
     private fun everythingBut(url: String, vararg tables: String): List<String> = DriverManager.getConnection(url).use { connection ->
         fun query(sql: String): List<String> = connection.createStatement().executeQuery(sql).use { rows ->
@@ -2603,7 +2673,7 @@ class MigrationTest {
             generateSequence { if (rows.next()) (1..count).joinToString("|") { rows.getString(it).orEmpty() } else null }.toList()
         }
         query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
-            .filter { it !in tables && it !in removedTableNames && it !in productSearchTables && it != verdictTable }
+            .filter { it !in tables && it !in removedTableNames && it !in productSearchTables && it != verdictTable && it != chosenProductTable }
             .flatMap { name ->
                 val columns = columns(url, name).filterNot {
                     name == "ingredient" && it in labelColumns || slotFoodsColumns[name] == it || name == "recipe" && it == "minutes" ||
