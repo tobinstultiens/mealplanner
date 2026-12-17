@@ -2,11 +2,14 @@ package dev.tobins.mealplanner.app.shopping
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,15 +52,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -80,6 +89,7 @@ import dev.tobins.mealplanner.app.ui.ErrorMessage
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.LoadingState
 import dev.tobins.mealplanner.app.ui.PrimaryButton
+import dev.tobins.mealplanner.app.ui.SecondaryButton
 import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.Spot
 import dev.tobins.mealplanner.app.ui.Typing
@@ -96,10 +106,11 @@ import dev.tobins.mealplanner.app.ui.shortName
  * are ticked and what the week's offers save, the suggestions to stock up on, then what the picks need per store, and a
  * field for something else to buy. The week, the list and its ticks live in [session], which the app keeps: leaving the
  * tab for a recipe or another tab loses none of it. [onCompare] opens the comparison of the stores' products (issue 680),
- * which `docs/design/compare-products/Entry.dc.html` puts at the top of the list.
+ * which `docs/design/compare-products/Entry.dc.html` puts at the top of the list; [onCompareRow] opens it for a row's food
+ * (issue 683), which the same board gives every row of a food.
  */
 @Composable
-internal fun ShoppingScreen(session: ShoppingSession, onCompare: () -> Unit) {
+internal fun ShoppingScreen(session: ShoppingSession, onCompare: () -> Unit, onCompareRow: (RowComparison) -> Unit = {}) {
     val t = LocalStrings.current
     val snackbar = remember { SnackbarHostState() }
     val scroll = rememberScrollState()
@@ -140,7 +151,7 @@ internal fun ShoppingScreen(session: ShoppingSession, onCompare: () -> Unit) {
                 ) {
                     CompareEntry(onCompare)
                     StockUp(session.suggestions(current.value), session)
-                    ThisWeek(current.value, session)
+                    ThisWeek(current.value, session, onCompareRow)
                     OwnItem(session)
                 }
             }
@@ -274,7 +285,7 @@ private fun Suggestion(suggestion: StockUpSuggestion, onList: Boolean, onAdd: ()
 
 /** "For this week's picks": a card per store with its rows, "Any store" last; or why there is nothing to buy. */
 @Composable
-private fun ThisWeek(list: WeekShopping, session: ShoppingSession) {
+private fun ThisWeek(list: WeekShopping, session: ShoppingSession, onCompareRow: (RowComparison) -> Unit) {
     val t = LocalStrings.current
     if (list.groups.isEmpty()) {
         EmptyState(Spot.NothingToBuy, t(ShoppingMsg.NOTHING_TO_BUY))
@@ -282,12 +293,12 @@ private fun ThisWeek(list: WeekShopping, session: ShoppingSession) {
     }
     // The heading has the distance of 8 above it that the design gives it, on top of the gap between the parts.
     Text(t(ShoppingMsg.FOR_THE_PICKS), Modifier.padding(top = Spacing.Related), style = MaterialTheme.typography.titleMedium)
-    list.groups.forEach { group -> StoreCard(group, session) }
+    list.groups.forEach { group -> StoreCard(group, session, onCompareRow) }
 }
 
 /** One store's card: its name and how many rows are still to get, then its rows. */
 @Composable
-private fun StoreCard(group: ShoppingGroup, session: ShoppingSession) {
+private fun StoreCard(group: ShoppingGroup, session: ShoppingSession, onCompareRow: (RowComparison) -> Unit) {
     val t = LocalStrings.current
     AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
@@ -304,42 +315,87 @@ private fun StoreCard(group: ShoppingGroup, session: ShoppingSession) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            group.rows.forEach { row -> RowOfList(row, session) }
+            group.rows.forEach { row -> RowOfList(row, session, onCompareRow) }
         }
     }
 }
 
 /**
- * One row: a tick box, the product with its amount, what it is for, and its deal. Ticking strikes it through; an own item
- * has a way to remove it where a bought row has its deal.
+ * One row: a tick box, the food with its amount, what it is for, and its deal under them; "Compare" at its end for a row of
+ * a food (issue 683), an own item's way to remove it there instead. Ticking strikes it through. A row whose food has a
+ * product taken for it names the product in place of the food, with its store, its pack and what the row costs by it, and,
+ * when the stores no longer list it, from when its price is; a long press offers "Clear the product".
  */
 @Composable
-private fun RowOfList(row: ShoppingRow, session: ShoppingSession) {
+private fun RowOfList(row: ShoppingRow, session: ShoppingSession, onCompareRow: (RowComparison) -> Unit) {
     val t = LocalStrings.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val product = row.product
+    val food = row.foodId
+    var menu by remember { mutableStateOf(false) }
+    val tick = { session.tick(row.key, !row.checked) }
+    // A row with a product has a long press for "Clear the product", and stays a check box to a screen reader.
+    val press = if (product != null && food != null) {
+        Modifier.combinedClickable(role = Role.Checkbox, onLongClickLabel = t(ShoppingMsg.PRODUCT_CLEAR), onLongClick = { menu = true }, onClick = tick)
+            .semantics { toggleableState = ToggleableState(row.checked) }
+    } else {
+        Modifier.toggleable(row.checked, role = Role.Checkbox, onValueChange = { session.tick(row.key, it) })
+    }
     HorizontalDivider(color = MaterialTheme.appColors.rowDivider)
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 54.dp).toggleable(row.checked, role = Role.Checkbox, onValueChange = { session.tick(row.key, it) }),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TickBox(row.checked)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                row.nameWithAmount(t.locale),
-                style = text(15, FontWeight.Medium),
-                color = if (row.checked) muted else MaterialTheme.colorScheme.onSurface,
-                textDecoration = if (row.checked) TextDecoration.LineThrough else null,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            row.forWhat(t).takeIf { it.isNotEmpty() }?.let {
-                Text(it, style = text(12), color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    val compare: (@Composable () -> Unit)? = row.comparison?.let { compared ->
+        {
+            SecondaryButton(
+                { onCompareRow(compared) },
+                Modifier.semantics { contentDescription = t(ShoppingMsg.ROW_COMPARE_NAMED, row.name) },
+                contentPadding = PaddingValues(horizontal = 12.dp),
+            ) { Text(t(ShoppingMsg.ROW_COMPARE), style = text(13, FontWeight.Bold)) }
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // The width of the row in the units of its text: below this the name would get too little room beside "Compare" (a
+        // large font), which then goes under the texts.
+        val narrow = maxWidth / LocalDensity.current.fontScale < 210.dp
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 54.dp).then(press).padding(vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TickBox(row.checked)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                // A product's name is the store's, in Dutch and often long: whole, hyphenated where a word does not fit, as the comparison shows it.
+                Text(
+                    product?.name ?: row.nameWithAmount(t.locale),
+                    style = if (product != null) text(15, FontWeight.Medium).copy(hyphens = Hyphens.Auto, localeList = LocaleList("nl")) else text(15, FontWeight.Medium),
+                    color = if (row.checked) muted else MaterialTheme.colorScheme.onSurface,
+                    textDecoration = if (row.checked) TextDecoration.LineThrough else null,
+                    maxLines = if (product != null) Int.MAX_VALUE else 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                product?.let { chosen ->
+                    chosen.line(t.locale).takeIf { it.isNotEmpty() }?.let { Text(it, style = text(12, FontWeight.SemiBold), color = muted) }
+                    chosen.lastPriceDay(t.locale)?.let { Text(t(ShoppingMsg.PRODUCT_GONE, it), style = text(12), color = muted) }
+                }
+                row.forWhat(t).takeIf { it.isNotEmpty() }?.let {
+                    Text(it, style = text(12), color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                row.offer?.let { Text(it.dealText(t), style = text(12, FontWeight.SemiBold), color = MaterialTheme.appColors.offer) }
+                if (narrow) compare?.let { Box(Modifier.padding(top = 4.dp)) { it() } }
+            }
+            if (!narrow) compare?.invoke()
+            row.extraId?.let { id ->
+                IconButton(onClick = { session.remove(id) }) { Icon(AppIcons.Close, t(ShoppingMsg.EXTRA_REMOVE, row.name)) }
             }
         }
-        row.offer?.let { Text(it.dealText(t), Modifier.widthIn(max = 112.dp), style = text(12, FontWeight.SemiBold), color = MaterialTheme.appColors.offer, textAlign = TextAlign.End) }
-        row.extraId?.let { id ->
-            IconButton(onClick = { session.remove(id) }) { Icon(AppIcons.Close, t(ShoppingMsg.EXTRA_REMOVE, row.name)) }
+        if (product != null && food != null) {
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(
+                    text = { Text(t(ShoppingMsg.PRODUCT_CLEAR)) },
+                    onClick = {
+                        menu = false
+                        session.clearProduct(food)
+                    },
+                )
+            }
         }
     }
 }

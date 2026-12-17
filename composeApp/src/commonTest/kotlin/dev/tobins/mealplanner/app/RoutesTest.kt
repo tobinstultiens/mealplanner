@@ -2,6 +2,7 @@ package dev.tobins.mealplanner.app
 
 import androidx.compose.runtime.saveable.SaverScope
 import dev.tobins.mealplanner.app.recipes.RecipesPart
+import dev.tobins.mealplanner.app.shopping.RowComparison
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -20,6 +21,26 @@ class RoutesTest {
         assertEquals("#/recipes/12", Route.Recipe(12).hash)
         assertEquals("#/recipes/bank", Route.Bank.hash)
         assertEquals("#/today", today.hash, "the diary keeps the address links to it were made with")
+    }
+
+    /**
+     * Issue 683: the comparison opened from a row of the shopping list has the comparison's address; a reload or a route from
+     * outside opens it by itself, and the row it was opened from is kept over a re-created activity.
+     */
+    @Test
+    fun theComparisonOfARowHasTheComparisonsAddressAndTheRowIsKeptOverARecreatedActivity() {
+        val row = RowComparison(12, "kipfilet")
+        val fromRow = OpenScreens(tab = Tab.SHOPPING, comparing = true, comparingRow = row)
+        assertEquals(Route.Compare, fromRow.route)
+        assertEquals(OpenScreens(tab = Tab.SHOPPING, comparing = true), parseRoute(fromRow.route.hash).openScreens())
+        assertNull(fromRow.opening(Route.Compare.openScreens(), keepTyping = false).comparingRow, "a route from outside is the comparison by itself")
+        assertNull(fromRow.backToTheDiary(keepTyping = true).comparingRow)
+
+        val saver = RowComparison.Saver
+        val scope = SaverScope { true }
+        val saved = with(saver) { scope.save(row) }!!
+        assertEquals(row, saver.restore(saved))
+        assertNull(saver.restore(with(saver) { scope.save(null) }!!))
     }
 
     /** Issue 533: the list of my recipes and the bank are parts of the Recipes tab, each with an address that survives a reload. */

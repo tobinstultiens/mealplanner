@@ -117,6 +117,8 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
         "Wat de winkels verkopen onder “{0}”, gerangschikt op calorieën, eiwit en vezels",
     ),
     EDITOR_COMPARE("Compare", "Vergelijken"),
+    /** The main button of a product's sheet in the comparison opened from the editor's search (issue 682). */
+    EDITOR_COMPARE_USE("Use in the recipe", "Gebruiken in het recept"),
     EDITOR_COMPARE_NOTE(
         "The product you choose there comes back here with its amount sheet, and is saved as one of your foods when you add it.",
         "Het product dat je daar kiest komt hier terug met de hoeveelheid, en wordt pas bij het toevoegen een van je producten.",

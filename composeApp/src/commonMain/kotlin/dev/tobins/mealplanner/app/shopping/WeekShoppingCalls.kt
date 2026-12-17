@@ -2,6 +2,7 @@ package dev.tobins.mealplanner.app.shopping
 
 import dev.tobins.mealplanner.api.ShoppingCheck
 import dev.tobins.mealplanner.api.ShoppingExtraInput
+import dev.tobins.mealplanner.api.ShoppingProductInput
 import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.app.ApiClient
 import io.ktor.client.call.body
@@ -38,6 +39,17 @@ suspend fun ApiClient.addWeekShoppingExtra(weekStart: String, name: String): Wee
 /** Takes the own item [id] (the number in its key `x:<id>`) off the list for good. */
 suspend fun ApiClient.removeWeekShoppingExtra(weekStart: String, id: Long): WeekShopping =
     http.delete("api/shopping/$weekStart/extras/$id").body()
+
+/** Takes [product] for the food [ingredientId] on the list, every week from now on (issue 711). */
+suspend fun ApiClient.chooseShoppingProduct(weekStart: String, ingredientId: Long, product: ShoppingProductInput): WeekShopping =
+    http.put("api/shopping/$weekStart/product/$ingredientId") {
+        contentType(ContentType.Application.Json)
+        setBody(product)
+    }.body()
+
+/** Clears the product taken for the food [ingredientId]: its row is the plain food again. */
+suspend fun ApiClient.clearShoppingProduct(weekStart: String, ingredientId: Long): WeekShopping =
+    http.delete("api/shopping/$weekStart/product/$ingredientId").body()
 
 /** Puts the suggestion to stock up on [ingredientId] on the list, as an own item. */
 suspend fun ApiClient.putStockUpOnList(weekStart: String, ingredientId: Long): WeekShopping =

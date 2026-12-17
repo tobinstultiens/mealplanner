@@ -66,7 +66,8 @@ The issues decide these:
 - Nothing found for the word.
 - A product without values.
 - The per-piece view of a product whose piece weight is not known.
-- How long a product chosen for the shopping list is kept (issue 683 waits for the owner's answers).
+- How long a product chosen for the shopping list is kept: every week the food is on the list, until it is changed or
+  cleared (the owner on 17 December 2026, issue 683), and how it is cleared (a long press on the row, issue 683).
 
 The scan board does not know, and the issues decide:
 

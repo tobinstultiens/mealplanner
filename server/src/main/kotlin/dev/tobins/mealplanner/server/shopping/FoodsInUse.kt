@@ -2,6 +2,7 @@ package dev.tobins.mealplanner.server.shopping
 
 import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.ingredients.ShoppingKey
+import dev.tobins.mealplanner.server.ingredients.products.ProductsAhead
 import dev.tobins.mealplanner.server.prices.PriceLookup
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -31,6 +32,19 @@ class FoodsInUse(
         val listed = rows.map { ShoppingKey.parseOrNull(it.key) to it.name }
         val ids = ingredients.usedIds() + listed.mapNotNull { (key, _) -> (key as? ShoppingKey.Ingredient)?.id }
         val unlinked = listed.filter { (key, _) -> key !is ShoppingKey.Ingredient }.map { (_, name) -> listOf(name) }
-        return (ids.mapNotNull { names[it] } + unlinked).filter { it.first() !in PriceLookup.FREE }
+        return (ids.mapNotNull { names[it] } + unlinked).filter(::fetched)
+    }
+
+    companion object {
+        /** Whether the night fetches a food of [names]: not Water or Salt, which cost nothing. */
+        private fun fetched(names: List<String>): Boolean = names.first() !in PriceLookup.FREE
+
+        /**
+         * The word the night's fetch asks the stores for each of the account's foods that it fetches, by ingredient id
+         * ([ProductsAhead.wordFor] of the food's names as [foods] gives them): what "Compare" on a row of the shopping list
+         * searches (issue 683), so that it is answered from what is stored. None for a food the night does not ask for.
+         */
+        fun words(ingredients: Catalogue): Map<Long, String> =
+            ingredients.matchTerms().names.filterValues(::fetched).mapNotNull { (id, names) -> ProductsAhead.wordFor(names)?.let { id to it } }.toMap()
     }
 }

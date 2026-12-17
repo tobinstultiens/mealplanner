@@ -112,6 +112,12 @@ data class ShoppingRow(
      * food, not to a product, so whether one is on this product is not known.
      */
     val product: ShoppingProduct? = null,
+    /**
+     * The word the night's fetch asks the stores for the row's food (issue 683): what "Compare" on the row searches, so
+     * that it is answered from what is stored. Null for a row that cannot have a [product] (an own item, a line linked to
+     * no food, a bought row no pick needs any more) and for a food the night does not ask for.
+     */
+    val compareWord: String? = null,
 )
 
 /**

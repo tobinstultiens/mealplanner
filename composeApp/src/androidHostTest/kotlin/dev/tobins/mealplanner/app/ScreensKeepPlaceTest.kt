@@ -199,6 +199,33 @@ class ScreensKeepPlaceTest {
     }
 
     /**
+     * Issue 683: "Compare" on a row opens the comparison at the word the night asks for its food, which it keeps over a
+     * re-created activity with the row it came from; "To the shopping list" on a product's sheet takes the product for the
+     * food and goes back to the list, where the row shows it.
+     */
+    @Test
+    fun theComparisonOfARowKeepsItsWordAndRowOverARecreatedActivityAndPutsTheProductOnTheRow() {
+        startApp()
+        waitFor("Today")
+        openTab("Shopping")
+        waitFor("Spinach")
+        compose.onNodeWithContentDescription("Compare Spinach at the stores").performScrollTo().performClick()
+        waitFor("AH Protein wraps")
+        compose.onNode(hasSetTextAction(), useUnmergedTree = true).assertTextContains("spinazie")
+
+        restoration.emulateSavedInstanceStateRestore()
+        waitFor("AH Protein wraps")
+        compose.onNode(hasSetTextAction(), useUnmergedTree = true).assertTextContains("spinazie")
+        compose.onNodeWithText("AH Protein wraps").performScrollTo().performClick()
+        waitFor("To the shopping list")
+        compose.onNodeWithText("To the shopping list").performScrollTo().performClick()
+
+        await("the product taken") { backend.changes.any { it.startsWith("PUT /api/shopping/${FakeBackend.WEEK_START}/product/8") } }
+        waitFor("AH\u00A0· 2\u00A0×\u00A06\u00A0stuks\u00A0· €4.98")
+        waitFor("Compare products at the stores")
+    }
+
+    /**
      * Issue 680: the comparison opened from the Shopping tab keeps its word, its order, per piece, the ticks and the open
      * side-by-side sheet when Android re-creates the activity; back closes the sheet first, then the comparison.
      */

@@ -2,6 +2,7 @@ package dev.tobins.mealplanner.app
 
 import dev.tobins.mealplanner.api.OfferExclusions
 import dev.tobins.mealplanner.api.ShoppingCheck
+import dev.tobins.mealplanner.api.ShoppingProductInput
 import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.app.prices.ExclusionChange
 import dev.tobins.mealplanner.app.shopping.ShoppingCache
@@ -68,6 +69,8 @@ class PageVisibilityTest {
         override suspend fun addExtra(weekStart: String, name: String) = noItems(weekStart)
         override suspend fun removeExtra(weekStart: String, id: Long) = noItems(weekStart)
         override suspend fun addStockUp(weekStart: String, ingredientId: Long) = noItems(weekStart)
+        override suspend fun chooseProduct(weekStart: String, ingredientId: Long, product: ShoppingProductInput) = noItems(weekStart)
+        override suspend fun clearProduct(weekStart: String, ingredientId: Long) = noItems(weekStart)
         override suspend fun setExcluded(change: ExclusionChange): Load<OfferExclusions> = Load.Ready(OfferExclusions(emptyList()))
         override suspend fun exclusions(): Load<OfferExclusions> = Load.Ready(OfferExclusions(emptyList()))
     }

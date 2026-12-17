@@ -2,6 +2,7 @@ package dev.tobins.mealplanner.app.shopping
 
 import dev.tobins.mealplanner.api.OfferExclusions
 import dev.tobins.mealplanner.api.ShoppingCheck
+import dev.tobins.mealplanner.api.ShoppingProductInput
 import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.Msg
@@ -25,6 +26,12 @@ internal interface ShoppingServer {
     /** Puts the suggestion to stock up on [ingredientId] on the list, as an own item. */
     suspend fun addStockUp(weekStart: String, ingredientId: Long): Load<WeekShopping>
 
+    /** Takes [product] for the food [ingredientId], every week (issue 683). */
+    suspend fun chooseProduct(weekStart: String, ingredientId: Long, product: ShoppingProductInput): Load<WeekShopping>
+
+    /** Clears the product taken for the food [ingredientId]. */
+    suspend fun clearProduct(weekStart: String, ingredientId: Long): Load<WeekShopping>
+
     /** Makes or takes back one "Not this ingredient" ([ExclusionChange]); the answer is the account's list of them. */
     suspend fun setExcluded(change: ExclusionChange): Load<OfferExclusions>
 
@@ -43,6 +50,11 @@ internal fun ApiClient.shoppingServer(): ShoppingServer = object : ShoppingServe
     override suspend fun removeExtra(weekStart: String, id: Long) = load { removeWeekShoppingExtra(weekStart, id) }
 
     override suspend fun addStockUp(weekStart: String, ingredientId: Long) = load { putStockUpOnList(weekStart, ingredientId) }
+
+    override suspend fun chooseProduct(weekStart: String, ingredientId: Long, product: ShoppingProductInput) =
+        load { chooseShoppingProduct(weekStart, ingredientId, product) }
+
+    override suspend fun clearProduct(weekStart: String, ingredientId: Long) = load { clearShoppingProduct(weekStart, ingredientId) }
 
     override suspend fun setExcluded(change: ExclusionChange) = load { setOfferExcluded(change.request, change.excluded) }
 

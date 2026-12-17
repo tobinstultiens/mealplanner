@@ -67,6 +67,7 @@ import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.api.Sex
 import dev.tobins.mealplanner.api.ShopsSetting
+import dev.tobins.mealplanner.api.ShoppingProduct
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.app.accounts.AccountShops
 import dev.tobins.mealplanner.app.accounts.ExcludedOffers
@@ -84,6 +85,7 @@ import dev.tobins.mealplanner.app.ingredients.BarcodeScanner
 import dev.tobins.mealplanner.app.ingredients.CompareScreen
 import dev.tobins.mealplanner.app.ingredients.CompareSheet
 import dev.tobins.mealplanner.app.ingredients.CompareState
+import dev.tobins.mealplanner.app.ingredients.CompareUse
 import dev.tobins.mealplanner.app.ingredients.FoodSource
 import dev.tobins.mealplanner.app.ingredients.LabelPhotoReader
 import dev.tobins.mealplanner.app.ingredients.NewFoodScreen
@@ -130,6 +132,7 @@ import dev.tobins.mealplanner.app.recipes.announceAdded
 import dev.tobins.mealplanner.app.recipes.recipe
 import dev.tobins.mealplanner.app.recipes.recipes
 import dev.tobins.mealplanner.app.shopping.ShoppingCache
+import dev.tobins.mealplanner.app.shopping.ShoppingMsg
 import dev.tobins.mealplanner.app.shopping.ShoppingScreen
 import dev.tobins.mealplanner.app.shopping.ShoppingSession
 import dev.tobins.mealplanner.app.shopping.shoppingServer
@@ -207,8 +210,28 @@ private val comparing = CompareState.Place(typed = "tortilla wraps", word = "tor
 private val sideBySide = comparing.copy(ticked = listOf("AH:441215", "JUMBO:81319ZK", "JUMBO:778049ZK"), sheet = CompareSheet.SideBySide)
 
 @Composable
-private fun compare(api: ApiClient, place: CompareState.Place = comparing, fromRecipe: Boolean = false) =
-    CompareScreen(api, onBack = {}, start = place, onUse = if (fromRecipe) { _, _ -> } else null)
+private fun compare(api: ApiClient, place: CompareState.Place = comparing, fromRecipe: Boolean = false, fromRow: Boolean = false) =
+    CompareScreen(
+        api, onBack = {}, start = place,
+        use = when {
+            fromRecipe -> CompareUse(RecipesMsg.EDITOR_COMPARE_USE, countedOnly = true) { _, _ -> }
+            fromRow -> CompareUse(ShoppingMsg.TO_THE_LIST, countedOnly = false) { _, _ -> }
+            else -> null
+        },
+    )
+
+/** The spinach of the list goes by AH's fresh spinach (issue 683): two bags of 300 g for the 450 g the picks need. */
+private fun spinachTaken(backend: FakeBackend) {
+    backend.shoppingProducts[8] = ShoppingProduct(Store.AH, "200301", "AH Verse spinazie", "300 g", 1.99, "2026-11-18T09:00:00Z", packs = 2, price = 3.98)
+}
+
+/** The oats go by a product Jumbo no longer lists (issue 683): the row shows its last price, of 4 November. */
+private fun oatsGone(backend: FakeBackend) {
+    spinachTaken(backend)
+    backend.shoppingProducts[6] = ShoppingProduct(
+        Store.JUMBO, "123456PAK", "Jumbo Havermout Grof 500 g", "500 g", 0.99, "2026-11-04T09:00:00Z", stored = false, packs = 1, price = 0.99,
+    )
+}
 
 /** The account's verdicts (issue 681): the low carb wraps, first by best mix, "Not again"; the protein wraps "Good". */
 private fun judged(backend: FakeBackend) {
@@ -526,6 +549,11 @@ enum class Shot(
     SHOPPING_NL(dutch = true, heightDp = 1500, content = { api, _ -> shopping(api) }),
     SHOPPING_X2(fontScale = 2.0f, heightDp = 3000, content = { api, _ -> shopping(api) }),
     SHOPPING_EMPTY(emptyWeek = true, content = { api, _ -> shopping(api) }),
+    // A product taken for a food (issue 683): the spinach goes by AH's, under AH, with its pack and what the row costs by it,
+    // in English and Dutch; and the oats by a product Jumbo no longer lists, with the day of its last price.
+    SHOPPING_PRODUCT(heightDp = 1500, shows = "AH Verse spinazie", setup = ::spinachTaken, content = { api, _ -> shopping(api) }),
+    SHOPPING_PRODUCT_NL(dutch = true, heightDp = 1500, shows = "AH Verse spinazie", setup = ::spinachTaken, content = { api, _ -> shopping(api) }),
+    SHOPPING_PRODUCT_GONE(heightDp = 1500, shows = "No longer sold", setup = ::oatsGone, content = { api, _ -> shopping(api) }),
     // The comparison of the stores' products of a word (issue 680): the list, with AH still being asked, per piece, the
     // side-by-side table of three ticked products and a product's sheet, in English and Dutch; the list in Dutch at twice the font.
     COMPARE(heightDp = 1500, shows = "AH Protein wraps", content = { api, _ -> compare(api) }),
@@ -551,6 +579,15 @@ enum class Shot(
     COMPARE_PRODUCT_RECIPE(
         inApp = true, heightDp = 900, shows = "Use in the recipe",
         content = { api, _ -> compare(api, comparing.copy(sheet = CompareSheet.Product("AH:441215")), fromRecipe = true) },
+    ),
+    // Opened from a row of the shopping list (issue 683): the product's sheet with "To the shopping list" as its main button.
+    COMPARE_PRODUCT_SHOPPING(
+        inApp = true, heightDp = 900, shows = "To the shopping list",
+        content = { api, _ -> compare(api, comparing.copy(sheet = CompareSheet.Product("AH:441215")), fromRow = true) },
+    ),
+    COMPARE_PRODUCT_SHOPPING_NL(
+        inApp = true, dutch = true, heightDp = 900, shows = "Op de boodschappenlijst",
+        content = { api, _ -> compare(api, comparing.copy(sheet = CompareSheet.Product("AH:441215")), fromRow = true) },
     ),
     COMPARE_PRODUCT_RECIPE_NL(
         inApp = true, dutch = true, heightDp = 900, shows = "Gebruiken in het recept",

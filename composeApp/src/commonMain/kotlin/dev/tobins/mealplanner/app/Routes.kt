@@ -1,6 +1,7 @@
 package dev.tobins.mealplanner.app
 
 import dev.tobins.mealplanner.app.recipes.RecipesPart
+import dev.tobins.mealplanner.app.shopping.RowComparison
 import dev.tobins.mealplanner.app.tracking.Shortcut
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -105,6 +106,11 @@ data class OpenScreens(
     val asking: Boolean = false,
     /** The comparison of the stores' products is open (issue 680), in front of the Shopping tab. */
     val comparing: Boolean = false,
+    /**
+     * The row of the shopping list the comparison was opened from (issue 683), whose food a product's sheet puts a product
+     * on; null for the comparison opened by itself. The address does not name it: a reload opens the comparison by itself.
+     */
+    val comparingRow: RowComparison? = null,
 ) {
     /** The route of what is on screen: the same order of precedence as the screens are drawn in. */
     val route: Route

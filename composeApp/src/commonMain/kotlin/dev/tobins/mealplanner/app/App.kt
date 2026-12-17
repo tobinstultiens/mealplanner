@@ -41,6 +41,8 @@ import dev.tobins.mealplanner.app.accounts.ServerSettingsScreen
 import dev.tobins.mealplanner.app.accounts.loggedOut
 import dev.tobins.mealplanner.app.accounts.session
 import dev.tobins.mealplanner.app.ingredients.CompareScreen
+import dev.tobins.mealplanner.app.ingredients.CompareState
+import dev.tobins.mealplanner.app.ingredients.CompareUse
 import dev.tobins.mealplanner.app.recipes.LocalRecipeImages
 import dev.tobins.mealplanner.app.recipes.PasteRecipeScreen
 import dev.tobins.mealplanner.app.recipes.AnswersOpened
@@ -54,7 +56,9 @@ import dev.tobins.mealplanner.app.recipes.rememberRecipeUndo
 import dev.tobins.mealplanner.app.recipes.RecipesPart
 import dev.tobins.mealplanner.app.recipes.RecipesTab
 import dev.tobins.mealplanner.app.recipes.RecipesMsg
+import dev.tobins.mealplanner.app.shopping.RowComparison
 import dev.tobins.mealplanner.app.shopping.ShoppingCache
+import dev.tobins.mealplanner.app.shopping.ShoppingMsg
 import dev.tobins.mealplanner.app.shopping.ShoppingScreen
 import dev.tobins.mealplanner.app.shopping.ShoppingSession
 import dev.tobins.mealplanner.app.shopping.shoppingServer
@@ -216,6 +220,8 @@ fun App(
     var asking by rememberSaveable { mutableStateOf(start.asking) }
     // The comparison of the stores' products (issue 680) is open, in front of the Shopping tab.
     var comparing by rememberSaveable { mutableStateOf(start.comparing) }
+    // The row of the shopping list it was opened from (issue 683), whose food a product is put on; none when opened by itself.
+    var comparingRow by rememberSaveable(stateSaver = RowComparison.Saver) { mutableStateOf(start.comparingRow) }
     val answersOpened = rememberSaveable(saver = AnswersOpened.Saver) { AnswersOpened() }
     // The recipe a new editor starts filled with (openPasted); only read when the editor is made, which then keeps it itself,
     // so it need not outlive the activity.
@@ -254,7 +260,8 @@ fun App(
         editing?.let { add("editor:$it") }
         if (pasting) add("paste")
         if (asking) add("ask")
-        if (comparing) add("compare")
+        // A row's comparison starts at its own word, so it is a screen of its own and not the one opened by itself.
+        if (comparing) add(comparingRow?.let { "compare:i${it.ingredientId}" } ?: "compare")
         openRecipeId?.let { add("recipe:$it") }
         if (profileOpen) add("profile")
     }
@@ -278,7 +285,7 @@ fun App(
         wasLoggedIn = loggedIn
     }
     // The address follows the open screen, so that a reload comes back to it.
-    val open = OpenScreens(tab, openRecipeId, editing, profileOpen, serverOpen, recipesPart, pasting, asking, comparing)
+    val open = OpenScreens(tab, openRecipeId, editing, profileOpen, serverOpen, recipesPart, pasting, asking, comparing, comparingRow)
 
     /**
      * Opens the editor on a new recipe filled from [recipe] and not saved (issue 536), in place of the paste screen: what
@@ -322,6 +329,7 @@ fun App(
         pasting = now.pasting
         asking = now.asking
         comparing = now.comparing
+        comparingRow = now.comparingRow
         profileOpen = now.profile
         serverOpen = now.settings
         recipesPart = now.recipesPart
@@ -334,7 +342,7 @@ fun App(
      * is open when it is called, not the [open] of that composition (a form opened after the start would not be there).
      */
     fun openFromOutside(route: Route): OpenScreens =
-        OpenScreens(tab, openRecipeId, editing, profileOpen, serverOpen, recipesPart, pasting, asking, comparing)
+        OpenScreens(tab, openRecipeId, editing, profileOpen, serverOpen, recipesPart, pasting, asking, comparing, comparingRow)
             .opening(route.openScreens(), keepTyping = unsaved.dirty).also(::show)
 
     LaunchedEffect(openings) {
@@ -535,8 +543,27 @@ fun App(
                     asking -> screenStates.SaveableStateProvider("ask") {
                         AskAssistantScreen(api, answersOpened, storage, onFound = ::openPasted, onClose = { asking = false })
                     }
-                    comparing -> screenStates.SaveableStateProvider("compare") {
-                        CompareScreen(api, onBack = { comparing = false })
+                    comparing -> {
+                        val row = comparingRow
+                        fun close() {
+                            comparing = false
+                            comparingRow = null
+                        }
+                        if (row == null) {
+                            screenStates.SaveableStateProvider("compare") { CompareScreen(api, onBack = ::close) }
+                        } else {
+                            // Opened from a row: the word the night's fetch asks for its food, and "To the shopping list", which
+                            // takes the product for the food and goes back to the list, where the row shows it once the server answered.
+                            screenStates.SaveableStateProvider("compare:i${row.ingredientId}") {
+                                CompareScreen(
+                                    api, onBack = ::close, start = CompareState.Place(typed = row.word, word = row.word),
+                                    use = CompareUse(ShoppingMsg.TO_THE_LIST, countedOnly = false) { product, _ ->
+                                        product.store?.let { store -> shopping.chooseProduct(row.ingredientId, store, product.id) }
+                                        close()
+                                    },
+                                )
+                            }
+                        }
                     }
                     profileOpen -> screenStates.SaveableStateProvider("profile") {
                         ProfileScreen(api, onBack = { profileOpen = false })
@@ -585,7 +612,11 @@ fun App(
                                     onOpenRecipe = { openRecipeId = it },
                                     onOpenRecipes = { tab = Tab.RECIPES; recipesPart = RecipesPart.WEEK },
                                 )
-                                Tab.SHOPPING -> ShoppingScreen(shopping, onCompare = { comparing = true })
+                                Tab.SHOPPING -> ShoppingScreen(
+                                    shopping,
+                                    onCompare = { comparing = true; comparingRow = null },
+                                    onCompareRow = { comparing = true; comparingRow = it },
+                                )
                                 Tab.RECIPES -> RecipesTab(
                                     api,
                                     shops = accountShops.stores,

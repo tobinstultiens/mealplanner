@@ -12,7 +12,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.FakeBackend
 import dev.tobins.mealplanner.app.LocalStrings
@@ -28,6 +31,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.TimeZone
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -42,6 +46,8 @@ class ShoppingScreensTest {
 
     private val backend = FakeBackend()
     private val api = ApiClient(backend.settings)
+    private lateinit var session: ShoppingSession
+    private val compared = mutableListOf<RowComparison>()
 
     @Before
     fun fixToday() {
@@ -52,7 +58,8 @@ class ShoppingScreensTest {
         compose.setContent {
             val scope = rememberCoroutineScope()
             val session = remember { ShoppingSession(scope, api.shoppingServer(), ShoppingCache(MemorySettingsStorage())) }
-            CompositionLocalProvider(LocalStrings provides Strings.English) { ShoppingScreen(session, onCompare = {}) }
+            this.session = session
+            CompositionLocalProvider(LocalStrings provides Strings.English) { ShoppingScreen(session, onCompare = {}, onCompareRow = { compared += it }) }
         }
     }
 
@@ -110,5 +117,28 @@ class ShoppingScreensTest {
         waitFor("1 of 6 ticked")
         compose.onNodeWithContentDescription("Remove Coffee from the list").performScrollTo().performClick()
         waitForChange("DELETE /api/shopping/${FakeBackend.WEEK_START}/extras/1")
+    }
+
+    /**
+     * Issue 683: a row of a food has "Compare", which opens the comparison with its food and the word the night asks for it;
+     * a product taken for it shows on the row in place of the food, and a long press on the row clears it again.
+     */
+    @Test
+    fun compareOnARowOpensItsFoodAndAProductTakenShowsOnTheRowUntilItIsCleared() {
+        waitFor("Spinach")
+        compose.onNodeWithContentDescription("Compare Spinach at the stores").performScrollTo().performClick()
+        assertEquals(listOf(RowComparison(8, "spinazie")), compared)
+
+        session.chooseProduct(8, Store.AH, "441215")
+        waitForChange("""PUT /api/shopping/${FakeBackend.WEEK_START}/product/8 {"store":"AH","id":"441215"}""")
+        waitFor("AH Protein wraps")
+        waitFor("AH\u00A0· 2\u00A0×\u00A06\u00A0stuks\u00A0· €4.98")
+        assertTrue(compose.onAllNodesWithText("Spinach, 450 g").fetchSemanticsNodes().isEmpty(), "the product in place of the food")
+
+        compose.onNodeWithText("AH Protein wraps").performScrollTo().performTouchInput { longClick() }
+        waitFor("Clear the product")
+        compose.onNodeWithText("Clear the product").performClick()
+        waitForChange("DELETE /api/shopping/${FakeBackend.WEEK_START}/product/8")
+        waitFor("Spinach, 450 g")
     }
 }

@@ -728,6 +728,18 @@ opens for it, in the amount typed in the search, and "Add to the recipe" adds th
 one of the account's foods, as a scanned store's product does (one saved from the comparison first is that food). Back
 from the comparison is the search sheet with its word; the comparison and the editor stay over a re-created activity.
 
+From the shopping list (issue 683), every row of a food has "Compare" at its end (not an own item, a line linked to no
+food, or a bought row no pick needs any more: the server keeps a product only for a food). It opens the comparison with the
+word the night's fetch asks the stores for that food (the row's `compareWord`, usually its Dutch name), so that it is
+answered from what is stored; the word can be changed in the search field. There a product's sheet has "To the shopping
+list", for any product: it takes the product for the food (`PUT .../product/{ingredientId}`) and goes back to the list,
+where the row then names the product in place of the food, with its store, its pack (`2 × 300 g` when the row takes more
+than one) and what the row costs by it, under the product's store and without the week's offer. A product the stores no
+longer list says "No longer sold, price as of" the day of its last price. A long press on such a row offers "Clear the
+product", which makes it the plain food again. Taking and clearing need a connection. The comparison opened from a row has
+the comparison's address; it and the row it came from stay over a re-created activity, and a reload in the browser opens
+the comparison by itself. A row's deal of the week is now a line under the name, where the row's end has "Compare".
+
 ## Portion per meal
 
 The profile keeps a portion range for the planner, which sized every meal within it: `Profile.minPortions` to
@@ -1263,6 +1275,9 @@ follows the product, also when another product would be cheaper.
   false and no `promotion`. The list never asks a store.
 - Every field is new and has a default, so an installed app reads the list as before; the released app (v0.1.19) shows
   such a row under the product's store without a saving, and the totals it shows follow.
+- A row of a food has `compareWord` (issue 683): the word the night's fetch asks the stores for that food
+  (`FoodsInUse.words`, by `ProductsAhead.wordFor`), which the row's "Compare" searches so that it is answered from what is
+  stored. None for an own item, a line linked to no food, a bought row no pick needs any more, and Water and Salt.
 
 Routes, each answering the `WeekShopping` of the week named:
 

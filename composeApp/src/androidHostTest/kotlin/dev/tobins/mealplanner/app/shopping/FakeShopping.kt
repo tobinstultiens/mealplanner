@@ -4,12 +4,16 @@ import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.ShoppingCheck
 import dev.tobins.mealplanner.api.ShoppingExtraInput
 import dev.tobins.mealplanner.api.ShoppingGroup
+import dev.tobins.mealplanner.api.ShoppingProduct
+import dev.tobins.mealplanner.api.ShoppingProductInput
 import dev.tobins.mealplanner.api.ShoppingRow
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.StockUpSuggestion
 import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.app.FakeBackend
 import dev.tobins.mealplanner.app.FakeBackend.Refusal
+import dev.tobins.mealplanner.app.ingredients.sampleAh
+import dev.tobins.mealplanner.app.ingredients.sampleJumbo
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 
@@ -27,25 +31,43 @@ private const val OATS = "Overnight oats with blueberries"
 private fun deal(store: Store, title: String, deal: String, price: Double, paidShare: Double, ingredientName: String? = null) =
     Offer(store, title, deal, price, null, null, null, "2026-11-16", "2026-11-22", paidShare = paidShare, ingredientName = ingredientName)
 
-/** What the picks need as the server groups it: a card per store with an offer, in the order of [Store], then "Any store". */
+/**
+ * What the picks need as the server groups it: a card per store with an offer, in the order of [Store], then "Any store". Each
+ * row of a food has the word the night asks the stores for it (issue 683), and a food with a product taken for it
+ * ([FakeBackend.shoppingProducts]) goes by that product, under its store and without the week's offer.
+ */
 private fun FakeBackend.pickedRows(): List<ShoppingRow> {
-    fun row(key: String, name: String, section: String, recipes: List<String>, grams: Double? = null, pieces: Double? = null, offer: Offer? = null, saving: Double? = null) =
-        ShoppingRow(key, name, section, grams = grams, pieces = pieces, recipes = recipes, checked = key in shoppingChecked, offer = offer, saving = saving)
+    fun row(key: String, name: String, section: String, recipes: List<String>, word: String, grams: Double? = null, pieces: Double? = null, offer: Offer? = null, saving: Double? = null): ShoppingRow {
+        val product = shoppingProducts[key.removePrefix("i").toLong()]
+        return ShoppingRow(
+            key, name, section, grams = grams, pieces = pieces, recipes = recipes, checked = key in shoppingChecked,
+            offer = offer.takeIf { product == null }, saving = saving.takeIf { product == null }, product = product, compareWord = word,
+        )
+    }
     return listOf(
-        row("i9", "Red bell pepper", "Fruit & vegetables", listOf(CHICKPEA), pieces = 4.0, offer = deal(Store.AH, "Rode paprika 500 g", "25% korting", 2.24, 0.75), saving = 0.75),
-        row("i1", "Chicken thigh fillet", "Meat", listOf(CHICKEN), grams = 1400.0, offer = deal(Store.JUMBO, "Kipdijfilet 600 g", "2 voor 9,00", 4.50, 0.75), saving = 3.50),
-        row("i2", "Feta", "Dairy", listOf(CHICKPEA), grams = 400.0, offer = deal(Store.LIDL, "Griekse feta 200 g", "1+1 gratis", 1.79, 0.5), saving = 2.30),
-        row("i8", "Spinach", "Fruit & vegetables", listOf(CHICKEN), grams = 450.0),
-        row("i6", "Rolled oats", "Breakfast", listOf(OATS, CHICKPEA), grams = 350.0),
+        row("i9", "Red bell pepper", "Fruit & vegetables", listOf(CHICKPEA), "rode paprika", pieces = 4.0, offer = deal(Store.AH, "Rode paprika 500 g", "25% korting", 2.24, 0.75), saving = 0.75),
+        row("i1", "Chicken thigh fillet", "Meat", listOf(CHICKEN), "kipdijfilet", grams = 1400.0, offer = deal(Store.JUMBO, "Kipdijfilet 600 g", "2 voor 9,00", 4.50, 0.75), saving = 3.50),
+        row("i2", "Feta", "Dairy", listOf(CHICKPEA), "feta", grams = 400.0, offer = deal(Store.LIDL, "Griekse feta 200 g", "1+1 gratis", 1.79, 0.5), saving = 2.30),
+        row("i8", "Spinach", "Fruit & vegetables", listOf(CHICKEN), "spinazie", grams = 450.0),
+        row("i6", "Rolled oats", "Breakfast", listOf(OATS, CHICKPEA), "havermout", grams = 350.0),
     )
 }
+
+/** The product the list takes for a food from the comparison's sample products, as the server makes it: two packs for the row. */
+internal fun sampleShoppingProduct(store: Store, id: String): ShoppingProduct? =
+    (sampleAh + sampleJumbo).firstOrNull { it.store == store && it.id == id }?.let { compared ->
+        ShoppingProduct(
+            compared.store, compared.id, compared.name, compared.packSize, compared.priceEur, "2026-11-18T09:00:00Z",
+            packs = 2, price = compared.priceEur?.times(2), imageUrl = compared.imageUrl,
+        )
+    }
 
 /** The list of [weekStart] as the server answers it now: the rows grouped, the own items last, what is suggested left. */
 internal fun FakeBackend.weekShopping(weekStart: String): WeekShopping {
     if (emptyWeek) return WeekShopping(weekStart, emptyList())
     val rows = pickedRows() + ownItems.map { it.copy(checked = it.key in shoppingChecked) }
     val groups = (Store.entries + null).mapNotNull { store ->
-        val inGroup = rows.filter { it.offer?.store == store }
+        val inGroup = rows.filter { (it.product?.store ?: it.offer?.store) == store }
         if (inGroup.isEmpty()) null else ShoppingGroup(store, inGroup, saving = inGroup.sumOf { it.saving ?: 0.0 })
     }
     return WeekShopping(
@@ -90,6 +112,15 @@ internal fun FakeBackend.shoppingRoute(method: String, parts: List<String>, sent
             stockedUp += id
             ownItems += ShoppingRow("x:${ownItems.size + 1}", suggestion.name, "Other", offer = suggestion.offer)
             changes += "PUT /api/shopping/$week/stock-up/$id"
+        }
+        method == "PUT" && parts.getOrNull(3) == "product" -> {
+            val input = json.decodeFromString<ShoppingProductInput>(sent)
+            shoppingProducts[parts[4].toLong()] = sampleShoppingProduct(input.store, input.id) ?: throw Refusal(404, "No such product")
+            changes += "PUT /api/shopping/$week/product/${parts[4]} $sent"
+        }
+        method == "DELETE" && parts.getOrNull(3) == "product" -> {
+            shoppingProducts.remove(parts[4].toLong())
+            changes += "DELETE /api/shopping/$week/product/${parts[4]}"
         }
         method != "GET" -> return null
     }

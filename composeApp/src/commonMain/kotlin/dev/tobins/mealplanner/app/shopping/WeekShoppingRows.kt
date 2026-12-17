@@ -1,12 +1,21 @@
 package dev.tobins.mealplanner.app.shopping
 
+import androidx.compose.runtime.saveable.Saver
 import dev.tobins.mealplanner.api.ShoppingCheck
 import dev.tobins.mealplanner.api.ShoppingGroup
+import dev.tobins.mealplanner.api.ShoppingProduct
 import dev.tobins.mealplanner.api.ShoppingRow
 import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.FormatLocale
+import dev.tobins.mealplanner.app.ui.dayMonthLabel
 import dev.tobins.mealplanner.app.ui.formatAmount
+import dev.tobins.mealplanner.app.ui.formatEuro
+import dev.tobins.mealplanner.app.ui.shortName
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -15,6 +24,35 @@ internal val WeekShopping.rows: List<ShoppingRow> get() = groups.flatMap { it.ro
 
 /** How many rows are ticked, for the header's count. */
 internal val WeekShopping.tickedCount: Int get() = rows.count { it.checked }
+
+/** The food of a row of a food, the number in its key `i<id>`; null for an own item and a line linked to no food. */
+internal val ShoppingRow.foodId: Long? get() = if (key.startsWith("i")) key.removePrefix("i").toLongOrNull() else null
+
+/**
+ * A row of the list opened in the comparison of the stores' products (issue 683): its food, and the word the night's fetch
+ * asks the stores for it, which the comparison searches so that it is answered from what is stored.
+ */
+@Serializable
+data class RowComparison(val ingredientId: Long, val word: String) {
+    companion object {
+        /** Keeps the row a comparison was opened from over a re-created activity; none is kept as an empty text. */
+        val Saver: Saver<RowComparison?, String> = Saver(
+            save = { it?.let { row -> Json.encodeToString(serializer(), row) }.orEmpty() },
+            restore = { text -> text.takeIf { it.isNotEmpty() }?.let { runCatching { Json.decodeFromString(serializer(), it) }.getOrNull() } },
+        )
+    }
+}
+
+/**
+ * What "Compare" on the row opens: its food with the word the server gives for it. Null for a row that has no "Compare": an own
+ * item, a line linked to no food, a bought row no pick needs any more, a food the night does not ask the stores for; the
+ * server keeps a product only for a food.
+ */
+internal val ShoppingRow.comparison: RowComparison?
+    get() {
+        val word = compareWord?.takeIf { it.isNotBlank() } ?: return null
+        return foodId?.takeIf { !noLongerNeeded }?.let { RowComparison(it, word) }
+    }
 
 /** The id of an own item, the number in its key `x:<id>`; null for a row that comes from a pick. */
 internal val ShoppingRow.extraId: Long? get() = if (key.startsWith("x:")) key.removePrefix("x:").toLongOrNull() else null
@@ -89,3 +127,31 @@ internal fun ShoppingRow.nameWithAmount(locale: FormatLocale): String =
 /** What the row says it is for: the picks that use it, or that it was bought and no pick needs it now; empty for an own item. */
 internal fun ShoppingRow.forWhat(strings: Strings): String =
     if (noLongerNeeded) strings(ShoppingMsg.NO_LONGER_NEEDED) else recipes.joinToString(", ")
+
+/**
+ * `AH · 2 × 6 stuks · €4.98`: the store of the row's product, its pack (with how many of them the row takes, when that is more
+ * than one), and what the row costs by it as the server counts it; what is not known is left out.
+ */
+internal fun ShoppingProduct.line(locale: FormatLocale): String {
+    val several = packs?.takeIf { it > 1 }
+    val pack = when {
+        several != null && packSize != null -> "$several × $packSize"
+        several != null -> "$several ×"
+        else -> packSize
+    }
+    // Each part keeps to one line (`2 × 300 g`), and the dot stays with the part before it.
+    return listOfNotNull(store?.shortName(), pack?.takeIf { it.isNotBlank() }, price?.let { formatEuro(it, locale) })
+        .joinToString("\u00A0· ") { it.trim().replace(' ', '\u00A0') }
+}
+
+/**
+ * For a product the stores no longer list ([ShoppingProduct.stored] false), the day its last price is of (`16 Nov`); null
+ * for one still listed, or without that day.
+ */
+@OptIn(kotlin.time.ExperimentalTime::class)
+internal fun ShoppingProduct.lastPriceDay(locale: FormatLocale): String? {
+    if (stored) return null
+    val at = priceKnownAt ?: return null
+    val day = runCatching { kotlin.time.Instant.parse(at).toLocalDateTime(TimeZone.currentSystemDefault()).date.toString() }.getOrNull() ?: return null
+    return dayMonthLabel(day, locale)
+}

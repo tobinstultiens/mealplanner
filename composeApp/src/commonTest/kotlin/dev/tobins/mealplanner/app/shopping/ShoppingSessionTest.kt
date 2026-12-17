@@ -4,6 +4,9 @@ import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.OfferExclusion
 import dev.tobins.mealplanner.api.OfferExclusions
 import dev.tobins.mealplanner.api.ShoppingCheck
+import dev.tobins.mealplanner.api.ShoppingGroup
+import dev.tobins.mealplanner.api.ShoppingProduct
+import dev.tobins.mealplanner.api.ShoppingProductInput
 import dev.tobins.mealplanner.api.ShoppingRow
 import dev.tobins.mealplanner.api.StockUpSuggestion
 import dev.tobins.mealplanner.api.WeekShopping
@@ -74,7 +77,7 @@ class ShoppingSessionTest {
             asked += "list $weekStart"
             if (unreachable) return Load.Failed("Unable to resolve host")
             delay(latency)
-            return listAnswer ?: Load.Ready(listFor(weekStart))
+            return listAnswer ?: Load.Ready(withProducts(listFor(weekStart)))
         }
 
         /** What the phone showed of each row, as sent with its tick: null when nothing was sent. */
@@ -134,6 +137,39 @@ class ShoppingSessionTest {
                 .let { it.copy(stockUp = it.stockUp - suggestion) }
             if ("stock-up" in answeredTooLate) awaitCancellation()
             return Load.Ready(listFor(weekStart))
+        }
+
+        /** The products taken for foods, as the server keeps them; [productAnswer] replaces the answer, as a refusal. */
+        val products = mutableMapOf<Long, ShoppingProduct>()
+        var productAnswer: Load<WeekShopping>? = null
+
+        /** The list with each row of a food going by the product taken for it, under its store and without an offer, as the server answers. */
+        private fun withProducts(list: WeekShopping): WeekShopping {
+            if (products.isEmpty()) return list
+            val rows = list.groups.flatMap { it.rows }.map { row ->
+                val product = row.key.removePrefix("i").toLongOrNull()?.let { products[it] }
+                if (product == null) row.copy(product = null) else row.copy(product = product, offer = null, saving = null)
+            }
+            val groups = rows.groupBy { it.product?.store ?: it.offer?.store }.map { (store, inGroup) -> ShoppingGroup(store, inGroup) }
+            return list.copy(groups = groups)
+        }
+
+        override suspend fun chooseProduct(weekStart: String, ingredientId: Long, product: ShoppingProductInput): Load<WeekShopping> {
+            asked += "product $weekStart $ingredientId ${product.store}:${product.id}"
+            if (unreachable) return Load.Failed("Unable to resolve host")
+            delay(latency)
+            productAnswer?.let { return it }
+            products[ingredientId] = ShoppingProduct(product.store, product.id, "Product ${product.id}", "6 stuks", 2.49, packs = 2, price = 4.98)
+            return Load.Ready(withProducts(listFor(weekStart)))
+        }
+
+        override suspend fun clearProduct(weekStart: String, ingredientId: Long): Load<WeekShopping> {
+            asked += "clear product $weekStart $ingredientId"
+            if (unreachable) return Load.Failed("Unable to resolve host")
+            delay(latency)
+            productAnswer?.let { return it }
+            products.remove(ingredientId)
+            return Load.Ready(withProducts(listFor(weekStart)))
         }
 
         /** The account's "Not this ingredient" list, the newest first; [exclusionAnswer] replaces the answer to a change, as a refusal. */
@@ -1189,4 +1225,79 @@ class ShoppingSessionTest {
         assertEquals(1, session.notices.size)
     }
 
+    /** The chicken row of a food, with the word the night asks the stores for it, as the server gives it (issue 683). */
+    private val chickenToCompare = chicken.copy(name = "Chicken thigh fillet", compareWord = "kipdijfilet")
+
+    @Test
+    fun compareOnARowOpensTheComparisonWithItsFoodAndTheWordTheNightAsksAndAnOwnItemHasNone() {
+        assertEquals(RowComparison(1, "kipdijfilet"), chickenToCompare.comparison)
+        assertNull(row("x:3").copy(compareWord = "koffie").comparison, "an own item can have no product")
+        assertNull(chickenToCompare.copy(noLongerNeeded = true, checked = true).comparison, "nor a bought row no pick needs")
+        assertNull(chicken.comparison, "nor a food the night does not ask for")
+    }
+
+    @Test
+    fun toTheShoppingListPutsTheProductOnTheRowUnderItsStoreAndClearingBringsThePlainFoodBack() = runTest {
+        server.lists[monday] = listWith(chickenToCompare, row("a"))
+        val session = session()
+        session.resume()
+        settle()
+        assertNull(session.shown().rows.single { it.key == "i1" }.product)
+
+        session.chooseProduct(1, Store.AH, "441215")
+        settle()
+
+        assertEquals(listOf("product $monday 1 AH:441215"), server.asked.filter { it.startsWith("product") })
+        val chosen = session.shown().groups.single { group -> group.rows.any { it.key == "i1" } }
+        assertEquals(Store.AH, chosen.store, "listed under the product's store")
+        val row = chosen.rows.single { it.key == "i1" }
+        assertEquals("Product 441215", row.product?.name)
+        assertNull(row.offer, "and without the week's offer")
+        assertEquals("AH · 2 × 6 stuks · €4.98", row.product?.line(Strings.English.locale)?.replace('\u00A0', ' '), "each part on one line")
+
+        session.clearProduct(1)
+        settle()
+
+        val plain = session.shown().rows.single { it.key == "i1" }
+        assertNull(plain.product)
+        assertEquals("Kipdijfilet", plain.offer?.title, "the plain food with its offer again")
+        assertTrue(session.notices.isEmpty())
+    }
+
+    @Test
+    fun aProductIsTakenOnceForTwoPressesAndOfflineNotAtAllWithANoticeThatSaysWhy() = runTest {
+        server.lists[monday] = listWith(chickenToCompare)
+        val session = session()
+        session.resume()
+        settle()
+
+        session.chooseProduct(1, Store.AH, "441215")
+        session.chooseProduct(1, Store.JUMBO, "778049ZK")
+        settle()
+        assertEquals(listOf("product $monday 1 AH:441215"), server.asked.filter { it.startsWith("product") })
+
+        server.unreachable = true
+        session.tick("i1", true)
+        settle()
+        session.clearProduct(1)
+        settle()
+        assertTrue(server.asked.none { it.startsWith("clear product") }, "nothing went out")
+        assertEquals(listOf(ShoppingMsg.PRODUCT_NEEDS_CONNECTION), session.notices.map { it.msg })
+        assertEquals("Product 441215", session.shown().rows.single().product?.name, "the product stays")
+    }
+
+    @Test
+    fun aRefusedProductIsSaidAndTheRowStaysAsItWas() = runTest {
+        server.lists[monday] = listWith(chickenToCompare)
+        val session = session()
+        session.resume()
+        settle()
+        server.productAnswer = Load.Failed("No such product", 404)
+
+        session.chooseProduct(1, Store.AH, "999")
+        settle()
+
+        assertNull(session.shown().rows.single().product)
+        assertEquals(listOf(ShoppingMsg.PRODUCT_CHOOSE_FAILED), session.notices.map { it.msg })
+    }
 }
