@@ -131,19 +131,18 @@ class ProductScreenTest {
         editing = true
         waitFor("Name")
         compose.onNodeWithText("Name").performTextInput("Snack")
-        // A line of the product's name, without an amount: its row has the product; its dialog gives it two bars.
-        compose.onNode(hasContentDescription("Add an ingredient") and hasSetTextAction()).performTextReplacement("protein bar")
-        compose.onAllNodes(hasText("Add") and hasClickAction())[0].performClick()
-        val row = hasText("protein bar") and hasClickAction()
-        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(row).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNode(row).performScrollTo().performClick()
-        compose.onNode(hasText("Unit") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
-        compose.onNode(hasText("bar") and hasAnyAncestor(isPopup())).performClick()
-        compose.onNode(hasText("Amount") and hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("2")
-        compose.onNode(hasText("Save") and hasAnyAncestor(isDialog())).performClick()
+        // The product found by its name (issue 639); its amount sheet has its bar as what it weighs, and two bars are typed.
+        compose.onNode(hasText("Add ingredient") and hasClickAction()).performScrollTo().performClick()
+        compose.onNode(hasContentDescription("Search a food, or type an amount and a food") and hasSetTextAction()).performTextReplacement("protein bar")
+        val found = hasText("Protein bar") and hasText("My foods") and hasClickAction()
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(found).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(found).performClick()
+        compose.onNode(hasText("bar · 45 g") and hasClickAction()).performClick()
+        compose.onNode(hasContentDescription("Amount in g") and hasSetTextAction()).performTextReplacement("90")
+        compose.onNode(hasText("Add to the recipe") and hasClickAction()).performScrollTo().performClick()
 
-        // The counted row (issue 638): the product, the amount as typed in its portion, and the kcal of two bars of 45 g.
-        val counted = hasText("Protein bar") and hasText("2 bar") and hasText("360 kcal") and hasClickAction()
+        // The counted row (issue 638): the product, the amount, and the kcal of two bars of 45 g.
+        val counted = hasText("Protein bar") and hasText("90 g") and hasText("360 kcal") and hasClickAction()
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(counted).fetchSemanticsNodes().isNotEmpty() }
         val totals = compose.onNode(hasText("kcal a serving", substring = true), useUnmergedTree = true).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString { it.text }
         assertEquals("360 kcal a serving", totals)
@@ -152,7 +151,7 @@ class ProductScreenTest {
         compose.waitUntil(timeoutMillis = 10_000) { saved != null }
         val recipe = Json.decodeFromString<RecipeInput>(backend.changes.last { it.startsWith("POST /api/recipes ") }.removePrefix("POST /api/recipes "))
         val bar = runBlocking { api.ingredients() }.single { it.name == "Protein bar" }
-        assertEquals(listOf(RecipeLineInput(2.0, "bar", "protein bar", bar.id)), recipe.lines)
+        assertEquals(listOf(RecipeLineInput(90.0, "g", "Protein bar", bar.id)), recipe.lines)
     }
 
     /** The form on a new product. */

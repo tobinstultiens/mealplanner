@@ -17,6 +17,7 @@ import dev.tobins.mealplanner.api.RecipeLineInput
 import dev.tobins.mealplanner.api.RecipeSettings
 import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.api.SyncResult
+import dev.tobins.mealplanner.api.UsedFood
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.longJob
 import io.ktor.client.call.body
@@ -96,6 +97,9 @@ suspend fun ApiClient.readLines(lines: List<RecipeLineInput>): List<MappedLine> 
     contentType(ContentType.Application.Json)
     setBody(lines)
 }.body()
+
+/** The foods the account used lately, in its recipes first and then in its diary (issue 639), for the editor's search. */
+suspend fun ApiClient.usedLately(): List<UsedFood> = http.get("api/foods/used-lately").body()
 
 /**
  * The recipe the page at [url] publishes, which the server fetches and reads (issue 537), without saving anything: how

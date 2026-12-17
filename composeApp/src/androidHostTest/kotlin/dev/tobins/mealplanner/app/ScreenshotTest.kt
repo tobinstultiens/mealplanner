@@ -335,6 +335,8 @@ enum class Shot(
     val fills: List<Pair<String, String>> = emptyList(),
     /** Texts to tap in turn once each is shown, each with a text to wait for after it, such as a dialog's or a snackbar's. */
     val taps: List<Pair<String, String>> = emptyList(),
+    /** Texts to type after the [taps], as [fills]: into a field that a tap opened (the editor's search). */
+    val fillsAfter: List<Pair<String, String>> = emptyList(),
     /** Descriptions of buttons that carry no text (a plus), pressed in turn once each is shown, each with a text to wait for after it. */
     val presses: List<Pair<String, String>> = emptyList(),
     /** Texts to tap in turn after the [presses], as [taps]: what a press opened (the scanner's sheet). */
@@ -600,6 +602,66 @@ enum class Shot(
     ),
     RECIPE_EDITOR_FOOD_SHEET(writing = true, heightDp = 640, shows = "Coriander fresh", content = { api, _ -> foodSheet(api) }),
     RECIPE_EDITOR_FOOD_SHEET_NL(writing = true, dutch = true, heightDp = 640, shows = "Koriander vers", content = { api, _ -> foodSheet(api) }),
+    // Adding an ingredient (issue 639), drawn by the app's overlay host as in the app: the search sheet on "Add ingredient"
+    // with the foods used lately; an amount and a food typed, with the row that adds them in one press above the foods
+    // found; a word that finds nothing. The amount sheet of a food picked (the chicken, which starts as one fillet of its
+    // known weight); of a counted row pressed (the spinach in grams), with "Remove from the recipe"; and of a row with a unit
+    // of its own (the taken stew's "1 lemon"), which opens in it. The editor's own picture above shows the recipe's own
+    // words ("juiced") under the lemon's name. Each in both languages.
+    RECIPE_EDITOR_SEARCH(
+        writing = true, inApp = true, heightDp = 800, profile = sampleProfile, shows = "None yet",
+        taps = listOf("Add ingredient" to "Used lately"), content = { api, _ -> RecipeEditorScreen(api, null, {}, {}) },
+    ),
+    RECIPE_EDITOR_SEARCH_NL(
+        writing = true, dutch = true, inApp = true, heightDp = 800, profile = sampleProfile, shows = "Nog geen",
+        taps = listOf("Ingrediënt toevoegen" to "Laatst gebruikt"), content = { api, _ -> RecipeEditorScreen(api, null, {}, {}) },
+    ),
+    RECIPE_EDITOR_SEARCH_TYPED(
+        writing = true, inApp = true, heightDp = 800, profile = sampleProfile, shows = "None yet",
+        taps = listOf("Add ingredient" to "Used lately"), fillsAfter = listOf("Search a food, or type an amount and a food" to "400 ml coconut milk"),
+        tapsAfter = listOf("Or choose another food" to "Coconut milk · 400 ml"), content = { api, _ -> RecipeEditorScreen(api, null, {}, {}) },
+    ),
+    RECIPE_EDITOR_SEARCH_TYPED_NL(
+        writing = true, dutch = true, inApp = true, heightDp = 800, profile = sampleProfile, shows = "Nog geen",
+        taps = listOf("Ingrediënt toevoegen" to "Laatst gebruikt"),
+        fillsAfter = listOf("Zoek een voedingsmiddel, of typ een hoeveelheid en een voedingsmiddel" to "400 ml kokosmelk"),
+        tapsAfter = listOf("Of kies een ander voedingsmiddel" to "Coconut milk · 400 ml"), content = { api, _ -> RecipeEditorScreen(api, null, {}, {}) },
+    ),
+    RECIPE_EDITOR_SEARCH_NOTHING(
+        writing = true, inApp = true, heightDp = 800, profile = sampleProfile, shows = "None yet",
+        taps = listOf("Add ingredient" to "Used lately"), fillsAfter = listOf("Search a food, or type an amount and a food" to "sambal oelek"),
+        tapsAfter = listOf("No food under that word. Add it as a new food." to "New product"), content = { api, _ -> RecipeEditorScreen(api, null, {}, {}) },
+    ),
+    RECIPE_EDITOR_SEARCH_NOTHING_NL(
+        writing = true, dutch = true, inApp = true, heightDp = 800, profile = sampleProfile, shows = "Nog geen",
+        taps = listOf("Ingrediënt toevoegen" to "Laatst gebruikt"),
+        fillsAfter = listOf("Zoek een voedingsmiddel, of typ een hoeveelheid en een voedingsmiddel" to "sambal oelek"),
+        tapsAfter = listOf("Geen voedingsmiddel onder dat woord. Voeg het toe als nieuw product." to "Nieuw product"), content = { api, _ -> RecipeEditorScreen(api, null, {}, {}) },
+    ),
+    RECIPE_EDITOR_AMOUNT(
+        writing = true, inApp = true, heightDp = 800, profile = sampleProfile, shows = "None yet",
+        taps = listOf("Add ingredient" to "Used lately", "Chicken thigh fillet" to "Add to the recipe"), content = { api, _ -> RecipeEditorScreen(api, null, {}, {}) },
+    ),
+    RECIPE_EDITOR_AMOUNT_NL(
+        writing = true, dutch = true, inApp = true, heightDp = 800, profile = sampleProfile, shows = "Nog geen",
+        taps = listOf("Ingrediënt toevoegen" to "Laatst gebruikt", "Chicken thigh fillet" to "Aan het recept toevoegen"), content = { api, _ -> RecipeEditorScreen(api, null, {}, {}) },
+    ),
+    RECIPE_EDITOR_AMOUNT_CHANGE(
+        writing = true, inApp = true, heightDp = 1100, profile = sampleProfile, shows = "coriander",
+        taps = listOf("Spinach" to "Change the amount"), content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) },
+    ),
+    RECIPE_EDITOR_AMOUNT_CHANGE_NL(
+        writing = true, dutch = true, inApp = true, heightDp = 1100, profile = sampleProfile, shows = "coriander",
+        taps = listOf("Spinach" to "Hoeveelheid wijzigen"), content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) },
+    ),
+    RECIPE_EDITOR_AMOUNT_OWN_UNIT(
+        writing = true, inApp = true, heightDp = 1100, profile = sampleProfile, shows = "coriander",
+        taps = listOf("Lemon" to "Change the amount"), content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) },
+    ),
+    RECIPE_EDITOR_AMOUNT_OWN_UNIT_NL(
+        writing = true, dutch = true, inApp = true, heightDp = 1100, profile = sampleProfile, shows = "coriander",
+        taps = listOf("Lemon" to "Hoeveelheid wijzigen"), content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) },
+    ),
     // The dialog of a group's heading (issue 623): renaming it, with "Remove group" beside Cancel and Save, in both languages;
     // and the dialog of "New group", which has nothing to remove yet.
     RECIPE_EDITOR_GROUP_DIALOG(heightDp = 440, content = { _, _ -> groupDialog("Sauce", removable = true) }),
@@ -1029,6 +1091,12 @@ class ScreenshotTest(private val shot: Shot, private val look: Look) {
                 waitForText(target)
                 compose.onNodeWithText(target).performClick()
                 waitForText(shown)
+                compose.waitForIdle()
+            }
+            shot.fillsAfter.forEach { (description, text) ->
+                val input = hasContentDescription(description) and hasSetTextAction()
+                compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(input).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNode(input).performTextReplacement(text)
                 compose.waitForIdle()
             }
             shot.presses.forEach { (description, shown) ->

@@ -175,6 +175,9 @@ data class RecipeDraft(
         return copy(rows = rows + added, nextKey = nextKey + added.size, addingTo = added.lastOrNull()?.group ?: addingTo)
     }
 
+    /** With [row] added after the others under [addingTo] (issue 639: a food found and given an amount), with a key of its own. */
+    fun adding(row: DraftRow): RecipeDraft = copy(rows = rows + row.copy(key = nextKey, group = addingTo), nextKey = nextKey + 1)
+
     fun changing(key: Long, change: (DraftRow) -> DraftRow): RecipeDraft = copy(rows = rows.map { if (it.key == key) change(it) else it })
 
     /**

@@ -33,6 +33,7 @@ class StringsTest {
         IngredientsMsg.NEW_FOOD_PER, AccountsMsg.CARD_HEALTH_CONNECT, TrackingMsg.AMOUNT_PER_100_G, TrackingMsg.AMOUNT_PER_100_ML, TrackingMsg.AMOUNT_GRAM,
         TrackingMsg.PLACE_AT, TrackingMsg.MOVE_DAY_PICKED, RecipesMsg.TIME_UNIT, RecipesMsg.TIME_MINUTES,
         RecipesMsg.EDITOR_KCAL, RecipesMsg.EDITOR_GRAMS, RecipesMsg.EDITOR_HEADING, RecipesMsg.EDITOR_ROW_KCAL, RecipesMsg.EDITOR_SLIM_SERVINGS,
+        RecipesMsg.EDITOR_QUICK_NAME,
     )
 
     @Test

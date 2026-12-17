@@ -7,6 +7,7 @@ import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeSource
 import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.api.RotationInput
+import dev.tobins.mealplanner.api.UsedFood
 import dev.tobins.mealplanner.server.ConflictException
 import dev.tobins.mealplanner.server.NotFoundException
 import dev.tobins.mealplanner.server.db.Recipe
@@ -36,6 +37,14 @@ class MyRecipes(
     /** The account's recipe [id], from any source, but not the foods of a slot of the plan the app had (issue 358). */
     internal fun ownRecipe(id: Long): Recipe =
         store.byId(id)?.takeIf { it.slotFoods == 0L } ?: throw NotFoundException("No recipe with id $id")
+
+    /**
+     * The foods put lately into my recipes (issue 639), newest first and each once, at most [limit]: those of the lines saved
+     * with a food of their own, which the account picked, in the recipe saved last first. A line that means a food only
+     * through its words (the cooking site's wording) is left out, as [Catalogue.list]'s last unit leaves it out.
+     */
+    fun recentFoods(limit: Int): List<UsedFood> =
+        store.recentFoods().distinctBy { it.ingredientId }.take(limit).map { UsedFood(it.ingredientId!!, it.name) }
 
     /** The account's recipe [id] as one of mine ([known]); a [ConflictException] while it is only in the bank. */
     fun requireMine(id: Long): Recipe =

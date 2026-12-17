@@ -25,6 +25,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -441,9 +442,15 @@ class ScreensKeepPlaceTest {
         startApp(bar)
         typeANewRecipe(bar)
         compose.onNodeWithText("Name").performTextInput("Plain toast")
-        compose.onNode(hasContentDescription("Add an ingredient") and hasSetTextAction()).performTextInput("2 slices bread")
-        compose.onAllNodes(hasText("Add") and hasClickAction())[0].performClick()
-        waitFor("2 slices bread")
+        // A food found by "Add ingredient" and added in the amount it starts in (issue 639).
+        compose.onNodeWithText("Add ingredient").performScrollTo().performClick()
+        compose.onNode(hasContentDescription("Search a food, or type an amount and a food") and hasSetTextAction()).performTextReplacement("spinach")
+        waitFor("My foods")
+        compose.onNode(hasText("Spinach") and hasClickAction()).performClick()
+        waitFor("Add to the recipe")
+        compose.onNode(hasText("Add to the recipe") and hasClickAction()).performScrollTo().performClick()
+        await("the row") { compose.onAllNodesWithText("Add to the recipe").fetchSemanticsNodes().isEmpty() }
+        waitFor("Spinach")
         compose.onNode(hasText("Save") and hasClickAction()).performClick()
 
         // The fake server answers a new recipe with the id of recipe 4, whose page it then serves.

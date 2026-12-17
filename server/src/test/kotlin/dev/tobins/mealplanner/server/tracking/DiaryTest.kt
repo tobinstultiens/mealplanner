@@ -24,8 +24,12 @@ import dev.tobins.mealplanner.api.Portion
 import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.ProfileState
 import dev.tobins.mealplanner.api.RecentFood
+import dev.tobins.mealplanner.api.RecipeDetail
+import dev.tobins.mealplanner.api.RecipeInput
+import dev.tobins.mealplanner.api.RecipeLineInput
 import dev.tobins.mealplanner.api.Sex
 import dev.tobins.mealplanner.api.TypedEntry
+import dev.tobins.mealplanner.api.UsedFood
 import dev.tobins.mealplanner.server.ServerConfig
 import dev.tobins.mealplanner.server.TestTokens
 import dev.tobins.mealplanner.server.db.Database
@@ -356,6 +360,42 @@ class DiaryTest {
         val more = (1..21).map { http.post("/api/ingredients") { setBody(IngredientInput("Food $it", gramsPerPiece = 100.0)) }.body<Ingredient>() }
         http.logFoods("20:00", *more.map { MealFoodInput(it.id, 1.0, "piece") }.toTypedArray())
         assertEquals(more.reversed().take(20).map { it.name }, recent().map { it.name })
+    }
+
+    /**
+     * Issue 639: the foods used lately, which the recipe editor's search lists, are those put into my recipes first, the
+     * recipe saved last first and in the order of its lines, then those logged lately; each once, at most ten. A line that
+     * means a food only through its words is not one the account picked.
+     */
+    @Test
+    fun theFoodsUsedLatelyAreThoseOfMyRecipesSavedLastFirstThenThoseLoggedLately() = testApplication {
+        start()
+        val http = clientFor("alice")
+        val k = http.kitchen()
+        suspend fun usedLately() = http.get("/api/foods/used-lately").body<List<UsedFood>>()
+        suspend fun recipe(title: String, vararg lines: RecipeLineInput) =
+            http.post("/api/recipes") { setBody(RecipeInput(title, 1, lines = lines.toList())) }.body<RecipeDetail>()
+        fun editedAt(recipe: RecipeDetail, at: String) = driver.execute(null, "UPDATE recipe SET editedAt = '$at' WHERE id = ${recipe.summary.id}", 0)
+        assertEquals(emptyList(), usedLately())
+
+        // Logged in the diary only: those, newest first.
+        http.logFoods("08:00", MealFoodInput(k.banana.id, 1.0, "piece"))
+        assertEquals(listOf(UsedFood(k.banana.id, "Banana")), usedLately())
+
+        // Two recipes: the one saved last first, each line's food in its order, then the diary's not among them yet.
+        val older = recipe("Rice bowl", RecipeLineInput(150.0, "g", "rice", k.rice.id), RecipeLineInput(1.0, "piece", "banana", k.banana.id))
+        val newer = recipe("Bar and rice", RecipeLineInput(1.0, "bar", "protein bar", k.bar.id), RecipeLineInput(100.0, "g", "rice", k.rice.id), RecipeLineInput(1.0, "piece", "rijst"))
+        // Saved half a second apart: compared as text, the whole second, written without a fraction, would sort after it.
+        editedAt(older, "2026-11-16T12:00:00.500Z")
+        editedAt(newer, "2026-11-16T12:00:00Z")
+        assertEquals(listOf(UsedFood(k.rice.id, "Rice"), UsedFood(k.banana.id, "Banana"), UsedFood(k.bar.id, "Protein bar")), usedLately())
+        editedAt(newer, "2026-11-16T13:00:00Z")
+        assertEquals(listOf(UsedFood(k.bar.id, "Protein bar"), UsedFood(k.rice.id, "Rice"), UsedFood(k.banana.id, "Banana")), usedLately())
+
+        // At most ten: twelve foods logged lately fill what the recipes leave.
+        val more = (1..12).map { http.post("/api/ingredients") { setBody(IngredientInput("Food $it", gramsPerPiece = 100.0)) }.body<Ingredient>() }
+        http.logFoods("20:00", *more.map { MealFoodInput(it.id, 1.0, "piece") }.toTypedArray())
+        assertEquals(listOf("Protein bar", "Rice", "Banana") + more.reversed().take(7).map { it.name }, usedLately().map { it.name })
     }
 
     @Test

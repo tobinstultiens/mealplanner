@@ -18,6 +18,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -42,6 +43,7 @@ import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.createIngredient
 import dev.tobins.mealplanner.app.ingredients
 import dev.tobins.mealplanner.app.recipes.RecipeEditorScreen
+import dev.tobins.mealplanner.app.recipes.INGREDIENT_ROW
 import dev.tobins.mealplanner.nutrition.Salt
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -113,11 +115,14 @@ class ProductLookupScreenTest {
 
     private fun shown(label: String, index: Int = 0): String = field(label, index).fetchSemanticsNode().config[SemanticsProperties.EditableText].text
 
-    /** Types [line] in the editor's field under the rows and adds it, and waits for its row (whose cross removes it by its line). */
+    /** Pastes [line] into the editor with "Paste a list", as a line is read whatever its food, and waits for its row. */
     private fun addLine(line: String) {
-        compose.onNode(hasContentDescription("Add an ingredient") and hasSetTextAction()).performScrollTo().performTextReplacement(line)
-        compose.onAllNodes(hasText("Add") and hasClickAction())[0].performScrollTo().performClick()
-        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(hasContentDescription("Remove $line")).fetchSemanticsNodes().isNotEmpty() }
+        val rows = { compose.onAllNodes(hasTestTag(INGREDIENT_ROW)).fetchSemanticsNodes().size }
+        val before = rows()
+        compose.onNodeWithText("Paste a list").performScrollTo().performClick()
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(line)
+        compose.onNodeWithText("Add as rows").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) { rows() == before + 1 }
     }
 
     /** Waits for the counted row of [food] in [amount] that adds [kcal] (issue 638: the food, the amount as typed, the kcal). */
@@ -296,20 +301,16 @@ class ProductLookupScreenTest {
         addLine("330 ml drink yoghurt")
         waitForRow("Drink yoghurt", "330 ml", 102)
 
-        // In the row's dialog, ml to its pack and back.
+        // In the row's amount sheet (issue 639), its pack is what it holds, in millilitres, and 100 ml is 100 ml again.
         tap("Drink yoghurt")
-        compose.onNode(hasText("ml") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
-        compose.onNode(hasText("pack") and hasAnyAncestor(isPopup())).performClick()
-        compose.waitUntil(timeoutMillis = 10_000) { shown("Amount") == "0.33" }
-        compose.onNode(hasText("Save") and hasAnyAncestor(isDialog())).performClick()
-        waitForRow("Drink yoghurt", "0.33 pack", 102)
+        compose.onNode(hasText("pack · 1000 ml") and hasClickAction()).performClick()
+        compose.onNode(hasText("Change the amount") and hasClickAction()).performScrollTo().performClick()
+        waitForRow("Drink yoghurt", "1000 ml", 310)
 
         tap("Drink yoghurt")
-        compose.onNode(hasText("pack") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
-        compose.onNode(hasText("ml") and hasAnyAncestor(isPopup())).performClick()
-        compose.waitUntil(timeoutMillis = 10_000) { shown("Amount") == "330" }
-        compose.onNode(hasText("Save") and hasAnyAncestor(isDialog())).performClick()
-        waitForRow("Drink yoghurt", "330 ml", 102)
+        compose.onNode(hasText("100 ml") and hasClickAction()).performClick()
+        compose.onNode(hasText("Change the amount") and hasClickAction()).performScrollTo().performClick()
+        waitForRow("Drink yoghurt", "100 ml", 31)
     }
 
     @Test

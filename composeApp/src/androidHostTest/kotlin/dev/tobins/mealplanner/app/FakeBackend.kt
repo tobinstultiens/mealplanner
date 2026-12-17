@@ -247,6 +247,7 @@ class FakeBackend(
         if (parts.getOrNull(1) == "diary" && parts.getOrNull(2) == "week") return diaryWeekRoute(parts[3])
         return when {
             path == "/api/me" -> json.encodeToString(Me("anna", "Anna"))
+            path == "/api/foods/used-lately" -> json.encodeToString(usedLately)
             path == "/api/foods/dataset" -> json.encodeToString(FoodDataset(2328, "NEVO online version 2025/9.0, RIVM, Bilthoven"))
             path == "/api/recipes" -> recipesJson(if (emptyRecipes) emptyList() else mine())
             // A server from before the bank reads `bank` as a recipe id.
@@ -314,6 +315,14 @@ class FakeBackend(
     /** Whether the list of all offers (`GET /api/offers/ranked`) fails, as on a server that does not have the route yet. */
     @Volatile
     internal var rankedOffersDown: Boolean = false
+
+    /**
+     * The foods the account used lately (`GET /api/foods/used-lately`, issue 639): while [writing], the chicken, the coconut
+     * milk, the spinach and the lemon, as the design lists them; a test may set its own.
+     */
+    @Volatile
+    internal var usedLately: List<dev.tobins.mealplanner.api.UsedFood> =
+        if (writing) listOf(1L, 10L, 8L, 11L).map { id -> dev.tobins.mealplanner.api.UsedFood(id, catalogue.single { it.id == id }.name) } else emptyList()
 
     /** What the account usually eats around the hour `GET /api/diary/usual` is asked for (issue 522); none unless a test says. */
     @Volatile

@@ -15,12 +15,11 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isPopup
@@ -59,9 +58,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Writing a recipe as typed lines (issues 342 and 534) on the fake server, which saves recipes, looks lines up and links
- * words to foods as the server does: the line field, the sheet "Which food is …?", a row's dialog, the footer's numbers,
- * pasting lines, groups and tags, and editing a recipe taken from the cooking site.
+ * Writing a recipe (issues 342, 534 and 639) on the fake server, which saves recipes, looks lines up and links words to
+ * foods as the server does: the search and amount sheets of "Add ingredient", the sheet "Which food is …?", a row's dialog,
+ * the footer's numbers, pasting lines, groups and tags, and editing a recipe taken from the cooking site.
  *
  * The screen is Robolectric's own, and what is tapped is scrolled to first: on a window much taller than a phone a
  * dialog with a text field never lets Compose get idle under Robolectric (seen at 2600 dp), whatever the screen.
@@ -90,23 +89,33 @@ class RecipeEditorScreenTest {
     private fun waitFor(text: String, substring: Boolean = false) =
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText(text, substring = substring, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
 
-    /** The button that removes a row, which each row has: "Remove …", not the tags' "Remove the tag …". */
-    private val removeRow = SemanticsMatcher("removes a row") { node ->
-        node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith("Remove ") && !it.startsWith("Remove the tag") }
-    }
-
-    private fun rows() = compose.onAllNodes(removeRow)
+    private fun rows() = compose.onAllNodes(hasTestTag(INGREDIENT_ROW))
 
     private fun waitForRows(count: Int) = compose.waitUntil(timeoutMillis = 10_000) { rows().fetchSemanticsNodes().size == count }
 
-    private val lineField get() = compose.onNode(hasContentDescription("Add an ingredient") and hasSetTextAction())
+    /** What a sheet of adding an ingredient holds: it is a pane of its own. */
+    private val inSheet = hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.PaneTitle))
 
-    /** Types [line] in the field under the rows and adds it, and waits for its row. */
+    private val searchField get() = compose.onNode(hasContentDescription("Search a food, or type an amount and a food") and hasSetTextAction())
+
+    /** Opens the search sheet with "Add ingredient". */
+    private fun openSearch() {
+        compose.onNode(hasText("Add ingredient") and hasClickAction()).performScrollTo().performClick()
+        waitFor("Add an ingredient")
+    }
+
+    /** Waits for [matcher] in the open sheet. */
+    private fun waitInSheet(matcher: SemanticsMatcher) =
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(matcher and inSheet).fetchSemanticsNodes().isNotEmpty() }
+
+    /** Types [line], an amount and a food, into the search and adds it with the one-press row's "Add", and waits for its row. */
     private fun addLine(line: String) {
         val before = rows().fetchSemanticsNodes().size
-        lineField.performScrollTo().performTextReplacement(line)
-        // The first "Add" is the line's; the second the tags'.
-        compose.onAllNodes(hasText("Add") and hasClickAction())[0].performScrollTo().performClick()
+        openSearch()
+        searchField.performTextReplacement(line)
+        val add = hasText("Add") and hasClickAction()
+        waitInSheet(add)
+        compose.onNode(add and inSheet).performClick()
         waitForRows(before + 1)
     }
 
@@ -177,8 +186,8 @@ class RecipeEditorScreenTest {
         showEditor(null)
         waitFor("Name")
         name("Bowl")
-        addLine("200 g kipdijfilet")
-        addLine("150 g rijst")
+        // A word the account never linked, pasted as text: searched, it would be a food of the food table at once.
+        paste("200 g kipdijfilet\n150 g rijst")
         note("Not counted yet: choose the food").assertExists()
         note("1 of 2 counted").assertExists()
         note("1 line is not counted yet").assertExists()
@@ -206,8 +215,7 @@ class RecipeEditorScreenTest {
         showEditor(null)
         waitFor("Name")
         name("Bowl")
-        addLine("200 g kipdijfilet")
-        addLine("1 tl ras el hanout")
+        paste("200 g kipdijfilet\n1 tl ras el hanout")
         note("1 line is not counted yet").assertExists()
 
         open("1 tsp ras el hanout")
@@ -240,7 +248,7 @@ class RecipeEditorScreenTest {
     fun aSheetCancelledLinksNothingAndMakesNothing() {
         showEditor(null)
         waitFor("Name")
-        addLine("150 g rijst")
+        paste("150 g rijst")
         open("150 g rijst")
         waitForSheet("rijst")
         // The sheet sits at the bottom of the window: what the search finds makes it taller and moves "Cancel" up, so a tap
@@ -253,29 +261,42 @@ class RecipeEditorScreenTest {
         assertFalse(backend.changes.any { it.startsWith("PUT /api/mappings") || it.startsWith("POST /api/ingredients") })
     }
 
+    /** Types [amount] into the open amount sheet's box. */
+    private fun typeAmount(amount: String) =
+        compose.onNode(hasContentDescription("Amount in", substring = true) and hasSetTextAction() and inSheet).performTextReplacement(amount)
+
+    /** Issue 639: a counted row opens its amount sheet, which changes its amount and removes it; it has no cross of its own. */
     @Test
-    fun aCountedRowIsChangedInItsDialogAndRemovedWithItsCross() {
+    fun aCountedRowIsChangedAndRemovedInItsAmountSheet() {
         showEditor(null)
         waitFor("Name")
         name("Bowl")
         addLine("200 g kipdijfilet")
         addLine("2 el olijfolie")
         val before = perServing()
+        compose.onNodeWithContentDescription("Remove 2 tbsp olijfolie").assertDoesNotExist()
 
         openCounted("Chicken thigh fillet")
-        typeInDialog("Amount", "300")
-        compose.onNode(hasText("Save") and inDialog).performClick()
+        waitInSheet(hasText("Change the amount"))
+        compose.onNode(hasText("Remove from the recipe") and inSheet).assertExists()
+        typeAmount("300")
+        // What it adds and what one serving becomes follow the amount before it is changed.
+        waitInSheet(hasText("540 kcal · 54 g protein"))
+        compose.onNode(hasText("Change the amount") and inSheet).performScrollTo().performClick()
         waitForRow("Chicken thigh fillet", "300 g", 540)
         assertTrue(perServing() != before, "the footer follows the change")
 
-        compose.onNodeWithContentDescription("Remove 2 tbsp olijfolie").performClick()
+        // The oil opens in its own unit, and is removed from there.
+        openCounted("Olive oil")
+        waitInSheet(hasText("tbsp", substring = true))
+        compose.onNode(hasText("Remove from the recipe") and inSheet).performScrollTo().performClick()
         waitForRows(1)
         assertEquals("540 kcal a serving", perServing())
     }
 
-    /** Review of #544: the amount and the unit of an open dialog are kept over a re-created activity, as its text is. */
+    /** An amount typed in an open amount sheet is kept over a re-created activity, as an open sheet is. */
     @Test
-    fun anAmountTypedInARowsDialogSurvivesARecreatedActivity() {
+    fun anAmountTypedInARowsSheetSurvivesARecreatedActivity() {
         val restoration = StateRestorationTester(compose)
         restoration.setContent {
             CompositionLocalProvider(LocalStrings provides Strings.English) { RecipeEditorScreen(api, null, onDone = { saved = it }, onCancel = {}) }
@@ -285,22 +306,44 @@ class RecipeEditorScreenTest {
         addLine("200 g kipdijfilet")
 
         openCounted("Chicken thigh fillet")
-        typeInDialog("Amount", "300")
+        waitInSheet(hasText("Change the amount"))
+        typeAmount("300")
         restoration.emulateSavedInstanceStateRestore()
 
-        compose.onNode(hasText("Amount") and hasSetTextAction() and inDialog).assert(hasText("300"))
-        compose.onNode(hasText("Save") and inDialog).performClick()
+        waitInSheet(hasText("Change the amount"))
+        compose.onNode(hasContentDescription("Amount in", substring = true) and hasSetTextAction() and inSheet).assert(hasText("300"))
+        compose.onNode(hasText("Change the amount") and inSheet).performScrollTo().performClick()
         waitForRow("Chicken thigh fillet", "300 g", 540)
     }
 
+    /** A word typed in the search and the sheet open are kept over a re-created activity too. */
+    @Test
+    fun aWordTypedInTheSearchSurvivesARecreatedActivity() {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            CompositionLocalProvider(LocalStrings provides Strings.English) { RecipeEditorScreen(api, null, onDone = { saved = it }, onCancel = {}) }
+        }
+        waitFor("Name")
+        openSearch()
+        searchField.performTextReplacement("400 ml kokosmelk")
+        waitInSheet(hasText("Coconut milk · 400 ml"))
+        restoration.emulateSavedInstanceStateRestore()
+
+        waitInSheet(hasText("Coconut milk · 400 ml"))
+        searchField.assert(hasText("400 ml kokosmelk"))
+    }
+
+    /** A row that does not count as it is (a count of a food without a piece's weight) still opens its dialog, which has a cross. */
     @Test
     fun aFoodPickedInARowsDialogAndThenCancelledIsNoIngredientOfTheAccount() {
         showEditor(null)
         waitFor("Name")
-        addLine("150 g kipdijfilet")
+        paste("2 spinazie")
+        note("weight unknown").assertExists()
+        compose.onNodeWithContentDescription("Remove 2 spinazie").assertExists()
         val before = runBlocking { api.ingredients() }
 
-        openCounted("Chicken thigh fillet")
+        open("2 spinazie")
         compose.onNode(hasText("Add an ingredient") and hasSetTextAction() and inDialog).performTextReplacement("rijst")
         val food = hasText("Rice white raw", substring = true) and inDialog and hasClickAction()
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(food).fetchSemanticsNodes().isNotEmpty() }
@@ -309,13 +352,12 @@ class RecipeEditorScreenTest {
         compose.onNode(hasText("Cancel") and inDialog).performClick()
 
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(inDialog).fetchSemanticsNodes().isEmpty() }
-        compose.onNode(counted("Chicken thigh fillet", "150 g")).assertExists()
         assertEquals(before, runBlocking { api.ingredients() })
         assertFalse(backend.changes.any { it.startsWith("POST /api/ingredients") })
     }
 
     private fun paste(lines: String) {
-        compose.onNodeWithText("Paste lines").performScrollTo().performClick()
+        compose.onNodeWithText("Paste a list").performScrollTo().performClick()
         compose.onNode(hasSetTextAction() and inDialog).performTextReplacement(lines)
         val before = rows().fetchSemanticsNodes().size
         compose.onNodeWithText("Add as rows").performClick()
@@ -360,8 +402,9 @@ class RecipeEditorScreenTest {
         editThenOpen(4)
         waitForRows(6)
         openCounted("Chicken thigh fillet")
-        typeInDialog("Amount", "800")
-        compose.onNode(hasText("Save") and inDialog).performClick()
+        waitInSheet(hasText("Change the amount"))
+        typeAmount("800")
+        compose.onNode(hasText("Change the amount") and inSheet).performScrollTo().performClick()
         waitForRow("Chicken thigh fillet", "800 g", 1440)
         save()
 
@@ -458,31 +501,54 @@ class RecipeEditorScreenTest {
         assertEquals(before.ingredients.map { it.line.item }.toSet(), lines.map { it.text }.toSet())
     }
 
-    /** Whether [node] lies wholly within the part of the editor's scrolling column that shows. */
-    private fun whollyShown(node: SemanticsNodeInteraction): Boolean {
-        val shown = compose.onNode(hasScrollAction()).fetchSemanticsNode().boundsInRoot
-        val bounds = node.fetchSemanticsNode().boundsInRoot
-        return bounds.top >= shown.top && bounds.bottom <= shown.bottom
-    }
-
     /**
-     * On a phone's screen, lines typed one after the other with the keyboard's Done: the field keeps the focus for the next
-     * and stays wholly in view as the rows above it grow, without scrolling by hand. The keyboard is not drawn here; on a
-     * phone the scrolling column ends above it ([KeyboardMakesRoom], `imePadding`), so the same holds above the keyboard.
+     * Issue 639, the flow of the design: "Add ingredient" lists the foods used lately; a word finds a food, which opens its
+     * amount sheet with what it adds; "+" and a portion's chip change the amount; "Add to the recipe" puts the row in the
+     * list with the numbers card counting it.
      */
     @Test
-    fun theLineFieldKeepsTheFocusAndStaysInViewAsLinesAreAdded() {
+    fun aFoodSearchedGivenAnAmountAndAddedIsARowOfTheRecipe() {
         showEditor(null)
         waitFor("Name")
-        lineField.performClick()
-        for ((index, line) in listOf("700 g kipdijfilet", "400 ml kokosmelk", "300 g spinazie", "2 el olijfolie", "1 egg").withIndex()) {
-            lineField.performTextReplacement(line)
-            lineField.performImeAction()
-            waitForRows(index + 1)
-            compose.waitForIdle()
-            lineField.assertIsFocused()
-            assertTrue(whollyShown(lineField), "the field after $line")
-        }
+        note("Nothing in it yet.").assertExists()
+        openSearch()
+        waitInSheet(hasText("Used lately"))
+        waitInSheet(hasText("Coconut milk") and hasClickAction())
+
+        searchField.performTextReplacement("kip")
+        waitInSheet(hasText("Foods"))
+        val chicken = hasText("Chicken thigh fillet") and hasClickAction()
+        waitInSheet(chicken)
+        compose.onNode(chicken and inSheet).performClick()
+
+        // A fillet of 110 g to start; 100 g chosen, and one step more is 150 g: 270 kcal and 27 g protein.
+        waitInSheet(hasText("Add to the recipe"))
+        compose.onNode(hasText("Remove from the recipe") and inSheet).assertDoesNotExist()
+        waitInSheet(hasText("198 kcal · 20 g protein"))
+        compose.onNode(hasText("100 g") and hasClickAction() and inSheet).performClick()
+        waitInSheet(hasText("180 kcal · 18 g protein"))
+        compose.onNodeWithContentDescription("More").performClick()
+        waitInSheet(hasText("270 kcal · 27 g protein"))
+        waitInSheet(hasText("One serving becomes 270 kcal"))
+        compose.onNode(hasText("Add to the recipe") and inSheet).performScrollTo().performClick()
+
+        waitForRow("Chicken thigh fillet", "150 g", 270)
+        cardShows("270")
+        note("Nothing in it yet.").assertDoesNotExist()
+        compose.onAllNodes(inSheet).assertCountEquals(0)
+    }
+
+    /** A word that finds nothing says so, and a new product can still be made from there, named as typed. */
+    @Test
+    fun aWordThatFindsNothingSaysSoAndOffersANewProduct() {
+        showEditor(null)
+        waitFor("Name")
+        openSearch()
+        searchField.performTextReplacement("zzyzx")
+        waitInSheet(hasText("No food under that word. Add it as a new food."))
+        compose.onNode(hasText("New product “zzyzx”") and inSheet).performClick()
+        waitFor("zzyzx")
+        compose.onAllNodes(inSheet).assertCountEquals(0)
     }
 
     @Test
