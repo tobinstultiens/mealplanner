@@ -62,6 +62,8 @@ class CookModeScreenTest {
         compose.onNodeWithText("Step 2 · Now").assertExists()
         tapStep(2)
         tapStep(3)
+        tapStep(4)
+        tapStep(5)
         compose.onNodeWithText("All steps done", substring = true).performScrollTo().assertExists()
         assertEquals(emptyList(), backend.changes, "cook mode sends nothing")
     }
