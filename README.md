@@ -602,17 +602,23 @@ product's label".
 
 ### Comparing a food's products (server)
 
-`GET /api/products/compare?q=<2 to 80 characters>` (issue 678; no screen uses it yet) answers `ProductComparison`: the
-word as the server keeps it (`query`: trimmed, lower case, one space between words, so "Tortilla wrap" and
-"tortilla  wrap" are one), the products AH lists for it in AH's order, its first page of up to 15, and per store
+`GET /api/products/compare?q=<2 to 80 characters>` (issues 678 and 679; no screen uses it yet) answers
+`ProductComparison`: the word as the server keeps it (`query`: trimmed, lower case, one space between words, so "Tortilla
+wrap" and "tortilla  wrap" are one), the products AH and Jumbo list for it, each in its store's order, the first page
+only (up to 15 of AH's, 24 to 27 of Jumbo's), AH's first, and per store
 (`stores`) when its list was fetched (`fetchedAt`) and, when it could not be fetched now, why (`problem`: `failed` or
 `too_many_searches`; an app takes a code it does not know as a problem). Each product (`ComparedProduct`) has its
 `store`, the store's own number (`id`), `name`, `brand`, `packSize` as the store writes it, the regular price
-(`priceEur`), the store's offer text (`promotion`, none from AH yet), a picture (`imageUrl`), the values per 100 g or
+(`priceEur`), the store's offer text (`promotion`, Jumbo's tags such as "2 voor 3,49"; none from AH yet), a picture
+(`imageUrl`), the barcode (`ean`, Jumbo's; AH's search gives none), the values per 100 g or
 100 ml as the label gives them (`basis`, `per100`, salt as sodium; a value the label does not give is null, not 0, and a
 product without a table has none), the net content the price buys (`pack`), and where the pack says both how many
 pieces it holds and what it weighs, `pieces` and the weight of one (`piece`), and when its values were fetched
 (`fetchedAt`).
+
+`stores=AH`, `stores=JUMBO` or `stores=AH,JUMBO` (any case) asks only those stores, so an app can ask each on its own and
+show the faster one first; without it every store is asked, side by side, and one that fails does not hold back the
+other's products (its `problem` says so). A name that is no store, or an empty one, is a 400.
 
 What a store answered is stored on the server for every account and holds nothing of one. A word asked again within
 `MEALPLANNER_PRODUCT_DAYS` (7 unless set) is answered from what is stored without asking the store; older, it is fetched
@@ -621,7 +627,8 @@ again. When a store fails, the answer gives its stored list with its `fetchedAt`
 with nothing stored only the problem. One account starts at most 5 fetches of new words a minute; a word beyond that is
 answered as stored, with `too_many_searches`, and a word another account is fetching at that moment is waited for,
 fetched once, and costs nothing. A new word costs AH one search and one call per product not stored within the time
-(up to 16 calls, half a second apart: about 10 to 15 seconds); a store's fetch of one word is given up after 2 minutes,
+(up to 16 calls, half a second apart: about 10 to 15 seconds) and Jumbo one call, at least a second after the
+one before; a store's fetch of one word is given up after 2 minutes,
 and words at one store are fetched one at a time, so a request can wait for the words asked just before it too. The
 calls and the politeness kept: `docs/data-sources.md`, "Comparing a food's products"; what is stored and how to empty it:
 `docs/deploy.md`, "Products stored for the comparison".

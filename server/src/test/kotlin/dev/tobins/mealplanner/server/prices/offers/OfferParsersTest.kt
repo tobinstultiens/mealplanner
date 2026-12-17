@@ -247,6 +247,7 @@ class OfferParsersTest {
             "https://static.ah.nl/mam/bonus/COMBIBEELD_207839_AH_NL_WK46_AH_OVENSPECIALITEITEN?rendition=200px&fileType=binary&version=HHh15Qg61OTKzllc1IBd_0-vaL2G2EFUMoxFhK7y_yA",
             "https://www.jumbo.com/INTERSHOP/static/WFS/Jumbo-Grocery-Site/-/Jumbo-Grocery/nl_NL/Images_Aanbiedingen/2026/Weekaanbiedingen/Week%2046/Weekaanbiedingen-Week-46_56.png",
             "https://www.lidl.nl/assets/gcp7166ef147e4144c287b9e15763796ad4.png",
+            "https://www.jumbo.com/dam-images/fit-in/360x360/Products/10092026_1789058792196_1789058799749_8726900010537_1.png",
         )
         kept.forEach { assertEquals(it, StoreImages.accept(it)) }
         val dropped = listOf(
@@ -259,6 +260,13 @@ class OfferParsersTest {
             "https://static.ah.nl/somewhere/else.png",
             "https://www.lidl.nl/assets/../c/aanbiedingen", "https://www.lidl.nl/assets/%2e%2e/c/aanbiedingen",
             "https://user@www.lidl.nl/assets/gcp1.png", "https://www.lidl.nl:8443/assets/gcp1.png",
+            "http://www.jumbo.com/dam-images/fit-in/360x360/Products/a.png", // Jumbo's place over plain http
+            "https://www.jumbo.com/dam-images", "https://www.jumbo.com/dam-imagesx/a.png", // not under the prefix
+            "https://www.jumbo.com/producten/a-81319ZK", // the product's page
+            "https://www.jumbo.com/dam-images/../api/graphql", "https://www.jumbo.com/dam-images/%2e%2e/api/graphql",
+            "https://jumbo.com/dam-images/a.png", "https://dam-images.www.jumbo.com/dam-images/a.png",
+            "https://static.ah.nl/dam-images/a.png", "https://www.lidl.nl/dam-images/a.png", // another store's host
+            "https://user@www.jumbo.com/dam-images/a.png", "https://www.jumbo.com:8443/dam-images/a.png",
         )
         dropped.forEach { assertNull(StoreImages.accept(it), "$it") }
     }

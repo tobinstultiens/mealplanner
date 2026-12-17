@@ -1019,7 +1019,7 @@ product opened and saved without a change is the same product.
 ### Comparing a food's products (issue 678)
 
 `GET /api/products/compare` lists the products of a word at the stores with their values (README, "Comparing a food's
-products (server)"); only AH so far. It asks AH with the calls above, on the same anonymous token (`AhApp`):
+products (server)"), at AH and at Jumbo, which are fetched side by side. It asks AH with the calls above, on the same anonymous token (`AhApp`):
 
 - **The list:** one product search, `GET /mobile-services/product/search/v2?query=<the word>&sortOn=RELEVANCE&size=15`,
   of which each product's `webshopId` (a multi-pack's own number), `title`, `brand`, `salesUnitSize`, `priceBeforeBonus`
@@ -1042,6 +1042,38 @@ once. A word costs one search and one call for each product whose values are not
 (`MEALPLANNER_PRODUCT_DAYS`), so at most 16 calls, and a word asked again within that time costs none. One account
 starts at most 5 fetches a minute. A call that fails, or a fetch that takes over 2 minutes, makes the whole word fail: the
 stored list, if any, is given and said to be old, and nothing new is stored.
+
+**Jumbo (issue 679).** One call a word, to the endpoint and with the headers of "Jumbo: search and product data" below:
+`POST https://www.jumbo.com/api/graphql`, the operation `SearchMobileProducts` with `{"input": {"searchType": "keyword",
+"searchTerms": <the word>, "offSet": 0}}`, the headers `content-type: application/json`, `apollographql-client-name:
+JUMBO_WEB`, `apollographql-client-version: master-v41.1.0-web` and the browser `User-Agent` the offers reader sends
+(`JumboProducts`). Nothing else is sent: no cookie, no account, no contact, nothing that names this server. The search
+asks for `id`, `title`, `subtitle`, `brand`, `ean`, `image`, `price { price }`, `promotions { tags { text } }` and
+`nutritionsTable { columns rows }` (written from the recorded answers, as the site's own query text was not kept), and the
+answer gives everything the tables hold, so **no call per product follows**.
+
+- **Read** (`JumboProductReader`, tested on the recorded answers): `id` is the product's number; `subtitle` its pack;
+  `price.price` in cents is the regular price; the texts of a product's `promotions[].tags[]` are its promotion, as Jumbo
+  shows them, joined by " · "; `image` only from `https://www.jumbo.com/dam-images/`; `ean` when it is digits. The table
+  is read by its words, not its places: the column whose header names 100 g or 100 ml (an empty column or a portion's
+  before it is fine), rows by their label in Dutch or English in any case, the energy in kcal in the row `Energie` or the
+  one after it that has no label, before or after its number (`1240 kJ/297 kcal`, `kJ 1188 / kcal 282`). A value the
+  table does not give is not known, not 0: fibre in 6 of the 13 recorded tables; a table in kilojoules only has no kcal; a
+  product without a table, or without a column per 100, is listed with its price and pack and no values.
+- **A piece** weighs the pack over the count in the title (`12 Stuks` on `740 g`, or `4 x 150 g`). When the table has a
+  portion column with a weight in grams in its header (`Per 61.7 g`, `per portie (29 g)`, `80 g = 1 Wrap`) within 5 % of
+  that share, the portion's figure is the piece's weight, as it is the label's own. A portion further off is a serving of
+  several pieces, so the share wins: the pack over its count is one piece by definition. A portion alone, with no count
+  in the title or a multi-pack's `n x`, makes no piece.
+
+**Politeness kept for Jumbo.** Jumbo is asked only when an account searches a word that is not stored from the last 7
+days, never for a category or the assortment, and only the first page of the word (`offSet` 0, 24 to 27 products; no
+paging). One call at a time for the whole server and at least one second after the end of the one before
+(`StoreTurn`, whichever word or account), and the two stores do not wait for each other. A word asked again within the time
+is answered from the stored list without a call. Any answer that is not a 200 with `data` and the page of products
+(a status, an `errors` answer, a form not understood) is "did not answer": the stored list is given and said to be
+failed, and the other store's products come all the same. A request may leave one store out (`?stores=`), so that an
+app can ask each on its own.
 
 **What is stored** (`ProductSearch.sq`): per store and word the time of the list and its products in order, and per
 product what the list says and its values and pack as of when they were fetched. A list not fetched for 30 days after
@@ -1072,9 +1104,10 @@ read and discarded).
 ## Jumbo: search and product data (issue 675)
 
 Whether Jumbo's products can be searched with their nutrition, found out on 17 December 2026 from requests really made
-to jumbo.com (22, two to three seconds apart, one at a time, a plain browser user agent, no login, no cookie, nothing
-sent that names this project). Nothing of this is read by the running server yet; the answers are recorded under
-`server/src/test/resources/products/jumbo-*.json` and read by `JumboProductsTest`, whose reader shows the shape.
+to jumbo.com (22 requests in all, about 15 of them GraphQL calls, two to three seconds apart, one at a time, a plain browser user
+agent, no login, no cookie, nothing sent that names this project). The answers are recorded under
+`server/src/test/resources/products/jumbo-*.json`; since issue 679 the server reads them in the comparison
+(`JumboProducts`, see "Comparing a food's products" above) and `JumboProductsTest` tests the reader on them.
 
 **Verdict.** A text search exists and works without login or token. The nutrition table is in the search answer itself, so
 one call lists up to 24 products with it. It is not an official API: it is the call Jumbo's own site makes.
@@ -1090,7 +1123,7 @@ one call lists up to 24 products with it. It is not an official API: it is the c
    `friendlyUrl`, `sort`, `currentUrl` and a `bloomreachCookieId`; none was needed). It answers `searchProducts { start
    count products { … } }`: `count` is all matches (89 for "tortilla wraps", 33 for "griekse yoghurt", 59 for "magere
    kwark" and "coca cola", 35 "havermout", 48 "pindakaas", 62 "volkoren brood"), a page holds 24 to 27 products, the next
-   page is `offSet` 24, 48, … (tried for tortillas: 0, 24, 48, all 200). Tried with seven words (wraps, Greek yoghurt, kwark, oats, peanut butter, cola, bread), 10 search calls in all.
+   page is `offSet` 24, 48, … (tried for tortillas: 0, 24, 48, all 200). Tried with seven words (wraps, Greek yoghurt, kwark, oats, peanut butter, cola, bread), 10 of the GraphQL calls were searches.
 3. **A product** the same endpoint with `query { product(sku: "81319ZK") { … } }` gives one product with the same fields
    (tried for one product; its table equals the search's, the test checks it). A product's address is
    `/producten/<slug>-<sku>` (the sku is digits and letters: `81319ZK`, `428922BKR`).
@@ -1141,7 +1174,7 @@ with a table and the other results seen showed:
   (`Eiwitten `, `Energie:`), another case (`eiwitten`) or are English (`Fat, Total (fat, total)`, `Carbohydrate, Available`,
   `Protein, Total; Method Of Determination Unknown Or Variable`). Footnotes are rows with one cell.
 - Values are text with a unit and a point or a comma: `9.1 g`, `0g`, `0.30 g`, `1243.0 kJ`.
-- **Fibre (`Vezels`) is missing from some tables** (Santa Maria's and Optimel's wraps and kwark had none; 6 of the 13 recorded products with a table have it). A comparison on fibre has to say "not given", not 0.
+- **Fibre (`Vezels`) is missing from some tables**: 7 of the 13 recorded products with a table have a `Vezels` row and 6 have none: Santa Maria's wraps, Optimel's kwark, Campina's Griekse Stijl and High Protein yoghurts and both Coca-Colas. A comparison on fibre has to say "not given", not 0.
 - **Some products have no table at all** (`nutritionsTable: null`): of the first 24 tortilla results 2 (Jumbo's own "High Proteïne" and "Wortel"), of the next 24 five more (Jumbo's plain and Sweet Chili tortillas and chips); of the 24 first results for "havermout" 2, "pindakaas" 1, "coca cola" 1. The page of such
   a product has none either (not tried for each).
 - The table has no energy per 100 g in kcal as a number: it has to be read from the text above (the same job as AH's
@@ -1165,7 +1198,7 @@ column where it says so.
 - **A refusal:** one request with neither headers nor a user agent (curl's own) was answered with an HTTP/2 stream reset
   (`INTERNAL_ERROR`), not a status: the edge (Akamai, in front of Jumbo) turns a bare client away. This was not pursued
   or got round. It was seen once, so how the edge decides is not known.
-- **Asked in a row** (about 20 calls, one every 2.5 seconds, one at a time): every one answered 200 in 0.18 to 0.29
+- **Asked in a row** (the GraphQL calls, about 15 of the 22 requests, one every 2.5 seconds, one at a time): every one answered 200 in 0.18 to 0.29
   seconds, with no rate-limit header, `429` or block. Whether a faster pace is refused was not tried, on purpose.
 - **Not found out:** how long a table or a price is valid; whether the answer depends on the store or a delivery address
   (none was set, so the prices are the default ones); whether Jumbo's sort order (`sort` in the input) could rank by

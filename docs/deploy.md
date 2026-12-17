@@ -324,17 +324,17 @@ not read.
 ## Products stored for the comparison
 
 A word compared in the app (`GET /api/products/compare`, issue 678; README, "Comparing a food's products (server)") makes
-the server ask AH for its products and their values, on the account's request, and store the answer in three tables:
+the server ask AH and Jumbo for their products and values, on the account's request, and store the answer in three tables:
 `productSearch` (per store and word, when its list was fetched), `productSearchHit` (the products of that list, in the
 store's order) and `searchedProduct` (each product: name, brand, pack, regular price, picture address, values per 100 g
-or 100 ml, pieces, and when its values were fetched). They belong to no account and hold nothing of one: not who asked
-a word, nor when, nor what else they asked. AH sees the home's public address and the word.
+or 100 ml, pieces, the barcode where Jumbo gives one, and when its values were fetched). They belong to no account and hold nothing of one: not who asked
+a word, nor when, nor what else they asked. AH and Jumbo see the home's public address and the word.
 
-A word is answered from these tables without asking AH for 7 days after it was fetched; asked later, it is fetched
+A word is answered from these tables without asking the stores for 7 days after it was fetched; asked later, it is fetched
 again then. `MEALPLANNER_PRODUCT_DAYS` in the container's `env` (in `docker/mealplanner.yml` of the Ansible repo) sets
 another number of whole days; a value that is not one stops the server at start. A word not fetched again for 30 days
 after that is removed, with the products no other word lists, the next time any word is fetched; so the tables hold the
-words asked in the last weeks, with at most 15 products each from AH.
+words asked in the last weeks, with at most 15 products each from AH and about 27 from Jumbo.
 
 The tables can be emptied at any time without losing anything: the next word asked is fetched from the store again.
 As the database's owner (see "Which user" under "Backing up the database"):

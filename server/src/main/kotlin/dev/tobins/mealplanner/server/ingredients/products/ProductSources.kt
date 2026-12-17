@@ -31,7 +31,7 @@ interface ProductSource {
 /**
  * A product as a store's search lists it. [productId] is the store's number for what [priceEur] buys; [valuesId] the
  * number its values are asked by, which for a multi-pack sold as one ([packOf] items) is one item's. [imageUrl] is
- * checked already ([dev.tobins.mealplanner.server.prices.offers.StoreImages]). [values] are there when the search gives
+ * checked already; [ean] is the barcode as the store lists it, digits only, null where it gives none ([dev.tobins.mealplanner.server.prices.offers.StoreImages]). [values] are there when the search gives
  * them with the product, and null when they take a call of their own ([ProductSource.values]).
  */
 data class StoreListing(
@@ -42,6 +42,7 @@ data class StoreListing(
     val priceEur: Double? = null,
     val promotion: String? = null,
     val imageUrl: String? = null,
+    val ean: String? = null,
     val valuesId: String = productId,
     val packOf: Int? = null,
     val values: ProductValues? = null,

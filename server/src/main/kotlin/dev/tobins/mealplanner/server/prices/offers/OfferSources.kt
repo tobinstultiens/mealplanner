@@ -23,7 +23,7 @@ interface OfferSource {
 }
 
 /** A browser-like user agent; the store sites serve their normal pages to it. */
-private const val BROWSER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
+internal const val BROWSER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
 
 /**
  * Albert Heijn, through the API its app uses: an anonymous token, the bonus metadata

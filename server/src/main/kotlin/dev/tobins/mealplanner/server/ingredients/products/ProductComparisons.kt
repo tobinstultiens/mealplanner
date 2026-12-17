@@ -46,10 +46,19 @@ class ProductComparisons(
     private val fetching = mutableMapOf<Pair<Store, String>, Deferred<Boolean>>()
     private val limit = AttemptLimit(NEW_WORDS_PER_MINUTE, Duration.ofMinutes(1))
 
-    /** The products of every store for [text] (2 to 80 characters), fetched first where the stored list is too old. */
-    suspend fun compare(accountId: Long, text: String?): ProductComparison {
+    /**
+     * The products of the [stores] asked (every store when null; a store the server has no source for is an
+     * [IllegalArgumentException], as is none at all) for [text] (2 to 80 characters), fetched first where the stored list
+     * is too old. The stores are fetched side by side, each in its own turn, and one that fails does not hold back the
+     * products of the other.
+     */
+    suspend fun compare(accountId: Long, text: String?, stores: Collection<Store>? = null): ProductComparison {
         val word = wordOf(text)
-        val problems = fetches(accountId, word).mapValues { (_, fetch) ->
+        val asked = if (stores == null) sources else {
+            require(stores.isNotEmpty()) { "A comparison asks for at least one store" }
+            stores.distinct().map { store -> sources.firstOrNull { it.store == store } ?: throw IllegalArgumentException("$store's products are not compared") }
+        }
+        val problems = fetches(accountId, word, asked).mapValues { (_, fetch) ->
             when {
                 fetch == null -> StoreSearchProblem.TOO_MANY_SEARCHES
                 fetch.await() -> null
@@ -58,21 +67,21 @@ class ProductComparisons(
         }
         return ProductComparison(
             query = word,
-            products = sources.flatMap { store.listed(it.store, word) },
-            stores = sources.map { source ->
+            products = asked.flatMap { store.listed(it.store, word) },
+            stores = asked.map { source ->
                 StoreSearch(source.store, store.fetchedAt(source.store, word)?.let { Instant.ofEpochSecond(it).toString() }, problems[source.store])
             },
         )
     }
 
     /**
-     * The fetch of [word] at each store whose stored list is too old: one running already, or one started for
-     * [accountId]; null for the stores whose fetch would be the account's one too many. A list is checked under the
+     * The fetch of [word] at each of the [asked] stores whose stored list is too old: one running already, or one started
+     * for [accountId] (one count of its limit for all the stores it starts a fetch at); null for the stores whose fetch would be the account's one too many. A list is checked under the
      * lock, so that a fetch that just ended is not started again.
      */
-    private fun fetches(accountId: Long, word: String): Map<Store, Deferred<Boolean>?> = synchronized(lock) {
+    private fun fetches(accountId: Long, word: String, asked: List<ProductSource>): Map<Store, Deferred<Boolean>?> = synchronized(lock) {
         val at = now()
-        val stale = sources.filter { source -> (source.store to word) in fetching || !isFresh(store.fetchedAt(source.store, word), at) }
+        val stale = asked.filter { source -> (source.store to word) in fetching || !isFresh(store.fetchedAt(source.store, word), at) }
         val running = stale.mapNotNull { source -> fetching[source.store to word]?.let { source.store to it } }.toMap()
         val new = stale.filter { it.store !in running }
         if (new.isEmpty()) return running
@@ -139,7 +148,7 @@ class ProductComparisons(
 
         /**
          * The fetches one account may start in a minute: a person compares a few foods at a time, and each new word costs
-         * AH up to 16 calls ([AhProducts.SEARCH_SIZE] and its search).
+         * AH up to 16 calls ([AhProducts.SEARCH_SIZE] and its search), Jumbo one.
          */
         const val NEW_WORDS_PER_MINUTE = 5
 
