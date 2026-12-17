@@ -606,6 +606,14 @@ enum class Shot(
         writing = true, dutch = true, heightDp = 800, profile = sampleProfile, shows = "coriander",
         scrollTo = "Label toevoegen" to "Eén van 2 porties", content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) },
     ),
+    RECIPE_EDITOR_SCROLLED_X2(
+        writing = true, heightDp = 1600, fontScale = 2.0f, profile = sampleProfile, shows = "coriander",
+        scrollTo = "Add a tag" to "One of 2 servings", content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) },
+    ),
+    RECIPE_EDITOR_SCROLLED_X2_NL(
+        writing = true, dutch = true, heightDp = 1600, fontScale = 2.0f, profile = sampleProfile, shows = "coriander",
+        scrollTo = "Label toevoegen" to "Eén van 2 porties", content = { api, _ -> RecipeEditorScreen(api, 4, {}, {}) },
+    ),
     RECIPE_EDITOR_FOOD_SHEET(writing = true, heightDp = 640, shows = "Coriander fresh", content = { api, _ -> foodSheet(api) }),
     RECIPE_EDITOR_FOOD_SHEET_NL(writing = true, dutch = true, heightDp = 640, shows = "Koriander vers", content = { api, _ -> foodSheet(api) }),
     // Adding an ingredient (issue 639), drawn by the app's overlay host as in the app: the search sheet on "Add ingredient"
