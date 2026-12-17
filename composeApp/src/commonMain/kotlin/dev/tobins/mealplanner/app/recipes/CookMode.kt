@@ -25,43 +25,20 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.app.LocalStrings
-import dev.tobins.mealplanner.app.ui.MdBlock
 import dev.tobins.mealplanner.app.ui.SectionHeader
 import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.displayText
 import dev.tobins.mealplanner.app.ui.inlineMarkdown
-import dev.tobins.mealplanner.app.ui.parseMarkdown
 import dev.tobins.mealplanner.app.ui.scaled
 import dev.tobins.mealplanner.app.ui.AppCard
 
 /**
- * The steps of a recipe's instructions as cook mode shows them, one card each. The numbered list is
- * the steps (a paragraph right after an item belongs to it); an instruction text without one has every
- * non-empty line as a step, since steps typed in the recipe editor come one per line (the cooking
- * site's pages do too: none has a sentence wrapped over lines). A lone label such as "Steps:", headings and table rows are no step.
+ * The steps of a recipe's instructions as cook mode shows them, one card each: the rows the recipe editor shows, in their
+ * order ([RecipeSteps.read] says what one step is, so the two cannot drift apart; issue 656). A step written over several
+ * lines is one card, the lines joined by a space.
  */
-fun cookSteps(instructions: String): List<String> {
-    val blocks = parseMarkdown(instructions)
-    val numbered = blocks.any { it is MdBlock.ListItem && it.marker != "•" }
-    if (!numbered) return linesAsParagraphs(instructions)
-    val steps = mutableListOf<String>()
-    var inStep = false
-    for (block in blocks) {
-        when {
-            block is MdBlock.ListItem && block.marker != "•" -> { steps += block.text; inStep = true }
-            block is MdBlock.Paragraph && inStep && !block.isLabel() -> steps[steps.lastIndex] = steps.last() + " " + block.text
-            else -> inStep = false
-        }
-    }
-    return steps
-}
-
-/** The paragraphs of [instructions] read with a blank line between all lines, so each line is one. */
-private fun linesAsParagraphs(instructions: String): List<String> =
-    parseMarkdown(instructions.lines().filter { it.isNotBlank() }.joinToString("\n\n"))
-        .filterIsInstance<MdBlock.Paragraph>().filterNot { it.isLabel() }.map { it.text }
-
-private fun MdBlock.Paragraph.isLabel() = text.endsWith(":") && text.length < 40
+fun cookSteps(instructions: String): List<String> =
+    RecipeSteps.read(instructions).map { it.text.replace("\n", " ") }
 
 /**
  * What is ticked while cooking: the [ingredients] by their place in the recipe and the [steps] by

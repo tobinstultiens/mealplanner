@@ -6,20 +6,25 @@ import kotlin.test.assertNull
 
 class CookModeTest {
     @Test
-    fun aNumberedListIsTheSteps() {
-        val steps = cookSteps("Prepare everything first.\n\n1. Brown the chicken.\n2. Add the milk.\n3) Simmer.\n\nServe with rice.")
-        assertEquals(listOf("Brown the chicken.", "Add the milk.", "Simmer. Serve with rice."), steps)
+    fun cookModeShowsTheEditorsRowsInOrder() {
+        val text = "Prepare everything first.\n\n1. Brown the chicken.\n2. Add the milk.\n3) Simmer.\n\nServe with rice."
+        assertEquals(
+            listOf("Prepare everything first.", "Brown the chicken.", "Add the milk.", "Simmer.", "Serve with rice."),
+            cookSteps(text),
+        )
+        assertEquals(RecipeSteps.read(text).map { it.text }, cookSteps(text))
     }
 
     @Test
-    fun aParagraphRightAfterAnItemBelongsToIt() {
-        assertEquals(listOf("Chop. Keep the skins.", "Fry."), cookSteps("1. Chop.\n\nKeep the skins.\n\n2. Fry."))
+    fun anAllNumberedTextShowsItsItems() {
+        assertEquals(listOf("Chop.", "Fry.", "Serve."), cookSteps("1. Chop.\n2. Fry.\n3. Serve."))
+        // Lines right under a numbered line are part of its step, joined by a space.
+        assertEquals(listOf("Chop. Keep the skins.", "Fry."), cookSteps("1. Chop.\nKeep the skins.\n2. Fry."))
     }
 
     @Test
-    fun withoutANumberedListEveryLineIsAStep() {
-        val steps = cookSteps("## Method\n\nSteps:\n\nBrown the chicken in a pan.\nKeep the heat high.\n\nAdd the milk.\n\n- a bullet")
-        assertEquals(listOf("Brown the chicken in a pan.", "Keep the heat high.", "Add the milk."), steps)
+    fun anAllParagraphsTextShowsItsParagraphs() {
+        assertEquals(listOf("Chop the onion.", "Fry it.", "Serve."), cookSteps("Chop the onion.\n\nFry it.\n\nServe."))
     }
 
     @Test
