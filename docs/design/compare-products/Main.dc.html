@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Compare products by their macros</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#111312}
+a{color:#1F5C2E}a:hover{color:#123C1D}
+button,input{font-family:inherit}
+button{cursor:pointer}
+@keyframes tapring{0%{box-shadow:0 0 0 0 rgba(232,89,12,.85)}100%{box-shadow:0 0 0 14px rgba(232,89,12,0)}}
+.tap{outline:3px solid #E8590C;outline-offset:2px;animation:tapring 1.1s ease-out infinite}
+@media (prefers-reduced-motion: reduce){.tap{animation:none}}
+</style>
+</helmet>
+<div style="width: 390px; box-sizing: border-box; display: flex; flex-direction: column; font-variant-numeric: tabular-nums">
+
+<div style="height: 88px; overflow: hidden; box-sizing: border-box; padding: 8px 8px 8px 16px; background: #111312; color: #FDFDFD; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px">
+<span style="font-size: 14px; font-weight: 700">Compare what the stores sell</span>
+<span style="font-size: 12px; color: #C9D0CA; line-height: 1.35">{{caption}}</span>
+</div>
+<button type="button" onClick="{{ replay }}" style="min-height: 44px; padding: 0 12px; border: 1px solid #56605A; border-radius: 12px; background: none; color: #CFF57A; font-size: 13px; font-weight: 700">Replay</button>
+</div>
+
+<div style="position: relative; width: 390px; height: 844px; overflow: hidden; background: #F1F5EE; display: flex; flex-direction: column">
+
+<header style="padding: 12px 16px 6px; display: flex; align-items: center; gap: 12px">
+<button type="button" aria-label="Back" style="width: 44px; height: 44px; margin-left: -10px; border: none; background: none; color: #111312; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+</button>
+<h1 style="margin: 0; flex: 1; letter-spacing: -0.025em; font-size: 24px; font-weight: 700">Compare products</h1>
+</header>
+
+<div style="padding: 0 16px 8px; display: flex; flex-direction: column; gap: 8px">
+<input type="text" aria-label="Search a food at the stores" placeholder="tortilla wrap, yoghurt, bread" value="{{q}}" onChange="{{ onQ }}" style="height: 48px; border: none; border-radius: 14px; background: #FFFFFF; box-shadow: 0 0 0 1px rgba(17,19,18,0.08); padding: 0 14px; font-size: 16px; font-weight: 600; box-sizing: border-box; color: #111312">
+<div style="display: flex; align-items: center; gap: 8px">
+<button type="button" aria-pressed="{{ahOn}}" onClick="{{ toggleAh }}" style="min-height: 44px; padding: 0 14px; border: none; border-radius: 22px; background: {{ahBg}}; color: {{ahFg}}; font-size: 13px; font-weight: 700">AH</button>
+<button type="button" aria-pressed="{{jumboOn}}" onClick="{{ toggleJumbo }}" style="min-height: 44px; padding: 0 14px; border: none; border-radius: 22px; background: {{jumboBg}}; color: {{jumboFg}}; font-size: 13px; font-weight: 700">Jumbo</button>
+<sc-if value="{{ pieceOffered }}" hint-placeholder-val="{{ true }}">
+<div style="flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; background: #E1E8DD; border-radius: 14px; padding: 4px">
+<button type="button" onClick="{{ toHundred }}" style="min-height: 36px; border: none; border-radius: 11px; background: {{hundredBg}}; color: #111312; font-size: 13px; font-weight: 700">Per 100 g</button>
+<button type="button" class="{{pieceCls}}" onClick="{{ toPiece }}" style="min-height: 36px; border: none; border-radius: 11px; background: {{pieceBg}}; color: #111312; font-size: 13px; font-weight: 700">Per wrap</button>
+</div>
+</sc-if>
+</div>
+<div style="display: flex; gap: 5px; overflow-x: auto">
+<sc-for list="{{ sorts }}" as="s" hint-placeholder-count="5">
+<button type="button" class="{{s.cls}}" aria-pressed="{{s.on}}" onClick="{{ s.pick }}" style="flex: none; min-height: 44px; padding: 0 11px; border: none; border-radius: 22px; background: {{s.bg}}; color: {{s.fg}}; font-size: 13px; font-weight: 600">{{s.label}}</button>
+</sc-for>
+</div>
+<span style="font-size: 12px; color: #56605A">{{summary}}</span>
+</div>
+
+<main style="padding: 0 16px 12px; flex-grow: 1; min-height: 0; overflow: auto">
+<section style="background: #FFFFFF; box-shadow: 0 0 0 1px rgba(17,19,18,0.05), 0 1px 3px rgba(17,19,18,0.06); border-radius: 22px; padding: 2px 12px 4px">
+<sc-for list="{{ rows }}" as="r" hint-placeholder-count="5">
+<div style="border-top: 1px solid {{r.line}}; padding: 8px 0 10px; display: flex; flex-direction: column; gap: 6px; opacity: {{r.fade}}">
+<sc-if value="{{ r.firstBad }}" hint-placeholder-val="{{ false }}">
+<span style="font-size: 12px; font-weight: 600; color: #56605A; padding: 2px 2px 0">You did not like these</span>
+</sc-if>
+<button type="button" class="{{r.openCls}}" onClick="{{ r.open }}" style="min-height: 44px; border: none; background: none; padding: 0 2px; border-radius: 10px; text-align: left; display: flex; align-items: center; gap: 10px; color: #111312">
+<span style="flex: none; width: 26px; height: 26px; border-radius: 13px; background: {{r.rankBg}}; color: {{r.rankFg}}; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center">{{r.rank}}</span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 15px; font-weight: 600">{{r.name}}</span>
+<span style="font-size: 12px; color: #56605A">{{r.sub}}</span>
+</span>
+<span style="flex: none; padding: 3px 8px; border-radius: 8px; background: {{r.stBg}}; color: {{r.stFg}}; font-size: 12px; font-weight: 700">{{r.st}}</span>
+</button>
+<div style="display: flex; align-items: center; gap: 8px">
+<div style="flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<div style="display: flex; flex-direction: column; gap: 3px">
+<span style="font-size: 15px; font-weight: 700; color: {{r.kFg}}">{{r.k}}</span>
+<span style="height: 5px; border-radius: 3px; background: #E6ECE3; overflow: hidden; display: block"><span style="display: block; height: 5px; border-radius: 3px; background: {{r.kBar}}; width: {{r.kW}}"></span></span>
+<span style="font-size: 12px; color: #56605A">kcal</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 3px">
+<span style="font-size: 15px; font-weight: 700; color: {{r.pFg}}">{{r.p}}</span>
+<span style="height: 5px; border-radius: 3px; background: #E6ECE3; overflow: hidden; display: block"><span style="display: block; height: 5px; border-radius: 3px; background: {{r.pBar}}; width: {{r.pW}}"></span></span>
+<span style="font-size: 12px; color: #56605A">protein</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 3px">
+<span style="font-size: 15px; font-weight: 700; color: {{r.fiFg}}">{{r.fi}}</span>
+<span style="height: 5px; border-radius: 3px; background: #E6ECE3; overflow: hidden; display: block"><span style="display: block; height: 5px; border-radius: 3px; background: {{r.fiBar}}; width: {{r.fiW}}"></span></span>
+<span style="font-size: 12px; color: #56605A">fibre</span>
+</div>
+</div>
+<button type="button" class="{{r.selCls}}" aria-label="{{r.selLabel}}" aria-pressed="{{r.selOn}}" onClick="{{ r.toggle }}" style="flex: none; width: 44px; height: 44px; border: none; border-radius: 12px; background: {{r.selBg}}; color: {{r.selFg}}; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="{{r.selIcon}}"/></svg>
+</button>
+</div>
+</div>
+</sc-for>
+<sc-if value="{{ noRows }}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; padding: 14px 4px; font-size: 13px; color: #56605A; line-height: 1.45">{{emptyText}}</p>
+</sc-if>
+</section>
+</main>
+
+<div style="padding: 10px 16px 14px; background: #FFFFFF; box-shadow: 0 -1px 0 rgba(17,19,18,0.07); display: flex; align-items: center; gap: 12px; min-height: 52px">
+<sc-if value="{{ canCompare }}" hint-placeholder-val="{{ false }}">
+<button type="button" class="{{cmpCls}}" onClick="{{ openCompare }}" style="flex: 1; min-height: 52px; border: none; border-radius: 16px; background: #1B6B3C; color: #FEFEFE; font-size: 15px; font-weight: 700">{{cmpLabel}}</button>
+</sc-if>
+<sc-if value="{{ cannotCompare }}" hint-placeholder-val="{{ true }}">
+<span style="flex: 1; font-size: 13px; color: #56605A; line-height: 1.4">Tick two or three with the plus to put them side by side. Green numbers are the best in the list.</span>
+</sc-if>
+</div>
+
+<sc-if value="{{ showCompare }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; background: rgba(17,19,18,0.45); display: flex; flex-direction: column; justify-content: flex-end">
+<div style="background: #FFFFFF; border-radius: 24px 24px 0 0; padding: 16px 16px 20px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; gap: 8px">
+<span style="flex: 1; font-size: 19px; font-weight: 700; letter-spacing: -0.015em">Side by side</span>
+<span style="font-size: 12px; color: #56605A">{{perText}}</span>
+<button type="button" onClick="{{ closeSheet }}" style="min-height: 44px; padding: 0 8px; border: none; background: none; color: #1F5C2E; font-size: 14px; font-weight: 600">Close</button>
+</div>
+<div style="display: grid; grid-template-columns: {{cmpCols}}; gap: 4px">
+<sc-for list="{{ cells }}" as="c" hint-placeholder-count="12">
+<span style="min-height: 36px; box-sizing: border-box; padding: 6px 8px; border-radius: 10px; background: {{c.bg}}; color: {{c.fg}}; font-size: {{c.size}}; font-weight: {{c.fw}}; line-height: 1.3; display: flex; align-items: center">{{c.t}}</span>
+</sc-for>
+</div>
+<div style="display: grid; grid-template-columns: {{cmpCols}}; gap: 4px">
+<span></span>
+<sc-for list="{{ cmpPicks }}" as="b" hint-placeholder-count="3">
+<button type="button" class="{{b.cls}}" onClick="{{ b.open }}" style="min-height: 44px; border: none; border-radius: 12px; background: #E6ECE3; color: #111312; font-size: 13px; font-weight: 700">Open</button>
+</sc-for>
+</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ showProduct }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; background: rgba(17,19,18,0.45); display: flex; flex-direction: column; justify-content: flex-end">
+<div style="background: #FFFFFF; border-radius: 24px 24px 0 0; padding: 16px 16px 20px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: flex-start; gap: 8px">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px">
+<span style="font-size: 19px; font-weight: 700; letter-spacing: -0.015em">{{dName}}</span>
+<span style="font-size: 13px; color: #56605A">{{dSub}}</span>
+</div>
+<button type="button" onClick="{{ closeSheet }}" style="min-height: 44px; padding: 0 8px; border: none; background: none; color: #1F5C2E; font-size: 14px; font-weight: 600">Close</button>
+</div>
+<div style="background: #F1F5EE; border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 14px; line-height: 1.4"><span style="font-weight: 700">Per 100 g</span> · {{dHundred}}</span>
+<span style="font-size: 14px; line-height: 1.4"><span style="font-weight: 700">{{dPieceLabel}}</span> · {{dPiece}}</span>
+<span style="font-size: 12px; color: #56605A">{{dValue}}</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 13px; font-weight: 600; color: #56605A">Tried it? Your verdict is kept for next time</span>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<sc-for list="{{ verdicts }}" as="v" hint-placeholder-count="3">
+<button type="button" class="{{v.cls}}" aria-pressed="{{v.on}}" onClick="{{ v.pick }}" style="min-height: 44px; border: none; border-radius: 14px; background: {{v.bg}}; color: {{v.fg}}; font-size: 13px; font-weight: 700">{{v.label}}</button>
+</sc-for>
+</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<button type="button" style="min-height: 48px; border: none; border-radius: 16px; background: #E6ECE3; color: #111312; font-size: 14px; font-weight: 600">Save to my foods</button>
+<button type="button" style="min-height: 48px; border: none; border-radius: 16px; background: #E6ECE3; color: #111312; font-size: 14px; font-weight: 600">To the shopping list</button>
+</div>
+<button type="button" class="{{useCls}}" onClick="{{ closeSheet }}" style="min-height: 52px; border: none; border-radius: 16px; background: #1B6B3C; color: #FEFEFE; font-size: 15px; font-weight: 700">Use in the recipe</button>
+</div>
+</div>
+</sc-if>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":932}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { step: 0, auto: true }; }
+  componentDidMount() { this.play(0); }
+  componentWillUnmount() { clearTimeout(this.t); }
+  play(step) {
+    clearTimeout(this.t);
+    const d = [4200, 3800, 3600, 3800, 4600, 4400, 4600];
+    this.t = setTimeout(() => { if (!this.state.auto) return; const n = (step + 1) % d.length; this.setState({ step: n }); this.play(n); }, d[step]);
+  }
+  renderVals() {
+    const P = [
+      { n: 'Protein wraps', st: 'AH', cnt: 6, w: 40, price: 2.49, k: 262, p: 21, fi: 9.5, c: 24, f: 7.5 },
+      { n: 'Low-carb wraps', st: 'Jumbo', cnt: 4, w: 40, price: 2.29, k: 214, p: 14, fi: 21, c: 9, f: 8 },
+      { n: 'Wholegrain wraps', st: 'Jumbo', cnt: 8, w: 62, price: 1.39, k: 281, p: 9.2, fi: 7.1, c: 44, f: 6 },
+      { n: 'Wholegrain tortillas', st: 'AH', cnt: 8, w: 62, price: 1.49, k: 288, p: 9, fi: 6.4, c: 46, f: 6.2 },
+      { n: 'Corn tortillas', st: 'AH', cnt: 12, w: 25, price: 1.59, k: 218, p: 5.7, fi: 5.2, c: 43, f: 2.5 },
+      { n: 'Plain tortillas', st: 'AH', cnt: 8, w: 62, price: 1.19, k: 305, p: 8.1, fi: 2.6, c: 52, f: 6.5 },
+      { n: 'Plain tortillas', st: 'Jumbo', cnt: 8, w: 62, price: 1.09, k: 312, p: 7.9, fi: 2.4, c: 53, f: 7 },
+    ];
+    const frames = [
+      { ring: '', cap: 'Search a food once. Every match at AH and Jumbo is listed, the most protein and fibre for its calories on top. Example numbers.' },
+      { per: 'piece', ring: 'piece', cap: 'Per 100 g is the standard. Packs counted in pieces can also be shown per wrap; for yoghurt or rice the switch is not there.' },
+      { per: 'piece', sort: 'fibre', ring: 'sort', cap: 'Sort on what you are after today: protein, the fewest calories, fibre or price.' },
+      { sel: [1, 0, 2], ring: 'cmp', cap: 'Tick two or three with the plus and put them side by side.' },
+      { sel: [1, 0, 2], sheet: 'compare', ring: 'open', cap: 'Side by side, the best number in each row is green. Protein for one euro shows what the price buys.' },
+      { sel: [1, 0, 2], sheet: 'product', pick: 1, ring: 'bad', cap: 'Open one to use it in the recipe, save it to your foods or put it on the shopping list.' },
+      { sel: [], bad: { 1: 'bad' }, ring: '', cap: 'Great numbers, horrible taste? Say "Not again" once and it sinks to the bottom of every later search.' },
+    ];
+    const s = this.state, a = s.auto, fr = frames[s.step] || frames[0];
+    const cur = a ? { q: 'tortilla wrap', ah: true, jumbo: true, per: fr.per || 'hundred', sort: fr.sort || 'mix', sel: fr.sel || [], sheet: fr.sheet || null, pick: fr.pick === undefined ? 0 : fr.pick, verdict: fr.bad || {} }
+      : { q: s.q, ah: s.ah, jumbo: s.jumbo, per: s.per, sort: s.sort, sel: s.sel, sheet: s.sheet, pick: s.pick, verdict: s.verdict };
+    const ring = a ? fr.ring : '';
+    const manual = (patch) => { clearTimeout(this.t); this.setState(Object.assign({ auto: false }, cur, patch)); };
+    const piece = cur.per === 'piece';
+    const val = (x, key) => (piece ? x[key] * x.w / 100 : x[key]);
+    const g = (n) => (n < 10 ? (Math.round(n * 10) / 10).toString() : Math.round(n).toString()) + ' g';
+    const eur = (n) => '€' + n.toFixed(2);
+    const mix = (x) => (x.p + x.fi) / x.k;
+    const perEuro = (x) => x.cnt * x.w * x.p / 100 / x.price;
+    const per100 = (x) => x.price / (x.cnt * x.w) * 100;
+    const keys = { mix: (x) => -mix(x), protein: (x) => -val(x, 'p'), kcal: (x) => val(x, 'k'), fibre: (x) => -val(x, 'fi'), price: (x) => per100(x) };
+    const shown = cur.q.trim() ? P.map((x, i) => ({ x, i })).filter((o) => (o.x.st === 'AH' ? cur.ah : cur.jumbo)) : [];
+    shown.sort((m, n) => keys[cur.sort](m.x) - keys[cur.sort](n.x));
+    const good = shown.filter((o) => cur.verdict[o.i] !== 'bad'), bad = shown.filter((o) => cur.verdict[o.i] === 'bad');
+    const list = good.concat(bad);
+    const best = (key, low) => { const vs = good.map((o) => val(o.x, key)); return vs.length ? (low ? Math.min.apply(null, vs) : Math.max.apply(null, vs)) : 0; };
+    const top = (key) => { const vs = shown.map((o) => val(o.x, key)); return vs.length ? Math.max.apply(null, vs) : 1; };
+    const bK = best('k', true), bP = best('p'), bF = best('fi'), tK = top('k'), tP = top('p'), tF = top('fi');
+    const green = '#1B6B3C', ink = '#111312';
+    const stCol = (st) => (st === 'AH' ? ['#DDEBF7', '#0B4F8A'] : ['#FFEFB0', '#5C4400']);
+    const toggleSel = (i) => { const has = cur.sel.indexOf(i) >= 0; manual({ sel: has ? cur.sel.filter((y) => y !== i) : cur.sel.concat([i]).slice(-3) }); };
+    const sortLabels = [['mix', 'Best mix'], ['protein', 'Protein'], ['kcal', 'Calories'], ['fibre', 'Fibre'], ['price', 'Price']];
+    const sortText = { mix: 'most protein and fibre for the calories first', protein: 'most protein first', kcal: 'fewest calories first', fibre: 'most fibre first', price: 'cheapest per 100 g first' };
+    const chip = (on) => (on ? '#123C1D' : '#E1E8DD'), chipFg = (on) => (on ? '#FDFDFD' : '#111312');
+    const cols = cur.sel.filter((i) => shown.some((o) => o.i === i)).map((i) => P[i]);
+    const colIdx = cur.sel.filter((i) => shown.some((o) => o.i === i));
+    const cells = [];
+    const head = (t) => cells.push({ t, bg: 'transparent', fg: '#56605A', fw: 600, size: '12px' });
+    const rowOf = (label, f, show, low) => {
+      head(label);
+      const vs = cols.map(f), b = low === null ? null : (low ? Math.min.apply(null, vs) : Math.max.apply(null, vs));
+      cols.forEach((x, j) => cells.push({ t: show(vs[j]), bg: vs[j] === b ? '#DDF0DC' : '#F1F5EE', fg: vs[j] === b ? '#123C1D' : ink, fw: vs[j] === b ? 800 : 600, size: '14px' }));
+    };
+    head('');
+    cols.forEach((x) => cells.push({ t: x.n + ' · ' + x.st, bg: 'transparent', fg: ink, fw: 700, size: '13px' }));
+    rowOf('kcal', (x) => val(x, 'k'), (v) => Math.round(v).toString(), true);
+    rowOf('Protein', (x) => val(x, 'p'), g, false);
+    rowOf('Fibre', (x) => val(x, 'fi'), g, false);
+    rowOf('Carbs', (x) => val(x, 'c'), g, null);
+    rowOf('Fat', (x) => val(x, 'f'), g, null);
+    rowOf('Pack', (x) => x.price, eur, true);
+    rowOf('Protein for €1', (x) => Math.round(perEuro(x)), (v) => v + ' g', false);
+    const d = P[cur.pick] || P[0], dv = cur.verdict[cur.pick] || '';
+    const line = (x, m) => Math.round(x.k * m) + ' kcal · ' + g(x.p * m) + ' protein · ' + g(x.fi * m) + ' fibre';
+    return {
+      caption: a ? fr.cap : 'Your turn: change the sort, switch to per wrap, tick some to compare, open one and give it a verdict.',
+      replay: () => { this.setState({ step: 0, auto: true }); this.play(0); },
+      q: cur.q, onQ: (e) => manual({ q: e.target.value }),
+      ahOn: cur.ah, jumboOn: cur.jumbo, toggleAh: () => manual({ ah: !cur.ah }), toggleJumbo: () => manual({ jumbo: !cur.jumbo }),
+      ahBg: chip(cur.ah), ahFg: chipFg(cur.ah), jumboBg: chip(cur.jumbo), jumboFg: chipFg(cur.jumbo),
+      toHundred: () => manual({ per: 'hundred' }), toPiece: () => manual({ per: 'piece' }),
+      pieceOffered: shown.length > 0 && shown.every((o) => o.x.cnt > 1), hundredBg: piece ? 'transparent' : '#FFFFFF', pieceBg: piece ? '#FFFFFF' : 'transparent', pieceCls: ring === 'piece' ? 'tap' : '',
+      sorts: sortLabels.map((x) => ({ label: x[1], on: cur.sort === x[0], bg: chip(cur.sort === x[0]), fg: chipFg(cur.sort === x[0]), cls: ring === 'sort' && x[0] === 'fibre' ? 'tap' : '', pick: () => manual({ sort: x[0] }) })),
+      summary: shown.length ? shown.length + ' products · ' + sortText[cur.sort] : 'Nothing to show yet',
+      rows: list.map((o, j) => { const x = o.x, isBad = cur.verdict[o.i] === 'bad', on = cur.sel.indexOf(o.i) >= 0, sc = stCol(x.st), k = val(x, 'k'), p = val(x, 'p'), fi = val(x, 'fi'); return {
+        name: x.n, st: x.st, stBg: sc[0], stFg: sc[1],
+        sub: x.cnt + ' wraps of ' + x.w + ' g · ' + eur(x.price) + (cur.verdict[o.i] === 'good' ? ' · You liked it' : '') + (isBad ? ' · Not again' : ''),
+        rank: isBad ? '–' : (j + 1).toString(), rankBg: !isBad && j === 0 ? '#123C1D' : '#E6ECE3', rankFg: !isBad && j === 0 ? '#FDFDFD' : ink,
+        line: j === 0 ? 'transparent' : '#EEF0EC', fade: isBad ? 0.62 : 1, firstBad: isBad && o === bad[0],
+        k: Math.round(k).toString(), p: g(p), fi: g(fi),
+        kFg: !isBad && k === bK ? green : ink, pFg: !isBad && p === bP ? green : ink, fiFg: !isBad && fi === bF ? green : ink,
+        kBar: !isBad && k === bK ? green : '#8A958D', pBar: !isBad && p === bP ? green : '#8A958D', fiBar: !isBad && fi === bF ? green : '#8A958D',
+        kW: Math.round(k / tK * 100) + '%', pW: Math.round(p / tP * 100) + '%', fiW: Math.round(fi / tF * 100) + '%',
+        selOn: on, selBg: on ? '#1B6B3C' : '#E6ECE3', selFg: on ? '#FEFEFE' : ink, selIcon: on ? 'M5 12l5 5 9-10' : 'M12 5v14M5 12h14',
+        selLabel: (on ? 'Take out of the comparison: ' : 'Compare: ') + x.n + ' at ' + x.st, selCls: '',
+        openCls: '', toggle: () => toggleSel(o.i), open: () => manual({ sheet: 'product', pick: o.i }) }; }),
+      noRows: list.length === 0,
+      emptyText: cur.q.trim() ? 'Both stores are switched off. Switch one on to see its products.' : 'Type a food to see what AH and Jumbo sell, with the numbers of each.',
+      canCompare: cols.length >= 2, cannotCompare: cols.length < 2,
+      cmpLabel: 'Compare ' + cols.length + ' side by side', cmpCls: ring === 'cmp' ? 'tap' : '',
+      openCompare: () => manual({ sheet: 'compare' }), closeSheet: () => manual({ sheet: null }),
+      showCompare: cur.sheet === 'compare' && cols.length >= 2, showProduct: cur.sheet === 'product',
+      perText: piece ? 'per wrap' : 'per 100 g',
+      cmpCols: '78px repeat(' + Math.max(cols.length, 1) + ', minmax(0, 1fr))',
+      cells,
+      cmpPicks: colIdx.map((i, j) => ({ cls: ring === 'open' && j === 0 ? 'tap' : '', open: () => manual({ sheet: 'product', pick: i }) })),
+      dName: d.n, dSub: d.st + ' · ' + d.cnt + ' wraps of ' + d.w + ' g · ' + eur(d.price),
+      dHundred: line(d, 1), dPieceLabel: 'Per wrap, ' + d.w + ' g', dPiece: line(d, d.w / 100),
+      dValue: Math.round(perEuro(d)) + ' g protein for €1 · ' + eur(per100(d)) + ' per 100 g',
+      verdicts: [['good', 'Good'], ['fine', 'Fine'], ['bad', 'Not again']].map((v) => { const on = dv === v[0]; return { label: v[1], on,
+        bg: on ? (v[0] === 'bad' ? '#8C1D18' : '#123C1D') : '#E6ECE3', fg: on ? '#FDFDFD' : ink, cls: ring === 'bad' && v[0] === 'bad' ? 'tap' : '',
+        pick: () => { const nv = Object.assign({}, cur.verdict); if (on) delete nv[cur.pick]; else nv[cur.pick] = v[0]; manual({ verdict: nv, sel: v[0] === 'bad' && !on ? cur.sel.filter((y) => y !== cur.pick) : cur.sel }); } }; }),
+      useCls: '',
+    };
+  }
+}
+</script>
+</body>
+</html>
