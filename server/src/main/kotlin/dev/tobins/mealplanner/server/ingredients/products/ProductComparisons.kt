@@ -18,14 +18,19 @@ import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * The stores' products for a word with their values, to compare them by (issue 678): what a store answered is stored
- * ([ProductSearchStore]) and belongs to no account. A word whose list at a store is younger than [freshFor] is answered
- * from the stored list without a call; an older one, or one not stored, is fetched again while the person waits. A
- * product whose values were fetched within [freshFor], for whichever word, is not asked for again.
+ * ([ProductSearchStore]) and belongs to no account. Two times apply (issue 688). A word whose list at a store (which
+ * products, their prices and promotions) is younger than [freshFor] is answered from the stored list without a call; an
+ * older one, or one not stored, is fetched again while the person waits. A product's nutrition values rarely change and
+ * cost AH a call each, so they are kept [valuesFreshFor] (90 days unless set), for whichever word: a product whose
+ * values were fetched within that time is not asked for again, one that is older or new is.
  *
  * A store is asked one word at a time, one call at a time with its pause between calls ([StoreTurn]), and only the word
  * reaches it. A word two accounts ask at once is fetched once: the second waits for the first's fetch. One account
- * starts at most [NEW_WORDS_PER_MINUTE] fetches a minute; a word it asks beyond that is answered with what is stored,
- * however old, and said to be refused. A store that fails gives its stored list, however old, said to be failed.
+ * starts at most [NEW_WORDS_PER_MINUTE] new words a minute, a word counting once however many stores it is fetched at
+ * and in how many requests; a word it asks beyond that is answered with what is stored, however old, and said to be
+ * refused. A store that fails gives its stored list, however old, said to be failed. When the list came but the call for
+ * a product's values failed, the product keeps the values it had (older than [valuesFreshFor]) and the new list is
+ * stored and not said to be failed; a product that has none stored fails the fetch.
  *
  * A fetch runs in [scope], the server's, not the request's: a person who stops waiting does not cancel what another
  * waits for, and what was fetched is stored all the same.
@@ -34,6 +39,7 @@ class ProductComparisons(
     private val store: ProductSearchStore,
     private val sources: List<ProductSource>,
     private val freshFor: Duration,
+    private val valuesFreshFor: Duration,
     private val scope: CoroutineScope,
     private val now: () -> Instant = Instant::now,
 ) {
@@ -44,7 +50,10 @@ class ProductComparisons(
     /** The fetches running, by store and word, and the accounts' fetches of the last minute; both under this lock. */
     private val lock = Any()
     private val fetching = mutableMapOf<Pair<Store, String>, Deferred<Boolean>>()
-    private val limit = AttemptLimit(NEW_WORDS_PER_MINUTE, Duration.ofMinutes(1))
+    private val limit = AttemptLimit(NEW_WORDS_PER_MINUTE, LIMIT_WINDOW)
+
+    /** When each account's word last counted against [limit]: a word asked at the other store, or again, within the minute is the same one. */
+    private val counted = mutableMapOf<Pair<Long, String>, Instant>()
 
     /**
      * The products of the [stores] asked (every store when null; a store the server has no source for is an
@@ -76,8 +85,8 @@ class ProductComparisons(
 
     /**
      * The fetch of [word] at each of the [asked] stores whose stored list is too old: one running already, or one started
-     * for [accountId] (one count of its limit for all the stores it starts a fetch at); null for the stores whose fetch would be the account's one too many. A list is checked under the
-     * lock, so that a fetch that just ended is not started again.
+     * for [accountId] (one count of its limit for the word, at every store and in every request within the minute); null
+     * for the stores whose fetch would be the account's one too many. A list is checked under the lock, so that a fetch that just ended is not started again.
      */
     private fun fetches(accountId: Long, word: String, asked: List<ProductSource>): Map<Store, Deferred<Boolean>?> = synchronized(lock) {
         val at = now()
@@ -86,8 +95,12 @@ class ProductComparisons(
         val new = stale.filter { it.store !in running }
         if (new.isEmpty()) return running
         val key = accountId.toString()
-        if (limit.wait(key, at) != null) return running + new.associate { it.store to null }
-        limit.take(key, at)
+        counted.values.removeAll { !it.isAfter(at - LIMIT_WINDOW) }
+        if ((accountId to word) !in counted) {
+            if (limit.wait(key, at) != null) return running + new.associate { it.store to null }
+            limit.take(key, at)
+            counted[accountId to word] = at
+        }
         running + new.associate { it.store to start(it, word) }
     }
 
@@ -121,33 +134,59 @@ class ProductComparisons(
     }
 
     /**
-     * Asks [source] for [word]'s list and the values of each product on it that has none stored within [freshFor], then
-     * stores the list with them in one transaction, and removes the lists of every store that were not fetched for
-     * [KEEP_STALE] beyond [freshFor], with the products no list has any more.
+     * Asks [source] for [word]'s list and the values of each product on it that has none stored within [valuesFreshFor],
+     * then stores the list with them in one transaction, and removes the lists of every store that were not fetched for
+     * [KEEP_STALE] beyond [freshFor], with the products no list has any more and whose values are older than
+     * [valuesFreshFor]. A values call that fails for a product with older values stored keeps them (and no more calls are
+     * made in this fetch); for a product with none it fails the fetch.
      */
     private suspend fun fetch(source: ProductSource, word: String) {
         val turn = turns.getValue(source.store)
         val listed = turn.call { source.list(word) }.distinctBy { it.productId }
         val at = now()
-        val fresh = store.valuesFetchedAt(source.store, listed.map { it.productId }).filterValues { isFresh(it, at) }.keys
-        val rows = listed.map { listing -> listing to (listing.values ?: if (listing.productId in fresh) null else turn.call { source.values(listing) }) }
+        val kept = store.valuesFetchedAt(source.store, listed.map { it.productId })
+        var valuesFailed = false
+        val rows = listed.map { listing ->
+            val stored = kept[listing.productId]
+            val values = when {
+                listing.values != null -> listing.values
+                isFresh(stored, at, valuesFreshFor) -> null
+                stored != null && valuesFailed -> null
+                stored == null -> turn.call { source.values(listing) }
+                else -> try {
+                    turn.call { source.values(listing) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    log.warn("${source.store}'s values of ${listing.productId} failed, the kept ones are given: ${e.message}")
+                    valuesFailed = true
+                    null
+                }
+            }
+            listing to values
+        }
         store.writing {
             store.replaceSearch(source.store, word, at.epochSecond, listed.map { it.productId })
             for ((listing, values) in rows) {
                 if (values == null) store.updateListing(source.store, listing) else store.replaceProduct(source.store, listing, values, at.epochSecond)
             }
-            store.deleteSearchesBefore((at - freshFor - KEEP_STALE).epochSecond)
+            store.deleteSearchesBefore((at - freshFor - KEEP_STALE).epochSecond, (at - valuesFreshFor).epochSecond)
         }
     }
 
-    private fun isFresh(fetchedAt: Long?, at: Instant): Boolean = fetchedAt != null && fetchedAt > (at - freshFor).epochSecond
+    private fun isFresh(fetchedAt: Long?, at: Instant, time: Duration = freshFor): Boolean = fetchedAt != null && fetchedAt > (at - time).epochSecond
 
     companion object {
         /** How long a store's list for a word is answered without asking the store, unless `MEALPLANNER_PRODUCT_DAYS` says otherwise. */
         val FRESH_FOR: Duration = Duration.ofDays(7)
 
+        /** How long a product's values are kept and not asked for again, unless `MEALPLANNER_PRODUCT_VALUES_DAYS` says otherwise (issue 688). */
+        val VALUES_FRESH_FOR: Duration = Duration.ofDays(90)
+
+        private val LIMIT_WINDOW: Duration = Duration.ofMinutes(1)
+
         /**
-         * The fetches one account may start in a minute: a person compares a few foods at a time, and each new word costs
+         * The new words one account may start in a minute: a person compares a few foods at a time, and each new word costs
          * AH up to 16 calls ([AhProducts.SEARCH_SIZE] and its search), Jumbo one.
          */
         const val NEW_WORDS_PER_MINUTE = 5

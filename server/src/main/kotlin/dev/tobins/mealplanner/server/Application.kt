@@ -107,6 +107,11 @@ data class ServerConfig(
      * (`MEALPLANNER_PRODUCT_DAYS`, issue 678): 7 days unless set. See [ProductComparisons].
      */
     val productFreshFor: Duration = ProductComparisons.FRESH_FOR,
+    /**
+     * How long a product's nutrition values are kept and not fetched again (`MEALPLANNER_PRODUCT_VALUES_DAYS`, issue
+     * 688): 90 days unless set. See [ProductComparisons].
+     */
+    val productValuesFreshFor: Duration = ProductComparisons.VALUES_FRESH_FOR,
     /** Username that takes over the data from before accounts; unset: the first account to log in. */
     val owner: String? = null,
     /** Where per-account files (cooking repo clones) go. */
@@ -154,6 +159,7 @@ data class ServerConfig(
                 oidcGroup = env["MEALPLANNER_OIDC_GROUP"]?.trim()?.takeIf { it.isNotEmpty() },
                 loginLifetime = env["MEALPLANNER_LOGIN_DAYS"]?.takeIf { it.isNotBlank() }?.let(::days) ?: ServerLogins.LIFETIME,
                 productFreshFor = env["MEALPLANNER_PRODUCT_DAYS"]?.takeIf { it.isNotBlank() }?.let(::days) ?: ProductComparisons.FRESH_FOR,
+                productValuesFreshFor = env["MEALPLANNER_PRODUCT_VALUES_DAYS"]?.takeIf { it.isNotBlank() }?.let(::days) ?: ProductComparisons.VALUES_FRESH_FOR,
                 owner = env["MEALPLANNER_OWNER"]?.takeIf { it.isNotBlank() },
                 androidCertificates = env["MEALPLANNER_ANDROID_CERTS"].orEmpty().split(',', ' ').map { it.trim() }.filter { it.isNotEmpty() },
                 dataDir = dataDir,
@@ -210,7 +216,7 @@ fun Application.module(
     val offers = priceScope.offers
     val prices = priceScope.prices
     // The stores' products compared by their values, stored for every account; fetched in the server's scope (this).
-    val comparisons = ProductComparisons(ProductSearchStore(database), productSources, config.productFreshFor, this, now)
+    val comparisons = ProductComparisons(ProductSearchStore(database), productSources, config.productFreshFor, config.productValuesFreshFor, this, now)
     // The accounts, which belong to none, and logging in.
     val users = AccountStore(database)
     val logins = Logins(users)

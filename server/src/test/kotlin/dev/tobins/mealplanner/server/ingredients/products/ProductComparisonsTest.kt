@@ -64,7 +64,7 @@ class ProductComparisonsTest {
     @AfterTest
     fun stop() = scope.cancel()
 
-    private fun comparisons(vararg sources: ProductSource) = ProductComparisons(ProductSearchStore(db), sources.toList(), Duration.ofDays(7), scope) { now }
+    private fun comparisons(vararg sources: ProductSource) = ProductComparisons(ProductSearchStore(db), sources.toList(), Duration.ofDays(7), Duration.ofDays(90), scope) { now }
 
     /** AH as it answered for "drinkyoghurt", with the price and picture its search gives (the recording left them out). */
     private val recorded = RecordedSources().apply {
@@ -155,9 +155,74 @@ class ProductComparisonsTest {
 
         now += Duration.ofSeconds(1)
         val again = comparisons.compare(alice, "drinkyoghurt")
-        assertEquals(2 * calls, ahCalls().size, "the search and every product's values again: all are as old")
+        assertEquals(listOf("/mobile-services/product/search/v2"), ahCalls().drop(calls), "the search again, and no call per product: their values are kept")
         assertEquals(listOf(StoreSearch(Store.AH, now.toString())), again.stores)
+        assertEquals(first.products.map { it.fetchedAt }, again.products.map { it.fetchedAt }, "the values as stored")
+    }
+
+    @Test
+    fun aWordAskedAgainEightDaysLaterFetchesNoValuesAndTakesTheNewPrice() = runBlocking {
+        val comparisons = comparisons(recorded.ah)
+        comparisons.compare(alice, "drinkyoghurt")
+        recorded.requests.clear()
+        recorded.ahEdit = { it.replace("\"webshopId\": 61758,", "\"webshopId\": 61758, \"priceBeforeBonus\": 1.49,") }
+
+        now += Duration.ofDays(8)
+        val again = comparisons.compare(alice, "drinkyoghurt")
+
+        assertEquals(listOf("/mobile-services/product/search/v2"), ahCalls())
+        assertEquals(1.49, again.products.first().priceEur)
+    }
+
+    @Test
+    fun afterNinetyOneDaysTheProductsValuesAreFetchedAgain() = runBlocking {
+        val comparisons = comparisons(recorded.ah)
+        comparisons.compare(alice, "drinkyoghurt")
+        val calls = ahCalls().size
+
+        now += Duration.ofDays(89)
+        comparisons.compare(alice, "drinkyoghurt")
+        assertEquals(calls + 1, ahCalls().size, "within the 90 days: the search only")
+
+        now += Duration.ofDays(8)
+        val again = comparisons.compare(alice, "drinkyoghurt")
+        assertEquals(calls + 1 + calls, ahCalls().size, "the search and every product's values")
         assertTrue(again.products.all { it.fetchedAt == now.toString() })
+    }
+
+    @Test
+    fun aFailedFetchOfValuesGivesTheKeptOnesWithTheNewListAndNoFailure() = runBlocking {
+        val comparisons = comparisons(recorded.ah)
+        val stored = comparisons.compare(alice, "drinkyoghurt")
+        val fetched = now
+        now += Duration.ofDays(91)
+        recorded.ahEdit = { it.replace("\"webshopId\": 61758,", "\"webshopId\": 61758, \"priceBeforeBonus\": 1.49,") }
+        recorded.ahGraphqlStatus = HttpStatusCode.ServiceUnavailable
+
+        val answer = comparisons.compare(alice, "drinkyoghurt")
+
+        assertEquals(listOf(StoreSearch(Store.AH, now.toString())), answer.stores, "the list is fresh and complete: not failed")
+        assertEquals(stored.products.map { it.per100 }, answer.products.map { it.per100 }, "the kept values")
+        assertTrue(answer.products.all { it.fetchedAt == fetched.toString() }, "and their own age")
+        assertEquals(1.49, answer.products.first().priceEur, "the new list's price")
+        // Asked again within the week it is answered as stored, and the values are tried again at the next list after it.
+        recorded.requests.clear()
+        recorded.ahGraphqlStatus = null
+        now += Duration.ofDays(8)
+        comparisons.compare(alice, "drinkyoghurt")
+        assertEquals(12, ahCalls().size, "the search and the values the failed fetch did not ask for")
+    }
+
+    @Test
+    fun aFailedFetchOfValuesOfAProductWithNoneStoredFailsTheWord() = runBlocking {
+        val store = FakeSource()
+        val comparisons = comparisons(store)
+        store.failingValues = true
+
+        val answer = comparisons.compare(alice, "wraps")
+
+        assertEquals(listOf(StoreSearch(Store.AH, null, StoreSearchProblem.FAILED)), answer.stores)
+        assertEquals(emptyList(), answer.products)
     }
 
     @Test
@@ -230,6 +295,21 @@ class ProductComparisonsTest {
     }
 
     @Test
+    fun aNewWordAskedOfEachStoreInARequestOfItsOwnCountsOnce() = runBlocking {
+        val comparisons = comparisons(FakeSource(), FakeSource(Store.JUMBO))
+        repeat(ProductComparisons.NEW_WORDS_PER_MINUTE) {
+            assertNull(comparisons.compare(alice, "word $it", listOf(Store.AH)).stores.single().problem)
+            assertNull(comparisons.compare(alice, "word $it", listOf(Store.JUMBO)).stores.single().problem, "the second request of word $it")
+        }
+        val third = comparisons.compare(alice, "word 0", listOf(Store.AH, Store.JUMBO))
+        assertEquals(listOf(null, null), third.stores.map { it.problem }, "a third request for the word costs nothing")
+
+        val sixth = comparisons.compare(alice, "word 5", listOf(Store.AH))
+        assertEquals(StoreSearchProblem.TOO_MANY_SEARCHES, sixth.stores.single().problem, "five words used the five")
+        assertEquals(StoreSearchProblem.TOO_MANY_SEARCHES, comparisons.compare(alice, "word 5", listOf(Store.JUMBO)).stores.single().problem)
+    }
+
+    @Test
     fun aNewWordTwoAccountsAskAtOnceIsFetchedOnce() = runBlocking {
         val gate = CompletableDeferred<Unit>()
         val store = FakeSource(gate = gate)
@@ -266,7 +346,7 @@ class ProductComparisonsTest {
     }
 
     @Test
-    fun listsNotFetchedForAMonthAfterTheTimeGoWithTheProductsOnlyTheyHad() = runBlocking {
+    fun listsNotFetchedForAMonthAfterTheTimeGoButTheirProductsStayWhileTheirValuesAreKept() = runBlocking {
         val store = FakeSource()
         val comparisons = comparisons(store)
         comparisons.compare(alice, "wraps")
@@ -280,8 +360,25 @@ class ProductComparisonsTest {
         val gone = comparisons.compare(alice, "wraps")
         assertEquals(listOf(StoreSearch(Store.AH, null, StoreSearchProblem.FAILED)), gone.stores)
         assertEquals(emptyList(), gone.products)
-        assertEquals(emptyList(), db.productSearchQueries.selectValuesFetchedAt("AH", listOf("wraps-1", "wraps-2")).executeAsList(), "its products are gone")
+        assertEquals(2, db.productSearchQueries.selectValuesFetchedAt("AH", listOf("wraps-1", "wraps-2")).executeAsList().size, "its products stay: their values are younger than 90 days")
         assertEquals(2, db.productSearchQueries.selectListed("AH", "kwark").executeAsList().size)
+    }
+
+    @Test
+    fun theCleaningUpKeepsAnUnlistedProductWhoseValuesAreYoungAndRemovesAnOlderOne() = runBlocking {
+        val comparisons = comparisons(FakeSource())
+        comparisons.compare(alice, "wraps")
+        now += Duration.ofDays(60)
+        comparisons.compare(alice, "kwark")
+        val ids = listOf("wraps-1", "wraps-2")
+        assertEquals(0, db.productSearchQueries.selectListed("AH", "wraps").executeAsList().size, "no list names the products any more")
+        assertEquals(ids, db.productSearchQueries.selectValuesFetchedAt("AH", ids).executeAsList().map { it.productId }, "values of 60 days: kept")
+
+        now += Duration.ofDays(31)
+        comparisons.compare(alice, "melk")
+
+        assertEquals(emptyList(), db.productSearchQueries.selectValuesFetchedAt("AH", ids).executeAsList(), "values of 91 days and on no list: removed")
+        assertEquals(2, db.productSearchQueries.selectValuesFetchedAt("AH", listOf("kwark-1", "kwark-2")).executeAsList().size)
     }
 
     /**
@@ -323,15 +420,18 @@ class ProductComparisonsTest {
      * the words it was asked for, [calls] when each call started and ended (nanoseconds); with [gate] a list waits for it.
      */
     private class FakeSource(
+        override val store: Store = Store.AH,
         override val pause: Duration = Duration.ZERO,
         private val gate: CompletableDeferred<Unit>? = null,
     ) : ProductSource {
-        override val store = Store.AH
         val lists: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
         val calls: MutableList<Pair<Long, Long>> = java.util.Collections.synchronizedList(mutableListOf())
 
         @Volatile
         var failing = false
+
+        @Volatile
+        var failingValues = false
 
         override suspend fun list(word: String): List<StoreListing> = timed {
             lists += word
@@ -341,6 +441,7 @@ class ProductComparisonsTest {
         }
 
         override suspend fun values(listing: StoreListing): ProductValues = timed {
+            check(!failingValues) { "The store does not answer" }
             ProductValues(FoodBasis.PER_100_G, Nutrition(250.0, 8.0, 5.0, 1.0, 40.0, 2.0, 3.0, 400.0), Pieces(PackSize(grams = 320.0), 8, PackSize(grams = 40.0)))
         }
 

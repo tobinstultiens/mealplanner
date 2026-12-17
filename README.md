@@ -622,13 +622,18 @@ other's products (its `problem` says so). A name that is no store, or an empty o
 
 What a store answered is stored on the server for every account and holds nothing of one. A word asked again within
 `MEALPLANNER_PRODUCT_DAYS` (7 unless set) is answered from what is stored without asking the store; older, it is fetched
-again while the person waits, and a product whose values were fetched within that time for another word is not asked for
-again. When a store fails, the answer gives its stored list with its `fetchedAt`, however old, and `problem` `failed`;
-with nothing stored only the problem. One account starts at most 5 fetches of new words a minute; a word beyond that is
-answered as stored, with `too_many_searches`, and a word another account is fetching at that moment is waited for,
-fetched once, and costs nothing. A new word costs AH one search and one call per product not stored within the time
-(up to 16 calls, half a second apart: about 10 to 15 seconds) and Jumbo one call, at least a second after the
-one before; a store's fetch of one word is given up after 2 minutes,
+again while the person waits: the list, the prices and the promotions. A product's nutrition values are kept longer,
+`MEALPLANNER_PRODUCT_VALUES_DAYS` (90 unless set), for whichever word lists the product: a word asked again after the
+week costs AH one search and a call only for the products new on the list or whose values are older than that, and
+Jumbo one call, whose tables replace the kept ones. When a store fails, the answer gives its stored list with its
+`fetchedAt`, however old, and `problem` `failed`; with nothing stored only the problem. When the list came but a call
+for a product's values failed, the products with older values stored keep them, the new list is stored, and the store
+is not said to have failed (each product's `fetchedAt` shows the age of its values); a product with none stored fails
+the word. One account starts at most 5 new words a minute, a word counting once however many requests ask it (the app may
+ask each store on its own); a word beyond that is answered as stored, with `too_many_searches`, and a word another
+account is fetching at that moment is waited for, fetched once, and costs nothing. A new word costs AH one search and
+one call per product not stored within the values' time (up to 16 calls, half a second apart: about 10 to 15 seconds)
+and Jumbo one call, at least a second after the one before; a store's fetch of one word is given up after 2 minutes,
 and words at one store are fetched one at a time, so a request can wait for the words asked just before it too. The
 calls and the politeness kept: `docs/data-sources.md`, "Comparing a food's products"; what is stored and how to empty it:
 `docs/deploy.md`, "Products stored for the comparison".
@@ -1656,6 +1661,7 @@ installed side by side: they share the application id but not the signing key.
 | `MEALPLANNER_OIDC_CLIENT_ID` | `mealplanner` | The app's client id at the issuer |
 | `MEALPLANNER_OIDC_GROUP` | unset | Only accounts whose access token lists this group (`groups` claim) may use the server; unset: every account of the issuer. Switch it on only as `docs/deploy.md`, "Who may use it", says, or people are locked out |
 | `MEALPLANNER_PRODUCT_DAYS` | `7` | How long the stores' products fetched for a word in the comparison are answered without asking the store again, in whole days (1 or more; anything else stops the server at start). Older, they are fetched again when the word is asked. See "Comparing a food's products (server)" |
+| `MEALPLANNER_PRODUCT_VALUES_DAYS` | `90` | How long a product's nutrition values in the comparison are kept and not fetched again, in whole days (1 or more; anything else stops the server at start). Older, they are fetched again at the next word that lists the product. See "Comparing a food's products (server)" |
 | `MEALPLANNER_LOGIN_DAYS` | `90` | How long the server's own login of a device lasts since it was last used, in whole days (1 or more; anything else stops the server at start). Every use renews it. See "The server's own login" and `docs/deploy.md`, "How long a login lasts, and ending one", for how the owner ends an account's logins |
 | `MEALPLANNER_OWNER` | unset | Username that claims the data from before accounts; unset: the first login |
 | `MEALPLANNER_ANDROID_CERTS` | unset | SHA-256 fingerprints of the app's signing certificates, for `assetlinks.json` |
