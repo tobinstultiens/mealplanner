@@ -238,6 +238,44 @@ class ScreensKeepPlaceTest {
     }
 
     /**
+     * Issue 695: after a re-created activity the side-by-side sheet cannot be drawn until AH has answered again; back in that
+     * time closes the sheet, not the whole comparison.
+     */
+    @Test
+    fun backBeforeTheStoresAnswerAfterARecreatedActivityClosesTheOpenSheetAndNotTheComparison() {
+        startApp()
+        waitFor("Today")
+        openTab("Shopping")
+        waitFor("Compare products at the stores")
+        compose.onNodeWithText("Compare products at the stores").performClick()
+        await("the search") { compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(hasSetTextAction()).performTextInput("tortilla wraps")
+        compose.onNode(hasSetTextAction()).performImeAction()
+        waitFor("AH Protein wraps")
+        waitFor("Jumbo Low carb wraps 4 stuks")
+        compose.onNodeWithContentDescription("Compare: AH Protein wraps at AH").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Compare: Jumbo Low carb wraps 4 stuks at Jumbo").performScrollTo().performClick()
+        compose.onNodeWithText("Compare 2 side by side").performClick()
+        waitFor("Protein for €1")
+
+        val ahAnswers = java.util.concurrent.CountDownLatch(1)
+        backend.ahComparisonAnswer = ahAnswers
+        try {
+            restoration.emulateSavedInstanceStateRestore()
+            waitFor("Jumbo Low carb wraps 4 stuks")
+            assertEquals(0, compose.onAllNodesWithText("Protein for €1").fetchSemanticsNodes().size, "AH has not answered: no table yet")
+            compose.runOnUiThread { dispatcher!!.onBackPressed() }
+            compose.waitForIdle()
+            compose.onNode(hasSetTextAction(), useUnmergedTree = true).assertTextContains("tortilla wraps")
+        } finally {
+            ahAnswers.countDown()
+        }
+        waitFor("AH Protein wraps")
+        waitFor("Compare 2 side by side")
+        assertEquals(0, compose.onAllNodesWithText("Protein for €1").fetchSemanticsNodes().size, "the sheet was closed by back")
+    }
+
+    /**
      * Issue 682: the comparison opened from a recipe's search keeps its place and the editor's draft when Android re-creates
      * the activity; Back closes the product's sheet first, then the comparison, and the search is back with its word.
      */

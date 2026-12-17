@@ -237,6 +237,44 @@ class CompareStateTest {
     }
 
     @Test
+    fun twoProductsWhoseSumsShowTheSamePerPieceAreOrderedByCaloriesAlsoWhenTheSumsDifferBehindTheDecimals() = runTest {
+        // 0.1 + 0.2 is 0.30000000000000004: more than 0.3 as a number, the same as 0.3 as the row shows it.
+        val bigger = product(Store.AH, "11", 300.0, protein = 0.1, fibre = 0.2, pieces = 2, pieceGrams = 100.0)
+        val smaller = product(Store.AH, "12", 100.0, protein = 0.3, fibre = 0.0, pieces = 2, pieceGrams = 100.0)
+        val screen = screen()
+        screen.state.type("wraps")
+        screen.state.search()
+        runCurrent()
+        screen.server.answer(Store.AH, ProductComparison("wraps", listOf(bigger, smaller), listOf(StoreSearch(Store.AH, "2026-12-17T09:00:00Z"))))
+        screen.server.answer(Store.JUMBO, ProductComparison("wraps", emptyList(), listOf(StoreSearch(Store.JUMBO, "2026-12-17T09:00:00Z"))))
+        runCurrent()
+        screen.state.showPerPiece(true)
+        assertTrue(screen.state.perPieceShown)
+        assertEquals(listOf("12", "11"), screen.state.order())
+    }
+
+    @Test
+    fun theLineOfThePriceOrderSaysPer100MlWhenEverythingListedIsADrinkAndElsePer100G() = runTest {
+        fun drink(id: String) = product(Store.AH, id, 40.0, packGrams = null).copy(basis = FoodBasis.PER_100_ML, pack = PackSize(ml = 1000.0))
+        val screen = screen()
+        screen.state.type("cola")
+        screen.state.search()
+        runCurrent()
+        screen.server.answer(Store.AH, ProductComparison("cola", listOf(drink("20"), drink("21")), listOf(StoreSearch(Store.AH, "2026-12-17T09:00:00Z"))))
+        screen.server.answer(Store.JUMBO, ProductComparison("cola", emptyList(), listOf(StoreSearch(Store.JUMBO, "2026-12-17T09:00:00Z"))))
+        runCurrent()
+        val state = screen.state
+        state.sortBy(CompareSort.PRICE)
+        assertEquals(IngredientsMsg.COMPARE_ORDER_PRICE_ML, state.orderLine)
+        state.sortBy(CompareSort.PROTEIN)
+        assertEquals(IngredientsMsg.COMPARE_ORDER_PROTEIN, state.orderLine)
+
+        val mixed = answered().state
+        mixed.sortBy(CompareSort.PRICE)
+        assertEquals(IngredientsMsg.COMPARE_ORDER_PRICE, mixed.orderLine)
+    }
+
+    @Test
     fun aProductOnOfferKeepsItsPromotionTextAndItsRegularPrice() = runTest {
         val offer = plain.onOffer("2e halve prijs bij aankoop van 2 verpakkingen")
         val screen = screen()

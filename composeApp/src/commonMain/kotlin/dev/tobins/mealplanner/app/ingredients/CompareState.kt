@@ -10,6 +10,7 @@ import dev.tobins.mealplanner.api.ProductComparison
 import dev.tobins.mealplanner.api.ProductVerdict
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.StoreSearch
+import dev.tobins.mealplanner.app.Msg
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.Load
@@ -200,6 +201,15 @@ internal class CompareState(
 
     /** Whether the list shows its values per piece: chosen, and offered. */
     val perPieceShown: Boolean get() = perPiece && pieceOffered
+
+    /** Whether the values of the listed products that have values are all per 100 ml (a list of drinks): then the list says so. */
+    val allPerMl: Boolean get() = listed.filter { it.hasValues }.let { it.isNotEmpty() && it.all { p -> p.perMl } }
+
+    /**
+     * The line above the list says what the order is. The price's order names the measure the products have, as the values'
+     * label does: per 100 ml when all of them are drinks, else per 100 g (a mixed list is per 100 g).
+     */
+    val orderLine: Msg get() = if (sort == CompareSort.PRICE && allPerMl) IngredientsMsg.COMPARE_ORDER_PRICE_ML else sort.order
 
     val rows: List<CompareRow> get() = compareRows(listed, sort, perPieceShown)
 
