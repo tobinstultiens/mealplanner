@@ -32,6 +32,9 @@ sealed interface Route {
     /** The Recipes tab's part "Bank": the cooking-site recipes to add to my recipes from. */
     data object Bank : Route
 
+    /** The comparison of the stores' products of a word (issue 680), in front of the Shopping tab. */
+    data object Compare : Route
+
     data object Profile : Route
     data object Settings : Route
 
@@ -45,6 +48,7 @@ sealed interface Route {
             AskAssistant -> "recipes/ask"
             MyRecipes -> "recipes/mine"
             Bank -> "recipes/bank"
+            Compare -> "shopping/compare"
             Profile -> "profile"
             Settings -> "settings"
         }
@@ -70,6 +74,7 @@ fun parseRoute(hash: String): Route {
         parts == listOf("recipes", "ask") -> Route.AskAssistant
         parts == listOf("recipes", "mine") -> Route.MyRecipes
         parts == listOf("recipes", "bank") -> Route.Bank
+        parts == listOf("shopping", "compare") -> Route.Compare
         parts[0] == "recipes" && parts.size == 2 && id != null -> Route.Recipe(id)
         parts[0] == "recipes" && parts.size == 3 && parts[2] == "edit" && id != null -> Route.RecipeEditor(id)
         else -> null
@@ -98,6 +103,8 @@ data class OpenScreens(
     val pasting: Boolean = false,
     /** The request to a chat assistant is open (issue 539), in front of the Recipes tab. */
     val asking: Boolean = false,
+    /** The comparison of the stores' products is open (issue 680), in front of the Shopping tab. */
+    val comparing: Boolean = false,
 ) {
     /** The route of what is on screen: the same order of precedence as the screens are drawn in. */
     val route: Route
@@ -106,6 +113,7 @@ data class OpenScreens(
             editing != null -> Route.RecipeEditor(editing.takeIf { it >= 0 })
             pasting -> Route.PasteRecipe
             asking -> Route.AskAssistant
+            comparing -> Route.Compare
             profile -> Route.Profile
             recipeId != null -> Route.Recipe(recipeId)
             tab == Tab.RECIPES && recipesPart == RecipesPart.MINE -> Route.MyRecipes
@@ -132,6 +140,7 @@ fun Route.openScreens(): OpenScreens = when (this) {
     Route.AskAssistant -> OpenScreens(tab = Tab.RECIPES, asking = true)
     Route.MyRecipes -> OpenScreens(tab = Tab.RECIPES, recipesPart = RecipesPart.MINE)
     Route.Bank -> OpenScreens(tab = Tab.RECIPES, recipesPart = RecipesPart.BANK)
+    Route.Compare -> OpenScreens(tab = Tab.SHOPPING, comparing = true)
     Route.Profile -> OpenScreens(tab = Tab.PROGRESS, profile = true)
     Route.Settings -> OpenScreens(settings = true)
 }

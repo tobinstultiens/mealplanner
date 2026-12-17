@@ -80,6 +80,9 @@ import dev.tobins.mealplanner.app.accounts.ServerSettingsScreen
 import dev.tobins.mealplanner.app.accounts.Session
 import dev.tobins.mealplanner.app.accounts.saveSession
 import dev.tobins.mealplanner.app.ingredients.BarcodeScanner
+import dev.tobins.mealplanner.app.ingredients.CompareScreen
+import dev.tobins.mealplanner.app.ingredients.CompareSheet
+import dev.tobins.mealplanner.app.ingredients.CompareState
 import dev.tobins.mealplanner.app.ingredients.FoodSource
 import dev.tobins.mealplanner.app.ingredients.LabelPhotoReader
 import dev.tobins.mealplanner.app.ingredients.NewFoodScreen
@@ -193,8 +196,17 @@ private fun excludedOffers(api: ApiClient) {
 private fun shopping(api: ApiClient) {
     val scope = rememberCoroutineScope()
     val session = remember { ShoppingSession(scope, api.shoppingServer(), ShoppingCache(MemorySettingsStorage())) }
-    ShoppingScreen(session)
+    ShoppingScreen(session, onCompare = {})
 }
+
+/** The comparison with "tortilla wraps" asked, both stores switched on. */
+private val comparing = CompareState.Place(typed = "tortilla wraps", word = "tortilla wraps")
+
+/** The comparison with three products ticked (the protein wraps, the long-named wholegrain and the low carb) and put side by side. */
+private val sideBySide = comparing.copy(ticked = listOf("AH:441215", "JUMBO:81319ZK", "JUMBO:778049ZK"), sheet = CompareSheet.SideBySide)
+
+@Composable
+private fun compare(api: ApiClient, place: CompareState.Place = comparing) = CompareScreen(api, onBack = {}, start = place)
 
 /** A saved profile with its own targets, for the profile screen, and the planner's fields it no longer shows (issue 478). */
 private val sampleProfile = Profile(
@@ -506,6 +518,27 @@ enum class Shot(
     SHOPPING_NL(dutch = true, heightDp = 1500, content = { api, _ -> shopping(api) }),
     SHOPPING_X2(fontScale = 2.0f, heightDp = 3000, content = { api, _ -> shopping(api) }),
     SHOPPING_EMPTY(emptyWeek = true, content = { api, _ -> shopping(api) }),
+    // The comparison of the stores' products of a word (issue 680): the list, with AH still being asked, per piece, the
+    // side-by-side table of three ticked products and a product's sheet, in English and Dutch; the list in Dutch at twice the font.
+    COMPARE(heightDp = 1500, shows = "AH Protein wraps", content = { api, _ -> compare(api) }),
+    COMPARE_NL(dutch = true, heightDp = 1500, shows = "AH Protein wraps", content = { api, _ -> compare(api) }),
+    COMPARE_NL_X2(dutch = true, fontScale = 2.0f, heightDp = 3200, shows = "AH Protein wraps", content = { api, _ -> compare(api) }),
+    COMPARE_ASKING(
+        heightDp = 1100, shows = "Jumbo Low carb wraps", setup = { it.ahComparisonAnswer = java.util.concurrent.CountDownLatch(1) },
+        content = { api, _ -> compare(api) },
+    ),
+    COMPARE_ASKING_NL(
+        dutch = true, heightDp = 1100, shows = "Jumbo Low carb wraps", setup = { it.ahComparisonAnswer = java.util.concurrent.CountDownLatch(1) },
+        content = { api, _ -> compare(api) },
+    ),
+    COMPARE_PER_PIECE(heightDp = 1500, shows = "AH Protein wraps", content = { api, _ -> compare(api, comparing.copy(perPiece = true)) }),
+    COMPARE_SIDE_BY_SIDE(inApp = true, heightDp = 900, shows = "Protein for €1", content = { api, _ -> compare(api, sideBySide) }),
+    COMPARE_SIDE_BY_SIDE_NL(inApp = true, dutch = true, heightDp = 900, shows = "Eiwit voor €1", content = { api, _ -> compare(api, sideBySide) }),
+    COMPARE_PRODUCT(inApp = true, heightDp = 900, shows = "Save to my foods", content = { api, _ -> compare(api, comparing.copy(sheet = CompareSheet.Product("AH:441215"))) }),
+    COMPARE_PRODUCT_NL(
+        inApp = true, dutch = true, heightDp = 900, shows = "Opslaan in mijn producten",
+        content = { api, _ -> compare(api, comparing.copy(sheet = CompareSheet.Product("AH:441215"))) },
+    ),
     // The Recipes tab's part "My recipes" (issue 533): the search, the filters with their counts, and a row per recipe with its
     // photo or the picture's ground, its numbers or why it is not ranked, and this week's saving. In both languages, with two
     // recipes ticked, and with "To check" chosen.

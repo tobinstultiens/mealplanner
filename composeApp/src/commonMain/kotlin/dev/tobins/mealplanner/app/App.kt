@@ -40,6 +40,7 @@ import dev.tobins.mealplanner.app.accounts.ProfileScreen
 import dev.tobins.mealplanner.app.accounts.ServerSettingsScreen
 import dev.tobins.mealplanner.app.accounts.loggedOut
 import dev.tobins.mealplanner.app.accounts.session
+import dev.tobins.mealplanner.app.ingredients.CompareScreen
 import dev.tobins.mealplanner.app.recipes.LocalRecipeImages
 import dev.tobins.mealplanner.app.recipes.PasteRecipeScreen
 import dev.tobins.mealplanner.app.recipes.AnswersOpened
@@ -213,6 +214,8 @@ fun App(
     // "Ask Claude or ChatGPT" (issue 539) is open, in front of the Recipes tab; and the answers it opened, by their hashes, so
     // that a copied answer opens once also over a later request.
     var asking by rememberSaveable { mutableStateOf(start.asking) }
+    // The comparison of the stores' products (issue 680) is open, in front of the Shopping tab.
+    var comparing by rememberSaveable { mutableStateOf(start.comparing) }
     val answersOpened = rememberSaveable(saver = AnswersOpened.Saver) { AnswersOpened() }
     // The recipe a new editor starts filled with (openPasted); only read when the editor is made, which then keeps it itself,
     // so it need not outlive the activity.
@@ -251,6 +254,7 @@ fun App(
         editing?.let { add("editor:$it") }
         if (pasting) add("paste")
         if (asking) add("ask")
+        if (comparing) add("compare")
         openRecipeId?.let { add("recipe:$it") }
         if (profileOpen) add("profile")
     }
@@ -274,7 +278,7 @@ fun App(
         wasLoggedIn = loggedIn
     }
     // The address follows the open screen, so that a reload comes back to it.
-    val open = OpenScreens(tab, openRecipeId, editing, profileOpen, serverOpen, recipesPart, pasting, asking)
+    val open = OpenScreens(tab, openRecipeId, editing, profileOpen, serverOpen, recipesPart, pasting, asking, comparing)
 
     /**
      * Opens the editor on a new recipe filled from [recipe] and not saved (issue 536), in place of the paste screen: what
@@ -317,6 +321,7 @@ fun App(
         editing = now.editing
         pasting = now.pasting
         asking = now.asking
+        comparing = now.comparing
         profileOpen = now.profile
         serverOpen = now.settings
         recipesPart = now.recipesPart
@@ -329,7 +334,7 @@ fun App(
      * is open when it is called, not the [open] of that composition (a form opened after the start would not be there).
      */
     fun openFromOutside(route: Route): OpenScreens =
-        OpenScreens(tab, openRecipeId, editing, profileOpen, serverOpen, recipesPart, pasting, asking)
+        OpenScreens(tab, openRecipeId, editing, profileOpen, serverOpen, recipesPart, pasting, asking, comparing)
             .opening(route.openScreens(), keepTyping = unsaved.dirty).also(::show)
 
     LaunchedEffect(openings) {
@@ -530,6 +535,9 @@ fun App(
                     asking -> screenStates.SaveableStateProvider("ask") {
                         AskAssistantScreen(api, answersOpened, storage, onFound = ::openPasted, onClose = { asking = false })
                     }
+                    comparing -> screenStates.SaveableStateProvider("compare") {
+                        CompareScreen(api, onBack = { comparing = false })
+                    }
                     profileOpen -> screenStates.SaveableStateProvider("profile") {
                         ProfileScreen(api, onBack = { profileOpen = false })
                     }
@@ -577,7 +585,7 @@ fun App(
                                     onOpenRecipe = { openRecipeId = it },
                                     onOpenRecipes = { tab = Tab.RECIPES; recipesPart = RecipesPart.WEEK },
                                 )
-                                Tab.SHOPPING -> ShoppingScreen(shopping)
+                                Tab.SHOPPING -> ShoppingScreen(shopping, onCompare = { comparing = true })
                                 Tab.RECIPES -> RecipesTab(
                                     api,
                                     shops = accountShops.stores,

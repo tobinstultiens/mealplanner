@@ -1,6 +1,7 @@
 package dev.tobins.mealplanner.app.ingredients
 
 import dev.tobins.mealplanner.app.Msg
+import dev.tobins.mealplanner.app.Plural
 
 /** The texts of products and foods, in English and Dutch side by side. */
 enum class IngredientsMsg(override val english: String, override val dutch: String) : Msg {
@@ -202,5 +203,95 @@ enum class IngredientsMsg(override val english: String, override val dutch: Stri
     NEW_FOOD_BARCODE_TAKEN_TEXT("This barcode already belongs to your food “{0}”.", "Deze streepjescode hoort al bij je product “{0}”."),
     NEW_FOOD_MOVE_BARCODE("Move it to the new food", "Naar het nieuwe product verplaatsen"),
     NEW_FOOD_OPEN_TAKEN("Open that food", "Dat product openen"),
+
+    // --- The comparison of the stores' products of a word (issue 680); store names are names, not translated
+    COMPARE_TITLE("Compare products", "Producten vergelijken"),
+    COMPARE_SEARCH_FIELD("Search a food at the stores", "Zoek een product bij de winkels"),
+    COMPARE_SEARCH_EXAMPLE("tortilla wrap, yoghurt, bread", "tortillawrap, yoghurt, brood"),
+
+    // --- Per 100 g or per piece; the word of a piece is the general one ("Per wrap" in the design is an example)
+    COMPARE_PER_100_G("Per 100 g", "Per 100 g"),
+    COMPARE_PER_100_ML("Per 100 ml", "Per 100 ml"),
+    COMPARE_PER_PIECE("Per piece", "Per stuk"),
+
+    // --- The sorts and the order they give
+    COMPARE_SORT_MIX("Best mix", "Beste mix"),
+    COMPARE_SORT_PROTEIN("Protein", "Eiwit"),
+    COMPARE_SORT_CALORIES("Calories", "Calorieën"),
+    COMPARE_SORT_FIBRE("Fibre", "Vezels"),
+    COMPARE_SORT_PRICE("Price", "Prijs"),
+    COMPARE_ORDER_MIX("most protein and fibre for the calories first", "meeste eiwit en vezels voor de calorieën eerst"),
+    COMPARE_ORDER_PROTEIN("most protein first", "meeste eiwit eerst"),
+    COMPARE_ORDER_CALORIES("fewest calories first", "minste calorieën eerst"),
+    COMPARE_ORDER_FIBRE("most fibre first", "meeste vezels eerst"),
+    COMPARE_ORDER_PRICE("cheapest per 100 g first", "goedkoopst per 100 g eerst"),
+    COMPARE_NOTHING_YET("Nothing to show yet", "Nog niets te zien"),
+
+    // --- What the list says when it has nothing, or a store has not answered as it should
+    COMPARE_START("Type a food to see what AH and Jumbo sell, with the numbers of each.", "Typ een product om te zien wat AH en Jumbo verkopen, met de cijfers van elk."),
+    COMPARE_STORES_OFF("Both stores are switched off. Switch one on to see its products.", "Beide winkels staan uit. Zet er een aan om de producten te zien."),
+    COMPARE_NOTHING_FOUND("Nothing found for “{0}”.", "Niets gevonden voor “{0}”."),
+    COMPARE_ASKING(
+        "Still asking {0}. A word it was not asked before can take 15 seconds.",
+        "{0} wordt nog gevraagd. Een woord dat nog niet eerder gevraagd is, kan 15 seconden duren.",
+    ),
+    COMPARE_STORE_FAILED("{0} could not be asked: {1}", "{0} kon niet gevraagd worden: {1}"),
+    COMPARE_STORE_NO_ANSWER("{0} did not answer.", "{0} gaf geen antwoord."),
+    COMPARE_STORE_BUSY("Too many new words this minute: ask {0} again in a moment.", "Te veel nieuwe woorden deze minuut: vraag {0} zo opnieuw."),
+    COMPARE_STORE_OLD("{0} did not answer: its products are as of {1}.", "{0} gaf geen antwoord: de producten zijn van {1}."),
+    COMPARE_STORE_OLD_BUSY("Too many new words this minute: {0}'s products are as of {1}.", "Te veel nieuwe woorden deze minuut: de producten van {0} zijn van {1}."),
+    COMPARE_RETRY("Try again", "Opnieuw"),
+
+    // --- A product's row
+    COMPARE_KCAL("kcal", "kcal"),
+    COMPARE_PROTEIN("protein", "eiwit"),
+    COMPARE_FIBRE("fibre", "vezels"),
+    COMPARE_NO_VALUES("No nutrition values known", "Geen voedingswaarden bekend"),
+    COMPARE_NO_PIECE("{0}: weight of one piece not known", "{0}: gewicht van één stuk onbekend"),
+    COMPARE_IN_YOUR_FOODS("In your foods", "In je producten"),
+    COMPARE_NOT_KNOWN("{0} not known", "{0} onbekend"),
+    COMPARE_BEST_IN_LIST("{0}, the best in the list", "{0}, de beste van de lijst"),
+    COMPARE_TICK("Compare: {0} at {1}", "Vergelijken: {0} bij {1}"),
+    COMPARE_TICK_HINT(
+        "Tick two or three with the plus to put them side by side. Green numbers are the best in the list.",
+        "Vink er twee of drie aan met de plus om ze naast elkaar te zetten. Groene getallen zijn de beste van de lijst.",
+    ),
+    COMPARE_COMPARE_SIDE_BY_SIDE("Compare {0} side by side", "{0} naast elkaar vergelijken"),
+
+    // --- The side-by-side table
+    COMPARE_SIDE_BY_SIDE("Side by side", "Naast elkaar"),
+    COMPARE_LINE_PROTEIN("Protein", "Eiwit"),
+    COMPARE_LINE_FIBRE("Fibre", "Vezels"),
+    COMPARE_LINE_CARBS("Carbs", "Koolhydraten"),
+    COMPARE_LINE_FAT("Fat", "Vet"),
+    COMPARE_LINE_PACK("Pack", "Pak"),
+    COMPARE_LINE_PROTEIN_PER_EURO("Protein for €1", "Eiwit voor €1"),
+    COMPARE_OPEN("Open", "Openen"),
+    COMPARE_OPEN_NAMED("Open {0}", "{0} openen"),
+
+    // --- A product's sheet
+    COMPARE_MACROS("{0} kcal · {1} protein · {2} fibre", "{0} kcal · {1} eiwit · {2} vezels"),
+    COMPARE_MACROS_NO_FIBRE("{0} kcal · {1} protein · fibre not known", "{0} kcal · {1} eiwit · vezels onbekend"),
+    COMPARE_PIECE_OF("Per piece, {0}", "Per stuk, {0}"),
+    COMPARE_PROTEIN_PER_EURO("{0} protein for €1", "{0} eiwit voor €1"),
+    COMPARE_PRICE_PER_100_G("{0} per 100 g", "{0} per 100 g"),
+    COMPARE_PRICE_PER_100_ML("{0} per 100 ml", "{0} per 100 ml"),
+    COMPARE_SAVE_TO_FOODS("Save to my foods", "Opslaan in mijn producten"),
+    COMPARE_CANNOT_SAVE("Without its calories per 100 g or 100 ml it cannot be saved as a food from here.", "Zonder calorieën per 100 g of 100 ml kan het hier niet als product opgeslagen worden."),
+    COMPARE_SAVED("Saved to your foods: {0}", "Opgeslagen in je producten: {0}"),
     ;
+}
+
+/** The texts of products and foods that depend on a count. */
+enum class IngredientsPlural(
+    override val englishOne: String,
+    override val englishOther: String,
+    override val dutchOne: String,
+    override val dutchOther: String,
+) : Plural {
+    /** `{0}` the count, `{1}` the order ("most protein first"). */
+    COMPARE_PRODUCTS("{0} product · {1}", "{0} products · {1}", "{0} product · {1}", "{0} producten · {1}"),
+
+    /** `{0}` the count, `{1}` the weight of one ("40 g"). */
+    COMPARE_PIECES_OF("{0} piece of {1}", "{0} pieces of {1}", "{0} stuk van {1}", "{0} stuks van {1}"),
 }

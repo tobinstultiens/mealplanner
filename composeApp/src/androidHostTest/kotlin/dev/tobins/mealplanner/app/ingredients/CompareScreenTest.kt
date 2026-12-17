@@ -1,0 +1,124 @@
+package dev.tobins.mealplanner.app.ingredients
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import dev.tobins.mealplanner.api.IngredientInput
+import dev.tobins.mealplanner.app.ApiClient
+import dev.tobins.mealplanner.app.FakeBackend
+import dev.tobins.mealplanner.app.LocalStrings
+import dev.tobins.mealplanner.app.Strings
+import kotlinx.serialization.json.Json
+import org.junit.After
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.util.concurrent.CountDownLatch
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** The comparison of the stores' products (issue 680) on the fake server: a word typed and searched, the list, two ticked and put side by side. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35])
+class CompareScreenTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val backend = FakeBackend()
+    private val api = ApiClient(backend.settings)
+
+    @After
+    fun tearDown() {
+        backend.ahComparisonAnswer?.countDown()
+        api.close()
+        backend.close()
+    }
+
+    private fun show() = compose.setContent {
+        CompositionLocalProvider(LocalStrings provides Strings.English) { CompareScreen(api, onBack = {}) }
+    }
+
+    private fun waitFor(text: String) =
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun search(word: String) {
+        compose.onNode(hasSetTextAction()).performTextInput(word)
+        compose.onNode(hasSetTextAction()).performImeAction()
+    }
+
+    @Test
+    fun aWordTypedListsTheProductsAndTwoTickedAreComparedSideBySide() {
+        show()
+        waitFor("Type a food to see what AH and Jumbo sell")
+        search("tortilla wraps")
+        waitFor("AH Protein wraps")
+        waitFor("Jumbo Low carb wraps 4 stuks")
+        assertTrue(backend.requests.count { it == "GET /api/products/compare" } == 2, "each store asked on its own")
+        waitFor("7 products · most protein and fibre for the calories first")
+
+        compose.onNodeWithContentDescription("Compare: AH Protein wraps at AH").performScrollTo().performClick()
+        waitFor("Tick two or three")
+        compose.onNodeWithContentDescription("Compare: Jumbo Low carb wraps 4 stuks at Jumbo").performScrollTo().performClick()
+        compose.onNodeWithText("Compare 2 side by side").performClick()
+        waitFor("Protein for €1")
+        waitFor("Carbs")
+        compose.onNodeWithText("Close").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Protein for €1").fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
+    fun oneStoresProductsShowWhileTheOtherIsStillBeingAsked() {
+        val held = CountDownLatch(1)
+        backend.ahComparisonAnswer = held
+        show()
+        search("tortilla wraps")
+        waitFor("Jumbo Low carb wraps 4 stuks")
+        waitFor("Still asking AH")
+        assertTrue(compose.onAllNodesWithText("AH Protein wraps").fetchSemanticsNodes().isEmpty())
+
+        held.countDown()
+        waitFor("AH Protein wraps")
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Still asking AH", substring = true).fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
+    fun saveToMyFoodsSavesTheProductWithItsBarcodeAndShowsItIsOneOfYourFoods() {
+        show()
+        search("tortilla wraps")
+        waitFor("Jumbo Low carb wraps 4 stuks")
+        compose.onNodeWithText("Jumbo Low carb wraps 4 stuks").performScrollTo().performClick()
+        waitFor("Save to my foods")
+        compose.onNodeWithText("Save to my foods").performClick()
+        waitFor("Saved to your foods: Jumbo Low carb wraps 4 stuks")
+        waitFor("In your foods")
+        val sent = backend.changes.single { it.startsWith("POST /api/ingredients") }
+        val input = Json { ignoreUnknownKeys = true }.decodeFromString(IngredientInput.serializer(), sent.substringAfter(' ').substringAfter(' '))
+        assertEquals("8718452012345", input.barcode)
+        assertEquals(214.0, input.label!!.per100.kcal)
+    }
+
+    @Test
+    fun aProductWithoutValuesAndNothingFoundSaySo() {
+        show()
+        search("tortilla wraps")
+        waitFor("AH Maïs tortilla's")
+        waitFor("No nutrition values known")
+        compose.onNode(hasSetTextAction()).performTextReplacement("nothing at all")
+        compose.onNode(hasSetTextAction()).performImeAction()
+        waitFor("Nothing found for “nothing at all”.")
+        assertTrue(compose.onAllNodesWithText("AH Maïs tortilla's").fetchSemanticsNodes().isEmpty())
+    }
+}

@@ -2,6 +2,7 @@ package dev.tobins.mealplanner.app
 
 import dev.tobins.mealplanner.app.accounts.AccountsMsg
 import dev.tobins.mealplanner.app.ingredients.IngredientsMsg
+import dev.tobins.mealplanner.app.ingredients.IngredientsPlural
 import dev.tobins.mealplanner.app.prices.PricesMsg
 import dev.tobins.mealplanner.app.recipes.RecipesMsg
 import dev.tobins.mealplanner.app.recipes.RecipesPlural
@@ -63,5 +64,5 @@ val messageTables: List<List<Msg>> = listOf(
 
 /** Every enum of count-dependent texts, as [messageTables] lists the plain ones. */
 val pluralTables: List<List<Plural>> = listOf(
-    CommonPlural.entries, ShoppingPlural.entries, RecipesPlural.entries,
+    CommonPlural.entries, ShoppingPlural.entries, RecipesPlural.entries, IngredientsPlural.entries,
 )
