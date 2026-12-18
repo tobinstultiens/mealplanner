@@ -1,6 +1,9 @@
 package dev.tobins.mealplanner.server.ingredients.products
 
 import dev.tobins.mealplanner.api.ComparedProduct
+import dev.tobins.mealplanner.api.FoundProduct
+import dev.tobins.mealplanner.api.LabelSource
+import dev.tobins.mealplanner.api.LookupProblem
 import dev.tobins.mealplanner.api.ProductScan
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.StoreSearch
@@ -31,6 +34,9 @@ import kotlin.coroutines.cancellation.CancellationException
  * A scan that has to ask a store counts against the account: at most [SCANS_PER_MINUTE] a minute; beyond that the stores
  * are not asked and say [StoreSearchProblem.TOO_MANY_SEARCHES], and what is stored still answers. The calls run in
  * [scope], the server's, so that a person who stops waiting does not lose what was fetched.
+ *
+ * The label lookup of a barcode finds Jumbo's product here too ([jumboProduct], issue 747), stored, asked and counted as
+ * a scan's, so that what the scan in the shop finds a food's form finds as well.
  */
 class ProductScans(
     private val store: ProductSearchStore,
@@ -59,12 +65,8 @@ class ProductScans(
     suspend fun scan(accountId: Long, code: String?): ProductScan {
         val barcode = barcodeOf(code)
         val at = now()
-        val said = mutableMapOf<Store, Said>()
-        for (source in sources) remembered(source.store, barcode, at)?.let { said[source.store] = it }
-        val toAsk = sources.filter { it.store !in said }
-        val limited = toAsk.isNotEmpty() && !take(accountId, at)
-        if (limited) toAsk.forEach { said[it.store] = Said.Limited }
-        else toAsk.map { it to scope.async { ask(it, barcode) } }.forEach { (source, answer) -> said[source.store] = answer.await() }
+        val said = said(accountId, barcode, sources, at)
+        val limited = Said.Limited in said.values
 
         // The product with values first, as the comparison's ranking would want it; each store's order otherwise.
         val products = sources.mapNotNull { (said[it.store] as? Said.Has)?.product }.sortedBy { it.basis == null }
@@ -82,6 +84,36 @@ class ProductScans(
                 }
             },
         )
+    }
+
+    /**
+     * Jumbo's product of [barcode] (as [ProductFinder.barcodeOf] gives it) for the label lookup of [accountId] (issue 747),
+     * found as a scan finds it, so that Jumbo is asked no more often than the scan asks it: what is stored, else Jumbo,
+     * counting one of the account's scans. With it the problem that kept Jumbo from answering, if any. Neither when the
+     * server does not ask Jumbo, or [barcode] is one a scan refuses (9 to 11 digits): the scan in the shop would not find it.
+     */
+    suspend fun jumboProduct(accountId: Long, barcode: String): Pair<FoundProduct?, String?> {
+        val jumbo = sources.filter { it.store == Store.JUMBO }
+        if (jumbo.isEmpty() || barcode.length !in LENGTHS) return null to null
+        return when (val answer = said(accountId, barcode, jumbo, now()).getValue(Store.JUMBO)) {
+            is Said.Has -> answer.product.found() to null
+            is Said.Hasnt -> null to null
+            Said.Failed -> null to LookupProblem.JUMBO_FAILED
+            Said.Limited -> null to LookupProblem.JUMBO_BUSY
+        }
+    }
+
+    /**
+     * What each of [asked] says of [barcode]: what is stored, else the store itself, the stores side by side. Asking any store
+     * takes one of [accountId]'s scans of the minute; when it has none left, every store not stored is [Said.Limited].
+     */
+    private suspend fun said(accountId: Long, barcode: String, asked: List<BarcodeSource>, at: Instant): Map<Store, Said> {
+        val said = mutableMapOf<Store, Said>()
+        for (source in asked) remembered(source.store, barcode, at)?.let { said[source.store] = it }
+        val toAsk = asked.filter { it.store !in said }
+        if (toAsk.isNotEmpty() && !take(accountId, at)) toAsk.forEach { said[it.store] = Said.Limited }
+        else toAsk.map { it to scope.async { ask(it, barcode) } }.forEach { (source, answer) -> said[source.store] = answer.await() }
+        return said
     }
 
     /** What is stored of [barcode] at [shop] and young enough: its product, else that the store does not have it; null when nothing is. */
@@ -141,6 +173,16 @@ class ProductScans(
             pack = product.pack,
             fetchedAt = at.toString(),
         )
+    }
+
+    /**
+     * [this] store's product as the label lookup gives one ([FoundProduct]), its source the one a food saved from it keeps
+     * ([LabelSource.ofProduct]) and its pack the one a comparison's product is saved with; null when its id is not of its
+     * store's form.
+     */
+    private fun ComparedProduct.found(): FoundProduct? {
+        val source = LabelSource.ofProduct(store, id) ?: return null
+        return FoundProduct(source.toString(), name, brand, basis, per100, pack = pack)
     }
 
     companion object {

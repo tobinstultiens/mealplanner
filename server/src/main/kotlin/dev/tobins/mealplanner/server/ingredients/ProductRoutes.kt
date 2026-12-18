@@ -18,8 +18,9 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.put
 
 /**
- * Looking a product's label up (issue 354): suggestions for the product's form from AH and Open Food Facts, which save
- * nothing and read nothing of the account. Behind the login all the same, so that only accounts make the server ask.
+ * Looking a product's label up (issue 354): suggestions for the product's form from AH and Open Food Facts, and for a
+ * barcode from Jumbo too (issue 747), which save nothing and read nothing of the account. Behind the login all the same,
+ * so that only accounts make the server ask.
  * And the stores' products for a word with their values, to compare them by (issue 678): stored for every account,
  * the account only counting how many new words it asks. `?stores=` leaves a store out, so that an app can ask each store on
  * its own and show the faster one first (issue 679). The answer carries the asking account's verdict on each product
@@ -31,7 +32,12 @@ fun Route.productRoutes(finder: ProductFinder, comparisons: ProductComparisons, 
 
     get("/api/products/ah/{id}") { call.respond(finder.ahProduct(call.parameters["id"], call.request.queryParameters["packOf"])) }
 
-    get("/api/products/barcode/{code}") { call.respond(finder.barcode(call.parameters["code"])) }
+    // A barcode for a food's form: Jumbo, after AH and Open Food Facts, as the scan in the shop finds it (issue 747), which
+    // counts against the account's scans when Jumbo has to be asked.
+    get("/api/products/barcode/{code}") {
+        val accountId = call.accountId
+        call.respond(finder.barcode(call.parameters["code"]) { scans.jumboProduct(accountId, it) })
+    }
 
     get("/api/products/compare") {
         val stores = call.request.queryParameters["stores"]?.let(::storesOf)

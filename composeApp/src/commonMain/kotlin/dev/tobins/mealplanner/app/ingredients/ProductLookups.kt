@@ -8,8 +8,8 @@ import dev.tobins.mealplanner.api.hasValues
 import dev.tobins.mealplanner.app.Strings
 
 /*
- * What the product form says of a lookup (issue 354): the server asks AH and Open Food Facts, and these are its answers
- * in the app's words. Kept apart from the screen so that they are tested without drawing it.
+ * What the product form says of a lookup (issue 354): the server asks AH and Open Food Facts, for a barcode Jumbo too
+ * (issue 747), and these are its answers in the app's words. Kept apart from the screen so that they are tested without drawing it.
  */
 
 /** Open Food Facts' address, given with its values as its licence (ODbL) asks. */
@@ -73,6 +73,8 @@ fun problemText(problem: String, t: Strings): String = t(
         LookupProblem.OFF_FAILED -> IngredientsMsg.LOOKUP_OFF_FAILED
         LookupProblem.OFF_BUSY -> IngredientsMsg.LOOKUP_OFF_BUSY
         LookupProblem.OFF_NOT_CONFIGURED -> IngredientsMsg.LOOKUP_OFF_NOT_CONFIGURED
+        LookupProblem.JUMBO_FAILED -> IngredientsMsg.LOOKUP_JUMBO_FAILED
+        LookupProblem.JUMBO_BUSY -> IngredientsMsg.LOOKUP_JUMBO_BUSY
         else -> IngredientsMsg.LOOKUP_OTHER_PROBLEM
     },
 )

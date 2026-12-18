@@ -35,7 +35,7 @@ suspend fun ApiClient.searchProducts(text: String): ProductSearch = http.get("ap
 suspend fun ApiClient.ahProduct(hit: ProductHit): ProductLookup =
     http.get("api/products/ah/${hit.id}") { hit.packOf?.let { parameter("packOf", it) } }.body()
 
-/** The product of [barcode] (digits only), at AH or else at Open Food Facts. */
+/** The product of [barcode] (digits only), at AH or else at Open Food Facts or Jumbo. */
 suspend fun ApiClient.productByBarcode(barcode: String): ProductLookup = http.get("api/products/barcode/${barcode.encodeURLPathPart()}").body()
 
 /**

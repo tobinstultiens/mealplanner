@@ -1,6 +1,8 @@
 package dev.tobins.mealplanner.server.ingredients.products
 
 import dev.tobins.mealplanner.api.FoodBasis
+import dev.tobins.mealplanner.api.LookupProblem
+import dev.tobins.mealplanner.api.PackSize
 import dev.tobins.mealplanner.api.ProductScan
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.StoreSearch
@@ -24,7 +26,8 @@ import kotlin.test.assertTrue
 /**
  * What a scanned barcode is (issue 708): AH's and Jumbo's recorded answers ([RecordedSources]) for a barcode known at one
  * store, at both, among the stored products only and at none, what is stored and not asked again, a store that fails,
- * Open Food Facts, and the account's limit, on a fake clock. No test reaches a store.
+ * Open Food Facts, and the account's limit, on a fake clock; and Jumbo's product for the label lookup (issue 747), found
+ * the same way. No test reaches a store.
  */
 class ProductScansTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -269,5 +272,59 @@ class ProductScansTest {
         assertEquals("12345670", listed.ean, "the list gives none, the product keeps the scanned one")
         assertEquals("p1", scanning.scan(alice, "12345670").products.single().id)
         assertEquals(1, valuesCalls)
+    }
+
+    private fun jumboProduct(code: String, account: Long = alice) = runBlocking { scans.jumboProduct(account, code) }
+
+    @Test
+    fun theLabelLookupGetsJumbosProductAsTheScanFindsItAndAsksOnlyJumbo() {
+        val (product, problem) = jumboProduct("7311310331276")
+
+        assertNull(problem)
+        assertEquals("jumbo:81319ZK", product!!.source)
+        assertEquals("Santa Maria Tortilla Wraps Medium 8 Stuks 320 g", product.name)
+        assertEquals("Santa Maria", product.brand)
+        assertEquals(FoodBasis.PER_100_G, product.basis)
+        assertEquals(297.0, product.per100.kcal)
+        assertEquals(PackSize(grams = 320.0), product.pack)
+        assertEquals(emptyList(), ahCalls(), "AH is the lookup's own to ask")
+        assertEquals(1, recorded.jumboRequests.size)
+
+        assertEquals("81319ZK", scan("7311310331276", account = 2L).products.single { it.store == Store.JUMBO }.id)
+        assertEquals(1, recorded.jumboRequests.size, "the scan finds what the lookup stored, and the other way round")
+        assertEquals(product to null, jumboProduct("7311310331276", account = 2L))
+        assertEquals(1, recorded.jumboRequests.size)
+    }
+
+    @Test
+    fun theLabelLookupIsToldWhatKeptJumboFromAnsweringAndANotKnownIsRemembered() {
+        recorded.jumboStatus = HttpStatusCode.InternalServerError
+        assertEquals(null to LookupProblem.JUMBO_FAILED, jumboProduct("8726900010537"))
+
+        recorded.jumboStatus = null
+        assertEquals(null to null, jumboProduct("12345670"))
+        assertEquals(null to null, jumboProduct("12345670"))
+        assertEquals(2, recorded.jumboRequests.size, "the failure is asked again, the barcode Jumbo has not got is not")
+    }
+
+    @Test
+    fun theLabelLookupCountsAgainstTheAccountsScansAndBeyondThemJumboIsNotAsked() {
+        val codes = (0 until ProductScans.SCANS_PER_MINUTE - 1).map { "1234567$it" }
+        codes.forEach { scan(it) }
+        assertEquals(null to null, jumboProduct("87654325"))
+        val calls = recorded.requests.size
+
+        assertEquals(null to LookupProblem.JUMBO_BUSY, jumboProduct("8726900010537"))
+        assertEquals(StoreSearchProblem.TOO_MANY_SEARCHES, scan("7311310331276").stores.first().problem)
+        assertEquals(calls, recorded.requests.size, "no call beyond the limit")
+        assertNull(jumboProduct("8726900010537", account = 2L).second, "another account has its own")
+    }
+
+    @Test
+    fun aBarcodeTheScanRefusesOrAServerWithoutJumboAsksNothing() {
+        assertEquals(null to null, jumboProduct("1234567890"))
+        scans = scansOf(recorded.finder(withOff = false), recorded.ah)
+        assertEquals(null to null, jumboProduct("8726900010537"))
+        assertEquals(emptyList(), recorded.requests)
     }
 }

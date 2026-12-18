@@ -1068,14 +1068,19 @@ enum class Shot(
         taps = listOf("Scan barcode" to "The camera is not allowed"),
         content = { api, _ -> ProductScreen(api, null, {}, {}, scanner = refusingScanner) },
     ),
-    // The new-food form (issue 469): a barcode AH knows, with the fibre it could not read marked to check; a barcode neither source
-    // knows, which leads on to the label; and the label typed, in English and Dutch. Light and dark come with every picture.
+    // The new-food form (issue 469): a barcode AH knows, with the fibre it could not read marked to check; a barcode no source
+    // knows, which leads on to the label (also in Dutch, issue 747); and the label typed, in English and Dutch. Light and dark
+    // come with every picture.
     NEW_FOOD_BARCODE(
         heightDp = 1250, fills = listOf("Barcode, 8 to 14 digits" to FakeBackend.FIBRE_UNREAD), taps = listOf("Look up" to "FOUND AT AH"),
         content = { api, _ -> NewFoodScreen(api, FoodSource.BARCODE, { _, _ -> }, {}, scanner = refusingScanner) },
     ),
     NEW_FOOD_BARCODE_UNKNOWN(
         heightDp = 1150, fills = listOf("Barcode, 8 to 14 digits" to "8712345000009"), taps = listOf("Look up" to "NOT FOUND"),
+        content = { api, _ -> NewFoodScreen(api, FoodSource.BARCODE, { _, _ -> }, {}, scanner = refusingScanner) },
+    ),
+    NEW_FOOD_BARCODE_UNKNOWN_NL(
+        dutch = true, heightDp = 1200, fills = listOf("Streepjescode, 8 tot 14 cijfers" to "8712345000009"), taps = listOf("Opzoeken" to "NIET GEVONDEN"),
         content = { api, _ -> NewFoodScreen(api, FoodSource.BARCODE, { _, _ -> }, {}, scanner = refusingScanner) },
     ),
     NEW_FOOD_BARCODE_OPEN(heightDp = 1050, content = { api, _ -> NewFoodScreen(api, FoodSource.BARCODE, { _, _ -> }, {}, scanner = refusingScanner) }),

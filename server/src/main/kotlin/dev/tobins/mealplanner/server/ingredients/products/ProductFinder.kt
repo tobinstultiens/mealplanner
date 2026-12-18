@@ -11,8 +11,9 @@ import kotlin.coroutines.cancellation.CancellationException
 /**
  * Looks a product's label up for the product's form (issue 354): by name and by AH's id at AH, by barcode at AH and then,
  * when AH does not have it or its table cannot be read, at Open Food Facts ([off]; null when the server has no contact
- * for it, and then it is never asked). Saves nothing and reads nothing of an account. A source that fails is said in the
- * answer's problems, never as a failed request: the form is still filled with what there is.
+ * for it, and then it is never asked) and, when neither has values for it, at Jumbo as the caller gives it ([barcode],
+ * issue 747). Saves nothing and reads nothing of an account. A source that fails is said in the answer's problems, never
+ * as a failed request: the form is still filled with what there is.
  *
  * What the app sends is checked before anything is asked ([searchText], [productId], [barcodeOf]): a request that is not
  * one of those is refused with a 400, and only digits or a query parameter reach a source.
@@ -35,10 +36,15 @@ class ProductFinder(private val ah: AhProducts, private val off: OpenFoodFacts?)
     }
 
     /**
-     * The product of a barcode: AH's when it has one with a table that reads, else Open Food Facts' when it has one, else
-     * AH's without values (its name and pack still help); null when neither has it.
+     * The product of a barcode: AH's when it has one with a table that reads, else Open Food Facts' when it has values,
+     * else AH's with some values but no table that reads (as before), else [jumbo]'s when it has values, else AH's,
+     * Open Food Facts' or Jumbo's without values (its name and pack still help); null when none has it.
+     *
+     * [jumbo] gives Jumbo's product of the barcode as the scan in the shop finds it, and what kept Jumbo from answering
+     * (issue 747; [ProductScans.jumboProduct]); not asking it is the default. It is asked last, so that a barcode AH or Open
+     * Food Facts has values for is answered as it was before Jumbo was asked, and Jumbo is not asked for it.
      */
-    suspend fun barcode(code: String?): ProductLookup {
+    suspend fun barcode(code: String?, jumbo: suspend (barcode: String) -> Pair<FoundProduct?, String?> = { null to null }): ProductLookup {
         val barcode = barcodeOf(code)
         val problems = mutableListOf<String>()
         val atAh = attempt("AH barcode") { Found(ah.barcode(barcode)?.let { ah.product(Math.toIntExact(it.id), it.packOf) }) }
@@ -48,8 +54,12 @@ class ProductFinder(private val ah: AhProducts, private val off: OpenFoodFacts?)
         if (ahProduct != null) problems += LookupProblem.AH_NO_TABLE
         val (offProduct, offProblem) = openFoodFacts(barcode)
         offProblem?.let { problems += it }
-        // Open Food Facts' without values helps no more than AH's without values, whose name is the store's.
-        return ProductLookup(offProduct?.takeIf { it.hasValues || ahProduct == null } ?: ahProduct, problems)
+        if (offProduct?.hasValues == true) return ProductLookup(offProduct, problems)
+        if (ahProduct?.hasValues == true) return ProductLookup(ahProduct, problems)
+        val (jumboProduct, jumboProblem) = jumbo(barcode)
+        jumboProblem?.let { problems += it }
+        // A product without values helps by its name and pack only: AH's first, whose name is the store's.
+        return ProductLookup(jumboProduct?.takeIf { it.hasValues } ?: ahProduct ?: offProduct ?: jumboProduct, problems)
     }
 
     /**

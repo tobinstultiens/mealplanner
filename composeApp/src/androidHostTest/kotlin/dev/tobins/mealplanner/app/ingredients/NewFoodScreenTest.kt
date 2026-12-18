@@ -114,7 +114,7 @@ class NewFoodScreenTest {
     @Test
     fun aFormOpenedFromTheScannersNotFoundAsksNothingUntilAnotherBarcodeIsTyped() {
         show(FoodSource.BARCODE, scanned = ScanResult.Read("8712345000009"))
-        waitFor("Neither AH nor Open Food Facts has values")
+        waitFor("AH, Jumbo and Open Food Facts have no values")
         compose.waitForIdle()
 
         systemBack()
@@ -126,7 +126,7 @@ class NewFoodScreenTest {
     @Test
     fun aFormOpenedFromTheScannersNotFoundAsksOnceAnotherBarcodeIsTyped() {
         show(FoodSource.BARCODE, scanned = ScanResult.Read("8712345000009"))
-        waitFor("Neither AH nor Open Food Facts has values")
+        waitFor("AH, Jumbo and Open Food Facts have no values")
         tap("Another barcode")
         type("Barcode, 8 to 14 digits", "8712")
 
@@ -178,7 +178,7 @@ class NewFoodScreenTest {
 
         type("Barcode, 8 to 14 digits", "8712345000009")
         tap("Look up")
-        waitFor("Neither AH nor Open Food Facts has values")
+        waitFor("AH, Jumbo and Open Food Facts have no values")
         tap("Type the label")
 
         waitFor("Copy the table on the pack, per 100 g")
