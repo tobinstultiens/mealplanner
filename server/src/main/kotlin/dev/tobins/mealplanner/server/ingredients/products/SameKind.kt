@@ -43,6 +43,23 @@ internal fun <T> sameKind(store: Store, word: String, products: List<T>, title: 
     }
 }
 
+/**
+ * [products], one store's whole list for [word], without those whose [title] does not hold the word (issue 750): under
+ * "yoghurt" a store also lists a kwark, on the very shelf of the yoghurts, which [sameKind] cannot see. It applies to a
+ * search of one word (of three letters or more, as [sameKind] counts, so "kip a" is "kip") and only where the store's
+ * titles nearly all hold it, at least [TITLE_SHARE_NUMERATOR] of [TITLE_SHARE_DENOMINATOR] of the list: where fewer do
+ * ("wraps" at Jumbo, whose tortillas are not called wraps) the titles say nothing about what the product is, and the
+ * list stays whole. Titles are read as in [sameKind].
+ */
+internal fun <T> titleHoldsWord(word: String, products: List<T>, title: (T) -> String): List<T> {
+    val words = searchWords(word).singleOrNull() ?: return products
+    val holding = products.filter { holdsEvery(title(it), listOf(words)) }
+    return if (holding.size * TITLE_SHARE_DENOMINATOR >= products.size * TITLE_SHARE_NUMERATOR) holding else products
+}
+
+private const val TITLE_SHARE_NUMERATOR = 4
+private const val TITLE_SHARE_DENOMINATOR = 5
+
 /** The most products of a list a stray's shelf holds: a shelf of one or two is not what the list is about. */
 private const val STRAY_SHELF = 2
 
