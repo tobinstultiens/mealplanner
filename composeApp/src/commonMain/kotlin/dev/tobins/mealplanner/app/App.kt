@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import coil3.compose.LocalPlatformContext
 import dev.tobins.mealplanner.api.Me
+import dev.tobins.mealplanner.api.ShoppingExtraInput
 import dev.tobins.mealplanner.recipes.pasted.PastedRecipe
 import dev.tobins.mealplanner.app.accounts.LoginExchange
 import dev.tobins.mealplanner.app.accounts.LoginLauncher
@@ -43,6 +44,7 @@ import dev.tobins.mealplanner.app.accounts.session
 import dev.tobins.mealplanner.app.ingredients.CompareScreen
 import dev.tobins.mealplanner.app.ingredients.CompareState
 import dev.tobins.mealplanner.app.ingredients.CompareUse
+import dev.tobins.mealplanner.app.ingredients.ScanAlternativesScreen
 import dev.tobins.mealplanner.app.recipes.LocalRecipeImages
 import dev.tobins.mealplanner.app.recipes.PasteRecipeScreen
 import dev.tobins.mealplanner.app.recipes.AnswersOpened
@@ -222,6 +224,8 @@ fun App(
     var comparing by rememberSaveable { mutableStateOf(start.comparing) }
     // The row of the shopping list it was opened from (issue 683), whose food a product is put on; none when opened by itself.
     var comparingRow by rememberSaveable(stateSaver = RowComparison.Saver) { mutableStateOf(start.comparingRow) }
+    // The scan in the shop (issue 709) is open, in front of the Shopping tab.
+    var scanning by rememberSaveable { mutableStateOf(start.scanning) }
     val answersOpened = rememberSaveable(saver = AnswersOpened.Saver) { AnswersOpened() }
     // The recipe a new editor starts filled with (openPasted); only read when the editor is made, which then keeps it itself,
     // so it need not outlive the activity.
@@ -262,6 +266,7 @@ fun App(
         if (asking) add("ask")
         // A row's comparison starts at its own word, so it is a screen of its own and not the one opened by itself.
         if (comparing) add(comparingRow?.let { "compare:i${it.ingredientId}" } ?: "compare")
+        if (scanning) add("scan")
         openRecipeId?.let { add("recipe:$it") }
         if (profileOpen) add("profile")
     }
@@ -285,7 +290,7 @@ fun App(
         wasLoggedIn = loggedIn
     }
     // The address follows the open screen, so that a reload comes back to it.
-    val open = OpenScreens(tab, openRecipeId, editing, profileOpen, serverOpen, recipesPart, pasting, asking, comparing, comparingRow)
+    val open = OpenScreens(tab, openRecipeId, editing, profileOpen, serverOpen, recipesPart, pasting, asking, comparing, comparingRow, scanning)
 
     /**
      * Opens the editor on a new recipe filled from [recipe] and not saved (issue 536), in place of the paste screen: what
@@ -330,6 +335,7 @@ fun App(
         asking = now.asking
         comparing = now.comparing
         comparingRow = now.comparingRow
+        scanning = now.scanning
         profileOpen = now.profile
         serverOpen = now.settings
         recipesPart = now.recipesPart
@@ -342,7 +348,7 @@ fun App(
      * is open when it is called, not the [open] of that composition (a form opened after the start would not be there).
      */
     fun openFromOutside(route: Route): OpenScreens =
-        OpenScreens(tab, openRecipeId, editing, profileOpen, serverOpen, recipesPart, pasting, asking, comparing, comparingRow)
+        OpenScreens(tab, openRecipeId, editing, profileOpen, serverOpen, recipesPart, pasting, asking, comparing, comparingRow, scanning)
             .opening(route.openScreens(), keepTyping = unsaved.dirty).also(::show)
 
     LaunchedEffect(openings) {
@@ -550,7 +556,11 @@ fun App(
                             comparingRow = null
                         }
                         if (row == null) {
-                            screenStates.SaveableStateProvider("compare") { CompareScreen(api, onBack = ::close) }
+                            // Opened by itself: "To the shopping list" puts the product on this week's list as an own item, by its
+                            // name (issue 709), and goes back to the list, which shows it once the server has it.
+                            screenStates.SaveableStateProvider("compare") {
+                                CompareScreen(api, onBack = ::close, use = ownItemUse(shopping, ::close))
+                            }
                         } else {
                             // Opened from a row: the word the night's fetch asks for its food, and "To the shopping list", which
                             // takes the product for the food and goes back to the list, where the row shows it once the server answered.
@@ -564,6 +574,10 @@ fun App(
                                 )
                             }
                         }
+                    }
+                    // The scan in the shop (issue 709): "To the shopping list" as from the comparison opened by itself.
+                    scanning -> screenStates.SaveableStateProvider("scan") {
+                        ScanAlternativesScreen(api, onBack = { scanning = false }, use = ownItemUse(shopping) { scanning = false })
                     }
                     profileOpen -> screenStates.SaveableStateProvider("profile") {
                         ProfileScreen(api, onBack = { profileOpen = false })
@@ -616,6 +630,7 @@ fun App(
                                     shopping,
                                     onCompare = { comparing = true; comparingRow = null },
                                     onCompareRow = { comparing = true; comparingRow = it },
+                                    onScan = { scanning = true },
                                 )
                                 Tab.RECIPES -> RecipesTab(
                                     api,
@@ -683,6 +698,17 @@ private fun NavigationLabel(text: String) {
         // All four share one size, a little under the theme's, and without letter spacing, so the longest word ("Boodschappen") fits its tab whole.
         Text(text, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = LabelFontSize, letterSpacing = 0.sp))
     }
+}
+
+/**
+ * "To the shopping list" where there is no row of a food to put the product on: the comparison opened by itself and the scan
+ * in the shop (issue 709). The product goes on this week's list as an own item by its name, the way an own item typed on the
+ * list is added (the server keeps a store's product only on a row of a food, issue 711), and [then] the list shows again,
+ * with the item once the server has it, or what went wrong.
+ */
+private fun ownItemUse(shopping: ShoppingSession, then: () -> Unit) = CompareUse(ShoppingMsg.TO_THE_LIST, countedOnly = false) { product, _ ->
+    shopping.add(product.name.trim().take(ShoppingExtraInput.MAX_NAME_LENGTH)) {}
+    then()
 }
 
 /** The width of the column the app keeps in the middle of a wide window; the web client also needs it to find the margins (wheel scrolling). */

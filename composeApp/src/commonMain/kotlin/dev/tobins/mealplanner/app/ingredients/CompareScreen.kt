@@ -114,6 +114,8 @@ import kotlin.math.roundToLong
  * the account's verdict on it (issue 681). What it asks and shows is [CompareState]'s. Opened from a recipe's search (issue
  * 682) or a row of the shopping list (issue 683), a product's sheet has a main button that hands the product to where it was
  * opened from ([CompareUse]): "Use in the recipe", "To the shopping list". The comparison knows nothing more of either.
+ * The scan in the shop (issue 709, `ScanAlternativesScreen.kt`) draws its products' sheets, store notes and tags with the
+ * same parts as this screen.
  */
 
 /**
@@ -303,7 +305,7 @@ private fun ProductList(state: CompareState) {
 
 /** What the list says of a store: still being asked, not reached, or giving an older list; with "Try again" where it has none to show. */
 @Composable
-private fun NoteLine(note: StoreNote, onRetry: () -> Unit) {
+internal fun NoteLine(note: StoreNote, onRetry: () -> Unit) {
     val t = LocalStrings.current
     val name = note.store.shortName()
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -344,17 +346,17 @@ private fun packText(product: ComparedProduct, t: Strings): String? {
 
 /** The store's promotion text of a product on offer, as the store gives it, on its own line under the pack and price; nothing without one. */
 @Composable
-private fun Promotion(product: ComparedProduct, size: Int) {
+internal fun Promotion(product: ComparedProduct, size: Int) {
     val promotion = product.promotion?.trim()?.takeIf { it.isNotEmpty() } ?: return
     Text(promotion, style = text(size), color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** The pack and its price, each part kept on one line. */
-private fun packAndPrice(product: ComparedProduct, t: Strings): String =
+internal fun packAndPrice(product: ComparedProduct, t: Strings): String =
     listOfNotNull(packText(product, t), product.priceEur?.let { formatEuro(it, t.locale) }).joinToString(" · ") { it.replace(' ', ' ') }
 
 /** What the row says of the account's verdict, kept on one line: "You liked it" for "Good", "Not again" for that; nothing for "Fine" or none. */
-private fun verdictMark(product: ComparedProduct, t: Strings): String? = when (product.verdict) {
+internal fun verdictMark(product: ComparedProduct, t: Strings): String? = when (product.verdict) {
     ProductVerdict.GOOD -> t(IngredientsMsg.COMPARE_LIKED)
     ProductVerdict.NOT_AGAIN -> t(IngredientsMsg.COMPARE_VERDICT_NOT_AGAIN)
     ProductVerdict.FINE, null -> null
@@ -423,7 +425,7 @@ private fun ProductRow(
 }
 
 /** How much of its colour a product the account said "Not again" of keeps, as the design dims it. */
-private const val DISLIKED_ALPHA = 0.62f
+internal const val DISLIKED_ALPHA = 0.62f
 
 /** The product's place in the list, the first filled; a dash for one that is not ranked. */
 @Composable
@@ -442,7 +444,7 @@ private fun Rank(rank: Int?) {
 
 /** The store's short name in a tag. */
 @Composable
-private fun StoreTag(store: String) {
+internal fun StoreTag(store: String) {
     Text(
         store,
         Modifier.clip(RoundedCornerShape(8.dp)).background(MaterialTheme.appColors.quietFill).padding(horizontal = 8.dp, vertical = 3.dp),
@@ -690,7 +692,7 @@ private fun tableNumber(line: TableLine, number: Double, t: Strings): String = w
 }
 
 /** `262 kcal · 21 g protein · 9.5 g fibre` of [values]. */
-private fun macros(values: ShownValues, t: Strings): String {
+internal fun macros(values: ShownValues, t: Strings): String {
     val kcal = values.kcal.roundToLong()
     val protein = formatGrams(values.proteinG, t.locale)
     return values.fibreG?.let { t(IngredientsMsg.COMPARE_MACROS, kcal, protein, formatGrams(it, t.locale)) } ?: t(IngredientsMsg.COMPARE_MACROS_NO_FIBRE, kcal, protein)
@@ -703,7 +705,7 @@ private fun macros(values: ShownValues, t: Strings): String {
  * recipe only a product that can be counted.
  */
 @Composable
-private fun ProductSheet(state: CompareState, row: CompareRow, use: CompareUse?) {
+internal fun ProductSheet(state: CompareState, row: CompareRow, use: CompareUse?) {
     val t = LocalStrings.current
     val colors = MaterialTheme.colorScheme
     val product = row.product

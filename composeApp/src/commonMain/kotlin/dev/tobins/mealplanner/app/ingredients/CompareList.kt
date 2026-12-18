@@ -145,6 +145,46 @@ fun compareRows(listed: List<ComparedProduct>, sort: CompareSort, perPiece: Bool
     return parts.sortedWith(order).map { (part, row) -> if (part == 0 && !row.product.disliked) row.copy(rank = ++rank) else row }
 }
 
+/**
+ * Whether [product] with [values] comes before [other] with [otherValues] in the order of [sort], as [compareRows] orders
+ * them: by the sort's value ("Best mix" by protein plus fibre as the row shows it, to one decimal, fewer calories first of
+ * two the same). A value that is not known on either side decides nothing: then it does not come before (issue 709, "not
+ * known" is never better).
+ */
+fun ranksAbove(sort: CompareSort, product: ComparedProduct, values: ShownValues?, other: ComparedProduct, otherValues: ShownValues?): Boolean {
+    val mine = sortKey(sort, product, values) ?: return false
+    val theirs = sortKey(sort, other, otherValues) ?: return false
+    if (mine != theirs) return mine < theirs
+    return sort == CompareSort.MIX && values != null && otherValues != null && values.kcal < otherValues.kcal
+}
+
+/** Which way a value differs from the one it is held against: more, less, the same, or not known on one side. */
+enum class ValueChange { MORE, LESS, SAME, NOT_KNOWN }
+
+/** How a value differs from another: [change], by [amount] (always positive; null unless more or less), and whether that is [better]. */
+data class Difference(val change: ValueChange, val amount: Double?, val better: Boolean)
+
+/**
+ * How [value] differs from [base]: to a whole number when [whole] (calories), else to one decimal, as the values are shown;
+ * what rounds to nothing is the same. [lowerIsBetter] says which way is better: fewer calories, more protein and fibre.
+ */
+fun difference(value: Double?, base: Double?, lowerIsBetter: Boolean, whole: Boolean): Difference {
+    if (value == null || base == null) return Difference(ValueChange.NOT_KNOWN, null, better = false)
+    val by = if (whole) (value - base).roundToLong().toDouble() else ((value - base) * 10).roundToLong() / 10.0
+    return when {
+        by == 0.0 -> Difference(ValueChange.SAME, null, better = false)
+        by > 0 -> Difference(ValueChange.MORE, by, better = !lowerIsBetter)
+        else -> Difference(ValueChange.LESS, -by, better = lowerIsBetter)
+    }
+}
+
+/** The calories, protein and fibre of [values] against those of [base], in that order. */
+fun differences(values: ShownValues?, base: ShownValues?): List<Difference> = listOf(
+    difference(values?.kcal, base?.kcal, lowerIsBetter = true, whole = true),
+    difference(values?.proteinG, base?.proteinG, lowerIsBetter = false, whole = false),
+    difference(values?.fibreG, base?.fibreG, lowerIsBetter = false, whole = false),
+)
+
 /** The best values among the ranked [rows]. */
 fun bests(rows: List<CompareRow>): Bests {
     val ranked = rows.filter { it.rank != null }.mapNotNull { it.values }

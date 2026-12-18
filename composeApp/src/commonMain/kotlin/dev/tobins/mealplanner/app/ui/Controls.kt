@@ -104,6 +104,13 @@ fun Modifier.aimingFrame(shape: Shape): Modifier = border(2.dp, MaterialTheme.ap
 @Composable
 fun Modifier.quietOutline(shape: Shape): Modifier = border(1.dp, MaterialTheme.colorScheme.outline, shape)
 
+/**
+ * The 1 dp outline of a quiet button on a forest panel ("Save to my foods" on the scanned product, issue 709,
+ * `docs/design/compare-products/Scan.dc.html`): the panel's text at a third of its strength.
+ */
+@Composable
+fun Modifier.forestOutline(shape: Shape): Modifier = border(1.dp, MaterialTheme.appColors.onForest.copy(alpha = 0.35f), shape)
+
 /** A card: the theme's medium corners (22), the surface colour and the hairline shadow, no border. */
 @Composable
 fun AppCard(

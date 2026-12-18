@@ -9,10 +9,13 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -107,10 +110,10 @@ import dev.tobins.mealplanner.app.ui.shortName
  * field for something else to buy. The week, the list and its ticks live in [session], which the app keeps: leaving the
  * tab for a recipe or another tab loses none of it. [onCompare] opens the comparison of the stores' products (issue 680),
  * which `docs/design/compare-products/Entry.dc.html` puts at the top of the list; [onCompareRow] opens it for a row's food
- * (issue 683), which the same board gives every row of a food.
+ * (issue 683), which the same board gives every row of a food; [onScan] opens the scan in the shop (issue 709) beside it.
  */
 @Composable
-internal fun ShoppingScreen(session: ShoppingSession, onCompare: () -> Unit, onCompareRow: (RowComparison) -> Unit = {}) {
+internal fun ShoppingScreen(session: ShoppingSession, onCompare: () -> Unit, onCompareRow: (RowComparison) -> Unit = {}, onScan: () -> Unit = {}) {
     val t = LocalStrings.current
     val snackbar = remember { SnackbarHostState() }
     val scroll = rememberScrollState()
@@ -149,7 +152,7 @@ internal fun ShoppingScreen(session: ShoppingSession, onCompare: () -> Unit, onC
                     Modifier.padding(start = Spacing.ScreenEdge, end = Spacing.ScreenEdge, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(Spacing.BetweenCards),
                 ) {
-                    CompareEntry(onCompare)
+                    CompareEntry(onCompare, onScan)
                     StockUp(session.suggestions(current.value), session)
                     ThisWeek(current.value, session, onCompareRow)
                     OwnItem(session)
@@ -220,18 +223,32 @@ private fun Notes(session: ShoppingSession) {
     }
 }
 
-/** "Compare products at the stores": a row with a magnifier that opens the comparison. */
+/**
+ * "Compare products at the stores": a row with a magnifier that opens the comparison; and beside it "Scan" (issue 709,
+ * `docs/design/compare-products/Scan.dc.html`), which opens the camera to scan a product in the shop.
+ */
 @Composable
-private fun CompareEntry(onCompare: () -> Unit) {
+private fun CompareEntry(onCompare: () -> Unit, onScan: () -> Unit) {
+    val t = LocalStrings.current
     val shape = MaterialTheme.shapes.small
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp).hairlineShadow(shape).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer)
-            .clickable(role = Role.Button, onClick = onCompare).padding(horizontal = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(AppIcons.Search, contentDescription = null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface)
-        Text(LocalStrings.current(ShoppingMsg.COMPARE_PRODUCTS), Modifier.weight(1f).padding(vertical = 12.dp), style = text(15, FontWeight.SemiBold))
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.weight(1f).fillMaxHeight().heightIn(min = 52.dp).hairlineShadow(shape).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer)
+                .clickable(role = Role.Button, onClick = onCompare).padding(horizontal = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(AppIcons.Search, contentDescription = null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface)
+            Text(t(ShoppingMsg.COMPARE_PRODUCTS), Modifier.weight(1f).padding(vertical = 12.dp), style = text(15, FontWeight.SemiBold))
+        }
+        PrimaryButton(
+            onScan,
+            Modifier.fillMaxHeight().heightIn(min = 52.dp).semantics { contentDescription = t(ShoppingMsg.SCAN_NAMED) },
+            contentPadding = PaddingValues(horizontal = 14.dp),
+        ) {
+            Icon(AppIcons.Barcode, contentDescription = null, Modifier.size(22.dp))
+            Text(t(ShoppingMsg.SCAN), Modifier.padding(start = 8.dp), style = text(15, FontWeight.Bold), maxLines = 1)
+        }
     }
 }
 

@@ -12,7 +12,7 @@ class RoutesTest {
 
     private val allRoutes = Tab.bar.map { Route.TabRoute(it) } + listOf(
         Route.Recipe(12), Route.RecipeEditor(12), Route.RecipeEditor(null), Route.MyRecipes, Route.Bank, Route.Profile, Route.Settings,
-        Route.PasteRecipe, Route.AskAssistant, Route.Compare,
+        Route.PasteRecipe, Route.AskAssistant, Route.Compare, Route.Scan,
     )
 
     @Test
@@ -98,6 +98,17 @@ class RoutesTest {
         assertEquals("#/shopping/compare", addressFor(comparing, loggedIn = true))
         assertEquals(OpenScreens(tab = Tab.TODAY), comparing.backToTheDiary(keepTyping = true))
         assertEquals(today, parseRoute("#/shopping/compare/extra"))
+    }
+
+    /** Issue 709: the scan in the shop has an address of its own in front of the Shopping tab, and closes for the diary. */
+    @Test
+    fun theScanHasAnAddressInFrontOfTheShoppingTab() {
+        val scanning = OpenScreens(tab = Tab.SHOPPING, scanning = true)
+        assertEquals("#/shopping/scan", Route.Scan.hash)
+        assertEquals(scanning, parseRoute("#/shopping/scan").openScreens())
+        assertEquals("#/shopping/scan", addressFor(scanning, loggedIn = true))
+        assertEquals(OpenScreens(tab = Tab.TODAY), scanning.backToTheDiary(keepTyping = true))
+        assertEquals(today, parseRoute("#/shopping/scan/extra"))
     }
 
     @Test

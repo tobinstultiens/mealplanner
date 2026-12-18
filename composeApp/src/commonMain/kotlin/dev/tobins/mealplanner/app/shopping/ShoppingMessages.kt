@@ -20,6 +20,10 @@ enum class ShoppingMsg(override val english: String, override val dutch: String)
     // --- The way into the comparison of the stores' products (issue 680)
     COMPARE_PRODUCTS("Compare products at the stores", "Producten vergelijken bij de winkels"),
 
+    // --- Scanning a product in the shop, beside it (issue 709)
+    SCAN("Scan", "Scannen"),
+    SCAN_NAMED("Scan a product in the shop", "Scan een product in de winkel"),
+
     // --- A row compared, and the product taken for its food (issue 683)
     ROW_COMPARE("Compare", "Vergelijken"),
     ROW_COMPARE_NAMED("Compare {0} at the stores", "Vergelijk {0} bij de winkels"),

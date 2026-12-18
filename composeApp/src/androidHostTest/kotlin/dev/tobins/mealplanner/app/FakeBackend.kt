@@ -42,6 +42,7 @@ import dev.tobins.mealplanner.app.ingredients.linkText
 import dev.tobins.mealplanner.app.ingredients.ingredients
 import dev.tobins.mealplanner.app.ingredients.nevo
 import dev.tobins.mealplanner.app.ingredients.productLookup
+import dev.tobins.mealplanner.app.ingredients.productScan
 import dev.tobins.mealplanner.app.ingredients.productSearch
 import dev.tobins.mealplanner.app.prices.changeExclusions
 import dev.tobins.mealplanner.app.prices.offerList
@@ -297,6 +298,7 @@ class FakeBackend(
             path == "/api/foods" -> json.encodeToString(foodsMatching(query.getValue("q")))
             path == "/api/products/search" -> json.encodeToString(productSearch(query.getValue("q")))
             path == "/api/products/compare" -> json.encodeToString(comparison(query))
+            path == "/api/products/scan" -> json.encodeToString(productScan(query))
             parts.getOrNull(1) == "products" && parts.getOrNull(4) == "verdict" -> judge(method, parts[2], parts[3], sent)
             parts.getOrNull(1) == "products" && parts.size == 4 -> json.encodeToString(productLookup(parts[2], parts[3]))
             // Never chosen: every store, as for an account that never opened the per-store list.

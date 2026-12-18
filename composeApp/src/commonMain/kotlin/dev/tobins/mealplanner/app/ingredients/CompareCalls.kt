@@ -1,6 +1,7 @@
 package dev.tobins.mealplanner.app.ingredients
 
 import dev.tobins.mealplanner.api.ProductComparison
+import dev.tobins.mealplanner.api.ProductScan
 import dev.tobins.mealplanner.api.ProductVerdict
 import dev.tobins.mealplanner.api.ProductVerdictInput
 import dev.tobins.mealplanner.api.Store
@@ -17,7 +18,7 @@ import io.ktor.http.contentType
 import io.ktor.http.encodeURLPathPart
 
 /*
- * The comparison's server calls (issues 680 and 681). An extension of [ApiClient], which keeps the address, the login, the errors and
+ * The comparison's server calls (issues 680 and 681), and the scan in the shop's (issue 709). An extension of [ApiClient], which keeps the address, the login, the errors and
  * the retries for all calls.
  */
 
@@ -29,6 +30,15 @@ import io.ktor.http.encodeURLPathPart
 suspend fun ApiClient.compareProducts(word: String, store: Store): ProductComparison = http.get("api/products/compare") {
     parameter("q", word)
     parameter("stores", store.name)
+    longJob()
+}.body()
+
+/**
+ * What the barcode [digits] (8, 12, 13 or 14) is, and the word that finds products like it (`GET /api/products/scan`, issue
+ * 708): a barcode the server has not stored costs each store a call, through its turn, so the call has the longer limit.
+ */
+suspend fun ApiClient.scanProduct(digits: String): ProductScan = http.get("api/products/scan") {
+    parameter("barcode", digits)
     longJob()
 }.body()
 

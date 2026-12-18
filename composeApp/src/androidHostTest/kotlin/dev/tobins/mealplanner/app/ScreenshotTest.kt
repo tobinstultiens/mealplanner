@@ -86,6 +86,10 @@ import dev.tobins.mealplanner.app.ingredients.CompareScreen
 import dev.tobins.mealplanner.app.ingredients.CompareSheet
 import dev.tobins.mealplanner.app.ingredients.CompareState
 import dev.tobins.mealplanner.app.ingredients.CompareUse
+import dev.tobins.mealplanner.app.ingredients.SCANNED_LOW_CARB
+import dev.tobins.mealplanner.app.ingredients.SCANNED_WRAPS
+import dev.tobins.mealplanner.app.ingredients.ScanAlternativesScreen
+import dev.tobins.mealplanner.app.ingredients.ScanAlternativesState
 import dev.tobins.mealplanner.app.ingredients.FoodSource
 import dev.tobins.mealplanner.app.ingredients.LabelPhotoReader
 import dev.tobins.mealplanner.app.ingredients.NewFoodScreen
@@ -219,6 +223,16 @@ private fun compare(api: ApiClient, place: CompareState.Place = comparing, fromR
             else -> null
         },
     )
+
+/**
+ * The scan in the shop (issue 709) with [barcode] read: no camera (it is closed once a barcode is read), "To the shopping
+ * list" as the app has it.
+ */
+@Composable
+private fun scanAlternatives(api: ApiClient, barcode: String) = ScanAlternativesScreen(
+    api, onBack = {}, start = ScanAlternativesState.Place(barcode = barcode), scanner = null,
+    use = CompareUse(ShoppingMsg.TO_THE_LIST, countedOnly = false) { _, _ -> },
+)
 
 /** The spinach of the list goes by AH's fresh spinach (issue 683): two bags of 300 g for the 450 g the picks need. */
 private fun spinachTaken(backend: FakeBackend) {
@@ -575,6 +589,14 @@ enum class Shot(
         inApp = true, dutch = true, heightDp = 900, shows = "Opslaan in mijn producten",
         content = { api, _ -> compare(api, comparing.copy(sheet = CompareSheet.Product("AH:441215"))) },
     ),
+    // The scan in the shop (issue 709): the plain Jumbo wraps scanned, four products like it better and three not; the low
+    // carb wraps, which nothing beats; and a barcode nobody knows, with the field that asks what it is; in English and Dutch.
+    SCAN_ALTERNATIVES(heightDp = 1900, shows = "AH Maïs tortilla's", content = { api, _ -> scanAlternatives(api, SCANNED_WRAPS) }),
+    SCAN_ALTERNATIVES_NL(dutch = true, heightDp = 1900, shows = "AH Maïs tortilla's", content = { api, _ -> scanAlternatives(api, SCANNED_WRAPS) }),
+    SCAN_NONE_BETTER(heightDp = 1500, shows = "AH Maïs tortilla's", content = { api, _ -> scanAlternatives(api, SCANNED_LOW_CARB) }),
+    SCAN_NONE_BETTER_NL(dutch = true, heightDp = 1500, shows = "AH Maïs tortilla's", content = { api, _ -> scanAlternatives(api, SCANNED_LOW_CARB) }),
+    SCAN_UNKNOWN(heightDp = 700, shows = "Nobody knows barcode", content = { api, _ -> scanAlternatives(api, "4006381333931") }),
+    SCAN_UNKNOWN_NL(dutch = true, heightDp = 700, shows = "Niemand kent streepjescode", content = { api, _ -> scanAlternatives(api, "4006381333931") }),
     // Opened from a recipe's search (issue 682): the product's sheet with "Use in the recipe" as its main button, in English and Dutch.
     COMPARE_PRODUCT_RECIPE(
         inApp = true, heightDp = 900, shows = "Use in the recipe",
