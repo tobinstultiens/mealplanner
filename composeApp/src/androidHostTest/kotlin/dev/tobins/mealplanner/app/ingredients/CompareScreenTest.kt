@@ -131,6 +131,11 @@ class CompareScreenTest {
         compose.onNodeWithText("Price").performScrollTo().performClick()
         waitFor("cheapest per kg first")
         assertTrue(compose.onAllNodesWithText("Score", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isEmpty(), "the score only under Best mix")
+        // The sheet has the score whatever the order is (issue 748): the list under Price has none, so this one is the sheet's.
+        compose.onNodeWithText("Jumbo Low carb wraps 4 stuks").performScrollTo().performClick()
+        waitFor("Save to my foods")
+        waitFor("Score 9.8")
+        compose.onNodeWithText("Close").performClick()
         compose.onNodeWithText("Best mix").performScrollTo().performClick()
 
         compose.onNodeWithContentDescription("Compare: AH Protein wraps at AH").performScrollTo().performClick()
@@ -139,6 +144,8 @@ class CompareScreenTest {
         compose.onNodeWithText("Compare 2 side by side").performClick()
         waitFor("Protein for €1")
         waitFor("Carbs")
+        // The table's "Score" row, the highest (the low carb wraps, 9.8) read as the best in the list.
+        compose.onNodeWithContentDescription("9.8, the best in the list").assertExists()
         compose.onNodeWithText("Close").performClick()
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Protein for €1").fetchSemanticsNodes().isEmpty() }
     }

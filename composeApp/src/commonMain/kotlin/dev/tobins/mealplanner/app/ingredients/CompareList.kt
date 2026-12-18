@@ -276,6 +276,7 @@ enum class TableLine(val label: Msg) {
     FAT(IngredientsMsg.COMPARE_LINE_FAT),
     PACK(IngredientsMsg.COMPARE_LINE_PACK),
     PROTEIN_PER_EURO(IngredientsMsg.COMPARE_LINE_PROTEIN_PER_EURO),
+    SCORE(IngredientsMsg.COMPARE_LINE_SCORE),
 }
 
 /** One line of the side-by-side table: a number for each column (null: not known), and which columns hold the best of it. */
@@ -284,7 +285,8 @@ data class TableRow(val line: TableLine, val numbers: List<Double?>, val best: S
 /**
  * The side-by-side table of [columns], as the list shows them: calories, protein, fibre, carbs and fat in the list's measure,
  * the pack's price and the protein one euro buys. The best of each is marked where there is a best: the fewest calories,
- * the most protein and fibre, the lowest price per kg or litre, the most protein for a euro; the values only among the columns in the
+ * the most protein and fibre, the lowest price per kg or litre, the most protein for a euro, the highest score (as the rows show it, to one decimal, so two the same
+ * are both marked); the values only among the columns in the
  * list's measure (a product without its piece's weight in the per-piece view is not).
  */
 fun sideBySide(columns: List<CompareRow>): List<TableRow> {
@@ -311,5 +313,6 @@ fun sideBySide(columns: List<CompareRow>): List<TableRow> {
         // The pack's price is shown, with its price per kg or litre under it; the lowest of that is the best (issue 734).
         line(TableLine.PACK, lowest = true, onlyComparable = false, by = { it.product.unitPrice?.eur }) { it.product.priceEur },
         line(TableLine.PROTEIN_PER_EURO, lowest = false, onlyComparable = false) { it.product.proteinPerEuro },
+        line(TableLine.SCORE, lowest = false, onlyComparable = false) { it.product.shownScore },
     )
 }
