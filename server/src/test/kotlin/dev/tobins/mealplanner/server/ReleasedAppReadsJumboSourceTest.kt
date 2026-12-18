@@ -6,7 +6,6 @@ import dev.tobins.mealplanner.released.api.FoodBasis
 import dev.tobins.mealplanner.released.api.Ingredient
 import dev.tobins.mealplanner.released.api.IngredientInput
 import dev.tobins.mealplanner.released.api.LabelNutrition
-import dev.tobins.mealplanner.released.api.LabelSource
 import dev.tobins.mealplanner.released.api.Nutrition
 import dev.tobins.mealplanner.server.ingredients.products.BarcodeSource
 import dev.tobins.mealplanner.server.ingredients.products.ProductValues
@@ -30,7 +29,6 @@ import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import dev.tobins.mealplanner.api.FoodBasis as NewFoodBasis
 import dev.tobins.mealplanner.api.IngredientInput as NewIngredientInput
@@ -39,9 +37,10 @@ import dev.tobins.mealplanner.api.Nutrition as NewNutrition
 
 /**
  * A food whose label came from a Jumbo product (`jumbo:<sku>`, issue 720), which the app writes since the installed one was
- * released, read and saved again by the installed app's types (frozen in `released/`, see `ReleasedAppTest`). The installed
- * app knows no Jumbo source: its `LabelSource` reads the text as no source, and it sends the text back as it read it, so the
- * food stays the product it was made from.
+ * released, read and saved again by the installed app's types (frozen in `released/`, see `ReleasedAppTest`). Whether the
+ * installed app knows the Jumbo source (v0.1.20 does not, v0.1.21 does) does not matter here, so the test never asks its
+ * `LabelSource`: the app reads the text as saved with its values, sends the text back unchanged (no `;changed`), and the food
+ * stays the product it was made from.
  */
 class ReleasedAppReadsJumboSourceTest {
     private val jumbo = object : BarcodeSource {
@@ -83,7 +82,6 @@ class ReleasedAppReadsJumboSourceTest {
 
         val food = installed.get("/api/ingredients").read<List<Ingredient>>().single { it.name == "Jumbo Low carb wraps" }
         assertEquals("jumbo:778049ZK", food.label!!.source, "the text as it was saved")
-        assertNull(LabelSource.parse(food.label!!.source), "the installed app knows no Jumbo source: values of another source")
         assertEquals(214.0, food.label!!.per100.kcal, "and counts its values as before")
 
         // Its form saves a value changed by hand with the source as it read it, without `;changed`.
