@@ -447,6 +447,30 @@ class CompareStateTest {
         assertEquals(setOf(1), table.getValue(TableLine.PACK).best)
         // Protein for a euro: 21 * 2.4 / 2.49 = 20.2; 7.9 * 3.72 / 1.09 = 27.0; 14 * 1.6 / 2.29 = 9.8.
         assertEquals(setOf(1), table.getValue(TableLine.PROTEIN_PER_EURO).best)
+        // The score: protein wraps 6.4, Jumbo's plain 1.8, low carb 9.8.
+        assertEquals(listOf(6.4, 1.8, 9.8), table.getValue(TableLine.SCORE).numbers)
+        assertEquals(setOf(2), table.getValue(TableLine.SCORE).best)
+    }
+
+    @Test
+    fun theTablesScoreRowHasTheScoresToOneDecimalTheHighestMarkedAndAProductWithoutCaloriesNeitherNumberedNorMarked() = runTest {
+        val state = answeredWith(plain, protein, noValues)
+        state.tick("AH:1")
+        state.tick("AH:2")
+        state.tick("AH:3")
+        val row = sideBySide(state.tickedRows).single { it.line == TableLine.SCORE }
+        assertEquals(listOf(1.9, 6.4, null), row.numbers)
+        assertEquals(setOf(1), row.best)
+    }
+
+    @Test
+    fun twoScoresTheSameToOneDecimalAreBothMarkedInTheTable() = runTest {
+        val a = product(Store.AH, "7", 100.0, protein = 7.0, fibre = 10.0)
+        val b = product(Store.AH, "8", 200.0, protein = 14.0, fibre = 20.0)
+        val state = answeredWith(a, b)
+        state.tick("AH:7")
+        state.tick("AH:8")
+        assertEquals(setOf(0, 1), sideBySide(state.tickedRows).single { it.line == TableLine.SCORE }.best)
     }
 
     @Test

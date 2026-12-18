@@ -376,7 +376,11 @@ internal fun formatScore(score: Double, locale: FormatLocale): String {
 
 /** `Score 9.6` of [product] under "Best mix" (issue 734), so that the order can be followed; null in another sort or without a score. */
 internal fun scoreText(product: ComparedProduct, sort: CompareSort, t: Strings): String? =
-    product.shownScore?.takeIf { sort == CompareSort.MIX }?.let { t(IngredientsMsg.COMPARE_SCORE, formatScore(it, t.locale)) }
+    productScoreText(product, t).takeIf { sort == CompareSort.MIX }
+
+/** `Score 9.6` of [product] whatever the order is (the sheet shows it so); null without a score. */
+internal fun productScoreText(product: ComparedProduct, t: Strings): String? =
+    product.shownScore?.let { t(IngredientsMsg.COMPARE_SCORE, formatScore(it, t.locale)) }
 
 /** What the row says of the account's verdict, kept on one line: "You liked it" for "Good", "Not again" for that; nothing for "Fine" or none. */
 internal fun verdictMark(product: ComparedProduct, t: Strings): String? = when (product.verdict) {
@@ -727,6 +731,7 @@ private fun tableNumber(line: TableLine, number: Double, t: Strings): String = w
     TableLine.PROTEIN, TableLine.FIBRE, TableLine.CARBS, TableLine.FAT -> formatGrams(number, t.locale)
     TableLine.PACK -> formatEuro(number, t.locale)
     TableLine.PROTEIN_PER_EURO -> "${number.roundToLong()} g"
+    TableLine.SCORE -> formatScore(number, t.locale)
 }
 
 /** `262 kcal · 21 g protein · 9.5 g fibre` of [values]. */
@@ -776,6 +781,8 @@ internal fun ProductSheet(state: CompareState, row: CompareRow, use: CompareUse?
             product.proteinPerEuro?.let {
                 Text(t(IngredientsMsg.COMPARE_PROTEIN_PER_EURO, "${it.roundToLong()} g").replace(' ', '\u00A0'), style = text(12), color = colors.onSurfaceVariant)
             }
+            // The score as the list shows it, whatever its order; a product without one has no line (issue 748).
+            productScoreText(product, t)?.let { Text(it, style = text(12), color = colors.onSurfaceVariant) }
         }
         Verdicts(product.verdict) { state.judge(product.key, it) }
         when {

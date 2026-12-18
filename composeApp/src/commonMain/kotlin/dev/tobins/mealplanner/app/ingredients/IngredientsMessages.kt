@@ -276,6 +276,7 @@ enum class IngredientsMsg(override val english: String, override val dutch: Stri
     COMPARE_LINE_FAT("Fat", "Vet"),
     COMPARE_LINE_PACK("Pack", "Pak"),
     COMPARE_LINE_PROTEIN_PER_EURO("Protein for €1", "Eiwit voor €1"),
+    COMPARE_LINE_SCORE("Score", "Score"),
     COMPARE_OPEN("Open", "Openen"),
     COMPARE_OPEN_NAMED("Open {0}", "{0} openen"),
 
