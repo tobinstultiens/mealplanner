@@ -1120,8 +1120,14 @@ asks both stores for the words of the foods the accounts use, with exactly the c
 comparison of such a food is answered from what is stored. What the stores are asked and how:
 
 - **The words.** One per food: of the ingredients of the accounts' own recipes and the rows of their shopping lists of
-  this week and the next, without what only seasons, Water and Salt; an ingredient by the last of its names (its own,
-  then its aliases) that is a word a comparison takes, as the weekly price lookup takes them last first; a row without
+  this week and the next, without what only seasons, Water and Salt; an ingredient by the word that names the
+  food itself (issue 724, `ProductsAhead.wordsFor`, also the word "Compare" on a row of the list searches), chosen from its
+  names, its own and then its aliases (kept in the order of their text), that are a word a comparison takes: (1) a name
+  that another of the account's ingredients also has (any of them, the negligible too) is passed over, unless every
+  name is such; (2) of the rest, the name whose words are all words of the NEVO food's Dutch name, the one with most
+  words ("Kwark magere" gives "magere kwark", not "kwark" and not the alias "skyr", which sorts last); (3) else the last
+  name, as the weekly price lookup takes them last first. A word the old rule gave
+  is simply no longer asked and, unless a person searches it, is removed once stale for 30 days; no migration; a row without
   an ingredient by its name on the list. In lower case with one space between words, as a search stores it; a food two
   accounts use is one word. The stores get the word alone, as for a search: nothing says which account uses the food.
 - **Which and how many.** Per store, only words whose list is missing or would go stale within a day, never fetched

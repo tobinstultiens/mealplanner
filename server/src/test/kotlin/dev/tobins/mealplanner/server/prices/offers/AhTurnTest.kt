@@ -105,7 +105,7 @@ class AhTurnTest {
 
     /** The night's fetch ahead of [words] through [comparisons]: a new word is AH's search and the values of its 11 products, 12 calls. */
     private fun aheadOf(comparisons: ProductComparisons, vararg words: String) =
-        ProductsAhead(comparisons, ProductSearchStore(db), { words.map { listOf(it) } }, ProductsAhead.WORDS_PER_NIGHT) { NOW }
+        ProductsAhead(comparisons, ProductSearchStore(db), { words.toList() }, ProductsAhead.WORDS_PER_NIGHT) { NOW }
 
     /** The lookup's calls: every search but the comparison's word's. */
     private fun lookupCalls() = calls.filter { it.what.startsWith("search ") && it.what != "search drinkyoghurt" }

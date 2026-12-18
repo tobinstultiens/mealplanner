@@ -676,10 +676,10 @@ once too, the server fetches the products of the foods the accounts use every ni
 stored and answered exactly as a search's. The foods are the ingredients of every account's own recipes (not the bank's)
 and the rows of its shopping lists of this week and the next (the picks' foods and its own items), without what only
 seasons (the negligible ingredients), Water and Salt (`FoodsInUse`). Each food is asked by one word, as a new word costs
-AH up to 16 calls: of its names (its own name, then the aliases its account gave it), the last that is a word a
-comparison takes, as the weekly price lookup takes them last first so that a Dutch name comes first. The default
-catalogue's aliases end with the Dutch name ("Chicken fillet" is asked as "kipfilet"); an alias the account added later,
-such as a recipe's text it linked, comes after that and is asked instead. A row of the list no ingredient is linked to,
+AH up to 16 calls: of its names (its own name, then its aliases) the one that names the food itself (issue 724): not
+a name another of the account's foods has, and then its Dutch name (NEVO's: "Low-fat quark" is asked as "magere
+kwark", not "skyr"), else the last name that is a word a comparison takes ("Chicken fillet" is "kipfilet"; the aliases
+are kept in the order of their text). "Compare" on a row searches the same word. A row of the list no ingredient is linked to,
 and an own item, is asked by the list's name. The word is kept as a search
 keeps it (lower case, one space between words). Two accounts' same food is one word. At each store, side by side, the
 words whose list is missing or goes stale within a day (before the next night) are fetched one after the other, never

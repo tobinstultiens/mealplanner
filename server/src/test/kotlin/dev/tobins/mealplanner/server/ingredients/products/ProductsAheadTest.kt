@@ -45,7 +45,7 @@ class ProductsAheadTest {
         ProductComparisons(ProductSearchStore(db), sources.toList(), Duration.ofDays(7), Duration.ofDays(90), scope) { now }
 
     private fun ahead(comparisons: ProductComparisons, wordsPerNight: Int = 50) =
-        ProductsAhead(comparisons, ProductSearchStore(db), { foods }, wordsPerNight) { now }
+        ProductsAhead(comparisons, ProductSearchStore(db), { foods.mapNotNull(ProductsAhead::wordFor) }, wordsPerNight) { now }
 
     @Test
     fun theFoodsOfTwoAccountsAreFetchedOnceEachAtEachStoreByOneWordEach() = runBlocking {
