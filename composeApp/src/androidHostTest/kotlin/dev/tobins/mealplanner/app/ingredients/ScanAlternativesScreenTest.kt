@@ -32,15 +32,20 @@ import dev.tobins.mealplanner.app.shopping.ShoppingMsg
 import dev.tobins.mealplanner.app.shopping.ShoppingScreen
 import dev.tobins.mealplanner.app.shopping.ShoppingSession
 import dev.tobins.mealplanner.app.shopping.shoppingServer
+import dev.tobins.mealplanner.app.ui.appClock
 import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.TimeZone
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Clock
+import kotlin.time.Instant
 
 /**
  * The scan in the shop (issue 709) on the fake server: "Scan" on the Shopping tab, a barcode typed in place of the camera's
@@ -59,10 +64,20 @@ class ScanAlternativesScreenTest {
     /** What "To the shopping list" was given, by the product's name. */
     private val listed = mutableListOf<String>()
 
+    /** The fake's week, as the Shopping tab's own tests have it. */
+    @Before
+    fun fixToday() {
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+        appClock = object : Clock {
+            override fun now(): Instant = Instant.parse("${FakeBackend.TODAY}T10:30:00Z")
+        }
+    }
+
     @After
     fun tearDown() {
         api.close()
         backend.close()
+        appClock = Clock.System
     }
 
     /** The Shopping tab, with the scan over it while it is open, as the app shows them; the phone has no camera, so the number is typed. */
@@ -82,13 +97,14 @@ class ScanAlternativesScreenTest {
         }
     }
 
-    private fun waitFor(text: String) =
-        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+    private fun waitFor(text: String, timeoutMillis: Long = 10_000) =
+        compose.waitUntil(timeoutMillis = timeoutMillis) { compose.onAllNodesWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
 
     /** "Scan" on the Shopping tab, then [barcode] typed in place of the camera's reading. */
     private fun scan(barcode: String) {
         showShoppingTab()
-        waitFor("Compare products at the stores")
+        // The first screen of the class on a cold CI runner took longer than 10 s once.
+        waitFor("Compare products at the stores", timeoutMillis = 30_000)
         compose.onNodeWithText("Scan").performClick()
         waitFor("Type the number instead")
         compose.onNodeWithText("Type the number instead").performClick()
