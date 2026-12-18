@@ -1139,6 +1139,21 @@ comments); trimmed to the products and their shelves they are `ah-search-shelves
   under a fifth of the list or of one or two products, each lose real yoghurts, oats, fillets or wraps, as the stores
   file one kind on several shelves.
 
+#### Products whose title lacks the word (issue 750)
+
+The shelf rule cannot leave out a product on the right shelf: under "yoghurt" AH's kwark is a yoghurt-shelf product. For a
+search of one word the server (`titleHoldsWord`) therefore leaves out the products whose title does not hold the word,
+the owner's rule "title must hold it", but per store and only where at least 4 of every 5 titles of the store's list hold
+it. Titles are read as the shelf rule reads them (case and accents ignored, a final "s" optional, a word under three
+letters not counted, so "kip a" is the one word "kip"); a search of two or more words is not touched. Both rules are
+decided on the store's whole list and a product goes when either leaves it out. The limit exists because without it the
+rule also left out 17 of Jumbo's 24 products under "wraps" (all real tortillas), 13 of its 25 under "havermout" and 6 of
+its 25 under "kipfilet" (4 real fillets). With it, on the answers of 18 December 2026: AH "yoghurt" holds the word in 16
+of 18 titles, so "Arla Lactofree magere kwark 4-pack" and "Melkunie Breaker zero perzik 4-pack" go; AH "skyr" (13 of 18),
+Jumbo "kipfilet" (19 of 25), "wraps" (7 of 24) and "havermout" (12 of 25) stay whole; every other list holds the word in
+all titles. The limit's weakness: a store whose list is a third strays, or whose products' titles lack the word, keeps
+them. AH's oat bars under "havermout" stay, their titles hold the word.
+
 **What is stored** (`ProductSearch.sq`): per store and word the time of the list and its products in order, and per
 product what the list says (its shelf among it) and its values and pack as of when they were fetched. A list not fetched for 30 days after
 it went stale goes when the next word is fetched, with the products no list has any more; see `docs/deploy.md`.

@@ -122,4 +122,21 @@ class SameKindComparisonTest {
         assertTrue(salsa !in ids(Store.JUMBO))
         assertEquals(listOf(salsa), scans.scan(alice, "7311312001474").products.map { it.id }, "stored with its shelf, and still the product scanned")
     }
+
+    /** Issue 750: AH's "yoghurt" answer through the comparison, a two-word search of it, and a scanned product without the word. */
+    @Test
+    fun aOneWordSearchLeavesOutProductsWithoutTheWordInTheirTitleButAScannedProductStays() = runBlocking {
+        val yoghurt = RecordedSources.recording("ah-search-shelves-yoghurt.json")!!
+        recorded.ahEdit = { if ("webshopId" in it) yoghurt else it }
+        val listed = AhProductReader.listings(yoghurt)
+        val kwarks = listed.filter { it.name in setOf("Arla Lactofree magere kwark 4-pack", "Melkunie Breaker zero perzik 4-pack") }.map { it.productId }
+
+        assertEquals(2, kwarks.size)
+        assertEquals(listed.map { it.productId } - kwarks.toSet(), ids(Store.AH, "yoghurt"))
+        assertEquals(2L, count("SELECT count(*) FROM searchedProduct WHERE productId IN ('${kwarks[0]}', '${kwarks[1]}')"), "they stay stored")
+        assertEquals(listed.map { it.productId }, ids(Store.AH, "yoghurt kwark"), "a search of two words is not touched")
+
+        val scans = ProductScans(searches, listOf(recorded.ah, recorded.jumbo), recorded.finder(withOff = false), Duration.ofDays(90), scope) { now }
+        assertEquals(listOf(salsa), scans.scan(alice, "7311312001474").products.map { it.id }, "the scanned salsa has no 'yoghurt' in its title")
+    }
 }

@@ -166,4 +166,40 @@ class SameKindTest {
         val withoutSub = search.replace(Regex(""", "subCategory": "[^"]*""""), "")
         assertEquals(15, AhProductReader.listings(withoutSub).count { it.shelf.isEmpty() })
     }
+
+    private fun titled(word: String, listings: List<StoreListing>) = titleHoldsWord(word, listings) { it.name }.map { it.productId }
+
+    private fun missing(word: String, listings: List<StoreListing>) = listings.map { it.productId } - titled(word, listings).toSet()
+
+    /** Issue 750, on the stores' real answers: 16 of AH's 18 yoghurts hold the word; the other lists are under 4 of 5 or whole. */
+    @Test
+    fun underYoghurtAhsTwoProductsWithoutTheWordGoAndTheOtherRealListsStayWhole() {
+        val yoghurt = ah("yoghurt")
+        assertEquals(18, yoghurt.size)
+        assertEquals(setOf("Arla Lactofree magere kwark 4-pack", "Melkunie Breaker zero perzik 4-pack"), yoghurt.filter { it.productId in missing("yoghurt", yoghurt) }.map { it.name }.toSet())
+        assertEquals(16, titled("yoghurt", yoghurt).size)
+        assertEquals(emptyList(), missing("wraps", jumbo("wraps")), "Jumbo's wraps: 7 of 24 titles hold it")
+        assertEquals(24, jumbo("wraps").size)
+        assertEquals(emptyList(), missing("skyr", ah("skyr")), "13 of 18")
+        assertEquals(emptyList(), missing("havermout", jumbo("havermout")), "12 of 25")
+        assertEquals(emptyList(), missing("kipfilet", jumbo("kipfilet")), "19 of 25")
+    }
+
+    @Test
+    fun aSearchOfTwoWordsIsNotTouchedAndAShortWordDoesNotCount() {
+        val yoghurt = ah("yoghurt")
+        assertEquals(emptyList(), missing("yoghurt kwark", yoghurt))
+        assertEquals(emptyList(), missing("ab", yoghurt), "no word of three letters")
+        assertEquals(2, missing("yoghurt a", yoghurt).size, "\"yoghurt a\" is the one word \"yoghurt\"")
+    }
+
+    @Test
+    fun theTitleIsReadWithoutCaseAndAccentsAndWithoutAFinalSAndTheLimitIsFourOfFive() {
+        fun list(vararg titles: String) = titles.mapIndexed { i, t -> StoreListing("p$i", t) }
+        val four = arrayOf("FRAICHE pot", "Crème fraîches", "Fraiche", "Fraîche light")
+        assertEquals(listOf("p4"), missing("fraîche", list(*four, "Sour cream")))
+        assertEquals(listOf("p4"), missing("fraiches", list(*four, "Sour cream")), "the search's own s is optional too")
+        assertEquals(emptyList(), missing("fraîche", list(*four.take(3).toTypedArray(), "Sour cream", "Quark")), "3 of 5 is under the limit")
+        assertEquals(emptyList(), missing("fraîche", list()))
+    }
 }

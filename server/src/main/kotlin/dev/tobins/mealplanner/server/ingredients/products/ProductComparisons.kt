@@ -41,7 +41,8 @@ import kotlin.coroutines.cancellation.CancellationException
  * a product's values failed, the product keeps the values it had (older than [valuesFreshFor]) and the new list is
  * stored and not said to be failed; a product that has none stored fails the fetch.
  *
- * A store's list is answered without the products of another kind ([sameKind], issue 744), which stay stored.
+ * A store's list is answered without the products of another kind ([sameKind], issue 744) and, for a search of one
+ * word, without those whose title lacks it ([titleHoldsWord], issue 750), which stay stored.
  *
  * A fetch runs in [scope], the server's, not the request's: a person who stops waiting does not cancel what another
  * waits for, and what was fetched is stored all the same.
@@ -110,11 +111,16 @@ class ProductComparisons(
 
     /**
      * [shop]'s stored list for [word] without the products of another kind ([sameKind], issue 744), decided on the whole
-     * list as stored. What is left out stays stored: the rule is applied to every answer, so a list fetched again or a
+     * list as stored, and of a one-word search without those whose title lacks the word where nearly all have it
+     * ([titleHoldsWord], issue 750); both rules read the whole list, so neither changes the other's count. What is left out stays stored: the rule is applied to every answer, so a list fetched again or a
      * changed rule decides anew.
      */
-    private fun listed(shop: Store, word: String): List<ComparedProduct> =
-        sameKind(shop, word, store.listed(shop, word), { it.product.name }, { it.shelf }).map { it.product }
+    private fun listed(shop: Store, word: String): List<ComparedProduct> {
+        val whole = store.listed(shop, word)
+        val ofKind = sameKind(shop, word, whole, { it.product.name }, { it.shelf }).toSet()
+        val titled = titleHoldsWord(word, whole) { it.product.name }.toSet()
+        return whole.filter { it in ofKind && it in titled }.map { it.product }
+    }
 
     /**
      * Fetches [word] (as [wordOf] gives it) at [store] for the night's fetch ahead (issue 690), however fresh its stored

@@ -643,6 +643,12 @@ leaves the list whole and keeps the shelves stored before. The scan's own produc
 left out; the products like it are the comparison's. What the rule leaves out of the stores' real answers, and the
 strays it keeps: `docs/data-sources.md`, "Products of another kind".
 
+A search of one word (issue 750; of three letters or more, so "kip a" counts as "kip") also leaves out a store's products
+whose title does not hold the word (a kwark under "yoghurt", on the yoghurts' own shelf), but only where at least 4 of
+every 5 of that store's listed titles hold it; where fewer do ("wraps" at Jumbo) the list stays whole. Titles are read as
+by the shelf rule, and both rules are decided on the store's whole list. A search of two or more words is not touched by
+it.
+
 `PUT /api/products/{store}/{id}/verdict` with `{"verdict": "GOOD"}` (or `FINE`, `NOT_AGAIN`) keeps the account's verdict
 on the store's product `id` (`store` in any case), in place of one given before; `DELETE` there takes it back (taken back
 twice, or never given, changes nothing). Both answer 204. A store that is no `Store`, an empty or blank number, one over 64
