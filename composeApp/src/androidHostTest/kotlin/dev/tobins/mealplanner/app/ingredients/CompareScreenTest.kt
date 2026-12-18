@@ -8,17 +8,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.printToString
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.ProductVerdict
 import dev.tobins.mealplanner.app.ApiClient
@@ -64,8 +67,26 @@ class CompareScreenTest {
         CompositionLocalProvider(LocalStrings provides Strings.English) { CompareScreen(api, onBack = {}) }
     }
 
-    private fun waitFor(text: String) =
-        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+    /**
+     * Waits for [text] up to 10 s. On a time-out it prints what the server was asked and what the screen showed, so a failure
+     * on a slow machine says whether a store failed or answered late (issue 728).
+     */
+    private fun waitFor(text: String) {
+        val started = System.nanoTime()
+        try {
+            compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        } catch (e: ComposeTimeoutException) {
+            println("Timed out after ${(System.nanoTime() - started) / 1_000_000} ms waiting for text \"$text\". The server was asked: ${backend.requests}")
+            println(compose.onRoot(useUnmergedTree = true).printToString(maxDepth = 20))
+            throw e
+        }
+    }
+
+    /**
+     * Waits until both stores have answered: the list is ordered again with each answer, so a row tapped, or looked for, before
+     * the other store's answer may be gone by then (issue 728). The count of the list's header is of both stores' products.
+     */
+    private fun waitForBothStores() = waitFor("8 products")
 
     private fun search(word: String) {
         compose.onNode(hasSetTextAction()).performTextInput(word)
@@ -97,6 +118,7 @@ class CompareScreenTest {
         show()
         search("tortilla wraps")
         waitFor("Jumbo Tortilla wraps naturel 6 stuks")
+        waitForBothStores()
         val promotion = "2e halve prijs bij aankoop van 2 verpakkingen"
         assertEquals(1, compose.onAllNodesWithText(promotion).fetchSemanticsNodes().size, "one product is on offer, once in the list")
         compose.onNodeWithText("Jumbo Tortilla wraps naturel 6 stuks").performScrollTo().performClick()
@@ -123,7 +145,7 @@ class CompareScreenTest {
     fun saveToMyFoodsSavesTheProductWithItsBarcodeAndShowsItIsOneOfYourFoods() {
         show()
         search("tortilla wraps")
-        waitFor("Jumbo Low carb wraps 4 stuks")
+        waitForBothStores()
         compose.onNodeWithText("Jumbo Low carb wraps 4 stuks").performScrollTo().performClick()
         waitFor("Save to my foods")
         compose.onNodeWithText("Save to my foods").performClick()
@@ -139,7 +161,7 @@ class CompareScreenTest {
     fun notAgainOnTheSheetIsSelectedKeptAndSinksTheProductUntilItIsPressedAgain() {
         show()
         search("tortilla wraps")
-        waitFor("Jumbo Low carb wraps 4 stuks")
+        waitForBothStores()
         compose.onNodeWithText("Jumbo Low carb wraps 4 stuks").performScrollTo().performClick()
         waitFor("Tried it? Your verdict is kept for next time")
         compose.onNodeWithText("Not again").assertIsNotSelected()
@@ -177,7 +199,7 @@ class CompareScreenTest {
             }
         }
         search("tortilla wraps")
-        waitFor("Jumbo Low carb wraps 4 stuks")
+        waitForBothStores()
         compose.onNodeWithText("Jumbo Low carb wraps 4 stuks").performScrollTo().performClick()
         waitFor("Save to my foods")
         assertTrue(compose.onAllNodesWithText("Use in the recipe").fetchSemanticsNodes().isEmpty(), "not from the shopping list")
@@ -215,7 +237,7 @@ class CompareScreenTest {
             }
         }
         search("tortilla wraps")
-        waitFor("Jumbo Low carb wraps 4 stuks")
+        waitForBothStores()
         compose.onNodeWithText("Jumbo Low carb wraps 4 stuks").performScrollTo().performClick()
         waitFor("Save to my foods")
         compose.onNodeWithText("Save to my foods").performClick()
@@ -225,7 +247,7 @@ class CompareScreenTest {
         visit = 2
         waitFor("Type a food to see what AH and Jumbo sell")
         search("wraps")
-        waitFor("Jumbo Low carb wraps 4 stuks")
+        waitForBothStores()
         compose.onNodeWithText("Jumbo Low carb wraps 4 stuks").performScrollTo().performClick()
         waitFor("Use in the recipe")
         assertEquals(1, compose.onAllNodesWithText("In your foods").fetchSemanticsNodes().size, "the sheet says so")
@@ -251,6 +273,7 @@ class CompareScreenTest {
             }
         }
         waitFor("AH Maïs tortilla's")
+        waitForBothStores()
         compose.onNode(hasSetTextAction(), useUnmergedTree = true).assertTextContains("tortillawraps")
         compose.onNodeWithText("AH Maïs tortilla's").performScrollTo().performClick()
         waitFor("To the shopping list")
@@ -264,6 +287,7 @@ class CompareScreenTest {
         show()
         search("tortilla wraps")
         waitFor("AH Maïs tortilla's")
+        waitForBothStores()
         waitFor("No nutrition values known")
         compose.onNode(hasSetTextAction()).performTextReplacement("nothing at all")
         compose.onNode(hasSetTextAction()).performImeAction()

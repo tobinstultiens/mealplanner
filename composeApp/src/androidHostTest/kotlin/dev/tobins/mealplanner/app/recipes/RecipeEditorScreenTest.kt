@@ -420,6 +420,8 @@ class RecipeEditorScreenTest {
 
         compose.onNode(hasText("Compare") and hasClickAction() and inSheet).performScrollTo().performClick()
         waitFor("AH Protein wraps")
+        // Jumbo's answer, still to come, would order the list again under the tap (issue 728).
+        waitFor("Jumbo Low carb wraps 4 stuks")
         compose.onNodeWithText("AH Protein wraps").performScrollTo().performClick()
         waitFor("Use in the recipe")
         compose.onNode(hasText("Use in the recipe") and hasClickAction()).performScrollTo().performClick()

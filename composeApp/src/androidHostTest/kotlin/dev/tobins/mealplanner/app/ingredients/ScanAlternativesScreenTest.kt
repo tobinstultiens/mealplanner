@@ -141,6 +141,8 @@ class ScanAlternativesScreenTest {
     fun toTheShoppingListOnTheScannedProductAndOnAProductsSheetGivesTheProduct() {
         scan(SCANNED_WRAPS)
         waitFor("Jumbo Low carb wraps 4 stuks")
+        // Four products beat the scanned one, from both stores: the list is ordered again with each store's answer (issue 728).
+        waitFor("4 with more protein and fibre than yours")
         compose.onNodeWithText("To the shopping list").performClick()
         assertEquals(listOf("Jumbo Tortilla wraps naturel 6 stuks"), listed)
 

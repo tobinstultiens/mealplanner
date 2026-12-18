@@ -215,6 +215,8 @@ class ScreensKeepPlaceTest {
 
         restoration.emulateSavedInstanceStateRestore()
         waitFor("AH Protein wraps")
+        // The row is tapped below: Jumbo's answer, still to come, would order the list again (issue 728).
+        waitFor("Jumbo Low carb wraps 4 stuks")
         compose.onNode(hasSetTextAction(), useUnmergedTree = true).assertTextContains("spinazie")
         compose.onNodeWithText("AH Protein wraps").performScrollTo().performClick()
         waitFor("To the shopping list")
@@ -257,7 +259,10 @@ class ScreensKeepPlaceTest {
         await("the search") { compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(hasSetTextAction()).performTextInput("tortilla wraps")
         compose.onNode(hasSetTextAction()).performImeAction()
+        // Each store answers on its own and the list is re-ordered with every answer: a tap on Jumbo's row while AH's
+        // answer was still to come landed on a row that was gone (CI of 4f077da0), so both are waited for.
         waitFor("Jumbo Low carb wraps 4 stuks")
+        waitFor("AH Protein wraps")
         compose.onNodeWithText("Jumbo Low carb wraps 4 stuks").performScrollTo().performClick()
         waitFor("To the shopping list")
         compose.onNodeWithText("To the shopping list").performScrollTo().performClick()
@@ -358,6 +363,8 @@ class ScreensKeepPlaceTest {
         waitFor("Compare at AH and Jumbo")
         compose.onNode(hasText("Compare") and hasClickAction()).performScrollTo().performClick()
         waitFor("Jumbo Low carb wraps 4 stuks")
+        // AH's answer, still to come, would order the list again under the tap (issue 728).
+        waitFor("AH Protein wraps")
         compose.onNodeWithText("Jumbo Low carb wraps 4 stuks").performScrollTo().performClick()
         waitFor("Use in the recipe")
 
