@@ -704,10 +704,17 @@ watch it: `docs/deploy.md`, "Fetched ahead at night".
 that answers first show while the other is still asked; a store that does not answer is named with "Try again", and one
 answered from an older stored list says so with its age. The products are listed per 100 g (or 100 ml); "Per piece" is
 offered when two or more listed products give the weight of a piece, and then one without it comes after them with its
-values per 100 g, and says so. "Best mix" sorts by protein plus fibre in the measure shown, most first, and fewer calories
-first of two whose sums are the same to one decimal (an unknown fibre counts as none, and is shown as "–"); "Price" sorts by
-the price of 100 g (100 ml when every product is a drink) of the pack, one without a pack size last; a product without values
-is last in every order. The best number of each column among the products with values is green and heavier. Two or three
+values per 100 g, and says so. "Best mix" (issue 734, in place of issue 696's protein plus fibre per 100 g of 17 December
+2026) sorts by what a product gives for its calories, highest first: per 100 kcal, 10 points at 20 g of protein plus 10
+points at 15 g of fibre (score = 10 × protein per 100 kcal / 20 + 10 × fibre per 100 kcal / 15), without an upper limit, so a
+yoghurt of 47 kcal and 9 g protein (9.6) comes before one of 70 kcal and 10 g (7.1). A ratio, it is the same per 100 g, per
+100 ml and per piece. Fibre not on the label counts as none (and is shown as "–"); of two scores the same to one decimal the
+one with fewer calories comes first; one whose calories are not known or 0 comes after those that can be scored. Each row
+shows its score ("Score 9.6") under Best mix, and the line above the list says what 10 is. Every price shown to compare
+products (a row, a product's sheet, the side-by-side table, the scan) has the price per kg beside it, or per litre for a pack
+in millilitres, worked out from the pack (or so many pieces of a known weight); a pack of unknown size shows its price
+alone. "Price" sorts by that price per kg or litre, one without a pack size last, and says per what; a product without
+values is last in every order. The best number of each column among the products with values is green and heavier. Two or three
 ticked open "Side by side" (a fourth tick takes the place of the oldest); a product opened shows its values per 100 g and
 per piece, and "Save to my foods" saves it as one of the account's foods with its values, pack, piece, barcode and the
 product as its source (`ah:<id>`, `jumbo:<sku>`). A product that is one of the account's foods already, saved in an earlier
@@ -755,10 +762,11 @@ its calories, protein and fibre per 100 g (or 100 ml), "To the shopping list" (a
 to my foods" (saved as the comparison saves a product, with the product as its source; "In your foods" when it is one of
 the account's foods already); then "Products like it:" with the word the
 server made from its name (`GET /api/products/scan`) and "Change", which lets another word be typed; the comparison's five
-sorts; and the products of that word, asked of each store on its own as the comparison asks them, in two cards. "N with
-more protein and fibre than yours" (or more protein, fewer calories, more fibre, a lower price per 100 g, by the sort) lists
-those that come before the scanned product in the comparison's order, best first, each with its calories, protein and fibre
-and how much more or less it has ("98 less", "6.1 g more", "the same", "not known"), green where that is better; "No better
+sorts; and the products of that word, asked of each store on its own as the comparison asks them, in two cards. "N better
+for the calories than yours" (Best mix's score; or more protein, fewer calories, more fibre, a lower price per kg or litre,
+by the sort) lists those that come before the scanned product in the comparison's order, best first, each with its
+calories, protein and fibre and how much more or less it has ("98 less", "6.1 g more", "the same", "not known"), green where
+that is better, and under Best mix its score and how much higher it is than the scanned one's, whose own score is on its card; "No better
 than yours" lists the rest in one line each. A value the label does not give is never better, nor is a product without
 values or one said "Not again" of (listed last as in the comparison). The scanned product itself is not listed again, by
 its store's number or its barcode. A product opens its sheet as in the comparison, with "To the shopping list". A barcode

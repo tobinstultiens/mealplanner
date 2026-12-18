@@ -206,10 +206,20 @@ internal class CompareState(
     val allPerMl: Boolean get() = listed.filter { it.hasValues }.let { it.isNotEmpty() && it.all { p -> p.perMl } }
 
     /**
-     * The line above the list says what the order is. The price's order names the measure the products have, as the values'
-     * label does: per 100 ml when all of them are drinks, else per 100 g (a mixed list is per 100 g).
+     * The line above the list says what the order is. The price's order names what the listed prices are per (issue 734):
+     * per litre when every pack with a price per kg or litre is measured in millilitres, per kg or litre when both are
+     * listed, else per kg.
      */
-    val orderLine: Msg get() = if (sort == CompareSort.PRICE && allPerMl) IngredientsMsg.COMPARE_ORDER_PRICE_ML else sort.order
+    val orderLine: Msg
+        get() {
+            if (sort != CompareSort.PRICE) return sort.order
+            val units = listed.mapNotNull { it.unitPrice?.perLitre }.toSet()
+            return when (units) {
+                setOf(true) -> IngredientsMsg.COMPARE_ORDER_PRICE_LITRE
+                setOf(true, false) -> IngredientsMsg.COMPARE_ORDER_PRICE_MIXED
+                else -> IngredientsMsg.COMPARE_ORDER_PRICE
+            }
+        }
 
     val rows: List<CompareRow> get() = compareRows(listed, sort, perPieceShown)
 

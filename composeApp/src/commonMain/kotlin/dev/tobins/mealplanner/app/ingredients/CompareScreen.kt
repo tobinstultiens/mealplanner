@@ -98,6 +98,7 @@ import dev.tobins.mealplanner.app.ui.PrimaryButton
 import dev.tobins.mealplanner.app.ui.SecondaryButton
 import dev.tobins.mealplanner.app.ui.Typing
 import dev.tobins.mealplanner.app.ui.appColors
+import dev.tobins.mealplanner.app.ui.FormatLocale
 import dev.tobins.mealplanner.app.ui.formatEuro
 import dev.tobins.mealplanner.app.ui.formatGrams
 import dev.tobins.mealplanner.app.ui.formatMillilitres
@@ -295,6 +296,7 @@ private fun ProductList(state: CompareState) {
                     ticked = row.product.key in state.ticked,
                     saved = state.foodOf(row.product) != null,
                     noPiece = state.perPieceShown && !row.perPiece && row.values != null,
+                    score = scoreText(row.product, state.sort, t),
                     onOpen = { state.open(row.product.key) },
                     onTick = { state.tick(row.product.key) },
                 )
@@ -351,9 +353,28 @@ internal fun Promotion(product: ComparedProduct, size: Int) {
     Text(promotion, style = text(size), color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** The pack and its price, each part kept on one line. */
+/**
+ * The pack, its price and what that is per kg or litre (issue 734; the pack's price alone when its size is not known), each
+ * part kept on one line.
+ */
 internal fun packAndPrice(product: ComparedProduct, t: Strings): String =
-    listOfNotNull(packText(product, t), product.priceEur?.let { formatEuro(it, t.locale) }).joinToString(" · ") { it.replace(' ', ' ') }
+    listOfNotNull(packText(product, t), product.priceEur?.let { formatEuro(it, t.locale) }, unitPriceText(product, t))
+        .joinToString(" · ") { it.replace(' ', '\u00A0') }
+
+/** `€4.98 per kg`, `€1.89 per litre`: what the pack's price is per kg or litre; null when the pack's size or price is not known. */
+internal fun unitPriceText(product: ComparedProduct, t: Strings): String? = product.unitPrice?.let {
+    t(if (it.perLitre) IngredientsMsg.COMPARE_PRICE_PER_LITRE else IngredientsMsg.COMPARE_PRICE_PER_KG, formatEuro(it.eur, t.locale))
+}
+
+/** A score as the rows show it, always to one decimal: `9.6`, `7.0` (`9,6` with a decimal comma). */
+internal fun formatScore(score: Double, locale: FormatLocale): String {
+    val tenths = (score * 10).roundToLong()
+    return "${tenths / 10}${locale.decimalSeparator}${tenths % 10}"
+}
+
+/** `Score 9.6` of [product] under "Best mix" (issue 734), so that the order can be followed; null in another sort or without a score. */
+internal fun scoreText(product: ComparedProduct, sort: CompareSort, t: Strings): String? =
+    product.shownScore?.takeIf { sort == CompareSort.MIX }?.let { t(IngredientsMsg.COMPARE_SCORE, formatScore(it, t.locale)) }
 
 /** What the row says of the account's verdict, kept on one line: "You liked it" for "Good", "Not again" for that; nothing for "Fine" or none. */
 internal fun verdictMark(product: ComparedProduct, t: Strings): String? = when (product.verdict) {
@@ -363,14 +384,14 @@ internal fun verdictMark(product: ComparedProduct, t: Strings): String? = when (
 }
 
 /**
- * One product: its place, name, pack and price, its store, then its calories, protein and fibre with a bar each and the plus
+ * One product: its place, name, pack and price (and per kg or litre), under "Best mix" its score, its store, then its calories, protein and fibre with a bar each and the plus
  * that ticks it. The best of each in the list is green and heavier, and says so to a screen reader. A product the account said
  * "Not again" of is dimmed, says so, and the first of them carries the heading "You did not like these" ([heading]).
  */
 @Composable
 private fun ProductRow(
     row: CompareRow, bests: Bests, tops: Tops, divider: Boolean, heading: Boolean, ticked: Boolean, saved: Boolean, noPiece: Boolean,
-    onOpen: () -> Unit, onTick: () -> Unit,
+    score: String?, onOpen: () -> Unit, onTick: () -> Unit,
 ) {
     val t = LocalStrings.current
     val colors = MaterialTheme.colorScheme
@@ -404,6 +425,7 @@ private fun ProductRow(
                     val hundred = t(if (product.perMl) IngredientsMsg.COMPARE_PER_100_ML else IngredientsMsg.COMPARE_PER_100_G)
                     Text(t(IngredientsMsg.COMPARE_NO_PIECE, hundred), style = text(12), color = colors.onSurfaceVariant)
                 }
+                if (score != null) Text(score, style = text(12, FontWeight.SemiBold))
             }
             StoreTag(store)
         }
@@ -622,7 +644,7 @@ private fun SideBySideSheet(state: CompareState) {
                         }
                     }
                 }
-                table.forEach { line -> TableLineRow(line, labelWidth, labelStyle, stacked) }
+                table.forEach { line -> TableLineRow(line, columns, labelWidth, labelStyle, stacked) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (!stacked) Spacer(Modifier.width(labelWidth))
                     columns.forEach { column -> OpenButton(t(IngredientsMsg.COMPARE_OPEN_NAMED, column.product.name)) { state.open(column.product.key) } }
@@ -645,9 +667,12 @@ private fun RowScope.OpenButton(description: String, onClick: () -> Unit) {
     }
 }
 
-/** One line of the side-by-side table: its label (beside or [labelAbove]), and a cell for each product, the best ones on soft green and heavier. */
+/**
+ * One line of the side-by-side table: its label (beside or [labelAbove]), and a cell for each product, the best ones on soft
+ * green and heavier. The pack's price has its price per kg or litre under it (issue 734), by which its best is chosen.
+ */
 @Composable
-private fun TableLineRow(line: TableRow, labelWidth: Dp, labelStyle: TextStyle, labelAbove: Boolean) {
+private fun TableLineRow(line: TableRow, columns: List<CompareRow>, labelWidth: Dp, labelStyle: TextStyle, labelAbove: Boolean) {
     val t = LocalStrings.current
     val colors = MaterialTheme.appColors
     if (labelAbove) Text(t(line.line.label), Modifier.padding(start = 8.dp, top = 4.dp), style = labelStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -660,24 +685,34 @@ private fun TableLineRow(line: TableRow, labelWidth: Dp, labelStyle: TextStyle, 
         line.numbers.forEachIndexed { index, number ->
             val best = index in line.best
             val shown = number?.let { tableNumber(line.line, it, t) }
+            val under = if (line.line == TableLine.PACK) unitPriceText(columns[index].product, t) else null
             Box(
                 Modifier.weight(1f).fillMaxHeight().heightIn(min = 36.dp).clip(RoundedCornerShape(10.dp))
                     .background(if (best) colors.softGreen else MaterialTheme.colorScheme.background)
                     .padding(horizontal = 8.dp, vertical = 6.dp)
                     .semantics(mergeDescendants = true) {
+                        val said = listOfNotNull(shown, under).joinToString(", ")
                         contentDescription = when {
                             shown == null -> t(IngredientsMsg.COMPARE_NOT_KNOWN, t(line.line.label))
-                            best -> t(IngredientsMsg.COMPARE_BEST_IN_LIST, shown)
-                            else -> shown
+                            best -> t(IngredientsMsg.COMPARE_BEST_IN_LIST, said)
+                            else -> said
                         }
                     },
                 contentAlignment = Alignment.CenterStart,
             ) {
-                Text(
-                    shown ?: "–",
-                    style = text(14, if (best) FontWeight.ExtraBold else FontWeight.SemiBold),
-                    color = if (best) colors.onSoftGreen else MaterialTheme.colorScheme.onSurface,
-                )
+                Column {
+                    Text(
+                        shown ?: "–",
+                        style = text(14, if (best) FontWeight.ExtraBold else FontWeight.SemiBold),
+                        color = if (best) colors.onSoftGreen else MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (under != null) {
+                        Text(
+                            under, style = text(11, if (best) FontWeight.Bold else FontWeight.Normal),
+                            color = if (best) colors.onSoftGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
     }
@@ -700,7 +735,7 @@ internal fun macros(values: ShownValues, t: Strings): String {
 
 /**
  * A product's sheet: its name, store, pack and price; its values per 100 g (or ml) and per piece where the weight of one is
- * known, what a euro buys and the price of 100 g; the account's verdict on it; "Save to my foods", or that it is one of
+ * known, and what a euro buys; the account's verdict on it; "Save to my foods", or that it is one of
  * the account's foods; and opened from a recipe or a row of the shopping list, the main button under them ([use]): for a
  * recipe only a product that can be counted.
  */
@@ -734,11 +769,10 @@ internal fun ProductSheet(state: CompareState, row: CompareRow, use: CompareUse?
                     product.values(piece)?.let { MeasureLine(t(IngredientsMsg.COMPARE_PIECE_OF, weight), macros(it, t)) }
                 }
             }
-            val worth = listOfNotNull(
-                product.proteinPerEuro?.let { t(IngredientsMsg.COMPARE_PROTEIN_PER_EURO, "${it.roundToLong()} g") },
-                product.pricePer100?.let { t(if (product.pack?.grams != null) IngredientsMsg.COMPARE_PRICE_PER_100_G else IngredientsMsg.COMPARE_PRICE_PER_100_ML, formatEuro(it, t.locale)) },
-            )
-            if (worth.isNotEmpty()) Text(worth.joinToString(" · ") { it.replace(' ', ' ') }, style = text(12), color = colors.onSurfaceVariant)
+            // The price per kg or litre is under the name, beside the pack's price (issue 734).
+            product.proteinPerEuro?.let {
+                Text(t(IngredientsMsg.COMPARE_PROTEIN_PER_EURO, "${it.roundToLong()} g").replace(' ', '\u00A0'), style = text(12), color = colors.onSurfaceVariant)
+            }
         }
         Verdicts(product.verdict) { state.judge(product.key, it) }
         when {

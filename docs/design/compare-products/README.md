@@ -73,7 +73,14 @@ The scan board does not know, and the issues decide:
 
 - How products like the scanned one are found: `docs/data-sources.md`, "Scanning a product and finding ones like it"
   (issue 702). The server's route is issue 708 and the screen is issue 709.
-- What "Best mix" is: protein plus fibre, as issue 696 decided.
+- What "Best mix" is. Issue 696 made it protein plus fibre per 100 g (the owner's choice of 17 December 2026); issue 734
+  replaced that on 18 December 2026, after the owner saw a yoghurt of 70 kcal and 10 g protein listed above one of 47 kcal
+  and 9 g: "A good protein source would be 20g protein for 100 calories, where for fibre it is 15g per 100 kcal is a really
+  good source of fibre". Best mix is now a score per 100 kcal: 10 × protein / 20 g + 10 × fibre / 15 g, without an upper
+  limit, fibre not on the label counted as none, a tie to one decimal to the fewer calories. Each row shows its score
+  under Best mix, and the scan's "better than yours" follows it. The boards do not draw the score.
+- Prices: the boards show a pack's price. Since issue 734 every place that compares prices shows the price per kg, or per
+  litre for a pack in millilitres, beside it, and "Price" sorts by that.
 - The store tags ("AH", "Jumbo") are neutral in the app as built, not coloured by store.
 - Every product, brand, price and number on the board is a made-up example.
 

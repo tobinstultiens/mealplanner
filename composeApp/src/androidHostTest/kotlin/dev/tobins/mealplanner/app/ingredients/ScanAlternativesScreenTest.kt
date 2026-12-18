@@ -120,11 +120,14 @@ class ScanAlternativesScreenTest {
         waitFor("You scanned")
         waitFor("Jumbo Tortilla wraps naturel 6 stuks")
         waitFor("tortilla wraps")
-        waitFor("4 with more protein and fibre than yours")
+        waitFor("5 better for the calories than yours")
         waitFor("Jumbo Low carb wraps 4 stuks")
         // 214 kcal against 312, 14 g of protein against 7.9.
         compose.onNodeWithContentDescription("214 kcal, 98 less").assertExists()
         compose.onNodeWithContentDescription("14 g protein, 6.1 g more").assertExists()
+        // Its score against the scanned one's (issue 734): 9.8 against 1.8.
+        waitFor("Score\u00A09.8 · 8.0\u00A0more")
+        waitFor("g · score\u00A01.8")
         waitFor("No better than yours")
         assertEquals(2, backend.requests.count { it == "GET /api/products/compare" }, "each store asked on its own")
         assertEquals(1, backend.requests.count { it == "GET /api/products/scan" })
@@ -141,8 +144,8 @@ class ScanAlternativesScreenTest {
     fun toTheShoppingListOnTheScannedProductAndOnAProductsSheetGivesTheProduct() {
         scan(SCANNED_WRAPS)
         waitFor("Jumbo Low carb wraps 4 stuks")
-        // Four products beat the scanned one, from both stores: the list is ordered again with each store's answer (issue 728).
-        waitFor("4 with more protein and fibre than yours")
+        // Five products beat the scanned one, from both stores: the list is ordered again with each store's answer (issue 728).
+        waitFor("5 better for the calories than yours")
         compose.onNodeWithText("To the shopping list").performClick()
         assertEquals(listOf("Jumbo Tortilla wraps naturel 6 stuks"), listed)
 
@@ -179,7 +182,7 @@ class ScanAlternativesScreenTest {
         assertEquals(0, backend.requests.count { it == "GET /api/products/compare" }, "nothing searched")
         compose.onNode(hasSetTextAction()).performTextInput("wraps")
         compose.onNode(hasSetTextAction()).performImeAction()
-        waitFor("most protein and fibre first")
+        waitFor("best for the calories first")
         waitFor("Jumbo Low carb wraps 4 stuks")
         assertTrue(compose.onAllNodesWithText("than yours", substring = true).fetchSemanticsNodes().isEmpty(), "nothing to hold them against")
     }
@@ -213,7 +216,7 @@ class ScanAlternativesScreenTest {
         compose.onNodeWithText("Type the number instead").performClick()
         compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(SCANNED_WRAPS)
         compose.onNode(hasText("Look up") and hasAnyAncestor(isDialog())).performClick()
-        waitFor("4 with more protein and fibre than yours")
+        waitFor("5 better for the calories than yours")
         compose.onNodeWithText("Protein").performScrollTo().performClick()
         waitFor("with more protein than yours")
         compose.onNodeWithText("Jumbo Low carb wraps 4 stuks").performScrollTo().performClick()

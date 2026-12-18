@@ -233,14 +233,17 @@ internal class ScanAlternativesState(
     /** How a row's calories, protein and fibre differ from the scanned product's. */
     fun differences(row: CompareRow): List<Difference> = differences(row.values, scannedValues)
 
-    /** The heading of the better ones, by the sort: "3 with more protein than yours"; the price's by the scanned product's measure. */
+    /** How a row's score differs from the scanned product's, as both show it ([scoreDifference]); shown under "Best mix". */
+    fun scoreDifference(row: CompareRow): Difference = scoreDifference(row.product, scanned)
+
+    /** The heading of the better ones, by the sort: "3 with more protein than yours"; the price's per kg, or per litre for a scanned pack in millilitres. */
     val betterLine: Msg
         get() = when (compare.sort) {
             CompareSort.MIX -> IngredientsMsg.SCAN_BETTER_MIX
             CompareSort.PROTEIN -> IngredientsMsg.SCAN_BETTER_PROTEIN
             CompareSort.CALORIES -> IngredientsMsg.SCAN_BETTER_CALORIES
             CompareSort.FIBRE -> IngredientsMsg.SCAN_BETTER_FIBRE
-            CompareSort.PRICE -> if (scanned?.pack?.grams == null && scanned?.pack?.ml != null) IngredientsMsg.SCAN_BETTER_PRICE_ML else IngredientsMsg.SCAN_BETTER_PRICE
+            CompareSort.PRICE -> if (scanned?.unitPrice?.perLitre == true) IngredientsMsg.SCAN_BETTER_PRICE_LITRE else IngredientsMsg.SCAN_BETTER_PRICE
         }
 
     /** What the scan says of each store that did not answer it, when nothing is known of the barcode: it may be that store's. */

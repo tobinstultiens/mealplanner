@@ -16,13 +16,13 @@ import kotlin.math.roundToLong
 
 /** The orders of the list, "Best mix" first: the standard. */
 enum class CompareSort(val label: Msg, val order: Msg) {
-    /** The most protein plus fibre in the measure shown, fewer calories first of two the same; fibre not known counts as none. */
+    /** The highest [score], fewer calories first of two the same to one decimal; one that cannot be scored after the others. */
     MIX(IngredientsMsg.COMPARE_SORT_MIX, IngredientsMsg.COMPARE_ORDER_MIX),
     PROTEIN(IngredientsMsg.COMPARE_SORT_PROTEIN, IngredientsMsg.COMPARE_ORDER_PROTEIN),
     CALORIES(IngredientsMsg.COMPARE_SORT_CALORIES, IngredientsMsg.COMPARE_ORDER_CALORIES),
     FIBRE(IngredientsMsg.COMPARE_SORT_FIBRE, IngredientsMsg.COMPARE_ORDER_FIBRE),
 
-    /** The pack's price per 100 g or 100 ml; a product without a pack size or price comes last. */
+    /** The [unitPrice], per kg or litre; a product without a pack size or price comes last. */
     PRICE(IngredientsMsg.COMPARE_SORT_PRICE, IngredientsMsg.COMPARE_ORDER_PRICE),
 }
 
@@ -48,13 +48,63 @@ val ComparedProduct.pieceAmount: Double? get() = inBasis(piece)
 /** What the pack the price buys weighs (or holds) in the unit of the values; null when not known. */
 val ComparedProduct.packAmount: Double? get() = inBasis(pack)
 
-/** The price of 100 g or 100 ml of the pack, null without a price or a pack size. */
-val ComparedProduct.pricePer100: Double?
+/**
+ * The net content the price buys: the pack as the server gives it, else so many pieces of a known weight; null when neither
+ * is known or it is 0.
+ */
+private val ComparedProduct.content: PackSize?
+    get() {
+        pack?.takeIf { (it.grams ?: it.ml ?: 0.0) > 0 }?.let { return it }
+        val count = pieces?.takeIf { it > 0 } ?: return null
+        val grams = piece?.grams?.takeIf { it > 0 }
+        val ml = piece?.ml?.takeIf { it > 0 }
+        return when {
+            grams != null -> PackSize(grams = grams * count)
+            ml != null -> PackSize(ml = ml * count)
+            else -> null
+        }
+    }
+
+/** A price per kilogram, or per litre when [perLitre] (a pack measured in millilitres). */
+data class UnitPrice(val eur: Double, val perLitre: Boolean)
+
+/**
+ * What a kilogram of the product costs at the pack's price, or a litre for a pack measured in millilitres (issue 734), so that
+ * packs of different sizes are compared; null without a price or a pack size.
+ */
+val ComparedProduct.unitPrice: UnitPrice?
     get() {
         val price = priceEur ?: return null
-        val amount = (pack?.grams ?: pack?.ml)?.takeIf { it > 0 } ?: return null
-        return price / amount * 100
+        val size = content ?: return null
+        val grams = size.grams?.takeIf { it > 0 }
+        val ml = size.ml?.takeIf { it > 0 }
+        return when {
+            grams != null -> UnitPrice(price / grams * 1000, perLitre = false)
+            ml != null -> UnitPrice(price / ml * 1000, perLitre = true)
+            else -> null
+        }
     }
+
+/** What the Best mix counts a product's protein and its fibre per 100 kcal against: 10 points at each of these marks (issue 734). */
+const val GOOD_PROTEIN_PER_100_KCAL = 20.0
+const val GOOD_FIBRE_PER_100_KCAL = 15.0
+
+/**
+ * What the product gives for its calories (issue 734): per 100 kcal, 10 points at 20 g of protein plus 10 points at 15 g of
+ * fibre, without an upper limit; a protein or fibre the label does not give counts as none. A ratio of the label's values,
+ * so the same per 100 g, per 100 ml or per piece. Null when the calories are not known or 0.
+ */
+val ComparedProduct.score: Double?
+    get() {
+        if (basis == null) return null
+        val kcal = per100.kcal?.takeIf { it > 0 } ?: return null
+        val protein = (per100.proteinG ?: 0.0) / kcal * 100
+        val fibre = (per100.fibreG ?: 0.0) / kcal * 100
+        return 10 * protein / GOOD_PROTEIN_PER_100_KCAL + 10 * fibre / GOOD_FIBRE_PER_100_KCAL
+    }
+
+/** The [score] as the row shows it, to one decimal: the order and the scan's differences count with this. */
+val ComparedProduct.shownScore: Double? get() = score?.let { (it * 10).roundToLong() / 10.0 }
 
 /** The protein the pack's price buys for one euro, in grams; null when the protein, the pack or the price is not known. */
 val ComparedProduct.proteinPerEuro: Double?
@@ -69,10 +119,7 @@ val ComparedProduct.proteinPerEuro: Double?
 val ComparedProduct.perMl: Boolean get() = basis == FoodBasis.PER_100_ML
 
 /** The values of a product as a row shows them: of 100 g (or ml), or of one piece; fibre null when the label does not give it. */
-data class ShownValues(val kcal: Double, val proteinG: Double?, val fibreG: Double?, val carbsG: Double?, val fatG: Double?) {
-    /** Protein plus fibre; fibre not known counts as none. */
-    val proteinAndFibre: Double get() = (proteinG ?: 0.0) + (fibreG ?: 0.0)
-}
+data class ShownValues(val kcal: Double, val proteinG: Double?, val fibreG: Double?, val carbsG: Double?, val fatG: Double?)
 
 /** [this] product's values for [amount] g or ml of it (100 for per 100 g); null without values. */
 fun ComparedProduct.values(amount: Double = 100.0): ShownValues? {
@@ -112,19 +159,19 @@ data class Bests(val kcal: Double?, val proteinG: Double?, val fibreG: Double?) 
 
 /** How [values] rank in [sort], lower first; null comes last. */
 private fun sortKey(sort: CompareSort, product: ComparedProduct, values: ShownValues?): Double? = when (sort) {
-    // Sums are compared as the row shows them, to one decimal: 0.1 + 0.2 and 0.3 are the same number there.
-    CompareSort.MIX -> values?.proteinAndFibre?.let { -(it * 10).roundToLong() / 10.0 }
+    // Scores are compared as the row shows them, to one decimal; fewer calories decides between two the same.
+    CompareSort.MIX -> product.shownScore?.let { -it }
     CompareSort.PROTEIN -> values?.proteinG?.let { -it }
     CompareSort.CALORIES -> values?.kcal
     CompareSort.FIBRE -> values?.fibreG?.let { -it }
-    CompareSort.PRICE -> product.pricePer100
+    CompareSort.PRICE -> product.unitPrice?.eur
 }
 
 /**
  * The [listed] products in the order of [sort], per piece when [perPiece] (and [pieceOffered]): first those whose values
  * are in the list's measure, ranked; then, per piece, those whose piece is not known, with their values per 100 g; then
  * those without values; and last, in the same parts, those the account said "Not again" of, none of them ranked. Within
- * each part in the order of [sort], what it cannot rank by last, "Best mix" with the same sum by fewer calories, and otherwise as the stores listed them.
+ * each part in the order of [sort], what it cannot rank by last, "Best mix" with the same score by fewer calories, and otherwise as the stores listed them.
  */
 fun compareRows(listed: List<ComparedProduct>, sort: CompareSort, perPiece: Boolean): List<CompareRow> {
     val piece = perPiece && pieceOffered(listed)
@@ -147,7 +194,7 @@ fun compareRows(listed: List<ComparedProduct>, sort: CompareSort, perPiece: Bool
 
 /**
  * Whether [product] with [values] comes before [other] with [otherValues] in the order of [sort], as [compareRows] orders
- * them: by the sort's value ("Best mix" by protein plus fibre as the row shows it, to one decimal, fewer calories first of
+ * them: by the sort's value ("Best mix" by the score as the row shows it, to one decimal, fewer calories first of
  * two the same). A value that is not known on either side decides nothing: then it does not come before (issue 709, "not
  * known" is never better).
  */
@@ -177,6 +224,10 @@ fun difference(value: Double?, base: Double?, lowerIsBetter: Boolean, whole: Boo
         else -> Difference(ValueChange.LESS, -by, better = lowerIsBetter)
     }
 }
+
+/** How [product]'s score differs from [base]'s, as both rows show them (to one decimal); more is better. */
+fun scoreDifference(product: ComparedProduct, base: ComparedProduct?): Difference =
+    difference(product.shownScore, base?.shownScore, lowerIsBetter = false, whole = false)
 
 /** The calories, protein and fibre of [values] against those of [base], in that order. */
 fun differences(values: ShownValues?, base: ShownValues?): List<Difference> = listOf(
@@ -212,15 +263,16 @@ data class TableRow(val line: TableLine, val numbers: List<Double?>, val best: S
 /**
  * The side-by-side table of [columns], as the list shows them: calories, protein, fibre, carbs and fat in the list's measure,
  * the pack's price and the protein one euro buys. The best of each is marked where there is a best: the fewest calories,
- * the most protein and fibre, the lowest price, the most protein for a euro; the values only among the columns in the
+ * the most protein and fibre, the lowest price per kg or litre, the most protein for a euro; the values only among the columns in the
  * list's measure (a product without its piece's weight in the per-piece view is not).
  */
 fun sideBySide(columns: List<CompareRow>): List<TableRow> {
     val measure = columns.any { it.perPiece }
     val comparable = columns.map { it.values != null && it.perPiece == measure }
-    fun line(line: TableLine, lowest: Boolean?, onlyComparable: Boolean, number: (CompareRow) -> Double?): TableRow {
+    fun line(line: TableLine, lowest: Boolean?, onlyComparable: Boolean, by: ((CompareRow) -> Double?)? = null, number: (CompareRow) -> Double?): TableRow {
         val numbers = columns.map(number)
-        val candidates = numbers.withIndex().filter { (i, n) -> n != null && (!onlyComparable || comparable[i]) }
+        val measured = by?.let(columns::map) ?: numbers
+        val candidates = measured.withIndex().filter { (i, n) -> n != null && (!onlyComparable || comparable[i]) }
         val best = when (lowest) {
             null -> null
             true -> candidates.minOfOrNull { it.value!! }
@@ -235,7 +287,8 @@ fun sideBySide(columns: List<CompareRow>): List<TableRow> {
         line(TableLine.FIBRE, lowest = false, onlyComparable = true) { it.values?.fibreG },
         line(TableLine.CARBS, lowest = null, onlyComparable = true) { it.values?.carbsG },
         line(TableLine.FAT, lowest = null, onlyComparable = true) { it.values?.fatG },
-        line(TableLine.PACK, lowest = true, onlyComparable = false) { it.product.priceEur },
+        // The pack's price is shown, with its price per kg or litre under it; the lowest of that is the best (issue 734).
+        line(TableLine.PACK, lowest = true, onlyComparable = false, by = { it.product.unitPrice?.eur }) { it.product.priceEur },
         line(TableLine.PROTEIN_PER_EURO, lowest = false, onlyComparable = false) { it.product.proteinPerEuro },
     )
 }

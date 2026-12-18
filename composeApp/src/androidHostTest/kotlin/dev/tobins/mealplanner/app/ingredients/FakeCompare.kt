@@ -40,7 +40,7 @@ internal val sampleAh: List<ComparedProduct> = listOf(
         Store.AH, "441230", "AH Maïs tortilla's", "AH", "12 stuks", 1.59,
         pack = PackSize(grams = 300.0), pieces = 12, piece = PackSize(grams = 25.0), fetchedAt = FETCHED,
     ),
-    // Not a wrap at all: very few calories, so that counting protein and fibre per calorie would put it first (issue 696).
+    // Not a wrap at all: very few calories, so that it scores above most wraps for its calories (issue 734's known side effect).
     ComparedProduct(
         Store.AH, "441240", "AH Verse tomatensalsa", "AH", "300 g", 1.89, basis = FoodBasis.PER_100_G,
         per100 = values(37.0, 1.6, 1.0, 6.0, 0.3), pack = PackSize(grams = 300.0), fetchedAt = FETCHED,
@@ -80,7 +80,7 @@ internal fun FakeBackend.comparison(query: Map<String, String>): ProductComparis
     return ProductComparison(word, marked, stores.map { StoreSearch(it, FETCHED) })
 }
 
-/** The barcode of Jumbo's plain wraps (issue 709): four of the sample products beat it on the best mix, three do not. */
+/** The barcode of Jumbo's plain wraps (issue 709): five of the sample products beat it on the best mix, two do not. */
 internal const val SCANNED_WRAPS = "8718452012352"
 
 /** The barcode of Jumbo's low carb wraps: none of the sample products beats it on the best mix. */
