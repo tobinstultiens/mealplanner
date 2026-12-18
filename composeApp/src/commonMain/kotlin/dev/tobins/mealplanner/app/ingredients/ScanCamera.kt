@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -162,10 +163,16 @@ internal fun ScanCameraScreen(
     bottom: @Composable ColumnScope.() -> Unit = {},
 ) {
     // The permission is asked here, on the first press (the design's caption): the camera is live once it is answered.
-    // A scanner made again by a turn of the phone keeps a refusal and does not ask it again.
+    // A scanner made again by a turn of the phone keeps a refusal and does not ask it again. Android's question takes the
+    // app's window from the screen at once: it is asked after the first frame, so that the person sees this screen (and its
+    // taps are this screen's) before it is up, and not the one behind until the first frame after the answer.
     LaunchedEffect(state, scanner) {
-        if (scanner == null) state.cameraUnavailable()
-        else if (state.camera != CameraAccess.REFUSED) scanner.askCamera(state::cameraAnswered)
+        if (scanner == null) {
+            state.cameraUnavailable()
+        } else if (state.camera != CameraAccess.REFUSED) {
+            withFrameNanos { }
+            scanner.askCamera(state::cameraAnswered)
+        }
     }
     // Allowed in the phone's settings meanwhile (the scanner reads it again when the app is resumed): the camera is live.
     val allowedNow = scanner?.cameraAllowed == true
@@ -207,6 +214,14 @@ private fun text(size: Int, weight: FontWeight = FontWeight.Normal): TextStyle =
 private fun Camera(state: BarcodeCameraState, scanner: BarcodeScanner?, title: String, onClose: () -> Unit, onRead: (String) -> Unit) {
     val t = LocalStrings.current
     val colors = MaterialTheme.colorScheme
+    // The picture (the preview's view, the camera's provider) takes long to make: it is made in the frame after the camera was
+    // allowed, so that this one, with "Type the number instead", is drawn and takes taps without waiting for it.
+    val live = state.camera == CameraAccess.ON
+    var pictureDue by remember { mutableStateOf(false) }
+    LaunchedEffect(live) {
+        if (live) withFrameNanos { }
+        pictureDue = live
+    }
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundControl(t(IngredientsMsg.SCAN_CLOSE), AppIcons.Close, lit = false, onClick = onClose)
@@ -232,7 +247,7 @@ private fun Camera(state: BarcodeCameraState, scanner: BarcodeScanner?, title: S
                 Modifier.widthIn(max = 290.dp).fillMaxWidth().aspectRatio(290f / 190f).clip(frame).background(colors.surfaceContainer).aimingFrame(frame),
                 contentAlignment = Alignment.Center,
             ) {
-                if (state.camera == CameraAccess.ON && scanner != null) {
+                if (pictureDue && scanner != null) {
                     scanner.Picture(
                         Modifier.matchParentSize().clearAndSetSemantics {},
                         reading = state.reading,

@@ -29,6 +29,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -77,6 +79,7 @@ import dev.tobins.mealplanner.app.ui.numeric
 import dev.tobins.mealplanner.app.ui.reasonOf
 import dev.tobins.mealplanner.app.ui.shortName
 import kotlin.math.roundToLong
+import kotlinx.coroutines.flow.first
 
 /*
  * The scan in the shop (issue 709), as the board "Alternatives" of `docs/design/compare-products/Scan.dc.html` draws it: the
@@ -137,8 +140,9 @@ internal fun ScanAlternativesScreen(
                 BackButton(onBack)
                 Text(t(IngredientsMsg.SCAN_ALTERNATIVES), Modifier.weight(1f).padding(start = 2.dp), style = text(22, FontWeight.Bold).copy(letterSpacing = (-0.55).sp))
             }
+            RestoreScroll(state)
             Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                Modifier.weight(1f).verticalScroll(state.scroll).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 ScannedCard(state, use)
@@ -153,6 +157,26 @@ internal fun ScanAlternativesScreen(
         }
     }
     if (state.compare.sheet is CompareSheet.Product) state.compare.openRow?.let { row -> ProductSheet(state.compare, row, use) }
+}
+
+/** How many frames the list is given to be drawn after the last answer. */
+private const val LAYOUT_FRAMES = 10
+
+/**
+ * Puts the list back where it was scrolled to before a re-created activity. The list is short while the barcode and the
+ * stores are asked again, and a scroll state cuts a position past its end back to the top: the position waits until everything
+ * has answered, so that the list is long enough and no row comes in above the one it was at.
+ */
+@Composable
+private fun RestoreScroll(state: ScanAlternativesState) {
+    LaunchedEffect(state) {
+        if (state.scrollToRestore == null) return@LaunchedEffect
+        snapshotFlow { state.answered }.first { it }
+        // The rows of the last answer are drawn a frame or two later; a list that stays short is shorter than it was.
+        var frames = 0
+        while (state.scrollToRestore.let { it != null && state.scroll.maxValue < it } && frames++ < LAYOUT_FRAMES) withFrameNanos { }
+        state.restoreScroll()
+    }
 }
 
 /** The text style of [size] sp and [weight], with figures of one width as the design has them. */

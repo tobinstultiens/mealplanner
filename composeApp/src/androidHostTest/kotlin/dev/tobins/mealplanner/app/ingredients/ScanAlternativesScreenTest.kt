@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -231,5 +233,35 @@ class ScanAlternativesScreenTest {
         assertEquals(0, left, "the sheet and the field closed first")
         compose.runOnUiThread { back.onBackPressed() }
         compose.waitUntil(timeoutMillis = 10_000) { left == 1 }
+    }
+
+    /** A list scrolled down is where it was after a re-created activity, also while the barcode and the stores are asked again. */
+    @Test
+    fun theListOfAlternativesIsWhereItWasScrolledToOverARecreatedActivity() {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            CompositionLocalProvider(LocalStrings provides Strings.English) {
+                ScanAlternativesScreen(api, onBack = {}, scanner = null, use = CompareUse(ShoppingMsg.TO_THE_LIST, countedOnly = false) { _, _ -> })
+            }
+        }
+        waitFor("Type the number instead")
+        compose.onNodeWithText("Type the number instead").performClick()
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(SCANNED_WRAPS)
+        compose.onNode(hasText("Look up") and hasAnyAncestor(isDialog())).performClick()
+        waitFor("No better than yours")
+        // Both stores have answered, so that no row comes in above the one scrolled to.
+        waitFor("AH Protein wraps")
+        waitFor("Jumbo Low carb wraps 4 stuks")
+        waitFor("Santa Maria Tortillawraps Volkorenmeel Original Medium 8 Stuks")
+        compose.waitForIdle()
+        val last = compose.onNodeWithText("Santa Maria Tortillawraps Volkorenmeel Original Medium 8 Stuks", substring = true)
+        last.performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("You scanned").assertIsNotDisplayed()
+
+        restoration.emulateSavedInstanceStateRestore()
+        // Once the barcode and the stores have answered, the list is long enough for the place it was at.
+        waitFor("No better than yours")
+        compose.waitUntil(timeoutMillis = 10_000) { runCatching { last.assertIsDisplayed() }.isSuccess }
+        compose.onNodeWithText("You scanned").assertIsNotDisplayed()
     }
 }
