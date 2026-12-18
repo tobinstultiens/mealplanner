@@ -1,6 +1,7 @@
 package dev.tobins.mealplanner.server.ingredients.products
 
 import dev.tobins.mealplanner.api.FoodBasis
+import dev.tobins.mealplanner.api.FoundProduct
 import dev.tobins.mealplanner.api.LookupProblem
 import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.api.PackSize
@@ -17,11 +18,27 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** A product's label looked up at AH and Open Food Facts (issue 354), on their recorded answers ([RecordedSources]). */
+/**
+ * A product's label looked up at AH and Open Food Facts (issue 354), on their recorded answers ([RecordedSources]), and at
+ * Jumbo as the caller gives it (issue 747), here a stand-in that counts how often it is asked.
+ */
 class ProductFinderTest {
     private val sources = RecordedSources()
 
     private val offHost = "world.openfoodfacts.org"
+
+    private val jumboWraps = FoundProduct(
+        "jumbo:81319ZK", "Santa Maria Tortilla Wraps Medium 8 Stuks 320 g", "Santa Maria", FoodBasis.PER_100_G,
+        Nutrition(297.0, 8.5, 5.0, 1.0, 53.0, 1.5, null, Salt.sodiumMg(1.4)), pack = PackSize(grams = 320.0),
+    )
+
+    private var jumboAsked = 0
+
+    /** Jumbo as [ProductScans.jumboProduct] answers it: [product] and [problem], counting each time it is asked. */
+    private fun jumbo(product: FoundProduct? = jumboWraps, problem: String? = null): suspend (String) -> Pair<FoundProduct?, String?> = {
+        jumboAsked++
+        product to problem
+    }
 
     @Test
     fun aBarPer100GramsGivesItsEightValuesItsBasisAndItsPack() = runBlocking {
@@ -172,6 +189,44 @@ class ProductFinderTest {
 
         assertEquals(ProductLookup(problems = listOf(LookupProblem.OFF_NOT_CONFIGURED)), found)
         assertTrue(sources.requests.none { it.startsWith(offHost) })
+    }
+
+    @Test
+    fun aBarcodeOnlyJumboHasValuesForGivesJumbosAfterAhAndOpenFoodFactsWereAsked() = runBlocking {
+        val found = sources.finder().barcode("8710000000005", jumbo())
+
+        assertEquals(ProductLookup(jumboWraps), found)
+        assertEquals(1, jumboAsked)
+        assertEquals(1, sources.requests.count { it.startsWith(offHost) })
+    }
+
+    @Test
+    fun aBarcodeAhOrOpenFoodFactsHasValuesForIsAnsweredAsBeforeWithoutAskingJumbo() = runBlocking {
+        assertEquals(sources.finder().barcode("8712800035626"), sources.finder().barcode("8712800035626", jumbo()))
+        sources.unknownAtAh += "8712800035626"
+        assertEquals("off:8712800035626", sources.finder().barcode("8712800035626", jumbo()).product!!.source)
+        assertEquals(0, jumboAsked)
+    }
+
+    @Test
+    fun jumbosValuesComeBeforeAProductWithoutValuesWhoseProblemsStay() = runBlocking {
+        sources.ahEdit = { it.replace("100.0 Milliliter", "250.0 Milliliter") }
+        val found = sources.finder(withOff = false).barcode("8712800035626", jumbo())
+
+        assertEquals(ProductLookup(jumboWraps, listOf(LookupProblem.AH_NO_TABLE, LookupProblem.OFF_NOT_CONFIGURED)), found)
+
+        val withoutValues = jumboWraps.copy(basis = null, per100 = Nutrition(null, null, null, null, null, null, null, null))
+        assertEquals("ah:61758", sources.finder(withOff = false).barcode("8712800035626", jumbo(withoutValues)).product!!.source, "AH's name first")
+        assertEquals(ProductLookup(withoutValues), sources.finder().barcode("8710000000005", jumbo(withoutValues)), "Jumbo's name and pack when only it has the product")
+    }
+
+    @Test
+    fun whatKeptJumboFromAnsweringIsSaid() = runBlocking {
+        assertEquals(
+            ProductLookup(problems = listOf(LookupProblem.OFF_NOT_CONFIGURED, LookupProblem.JUMBO_FAILED)),
+            sources.finder(withOff = false).barcode("8710000000005", jumbo(null, LookupProblem.JUMBO_FAILED)),
+        )
+        assertEquals(ProductLookup(problems = listOf(LookupProblem.JUMBO_BUSY)), sources.finder().barcode("8710000000005", jumbo(null, LookupProblem.JUMBO_BUSY)))
     }
 
     @Test

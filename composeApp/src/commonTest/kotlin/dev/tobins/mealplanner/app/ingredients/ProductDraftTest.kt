@@ -250,6 +250,25 @@ class ProductDraftTest {
     }
 
     @Test
+    fun aBarcodeNobodyKnowsNamesJumboTooAndJumbosProblemsAreSaid() {
+        assertEquals(
+            "AH, Jumbo and Open Food Facts have no values for this barcode. Copy them from the label on the pack.",
+            Strings.English(IngredientsMsg.NEW_FOOD_UNKNOWN_BARCODE),
+        )
+        assertEquals(
+            "AH, Jumbo en Open Food Facts hebben geen waarden voor deze streepjescode. Neem ze over van het etiket op de verpakking.",
+            Strings.Dutch(IngredientsMsg.NEW_FOOD_UNKNOWN_BARCODE),
+        )
+        assertEquals(
+            listOf("Jumbo did not answer.", "Type the values from the label."),
+            lookupNotes(ProductLookup(problems = listOf(LookupProblem.JUMBO_FAILED)), Strings.English),
+        )
+        assertEquals("Jumbo gaf geen antwoord.", problemText(LookupProblem.JUMBO_FAILED, Strings.Dutch))
+        assertTrue(problemText(LookupProblem.JUMBO_BUSY, Strings.English).startsWith("Too many barcodes were looked up at the stores this minute"))
+        assertEquals("Found at Jumbo", Strings.English(IngredientsMsg.NEW_FOOD_FOUND_AT, sourceName("jumbo:778049ZK")!!))
+    }
+
+    @Test
     fun aProductOpenedAndSavedAsItWasIsTheSameProduct() {
         val draft = bar.toProductDraft(FormatLocale.Dutch)
         assertEquals("0,5", draft.value(LabelValue.SALT))

@@ -93,6 +93,11 @@ enum class IngredientsMsg(override val english: String, override val dutch: Stri
     LOOKUP_OFF_FAILED("Open Food Facts did not answer.", "Open Food Facts gaf geen antwoord."),
     LOOKUP_OFF_BUSY("Open Food Facts was asked too often this minute: try again in a moment.", "Open Food Facts is deze minuut te vaak gevraagd: probeer het zo nog eens."),
     LOOKUP_OFF_NOT_CONFIGURED("Open Food Facts is not set up on this server, so it was not asked.", "Open Food Facts is niet ingesteld op deze server en is dus niet gevraagd."),
+    LOOKUP_JUMBO_FAILED("Jumbo did not answer.", "Jumbo gaf geen antwoord."),
+    LOOKUP_JUMBO_BUSY(
+        "Too many barcodes were looked up at the stores this minute, so Jumbo was not asked: try again in a moment.",
+        "Er zijn deze minuut te veel streepjescodes bij de winkels opgezocht, dus Jumbo is niet gevraagd: probeer het zo nog eens.",
+    ),
     LOOKUP_NO_VALUES("{0} gives no values per 100 g or 100 ml for it.", "{0} geeft er geen waarden per 100 g of 100 ml voor."),
     LOOKUP_BASIS_UNKNOWN(
         "{0} does not say whether the values are per 100 g or per 100 ml: choose below.",
@@ -118,8 +123,8 @@ enum class IngredientsMsg(override val english: String, override val dutch: Stri
     NEW_FOOD_TYPED("Typed", "Getypt"),
     NEW_FOOD_SOURCES("Where the values come from", "Waar de waarden vandaan komen"),
     NEW_FOOD_BARCODE_HINT(
-        "A barcode AH does not know is looked up at Open Food Facts; one that neither knows goes on to the label.",
-        "Een streepjescode die AH niet kent, wordt bij Open Food Facts opgezocht; een die geen van beide kent gaat door naar het etiket.",
+        "A barcode AH does not know is looked up at Open Food Facts and Jumbo; one that none of them knows goes on to the label.",
+        "Een streepjescode die AH niet kent, wordt bij Open Food Facts en Jumbo opgezocht; een die geen van drieën kent gaat door naar het etiket.",
     ),
     NEW_FOOD_BARCODE_FIELD("Barcode, 8 to 14 digits", "Streepjescode, 8 tot 14 cijfers"),
     NEW_FOOD_BARCODE_BAD("A barcode has 8 to 14 digits.", "Een streepjescode heeft 8 tot 14 cijfers."),
@@ -134,8 +139,8 @@ enum class IngredientsMsg(override val english: String, override val dutch: Stri
     ),
     NEW_FOOD_NOT_FOUND("Not found", "Niet gevonden"),
     NEW_FOOD_UNKNOWN_BARCODE(
-        "Neither AH nor Open Food Facts has values for this barcode. Copy them from the label on the pack.",
-        "Noch AH noch Open Food Facts heeft waarden voor deze streepjescode. Neem ze over van het etiket op de verpakking.",
+        "AH, Jumbo and Open Food Facts have no values for this barcode. Copy them from the label on the pack.",
+        "AH, Jumbo en Open Food Facts hebben geen waarden voor deze streepjescode. Neem ze over van het etiket op de verpakking.",
     ),
     NEW_FOOD_TO_LABEL("Type the label", "Typ het etiket over"),
     NEW_FOOD_TO_PHOTO("Photograph the label", "Fotografeer het etiket"),

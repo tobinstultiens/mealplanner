@@ -976,7 +976,7 @@ as NEVO has it: a label's salt is its sodium times 2.5 (EU regulation 1169/2011)
 (`Salt` in `shared/.../nutrition/Portions.kt`). A value the label does not give stays empty, which is unknown, as in
 NEVO. `LabelNutrition.source` says where the values came from; it is empty for values typed from the label.
 
-### Looked up at AH and Open Food Facts (issue 354)
+### Looked up at AH, Open Food Facts and Jumbo (issue 354)
 
 The product's form can fill itself from a lookup; the person checks the values against the pack and saves. A lookup
 saves nothing: the values found for one product differed between the two sources for six of seven products tried
@@ -1016,6 +1016,16 @@ only the server (`server/.../ingredients/products/`). Routes, all as of 26 Novem
   quantity that reads the basis is not guessed: the answer leaves it open and the person chooses it in the form before
   saving. Values given per portion only (`nutrition_data_per` other than `100g`) are not read. Its `product_name` often leaves the brand out, so the first of
   `brands` is put before it when it does not have it.
+- **Jumbo, by barcode only** (issue 747): asked when neither AH nor Open Food Facts has values for the barcode, so that a
+  barcode either has values for is answered as before. It is the scan in the shop's own lookup (see "What a scan costs"):
+  the product stored by a scan or a word's list while its values are kept, else Jumbo's public search with the barcode as
+  its word, without a login, a product counting only when its own `ean` is the barcode; what Jumbo answered is stored for
+  the scan and the comparison too, a barcode it has not got is remembered for a day, and asking it counts as one of the
+  account's 10 scans a minute, beyond which the form says to try again in a moment (`jumbo_busy`). So the diary's scan, the
+  new-food form and the recipe editor's barcode button find what the scan in the shop finds, and ask Jumbo no more often.
+  The form is filled with Jumbo's title, its values, its basis and its pack (the net content the price buys) and says
+  "Values from Jumbo"; the source kept is `jumbo:<sku>`. Jumbo's barcode route is asked for 8, 12, 13 or 14 digits only,
+  as the scan is.
 
 **Open Food Facts' terms.** The database is under the Open Database License (ODbL), its contents under the Database
 Contents License. Reuse needs the credit "Open Food Facts" with a link: the product's form shows "Values from Open Food
@@ -1319,7 +1329,7 @@ column where it says so.
   table. Each further 24 products is one more call (`offSet`). A comparison of the first page needs no call per
   product; opening each product's page is not needed.
 - A comparison with AH is dearer: AH's search gives no table, so AH costs one call for the search and one GraphQL
-  call per product (see "Looked up at AH and Open Food Facts").
+  call per product (see "Looked up at AH, Open Food Facts and Jumbo").
 - **Rate and politeness for a comparison:** ask only when a person searches, once per word and page, store the answer on
   the server and ask again only when it is older than the set time (the owner asked for this), never a category or
   the whole assortment, at most one call at a time and a pause of a second or two between calls, the same browser user
@@ -1476,6 +1486,10 @@ word asked afterwards by `GET /api/products/compare` lists the scanned product w
 asks a store counts one of the account's 10 a minute. Not asked live when this was written: a barcode Jumbo has not got
 (the server takes an answer with no product, or with another `ean`, as "not known"), and a 12-digit barcode at Jumbo
 (the server asks it as its 13-digit EAN, with a leading 0).
+
+The label lookup of a barcode (`GET /api/products/barcode/…`, issue 747) asks Jumbo through the same steps, Jumbo alone (AH
+being its own to ask), and only when AH and Open Food Facts have no values for the barcode: it reads what is stored, makes
+Jumbo's one call otherwise, stores the answer and counts one of the account's scans.
 
 ### Not found out
 

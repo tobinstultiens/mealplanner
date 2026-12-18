@@ -45,7 +45,7 @@ address to `http://localhost:8080` in the app's settings.
 
 A product's lookup at AH works so, without more settings (it asks AH, so it needs the internet). A barcode AH cannot
 answer goes on to Open Food Facts only with `MEALPLANNER_OPENFOODFACTS_CONTACT` set; without it the form says Open Food
-Facts is not set up.
+Facts is not set up, and the barcode goes on to Jumbo all the same.
 
 To play a member and a non-member of the server's group, start the stand-in with users and their groups
 (`--user anna=mealplanner --user eve=family`, or `--users users.json` with `{"anna": ["mealplanner"]}`,
@@ -435,7 +435,7 @@ each with what 100 g or 100 ml has; nothing found says so and offers "New produc
 scans a pack (issue 640): the diary's camera (see "The scanner", `ingredients/ScanCamera.kt`) opens in one press, titled as
 the sheet, and where there is no camera (the browser) the number is typed in it; Close and Back go back to the sheet with
 its word. The barcode is asked of the server as the diary's scanner asks it (`GET /api/diary/barcode/{code}`), and when the
-account has no food of it, of the stores (`GET /api/products/barcode/{code}`). The account's food, or a store's product
+account has no food of it, of the stores (`GET /api/products/barcode/{code}`, AH, Open Food Facts and Jumbo). The account's food, or a store's product
 with its values per 100 g or 100 ml and its kcal, opens the amount sheet below, and nothing is added before "Add to the
 recipe"; a store's product becomes a food of the account only then (`POST /api/ingredients`, as the new-food form fills it:
 its name, values, pack as a portion and the barcode, so the next scan finds it). A barcode that neither finds, or a
@@ -560,7 +560,10 @@ being written waits as it was (cancelled, nothing changes).
 **Looking a product up** (issue 354). At the top of the product's form, "Look up at AH" takes a name or a barcode. A
 name is searched at AH, which lists what it finds with brand and pack (a multi-pack with how many it holds); the one
 picked fills the form. A barcode (8 to 14 digits) fills it at once: from AH, or from Open Food Facts when AH does not
-have it or has no table that reads, and only when the server has a contact for it (`MEALPLANNER_OPENFOODFACTS_CONTACT`).
+have it or has no table that reads, and only when the server has a contact for it (`MEALPLANNER_OPENFOODFACTS_CONTACT`),
+or from Jumbo when neither has values for it (issue 747), found as the scan in the shop finds it (see "Comparing a food's
+products (server)": what that scan or a word's list stored answers without a call, and asking Jumbo counts as one of the
+account's scans). Jumbo's product fills the form as AH's does, "Values from Jumbo".
 Filled are the name, per 100 g or per 100 ml, the eight values (each the source does not give, or gives in a form that
 cannot be read, left empty, and the form says which), and the pack's net content as a portion "pack" (of a multi-pack
 its single item, "item") to rename or remove. Under the name the form says "Values from AH" or "Values from Open Food
@@ -570,8 +573,8 @@ Facts" (with the credit and link Open Food Facts' licence asks); a value or the 
 typed, shows no source, and saves none. Values whose basis the source does not say (Open Food Facts without a quantity)
 fill the form with neither "per 100 g" nor "per 100 ml" chosen, and Save waits until one is. A source that does not answer is said in the form,
 which is typed by hand as before. Nothing is saved until Save. The source is kept in `LabelNutrition.source` as
-`ah:<AH's product id>` or `off:<barcode>` (and `jumbo:<sku>` for a Jumbo product saved from the comparison or the scan in the
-shop, which the form calls "Jumbo"), followed by `;changed` after a change by hand. A value is saved as it was
+`ah:<AH's product id>` or `off:<barcode>` (and `jumbo:<sku>` for a Jumbo product saved from the comparison, the scan in the
+shop or a barcode's lookup, which the form calls "Jumbo"), followed by `;changed` after a change by hand. A value is saved as it was
 given or typed: the form shows at most three decimals (a salt of `0,005` g as such), and a value left as shown is saved
 as the number it stood for, so a product opened and saved without a change is the same.
 
@@ -596,7 +599,8 @@ before anything is asked (400 otherwise): `GET /api/products/search?q=<2 to 80 c
 `GET /api/products/ah/{id}` (digits; `?packOf=` as the search gave it) and `GET /api/products/barcode/{8 to 14 digits}`
 answer `ProductLookup`: `product` (`source`, `name`, `brand`, `basis`, `per100` with salt as sodium, `unread`, `pack`,
 `packOf`), null when not found, and `problems`, codes of what went wrong at a source (`ah_failed`, `ah_no_table`,
-`off_failed`, `off_busy`, `off_not_configured`; an app takes one it does not know as a problem). A source failing is in
+`off_failed`, `off_busy`, `off_not_configured`, and since issue 747 `jumbo_failed` and `jumbo_busy`, the account's scans of
+the minute used up; an app takes one it does not know as a problem, as v0.1.21 does these two). A source failing is in
 `problems`, never a failed request. Open Food Facts is asked at most 15 times a minute for the whole server; beyond that
 the answer is `off_busy`. Where the values are read and under which terms: `docs/data-sources.md`, "Nutrition: a
 product's label".
@@ -672,7 +676,9 @@ not stored. What the stores answered is stored in the comparison's own table for
 anyone, costs no call, and a word's list later shows the same product with its barcode and without a second call for its
 values. That a store does not have a barcode is kept for a day. A scan that has to ask a store counts against the account:
 10 a minute, then the stores say `too_many_searches` and only what is stored answers; the app asks the word's products
-afterwards with `GET /api/products/compare?q=<word>`.
+afterwards with `GET /api/products/compare?q=<word>`. The lookup of a barcode for a food's form (`GET /api/products/barcode/…`)
+finds Jumbo's product the same way, stored, asked and counted as a scan, when AH and Open Food Facts have no values for it
+(issue 747).
 
 `stores=AH`, `stores=JUMBO` or `stores=AH,JUMBO` (any case) asks only those stores, so an app can ask each on its own and
 show the faster one first; without it every store is asked, side by side, and one that fails does not hold back the
@@ -1081,10 +1087,10 @@ portion.
   "Another photo" takes away what the last photo filled in and keeps what was typed. Saturated fat and salt are saved though not
   shown (when read with doubt they are left unknown). Tesseract, Tesseract4Android and the tessdata files are Apache 2.0.
 - The barcode field's text goes with a new food from every tab, looked up or not: a valid one (8 to 14 digits) is saved with it, one that is not says "A barcode has 8 to 14 digits." on the tab in view and keeps Save off until it is fixed or cleared.
-- Barcode: the digits are typed and "Look up" asks the server, which asks AH and then Open Food Facts (see "Looking a product up");
+- Barcode: the digits are typed and "Look up" asks the server, which asks AH, then Open Food Facts, then Jumbo (see "Looking a product up");
   in the Android app on a phone with a camera "Scan barcode" reads them with the camera (see "Scanning a barcode"). What is found
-  fills the form, with the pack as the portion unless one was typed; a barcode neither source knows says so and offers "Type the
-  label". The values a source gave in a form that cannot be read stay empty and have the outline of "check this" with a line
+  fills the form, with the pack as the portion unless one was typed; a barcode no source knows says so ("AH, Jumbo and Open Food
+  Facts have no values for this barcode") and offers "Type the label". The values a source gave in a form that cannot be read stay empty and have the outline of "check this" with a line
   naming them, until each is typed over. Values without a stated basis wait for a choice of per 100 g or per 100 ml; for a drink
   typed by hand, "Per 100 ml instead" next to the heading changes the basis, and the portion's weight to millilitres.
 - Only the energy is needed, besides the name; a value left empty is unknown, not zero. A portion left empty is no portion: both

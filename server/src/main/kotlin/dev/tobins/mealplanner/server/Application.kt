@@ -231,7 +231,7 @@ fun Application.module(
     night: suspend () -> Unit = { untilHour(config.fetchAheadHour) },
 ) {
     if (config.oidcIssuer == null && verifier === NoLogin) log.error("MEALPLANNER_OIDC_ISSUER is not set: nobody can log in")
-    if (config.openFoodFactsContact == null) log.info("MEALPLANNER_OPENFOODFACTS_CONTACT is not set: a barcode is looked up at AH only")
+    if (config.openFoodFactsContact == null) log.info("MEALPLANNER_OPENFOODFACTS_CONTACT is not set: a barcode is looked up at AH and Jumbo only")
     if (links == null) log.info("Links to recipes are not read: the app asks for the recipe's text instead")
     // Shared by every account: nutrition data, store offers and regular prices.
     val foods = NevoFoods(FoodStore(database))
