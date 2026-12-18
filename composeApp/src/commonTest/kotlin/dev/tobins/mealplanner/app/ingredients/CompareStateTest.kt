@@ -202,8 +202,8 @@ class CompareStateTest {
     fun eachSortHasItsOrderAndAProductWithoutValuesIsLast() = runTest {
         val screen = answered()
         val state = screen.state
-        // (protein + fibre) per kcal: low carb 35/214, protein wraps 30.5/262, wholegrain 12/291 (fibre not known counts as
-        // none), plain 10.7/305, Jumbo's plain 10.3/312.
+        // The score: low carb 9.8, protein wraps 6.4, wholegrain 2.1 (fibre not known counts as none), plain 1.9, Jumbo's
+        // plain 1.8.
         assertEquals(listOf("4", "2", "5", "1", "6", "3"), state.order())
         state.sortBy(CompareSort.PROTEIN)
         assertEquals(listOf("2", "4", "5", "1", "6", "3"), state.order())
@@ -212,62 +212,128 @@ class CompareStateTest {
         state.sortBy(CompareSort.FIBRE)
         assertEquals(listOf("4", "2", "1", "6", "5", "3"), state.order(), "fibre not known after the known")
         state.sortBy(CompareSort.PRICE)
-        // Per 100 g: plain 0.24, Jumbo's plain 0.29, protein 1.04, low carb 1.43; wholegrain has no pack size.
+        // Per kg: plain 2.40, Jumbo's plain 2.93, protein 10.38, low carb 14.31; wholegrain has no pack size.
         assertEquals(listOf("1", "6", "2", "4", "5", "3"), state.order(), "without a pack size last, without values after")
         assertEquals(listOf(1, 2, 3, 4, 5, null), state.rows.map { it.rank })
     }
 
-    @Test
-    fun bestMixIsTheMostProteinPlusFibreAndOfTwoTheSameTheFewerCaloriesWinAndASalsaIsNotFirst() = runTest {
-        val salsa = product(Store.AH, "7", 37.0, protein = 1.6, fibre = 1.0)
-        val heavy = product(Store.AH, "8", 300.0, protein = 8.0, fibre = 3.0)
-        val lean = product(Store.AH, "9", 220.0, protein = 9.0, fibre = 2.0)
-        val rich = product(Store.AH, "10", 400.0, protein = 20.0, fibre = null)
+    /** The comparison with [ah] as AH's answer to "wraps" and nothing from Jumbo. */
+    private fun TestScope.answeredWith(vararg ah: ComparedProduct): CompareState {
         val screen = screen()
         screen.state.type("wraps")
         screen.state.search()
         runCurrent()
-        screen.server.answer(Store.AH, ProductComparison("wraps", listOf(salsa, heavy, lean, rich, noValues), listOf(StoreSearch(Store.AH, "2026-12-17T09:00:00Z"))))
+        screen.server.answer(Store.AH, ProductComparison("wraps", ah.toList(), listOf(StoreSearch(Store.AH, "2026-12-17T09:00:00Z"))))
         screen.server.answer(Store.JUMBO, ProductComparison("wraps", emptyList(), listOf(StoreSearch(Store.JUMBO, "2026-12-17T09:00:00Z"))))
         runCurrent()
-        // Protein plus fibre: rich 20, heavy 11 and lean 11 (lean has the fewer calories), salsa 2.6, nothing last.
-        assertEquals(listOf("10", "9", "8", "7", "3"), screen.state.order())
-        screen.state.showPerPiece(true)
-        assertEquals(listOf("10", "9", "8", "7", "3"), screen.state.order(), "no piece known: the same")
+        return screen.state
     }
 
     @Test
-    fun twoProductsWhoseSumsShowTheSamePerPieceAreOrderedByCaloriesAlsoWhenTheSumsDifferBehindTheDecimals() = runTest {
-        // 0.1 + 0.2 is 0.30000000000000004: more than 0.3 as a number, the same as 0.3 as the row shows it.
-        val bigger = product(Store.AH, "11", 300.0, protein = 0.1, fibre = 0.2, pieces = 2, pieceGrams = 100.0)
-        val smaller = product(Store.AH, "12", 100.0, protein = 0.3, fibre = 0.0, pieces = 2, pieceGrams = 100.0)
-        val screen = screen()
-        screen.state.type("wraps")
-        screen.state.search()
-        runCurrent()
-        screen.server.answer(Store.AH, ProductComparison("wraps", listOf(bigger, smaller), listOf(StoreSearch(Store.AH, "2026-12-17T09:00:00Z"))))
-        screen.server.answer(Store.JUMBO, ProductComparison("wraps", emptyList(), listOf(StoreSearch(Store.JUMBO, "2026-12-17T09:00:00Z"))))
-        runCurrent()
-        screen.state.showPerPiece(true)
-        assertTrue(screen.state.perPieceShown)
-        assertEquals(listOf("12", "11"), screen.state.order())
+    fun bestMixIsTheScoreForTheCaloriesAndTheOwnersYoghurtWithFewerCaloriesComesFirst() = runTest {
+        // The owner's example (issue 734): Campina's Greek style, 70 kcal and 10 g protein per 100 g, was first by the grams;
+        // Dodoni, 47 kcal and 9 g protein, gives more for its calories. Neither label gives fibre.
+        val campina = product(Store.AH, "30", 70.0, protein = 10.0, fibre = null)
+        val dodoni = product(Store.AH, "31", 47.0, protein = 9.0, fibre = null)
+        assertEquals(7.1, campina.shownScore)
+        assertEquals(9.6, dodoni.shownScore)
+        val state = answeredWith(campina, dodoni)
+        assertEquals(listOf("31", "30"), state.order())
+        assertEquals(IngredientsMsg.COMPARE_ORDER_MIX, state.orderLine)
     }
 
     @Test
-    fun theLineOfThePriceOrderSaysPer100MlWhenEverythingListedIsADrinkAndElsePer100G() = runTest {
-        fun drink(id: String) = product(Store.AH, id, 40.0, packGrams = null).copy(basis = FoodBasis.PER_100_ML, pack = PackSize(ml = 1000.0))
-        val screen = screen()
-        screen.state.type("cola")
-        screen.state.search()
-        runCurrent()
-        screen.server.answer(Store.AH, ProductComparison("cola", listOf(drink("20"), drink("21")), listOf(StoreSearch(Store.AH, "2026-12-17T09:00:00Z"))))
-        screen.server.answer(Store.JUMBO, ProductComparison("cola", emptyList(), listOf(StoreSearch(Store.JUMBO, "2026-12-17T09:00:00Z"))))
-        runCurrent()
-        val state = screen.state
+    fun theScoreCountsEachMarkAsTenPointsWithoutALimitAndFibreNotKnownAsNone() = runTest {
+        // 7 g protein and 10 g fibre per 100 kcal: 3.5 + 6.7.
+        assertEquals(10.2, product(Store.AH, "32", 100.0, protein = 7.0, fibre = 10.0).shownScore)
+        assertEquals(10.2, product(Store.AH, "33", 200.0, protein = 14.0, fibre = 20.0).shownScore, "the same for the calories")
+        // Past both marks it goes on: 40 g protein and 30 g fibre per 100 kcal.
+        assertEquals(40.0, product(Store.AH, "34", 100.0, protein = 40.0, fibre = 30.0).shownScore)
+        assertEquals(
+            product(Store.AH, "35", 47.0, protein = 9.0, fibre = 0.0).score,
+            product(Store.AH, "36", 47.0, protein = 9.0, fibre = null).score,
+            "fibre not on the label counts as none",
+        )
+    }
+
+    @Test
+    fun theScoreIsTheSamePer100GramsPer100MillilitresAndPerPiece() = runTest {
+        val perGram = product(Store.AH, "37", 47.0, protein = 9.0, fibre = 1.2, pieces = 4, pieceGrams = 125.0)
+        val perMl = perGram.copy(id = "38", basis = FoodBasis.PER_100_ML, pack = PackSize(ml = 500.0), piece = PackSize(ml = 125.0))
+        assertEquals(perGram.score, perMl.score)
+        // Per piece the row shows 125 g's values, and the order and score stay as per 100 g.
+        val other = product(Store.AH, "39", 70.0, protein = 10.0, fibre = null, pieces = 4, pieceGrams = 150.0)
+        val state = answeredWith(other, perGram)
+        state.showPerPiece(true)
+        assertTrue(state.perPieceShown)
+        assertEquals(listOf("37", "39"), state.order())
+        // 9 g protein and 1.2 g fibre for 47 kcal: 9.6 + 1.7; a piece's values give the same.
+        assertEquals(11.3, perGram.shownScore)
+        val piece = state.rows.first().values!!
+        assertEquals(perGram.score!!, piece.proteinG!! / piece.kcal * 100 / 2 + piece.fibreG!! / piece.kcal * 100 / 1.5, 1e-9)
+    }
+
+    @Test
+    fun twoScoresTheSameToOneDecimalGoToTheFewerCalories() = runTest {
+        // 5.04 and 5.00: both 5.0 as the rows show them, so the one with fewer calories comes first, though listed second.
+        val more = product(Store.AH, "40", 100.0, protein = 10.08, fibre = 0.0)
+        val fewer = product(Store.AH, "41", 80.0, protein = 8.0, fibre = 0.0)
+        assertEquals(more.shownScore, fewer.shownScore)
+        assertEquals(listOf("41", "40"), answeredWith(more, fewer).order())
+    }
+
+    @Test
+    fun aProductWithoutCaloriesComesAfterTheOnesThatCanBeScored() = runTest {
+        val zero = product(Store.AH, "42", 0.0, protein = 0.0, fibre = 0.0)
+        val low = product(Store.AH, "43", 300.0, protein = 1.0, fibre = 0.0)
+        assertNull(zero.score)
+        assertNull(noValues.score)
+        assertEquals(listOf("43", "42", "3"), answeredWith(noValues, zero, low).order())
+    }
+
+    @Test
+    fun thePriceIsPerKgForAPackInGramsPerLitreForOneInMillilitresAndForPiecesOfAKnownWeight() = runTest {
+        // 496 g for €1.19.
+        assertEquals(UnitPrice(1.19 / 496 * 1000, perLitre = false), plain.unitPrice)
+        // A litre for €1.89, a drink whose values are per 100 ml.
+        val milk = product(Store.AH, "50", 46.0, price = 1.89, packGrams = null).copy(basis = FoodBasis.PER_100_ML, pack = PackSize(ml = 1000.0))
+        assertEquals(UnitPrice(1.89, perLitre = true), milk.unitPrice)
+        // Four of 40 g and no pack given: 160 g for €2.29.
+        val pieces = product(Store.JUMBO, "51", 214.0, price = 2.29, packGrams = null, pieces = 4, pieceGrams = 40.0)
+        assertEquals(UnitPrice(2.29 / 160 * 1000, perLitre = false), pieces.unitPrice)
+        // The size not known, or no price: the pack's price alone.
+        assertNull(wholegrain.unitPrice)
+        assertNull(product(Store.AH, "52", 100.0, price = null).unitPrice)
+        assertEquals("€14.31 per\u00A0kg", unitPriceText(pieces, Strings.English))
+        assertEquals("€1,89 per\u00A0liter", unitPriceText(milk, Strings.Dutch))
+    }
+
+    @Test
+    fun thePriceOrderIsByThePricePerKgOrLitreAndNotByThePack() = runTest {
+        // The small pack is cheaper to buy and dearer per kg: €1.00 for 100 g is €10 a kg, €3.00 for 1 kg is €3.
+        val small = product(Store.AH, "53", 100.0, price = 1.0, packGrams = 100.0)
+        val big = product(Store.AH, "54", 100.0, price = 3.0, packGrams = 1000.0)
+        val state = answeredWith(small, wholegrain.copy(store = Store.AH), big)
         state.sortBy(CompareSort.PRICE)
-        assertEquals(IngredientsMsg.COMPARE_ORDER_PRICE_ML, state.orderLine)
-        state.sortBy(CompareSort.PROTEIN)
-        assertEquals(IngredientsMsg.COMPARE_ORDER_PROTEIN, state.orderLine)
+        assertEquals(listOf("54", "53", "5"), state.order(), "a pack of unknown size last")
+        assertEquals(IngredientsMsg.COMPARE_ORDER_PRICE, state.orderLine)
+        state.tick("AH:53")
+        state.tick("AH:54")
+        assertEquals(setOf(1), sideBySide(state.tickedRows).single { it.line == TableLine.PACK }.best, "the lowest per kg is the best")
+    }
+
+    @Test
+    fun theLineOfThePriceOrderSaysPerLitreWhenEveryPackIsInMillilitresAndPerKgOrLitreForBoth() = runTest {
+        fun drink(id: String) = product(Store.AH, id, 40.0, packGrams = null).copy(basis = FoodBasis.PER_100_ML, pack = PackSize(ml = 1000.0))
+        val drinks = answeredWith(drink("20"), drink("21"))
+        drinks.sortBy(CompareSort.PRICE)
+        assertEquals(IngredientsMsg.COMPARE_ORDER_PRICE_LITRE, drinks.orderLine)
+        drinks.sortBy(CompareSort.PROTEIN)
+        assertEquals(IngredientsMsg.COMPARE_ORDER_PROTEIN, drinks.orderLine)
+
+        val both = answeredWith(drink("22"), plain)
+        both.sortBy(CompareSort.PRICE)
+        assertEquals(IngredientsMsg.COMPARE_ORDER_PRICE_MIXED, both.orderLine)
 
         val mixed = answered().state
         mixed.sortBy(CompareSort.PRICE)

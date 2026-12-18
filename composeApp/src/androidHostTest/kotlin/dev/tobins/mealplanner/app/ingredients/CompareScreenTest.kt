@@ -123,7 +123,15 @@ class CompareScreenTest {
         waitFor("AH Protein wraps")
         waitFor("Jumbo Low carb wraps 4 stuks")
         assertTrue(backend.requests.count { it == "GET /api/products/compare" } == 2, "each store asked on its own")
-        waitFor("8 products · most protein and fibre first")
+        waitFor("8 products · best for the calories first: 10 is 20 g protein or 15 g fibre per 100 kcal")
+        // Each row under "Best mix" has its score, and its pack's price per kg beside the price (issue 734): the low carb
+        // wraps, 214 kcal with 14 g protein and 21 g fibre per 100 g, 4 of 40 g for €2.29.
+        waitFor("Score 9.8")
+        waitFor("€2.29\u00A0· €14.31 per\u00A0kg")
+        compose.onNodeWithText("Price").performScrollTo().performClick()
+        waitFor("cheapest per kg first")
+        assertTrue(compose.onAllNodesWithText("Score", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isEmpty(), "the score only under Best mix")
+        compose.onNodeWithText("Best mix").performScrollTo().performClick()
 
         compose.onNodeWithContentDescription("Compare: AH Protein wraps at AH").performScrollTo().performClick()
         waitFor("Tick two or three")

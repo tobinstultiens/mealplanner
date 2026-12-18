@@ -45,16 +45,16 @@ class ScanAlternativesStateTest {
         fetchedAt = "2026-12-17T09:00:00Z",
     )
 
-    // The scanned product: Jumbo's plain wraps, 312 kcal, 7.9 g protein, 2.4 g fibre (10.3 together), €0.29 per 100 g.
+    // The scanned product: Jumbo's plain wraps, 312 kcal, 7.9 g protein, 2.4 g fibre (a score of 1.8), €2.93 per kg.
     private val scannedWraps = product(Store.JUMBO, "6", 312.0, protein = 7.9, fibre = 2.4, price = 1.09, packGrams = 372.0, ean = "8718452012352")
 
-    // AH: plain (10.7 together, €0.24 per 100 g), protein wraps (30.5), one without values, and AH's own listing of the
+    // AH: plain (1.9, €2.40 per kg), protein wraps (6.4), one without values, and AH's own listing of the
     // scanned barcode (AH's search gives no barcode; the scan answer names it as the same product).
     private val plain = product(Store.AH, "1", 305.0, protein = 8.1, fibre = 2.6, price = 1.19, packGrams = 496.0)
     private val proteinWraps = product(Store.AH, "2", 262.0, protein = 21.0, fibre = 9.5, price = 2.49, packGrams = 240.0)
     private val noValues = product(Store.AH, "3", null, price = 0.59, packGrams = 300.0)
 
-    // Jumbo: low carb (35 together), wholegrain without its fibre (12 + not known) and without a pack size, and the scanned one.
+    // Jumbo: low carb (9.8), wholegrain without its fibre (2.1, fibre not known) and without a pack size, and the scanned one.
     private val lowCarb = product(Store.JUMBO, "4", 214.0, protein = 14.0, fibre = 21.0, price = 2.29, packGrams = 160.0)
     private val wholegrain = product(Store.JUMBO, "5", 291.0, protein = 12.0, fibre = null, price = 2.19, packGrams = null)
 
@@ -191,14 +191,14 @@ class ScanAlternativesStateTest {
             val groups = state.groups!!
             return groups.better.ids() to groups.rest.ids()
         }
-        // Best mix: protein plus fibre, fibre not known counting as none (the wholegrain's 12 beats 10.3), as the comparison ranks.
+        // Best mix: the score, fibre not known counting as none (the wholegrain's 2.1 beats 1.8), as the comparison ranks.
         assertEquals(listOf("4", "2", "5", "1") to listOf("3"), groups(CompareSort.MIX))
         assertEquals(IngredientsMsg.SCAN_BETTER_MIX, state.betterLine)
         assertEquals(listOf("2", "4", "5", "1") to listOf("3"), groups(CompareSort.PROTEIN))
         assertEquals(listOf("4", "2", "5", "1") to listOf("3"), groups(CompareSort.CALORIES))
         // The wholegrain's fibre is not known: never better on fibre, whatever it may hold.
         assertEquals(listOf("4", "2", "1") to listOf("5", "3"), groups(CompareSort.FIBRE))
-        // Only the AH plain wraps are cheaper per 100 g; the wholegrain has no pack size, so no price per 100 g; the one
+        // Only the AH plain wraps are cheaper per kg; the wholegrain has no pack size, so no price per kg; the one
         // without values is cheaper still, but the comparison ranks it under every product with values.
         assertEquals(listOf("1") to listOf("2", "4", "5", "3"), groups(CompareSort.PRICE))
         assertEquals(IngredientsMsg.SCAN_BETTER_PRICE, state.betterLine)
@@ -226,7 +226,7 @@ class ScanAlternativesStateTest {
 
     @Test
     fun bestMixHasTheComparisonsRoundingAndTieRuleAndNotAgainIsNeverBetter() = runTest {
-        // 7.9 + 2.4 = 10.3 as the scanned: fewer calories breaks the tie, as in the comparison's order; the same calories do not.
+        // 1.8 as the scanned to one decimal: fewer calories breaks the tie, as in the comparison's order; the same calories do not.
         val tieFewer = product(Store.AH, "7", 300.0, protein = 8.25, fibre = 2.04)
         val tieSame = product(Store.AH, "8", 312.0, protein = 8.3, fibre = 2.0)
         val disliked = lowCarb.copy(id = "10", verdict = ProductVerdict.NOT_AGAIN)
@@ -234,6 +234,36 @@ class ScanAlternativesStateTest {
         val groups = state.groups!!
         assertEquals(listOf("7"), groups.better.ids())
         assertEquals(listOf("8", "10"), groups.rest.ids(), "the one said \"Not again\" of comes last, as in the comparison")
+    }
+
+    @Test
+    fun betterThanYoursUnderBestMixIsByTheScoreAndEachRowSaysHowMuchHigherItsScoreIs() = runTest {
+        // More protein and fibre in grams but far more calories: 12 + 2 g for 600 kcal is 1.2, under the scanned 1.8.
+        val heavy = product(Store.AH, "11", 600.0, protein = 12.0, fibre = 2.0)
+        // Fewer grams but few calories: 3 + 1 g for 100 kcal is 2.2.
+        val light = product(Store.AH, "12", 100.0, protein = 3.0, fibre = 1.0)
+        val state = scanned(ah = ProductComparison("tortilla wraps", listOf(heavy, light)), jumbo = ProductComparison("tortilla wraps", listOf(lowCarb))).state
+        val groups = state.groups!!
+        assertEquals(listOf("4", "12"), groups.better.ids())
+        assertEquals(listOf("11"), groups.rest.ids())
+        assertEquals(IngredientsMsg.SCAN_BETTER_MIX, state.betterLine)
+        val rows = state.rows.associateBy { it.product.id }
+        assertEquals(Difference(ValueChange.MORE, 8.0, better = true), state.scoreDifference(rows.getValue("4")))
+        assertEquals(Difference(ValueChange.MORE, 0.4, better = true), state.scoreDifference(rows.getValue("12")))
+        assertEquals(Difference(ValueChange.LESS, 0.6, better = false), state.scoreDifference(rows.getValue("11")))
+    }
+
+    @Test
+    fun aLowerPriceIsPerLitreForAScannedPackInMillilitres() = runTest {
+        val screen = screen()
+        screen.state.typedBarcode("8718452012352")
+        runCurrent()
+        val drink = scannedWraps.copy(basis = FoodBasis.PER_100_ML, pack = PackSize(ml = 1000.0))
+        screen.server.scanAnswer.complete(wrapsScan.copy(products = listOf(drink)))
+        runCurrent()
+        answerBoth(screen)
+        screen.state.compare.sortBy(CompareSort.PRICE)
+        assertEquals(IngredientsMsg.SCAN_BETTER_PRICE_LITRE, screen.state.betterLine)
     }
 
     @Test

@@ -47,7 +47,10 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.intl.LocaleList
@@ -78,6 +81,7 @@ import dev.tobins.mealplanner.app.ui.hairlineShadow
 import dev.tobins.mealplanner.app.ui.numeric
 import dev.tobins.mealplanner.app.ui.reasonOf
 import dev.tobins.mealplanner.app.ui.shortName
+import dev.tobins.mealplanner.app.ui.unbrokenParts
 import kotlin.math.roundToLong
 import kotlinx.coroutines.flow.first
 
@@ -261,8 +265,12 @@ private fun ScannedProduct(state: ScanAlternativesState, product: ComparedProduc
             BigValue(Modifier.weight(1f), values.proteinG?.let { formatGrams(it, t.locale) }, t(IngredientsMsg.COMPARE_PROTEIN))
             BigValue(Modifier.weight(1f), values.fibreG?.let { formatGrams(it, t.locale) }, t(IngredientsMsg.COMPARE_FIBRE))
         }
+        // Under "Best mix" the scanned product's own score, which the rows' differences are counted from (issue 734).
         Text(
-            t(if (product.perMl) IngredientsMsg.COMPARE_PER_100_ML else IngredientsMsg.COMPARE_PER_100_G).lowercase(),
+            listOfNotNull(
+                t(if (product.perMl) IngredientsMsg.COMPARE_PER_100_ML else IngredientsMsg.COMPARE_PER_100_G).lowercase(),
+                scoreText(product, state.compare.sort, t)?.lowercase(),
+            ).joinToString(PARTS) { it.replace(' ', '\u00A0') },
             style = text(12), color = app.mutedOnForest,
         )
     }
@@ -492,7 +500,7 @@ private fun Notes(state: ScanAlternativesState, notes: List<StoreNote>) {
 private fun Rows(state: ScanAlternativesState, rows: List<CompareRow>, withDifferences: Boolean, open: (CompareRow) -> Unit) {
     val firstDisliked = rows.indexOfFirst { it.product.disliked }
     rows.forEachIndexed { index, row ->
-        ValuesRow(state, row, if (withDifferences) state.differences(row) else null, heading = index == firstDisliked) { open(row) }
+        ValuesRow(state, row, withDifferences, heading = index == firstDisliked) { open(row) }
     }
 }
 
@@ -501,7 +509,7 @@ private fun subLine(state: ScanAlternativesState, product: ComparedProduct, t: S
     packAndPrice(product, t).takeIf { it.isNotEmpty() },
     verdictMark(product, t)?.replace(' ', ' '),
     t(IngredientsMsg.COMPARE_IN_YOUR_FOODS).takeIf { state.compare.foodOf(product) != null },
-).joinToString(" · ")
+).joinToString(PARTS)
 
 /** "You did not like these" over the first product the account said "Not again" of, as the comparison has it. */
 @Composable
@@ -513,14 +521,16 @@ private fun DislikedHeading() {
 }
 
 /**
- * A product better than yours: its name, pack and price, and store; then its calories, protein and fibre, each with what it
- * is and how much more or less it has than yours ([differences]), green and heavier where that is better. Tapped, its sheet.
+ * A product better than yours: its name, pack and price, and store; under "Best mix" its score and, [withDifferences], how much
+ * higher it is than yours; then its calories, protein and fibre, each with what it is and, [withDifferences], how much more or
+ * less it has than yours, green and heavier where that is better. Tapped, its sheet.
  */
 @Composable
-private fun ValuesRow(state: ScanAlternativesState, row: CompareRow, differences: List<Difference>?, heading: Boolean, onOpen: () -> Unit) {
+private fun ValuesRow(state: ScanAlternativesState, row: CompareRow, withDifferences: Boolean, heading: Boolean, onOpen: () -> Unit) {
     val t = LocalStrings.current
     val colors = MaterialTheme.colorScheme
     val product = row.product
+    val differences = if (withDifferences) state.differences(row) else null
     HorizontalDivider(color = MaterialTheme.appColors.rowDivider)
     Column(
         Modifier.fillMaxWidth().alpha(if (product.disliked) DISLIKED_ALPHA else 1f).clickable(role = Role.Button, onClick = onOpen).padding(vertical = 10.dp),
@@ -532,6 +542,7 @@ private fun ValuesRow(state: ScanAlternativesState, row: CompareRow, differences
                 Text(product.name, style = text(15, FontWeight.SemiBold).copy(lineHeight = 19.sp).dutchName())
                 subLine(state, product, t).takeIf { it.isNotEmpty() }?.let { Text(it, style = text(12), color = colors.onSurfaceVariant) }
                 Promotion(product, 12)
+                scoreText(product, state.compare.sort, t)?.let { score -> ScoreLine(score, if (withDifferences) state.scoreDifference(row) else null) }
             }
             StoreTag(product.store?.shortName().orEmpty())
         }
@@ -549,9 +560,35 @@ private fun ValuesRow(state: ScanAlternativesState, row: CompareRow, differences
     }
 }
 
-/** How a value differs from yours, in words: "91 less", "5.9 g more", "the same", "not known". */
-private fun differenceText(difference: Difference, whole: Boolean, t: Strings): String {
-    val amount = difference.amount?.let { if (whole) it.roundToLong().toString() else formatGrams(it, t.locale) }.orEmpty()
+/** `Score 9.6`, and how it differs from yours (`· 7.8 more`), that part green and heavier where it is better. */
+@Composable
+private fun ScoreLine(score: String, difference: Difference?) {
+    val t = LocalStrings.current
+    val better = difference?.better == true
+    val said = difference?.let { differenceText(it, whole = false, t, grams = false) }
+    Text(
+        buildAnnotatedString {
+            append(score.replace(' ', '\u00A0'))
+            if (said != null) {
+                append(PARTS)
+                withStyle(SpanStyle(color = if (better) MaterialTheme.appColors.greenText else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = if (better) FontWeight.Bold else FontWeight.Medium)) {
+                    append(said.replace(' ', '\u00A0'))
+                }
+            }
+        },
+        style = text(12, FontWeight.SemiBold),
+    )
+}
+
+/** How a value differs from yours, in words: "91 less", "5.9 g more" ("2.5 more" for a score, not [grams]), "the same", "not known". */
+private fun differenceText(difference: Difference, whole: Boolean, t: Strings, grams: Boolean = true): String {
+    val amount = difference.amount?.let {
+        when {
+            whole -> it.roundToLong().toString()
+            grams -> formatGrams(it, t.locale)
+            else -> formatScore(it, t.locale)
+        }
+    }.orEmpty()
     return when (difference.change) {
         ValueChange.MORE -> t(IngredientsMsg.SCAN_MORE, amount)
         ValueChange.LESS -> t(IngredientsMsg.SCAN_LESS, amount)
@@ -577,7 +614,7 @@ private fun DifferenceCell(modifier: Modifier, shown: String?, label: String, di
     }
 }
 
-/** A product no better than yours, in one line as the design has it: its values and price, and its store. Tapped, its sheet. */
+/** A product no better than yours, in one line as the design has it: under "Best mix" its score, its values and price (and per kg or litre), and its store. Tapped, its sheet. */
 @Composable
 private fun RestRow(state: ScanAlternativesState, row: CompareRow, heading: Boolean, onOpen: () -> Unit) {
     val t = LocalStrings.current
@@ -593,11 +630,14 @@ private fun RestRow(state: ScanAlternativesState, row: CompareRow, heading: Bool
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(product.name, style = text(14, FontWeight.SemiBold).copy(lineHeight = 18.sp).dutchName(), color = colors.onSurface)
                 val line = listOfNotNull(
-                    row.values?.let { macros(it, t) } ?: t(IngredientsMsg.COMPARE_NO_VALUES),
+                    scoreText(product, state.compare.sort, t)?.replace(' ', '\u00A0'),
+                    // Each value kept with its unit ("1 g fibre"), as the score and the price per kg are.
+                    row.values?.let { unbrokenParts(macros(it, t)).replace(" · ", PARTS) } ?: t(IngredientsMsg.COMPARE_NO_VALUES),
                     product.priceEur?.let { formatEuro(it, t.locale) },
+                    unitPriceText(product, t)?.replace(' ', '\u00A0'),
                     verdictMark(product, t),
                     t(IngredientsMsg.COMPARE_IN_YOUR_FOODS).takeIf { state.compare.foodOf(product) != null },
-                ).joinToString(" · ")
+                ).joinToString(PARTS)
                 Text(line, style = text(12), color = colors.onSurfaceVariant)
             }
             StoreTag(product.store?.shortName().orEmpty())
