@@ -57,9 +57,10 @@ object StoreSearchProblem {
  * both. [fetchedAt] (an ISO instant) is when the values were fetched, which may be before the list's
  * ([StoreSearch.fetchedAt]): a product another word listed lately is not asked for again. [verdict] is the asking account's
  * own verdict on the product (issue 681), null when it gave none; [ingredientId] the asking account's own food that the
- * product already is (issue 715), null when it has none: the food whose label came from this product (`ah:<id>`, see
- * [LabelSource]) or that has the product's barcode ([ean]), never one of the same name alone; of several, the one made
- * first. The stored products hold neither, the server adds both to each answer for the account that asks.
+ * product already is (issue 715), null when it has none: the food whose label came from this product (`ah:<id>`,
+ * `jumbo:<sku>`: [LabelSource.ofProduct]) or that has the product's barcode ([ean]), never one of the same name alone; of
+ * several, the one made first. The stored products hold neither, the server adds both to each answer for the account that
+ * asks.
  */
 @Serializable
 data class ComparedProduct(

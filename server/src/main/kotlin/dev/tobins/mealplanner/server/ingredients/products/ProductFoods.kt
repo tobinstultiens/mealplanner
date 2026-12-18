@@ -2,7 +2,6 @@ package dev.tobins.mealplanner.server.ingredients.products
 
 import dev.tobins.mealplanner.api.ComparedProduct
 import dev.tobins.mealplanner.api.LabelSource
-import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.server.db.SelectProductFoods
 import dev.tobins.mealplanner.server.ingredients.IngredientStore
 
@@ -12,10 +11,11 @@ import dev.tobins.mealplanner.server.ingredients.IngredientStore
  * ([ProductComparisons], [ProductScans]); the food is added to their answer here, for the account asking, and never stored
  * with it.
  *
- * A food is a product when its label's values came from that product ([LabelSource]: `ah:<id>`, changed by hand or not), or
- * when it has the product's barcode: one it was saved with, or the Open Food Facts label it was made from
- * (`off:<barcode>`), as a scan finds the account's food. A food of the same name alone is not: a name is the account's own
- * word, and two products may share one. Of several foods, the one made first.
+ * A food is a product when its label's values came from that product ([LabelSource.ofProduct]: `ah:<id>` or `jumbo:<sku>`,
+ * changed by hand or not), or when it has the product's barcode: one it was saved with, or the Open Food Facts label it was
+ * made from (`off:<barcode>`), as a scan finds the account's food. A food of the same name alone is not: a name is the
+ * account's own word, and two products may share one. Of several foods, the one made first. A food saved from a Jumbo
+ * product before Jumbo had a source (with its barcode and no source) is found by its barcode, as before.
  */
 class ProductFoods(private val store: IngredientStore) {
     /** [products], each with the account's food it already is ([ComparedProduct.ingredientId]); one read for all of them. */
@@ -44,18 +44,9 @@ private class FoodsByProduct(rows: List<SelectProductFoods>) {
 
     /** The first made of the foods that are [product], by its store's number or by its barcode; null for none. */
     fun of(product: ComparedProduct): Long? = listOfNotNull(
-        product.store?.labelOrigin()?.let { bySource[LabelSource(it, product.id)] },
+        LabelSource.ofProduct(product.store, product.id)?.let { bySource[it] },
         barcodeOf(product.ean)?.let { byBarcode[it] },
     ).minOrNull()
-}
-
-/**
- * The origin a food's label has when it was made from this store's product. Only AH's can be named ([LabelSource]); a Jumbo
- * product saved as a food keeps its barcode, which Jumbo's list gives, and is found by that.
- */
-private fun Store.labelOrigin(): LabelSource.Origin? = when (this) {
-    Store.AH -> LabelSource.Origin.AH
-    Store.JUMBO, Store.LIDL -> null
 }
 
 /** [text] as the account's barcodes are kept ([ProductFinder.barcodeOf]); null when it is no barcode, so it matches nothing. */

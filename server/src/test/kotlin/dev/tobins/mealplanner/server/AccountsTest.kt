@@ -926,7 +926,8 @@ class AccountsTest {
 
     /**
      * The food a compared or scanned product already is (issue 715) is the account's own: a product Alice saved as a food,
-     * as the app saves one from the comparison (AH's with its source `ah:<id>`, Jumbo's with its barcode), is that food in
+     * as the app saved one from the comparison until Jumbo had a source (AH's with its source `ah:<id>`, Jumbo's with its
+     * barcode alone, as an app before issue 715 still saves it; the source is in the test below), is that food in
      * her later comparisons of any word and in her scans, and in none of Bob's, whose food of the same name is not the
      * product. The comparison and the scan stay shared: what is stored of them is the same before and after.
      */
@@ -963,8 +964,8 @@ class AccountsTest {
         assertEquals(nothing, bob.everything())
         val stored = shared()
 
-        // The bodies the app sends for a compared product ("Save to my foods", "Use in the recipe"): AH's search gives no
-        // barcode, so its food names the product; Jumbo's food has no source the app can write, but the product's barcode.
+        // The bodies an app before issue 715 sends for a compared product ("Save to my foods", "Use in the recipe"): AH's
+        // search gives no barcode, so its food names the product; Jumbo's food has no source, but the product's barcode.
         val label = LabelNutrition(FoodBasis.PER_100_G, Nutrition(300.0, 20.0, null, null, null, null, null, null))
         val pack = listOf(Portion("pack", grams = 240.0))
         val hersFromAh = alice.post("/api/ingredients") { setBody(IngredientInput("AH Protein wraps", label = label.copy(source = "ah:4711"), portions = pack)) }.body<Ingredient>()
@@ -976,6 +977,44 @@ class AccountsTest {
         assertEquals(listOf(hers, hers, mapOf("4711" to hersFromAh.id), mapOf("123456PAK" to hersFromJumbo.id)), alice.everything())
         assertEquals(nothing, bob.everything(), "her foods are not in his answers, and his of the same names are not the products")
         assertEquals(stored, shared(), "the shared comparison holds nothing of hers")
+    }
+
+    /**
+     * A food saved from a Jumbo product that has no barcode (issue 715), with the body the app sends for it now (its source
+     * `jumbo:<sku>`), is that product in Alice's later comparison of another word, also once a value of it was changed by
+     * hand; it is in none of Bob's, and his food of the same source is his own.
+     */
+    @Test
+    fun aFoodSavedFromAJumboProductWithoutABarcodeIsThatProductForItsAccountAlone() = testApplication {
+        val jumbo = object : BarcodeSource {
+            override val store = Store.JUMBO
+            val wraps = listOf("123456PAK", "654321PAK").map { StoreListing(it, "Jumbo wraps $it", values = ProductValues.NONE) }
+            override suspend fun list(word: String) = wraps
+            override suspend fun listing(barcode: String): StoreListing? = null
+            override suspend fun values(listing: StoreListing) = ProductValues.NONE
+        }
+        start(productSources = listOf(jumbo))
+        val alice = clientFor("alice")
+        val bob = clientFor("bob")
+        suspend fun HttpClient.foods(word: String) = get("/api/products/compare?q=$word").body<ProductComparison>().products.associate { it.id to it.ingredientId }
+        val nothing = mapOf("123456PAK" to null, "654321PAK" to null)
+        assertEquals(nothing, alice.foods("wraps"))
+
+        // What `comparedFood` sends for each: no barcode, Jumbo's list gave none; the second's values changed by hand since.
+        val label = LabelNutrition(FoodBasis.PER_100_G, Nutrition(300.0, 20.0, null, null, null, null, null, null))
+        suspend fun HttpClient.saved(sku: String) =
+            post("/api/ingredients") { setBody(IngredientInput("Jumbo wraps $sku", label = label.copy(source = "jumbo:$sku"))) }.body<Ingredient>()
+        val first = alice.saved("123456PAK")
+        val second = alice.saved("654321PAK")
+        val changed = IngredientInput(second.name, label = label.copy(per100 = label.per100.copy(kcal = 310.0), source = "jumbo:654321PAK;changed"))
+        assertEquals(HttpStatusCode.OK, alice.put("/api/ingredients/${second.id}") { setBody(changed) }.status)
+
+        val hers = mapOf("123456PAK" to first.id, "654321PAK" to second.id)
+        assertEquals(hers, alice.foods("tortilla"), "another word lists the same products")
+        assertEquals(nothing, bob.foods("tortilla"), "her foods are not in his answer")
+        val his = bob.saved("123456PAK")
+        assertEquals(mapOf("123456PAK" to his.id, "654321PAK" to null), bob.foods("wraps"))
+        assertEquals(hers, alice.foods("wraps"), "his food of the same product is not hers")
     }
 
     /**

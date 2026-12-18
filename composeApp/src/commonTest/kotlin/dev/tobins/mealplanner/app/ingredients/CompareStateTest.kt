@@ -412,7 +412,7 @@ class CompareStateTest {
         assertEquals("8718452012345", sent.barcode)
         assertEquals(214.0, sent.label!!.per100.kcal)
         assertEquals(FoodBasis.PER_100_G, sent.label!!.basis)
-        assertNull(sent.label!!.source, "a source cannot name Jumbo")
+        assertEquals("jumbo:4", sent.label!!.source, "the product, so that a later comparison knows the food also without a barcode")
         assertEquals(listOf("pack" to 160.0), sent.portions!!.map { it.name to it.grams })
         assertEquals(40.0, sent.gramsPerPiece)
         assertEquals(mapOf("JUMBO:4" to 70L), screen.state.saved)
@@ -454,6 +454,15 @@ class CompareStateTest {
         screen.state.save(listed.getValue("AH:1"))
         advanceUntilIdle()
         assertEquals(70L, screen.state.foodOf(listed.getValue("AH:1")))
+    }
+
+    /** Issue 715: a Jumbo product is saved with its own source (`jumbo:<sku>`), its sku of letters and digits, as AH's is. */
+    @Test
+    fun aJumboProductKeepsItsSkuAsItsSource() = runTest {
+        val input = comparedFood(lowCarb.copy(id = "778049ZK"), emptyList(), Strings.English)!!
+        assertEquals(LabelSource(LabelSource.Origin.JUMBO, "778049ZK").toString(), input.label!!.source)
+        assertEquals("Jumbo", sourceName(input.label!!.source))
+        assertEquals("Values from Jumbo, changed by hand", sourceLine("jumbo:778049ZK;changed", Strings.English))
     }
 
     @Test

@@ -99,11 +99,11 @@ internal fun FakeBackend.productScan(query: Map<String, String>): ProductScan {
 
 /**
  * The account's food [product] already is, as the server finds it (issue 715): the first of the catalogue whose label came
- * from AH's product (`ah:<id>`, changed by hand or not) or the one saved with its barcode ([FakeBackend.barcodes]), the
- * first made of the two; null for none.
+ * from the product (changed by hand or not) or the one saved with its barcode ([FakeBackend.barcodes]), the first made of
+ * the two; null for none.
  */
 private fun FakeBackend.foodOf(product: ComparedProduct): Long? {
-    val source = LabelSource(LabelSource.Origin.AH, product.id).takeIf { product.store == Store.AH }
+    val source = LabelSource.ofProduct(product.store, product.id)
     val bySource = catalogue.firstOrNull { food -> source != null && LabelSource.parse(food.label?.source)?.copy(changedByHand = false) == source }
     return listOfNotNull(bySource?.id, product.ean?.let { barcodes[it]?.food?.id }).minOrNull()
 }

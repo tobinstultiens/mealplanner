@@ -570,7 +570,8 @@ Facts" (with the credit and link Open Food Facts' licence asks); a value or the 
 typed, shows no source, and saves none. Values whose basis the source does not say (Open Food Facts without a quantity)
 fill the form with neither "per 100 g" nor "per 100 ml" chosen, and Save waits until one is. A source that does not answer is said in the form,
 which is typed by hand as before. Nothing is saved until Save. The source is kept in `LabelNutrition.source` as
-`ah:<AH's product id>` or `off:<barcode>`, followed by `;changed` after a change by hand. A value is saved as it was
+`ah:<AH's product id>` or `off:<barcode>` (and `jumbo:<sku>` for a Jumbo product saved from the comparison or the scan in the
+shop, which the form calls "Jumbo"), followed by `;changed` after a change by hand. A value is saved as it was
 given or typed: the form shows at most three decimals (a salt of `0,005` g as such), and a value left as shown is saved
 as the number it stood for, so a product opened and saved without a change is the same.
 
@@ -616,10 +617,11 @@ product without a table has none), the net content the price buys (`pack`), and 
 pieces it holds and what it weighs, `pieces` and the weight of one (`piece`), when its values were fetched
 (`fetchedAt`), the asking account's own verdict on it (`verdict`: `GOOD`, `FINE` or `NOT_AGAIN`; left out when it gave
 none, issue 681), and the asking account's own food the product already is (`ingredientId`, issue 715; left out when it
-has none). A food is the product when its label's values came from it (`label.source` `ah:<id>`, changed by hand or not)
-or when it has the product's barcode (one it was saved with, or `off:<barcode>`, read as a scan reads a barcode: a
-12-digit UPC-A is its 13-digit EAN); a food of the same name alone is not. A Jumbo product has no source of its own (the
-app saves it with its barcode), so it is matched by its barcode only. Of several foods, the one made first. The account's
+has none). A food is the product when its label's values came from it (`label.source` `ah:<id>` for AH's, `jumbo:<sku>`
+for Jumbo's, changed by hand or not) or when it has the product's barcode (one it was saved with, or `off:<barcode>`, read
+as a scan reads a barcode: a 12-digit UPC-A is its 13-digit EAN); a food of the same name alone is not. A food an app
+before issue 715 saved from a Jumbo product has its barcode and no source, and is matched by the barcode. Of several
+foods, the one made first. The account's
 foods are read once per answer, never stored with the products, so another account never sees them.
 
 `PUT /api/products/{store}/{id}/verdict` with `{"verdict": "GOOD"}` (or `FINE`, `NOT_AGAIN`) keeps the account's verdict
@@ -707,10 +709,10 @@ first of two whose sums are the same to one decimal (an unknown fibre counts as 
 the price of 100 g (100 ml when every product is a drink) of the pack, one without a pack size last; a product without values
 is last in every order. The best number of each column among the products with values is green and heavier. Two or three
 ticked open "Side by side" (a fourth tick takes the place of the oldest); a product opened shows its values per 100 g and
-per piece, and "Save to my foods" saves it as one of the account's foods with its values, pack, piece and barcode. A
-product that is one of the account's foods already, saved in an earlier visit, from another word, by a scan or from a
-recipe (the server's `ingredientId`, issue 715), says "In your foods" from the start, in the list and in its sheet, and is
-not offered to be saved again. The
+per piece, and "Save to my foods" saves it as one of the account's foods with its values, pack, piece, barcode and the
+product as its source (`ah:<id>`, `jumbo:<sku>`). A product that is one of the account's foods already, saved in an earlier
+visit, from another word, by a scan or from a recipe (the server's `ingredientId`, issue 715), says "In your foods" from the
+start, in the list and in its sheet, and is not offered to be saved again. The
 word, the stores, the order, per piece, the ticks and the open sheet stay over a re-created activity (back closes the sheet
 first, also before the stores have answered again). A product on offer
 shows the store's promotion text on its own line under its pack and price, in the list and in its sheet; the price stays the
@@ -750,7 +752,8 @@ back to the list.
 the stores" on the Shopping tab, opens the camera the diary scans with (`#/shopping/scan`), with "Type the number instead";
 closing it is the list again. A barcode read or typed opens "Alternatives": the scanned product on a dark green card with
 its calories, protein and fibre per 100 g (or 100 ml), "To the shopping list" (an own item by its name, as above) and "Save
-to my foods" ("In your foods" when it is one of the account's foods already); then "Products like it:" with the word the
+to my foods" (saved as the comparison saves a product, with the product as its source; "In your foods" when it is one of
+the account's foods already); then "Products like it:" with the word the
 server made from its name (`GET /api/products/scan`) and "Change", which lets another word be typed; the comparison's five
 sorts; and the products of that word, asked of each store on its own as the comparison asks them, in two cards. "N with
 more protein and fibre than yours" (or more protein, fewer calories, more fibre, a lower price per 100 g, by the sort) lists
@@ -1131,7 +1134,8 @@ Routes:
   when the account has none. The account's foods are asked first, and never another account's: a food saved with the
   barcode (the table `ingredientBarcode`, version 33 of the database, `32.sqm`), else one whose label Open Food Facts gave
   for it (`off:<barcode>`). Only then AH, for a food saved from AH before its barcode was kept: AH tells the product's id,
-  which that food's label names (`ah:<id>`). A barcode is read as the lookup reads it (a 12-digit UPC-A is its EAN-13).
+  which that food's label names (`ah:<id>`). Jumbo is not asked, so a food saved from a Jumbo product without a barcode
+  (`jumbo:<sku>` alone, issue 720) is not found by a scan. A barcode is read as the lookup reads it (a 12-digit UPC-A is its EAN-13).
   With `?ownOnly=true` (issue 621, the new-food form's question before saving a barcode) only the account's foods are asked,
   never a store, so a food known only by AH's id is not found; without it, as above.
   `POST /api/ingredients` and `PUT /api/ingredients/{id}` take an optional `barcode`, which becomes that food's barcode in
@@ -1546,7 +1550,10 @@ fails to read). So, for a response or request that an installed app uses:
 `ReleasedAppTest` (server) enforces this. It reads every response of the API with the shared API types as
 they were at the latest release (read the tag in the header of the files under
 `server/src/test/kotlin/dev/tobins/mealplanner/server/released/`, where they are frozen), and
-checks that no enum has a value the frozen one lacks. A pull request that breaks the rule fails `:server:test`.
+checks that no enum the installed app reads has a value the frozen one lacks. An enum is read when it is `@Serializable`
+or a field of a `@Serializable` frozen type holds it, directly, in a list or map, or through another type (`Store` is a
+plain enum in `Offer`); one that no such type holds, as `LabelSource.Origin`, whose value travels as text in
+`LabelNutrition.source`, may gain a value (issue 720). A pull request that breaks the rule fails `:server:test`.
 
 A field of a response may go once the server no longer fills it and every supported release reads it with a default,
 which then stands in for it; issue 518 did so for the fields of the features issue 479 removed. An enum stays as long as

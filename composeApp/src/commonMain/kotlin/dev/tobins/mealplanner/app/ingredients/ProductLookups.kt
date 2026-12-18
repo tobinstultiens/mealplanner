@@ -22,10 +22,14 @@ fun barcodeIn(text: String): String? = text.filterNot { it == ' ' }.takeIf { cod
 fun ProductHit.detail(t: Strings): String =
     listOfNotNull(brand, netContent, packOf?.let { t(IngredientsMsg.LOOKUP_PACK_OF, it) }).joinToString(" · ")
 
-/** The name of a lookup's source ([LabelSource]): "AH" or "Open Food Facts"; null for values typed or of a source the app does not know. */
+/**
+ * The name of a source of a label's values ([LabelSource]): "AH", "Open Food Facts", or "Jumbo" for a product saved from the
+ * comparison; null for values typed or of a source the app does not know.
+ */
 fun sourceName(source: String?): String? = when (LabelSource.parse(source)?.origin) {
     LabelSource.Origin.AH -> "AH"
     LabelSource.Origin.OPEN_FOOD_FACTS -> "Open Food Facts"
+    LabelSource.Origin.JUMBO -> "Jumbo"
     null -> null
 }
 

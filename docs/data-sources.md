@@ -1036,7 +1036,8 @@ form that is not understood, is said in the form ("AH did not answer."), which i
 the server as a warning.
 
 **Where the source is kept.** `LabelNutrition.source` holds the source and its reference in one text: `ah:<AH's product
-id>` or `off:<barcode>`, only when at least one value came from it (a product found without a table that reads gives its
+id>` or `off:<barcode>` (or `jumbo:<sku>`, letters and digits, for a Jumbo product saved from the comparison or the scan in the shop, issue 715;
+an app from v0.1.20 or before shows that text as it is and saves it back unchanged), only when at least one value came from it (a product found without a table that reads gives its
 name and pack, and the values typed are the label's, with no source); once a value or a basis the source gave is changed
 in the form after the lookup, `;changed` follows
 (`ah:61758;changed`), and the form shows "Values from AH, changed by hand". A value is saved as it was given or typed:
