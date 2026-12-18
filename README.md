@@ -810,10 +810,10 @@ meals, the routines, recipe generation and registration (404); the README of rel
 v0.1.15:README.md`) describes them. The routes the installed app v0.1.16 calls stay: the offers and prices, the
 mappings, the old log (`/api/days`, `/api/log`; a day has no planned meals, and what it expects is what was logged),
 the rotation and `/api/notifications`, which tells of the weigh-in alone (see "API compatibility"). Issue 518 removed
-what they left behind: their types in `shared` (the enums a frozen release has stay), and what the database kept of
-them, a recipe's keeping days and standard-meal mark, an ingredient's keeping and the routines and shopping advice of
-an account (database version 37). A recipe still knows whether it holds the old foods of a slot, which keeps those out
-of the recipes.
+what they left behind: their types in `shared` (issue 733 the last three enums, which no app reads), and what the
+database kept of them, a recipe's keeping days and standard-meal mark, an ingredient's keeping and the routines and
+shopping advice of an account (database version 37). A recipe still knows whether it holds the old foods of a slot,
+which keeps those out of the recipes.
 
 ## Fibre
 
@@ -1558,14 +1558,18 @@ fails to read). So, for a response or request that an installed app uses:
 `ReleasedAppTest` (server) enforces this. It reads every response of the API with the shared API types as
 they were at the latest release (read the tag in the header of the files under
 `server/src/test/kotlin/dev/tobins/mealplanner/server/released/`, where they are frozen), and
-checks that no enum the installed app reads has a value the frozen one lacks. An enum is read when it is `@Serializable`
-or a field of a `@Serializable` frozen type holds it, directly, in a list or map, or through another type (`Store` is a
-plain enum in `Offer`); one that no such type holds, as `LabelSource.Origin`, whose value travels as text in
-`LabelNutrition.source`, may gain a value (issue 720). A pull request that breaks the rule fails `:server:test`.
+checks that no enum the installed app reads is gone or has a value the frozen one lacks. An enum is read when it is
+`@Serializable` or a field of a `@Serializable` frozen type holds it, directly, in a list or map, or through another type
+(`Store` is a plain enum in `Offer`); one that no such type holds, as `LabelSource.Origin`, whose value travels as text in
+`LabelNutrition.source`, may gain a value (issue 720), and may be gone (issue 733). A pull request that breaks the rule
+fails `:server:test`.
 
 A field of a response may go once the server no longer fills it and every supported release reads it with a default,
-which then stands in for it; issue 518 did so for the fields of the features issue 479 removed. An enum stays as long as
-a frozen release has it, whether or not the server still sends it: `ReleasedAppTest` fails on a frozen enum that is gone.
+which then stands in for it; issue 518 did so for the fields of the features issue 479 removed. An enum the installed app
+reads stays as long as a frozen release has it, whether or not the server still sends it. One it does not read may go
+from `shared` while its frozen copy stays in `released/`, as three enums of the features issue 479 removed did in
+issue 733. The check does not see where an enum's value travels as text, in a string field (`LabelSource.Origin`) or a
+route's path or query: before removing an enum that is not read, check the installed app's calls for its names and values.
 
 When the owner drops support for installs from before a named release, the pull request that removes their routes also
 removes the `ReleasedAppTest` checks that call them, and `released/` stays as frozen. Issue 479 did so for the routes of
