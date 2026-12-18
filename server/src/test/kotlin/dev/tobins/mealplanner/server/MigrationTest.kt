@@ -364,7 +364,13 @@ class MigrationTest {
 
     /** Version 41 added the products the accounts take for their foods on the shopping list (40.sqm, issue 711): a table. */
     private fun dropChosenProducts(statement: Statement) {
+        dropShelves(statement)
         statement.execute("DROP TABLE $chosenProductTable")
+    }
+
+    /** Version 42 added the store's shelf of a compared product (41.sqm, issue 744): a column, last in its table. */
+    private fun dropShelves(statement: Statement) {
+        statement.execute("ALTER TABLE searchedProduct DROP COLUMN shelf")
     }
 
     /** The tables 37.sqm adds, which start empty; the hits first, as they refer to the lists. */
@@ -2541,7 +2547,7 @@ class MigrationTest {
         val store = ProductSearchStore(db)
         store.replaceSearch(Store.AH, "wraps", 1_800_000_000, listOf("61758"))
         store.replaceProduct(Store.AH, StoreListing("61758", "AH Tortilla wraps", priceEur = 1.99), ProductValues.NONE, 1_800_000_000)
-        assertEquals(listOf("AH Tortilla wraps" to 1.99), store.listed(Store.AH, "wraps").map { it.name to it.priceEur })
+        assertEquals(listOf("AH Tortilla wraps" to 1.99), store.listed(Store.AH, "wraps").map { it.product.name to it.product.priceEur })
         driver.close()
     }
 
@@ -2569,7 +2575,9 @@ class MigrationTest {
         }
         val tables = single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(",")
         fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
-        fun rows() = tables.associateWith { table -> single(url, "SELECT ${columns(url, table).joinToString(" || '|' || ") { "coalesce(\"$it\", 'NULL')" }} FROM \"$table\" ORDER BY rowid") }
+        // By the columns each table has now: a later migration adds one (41.sqm, the products' shelf).
+        val columnsBefore = tables.associateWith { columns(url, it) }
+        fun rows() = tables.associateWith { table -> single(url, "SELECT ${columnsBefore.getValue(table).joinToString(" || '|' || ") { "coalesce(\"$it\", 'NULL')" }} FROM \"$table\" ORDER BY rowid") }
         val before = counts() to rows()
         assertTrue(listOf("appUser", "ingredient", "foodLog", "searchedProduct").none { before.first[it] == "0" }, "the fixture has rows: ${before.first}")
 
@@ -2621,7 +2629,9 @@ class MigrationTest {
         }
         val tables = single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(",")
         fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
-        fun rows() = tables.associateWith { table -> single(url, "SELECT ${columns(url, table).joinToString(" || '|' || ") { "coalesce(\"$it\", 'NULL')" }} FROM \"$table\" ORDER BY rowid") }
+        // By the columns each table has now: a later migration adds one (41.sqm, the products' shelf).
+        val columnsBefore = tables.associateWith { columns(url, it) }
+        fun rows() = tables.associateWith { table -> single(url, "SELECT ${columnsBefore.getValue(table).joinToString(" || '|' || ") { "coalesce(\"$it\", 'NULL')" }} FROM \"$table\" ORDER BY rowid") }
         val before = counts() to rows()
         val fixture = listOf("appUser", "ingredient", "shoppingCheck", "searchedProduct", "productVerdict")
         assertTrue(fixture.none { before.first[it] == "0" }, "the fixture has rows: ${before.first}")
@@ -2651,6 +2661,59 @@ class MigrationTest {
         }
         assertEquals("2|2|AH|61758", single(url, "SELECT userId || '|' || ingredientId || '|' || store || '|' || productId FROM $chosenProductTable"), "Alice's choice went with her account")
         assertEquals("1", single(url, "SELECT count(*) FROM searchedProduct"), "the stored product is shared, and stays")
+        driver.close()
+    }
+
+    /**
+     * Issue 744: a version 41 database keeps every row of every table, and its stored products have no shelf: their lists
+     * lose nothing ([sameKind][dev.tobins.mealplanner.server.ingredients.products.sameKind] needs shelves), and a product
+     * listed again gets its shelf. The database is made up here; no account's database was used.
+     */
+    @Test
+    fun aVersionFortyOneDatabaseKeepsEveryRowAndItsProductsHaveNoShelfYet() {
+        val file = createTempFile("v41", ".db").toFile().apply { delete() }
+        val url = "jdbc:sqlite:${file.path}"
+        openDatabase(url).first.close()
+        DriverManager.getConnection(url).use { connection ->
+            connection.createStatement().use { statement ->
+                dropShelves(statement)
+                statement.execute("INSERT INTO appUser (id, subject, createdAt) VALUES (1, 'alice', '2026-01-01T00:00:00Z')")
+                statement.execute("INSERT INTO ingredient (id, userId, name, isStaple, negligible) VALUES (1, 1, 'Wraps', 0, 0)")
+                statement.execute("INSERT INTO productSearch (store, word, fetchedAt) VALUES ('JUMBO', 'tortilla wraps', 1800000000)")
+                statement.execute("INSERT INTO productSearchHit (store, word, position, productId) VALUES ('JUMBO', 'tortilla wraps', 0, '778049ZK'), ('JUMBO', 'tortilla wraps', 1, '179008STK')")
+                statement.execute(
+                    "INSERT INTO searchedProduct (store, productId, name, packSize, priceEur, valuesFetchedAt, ean) VALUES " +
+                        "('JUMBO', '778049ZK', 'Jumbo Large Tortilla Naturel 12 Stuks', '740 g', 1.79, 1800000000, '8726900010537'), " +
+                        "('JUMBO', '179008STK', 'Santa Maria Chunky Wrap Salsa Mild 230 g', '230 g', 2.39, 1800000000, NULL)",
+                )
+                statement.execute("INSERT INTO productVerdict (userId, store, productId, verdict) VALUES (1, 'JUMBO', '179008STK', 'NOT_AGAIN')")
+                statement.execute("INSERT INTO shoppingProduct (userId, ingredientId, store, productId, name, priceAt) VALUES (1, 1, 'JUMBO', '778049ZK', 'Jumbo Large Tortilla Naturel 12 Stuks', 1800000000)")
+                statement.execute("PRAGMA user_version = 41")
+            }
+        }
+        val tables = single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(",")
+        val columnsBefore = tables.associateWith { columns(url, it) }
+        fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
+        fun rows() = tables.associateWith { table -> single(url, "SELECT ${columnsBefore.getValue(table).joinToString(" || '|' || ") { "coalesce(\"$it\", 'NULL')" }} FROM \"$table\" ORDER BY rowid") }
+        val before = counts() to rows()
+        val fixture = listOf("appUser", "ingredient", "productSearch", "productSearchHit", "searchedProduct", "productVerdict", "shoppingProduct")
+        assertTrue(fixture.none { before.first[it] == "0" }, "the fixture has rows: ${before.first}")
+
+        val (driver, db) = openDatabase(url)
+
+        assertEquals(Database.Schema.version.toInt(), version(url))
+        val fresh = "jdbc:sqlite:${createTempFile("fresh", ".db").toFile().apply { delete() }.path}"
+        openDatabase(fresh).first.close()
+        assertEquals(shapes(fresh), shapes(url), "every table as a fresh database has it")
+        assertEquals("ok" to "", single(url, "PRAGMA integrity_check") to single(url, "PRAGMA foreign_key_check"))
+        assertEquals(before, counts() to rows(), "every row of every table as it was")
+        assertEquals("shelf", columns(url, "searchedProduct").last(), "added last")
+        assertEquals("2", single(url, "SELECT count(*) FROM searchedProduct WHERE shelf IS NULL"))
+
+        val store = ProductSearchStore(db)
+        assertEquals(listOf(emptyList<String>(), emptyList()), store.listed(Store.JUMBO, "tortilla wraps").map { it.shelf })
+        store.updateListing(Store.JUMBO, StoreListing("179008STK", "Santa Maria Chunky Wrap Salsa Mild 230 g", shelf = listOf("Wereldkeukens, kruiden, pasta en rijst", "Mexicaanse keuken")))
+        assertEquals(listOf(emptyList(), listOf("Wereldkeukens, kruiden, pasta en rijst", "Mexicaanse keuken")), store.listed(Store.JUMBO, "tortilla wraps").map { it.shelf })
         driver.close()
     }
 

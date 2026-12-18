@@ -1,5 +1,6 @@
 package dev.tobins.mealplanner.server.ingredients.products
 
+import dev.tobins.mealplanner.api.ComparedProduct
 import dev.tobins.mealplanner.api.ProductComparison
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.StoreSearch
@@ -39,6 +40,8 @@ import kotlin.coroutines.cancellation.CancellationException
  * to be refused. A store that fails gives its stored list, however old, said to be failed. When the list came but the call for
  * a product's values failed, the product keeps the values it had (older than [valuesFreshFor]) and the new list is
  * stored and not said to be failed; a product that has none stored fails the fetch.
+ *
+ * A store's list is answered without the products of another kind ([sameKind], issue 744), which stay stored.
  *
  * A fetch runs in [scope], the server's, not the request's: a person who stops waiting does not cancel what another
  * waits for, and what was fetched is stored all the same.
@@ -98,12 +101,20 @@ class ProductComparisons(
         }
         return ProductComparison(
             query = word,
-            products = asked.flatMap { store.listed(it.store, word) },
+            products = asked.flatMap { listed(it.store, word) },
             stores = asked.map { source ->
                 StoreSearch(source.store, store.fetchedAt(source.store, word)?.let { Instant.ofEpochSecond(it).toString() }, problems[source.store])
             },
         )
     }
+
+    /**
+     * [shop]'s stored list for [word] without the products of another kind ([sameKind], issue 744), decided on the whole
+     * list as stored. What is left out stays stored: the rule is applied to every answer, so a list fetched again or a
+     * changed rule decides anew.
+     */
+    private fun listed(shop: Store, word: String): List<ComparedProduct> =
+        sameKind(shop, word, store.listed(shop, word), { it.product.name }, { it.shelf }).map { it.product }
 
     /**
      * Fetches [word] (as [wordOf] gives it) at [store] for the night's fetch ahead (issue 690), however fresh its stored
@@ -232,11 +243,11 @@ class ProductComparisons(
 
         /**
          * The new words one account may start in a minute: a person compares a few foods at a time, and each new word costs
-         * AH up to 16 calls ([AhProducts.SEARCH_SIZE] and its search), Jumbo one.
+         * AH up to 19 calls ([AhProducts.SEARCH_SIZE], up to three sponsored products besides, and its search), Jumbo one.
          */
         const val NEW_WORDS_PER_MINUTE = 5
 
-        /** The longest one store's fetch of one word may take before it counts as failed: 16 calls of AH take about 15 seconds. */
+        /** The longest one store's fetch of one word may take before it counts as failed: 19 calls of AH take about 15 seconds. */
         val FETCH_LIMIT: Duration = Duration.ofMinutes(2)
 
         /**

@@ -1,0 +1,6 @@
+-- Version 41 -> 42: the store's shelf of a compared product (issue 744), by which the comparison leaves out a product of
+-- another kind. One new column, empty for the products stored so far: their lists lose nothing, and they get their shelf
+-- when a word that lists them is fetched again (after the set time, or at night). It sits last in `searchedProduct`, as
+-- a column added later does. No row changes.
+
+ALTER TABLE searchedProduct ADD COLUMN shelf TEXT;

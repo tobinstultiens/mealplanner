@@ -45,7 +45,10 @@ class AhProducts(private val ah: AhApp) : BarcodeSource {
     /** The products AH finds for [text], at most [SEARCH_SIZE]. */
     suspend fun search(text: String): List<ProductHit> = AhProductReader.hits(searchAnswer(text))
 
-    /** The products AH finds for [word] with their prices and pictures, at most [SEARCH_SIZE]; their values take a call each. */
+    /**
+     * The products AH finds for [word] with their prices and pictures: [SEARCH_SIZE] and the sponsored ones AH puts in the
+     * page (up to three); their values take a call each.
+     */
     override suspend fun list(word: String): List<StoreListing> = AhProductReader.listings(searchAnswer(word))
 
     override suspend fun values(listing: StoreListing): ProductValues =
@@ -141,7 +144,11 @@ object AhProductReader {
     fun listings(body: String): List<StoreListing> =
         json.parseToJsonElement(body).jsonObject["products"]?.jsonArray.orEmpty().mapNotNull(::listing)
 
-    /** One product of a search answer, or the answer of the barcode route (the same form), as [listings] reads it; null without a number or a title. */
+    /**
+     * One product of a search answer, or the answer of the barcode route (the same form), as [listings] reads it; null
+     * without a number or a title. Its shelf is its `mainCategory` and `subCategory`, and none unless AH gives both: the
+     * main category alone is a whole department, too coarse to be counted with the sub categories of the others.
+     */
     fun listing(element: JsonElement): StoreListing? {
         val hit = hit(element) ?: return null
         val product = element.jsonObject
@@ -154,6 +161,7 @@ object AhProductReader {
             imageUrl = StoreImages.accept(AhParser.image(product)),
             valuesId = hit.id.toString(),
             packOf = hit.packOf,
+            shelf = listOfNotNull(product.text("mainCategory"), product.text("subCategory")).takeIf { it.size == 2 }.orEmpty(),
         )
     }
 

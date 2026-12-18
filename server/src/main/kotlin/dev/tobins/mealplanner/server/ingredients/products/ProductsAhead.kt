@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * food is answered from what is stored. It gets the foods as their words alone ([words]), never which account uses them,
  * and keeps only counts of what it did ([last]).
  *
- * Each food is asked by one word ([wordsFor]), as each costs AH up to 16 calls. At each store, side by side, the words
+ * Each food is asked by one word ([wordsFor]), as each costs AH up to 19 calls. At each store, side by side, the words
  * whose list is missing or goes stale before the next night ([AHEAD]) are fetched one after the other: never fetched
  * first, then the oldest, at most [wordsPerNight]. A store that fails [FAILURES_IN_A_ROW] words in a row is left for the
  * night, the other goes on; a word not fetched is simply tried another night. Its calls are a background run's at the
@@ -99,7 +99,7 @@ class ProductsAhead(
 
         /**
          * The most words fetched at each store in a night unless `MEALPLANNER_FETCH_AHEAD_WORDS` says otherwise. A new word
-         * costs AH up to 16 calls, each half a second after the one before (about 15 seconds), a word asked again within
+         * costs AH up to 19 calls, each half a second after the one before (about 15 seconds), a word asked again within
          * the values' 90 days one; Jumbo one call a word, a second apart. 50 new words are then about 13 minutes at AH and
          * one at Jumbo, and a household's foods are fetched in a few nights and kept fresh after that.
          */

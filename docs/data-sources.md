@@ -1052,8 +1052,10 @@ products (server)"), at AH and at Jumbo, which are fetched side by side. It asks
 - **The list:** one product search, `GET /mobile-services/product/search/v2?query=<the word>&sortOn=RELEVANCE&size=15`,
   of which each product's `webshopId` (a multi-pack's own number), `title`, `brand`, `salesUnitSize`, `priceBeforeBonus`
   (the regular price, also while on offer; a product without one is still listed, without a price) and the picture of
-  `images` (as the regular prices take it, and only from AH's picture host, see "Product pictures") are kept. The first
-  page only: the 15 products AH ranks first.
+  `images` (as the regular prices take it, and only from AH's picture host, see "Product pictures") are kept, and its
+  shelf, `mainCategory` and `subCategory` (issue 744; none unless both are given). The first page only: the 15 products
+  AH ranks first and the sponsored ones it puts in the page, so 15 to 18 (4 of the 9 lists of 18 December 2026 had 17 or
+  18, with 2 or 3 sponsored; every one is kept).
 - **The values:** one GraphQL `FetchProduct` per product, of a multi-pack sold as one its first item, read as the lookup
   reads it (per 100 g or 100 ml only, `<` as the number, kcal only, salt as sodium). An id AH answers with `data: null`,
   and a product without such a table, are listed without values.
@@ -1068,7 +1070,7 @@ with the word alone (in lower case, nothing of the account), never for a categor
 ask one at a time, and each call in AH's one turn ("All calls to
 AH share one turn" above): half a second after the end of the call before, whichever word, account or lookup it was
 for, and ahead of the weekly price lookup's calls; a word two accounts ask at once is fetched once. A new word costs one search and one call for each product whose values are not stored from the last 90 days
-(`MEALPLANNER_PRODUCT_VALUES_DAYS`), so at most 16 calls. A word asked again within 7 days (`MEALPLANNER_PRODUCT_DAYS`)
+(`MEALPLANNER_PRODUCT_VALUES_DAYS`), so at most 19 calls. A word asked again within 7 days (`MEALPLANNER_PRODUCT_DAYS`)
 costs none; after them it costs the one search, and a call only for a product new on the list or whose values are older
 than the 90 days. One account starts at most 5 new words a minute: a word counts once, also when AH and Jumbo are asked
 for it in two requests. A search that fails, or a fetch that takes over 2 minutes, makes the whole word fail: the stored
@@ -1082,13 +1084,17 @@ product tries again. A product with no values stored whose call fails fails the 
 "searchTerms": <the word>, "offSet": 0}}`, the headers `content-type: application/json`, `apollographql-client-name:
 JUMBO_WEB`, `apollographql-client-version: master-v41.1.0-web` and the browser `User-Agent` the offers reader sends
 (`JumboProducts`). Nothing else is sent: no cookie, no account, no contact, nothing that names this server. The search
-asks for `id`, `title`, `subtitle`, `brand`, `ean`, `image`, `price { price }`, `promotions { tags { text } }` and
-`nutritionsTable { columns rows }` (written from the recorded answers, as the site's own query text was not kept), and the
-answer gives everything the tables hold, so **no call per product follows**.
+asks for `id`, `title`, `subtitle`, `brand`, `ean`, `image`, `categories { name }`, `price { price }`, `promotions { tags
+{ text } }` and `nutritionsTable { columns rows }` (written from the recorded answers, as the site's own query text was
+not kept), and the answer gives everything the tables hold, so **no call per product follows**. `categories` (since issue
+744) is the product's path of shelves from the root, 2 to 5 levels: the field its product page shows as the breadcrumb.
+The site's own search asks for the root only, so this is a field Jumbo's search page does not ask for,
+on the same public route; an answer without it, or with it empty or null, is read as before, with no shelf.
 
 - **Read** (`JumboProductReader`, tested on the recorded answers): `id` is the product's number; `subtitle` its pack;
   `price.price` in cents is the regular price; the texts of a product's `promotions[].tags[]` are its promotion, as Jumbo
-  shows them, joined by " · "; `image` only from `https://www.jumbo.com/dam-images/`; `ean` when it is digits. The table
+  shows them, joined by " · "; `image` only from `https://www.jumbo.com/dam-images/`; `ean` when it is digits; the shelf
+  is the names of `categories` in their order, none when a level has no name. The table
   is read by its words, not its places: the column whose header names 100 g or 100 ml (an empty column or a portion's
   before it is fine), rows by their label in Dutch or English in any case, the energy in kcal in the row `Energie` or the
   one after it that has no label, before or after its number (`1240 kJ/297 kcal`, `kJ 1188 / kcal 282`). A value the
@@ -1110,8 +1116,31 @@ is answered from the stored list without a call. Any answer that is not a 200 wi
 failed, and the other store's products come all the same. A request may leave one store out (`?stores=`), so that an
 app can ask each on its own.
 
+#### Products of another kind (issue 744)
+
+The rule is in README, "Comparing a food's products (server)" (`sameKind`). It was chosen on the stores' answers of 18
+December 2026 for nine words, one search per word and store as the server asks them (the tables of the issue's
+comments); trimmed to the products and their shelves they are `ah-search-shelves-*.json` and
+`jumbo-search-shelves-*.json` under `server/src/test/resources/products/`, and `SameKindTest` holds the rule to them.
+
+- **What each store gives.** AH: a main and a sub category per product, nothing finer, in the search and the barcode
+  route alike. Jumbo: the whole path from the root, 2 to 5 levels, for all 220 products. Jumbo's finest levels split a
+  kind by flavour or pack (yoghurt by kind, cola by can and bottle), so its path is counted to the third level; its second
+  level ("Mexicaanse keuken") holds the salsa with the wraps.
+- **What it leaves out.** Of the 368 products (AH 148, Jumbo 220), three, all at Jumbo: under "tortilla wraps" the salsa
+  and the meal kit (22 of 24 stay), under "havermout" a muesli (24 of 25). Every other list keeps every product, AH's all
+  of them: "skyr" keeps 24 of 24 at Jumbo (two skyrs it files under quark stay by their name), "yoghurt" every yoghurt
+  (AH spreads them over seven shelves, the largest 7 of 18), "kipfilet" its chicken (Jumbo's largest shelf holds 12 of 25).
+- **Strays it keeps.** AH's oat bars under "havermout" (more bars than oats, so no shelf holds half), Jumbo's ready-made
+  wrap under "wraps" (its shelf names wraps), Jumbo's dessert quarks under "magere kwark" (a shelf of three), a
+  vegetarian slice under "kipfilet", and a baby food pouch with "Havermout" in its name. Under a one-word search a stray
+  whose name holds the word stays: a "Chunky Wrap Salsa" under "wraps" would.
+- **Rules tried and not taken.** Keeping only the most common shelf, at either level, or leaving out the shelves of
+  under a fifth of the list or of one or two products, each lose real yoghurts, oats, fillets or wraps, as the stores
+  file one kind on several shelves.
+
 **What is stored** (`ProductSearch.sq`): per store and word the time of the list and its products in order, and per
-product what the list says and its values and pack as of when they were fetched. A list not fetched for 30 days after
+product what the list says (its shelf among it) and its values and pack as of when they were fetched. A list not fetched for 30 days after
 it went stale goes when the next word is fetched, with the products no list has any more; see `docs/deploy.md`.
 
 #### Fetched ahead at night (issue 690)
@@ -1133,7 +1162,7 @@ comparison of such a food is answered from what is stored. What the stores are a
   accounts use is one word. The stores get the word alone, as for a search: nothing says which account uses the food.
 - **Which and how many.** Per store, only words whose list is missing or would go stale within a day, never fetched
   ones first and then the oldest, at most 50 a night (`MEALPLANNER_FETCH_AHEAD_WORDS`). A word is the comparison's
-  fetch: at AH one search and a call per product whose values are not kept from the last 90 days (up to 16 calls), at
+  fetch: at AH one search and a call per product whose values are not kept from the last 90 days (up to 19 calls), at
   Jumbo one call.
 - **Pace.** The two stores side by side, each one word after the other, every call in the store's turn as a background
   run's: half a second after the call before at AH, a second at Jumbo, and after any call a person is waiting for. A
@@ -1318,8 +1347,10 @@ products and the fields of a title where the earlier look recorded them: `jumbo-
    find). One call either way, 15 a page (`size`; the answer gave 15 to 18 products to `size=15`: 4 of the 15 lists
    had more, so the first 15 are read). So from a scan: the barcode (1 call), a search of a word for the id of the shelf
    whose label is the `subCategory` (1 call, and it is the word's own list), the shelf (1 call).
-4. **Jumbo files a product under a group only; shelves can be walked.** The search answer has no category on a product
-   (the site's own product fields were not kept by the earlier look and no field was guessed), but it carries
+4. **Jumbo's search answer names a product's group; shelves can be walked.** The query of this look asked for no
+   category on a product (the site's own product fields were not kept by the earlier look and no field was guessed;
+   issue 744 later found `categories`, the product's whole path, which the comparison now asks for, see "Comparing a
+   food's products"), but the answer carries
    `facets` (the one with `key` `category` lists the groups the matches are in: the barcode of the tortilla gives
    "Wereldkeukens, kruiden, pasta en rijst", the yoghurt "Zuivel, boter en eieren", the word "tortilla wraps" ten groups
    with the number in each), `breadcrumbs { text }`, `categoryId` and `categoryTiles { count catId name friendlyUrl }`.
@@ -1437,5 +1468,6 @@ asks a store counts one of the account's 10 a minute. Not asked live when this w
   by an `ean` it lists only as a multi-pack's.
 - Whether AH's shelf list pages by `page` (the answer's `links.next` says so; not asked), and whether `taxonomyId` has
   a parent to climb to (the filter lists levels together, with no parent field).
-- Jumbo's product field for its shelf, if the site's own query has one: the earlier look did not keep that query.
+- Jumbo's product field for its shelf: found by issue 744, `categories { name }` (not in the site's own search query,
+  which asks for the root only).
 - Whether the sites' terms allow this: the owner chose to go on (issue 702).

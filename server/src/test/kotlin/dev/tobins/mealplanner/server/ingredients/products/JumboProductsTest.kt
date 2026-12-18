@@ -253,6 +253,22 @@ class JumboProductsTest {
         assertEquals("7311310331276", JumboProductReader.listing(detail)!!.ean)
     }
 
+    /** Issue 744: the shelf is the path of `categories`, root first; an answer without it is read as before, with none. */
+    @Test
+    fun aProductsShelfIsItsCategoryPathAndAnAnswerWithoutItGivesNone() {
+        val salsa = JumboProductReader.listings(recording("jumbo-search-shelves-tortilla-wraps.json")).single { it.productId == "179008STK" }
+        assertEquals(listOf("Wereldkeukens, kruiden, pasta en rijst", "Mexicaanse keuken", "Salsa, sauzen en pepers", "Salsa en sauzen"), salsa.shelf)
+
+        val without = recording("jumbo-search-tortilla-wraps.json")
+        assertTrue("categories" !in without, "recorded on 17 December 2026, before the field was asked")
+        assertEquals(6, JumboProductReader.listings(without).count { it.shelf.isEmpty() })
+        val withNull = without.replace("\"title\":", "\"categories\": null, \"title\":")
+        assertEquals(6, JumboProductReader.listings(withNull).count { it.shelf.isEmpty() })
+        val unnamed = without.replace("\"title\":", "\"categories\": [{\"name\": \"Wereldkeukens\"}, {\"name\": null}], \"title\":")
+        assertEquals(6, JumboProductReader.listings(unnamed).count { it.shelf.isEmpty() }, "a level without a name gives no shelf at all")
+        assertTrue("categories { name }" in JumboProducts.SEARCH_QUERY)
+    }
+
     @Test
     fun anAnswerThatIsNoSearchWithDataIsNotUnderstood() {
         for (body in listOf(
