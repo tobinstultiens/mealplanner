@@ -586,6 +586,12 @@ enum class Shot(
     COMPARE_PER_PIECE(heightDp = 1500, shows = "AH Protein wraps", content = { api, _ -> compare(api, comparing.copy(perPiece = true)) }),
     COMPARE_SIDE_BY_SIDE(inApp = true, heightDp = 900, shows = "Protein for €1", content = { api, _ -> compare(api, sideBySide) }),
     COMPARE_SIDE_BY_SIDE_NL(inApp = true, dutch = true, heightDp = 900, shows = "Eiwit voor €1", content = { api, _ -> compare(api, sideBySide) }),
+    COMPARE_SIDE_BY_SIDE_DRINKS(
+        inApp = true, heightDp = 900, shows = "Protein for €1",
+        content = { api, _ ->
+            compare(api, CompareState.Place(typed = "yoghurt drink", word = "yoghurt drink", ticked = listOf("AH:510010", "JUMBO:510011ZK"), sheet = CompareSheet.SideBySide))
+        },
+    ),
     COMPARE_PRODUCT(inApp = true, heightDp = 900, shows = "Save to my foods", content = { api, _ -> compare(api, comparing.copy(sheet = CompareSheet.Product("AH:441215"))) }),
     COMPARE_PRODUCT_NL(
         inApp = true, dutch = true, heightDp = 900, shows = "Opslaan in mijn producten",

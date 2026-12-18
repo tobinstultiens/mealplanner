@@ -67,6 +67,18 @@ internal val sampleJumbo: List<ComparedProduct> = listOf(
     ),
 )
 
+/** The drinks of the word "yoghurt drink" (issue 739), measured in millilitres: a 1.5 L pack and one of 500 ml, AH's and Jumbo's. */
+internal val sampleDrinks: List<ComparedProduct> = listOf(
+    ComparedProduct(
+        Store.AH, "510010", "AH Griekse yoghurtdrink", "AH", "1,5 l", 2.39, basis = FoodBasis.PER_100_ML,
+        per100 = values(47.0, 9.0, 0.0, 4.0, 0.2), pack = PackSize(ml = 1500.0), fetchedAt = FETCHED,
+    ),
+    ComparedProduct(
+        Store.JUMBO, "510011ZK", "Jumbo Proteine yoghurtdrink", "Jumbo", "500 ml", 1.29, basis = FoodBasis.PER_100_ML,
+        per100 = values(60.0, 10.0, 0.0, 5.0, 0.5), pack = PackSize(ml = 500.0), fetchedAt = FETCHED,
+    ),
+)
+
 /**
  * `GET /api/products/compare?q=&stores=`: the sample products of the stores asked (both without `stores`) for any word, each
  * with the account's verdict of [FakeBackend.productVerdicts] and the account's food it already is ([foodOf]); for "nothing
@@ -75,7 +87,11 @@ internal val sampleJumbo: List<ComparedProduct> = listOf(
 internal fun FakeBackend.comparison(query: Map<String, String>): ProductComparison {
     val word = query.getValue("q").trim().lowercase()
     val stores = query["stores"]?.split(',')?.map { Store.valueOf(it.trim().uppercase()) } ?: listOf(Store.AH, Store.JUMBO)
-    val products = if (word == "nothing at all") emptyList() else stores.flatMap { if (it == Store.AH) sampleAh else sampleJumbo }
+    val products = when (word) {
+        "nothing at all" -> emptyList()
+        "yoghurt drink" -> sampleDrinks.filter { it.store in stores }
+        else -> stores.flatMap { if (it == Store.AH) sampleAh else sampleJumbo }
+    }
     val marked = products.map { it.copy(verdict = productVerdicts["${it.store}:${it.id}"], ingredientId = foodOf(it)) }
     return ProductComparison(word, marked, stores.map { StoreSearch(it, FETCHED) })
 }

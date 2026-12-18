@@ -580,14 +580,15 @@ private fun CloseWord(onClose: () -> Unit) {
     ) { Text(t(CommonMsg.CLOSE), style = text(14, FontWeight.SemiBold), color = MaterialTheme.appColors.greenText) }
 }
 
+/** What one row's values are per. */
+private fun measureOf(row: CompareRow): Msg = when {
+    row.perPiece -> IngredientsMsg.COMPARE_PER_PIECE
+    row.product.perMl -> IngredientsMsg.COMPARE_PER_100_ML
+    else -> IngredientsMsg.COMPARE_PER_100_G
+}
+
 /** What a measure is called in the sheets' headings, in lower case: "per 100 g", "per 100 ml" or "per piece". */
-private fun measureWord(row: CompareRow, t: Strings): String = t(
-    when {
-        row.perPiece -> IngredientsMsg.COMPARE_PER_PIECE
-        row.product.perMl -> IngredientsMsg.COMPARE_PER_100_ML
-        else -> IngredientsMsg.COMPARE_PER_100_G
-    },
-).lowercase()
+private fun measureWord(row: CompareRow, t: Strings): String = t(measureOf(row)).lowercase()
 
 /**
  * The ticked products side by side: calories, protein, fibre, carbs and fat in the list's measure, the pack's price and the
@@ -598,11 +599,11 @@ private fun SideBySideSheet(state: CompareState) {
     val t = LocalStrings.current
     val columns = state.tickedRows
     val table = sideBySide(columns)
-    val measure = columns.firstOrNull { it.perPiece } ?: columns.first()
+    val measure = tableMeasure(columns)
     Sheet(t(IngredientsMsg.COMPARE_SIDE_BY_SIDE), state::closeSheet) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(t(IngredientsMsg.COMPARE_SIDE_BY_SIDE), Modifier.weight(1f), style = text(19, FontWeight.Bold).copy(letterSpacing = (-0.3).sp))
-            Text(measureWord(measure, t), style = text(12), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(t(measure).lowercase(), style = text(12), color = MaterialTheme.colorScheme.onSurfaceVariant)
             CloseWord(state::closeSheet)
         }
         val labelStyle = text(12, FontWeight.SemiBold)
@@ -640,7 +641,7 @@ private fun SideBySideSheet(state: CompareState) {
                             // Only a word wider than a column at 10 sp is broken, at a Dutch syllable: the stores name their products in Dutch.
                             val style = if (size != null) nameStyle.copy(fontSize = size.sp) else nameStyle.copy(fontSize = 10.sp, hyphens = Hyphens.Auto, localeList = LocaleList("nl"))
                             Text(names[index], style = style)
-                            if (column.perPiece != measure.perPiece || (!column.perPiece && column.product.perMl != measure.product.perMl)) {
+                            if (measureOf(column) != measure) {
                                 Text(measureWord(column, t), style = text(11), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }

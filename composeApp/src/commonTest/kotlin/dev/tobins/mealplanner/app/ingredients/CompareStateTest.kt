@@ -655,4 +655,49 @@ class CompareStateTest {
         assertEquals("4", screen.state.order().last(), "the server's verdict, given on another device")
         assertEquals(CompareState.Place(typed = "wraps", word = "wraps"), screen.state.place)
     }
+
+    private fun drink(id: String, price: Double? = 1.89, packMl: Double? = 1500.0) =
+        product(Store.AH, id, 47.0, protein = 9.0, price = price, packGrams = null)
+            .copy(basis = FoodBasis.PER_100_ML, pack = packMl?.let { PackSize(ml = it) })
+
+    @Test
+    fun theTablesMeasureIsPer100MlForDrinksPer100GForAMixAndPerPieceInThePieceView() = runTest {
+        val drinks = answeredWith(drink("60"), drink("61"))
+        drinks.tick("AH:60")
+        drinks.tick("AH:61")
+        assertEquals(IngredientsMsg.COMPARE_PER_100_ML, tableMeasure(drinks.tickedRows))
+        // A mix is per 100 g as the list's label says, wherever the drink is in the table.
+        val mix = answeredWith(drink("62"), plain)
+        mix.tick("AH:62")
+        mix.tick("AH:1")
+        assertEquals(IngredientsMsg.COMPARE_PER_100_G, tableMeasure(mix.tickedRows))
+        val pieces = answeredWith(protein, lowCarb.copy(store = Store.AH))
+        pieces.showPerPiece(true)
+        pieces.tick("AH:2")
+        pieces.tick("AH:4")
+        assertEquals(IngredientsMsg.COMPARE_PER_PIECE, tableMeasure(pieces.tickedRows))
+    }
+
+    @Test
+    fun proteinForOneEuroIsWorkedOutForAPackInMillilitres() = runTest {
+        // 1.5 L at 9 g per 100 ml is 135 g of protein for EUR 1.89.
+        assertEquals(135.0 / 1.89, drink("63").proteinPerEuro!!, 1e-9)
+        // A drink whose table is per 100 g but whose pack is in litres, and one counted in pieces of 250 ml.
+        assertEquals(135.0 / 1.89, drink("64").copy(basis = FoodBasis.PER_100_G).proteinPerEuro!!, 1e-9)
+        val pieces = drink("65", packMl = null).copy(pieces = 6, piece = PackSize(ml = 250.0))
+        assertEquals(135.0 / 1.89, pieces.proteinPerEuro!!, 1e-9)
+        assertNull(drink("66", packMl = null).proteinPerEuro, "no pack size, not known")
+        assertNull(drink("67", price = null).proteinPerEuro, "no price, not known")
+    }
+
+    @Test
+    fun underPriceTheProductsWithoutAPackSizeAreInTheOrderOfTheirPacksPrice() = runTest {
+        val sized = product(Store.AH, "70", 100.0, price = 2.0, packGrams = 500.0)
+        val dear = product(Store.AH, "71", 100.0, price = 3.0, packGrams = null)
+        val cheap = product(Store.AH, "72", 100.0, price = 1.0, packGrams = null)
+        val unpriced = product(Store.AH, "73", 100.0, price = null, packGrams = null)
+        val state = answeredWith(unpriced, dear, sized, cheap)
+        state.sortBy(CompareSort.PRICE)
+        assertEquals(listOf("70", "72", "71", "73"), state.order())
+    }
 }

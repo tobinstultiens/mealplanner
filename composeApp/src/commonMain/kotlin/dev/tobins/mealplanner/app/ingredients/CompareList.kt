@@ -22,7 +22,7 @@ enum class CompareSort(val label: Msg, val order: Msg) {
     CALORIES(IngredientsMsg.COMPARE_SORT_CALORIES, IngredientsMsg.COMPARE_ORDER_CALORIES),
     FIBRE(IngredientsMsg.COMPARE_SORT_FIBRE, IngredientsMsg.COMPARE_ORDER_FIBRE),
 
-    /** The [unitPrice], per kg or litre; a product without a pack size or price comes last. */
+    /** The [unitPrice], per kg or litre; a product without a pack size comes last, by its pack's price, one without a price after them. */
     PRICE(IngredientsMsg.COMPARE_SORT_PRICE, IngredientsMsg.COMPARE_ORDER_PRICE),
 }
 
@@ -45,8 +45,16 @@ private fun ComparedProduct.inBasis(size: PackSize?): Double? = when (basis) {
 /** What one piece weighs (or holds) in the unit of the values; null when not known. */
 val ComparedProduct.pieceAmount: Double? get() = inBasis(piece)
 
-/** What the pack the price buys weighs (or holds) in the unit of the values; null when not known. */
-val ComparedProduct.packAmount: Double? get() = inBasis(pack)
+/**
+ * What the pack the price buys weighs (or holds) in the unit of the values; null when not known. Where the pack is given in
+ * the other unit than the values (a drink with its table per 100 g, a pack in litres) a millilitre counts as a gram, as for
+ * a drink they are within a few per cent.
+ */
+val ComparedProduct.packAmount: Double?
+    get() {
+        val size = content ?: return null
+        return (if (basis == FoodBasis.PER_100_ML) size.ml ?: size.grams else size.grams ?: size.ml)?.takeIf { basis != null && it > 0 }
+    }
 
 /**
  * The net content the price buys: the pack as the server gives it, else so many pieces of a known weight; null when neither
@@ -114,6 +122,17 @@ val ComparedProduct.proteinPerEuro: Double?
         val amount = packAmount ?: return null
         return protein * amount / 100 / price
     }
+
+/**
+ * What the side-by-side table's header says the columns are per: per piece when the list shows its values per piece, per
+ * 100 ml when every column with values is measured in millilitres, else per 100 g, as the list's label says it (a mix of
+ * both has the other measure noted under its column).
+ */
+fun tableMeasure(columns: List<CompareRow>): Msg = when {
+    columns.any { it.perPiece } -> IngredientsMsg.COMPARE_PER_PIECE
+    columns.filter { it.values != null }.let { it.isNotEmpty() && it.all { c -> c.product.perMl } } -> IngredientsMsg.COMPARE_PER_100_ML
+    else -> IngredientsMsg.COMPARE_PER_100_G
+}
 
 /** Whether the values are per 100 ml rather than per 100 g. */
 val ComparedProduct.perMl: Boolean get() = basis == FoodBasis.PER_100_ML
@@ -188,6 +207,8 @@ fun compareRows(listed: List<ComparedProduct>, sort: CompareSort, perPiece: Bool
         .thenBy { it.first }
         .thenBy(nullsLast()) { sortKey(sort, it.second.product, it.second.values) }
         .thenBy(nullsLast()) { if (sort == CompareSort.MIX) it.second.values?.kcal else null }
+        // Under Price, the products without a pack size are in the order of their pack's price.
+        .thenBy(nullsLast()) { if (sort == CompareSort.PRICE && it.second.product.unitPrice == null) it.second.product.priceEur else null }
     var rank = 0
     return parts.sortedWith(order).map { (part, row) -> if (part == 0 && !row.product.disliked) row.copy(rank = ++rank) else row }
 }
