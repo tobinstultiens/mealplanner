@@ -33,7 +33,10 @@ interface BarcodeSource : ProductSource {
  * A product as a store's search lists it. [productId] is the store's number for what [priceEur] buys; [valuesId] the
  * number its values are asked by, which for a multi-pack sold as one ([packOf] items) is one item's. [imageUrl] is
  * checked already; [ean] is the barcode as the store lists it, digits only, null where it gives none ([dev.tobins.mealplanner.server.prices.offers.StoreImages]). [values] are there when the search gives
- * them with the product, and null when they take a call of their own ([ProductSource.values]).
+ * them with the product, and null when they take a call of their own ([ProductSource.values]). [shelf] is the store's own
+ * path of shelves the product is filed under, root first, as the store names them (AH: its main and sub category; Jumbo:
+ * its category path), empty when the store gives none; the comparison leaves products of another kind out by it
+ * ([sameKind], issue 744).
  */
 data class StoreListing(
     val productId: String,
@@ -47,6 +50,7 @@ data class StoreListing(
     val valuesId: String = productId,
     val packOf: Int? = null,
     val values: ProductValues? = null,
+    val shelf: List<String> = emptyList(),
 )
 
 /** A product's table per 100 g or 100 ml ([basis] null and no values without one) and its pack with its pieces. */

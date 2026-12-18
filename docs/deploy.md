@@ -335,7 +335,7 @@ A word compared in the app (`GET /api/products/compare`, issue 678; README, "Com
 the server ask AH and Jumbo for their products and values, on the account's request, and store the answer in three tables:
 `productSearch` (per store and word, when its list was fetched), `productSearchHit` (the products of that list, in the
 store's order) and `searchedProduct` (each product: name, brand, pack, regular price, picture address, values per 100 g
-or 100 ml, pieces, the barcode where Jumbo gives one, and when its values were fetched). They belong to no account and hold nothing of one: not who asked
+or 100 ml, pieces, the barcode where Jumbo gives one, the store's shelf of it, and when its values were fetched). They belong to no account and hold nothing of one: not who asked
 a word, nor when, nor what else they asked. AH and Jumbo see the home's public address and the word.
 
 A word is answered from these tables without asking the stores for 7 days after it was fetched; asked later, it is fetched
@@ -346,7 +346,7 @@ each, so a word asked again after the week asks only for the new products and th
 `MEALPLANNER_PRODUCT_VALUES_DAYS` sets another number of whole days. A value of either that is not one stops the server
 at start. A word not fetched again for 30 days after the 7 is removed, the next time any word is fetched, and its
 products with it, unless another word lists them or their values are younger than the 90 days; so the tables hold the
-words asked in the last weeks and the products of the last months, with at most 15 products each from AH and about 27
+words asked in the last weeks and the products of the last months, with at most 18 products each from AH and about 27
 from Jumbo per word.
 
 The tables can be emptied at any time without losing anything: the next word asked is fetched from the store again.
@@ -374,7 +374,7 @@ word came from the night, or from whose foods. Only the word reaches the stores,
 
 At each store it fetches at most 50 words a night, those never fetched first and then the oldest lists, and only words
 whose list is missing or goes stale within a day. A new word costs AH one search and one call per product whose values
-are not kept from the last 90 days (up to 16 calls, half a second apart, so about 15 seconds), a word fetched before one
+are not kept from the last 90 days (up to 19 calls, half a second apart, so about 15 seconds), a word fetched before one
 search; Jumbo one call a word, a second apart. So the first nights take about 13 minutes at AH for 50 new words and a
 minute or two at Jumbo, and after that a few minutes a night, as each word comes back every 6 days at one search. It
 cannot take longer than 50 words of 2 minutes each (a store's fetch of a word is given up after 2) at each store, and a

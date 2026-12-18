@@ -98,10 +98,11 @@ class JumboProducts(
 
         /**
          * Only the fields that are read, written from the shape of the answers recorded on 17 December 2026 (the site's
-         * own query text was not kept with them).
+         * own query text was not kept with them). `categories { name }`, the product's shelves from the root (issue 744,
+         * asked since 18 December 2026), is not in the site's own search, which asks for the root only.
          */
         const val SEARCH_QUERY = "query SearchMobileProducts(\$input: ProductSearchInput!) { searchProducts(input: \$input) { " +
-            "start count products { id title subtitle brand ean image price { price } promotions { tags { text } } " +
+            "start count products { id title subtitle brand ean image categories { name } price { price } promotions { tags { text } } " +
             "nutritionsTable { columns rows } } } }"
     }
 }
@@ -137,7 +138,8 @@ object JumboProductReader {
      * A product of the search (or of the `product(sku:)` answer) as a comparison lists it, with its values; null without
      * a sku or a title. The price is the regular one in euros (`price.price` is in cents; `promoPrice` was empty for every
      * product recorded, also in a promotion). The promotion is the text of its tags as Jumbo shows them, a product's
-     * several joined by " · ".
+     * several joined by " · ". The shelf is the names of its `categories`, root first; none when the answer has no
+     * such field, or a level without a name, so that a changed answer leaves the comparison's list whole.
      */
     fun listing(product: JsonObject): StoreListing? {
         val sku = product.text("id") ?: return null
@@ -156,7 +158,13 @@ object JumboProductReader {
             imageUrl = StoreImages.accept(product.text("image")),
             ean = product.text("ean")?.takeIf { it.isDigits() },
             values = ProductValues(table?.basis, table?.per100 ?: ProductValues.NONE.per100, pieces(packSize, title, table?.portionG)),
+            shelf = shelf(product),
         )
+    }
+
+    private fun shelf(product: JsonObject): List<String> {
+        val names = product["categories"].array().map { it.objectOrNull()?.text("name") }
+        return if (null in names) emptyList() else names.filterNotNull()
     }
 
     /** A table's values per 100 g or 100 ml, and what the header of a portion column says one portion weighs. */

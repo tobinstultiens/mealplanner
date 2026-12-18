@@ -8,6 +8,9 @@ import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.db.SearchedProduct
 import dev.tobins.mealplanner.server.writing
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
 import java.time.Instant
 
 /**
@@ -27,8 +30,9 @@ class ProductSearchStore(private val db: Database) {
     /** When [store]'s list for [word] was fetched; null when none is stored. */
     fun fetchedAt(store: Store, word: String): Long? = q.selectSearch(store.name, word).executeAsOneOrNull()
 
-    /** The products of [store]'s list for [word], in the store's order. */
-    fun listed(store: Store, word: String): List<ComparedProduct> = q.selectListed(store.name, word).executeAsList().map { it.toCompared() }
+    /** The products of [store]'s list for [word], in the store's order, each with its shelf. */
+    fun listed(store: Store, word: String): List<ListedProduct> =
+        q.selectListed(store.name, word).executeAsList().map { ListedProduct(it.toCompared(), it.shelf?.let(::shelfOf).orEmpty()) }
 
     /** The products with [ean] as their barcode, at any store, whose values were fetched after [after], newest first. */
     fun withEan(ean: String, after: Long): List<ComparedProduct> = q.selectByEan(ean, after).executeAsList().map { it.toCompared() }
@@ -53,24 +57,27 @@ class ProductSearchStore(private val db: Database) {
 
     /**
      * [listing] with [values] fetched [at], in place of what was stored of it. A barcode the product had stays when the
-     * listing gives none (AH's search does not, its barcode route does), so that a word's list does not lose it.
+     * listing gives none (AH's search does not, its barcode route does), so that a word's list does not lose it; so does
+     * its shelf, so that an answer without one leaves the comparison as it was.
      */
     fun replaceProduct(store: Store, listing: StoreListing, values: ProductValues, at: Long) = db.writing {
-        val ean = listing.ean ?: q.selectProduct(store.name, listing.productId).executeAsOneOrNull()?.ean
+        val stored = q.selectProduct(store.name, listing.productId).executeAsOneOrNull()
         val n = values.per100
         val pieces = values.pieces
         q.replaceProduct(
             store.name, listing.productId, listing.name, listing.brand, listing.packSize, listing.priceEur, listing.promotion, listing.imageUrl,
             values.basis?.name, n.kcal, n.proteinG, n.fatG, n.saturatedFatG, n.carbsG, n.sugarG, n.fibreG, n.sodiumMg,
-            pieces.pack?.grams, pieces.pack?.ml, pieces.count?.toLong(), pieces.piece?.grams, pieces.piece?.ml, at, ean,
+            pieces.pack?.grams, pieces.pack?.ml, pieces.count?.toLong(), pieces.piece?.grams, pieces.piece?.ml, at,
+            listing.ean ?: stored?.ean, shelfText(listing.shelf) ?: stored?.shelf,
         )
     }
 
-    /** What [listing] says of a stored product; its values stay, and its barcode when the listing gives none. */
+    /** What [listing] says of a stored product; its values stay, and its barcode and shelf when the listing gives none. */
     fun updateListing(store: Store, listing: StoreListing) = db.writing {
         q.updateListing(
             name = listing.name, brand = listing.brand, packSize = listing.packSize, priceEur = listing.priceEur,
-            promotion = listing.promotion, imageUrl = listing.imageUrl, ean = listing.ean, store = store.name, productId = listing.productId,
+            promotion = listing.promotion, imageUrl = listing.imageUrl, ean = listing.ean, shelf = shelfText(listing.shelf),
+            store = store.name, productId = listing.productId,
         )
     }
 
@@ -109,8 +116,18 @@ class ProductSearchStore(private val db: Database) {
 
     private fun size(grams: Double?, ml: Double?): PackSize? = if (grams == null && ml == null) null else PackSize(grams, ml)
 
+    /** A shelf as the column keeps it: a JSON array of its names, as a name may hold a comma; null for none. */
+    private fun shelfText(shelf: List<String>): String? = if (shelf.isEmpty()) null else Json.encodeToString(SHELF, shelf)
+
+    private fun shelfOf(text: String): List<String> = Json.decodeFromString(SHELF, text)
+
     private companion object {
         /** The key in the shared `meta` table (`Food.sq`). */
         const val AHEAD_RUN_KEY = "productsAheadRun"
+
+        val SHELF = ListSerializer(String.serializer())
     }
 }
+
+/** A product of a store's list for a word, with the store's [shelf] for it, root first; empty when none is stored. */
+data class ListedProduct(val product: ComparedProduct, val shelf: List<String>)

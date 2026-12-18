@@ -606,7 +606,8 @@ product's label".
 `GET /api/products/compare?q=<2 to 80 characters>` (issues 678 and 679) answers
 `ProductComparison`: the word as the server keeps it (`query`: trimmed, lower case, one space between words, so "Tortilla
 wrap" and "tortilla  wrap" are one), the products AH and Jumbo list for it, each in its store's order, the first page
-only (up to 15 of AH's, 24 to 27 of Jumbo's), AH's first, and per store
+only (15 to 18 of AH's, as up to three sponsored products come with its page of 15; 24 to 27 of Jumbo's), AH's first,
+without the products of another kind (below), and per store
 (`stores`) when its list was fetched (`fetchedAt`) and, when it could not be fetched now, why (`problem`: `failed` or
 `too_many_searches`; an app takes a code it does not know as a problem). Each product (`ComparedProduct`) has its
 `store`, the store's own number (`id`), `name`, `brand`, `packSize` as the store writes it, the regular price
@@ -623,6 +624,24 @@ for Jumbo's since issue 720, changed by hand or not) or when it has the product'
 not. A food an app before issue 720 (v0.1.20 and older) saved from a Jumbo product has its barcode and no source, and is
 matched by the barcode. Of several foods, the one made first. The account's foods are read once per answer, never
 stored with the products, so another account never sees them.
+
+**Products of another kind** (issue 744). A store's search also finds what only names the word: a salsa "for wraps" under
+"tortilla wraps", a muesli under "havermout". The server leaves such a product out of a store's list by that store's own
+shelves, each store by its own and without mapping one's shelves to the other's: AH's main and sub category of the
+product, Jumbo's category path cut to its third level (root, aisle, shelf; its finer levels split one kind by flavour or
+pack). A product is left out only when all of these hold: its shelf holds one or two products of the store's list for the
+word; one other shelf holds at least half of the list, and more than its own; no level of its whole shelf path names a
+word of the search ("Groentewraps" names "wraps"); and its name does not hold every word of the search (Jumbo files two
+skyrs under quark). Words are compared without case and accents, also inside a longer word, a final "s" may be missing,
+and words under three letters are not counted; a search with no word of three letters loses nothing. It is decided on the
+store's whole stored list for the word, so the products left out are neither in the answer nor counted in it, and they
+stay stored. Where a store gives no shelf the product stays: it counts in the list but on no shelf, and as it could be on
+any, another product is only left out when it would be wherever those are (its shelf, with all of them on it, still holds
+at most two). So a list stored before the shelves were kept loses nothing until it is fetched again (after the week, or
+at night), and an answer without them (Jumbo's search is asked for `categories`, which its own site does not ask for)
+leaves the list whole and keeps the shelves stored before. The scan's own products are what the barcode is and are never
+left out; the products like it are the comparison's. What the rule leaves out of the stores' real answers, and the
+strays it keeps: `docs/data-sources.md`, "Products of another kind".
 
 `PUT /api/products/{store}/{id}/verdict` with `{"verdict": "GOOD"}` (or `FINE`, `NOT_AGAIN`) keeps the account's verdict
 on the store's product `id` (`store` in any case), in place of one given before; `DELETE` there takes it back (taken back
@@ -665,7 +684,7 @@ is not said to have failed (each product's `fetchedAt` shows the age of its valu
 the word. One account starts at most 5 new words a minute, a word counting once however many requests ask it (the app may
 ask each store on its own); a word beyond that is answered as stored, with `too_many_searches`, and a word another
 account is fetching at that moment is waited for, fetched once, and costs nothing. A new word costs AH one search and
-one call per product not stored within the values' time (up to 16 calls, half a second apart: about 10 to 15 seconds;
+one call per product not stored within the values' time (up to 19 calls, half a second apart: about 10 to 15 seconds;
 every call to AH, also the weekly price lookup's and the label lookup's, waits in one turn, where a person's go first)
 and Jumbo one call, at least a second after the one before; a store's fetch of one word is given up after 2 minutes,
 and the words people ask at one store are fetched one at a time, so a request can wait for the words asked just before
@@ -678,7 +697,7 @@ once too, the server fetches the products of the foods the accounts use every ni
 stored and answered exactly as a search's. The foods are the ingredients of every account's own recipes (not the bank's)
 and the rows of its shopping lists of this week and the next (the picks' foods and its own items), without what only
 seasons (the negligible ingredients), Water and Salt (`FoodsInUse`). Each food is asked by one word, as a new word costs
-AH up to 16 calls: of its names (its own name, then its aliases) the one that names the food itself (issue 724): not
+AH up to 19 calls: of its names (its own name, then its aliases) the one that names the food itself (issue 724): not
 a name another of the account's foods has, and then its Dutch name (NEVO's: "Low-fat quark" is asked as "magere
 kwark", not "skyr"), else the last name that is a word a comparison takes ("Chicken fillet" is "kipfilet"; the aliases
 are kept in the order of their text). "Compare" on a row searches the same word. A row of the list no ingredient is linked to,
@@ -1873,7 +1892,7 @@ installed side by side: they share the application id but not the signing key.
 | `MEALPLANNER_PRODUCT_VALUES_DAYS` | `90` | How long a product's nutrition values in the comparison are kept and not fetched again, in whole days (1 or more; anything else stops the server at start). Older, they are fetched again at the next word that lists the product. See "Comparing a food's products (server)" |
 | `MEALPLANNER_FETCH_AHEAD` | on | Set to `off` (or `false`, `0`) to stop fetching the products of the foods the accounts use at night. See "Comparing a food's products (server)", "Fetched ahead at night" |
 | `MEALPLANNER_FETCH_AHEAD_HOUR` | `4` | The hour (0 to 23, in the server's time zone, Amsterdam) at which the night's fetch ahead starts; anything else stops the server at start |
-| `MEALPLANNER_FETCH_AHEAD_WORDS` | `50` | The most words the night's fetch ahead fetches at each store in a night (1 or more; anything else stops the server at start). A new word costs AH up to 16 calls, half a second apart |
+| `MEALPLANNER_FETCH_AHEAD_WORDS` | `50` | The most words the night's fetch ahead fetches at each store in a night (1 or more; anything else stops the server at start). A new word costs AH up to 19 calls, half a second apart |
 | `MEALPLANNER_LOGIN_DAYS` | `90` | How long the server's own login of a device lasts since it was last used, in whole days (1 or more; anything else stops the server at start). Every use renews it. See "The server's own login" and `docs/deploy.md`, "How long a login lasts, and ending one", for how the owner ends an account's logins |
 | `MEALPLANNER_OWNER` | unset | Username that claims the data from before accounts; unset: the first login |
 | `MEALPLANNER_ANDROID_CERTS` | unset | SHA-256 fingerprints of the app's signing certificates, for `assetlinks.json` |

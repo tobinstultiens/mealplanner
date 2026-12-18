@@ -55,7 +55,7 @@ class AhApp(
     companion object {
         /**
          * Between two calls to AH, of whoever: the comparison's half second, longer than the weekly price lookup's 300 ms
-         * before the turn was shared, as a word costs up to 16 calls in a row.
+         * before the turn was shared, as a word costs up to 19 calls in a row.
          */
         val PAUSE: Duration = Duration.ofMillis(500)
     }
