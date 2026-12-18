@@ -100,18 +100,6 @@ data class RecipeCost(
 data class RatingInput(val rating: Int?)
 
 /**
- * How a recipe was to be generated, a request of the generation that issue 479 removed. It stays while a release whose
- * frozen types have it is supported: `ReleasedAppTest` checks every frozen enum against this module's.
- */
-enum class GenerationMode {
-    /** A recipe that fits the slot and the wish. */
-    PREFERENCE,
-
-    /** Something different from what was eaten lately, built from what is at home and on offer. */
-    TASTE_BREAKER,
-}
-
-/**
  * Body for creating (`POST /api/recipes`) or replacing (`PUT /api/recipes/{id}`) a recipe of mine: one made in the app,
  * or one taken from the cooking site, which is the account's own copy (issue 340). Its ingredients are either [lines]
  * or, when that is null, the text [ingredients].

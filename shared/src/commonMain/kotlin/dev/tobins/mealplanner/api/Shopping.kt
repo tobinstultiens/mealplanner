@@ -223,10 +223,3 @@ data class ShoppingExtraInput(val name: String) {
         const val MAX_OPEN = 100
     }
 }
-
-/**
- * The extra groups of the list of the plan's days, as named in its dismiss route `/shopping/dismissed/{group}`, which issue
- * 479 removed. It stays while a release whose frozen types have it is supported: `ReleasedAppTest` checks every frozen enum
- * against this module's.
- */
-enum class ShoppingAdviceGroup { BUY_AHEAD, STOCK_UP }

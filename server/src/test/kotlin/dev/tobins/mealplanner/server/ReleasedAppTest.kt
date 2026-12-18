@@ -14,6 +14,7 @@ import dev.tobins.mealplanner.released.api.FoodDataset
 import dev.tobins.mealplanner.released.api.Ingredient
 import dev.tobins.mealplanner.released.api.IngredientInput
 import dev.tobins.mealplanner.released.api.IngredientSection
+import dev.tobins.mealplanner.released.api.LabelSource
 import dev.tobins.mealplanner.released.api.LogEntry
 import dev.tobins.mealplanner.released.api.MappingRequest
 import dev.tobins.mealplanner.released.api.Me
@@ -418,7 +419,8 @@ class ReleasedAppTest {
      * read a response with a value it does not know, whatever else the response holds. The check
      * covers every enum under `released/` by itself, so a new frozen enum is covered after a freeze.
      * A new value is allowed only for an enum no response can hold ([readByTheApp]), such as
-     * `LabelSource.Origin`, whose value travels as text (issue 720). Every frozen enum must still exist.
+     * `LabelSource.Origin`, whose value travels as text (issue 720). Every frozen enum the app reads must
+     * still exist, and so must each it reads as text ([readAsText]); one it does not read may be gone (issue 733).
      */
     @Test
     fun noEnumHasAValueTheInstalledAppLacks() {
@@ -466,16 +468,55 @@ class ReleasedAppTest {
     data class OldHolder(val unsent: OldUnsent)
 
     /**
-     * What [noEnumHasAValueTheInstalledAppLacks] refuses among [frozen]: an enum whose current one ([currentOf]) is gone, and
-     * a value a current enum has that its frozen one lacks, of an enum the app reads from [classes] ([readByTheApp]).
+     * The rule of [noEnumHasAValueTheInstalledAppLacks] on a frozen enum that is gone, with enums made for it (issue 733): it
+     * is refused when the app reads it, in a field, in a list or `@Serializable` itself, and also when its name is now a class
+     * that is no enum; it may be gone when only a class the app never reads holds it, or nothing does, as the three enums of
+     * v0.1.21 that issue 733 removed. One named as read as text is refused when gone, and may still gain a value.
+     */
+    @Test
+    fun aGoneEnumFailsWhenTheAppReadsItAndNotWhenItNeverDoes() {
+        val now = mapOf<Class<*>, Class<*>?>(
+            OldInField::class.java to null, OldInList::class.java to OldBox::class.java,
+            OldMarked::class.java to null, OldUnsent::class.java to null, OldAlone::class.java to null,
+            OldAsText::class.java to null, OldAsTextGrowing::class.java to NowAsTextGrowing::class.java,
+        )
+        val classes = listOf(OldBox::class.java, OldHolder::class.java) + now.keys
+        val asText = listOf(OldAsText::class.java, OldAsTextGrowing::class.java)
+        val problems = enumProblems(now.keys.toList(), classes, currentOf = now::get, asText = asText)
+        val gone = listOf("OldInField", "OldInList", "OldMarked", "OldAsText").map { "$it is gone or no longer an enum" }
+        assertEquals(gone, problems.map { it.substringAfterLast('$') })
+    }
+
+    /** Held by nothing at all, as each of the three enums issue 733 removed. */
+    enum class OldAlone { A }
+
+    /** Held by nothing the app decodes, but read as text, as `LabelSource.Origin` ([readAsText]). */
+    enum class OldAsText { A }
+    enum class OldAsTextGrowing { A }
+    enum class NowAsTextGrowing { A, B }
+
+    /**
+     * The enums whose values the installed app reads as text, which [readByTheApp] cannot see: an enum whose values travel
+     * in a string field, a route's path or its query belongs here. Each is refused when it is gone (issue 733), as a read enum
+     * is, but may gain a value (issue 720): the app keeps text it cannot parse as it is, as v0.1.20 kept the source
+     * `jumbo:<sku>`. `LabelSource.Origin` is read in `LabelNutrition.source` (`LabelSource.parse`).
+     */
+    private val readAsText: List<Class<*>> = listOf(LabelSource.Origin::class.java)
+
+    /**
+     * What [noEnumHasAValueTheInstalledAppLacks] refuses among [frozen], of each enum the app reads from [classes]
+     * ([readByTheApp]): one whose current one ([currentOf]) is gone or no enum, and a value the current one has that the
+     * frozen one lacks. An enum the app does not read may be gone (issue 733): nothing the app decodes holds it. One of
+     * [asText] counts as read for being gone only.
      */
     private fun enumProblems(
         frozen: List<Class<*>>,
         classes: List<Class<*>>,
-        currentOf: (Class<*>) -> Class<*>? = { Class.forName(it.name.replace(".released", "")) },
+        currentOf: (Class<*>) -> Class<*>? = ::sharedClassOf,
+        asText: List<Class<*>> = readAsText,
     ): List<String> {
         val read = readByTheApp(frozen, classes)
-        return frozen.flatMap { old ->
+        return frozen.filter { it in read || it in asText }.flatMap { old ->
             val current = currentOf(old)?.takeIf { it.isEnum }
                 ?: return@flatMap listOf("${old.name.replace(".released", "")} is gone or no longer an enum")
             if (old !in read) return@flatMap emptyList()
@@ -484,6 +525,13 @@ class ReleasedAppTest {
                     "it must wait until a release that has it is installed and scripts/freeze-api.sh has frozen that release"
             }
         }
+    }
+
+    /** The class of the shared code that the frozen class [old] was copied from, or null when it is gone. */
+    private fun sharedClassOf(old: Class<*>): Class<*>? = try {
+        Class.forName(old.name.replace(".released", ""))
+    } catch (gone: ClassNotFoundException) {
+        null
     }
 
     /**
