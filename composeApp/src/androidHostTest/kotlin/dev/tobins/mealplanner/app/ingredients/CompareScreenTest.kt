@@ -1,17 +1,26 @@
 package dev.tobins.mealplanner.app.ingredients
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -23,13 +32,16 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.printToString
 import dev.tobins.mealplanner.api.IngredientInput
+import dev.tobins.mealplanner.api.ProductComparison
 import dev.tobins.mealplanner.api.ProductVerdict
+import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.FakeBackend
 import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.recipes.RecipesMsg
 import dev.tobins.mealplanner.app.shopping.ShoppingMsg
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Rule
@@ -39,6 +51,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.CountDownLatch
+import kotlin.concurrent.thread
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -50,6 +63,15 @@ import kotlin.test.assertTrue
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
 class CompareScreenTest {
+    /**
+     * The rule of `junit4.v2`, as every other test of the app has it (issue 732). The older rule of `junit4` runs the screen's
+     * coroutines and the Recomposer on an `UnconfinedTestDispatcher`, so they go on in the thread that resumes them: a store's
+     * answer is written on Ktor's thread, and the Recomposer, woken there, hands the change at once to the compositions it
+     * knows. Opened with a word, the comparison asks before its first layout; when an answer came while Scaffold composed the
+     * list for the first time (during that layout), the list was not known yet and read the answers as its snapshot, taken
+     * before, had them: "Still asking" for good. The app has neither: its coroutines and Recomposer run on the main thread,
+     * as `v2`'s queue does here. [anAnswerFromAnotherThreadWhileTheListIsFirstComposedIsShown] forces that order.
+     */
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
 
@@ -280,6 +302,53 @@ class CompareScreenTest {
         assertTrue(compose.onAllNodesWithText("Use in the recipe").fetchSemanticsNodes().isEmpty())
         compose.onNodeWithText("To the shopping list").performScrollTo().performClick()
         assertEquals(listOf("AH:441230"), taken)
+    }
+
+    /**
+     * Issue 732: the stores' answers show also when they come from another thread while the list is composed for the first
+     * time. The order of the failing runs, forced: the comparison opens with a word and asks; during the first composition
+     * of Scaffold's body, another thread lets the stores answer and sends the change, as Ktor's thread did. With the older
+     * rule of `junit4` this shows "Still asking AH" for good, every time (see [compose]). The moment lies inside the screen's
+     * own body, which a test cannot reach, so the body here is drawn as [CompareScreen] draws it: the comparison's state
+     * read in a Scaffold.
+     */
+    @Test
+    fun anAnswerFromAnotherThreadWhileTheListIsFirstComposedIsShown() {
+        val answer = CompletableDeferred<Unit>()
+        val server = object : CompareServer {
+            override suspend fun compare(word: String, store: Store): ProductComparison {
+                answer.await()
+                return backend.comparison(mapOf("q" to word, "stores" to store.name))
+            }
+
+            override suspend fun ingredients() = error("not asked")
+            override suspend fun createIngredient(input: IngredientInput) = error("not asked")
+            override suspend fun judge(store: Store, id: String, verdict: ProductVerdict?) = error("not asked")
+        }
+        var listComposed = false
+        compose.setContent {
+            val scope = rememberCoroutineScope()
+            val state = remember { CompareState(server, scope, { Strings.English }, {}, CompareState.Place(typed = "wraps", word = "wraps")) }
+            LaunchedEffect(state) { state.ask() }
+            CompositionLocalProvider(LocalStrings provides Strings.English) {
+                Scaffold { padding ->
+                    if (!listComposed) {
+                        listComposed = true
+                        thread {
+                            answer.complete(Unit)
+                            Snapshot.sendApplyNotifications()
+                        }.join()
+                    }
+                    Column(Modifier.padding(padding)) {
+                        state.storeNotes.forEach { NoteLine(it, onRetry = {}) }
+                        state.listed.forEach { Text(it.name) }
+                    }
+                }
+            }
+        }
+        waitFor("AH Maïs tortilla's")
+        waitFor("Jumbo Low carb wraps 4 stuks")
+        assertTrue(compose.onAllNodesWithText("Still asking", substring = true).fetchSemanticsNodes().isEmpty())
     }
 
     @Test

@@ -1620,7 +1620,10 @@ as the login and updates. `allTests` leaves these tests out.
 
 The other host tests drive the screens against `FakeBackend` too. A screen fills in from several answers that
 come in any order, so a test waits for the node it asserts on (or for a call the fake has answered), never for
-time and never for a call it merely received (issue 306).
+time and never for a call it merely received (issue 306). Every such test makes its rule with
+`androidx.compose.ui.test.junit4.v2` (`ComposeTestRulesTest` checks it): the older rules of `junit4` let the
+screen's coroutines and the Recomposer go on in Ktor's thread, so an answer that came while a list was composed
+for the first time could be missed for good (issue 732). With `v2` they run on the main thread, as in the app.
 
 Robolectric runs offline. It would fetch the `android-all-instrumented` jar of the SDK the tests run at
 (`15-robolectric-14663667-2-i7` for SDK 35) from Maven Central when the first test starts, and a failed
