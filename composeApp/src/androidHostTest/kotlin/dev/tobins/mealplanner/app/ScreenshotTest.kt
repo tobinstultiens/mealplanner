@@ -406,6 +406,8 @@ enum class Shot(
     val tapsAfter: List<Pair<String, String>> = emptyList(),
     /** A text the picture must show, waited for before it is taken: one that comes from the last answer the screen needs. */
     val shows: String? = null,
+    /** A second such text, for a screen whose last answers come from two stores, each asked on its own. */
+    val showsToo: String? = null,
     /**
      * Framed as `App.kt` frames a screen: in the theme without a Surface around it, under an [OverlayHost], so that a layer
      * the screen asks for (the amount sheet) is drawn by the host as in the app, not in place.
@@ -591,10 +593,10 @@ enum class Shot(
     ),
     // The scan in the shop (issue 709): the plain Jumbo wraps scanned, four products like it better and three not; the low
     // carb wraps, which nothing beats; and a barcode nobody knows, with the field that asks what it is; in English and Dutch.
-    SCAN_ALTERNATIVES(heightDp = 1900, shows = "AH Maïs tortilla's", content = { api, _ -> scanAlternatives(api, SCANNED_WRAPS) }),
-    SCAN_ALTERNATIVES_NL(dutch = true, heightDp = 1900, shows = "AH Maïs tortilla's", content = { api, _ -> scanAlternatives(api, SCANNED_WRAPS) }),
-    SCAN_NONE_BETTER(heightDp = 1500, shows = "AH Maïs tortilla's", content = { api, _ -> scanAlternatives(api, SCANNED_LOW_CARB) }),
-    SCAN_NONE_BETTER_NL(dutch = true, heightDp = 1500, shows = "AH Maïs tortilla's", content = { api, _ -> scanAlternatives(api, SCANNED_LOW_CARB) }),
+    SCAN_ALTERNATIVES(heightDp = 1900, shows = "AH Maïs tortilla's", showsToo = "Santa Maria", content = { api, _ -> scanAlternatives(api, SCANNED_WRAPS) }),
+    SCAN_ALTERNATIVES_NL(dutch = true, heightDp = 1900, shows = "AH Maïs tortilla's", showsToo = "Santa Maria", content = { api, _ -> scanAlternatives(api, SCANNED_WRAPS) }),
+    SCAN_NONE_BETTER(heightDp = 1500, shows = "AH Maïs tortilla's", showsToo = "Santa Maria", content = { api, _ -> scanAlternatives(api, SCANNED_LOW_CARB) }),
+    SCAN_NONE_BETTER_NL(dutch = true, heightDp = 1500, shows = "AH Maïs tortilla's", showsToo = "Santa Maria", content = { api, _ -> scanAlternatives(api, SCANNED_LOW_CARB) }),
     SCAN_UNKNOWN(heightDp = 700, shows = "Nobody knows barcode", content = { api, _ -> scanAlternatives(api, "4006381333931") }),
     SCAN_UNKNOWN_NL(dutch = true, heightDp = 700, shows = "Niemand kent streepjescode", content = { api, _ -> scanAlternatives(api, "4006381333931") }),
     // Opened from a recipe's search (issue 682): the product's sheet with "Use in the recipe" as its main button, in English and Dutch.
@@ -1378,6 +1380,7 @@ class ScreenshotTest(private val shot: Shot, private val look: Look) {
             }
             // Each comes from more than one answer (the list, the account's stores): wait for the node itself.
             shot.shows?.let { waitForText(it) }
+            shot.showsToo?.let { waitForText(it) }
             shot.taps.forEach { (target, shown) ->
                 waitForText(target)
                 compose.onNodeWithText(target).performClick()
