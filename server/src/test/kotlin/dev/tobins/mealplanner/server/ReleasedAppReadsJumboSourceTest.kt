@@ -38,7 +38,7 @@ import dev.tobins.mealplanner.api.LabelNutrition as NewLabelNutrition
 import dev.tobins.mealplanner.api.Nutrition as NewNutrition
 
 /**
- * A food whose label came from a Jumbo product (`jumbo:<sku>`, issue 715), which the app writes since the installed one was
+ * A food whose label came from a Jumbo product (`jumbo:<sku>`, issue 720), which the app writes since the installed one was
  * released, read and saved again by the installed app's types (frozen in `released/`, see `ReleasedAppTest`). The installed
  * app knows no Jumbo source: its `LabelSource` reads the text as no source, and it sends the text back as it read it, so the
  * food stays the product it was made from.

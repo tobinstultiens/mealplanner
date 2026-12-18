@@ -456,7 +456,7 @@ class CompareStateTest {
         assertEquals(70L, screen.state.foodOf(listed.getValue("AH:1")))
     }
 
-    /** Issue 715: a Jumbo product is saved with its own source (`jumbo:<sku>`), its sku of letters and digits, as AH's is. */
+    /** Issue 720: a Jumbo product is saved with its own source (`jumbo:<sku>`), its sku of letters and digits, as AH's is. */
     @Test
     fun aJumboProductKeepsItsSkuAsItsSource() = runTest {
         val input = comparedFood(lowCarb.copy(id = "778049ZK"), emptyList(), Strings.English)!!

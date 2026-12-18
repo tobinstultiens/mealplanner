@@ -618,11 +618,11 @@ pieces it holds and what it weighs, `pieces` and the weight of one (`piece`), wh
 (`fetchedAt`), the asking account's own verdict on it (`verdict`: `GOOD`, `FINE` or `NOT_AGAIN`; left out when it gave
 none, issue 681), and the asking account's own food the product already is (`ingredientId`, issue 715; left out when it
 has none). A food is the product when its label's values came from it (`label.source` `ah:<id>` for AH's, `jumbo:<sku>`
-for Jumbo's, changed by hand or not) or when it has the product's barcode (one it was saved with, or `off:<barcode>`, read
-as a scan reads a barcode: a 12-digit UPC-A is its 13-digit EAN); a food of the same name alone is not. A food an app
-before issue 715 saved from a Jumbo product has its barcode and no source, and is matched by the barcode. Of several
-foods, the one made first. The account's
-foods are read once per answer, never stored with the products, so another account never sees them.
+for Jumbo's since issue 720, changed by hand or not) or when it has the product's barcode (one it was saved with, or
+`off:<barcode>`, read as a scan reads a barcode: a 12-digit UPC-A is its 13-digit EAN); a food of the same name alone is
+not. A food an app before issue 720 (v0.1.20 and older) saved from a Jumbo product has its barcode and no source, and is
+matched by the barcode. Of several foods, the one made first. The account's foods are read once per answer, never
+stored with the products, so another account never sees them.
 
 `PUT /api/products/{store}/{id}/verdict` with `{"verdict": "GOOD"}` (or `FINE`, `NOT_AGAIN`) keeps the account's verdict
 on the store's product `id` (`store` in any case), in place of one given before; `DELETE` there takes it back (taken back

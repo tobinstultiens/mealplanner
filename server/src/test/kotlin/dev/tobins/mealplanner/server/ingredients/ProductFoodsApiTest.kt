@@ -105,7 +105,7 @@ class ProductFoodsApiTest {
         assertEquals(changedByHand, http.scanned("8710400000017")["AH 4711"], "AH's product found by its barcode is the same product")
     }
 
-    /** Issue 715: a Jumbo product's source names its sku, and only Jumbo's product of that sku is it. */
+    /** Issue 720: a Jumbo product's source names its sku, and only Jumbo's product of that sku is it. */
     @Test
     fun aFoodFromAJumboProductIsThatProductAtJumboOnly() = testApplication {
         val http = start()

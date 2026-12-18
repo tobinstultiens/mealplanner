@@ -111,7 +111,7 @@ object LookupProblem {
 
 /**
  * Where a label's values came from, as `LabelNutrition.source` keeps it: `ah:<product id>`, `off:<barcode>` or, for a
- * product of the comparison saved from Jumbo (issue 715), `jumbo:<sku>`; followed by `;changed` once a value was changed by
+ * product of the comparison saved from Jumbo (issue 720), `jumbo:<sku>`; followed by `;changed` once a value was changed by
  * hand after the lookup. Text of another form (none is written) reads as null.
  *
  * An app from before `jumbo` (v0.1.20 and older) reads a Jumbo source as text of another form: it counts the food as
