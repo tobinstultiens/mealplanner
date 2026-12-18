@@ -288,6 +288,32 @@ enum class IngredientsMsg(override val english: String, override val dutch: Stri
     COMPARE_VERDICT_NOT_AGAIN("Not again", "Niet meer"),
     COMPARE_LIKED("You liked it", "Vond je lekker"),
     COMPARE_DISLIKED("You did not like these", "Deze vond je niet lekker"),
+
+    // --- Scanning a product in the shop and what beats it (issue 709)
+    SCAN_CAMERA_TITLE("Scan a product", "Scan een product"),
+    SCAN_ALTERNATIVES("Alternatives", "Alternatieven"),
+    SCAN_YOU_SCANNED("You scanned", "Je scande"),
+    SCAN_UNKNOWN("Nobody knows barcode {0}.", "Niemand kent streepjescode {0}."),
+    SCAN_WHAT_IS_IT("What is it? Type a word to see products like it.", "Wat is het? Typ een woord om producten zoals dit te zien."),
+    SCAN_FAILED("{0} could not be looked up: {1}", "{0} kon niet opgezocht worden: {1}"),
+    SCAN_STORE_BUSY("Too many scans this minute: ask {0} again in a moment.", "Te veel scans deze minuut: vraag {0} zo opnieuw."),
+    SCAN_LIKE_IT("Products like it:", "Producten zoals dit:"),
+    SCAN_CHANGE("Change", "Wijzigen"),
+    SCAN_CHANGE_NAMED("Change the word for products like it: {0}", "Het woord voor producten zoals dit wijzigen: {0}"),
+    SCAN_BETTER_MIX("{0} with more protein and fibre than yours", "{0} met meer eiwit en vezels dan de jouwe"),
+    SCAN_BETTER_PROTEIN("{0} with more protein than yours", "{0} met meer eiwit dan de jouwe"),
+    SCAN_BETTER_CALORIES("{0} with fewer calories than yours", "{0} met minder calorieën dan de jouwe"),
+    SCAN_BETTER_FIBRE("{0} with more fibre than yours", "{0} met meer vezels dan de jouwe"),
+    SCAN_BETTER_PRICE("{0} with a lower price per 100 g than yours", "{0} met een lagere prijs per 100 g dan de jouwe"),
+    SCAN_BETTER_PRICE_ML("{0} with a lower price per 100 ml than yours", "{0} met een lagere prijs per 100 ml dan de jouwe"),
+    SCAN_BETTER("Better than yours", "Beter dan de jouwe"),
+    SCAN_NONE_BETTER("Nothing here beats yours on this. You hold the best one.", "Niets hier is hierop beter dan de jouwe. Je hebt de beste in handen."),
+    SCAN_NO_BETTER("No better than yours", "Niet beter dan de jouwe"),
+    SCAN_ALL_BETTER("Every other one beats yours on this", "Alle andere zijn hierop beter dan de jouwe"),
+    SCAN_MORE("{0} more", "{0} meer"),
+    SCAN_LESS("{0} less", "{0} minder"),
+    SCAN_SAME("the same", "even veel"),
+    SCAN_NOT_KNOWN("not known", "onbekend"),
     ;
 }
 

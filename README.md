@@ -742,6 +742,27 @@ longer list says "No longer sold, price as of" the day of its last price. A long
 product", which makes it the plain food again. Taking and clearing need a connection. The comparison opened from a row has
 the comparison's address; it and the row it came from stay over a re-created activity, and a reload in the browser opens
 the comparison by itself. A row's deal of the week is now a line under the name, where the row's end has "Compare".
+Opened by itself from "Compare products at the stores", a product's sheet has "To the shopping list" too (issue 709): with
+no row of a food to put it on, it adds the product's name to this week's list as an own item, as one typed there, and goes
+back to the list.
+
+**Scanning in the shop** (issue 709, `docs/design/compare-products/Scan.dc.html`). "Scan", beside "Compare products at
+the stores" on the Shopping tab, opens the camera the diary scans with (`#/shopping/scan`), with "Type the number instead";
+closing it is the list again. A barcode read or typed opens "Alternatives": the scanned product on a dark green card with
+its calories, protein and fibre per 100 g (or 100 ml), "To the shopping list" (an own item by its name, as above) and "Save
+to my foods" ("In your foods" when it is one of the account's foods already); then "Products like it:" with the word the
+server made from its name (`GET /api/products/scan`) and "Change", which lets another word be typed; the comparison's five
+sorts; and the products of that word, asked of each store on its own as the comparison asks them, in two cards. "N with
+more protein and fibre than yours" (or more protein, fewer calories, more fibre, a lower price per 100 g, by the sort) lists
+those that come before the scanned product in the comparison's order, best first, each with its calories, protein and fibre
+and how much more or less it has ("98 less", "6.1 g more", "the same", "not known"), green where that is better; "No better
+than yours" lists the rest in one line each. A value the label does not give is never better, nor is a product without
+values or one said "Not again" of (listed last as in the comparison). The scanned product itself is not listed again, by
+its store's number or its barcode. A product opens its sheet as in the comparison, with "To the shopping list". A barcode
+nobody knows says so and opens the word's field empty: nothing is searched until a word is typed, and the products are
+then listed in the comparison's order without groups; a store that did not answer the scan is named with "Try again". The
+barcode, the sort, the word and the open sheet stay over a re-created activity; back closes the sheet, then the word's
+field, then the screen.
 
 ## Portion per meal
 

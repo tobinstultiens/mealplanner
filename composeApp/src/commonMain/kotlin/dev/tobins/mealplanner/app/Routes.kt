@@ -36,6 +36,9 @@ sealed interface Route {
     /** The comparison of the stores' products of a word (issue 680), in front of the Shopping tab. */
     data object Compare : Route
 
+    /** The scan in the shop (issue 709): the camera, then the scanned product and what beats it, in front of the Shopping tab. */
+    data object Scan : Route
+
     data object Profile : Route
     data object Settings : Route
 
@@ -50,6 +53,7 @@ sealed interface Route {
             MyRecipes -> "recipes/mine"
             Bank -> "recipes/bank"
             Compare -> "shopping/compare"
+            Scan -> "shopping/scan"
             Profile -> "profile"
             Settings -> "settings"
         }
@@ -76,6 +80,7 @@ fun parseRoute(hash: String): Route {
         parts == listOf("recipes", "mine") -> Route.MyRecipes
         parts == listOf("recipes", "bank") -> Route.Bank
         parts == listOf("shopping", "compare") -> Route.Compare
+        parts == listOf("shopping", "scan") -> Route.Scan
         parts[0] == "recipes" && parts.size == 2 && id != null -> Route.Recipe(id)
         parts[0] == "recipes" && parts.size == 3 && parts[2] == "edit" && id != null -> Route.RecipeEditor(id)
         else -> null
@@ -111,6 +116,11 @@ data class OpenScreens(
      * on; null for the comparison opened by itself. The address does not name it: a reload opens the comparison by itself.
      */
     val comparingRow: RowComparison? = null,
+    /**
+     * The scan in the shop is open (issue 709), in front of the Shopping tab. A reload opens it at its camera again: the
+     * barcode read is the screen's own to keep.
+     */
+    val scanning: Boolean = false,
 ) {
     /** The route of what is on screen: the same order of precedence as the screens are drawn in. */
     val route: Route
@@ -120,6 +130,7 @@ data class OpenScreens(
             pasting -> Route.PasteRecipe
             asking -> Route.AskAssistant
             comparing -> Route.Compare
+            scanning -> Route.Scan
             profile -> Route.Profile
             recipeId != null -> Route.Recipe(recipeId)
             tab == Tab.RECIPES && recipesPart == RecipesPart.MINE -> Route.MyRecipes
@@ -147,6 +158,7 @@ fun Route.openScreens(): OpenScreens = when (this) {
     Route.MyRecipes -> OpenScreens(tab = Tab.RECIPES, recipesPart = RecipesPart.MINE)
     Route.Bank -> OpenScreens(tab = Tab.RECIPES, recipesPart = RecipesPart.BANK)
     Route.Compare -> OpenScreens(tab = Tab.SHOPPING, comparing = true)
+    Route.Scan -> OpenScreens(tab = Tab.SHOPPING, scanning = true)
     Route.Profile -> OpenScreens(tab = Tab.PROGRESS, profile = true)
     Route.Settings -> OpenScreens(settings = true)
 }

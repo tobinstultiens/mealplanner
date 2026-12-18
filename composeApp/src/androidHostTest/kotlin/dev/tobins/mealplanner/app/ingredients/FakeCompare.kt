@@ -6,6 +6,7 @@ import dev.tobins.mealplanner.api.LabelSource
 import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.api.PackSize
 import dev.tobins.mealplanner.api.ProductComparison
+import dev.tobins.mealplanner.api.ProductScan
 import dev.tobins.mealplanner.api.ProductVerdictInput
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.StoreSearch
@@ -77,6 +78,23 @@ internal fun FakeBackend.comparison(query: Map<String, String>): ProductComparis
     val products = if (word == "nothing at all") emptyList() else stores.flatMap { if (it == Store.AH) sampleAh else sampleJumbo }
     val marked = products.map { it.copy(verdict = productVerdicts["${it.store}:${it.id}"], ingredientId = foodOf(it)) }
     return ProductComparison(word, marked, stores.map { StoreSearch(it, FETCHED) })
+}
+
+/** The barcode of Jumbo's plain wraps (issue 709): four of the sample products beat it on the best mix, three do not. */
+internal const val SCANNED_WRAPS = "8718452012352"
+
+/** The barcode of Jumbo's low carb wraps: none of the sample products beats it on the best mix. */
+internal const val SCANNED_LOW_CARB = "8718452012345"
+
+/**
+ * `GET /api/products/scan?barcode=` (issue 709): the sample product of the barcode with the word "tortilla wraps", each with
+ * the account's verdict and own food as the comparison has them; any other barcode is known to nobody, with both stores asked.
+ */
+internal fun FakeBackend.productScan(query: Map<String, String>): ProductScan {
+    val barcode = query.getValue("barcode")
+    val product = (sampleAh + sampleJumbo).firstOrNull { it.ean == barcode }
+        ?.let { it.copy(verdict = productVerdicts["${it.store}:${it.id}"], ingredientId = foodOf(it)) }
+    return ProductScan(barcode, listOfNotNull(product), "tortilla wraps".takeIf { product != null }, listOf(StoreSearch(Store.AH, FETCHED), StoreSearch(Store.JUMBO, FETCHED)))
 }
 
 /**

@@ -226,6 +226,46 @@ class ScreensKeepPlaceTest {
     }
 
     /**
+     * Issue 709: "Scan" on the Shopping tab opens the camera, which back closes again to the list. (What a barcode shows, and
+     * how it keeps its place, is `ScanAlternativesScreenTest`'s, with a camera of its own: this phone's is not drawn here.)
+     */
+    @Test
+    fun scanOnTheShoppingTabOpensTheCameraAndBackIsTheListAgain() {
+        startApp()
+        waitFor("Today")
+        openTab("Shopping")
+        waitFor("Compare products at the stores")
+        compose.onNode(hasText("Scan") and hasClickAction()).performClick()
+        waitFor("Type the number instead")
+        waitFor("Scan a product")
+        compose.runOnUiThread { dispatcher!!.onBackPressed() }
+        waitFor("Compare products at the stores")
+        assertEquals(0, compose.onAllNodesWithText("Type the number instead").fetchSemanticsNodes().size)
+    }
+
+    /**
+     * Issue 709: the comparison opened by itself from the Shopping tab has "To the shopping list" on a product's sheet, which
+     * puts the product on this week's list as an own item, by its name, and goes back to the list.
+     */
+    @Test
+    fun toTheShoppingListFromTheComparisonByItselfAddsTheProductAsAnOwnItem() {
+        startApp()
+        waitFor("Today")
+        openTab("Shopping")
+        waitFor("Compare products at the stores")
+        compose.onNodeWithText("Compare products at the stores").performClick()
+        await("the search") { compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(hasSetTextAction()).performTextInput("tortilla wraps")
+        compose.onNode(hasSetTextAction()).performImeAction()
+        waitFor("Jumbo Low carb wraps 4 stuks")
+        compose.onNodeWithText("Jumbo Low carb wraps 4 stuks").performScrollTo().performClick()
+        waitFor("To the shopping list")
+        compose.onNodeWithText("To the shopping list").performScrollTo().performClick()
+        await("the own item added") { backend.changes.any { it.startsWith("POST /api/shopping/${FakeBackend.WEEK_START}/extras") && "Jumbo Low carb wraps 4 stuks" in it } }
+        waitFor("Compare products at the stores")
+    }
+
+    /**
      * Issue 680: the comparison opened from the Shopping tab keeps its word, its order, per piece, the ticks and the open
      * side-by-side sheet when Android re-creates the activity; back closes the sheet first, then the comparison.
      */

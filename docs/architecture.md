@@ -453,7 +453,19 @@ does (`comparedFood`). From a row of the shopping list (issue 683) the Shopping 
 `RowComparison` of the food and the server's `compareWord`); the root `App` keeps it (`OpenScreens.comparingRow`, saved over
 a re-created activity), opens the comparison at that word under a key of its own (`compare:i<id>`), and its
 `CompareUse` "To the shopping list" calls `ShoppingSession.chooseProduct` and closes the comparison; the list shows the
-server's answer. `ShoppingSession.clearProduct` is the row's "Clear the product".
+server's answer. `ShoppingSession.clearProduct` is the row's "Clear the product". Opened by itself, the comparison's
+`CompareUse` "To the shopping list" (issue 709) adds the product's name as an own item (`ShoppingSession.add`, as an item
+typed on the list) and closes it.
+
+The scan in the shop (`ingredients/ScanAlternativesState.kt`, `ScanServer`, issue 709) holds a `CompareState` for the products
+like the scanned one rather than a copy of it: the word, each store asked on its own, the sort, the verdicts, saving and a
+product's sheet (`ProductSheet`, shared with the comparison's screen) are the comparison's. It adds the camera (the diary's,
+`ShopScanCamera` over `BarcodeCameraState`), the barcode's answer (`GET /api/products/scan`), whose word it asks the
+comparison for, and leaves the scanned product out of the list. What beats it on the sort is `ranksAbove` of `CompareList.kt`,
+the comparison's own order with its rounding and tie rule, so the two screens cannot rank differently; how much more or less
+is `differences`. Its `Place` is the barcode, the camera's, whether the word is being changed, and the comparison's `Place`.
+The Shopping tab says it was asked (`onScan`); the root `App` opens it (`OpenScreens.scanning`, `#/shopping/scan`) with the
+same "To the shopping list" as the comparison opened by itself.
 
 The account screens and the shell (`accounts/ProfileScreenState.kt`, `ConnectionCheck.kt`, `AppState.kt`) follow it with a server
 interface each (`ProfileServer`, `ConnectionServer`, and `AppServer` in the root), made from the `api` the screen is given, so the
