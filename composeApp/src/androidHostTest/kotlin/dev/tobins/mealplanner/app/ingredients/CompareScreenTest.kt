@@ -144,6 +144,23 @@ class CompareScreenTest {
     }
 
     @Test
+    fun drinksSideBySideAreSaidToBePer100MlAndTheirProteinForOneEuroIsKnown() {
+        show()
+        search("yoghurt drink")
+        waitFor("2 products")
+        compose.onNodeWithContentDescription("Compare: AH Griekse yoghurtdrink at AH").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Compare: Jumbo Proteine yoghurtdrink at Jumbo").performScrollTo().performClick()
+        compose.onNodeWithText("Compare 2 side by side").performClick()
+        waitFor("Protein for €1")
+        // The header names the measure of the columns; 1.5 L at 9 g per 100 ml for €2.39 is 56 g, and 500 ml at 10 g for €1.29 is 39 g.
+        assertEquals(1, compose.onAllNodesWithText("per 100 ml").fetchSemanticsNodes().size, "the table's header, once")
+        assertTrue(compose.onAllNodesWithText("per 100 g").fetchSemanticsNodes().isEmpty())
+        waitFor("56")
+        waitFor("39")
+        assertTrue(compose.onAllNodesWithText("not known", substring = true, ignoreCase = true).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
     fun aProductOnOfferShowsTheStoresPromotionTextInTheListAndTheSheetAndOneWithoutShowsNone() {
         show()
         search("tortilla wraps")
