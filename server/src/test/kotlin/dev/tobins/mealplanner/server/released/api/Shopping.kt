@@ -1,4 +1,4 @@
-// Frozen from v0.1.19 (79dfba64fb35973fadd50aa4b60eff919e7dcd66) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
+// Frozen from v0.1.20 (1c3583ef094991e8c1ac0691e7435a6bdf949502) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
 package dev.tobins.mealplanner.released.api
 
 import kotlinx.serialization.EncodeDefault
@@ -37,7 +37,8 @@ data class ShoppingItem(
     /**
      * Euros the needed amount costs at the regular price (AH's, or one set by hand in the
      * catalogue): what an offer's saving is measured against, with [Offer.paidShare]. Null when the
-     * ingredient has no regular price or the amount isn't known in grams.
+     * ingredient has no regular price or the amount isn't known in grams. On a row of the week's list whose food has a
+     * chosen product: what the row costs at that product ([ShoppingProduct.price]).
      */
     val regularPrice: Double? = null,
     /**
