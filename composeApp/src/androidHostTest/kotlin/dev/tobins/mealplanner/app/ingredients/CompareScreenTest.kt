@@ -8,17 +8,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.printToString
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.ProductVerdict
 import dev.tobins.mealplanner.app.ApiClient
@@ -64,8 +67,20 @@ class CompareScreenTest {
         CompositionLocalProvider(LocalStrings provides Strings.English) { CompareScreen(api, onBack = {}) }
     }
 
-    private fun waitFor(text: String) =
-        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+    /**
+     * Waits for [text] up to 10 s. On a time-out it prints what the server was asked and what the screen showed, so a failure
+     * on a slow machine says whether a store failed or answered late (issue 728).
+     */
+    private fun waitFor(text: String) {
+        val started = System.nanoTime()
+        try {
+            compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        } catch (e: ComposeTimeoutException) {
+            println("Timed out after ${(System.nanoTime() - started) / 1_000_000} ms waiting for text \"$text\". The server was asked: ${backend.requests}")
+            println(compose.onRoot(useUnmergedTree = true).printToString(maxDepth = 20))
+            throw e
+        }
+    }
 
     private fun search(word: String) {
         compose.onNode(hasSetTextAction()).performTextInput(word)
