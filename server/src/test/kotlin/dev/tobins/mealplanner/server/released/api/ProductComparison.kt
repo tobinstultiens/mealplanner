@@ -1,4 +1,4 @@
-// Frozen from v0.1.20 (1c3583ef094991e8c1ac0691e7435a6bdf949502) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
+// Frozen from v0.1.21 (76b6d43a87810f677f38e1a1e5a3c3c4b67a3c85) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
 package dev.tobins.mealplanner.released.api
 
 import kotlinx.serialization.Serializable
@@ -58,9 +58,10 @@ object StoreSearchProblem {
  * both. [fetchedAt] (an ISO instant) is when the values were fetched, which may be before the list's
  * ([StoreSearch.fetchedAt]): a product another word listed lately is not asked for again. [verdict] is the asking account's
  * own verdict on the product (issue 681), null when it gave none; [ingredientId] the asking account's own food that the
- * product already is (issue 715), null when it has none: the food whose label came from this product (`ah:<id>`, see
- * [LabelSource]) or that has the product's barcode ([ean]), never one of the same name alone; of several, the one made
- * first. The stored products hold neither, the server adds both to each answer for the account that asks.
+ * product already is (issue 715), null when it has none: the food whose label came from this product (`ah:<id>`,
+ * and `jumbo:<sku>` since issue 720: [LabelSource.ofProduct]) or that has the product's barcode ([ean]), never one of the
+ * same name alone; of several, the one made first. The stored products hold neither, the server adds both to each answer
+ * for the account that asks.
  */
 @Serializable
 data class ComparedProduct(
