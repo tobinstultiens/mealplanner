@@ -1,6 +1,7 @@
 package dev.tobins.mealplanner.server.ingredients.products
 
 import dev.tobins.mealplanner.api.Store
+import dev.tobins.mealplanner.server.ingredients.Catalogue
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -15,10 +16,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * The night's fetch ahead (issue 690): the stores' products of the foods the accounts use, fetched through the
  * comparison ([ProductComparisons.fetchAhead]) and stored as a search's answer is, so that the first comparison of such a
- * food is answered from what is stored. It gets the foods as their names alone ([foods]), never which account uses them,
+ * food is answered from what is stored. It gets the foods as their words alone ([words]), never which account uses them,
  * and keeps only counts of what it did ([last]).
  *
- * Each food is asked by one word ([wordFor]), as each costs AH up to 16 calls. At each store, side by side, the words
+ * Each food is asked by one word ([wordsFor]), as each costs AH up to 16 calls. At each store, side by side, the words
  * whose list is missing or goes stale before the next night ([AHEAD]) are fetched one after the other: never fetched
  * first, then the oldest, at most [wordsPerNight]. A store that fails [FAILURES_IN_A_ROW] words in a row is left for the
  * night, the other goes on; a word not fetched is simply tried another night. Its calls are a background run's at the
@@ -27,8 +28,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 class ProductsAhead(
     private val comparisons: ProductComparisons,
     private val store: ProductSearchStore,
-    /** The foods every account uses, each by its names as [wordFor] reads them, with no account. */
-    private val foods: () -> List<List<String>>,
+    /** The word of each food every account uses ([wordsFor]), with no account. */
+    private val words: () -> List<String>,
     /** The most words fetched at each store in a night (`MEALPLANNER_FETCH_AHEAD_WORDS`). */
     private val wordsPerNight: Int,
     private val now: () -> Instant = Instant::now,
@@ -55,7 +56,7 @@ class ProductsAhead(
         if (!running.compareAndSet(false, true)) return null
         try {
             val startedAt = now()
-            val words = foods().mapNotNull(::wordFor).distinct().sorted()
+            val words = words().distinct().sorted()
             val stores = coroutineScope { comparisons.stores.map { async { atStore(it, words, startedAt) } }.awaitAll() }
             val run = AheadRun(startedAt.toString(), now().toString(), words.size, stores)
             store.setLastAheadRun(json.encodeToString(AheadRun.serializer(), run))
@@ -116,12 +117,33 @@ class ProductsAhead(
         private val json = Json { ignoreUnknownKeys = true }
 
         /**
-         * The word a food is asked by: the first of its [names] a comparison takes ([ProductComparisons.wordOrNull]),
-         * taken from the last, as the weekly price lookup orders them so that a store knows them (`PriceLookup.lookUp`).
-         * The names are the food's own name and then the aliases the account gave it; the default catalogue's last alias
-         * is its Dutch name. Null when no name is a word.
+         * The word each of [foods] is asked by, by id (issue 724); none for a food whose names are no word a comparison
+         * takes ([ProductComparisons.wordOrNull]). One rule for the night's fetch and for "Compare" on a row, so that a
+         * row searches what the night stored. The word names the food itself:
+         * 1. A name that is also a name of another of [foods] is passed over (a search for it finds that food's
+         *    products), unless every name of the food is such a name.
+         * 2. Of the rest, the food's Dutch name ([FoodNames.dutchName], NEVO's) comes first: the name whose words are all
+         *    words of it, the one with most words ("magere kwark" for NEVO's "Kwark magere", not "kwark").
+         * 3. Otherwise the last of the names, as the weekly price lookup orders them so that a store knows them
+         *    (`PriceLookup.lookUp`). Aliases are kept in the order of their text, so this is a name that sorts late.
          */
-        fun wordFor(names: List<String>): String? = names.asReversed().firstNotNullOfOrNull(ProductComparisons::wordOrNull)
+        fun wordsFor(foods: List<FoodNames>): Map<Long, String> {
+            val owners = foods.flatMap { food -> food.names.mapNotNull(ProductComparisons::wordOrNull).distinct().map { it to food.id } }
+                .groupBy({ it.first }, { it.second })
+            return foods.mapNotNull { food -> wordOf(food, owners)?.let { food.id to it } }.toMap()
+        }
+
+        private fun wordOf(food: FoodNames, owners: Map<String, List<Long>>): String? {
+            val words = food.names.asReversed().mapNotNull(ProductComparisons::wordOrNull).distinct()
+            val own = words.filter { word -> owners.getValue(word).all { it == food.id } }.ifEmpty { words }
+            val dutch = food.dutchName?.let(Catalogue::nameWords).orEmpty()
+            val dutchName = own.filter { word -> Catalogue.nameWords(word).let { it.isNotEmpty() && dutch.containsAll(it) } }
+                .maxByOrNull { Catalogue.nameWords(it).size }
+            return dutchName ?: own.firstOrNull()
+        }
+
+        /** The word of one food known by [names] alone (a row of the list no ingredient is linked to); null where none is a word. */
+        fun wordFor(names: List<String>): String? = wordsFor(listOf(FoodNames(0, names))).values.singleOrNull()
     }
 }
 
@@ -140,3 +162,9 @@ data class AheadRun(val startedAt: String, val endedAt: String, val words: Int, 
 data class AheadAtStore(val store: Store, val due: Int, val fetched: Int, val failed: Int, val stopped: Boolean) {
     internal fun summary() = "$store $fetched fetched, $failed failed of $due due" + if (stopped) ", stopped" else ""
 }
+
+/**
+ * A food as its word is chosen ([ProductsAhead.wordsFor]): its [names] (its own name, then its aliases) and, when it is
+ * linked to a NEVO food, that food's Dutch name.
+ */
+data class FoodNames(val id: Long, val names: List<String>, val dutchName: String? = null)

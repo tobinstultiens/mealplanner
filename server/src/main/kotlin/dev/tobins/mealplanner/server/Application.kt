@@ -339,12 +339,12 @@ fun Application.module(
 
 /**
  * The foods every account uses ([dev.tobins.mealplanner.server.shopping.FoodsInUse]), each read through the account's own
- * scope and handed on as names alone, for the night's fetch ahead (issue 690). An account whose foods cannot be read is
+ * scope and handed on as words alone, for the night's fetch ahead (issue 690). An account whose foods cannot be read is
  * left out, and the log says so without naming it.
  */
-private fun Application.foodsInUse(accounts: List<Long>, scope: (Long) -> UserScope): List<List<String>> = accounts.flatMap { accountId ->
+private fun Application.foodsInUse(accounts: List<Long>, scope: (Long) -> UserScope): List<String> = accounts.flatMap { accountId ->
     try {
-        scope(accountId).shopping.foodsInUse.foods()
+        scope(accountId).shopping.foodsInUse.nightWords()
     } catch (e: Exception) {
         log.warn("The foods of an account could not be read for fetching ahead: ${e.message}")
         emptyList()

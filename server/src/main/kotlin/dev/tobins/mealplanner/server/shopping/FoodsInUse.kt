@@ -2,6 +2,7 @@ package dev.tobins.mealplanner.server.shopping
 
 import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.ingredients.ShoppingKey
+import dev.tobins.mealplanner.server.ingredients.products.FoodNames
 import dev.tobins.mealplanner.server.ingredients.products.ProductsAhead
 import dev.tobins.mealplanner.server.prices.PriceLookup
 import java.time.DayOfWeek
@@ -21,18 +22,17 @@ class FoodsInUse(
     private val today: () -> LocalDate,
 ) {
     /**
-     * Each food by its names: an ingredient by its own name and then the aliases the account gave it, as the offers are
-     * matched by ([Catalogue.matchTerms]); a row no ingredient is linked to, and an own item, by the name the list gives
-     * it. Names only: nothing says whose they are.
+     * The word the night asks the stores for each food: an ingredient's ([words]); a row no ingredient is linked to, and an
+     * own item, by the name the list gives it. Words alone: nothing says whose they are.
      */
-    fun foods(): List<List<String>> {
-        val names = ingredients.matchTerms().names
+    fun nightWords(): List<String> {
+        val words = words(ingredients)
         val monday = today().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         val rows = listOf(monday, monday.plusWeeks(1)).flatMap { week.listed(it).rows }.filterNot { it.noLongerNeeded }.map { it.item }
         val listed = rows.map { ShoppingKey.parseOrNull(it.key) to it.name }
         val ids = ingredients.usedIds() + listed.mapNotNull { (key, _) -> (key as? ShoppingKey.Ingredient)?.id }
         val unlinked = listed.filter { (key, _) -> key !is ShoppingKey.Ingredient }.map { (_, name) -> listOf(name) }
-        return (ids.mapNotNull { names[it] } + unlinked).filter(::fetched)
+        return ids.mapNotNull { words[it] } + unlinked.filter(::fetched).mapNotNull(ProductsAhead::wordFor)
     }
 
     companion object {
@@ -41,10 +41,16 @@ class FoodsInUse(
 
         /**
          * The word the night's fetch asks the stores for each of the account's foods that it fetches, by ingredient id
-         * ([ProductsAhead.wordFor] of the food's names as [foods] gives them): what "Compare" on a row of the shopping list
-         * searches (issue 683), so that it is answered from what is stored. None for a food the night does not ask for.
+         * ([ProductsAhead.wordsFor] over the names of all the account's ingredients, the negligible ones too, as a word
+         * must not be theirs either): what "Compare" on a row of the shopping list searches (issue 683), so that it is
+         * answered from what is stored. None for a food the night does not ask for.
          */
-        fun words(ingredients: Catalogue): Map<Long, String> =
-            ingredients.matchTerms().names.filterValues(::fetched).mapNotNull { (id, names) -> ProductsAhead.wordFor(names)?.let { id to it } }.toMap()
+        fun words(ingredients: Catalogue): Map<Long, String> {
+            val aliases = ingredients.aliasesByIngredient()
+            val all = ingredients.list()
+            val words = ProductsAhead.wordsFor(all.map { FoodNames(it.id, listOf(it.name) + aliases[it.id].orEmpty(), it.food?.nameNl) })
+            return all.filterNot { it.negligible || !fetched(listOf(it.name) + aliases[it.id].orEmpty()) }
+                .mapNotNull { ingredient -> words[ingredient.id]?.let { ingredient.id to it } }.toMap()
+        }
     }
 }

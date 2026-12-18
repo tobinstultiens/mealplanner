@@ -131,11 +131,14 @@ class Catalogue(private val store: IngredientStore, private val foods: NevoFoods
      */
     fun matchTerms(): OfferTerms {
         val ingredients = list().filterNot { it.negligible }.associateBy { it.id }
-        val aliases = store.aliases().groupBy({ it.ingredientId }, { it.text })
+        val aliases = aliasesByIngredient()
         val excluded = store.excludedMatches()
             .mapTo(HashSet()) { ExcludedMatch(Store.valueOf(it.store), it.titleKey, it.ingredientId) }
         return OfferTerms(ingredients.mapValues { (id, ingredient) -> listOf(ingredient.name) + aliases[id].orEmpty() }, excluded)
     }
+
+    /** The aliases of each ingredient, in the order of their text. */
+    fun aliasesByIngredient(): Map<Long, List<String>> = store.aliases().groupBy({ it.ingredientId }, { it.text })
 
     /** The ingredients my recipes use, by id; recipes only in the bank are not cooked from, so they do not count. */
     fun usedIds(): Set<Long> {
