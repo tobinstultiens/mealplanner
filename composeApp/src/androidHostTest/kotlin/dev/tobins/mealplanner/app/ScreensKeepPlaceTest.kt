@@ -215,6 +215,8 @@ class ScreensKeepPlaceTest {
 
         restoration.emulateSavedInstanceStateRestore()
         waitFor("AH Protein wraps")
+        // The row is tapped below: Jumbo's answer, still to come, would order the list again (issue 728).
+        waitFor("Jumbo Low carb wraps 4 stuks")
         compose.onNode(hasSetTextAction(), useUnmergedTree = true).assertTextContains("spinazie")
         compose.onNodeWithText("AH Protein wraps").performScrollTo().performClick()
         waitFor("To the shopping list")
@@ -361,6 +363,8 @@ class ScreensKeepPlaceTest {
         waitFor("Compare at AH and Jumbo")
         compose.onNode(hasText("Compare") and hasClickAction()).performScrollTo().performClick()
         waitFor("Jumbo Low carb wraps 4 stuks")
+        // AH's answer, still to come, would order the list again under the tap (issue 728).
+        waitFor("AH Protein wraps")
         compose.onNodeWithText("Jumbo Low carb wraps 4 stuks").performScrollTo().performClick()
         waitFor("Use in the recipe")
 

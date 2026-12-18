@@ -82,6 +82,12 @@ class CompareScreenTest {
         }
     }
 
+    /**
+     * Waits until both stores have answered: the list is ordered again with each answer, so a row tapped, or looked for, before
+     * the other store's answer may be gone by then (issue 728). The count of the list's header is of both stores' products.
+     */
+    private fun waitForBothStores() = waitFor("8 products")
+
     private fun search(word: String) {
         compose.onNode(hasSetTextAction()).performTextInput(word)
         compose.onNode(hasSetTextAction()).performImeAction()
@@ -112,6 +118,7 @@ class CompareScreenTest {
         show()
         search("tortilla wraps")
         waitFor("Jumbo Tortilla wraps naturel 6 stuks")
+        waitForBothStores()
         val promotion = "2e halve prijs bij aankoop van 2 verpakkingen"
         assertEquals(1, compose.onAllNodesWithText(promotion).fetchSemanticsNodes().size, "one product is on offer, once in the list")
         compose.onNodeWithText("Jumbo Tortilla wraps naturel 6 stuks").performScrollTo().performClick()
@@ -138,7 +145,7 @@ class CompareScreenTest {
     fun saveToMyFoodsSavesTheProductWithItsBarcodeAndShowsItIsOneOfYourFoods() {
         show()
         search("tortilla wraps")
-        waitFor("Jumbo Low carb wraps 4 stuks")
+        waitForBothStores()
         compose.onNodeWithText("Jumbo Low carb wraps 4 stuks").performScrollTo().performClick()
         waitFor("Save to my foods")
         compose.onNodeWithText("Save to my foods").performClick()
@@ -154,7 +161,7 @@ class CompareScreenTest {
     fun notAgainOnTheSheetIsSelectedKeptAndSinksTheProductUntilItIsPressedAgain() {
         show()
         search("tortilla wraps")
-        waitFor("Jumbo Low carb wraps 4 stuks")
+        waitForBothStores()
         compose.onNodeWithText("Jumbo Low carb wraps 4 stuks").performScrollTo().performClick()
         waitFor("Tried it? Your verdict is kept for next time")
         compose.onNodeWithText("Not again").assertIsNotSelected()
@@ -192,7 +199,7 @@ class CompareScreenTest {
             }
         }
         search("tortilla wraps")
-        waitFor("Jumbo Low carb wraps 4 stuks")
+        waitForBothStores()
         compose.onNodeWithText("Jumbo Low carb wraps 4 stuks").performScrollTo().performClick()
         waitFor("Save to my foods")
         assertTrue(compose.onAllNodesWithText("Use in the recipe").fetchSemanticsNodes().isEmpty(), "not from the shopping list")
@@ -230,7 +237,7 @@ class CompareScreenTest {
             }
         }
         search("tortilla wraps")
-        waitFor("Jumbo Low carb wraps 4 stuks")
+        waitForBothStores()
         compose.onNodeWithText("Jumbo Low carb wraps 4 stuks").performScrollTo().performClick()
         waitFor("Save to my foods")
         compose.onNodeWithText("Save to my foods").performClick()
@@ -240,7 +247,7 @@ class CompareScreenTest {
         visit = 2
         waitFor("Type a food to see what AH and Jumbo sell")
         search("wraps")
-        waitFor("Jumbo Low carb wraps 4 stuks")
+        waitForBothStores()
         compose.onNodeWithText("Jumbo Low carb wraps 4 stuks").performScrollTo().performClick()
         waitFor("Use in the recipe")
         assertEquals(1, compose.onAllNodesWithText("In your foods").fetchSemanticsNodes().size, "the sheet says so")
@@ -266,6 +273,7 @@ class CompareScreenTest {
             }
         }
         waitFor("AH Maïs tortilla's")
+        waitForBothStores()
         compose.onNode(hasSetTextAction(), useUnmergedTree = true).assertTextContains("tortillawraps")
         compose.onNodeWithText("AH Maïs tortilla's").performScrollTo().performClick()
         waitFor("To the shopping list")
@@ -279,6 +287,7 @@ class CompareScreenTest {
         show()
         search("tortilla wraps")
         waitFor("AH Maïs tortilla's")
+        waitForBothStores()
         waitFor("No nutrition values known")
         compose.onNode(hasSetTextAction()).performTextReplacement("nothing at all")
         compose.onNode(hasSetTextAction()).performImeAction()
