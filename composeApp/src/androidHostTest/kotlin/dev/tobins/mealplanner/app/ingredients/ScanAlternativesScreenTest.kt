@@ -126,8 +126,8 @@ class ScanAlternativesScreenTest {
         compose.onNodeWithContentDescription("214 kcal, 98 less").assertExists()
         compose.onNodeWithContentDescription("14 g protein, 6.1 g more").assertExists()
         // Its score against the scanned one's (issue 734): 9.8 against 1.8.
-        waitFor("Score\u00A09.8 · 8.0\u00A0more")
-        waitFor("g · score\u00A01.8")
+        waitFor("Score\u00A09.8\u00A0· 8.0\u00A0more")
+        waitFor("g\u00A0· score\u00A01.8")
         waitFor("No better than yours")
         assertEquals(2, backend.requests.count { it == "GET /api/products/compare" }, "each store asked on its own")
         assertEquals(1, backend.requests.count { it == "GET /api/products/scan" })
@@ -137,7 +137,7 @@ class ScanAlternativesScreenTest {
         compose.onNodeWithText("Fibre").performScrollTo().performClick()
         waitFor("with more fibre than yours")
         compose.onNodeWithText("Santa Maria Tortillawraps Volkorenmeel Original Medium 8 Stuks", substring = true).performScrollTo()
-        assertTrue(compose.onAllNodesWithText("fibre not known", substring = true).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(compose.onAllNodesWithText("fibre\u00A0not\u00A0known", substring = true).fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test

@@ -346,6 +346,9 @@ private fun packText(product: ComparedProduct, t: Strings): String? {
     return if (pieces != null && piece != null) t.plural(IngredientsPlural.COMPARE_PIECES_OF, pieces, piece) else product.packSize
 }
 
+/** Between the parts of a line ("6 pieces of 40 g · €2.49 · €10.38 per kg"): a line breaks after the dot, never before it. */
+internal const val PARTS = "\u00A0· "
+
 /** The store's promotion text of a product on offer, as the store gives it, on its own line under the pack and price; nothing without one. */
 @Composable
 internal fun Promotion(product: ComparedProduct, size: Int) {
@@ -354,12 +357,11 @@ internal fun Promotion(product: ComparedProduct, size: Int) {
 }
 
 /**
- * The pack, its price and what that is per kg or litre (issue 734; the pack's price alone when its size is not known), each
- * part kept on one line.
+ * The pack, its price and what that is per kg or litre (issue 734; the pack's price alone when its size is not known). The
+ * pack ("4 pieces of 40 g") may break between its words at a large font, so that none of them is cut.
  */
 internal fun packAndPrice(product: ComparedProduct, t: Strings): String =
-    listOfNotNull(packText(product, t), product.priceEur?.let { formatEuro(it, t.locale) }, unitPriceText(product, t))
-        .joinToString(" · ") { it.replace(' ', '\u00A0') }
+    listOfNotNull(packText(product, t), product.priceEur?.let { formatEuro(it, t.locale) }, unitPriceText(product, t)).joinToString(PARTS)
 
 /** `€4.98 per kg`, `€1.89 per litre`: what the pack's price is per kg or litre; null when the pack's size or price is not known. */
 internal fun unitPriceText(product: ComparedProduct, t: Strings): String? = product.unitPrice?.let {
@@ -418,7 +420,7 @@ private fun ProductRow(
                 Text(product.name, style = text(15, FontWeight.SemiBold).copy(hyphens = Hyphens.Auto, localeList = LocaleList("nl")))
                 val sub = listOfNotNull(
                     packAndPrice(product, t).takeIf { it.isNotEmpty() }, verdictMark(product, t)?.replace(' ', '\u00A0'), t(IngredientsMsg.COMPARE_IN_YOUR_FOODS).takeIf { saved },
-                ).joinToString(" · ")
+                ).joinToString(PARTS)
                 if (sub.isNotEmpty()) Text(sub, style = text(12), color = colors.onSurfaceVariant)
                 Promotion(product, 12)
                 if (noPiece) {
@@ -748,7 +750,7 @@ internal fun ProductSheet(state: CompareState, row: CompareRow, use: CompareUse?
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(product.name, style = text(19, FontWeight.Bold).copy(letterSpacing = (-0.3).sp))
-                val sub = listOfNotNull(product.store?.shortName(), packAndPrice(product, t).takeIf { it.isNotEmpty() }).joinToString(" · ")
+                val sub = listOfNotNull(product.store?.shortName(), packAndPrice(product, t).takeIf { it.isNotEmpty() }).joinToString(PARTS)
                 Text(sub, style = text(13), color = colors.onSurfaceVariant)
                 Promotion(product, 13)
             }

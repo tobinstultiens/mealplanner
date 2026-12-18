@@ -253,8 +253,9 @@ enum class IngredientsMsg(override val english: String, override val dutch: Stri
     COMPARE_PROTEIN("protein", "eiwit"),
     COMPARE_FIBRE("fibre", "vezels"),
     COMPARE_SCORE("Score {0}", "Score {0}"),
-    COMPARE_PRICE_PER_KG("{0} per kg", "{0} per kg"),
-    COMPARE_PRICE_PER_LITRE("{0} per litre", "{0} per liter"),
+    // "per kg" kept on one line: a narrow column breaks before it, not inside it.
+    COMPARE_PRICE_PER_KG("{0} per\u00A0kg", "{0} per\u00A0kg"),
+    COMPARE_PRICE_PER_LITRE("{0} per\u00A0litre", "{0} per\u00A0liter"),
     COMPARE_NO_VALUES("No nutrition values known", "Geen voedingswaarden bekend"),
     COMPARE_NO_PIECE("{0}: weight of one piece not known", "{0}: gewicht van één stuk onbekend"),
     COMPARE_IN_YOUR_FOODS("In your foods", "In je producten"),

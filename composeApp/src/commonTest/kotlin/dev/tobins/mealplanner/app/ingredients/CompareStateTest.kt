@@ -304,8 +304,8 @@ class CompareStateTest {
         // The size not known, or no price: the pack's price alone.
         assertNull(wholegrain.unitPrice)
         assertNull(product(Store.AH, "52", 100.0, price = null).unitPrice)
-        assertEquals("€14.31 per kg", unitPriceText(pieces, Strings.English))
-        assertEquals("€1,89 per liter", unitPriceText(milk, Strings.Dutch))
+        assertEquals("€14.31 per\u00A0kg", unitPriceText(pieces, Strings.English))
+        assertEquals("€1,89 per\u00A0liter", unitPriceText(milk, Strings.Dutch))
     }
 
     @Test

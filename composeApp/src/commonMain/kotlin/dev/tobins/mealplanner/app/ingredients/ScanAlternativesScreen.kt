@@ -81,6 +81,7 @@ import dev.tobins.mealplanner.app.ui.hairlineShadow
 import dev.tobins.mealplanner.app.ui.numeric
 import dev.tobins.mealplanner.app.ui.reasonOf
 import dev.tobins.mealplanner.app.ui.shortName
+import dev.tobins.mealplanner.app.ui.unbrokenParts
 import kotlin.math.roundToLong
 import kotlinx.coroutines.flow.first
 
@@ -269,7 +270,7 @@ private fun ScannedProduct(state: ScanAlternativesState, product: ComparedProduc
             listOfNotNull(
                 t(if (product.perMl) IngredientsMsg.COMPARE_PER_100_ML else IngredientsMsg.COMPARE_PER_100_G).lowercase(),
                 scoreText(product, state.compare.sort, t)?.lowercase(),
-            ).joinToString(" · ") { it.replace(' ', '\u00A0') },
+            ).joinToString(PARTS) { it.replace(' ', '\u00A0') },
             style = text(12), color = app.mutedOnForest,
         )
     }
@@ -508,7 +509,7 @@ private fun subLine(state: ScanAlternativesState, product: ComparedProduct, t: S
     packAndPrice(product, t).takeIf { it.isNotEmpty() },
     verdictMark(product, t)?.replace(' ', ' '),
     t(IngredientsMsg.COMPARE_IN_YOUR_FOODS).takeIf { state.compare.foodOf(product) != null },
-).joinToString(" · ")
+).joinToString(PARTS)
 
 /** "You did not like these" over the first product the account said "Not again" of, as the comparison has it. */
 @Composable
@@ -569,7 +570,7 @@ private fun ScoreLine(score: String, difference: Difference?) {
         buildAnnotatedString {
             append(score.replace(' ', '\u00A0'))
             if (said != null) {
-                append(" · ")
+                append(PARTS)
                 withStyle(SpanStyle(color = if (better) MaterialTheme.appColors.greenText else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = if (better) FontWeight.Bold else FontWeight.Medium)) {
                     append(said.replace(' ', '\u00A0'))
                 }
@@ -630,12 +631,13 @@ private fun RestRow(state: ScanAlternativesState, row: CompareRow, heading: Bool
                 Text(product.name, style = text(14, FontWeight.SemiBold).copy(lineHeight = 18.sp).dutchName(), color = colors.onSurface)
                 val line = listOfNotNull(
                     scoreText(product, state.compare.sort, t)?.replace(' ', '\u00A0'),
-                    row.values?.let { macros(it, t) } ?: t(IngredientsMsg.COMPARE_NO_VALUES),
+                    // Each value kept with its unit ("1 g fibre"), as the score and the price per kg are.
+                    row.values?.let { unbrokenParts(macros(it, t)).replace(" · ", PARTS) } ?: t(IngredientsMsg.COMPARE_NO_VALUES),
                     product.priceEur?.let { formatEuro(it, t.locale) },
                     unitPriceText(product, t)?.replace(' ', '\u00A0'),
                     verdictMark(product, t),
                     t(IngredientsMsg.COMPARE_IN_YOUR_FOODS).takeIf { state.compare.foodOf(product) != null },
-                ).joinToString(" · ")
+                ).joinToString(PARTS)
                 Text(line, style = text(12), color = colors.onSurfaceVariant)
             }
             StoreTag(product.store?.shortName().orEmpty())
