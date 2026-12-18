@@ -110,11 +110,31 @@ object LookupProblem {
 }
 
 /**
- * Where a label's values came from, as `LabelNutrition.source` keeps it: `ah:<product id>` or `off:<barcode>`, followed by
- * `;changed` once a value was changed by hand after the lookup. Text of another form (none is written) reads as null.
+ * Where a label's values came from, as `LabelNutrition.source` keeps it: `ah:<product id>`, `off:<barcode>` or, for a
+ * product of the comparison saved from Jumbo (issue 720), `jumbo:<sku>`; followed by `;changed` once a value was changed by
+ * hand after the lookup. Text of another form (none is written) reads as null.
+ *
+ * An app from before `jumbo` (v0.1.20 and older) reads a Jumbo source as text of another form: it counts the food as
+ * before, its form says "Values from jumbo:<sku>" as the text stands, and it saves the text back unchanged, without
+ * `;changed` after a change by hand.
  */
 data class LabelSource(val origin: Origin, val reference: String, val changedByHand: Boolean = false) {
-    enum class Origin(val key: String) { AH("ah"), OPEN_FOOD_FACTS("off") }
+    /** The sources, by the key the text starts with; [names] says what a reference of each is made of. */
+    enum class Origin(val key: String, private val letters: Boolean) {
+        /** AH's product id, digits. */
+        AH("ah", letters = false),
+
+        /** The barcode the values were found by, digits. */
+        OPEN_FOOD_FACTS("off", letters = false),
+
+        /** Jumbo's sku, letters and digits (`778049ZK`). */
+        JUMBO("jumbo", letters = true),
+        ;
+
+        /** Whether [reference] can be one of this source's: digits, or for Jumbo letters and digits; never empty. */
+        fun names(reference: String): Boolean =
+            reference.isNotEmpty() && reference.all { it in '0'..'9' || (letters && (it in 'A'..'Z' || it in 'a'..'z')) }
+    }
 
     fun changed(): LabelSource = copy(changedByHand = true)
 
@@ -127,7 +147,21 @@ data class LabelSource(val origin: Origin, val reference: String, val changedByH
             val changed = text?.endsWith(CHANGED) == true
             val (key, reference) = text?.removeSuffix(CHANGED)?.split(':', limit = 2)?.takeIf { it.size == 2 } ?: return null
             val origin = Origin.entries.firstOrNull { it.key == key } ?: return null
-            return reference.takeIf { it.isNotEmpty() && it.all { c -> c in '0'..'9' } }?.let { LabelSource(origin, it, changed) }
+            return LabelSource(origin, reference, changed).takeIf { origin.names(reference) }
+        }
+
+        /**
+         * The source of a food made from [store]'s product [id] in the comparison or a scan: AH's and Jumbo's products name
+         * theirs; null for another store, or an [id] that is not of its store's form. The app writes it into the food it saves,
+         * and the server finds the food by it ([ComparedProduct.ingredientId]), so both take it from here.
+         */
+        fun ofProduct(store: Store?, id: String): LabelSource? {
+            val origin = when (store) {
+                Store.AH -> Origin.AH
+                Store.JUMBO -> Origin.JUMBO
+                Store.LIDL, null -> null
+            }
+            return origin?.takeIf { it.names(id) }?.let { LabelSource(it, id) }
         }
     }
 }

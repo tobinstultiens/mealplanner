@@ -1018,7 +1018,10 @@ class RecipeEditorStateTest {
      */
     @Test
     fun useInTheRecipeOnAProductAlreadyAmongTheFoodsAddsThatFoodAndMakesNone() = runTest {
-        val known = Ingredient(77, "Jumbo Low carb wraps", null, 40.0, null, null, null, false, label = LabelNutrition(FoodBasis.PER_100_G, wraps.per100))
+        val known = Ingredient(
+            77, "Jumbo Low carb wraps", null, 40.0, null, null, null, false,
+            label = LabelNutrition(FoodBasis.PER_100_G, wraps.per100, source = "jumbo:778049ZK"),
+        )
         val screen = newRecipe(FakeServer(null, listOf(rice, oil, egg, known)))
         screen.state.draft = RecipeDraft(title = "Bowl", servings = "2")
         screen.state.load()

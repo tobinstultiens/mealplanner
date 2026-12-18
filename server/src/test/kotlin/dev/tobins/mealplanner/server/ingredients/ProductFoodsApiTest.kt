@@ -105,6 +105,17 @@ class ProductFoodsApiTest {
         assertEquals(changedByHand, http.scanned("8710400000017")["AH 4711"], "AH's product found by its barcode is the same product")
     }
 
+    /** Issue 720: a Jumbo product's source names its sku, and only Jumbo's product of that sku is it. */
+    @Test
+    fun aFoodFromAJumboProductIsThatProductAtJumboOnly() = testApplication {
+        val http = start()
+        val fromJumbo = http.food("Jumbo wraps", source = "jumbo:4711")
+        val sku = http.food("Jumbo wraps PAK", source = "jumbo:123456PAK;changed")
+        val compared = http.compared()
+        assertEquals(mapOf("AH 4711" to null, "AH 4712" to null, "JUMBO 123456PAK" to sku, "JUMBO 4711" to fromJumbo), compared, "AH's product of the same number is another product")
+        assertEquals(mapOf("JUMBO 4711" to fromJumbo), http.scanned("8712345678906"))
+    }
+
     @Test
     fun aBarcodeIsMatchedAsAScanReadsItAndSoIsAnOpenFoodFactsLabelOfIt() = testApplication {
         val http = start()

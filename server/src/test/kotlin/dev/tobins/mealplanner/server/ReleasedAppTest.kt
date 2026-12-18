@@ -58,7 +58,12 @@ import io.ktor.http.encodeURLParameter
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.SerialKind
+import kotlinx.serialization.descriptors.elementDescriptors
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.serializer
 import java.io.File
 import kotlin.io.path.createTempDirectory
 import kotlin.io.path.createTempFile
@@ -386,11 +391,6 @@ class ReleasedAppTest {
     }
 
     /**
-     * No enum of the frozen types may have a value the current one lacks: an installed app fails to
-     * read a response with a value it does not know, whatever else the response holds. The check
-     * covers every enum under `released/` by itself, so a new frozen enum is covered after a freeze.
-     */
-    /**
      * With `MEALPLANNER_OIDC_GROUP` on (issue 314). The installed app asks the provider for exactly the scopes the
      * server names (v0.1.9's `Login.start` joins `AuthConfig.scopes`), so a login it starts from then on asks for the
      * groups as well; a member then uses it as before. A login refused reads as `{"error": ...}`, the sentence the
@@ -413,27 +413,109 @@ class ReleasedAppTest {
         }
     }
 
+    /**
+     * No enum the frozen types read may have a value the current one lacks: an installed app fails to
+     * read a response with a value it does not know, whatever else the response holds. The check
+     * covers every enum under `released/` by itself, so a new frozen enum is covered after a freeze.
+     * A new value is allowed only for an enum no response can hold ([readByTheApp]), such as
+     * `LabelSource.Origin`, whose value travels as text (issue 720). Every frozen enum must still exist.
+     */
     @Test
     fun noEnumHasAValueTheInstalledAppLacks() {
         val frozen = frozenEnums()
         assertTrue(frozen.any { it.simpleName == "Store" } && frozen.size >= 10, "found ${frozen.map { it.simpleName }}")
-        val problems = frozen.flatMap { old ->
-            val name = old.name.replace(".released", "")
-            val current = Class.forName(name).takeIf { it.isEnum }?.enumConstants?.map { (it as Enum<*>).name }
-                ?: return@flatMap listOf("$name is gone or no longer an enum")
-            (current - old.enumConstants.map { (it as Enum<*>).name }.toSet()).map { value ->
-                "$name.$value: installed apps cannot read this value of ${old.simpleName} and fail on the whole response; " +
-                    "it must wait until a release that has it is installed and scripts/freeze-api.sh has frozen that release"
-            }
-        }
+        val problems = enumProblems(frozen, frozenClasses())
         assertTrue(problems.isEmpty(), problems.joinToString("\n"))
     }
 
+    /**
+     * The rule of [noEnumHasAValueTheInstalledAppLacks] on enums made for it (issue 720): a new value fails for each enum the
+     * app reads, a plain one in an optional field or in a list as much as a `@Serializable` one; it is allowed only for a
+     * plain one that a class the app never reads holds. On the frozen types: `Store` (a plain enum in `Offer`'s fields),
+     * `MealSlot` and `MealStatus` are read, `LabelSource.Origin` is not.
+     */
+    @Test
+    fun aNewValueFailsForEveryEnumTheAppReadsAndNotForOneItNeverReads() {
+        val now = mapOf(
+            OldInField::class.java to NowInField::class.java, OldInList::class.java to NowInList::class.java,
+            OldMarked::class.java to NowMarked::class.java, OldUnsent::class.java to NowUnsent::class.java,
+        )
+        val classes = listOf(OldBox::class.java, OldHolder::class.java) + now.keys
+        val problems = enumProblems(now.keys.toList(), classes, currentOf = now::get)
+        assertEquals(listOf("NowInField.B", "NowInList.B", "NowMarked.B"), problems.map { it.substringBefore(':').substringAfterLast('$') })
+
+        val read = readByTheApp(frozenEnums(), frozenClasses()).map { it.name.removePrefix("dev.tobins.mealplanner.released.api.") }
+        assertTrue(listOf("Store", "MealSlot", "MealStatus").all { it in read } && "LabelSource\$Origin" !in read, "$read")
+    }
+
+    enum class OldInField { A }
+    enum class NowInField { A, B }
+    enum class OldInList { A }
+    enum class NowInList { A, B }
+
+    @Serializable
+    enum class OldMarked { A }
+    enum class NowMarked { A, B }
+    enum class OldUnsent { A }
+    enum class NowUnsent { A, B }
+
+    @Serializable
+    data class OldBox(val one: OldInField? = null, val many: List<OldInList> = emptyList())
+
+    /** Holds [OldUnsent] as `LabelSource` holds `Origin`: it is not `@Serializable`, so no response has it. */
+    data class OldHolder(val unsent: OldUnsent)
+
+    /**
+     * What [noEnumHasAValueTheInstalledAppLacks] refuses among [frozen]: an enum whose current one ([currentOf]) is gone, and
+     * a value a current enum has that its frozen one lacks, of an enum the app reads from [classes] ([readByTheApp]).
+     */
+    private fun enumProblems(
+        frozen: List<Class<*>>,
+        classes: List<Class<*>>,
+        currentOf: (Class<*>) -> Class<*>? = { Class.forName(it.name.replace(".released", "")) },
+    ): List<String> {
+        val read = readByTheApp(frozen, classes)
+        return frozen.flatMap { old ->
+            val current = currentOf(old)?.takeIf { it.isEnum }
+                ?: return@flatMap listOf("${old.name.replace(".released", "")} is gone or no longer an enum")
+            if (old !in read) return@flatMap emptyList()
+            (current.enumConstants.map { (it as Enum<*>).name } - old.enumConstants.map { (it as Enum<*>).name }.toSet()).map { value ->
+                "${current.name}.$value: installed apps cannot read this value of ${old.simpleName} and fail on the whole response; " +
+                    "it must wait until a release that has it is installed and scripts/freeze-api.sh has frozen that release"
+            }
+        }
+    }
+
+    /**
+     * The enums among [frozen] that the installed app can read: each that is `@Serializable` itself, and each that a
+     * `@Serializable` class among [classes] holds, in a field, a list, a map or a class it holds in turn, as the serializers
+     * the app decodes with see them. Being unmarked alone proves nothing: a plain enum (`Store`) is read as a field of a
+     * `@Serializable` class without being marked itself. A serializer this cannot see through, or an enum it finds that is
+     * not one of [frozen], fails the check, so that an enum the app reads is never left out by mistake.
+     */
+    private fun readByTheApp(frozen: List<Class<*>>, classes: List<Class<*>>): Set<Class<*>> {
+        val seen = HashSet<SerialDescriptor>()
+        val held = mutableSetOf<String>()
+        fun walk(descriptor: SerialDescriptor) {
+            if (!seen.add(descriptor)) return
+            check(descriptor.kind != SerialKind.CONTEXTUAL) { "cannot tell what ${descriptor.serialName} holds" }
+            if (descriptor.kind == SerialKind.ENUM) held += descriptor.serialName.removeSuffix("?")
+            descriptor.elementDescriptors.forEach(::walk)
+        }
+        classes.filter { !it.isEnum && it.isAnnotationPresent(Serializable::class.java) }.forEach { walk(serializer(it).descriptor) }
+        val byName = frozen.associateBy { it.canonicalName }
+        held.forEach { check(it in byName) { "the app reads the enum $it, which is not one of the frozen enums" } }
+        return frozen.filter { it.isAnnotationPresent(Serializable::class.java) }.toSet() + held.map(byName::getValue)
+    }
+
     /** The enum classes of the `released` package and below, found in the test classes. */
-    private fun frozenEnums(): List<Class<*>> {
+    private fun frozenEnums(): List<Class<*>> = frozenClasses().filter { it.isEnum }
+
+    /** The classes of the `released` package and below, found in the test classes. */
+    private fun frozenClasses(): List<Class<*>> {
         val root = File(checkNotNull(javaClass.classLoader.getResource("dev/tobins/mealplanner/released")).toURI())
         return root.walkTopDown().filter { it.extension == "class" }.map {
             Class.forName("dev.tobins.mealplanner.released." + it.relativeTo(root).path.removeSuffix(".class").replace(File.separatorChar, '.'))
-        }.filter { it.isEnum }.toList()
+        }.toList()
     }
 }

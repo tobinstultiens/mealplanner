@@ -69,6 +69,7 @@ class ScanAlternativesStateTest {
         val asked = mutableListOf<String>()
         val waiting = mutableMapOf<Store, CompletableDeferred<ProductComparison>>()
         var scanAnswer = CompletableDeferred<ProductScan>()
+        val created = mutableListOf<IngredientInput>()
 
         override suspend fun scan(digits: String): ProductScan {
             asked += "scan $digits"
@@ -82,7 +83,10 @@ class ScanAlternativesStateTest {
 
         override suspend fun ingredients() = emptyList<Ingredient>()
 
-        override suspend fun createIngredient(input: IngredientInput) = Ingredient(70, input.name, null, null, null, null, null, false)
+        override suspend fun createIngredient(input: IngredientInput): Ingredient {
+            created += input
+            return Ingredient(70, input.name, null, null, null, null, null, false)
+        }
 
         override suspend fun judge(store: Store, id: String, verdict: ProductVerdict?) = Unit
 
@@ -312,6 +316,20 @@ class ScanAlternativesStateTest {
         assertEquals("tortilla wraps", state.compare.word, "the word now known is asked")
         assertEquals(emptyList(), state.scanNotes)
         answerBoth(screen)
+    }
+
+    /**
+     * "Save to my foods" on the scanned card saves the product as the comparison does (issue 720): a Jumbo product with its
+     * sku as the label's source, so that a later comparison or scan knows the food is that product, also without a barcode.
+     */
+    @Test
+    fun theScannedJumboProductIsSavedWithItsSkuAsItsSource() = runTest {
+        val screen = scanned()
+        screen.state.compare.save(screen.state.scanned!!)
+        runCurrent()
+        val sent = screen.server.created.single()
+        assertEquals(listOf("jumbo:6", "8718452012352"), listOf(sent.label?.source, sent.barcode))
+        assertEquals(70L, screen.state.compare.foodOf(scannedWraps))
     }
 
     @Test

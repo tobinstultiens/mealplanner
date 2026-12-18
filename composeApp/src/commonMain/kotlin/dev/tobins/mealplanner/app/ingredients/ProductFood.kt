@@ -6,7 +6,6 @@ import dev.tobins.mealplanner.api.FoundProduct
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.LabelSource
-import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.app.Strings
 
 /*
@@ -37,12 +36,12 @@ internal fun freeName(name: String, catalogue: List<Ingredient>): String {
 /**
  * The account's food a product of the comparison would be saved as ([scannedProduct]): its values, its pack as a portion, its
  * barcode where the store gives one (Jumbo does, AH's search does not), and the weight of one piece where it is known, so
- * that a recipe's line counted in pieces weighs it. Where the values came from is kept for AH's product (`ah:<id>`);
- * [LabelSource] cannot name Jumbo, so a Jumbo product's values are kept as values without a source, as typed from the label.
- * Null as [scannedProduct] is.
+ * that a recipe's line counted in pieces weighs it. Where the values came from is kept as the product
+ * ([LabelSource.ofProduct]: `ah:<id>`, `jumbo:<sku>`), so that a later comparison knows the food is the product, also
+ * without a barcode ([ComparedProduct.ingredientId]). Null as [scannedProduct] is.
  */
 internal fun comparedFood(product: ComparedProduct, catalogue: List<Ingredient>, t: Strings): IngredientInput? {
-    val source = LabelSource.parse("ah:${product.id}")?.takeIf { product.store == Store.AH }?.toString()
+    val source = LabelSource.ofProduct(product.store, product.id)?.toString()
     val found = FoundProduct(
         source = source.orEmpty(), name = product.name, brand = product.brand, basis = product.basis, per100 = product.per100,
         pack = product.pack,
