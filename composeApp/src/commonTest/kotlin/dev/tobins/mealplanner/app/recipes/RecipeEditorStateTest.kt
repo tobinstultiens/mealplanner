@@ -1041,6 +1041,57 @@ class RecipeEditorStateTest {
         assertFalse("createIngredient" in screen.server.asked)
     }
 
+    /** Issue 721: the foods cannot be read again, so a marked product is not made a second food: a notice, nothing added. */
+    @Test
+    fun aProductAmongTheFoodsWhenTheFoodsCannotBeReadAgainAddsNothingAndSaysSo() = runTest {
+        val screen = adding()
+        screen.state.load()
+        screen.state.openSearch()
+        screen.state.search("wraps")
+        screen.state.compare()
+        screen.server.failing["ingredients"] = IOException("offline")
+
+        screen.state.useCompared(wraps, savedFood = 77)
+        advanceUntilIdle()
+        assertEquals("wraps", screen.state.comparing, "the comparison stays")
+        assertNull(screen.state.amount)
+        assertEquals(emptyList(), screen.server.made)
+        assertFalse("createIngredient" in screen.server.asked)
+        assertEquals(1, screen.said.size)
+        assertTrue(screen.said.single().startsWith("That product is one of your foods, but your foods could not be fetched"), screen.said.single())
+
+        // Later the foods read: the food is there, and it is added.
+        screen.server.failing.clear()
+        val saved = Ingredient(77, "Jumbo Low carb wraps", null, 40.0, null, null, null, false)
+        screen.server.catalogue = screen.server.catalogue + saved
+        screen.state.useCompared(wraps, savedFood = 77)
+        advanceUntilIdle()
+        assertEquals(saved, screen.state.amount!!.food)
+    }
+
+    /** Issue 721: the marked food was deleted since: with values the product is a new food again, without a notice says it cannot be counted. */
+    @Test
+    fun aProductWhoseFoodWasDeletedIsANewFoodWithValuesAndANoticeWithout() = runTest {
+        val screen = adding()
+        screen.state.load()
+        screen.state.openSearch()
+        screen.state.search("wraps")
+        screen.state.compare()
+
+        screen.state.useCompared(wraps.copy(basis = null), savedFood = 77)
+        advanceUntilIdle()
+        assertEquals("wraps", screen.state.comparing, "not closed with nothing")
+        assertNull(screen.state.amount)
+        assertEquals(1, screen.said.size)
+        assertTrue(screen.said.single().contains("cannot be counted"), screen.said.single())
+
+        screen.state.useCompared(wraps, savedFood = 77)
+        advanceUntilIdle()
+        assertNull(screen.state.comparing)
+        assertEquals("Jumbo Low carb wraps", screen.state.amount!!.food.name)
+        assertEquals(emptyList(), screen.server.made, "made only when it is added")
+    }
+
     /** The comparison of "wraps", whose stores answered [products] (Jumbo's), as the recipe opened it. */
     private fun TestScope.comparisonAnswering(products: List<ComparedProduct>): CompareState {
         val server = object : CompareServer {

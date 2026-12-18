@@ -127,6 +127,14 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
         "The product you choose there comes back to this ingredient's sheet, and is saved as one of your foods when you change it.",
         "Het product dat je daar kiest komt terug bij dit ingrediënt, en wordt pas bij het wijzigen een van je producten.",
     ),
+    EDITOR_COMPARED_FOOD_FAILED(
+        "That product is one of your foods, but your foods could not be fetched, so nothing was added: {0}",
+        "Dat product is een van je producten, maar je producten konden niet worden opgehaald, dus er is niets toegevoegd: {0}",
+    ),
+    EDITOR_COMPARED_FOOD_GONE(
+        "That product was one of your foods, which is deleted since, and its values are not known, so it cannot be counted.",
+        "Dat product was een van je producten, dat inmiddels is verwijderd, en de waarden zijn niet bekend, dus het kan niet worden meegeteld.",
+    ),
     EDITOR_QUICK_NAME("{0} · {1}", "{0} · {1}"),
     EDITOR_QUICK_ADDS("Adds {0} kcal · {1} g protein", "Voegt {0} kcal · {1} g eiwit toe"),
     EDITOR_AMOUNT_ADDS("{0} kcal · {1} g protein", "{0} kcal · {1} g eiwit"),
