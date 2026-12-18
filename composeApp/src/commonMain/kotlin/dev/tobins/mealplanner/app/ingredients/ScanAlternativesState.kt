@@ -1,5 +1,6 @@
 package dev.tobins.mealplanner.app.ingredients
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
@@ -50,7 +51,8 @@ internal class ScanAlternativesState(
 ) {
     /**
      * What a re-created activity keeps: the barcode once read (null while the camera is open), the camera's own place, whether
-     * the word is being changed, and the comparison's place (the word typed and asked, the sort, the sheet open, what was saved).
+     * the word is being changed, the comparison's place (the word typed and asked, the sort, the sheet open, what was saved) and
+     * how far the list is scrolled.
      */
     @Serializable
     data class Place(
@@ -58,6 +60,7 @@ internal class ScanAlternativesState(
         val camera: ShopScanCamera.Place = ShopScanCamera.Place(),
         val changing: Boolean = false,
         val compare: CompareState.Place = CompareState.Place(),
+        val scrolled: Int = 0,
     )
 
     /** The products like the scanned one, as the comparison asks, orders, judges and saves them. */
@@ -81,7 +84,24 @@ internal class ScanAlternativesState(
 
     private var scanning: Job? = null
 
-    val place: Place get() = Place(barcode, camera?.place ?: ShopScanCamera.Place(), changing, compare.place)
+    /** The list's scroll, held here so that [place] reads where it is when the activity is saved, not where a collector last saw it. */
+    val scroll = ScrollState(0)
+
+    /** Where the list was scrolled to before a re-created activity, until the screen put it back: the list is short while it is asked again. */
+    var scrollToRestore: Int? = place.scrolled.takeIf { it > 0 }
+
+    /** Puts the list back where it was, once, and keeps its scroll from then on. */
+    suspend fun restoreScroll() {
+        val wanted = scrollToRestore ?: return
+        scroll.scrollTo(wanted)
+        scrollToRestore = null
+    }
+
+    /** Whether the barcode and each store have answered, so that the list is as long as it will be (shorter, a restored scroll would be cut). */
+    val answered: Boolean
+        get() = scan != null && scan != Load.Loading && compare.stores.none { compare.answers[it] == StoreAnswer.Asking }
+
+    val place: Place get() = Place(barcode, camera?.place ?: ShopScanCamera.Place(), changing, compare.place, scrollToRestore ?: scroll.value)
 
     /** Asks what the barcode is when it is not known yet, and the stores for the word: on opening, and after a re-created activity. */
     fun ask() {
