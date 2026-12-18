@@ -1560,16 +1560,18 @@ they were at the latest release (read the tag in the header of the files under
 `server/src/test/kotlin/dev/tobins/mealplanner/server/released/`, where they are frozen), and
 checks that no enum the installed app reads is gone or has a value the frozen one lacks. An enum is read when it is
 `@Serializable` or a field of a `@Serializable` frozen type holds it, directly, in a list or map, or through another type
-(`Store` is a plain enum in `Offer`); one that no such type holds, as `LabelSource.Origin`, whose value travels as text in
-`LabelNutrition.source`, may gain a value (issue 720), and may be gone (issue 733). A pull request that breaks the rule
-fails `:server:test`.
+(`Store` is a plain enum in `Offer`). One that no such type holds may gain a value, as `LabelSource.Origin`, whose value
+travels as text in `LabelNutrition.source` (issue 720), and may be gone unless the app reads it as text (issue 733). A
+pull request that breaks the rule fails `:server:test`.
 
 A field of a response may go once the server no longer fills it and every supported release reads it with a default,
 which then stands in for it; issue 518 did so for the fields of the features issue 479 removed. An enum the installed app
 reads stays as long as a frozen release has it, whether or not the server still sends it. One it does not read may go
 from `shared` while its frozen copy stays in `released/`, as three enums of the features issue 479 removed did in
-issue 733. The check does not see where an enum's value travels as text, in a string field (`LabelSource.Origin`) or a
-route's path or query: before removing an enum that is not read, check the installed app's calls for its names and values.
+issue 733. The check cannot see where an enum's value travels as text, in a string field or a route's path or query, so
+the test names such enums (`readAsText`, today `LabelSource.Origin`) and refuses one of them that is gone. An enum whose
+values travel as text belongs in that list; one not named there is not protected, so before removing an enum that is not
+read, check the installed app's calls for its names and values.
 
 When the owner drops support for installs from before a named release, the pull request that removes their routes also
 removes the `ReleasedAppTest` checks that call them, and `released/` stays as frozen. Issue 479 did so for the routes of
