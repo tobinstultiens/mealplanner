@@ -161,11 +161,36 @@ class NewFoodStateTest {
     }
 
     @Test
-    fun aFormOpenedFromTheScannerWithAFoundProductIsEditedAsOnMain() = runTest {
-        val state = openedFromTheScanner("8712800035626", ProductLookup(bar))
+    fun anUntouchedFormHasNothingToDiscardAndATypedChangeIsUnsaved() = runTest {
+        val state = screen(source = FoodSource.TYPED).state
+        assertFalse(state.unsaved)
 
-        assertTrue(state.edited, "the filled form differs from the empty one, so Back asks, as it did before issue 617")
+        state.setName("Bar")
+
         assertTrue(state.unsaved)
+    }
+
+    @Test
+    fun aFormFilledByAFoundBarcodeAndNotTouchedHasNothingToDiscardEvenWhenTheBarcodeWasTypedOrScannedForIt() = runTest {
+        val opened = openedFromTheScanner("8712800035626", ProductLookup(bar))
+        assertTrue(opened.edited, "the filled form still differs from the empty one, which the form's hints use")
+        assertFalse(opened.unsaved)
+
+        val looked = screen(FakeServer(ProductLookup(bar)), FoodSource.BARCODE).state
+        looked.lookUp("8712800035633")
+        advanceUntilIdle()
+        assertFalse(looked.unsaved)
+    }
+
+    @Test
+    fun aChangeAfterTheLookupMakesAFilledFormUnsavedAndSoDoesAnotherBarcode() = runTest {
+        val named = openedFromTheScanner("8712800035626", ProductLookup(bar))
+        named.setName("Another bar")
+        assertTrue(named.unsaved)
+
+        val retyped = openedFromTheScanner("8712800035626", ProductLookup(bar))
+        retyped.typeBarcode("8712800035633")
+        assertTrue(retyped.unsaved)
     }
 
     @Test

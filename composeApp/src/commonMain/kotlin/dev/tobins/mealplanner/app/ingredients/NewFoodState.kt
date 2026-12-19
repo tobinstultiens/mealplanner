@@ -193,8 +193,14 @@ internal class NewFoodState(
      * The question about a barcode another food has ([barcodeTaken], issue 621) does not change it: while it is open and after
      * "Keep editing" the form still holds its typing, so back still asks. "Open that food" leaves through the caller, which
      * closes the form, not through back, so nothing asks then.
+     * What a barcode lookup filled in, and the barcode it was asked for, are not the person's typing: a form that holds just
+     * that and was not touched since loses nothing, so back leaves at once. A photo's values are the person's own change.
      */
-    val unsaved: Boolean get() = edited || (editing == null && barcode != startBarcode)
+    val unsaved: Boolean get() = !holdsOnlyLookup && (edited || (editing == null && barcode != startBarcode))
+
+    /** Whether the form is what the answer of the barcode lookup left it, with nothing changed since. */
+    private val holdsOnlyLookup: Boolean
+        get() = (lookup as? BarcodeLookup.Answered)?.answer?.product != null && draft == filledByLookup
 
     /** The unit the values and the portion are in: `g`, or `ml` for a drink. */
     val unit: String get() = if (draft.perMl) "ml" else "g"
