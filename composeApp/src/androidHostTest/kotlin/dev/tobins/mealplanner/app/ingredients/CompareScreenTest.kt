@@ -19,6 +19,7 @@ import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -139,7 +140,7 @@ class CompareScreenTest {
         compose.onNodeWithText("Best mix").performScrollTo().performClick()
 
         compose.onNodeWithContentDescription("Compare: AH Protein wraps at AH").performScrollTo().performClick()
-        waitFor("Tick two or three")
+        compose.onNodeWithContentDescription(TICK_HINT_SAID).assertExists()
         compose.onNodeWithContentDescription("Compare: Jumbo Low carb wraps 4 stuks at Jumbo").performScrollTo().performClick()
         compose.onNodeWithText("Compare 2 side by side").performClick()
         waitFor("Protein for €1")
@@ -148,6 +149,32 @@ class CompareScreenTest {
         compose.onNodeWithContentDescription("9.8, the best in the list").assertExists()
         compose.onNodeWithText("Close").performClick()
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Protein for €1").fetchSemanticsNodes().isEmpty() }
+    }
+
+    /**
+     * The bar's hint is two short sentences with the plus drawn in the line (issue 757), as a screen reader hears it in full;
+     * once two are ticked "Compare 2 side by side" takes its place, and with one unticked again the hint is back.
+     */
+    @Test
+    fun theHintIsShortWithThePlusInItAndAScreenReaderHearsItInFullUntilTwoAreTicked() {
+        show()
+        search("tortilla wraps")
+        waitForBothStores()
+        val hint = compose.onNodeWithContentDescription(TICK_HINT_SAID)
+        hint.assertExists()
+        // What is shown: the short words, the plus between them.
+        hint.assertTextEquals("Compare 2 or 3 with +. Green is the\u00A0best.")
+        assertTrue(compose.onAllNodesWithText("Compare 2 side by side").fetchSemanticsNodes().isEmpty())
+
+        compose.onNodeWithContentDescription("Compare: AH Protein wraps at AH").performScrollTo().performClick()
+        hint.assertExists()
+        compose.onNodeWithContentDescription("Compare: Jumbo Low carb wraps 4 stuks at Jumbo").performScrollTo().performClick()
+        waitFor("Compare 2 side by side")
+        compose.onNodeWithContentDescription(TICK_HINT_SAID).assertDoesNotExist()
+
+        compose.onNodeWithContentDescription("Compare: AH Protein wraps at AH").performScrollTo().performClick()
+        compose.onNodeWithContentDescription(TICK_HINT_SAID).assertExists()
+        assertTrue(compose.onAllNodesWithText("Compare 2 side by side").fetchSemanticsNodes().isEmpty())
     }
 
     @Test
@@ -396,3 +423,6 @@ class CompareScreenTest {
         assertTrue(compose.onAllNodesWithText("AH Maïs tortilla's").fetchSemanticsNodes().isEmpty())
     }
 }
+
+/** The bar's hint as a screen reader says it, in English. */
+private const val TICK_HINT_SAID = "Tick two or three with the plus to put them side by side. Green numbers are the best in the list."

@@ -31,7 +31,9 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -62,6 +64,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -75,6 +79,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.tobins.mealplanner.api.ComparedProduct
 import dev.tobins.mealplanner.api.ProductVerdict
@@ -526,7 +531,12 @@ private fun TickButton(ticked: Boolean, description: String, onTick: () -> Unit)
     }
 }
 
-/** The bar at the bottom: "Compare 2 side by side" once two or three are ticked, else what the plus and the green are for. */
+/**
+ * The bar at the bottom: "Compare 2 side by side" once two or three are ticked, else what the plus and the green are for, in
+ * two short sentences with the plus drawn in the line as the rows have it, so that at twice the font the bar keeps to about a
+ * tenth of a phone's height and the list has the rest (issue 757). A screen reader, which does not see the plus, hears the
+ * hint in full.
+ */
 @Composable
 private fun Footer(state: CompareState) {
     val t = LocalStrings.current
@@ -543,10 +553,39 @@ private fun Footer(state: CompareState) {
                 Text(t(IngredientsMsg.COMPARE_COMPARE_SIDE_BY_SIDE, state.tickedRows.size), style = text(15, FontWeight.Bold))
             }
         } else {
-            Text(t(IngredientsMsg.COMPARE_TICK_HINT), Modifier.weight(1f), style = text(13).copy(lineHeight = 18.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TickHint(Modifier.weight(1f))
         }
     }
 }
+
+/** "Compare 2 or 3 with [+]. Green is the best.", the plus a small one of the rows' that grows with the font. */
+@Composable
+private fun TickHint(modifier: Modifier) {
+    val t = LocalStrings.current
+    val said = t(IngredientsMsg.COMPARE_TICK_HINT)
+    val (before, after) = t(IngredientsMsg.COMPARE_TICK_HINT_SHORT, PLUS_MARK).split(PLUS_MARK, limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+    val shown = buildAnnotatedString {
+        append(before)
+        appendInlineContent(PLUS_MARK, "+")
+        append(after)
+    }
+    val plus = InlineTextContent(Placeholder(1.5.em, 1.2.em, PlaceholderVerticalAlign.TextCenter)) {
+        Box(Modifier.fillMaxSize().padding(horizontal = 1.dp).clip(RoundedCornerShape(5.dp)).background(MaterialTheme.appColors.quietFill), contentAlignment = Alignment.Center) {
+            Icon(AppIcons.Add, contentDescription = null, Modifier.fillMaxSize(0.75f), tint = MaterialTheme.colorScheme.onSurface)
+        }
+    }
+    Text(
+        shown,
+        // The description is what a screen reader says in place of the shown words.
+        modifier.semantics { contentDescription = said },
+        style = text(13),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        inlineContent = mapOf(PLUS_MARK to plus),
+    )
+}
+
+/** Where the plus goes in the hint's text, and its key among the text's inline parts. */
+private const val PLUS_MARK = "\uE000"
 
 /** A sheet over the app with the scrim behind it: a tap on the scrim, back and [onClose] close it. */
 @Composable
