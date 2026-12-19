@@ -241,7 +241,8 @@ internal class LogFoodState(
     /** The account's ingredients: the numbers of every food are counted from them. */
     var catalogue: Load<List<Ingredient>> by mutableStateOf(Load.Loading)
         private set
-    private var recent: Load<List<RecentFood>> by mutableStateOf(Load.Loading)
+    /** Every food the account logged, newest first, in the amount of last time (issue 764); the first ones are the Recent list. */
+    private var logged: Load<List<RecentFood>> by mutableStateOf(Load.Loading)
     private var combos: Load<List<Combo>> by mutableStateOf(Load.Loading)
     private var recipes: Load<List<RecipeServing>> by mutableStateOf(Load.Loading)
 
@@ -265,7 +266,7 @@ internal class LogFoodState(
 
     /** The rows of the list shown: what the search found while one is typed, else the open tab's. */
     val rows: Load<List<LogRow>> get() = if (searching) results() else when (tab) {
-        LogTab.RECENT -> both(catalogue, recent) { all, lately -> usualRows(all).let { usual -> usual + recentRows(all, lately).filter { row -> usual.none { it.key == row.key } } } }
+        LogTab.RECENT -> both(catalogue, logged) { all, foods -> usualRows(all).let { usual -> usual + recentRows(all, foods.take(RecentFood.LISTED)).filter { row -> usual.none { it.key == row.key } } } }
         LogTab.COMBOS -> both(catalogue, combos) { all, saved -> saved.map { comboRow(it, all) } }
         LogTab.RECIPES -> recipes.map { list -> list.map(::recipeRow) }
     }
@@ -299,7 +300,7 @@ internal class LogFoodState(
     /** Loads what the lists are made of, all at once; a list that fails keeps the others usable. */
     suspend fun loadAll() = coroutineScope {
         launch { catalogue = load { server.ingredients() } }
-        launch { recent = load { server.recentFoods() } }
+        launch { logged = load { server.loggedFoods() } }
         launch { combos = load { server.combos() } }
         launch { recipes = load { server.recipes() } }
     }
@@ -362,7 +363,7 @@ internal class LogFoodState(
         val food = row.pick?.let { pick -> ingredients?.firstOrNull { it.id == pick.ingredientId } }
             ?: row.newFood?.let { Ingredient(NEW_FOOD_ID, row.name, it, null, null, null, null, false) }
             ?: return
-        val lastTime = row.pick != null && !isPicked(row) && recent.ready.orEmpty().any { it.ingredientId == food.id && it.amount == row.amount && it.unit == row.unit }
+        val lastTime = row.pick != null && !isPicked(row) && logged.ready.orEmpty().any { it.ingredientId == food.id && it.amount == row.amount && it.unit == row.unit }
         sheet = sheetAt(AmountSheetState.Place(food, row.amount, row.unit, lastTime))
     }
 
@@ -653,7 +654,7 @@ internal class LogFoodState(
      * one a recipe line of it starts in, which is also the start when the unit last used is gone from the food.
      */
     private fun startingAmountOf(ingredient: Ingredient): Pair<Double, String> =
-        (recent as? Load.Ready)?.value?.firstOrNull { it.ingredientId == ingredient.id }?.let { inUnitOf(ingredient, it.amount, it.unit) } ?: startingAmount(ingredient)
+        (logged as? Load.Ready)?.value?.firstOrNull { it.ingredientId == ingredient.id }?.let { inUnitOf(ingredient, it.amount, it.unit) } ?: startingAmount(ingredient)
 
     /** [amount] of [unit] while [ingredient] still has that unit (its portion or piece may have gone since); else where it starts. */
     private fun inUnitOf(ingredient: Ingredient, amount: Double, unit: String): Pair<Double, String> =

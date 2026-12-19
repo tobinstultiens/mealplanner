@@ -63,7 +63,8 @@ class LogFoodStateTest {
     /** A server that answers after 100 ms with what it holds, and remembers each call by its name. */
     private class FakeServer(
         var catalogue: List<Ingredient>,
-        var recent: List<RecentFood> = emptyList(),
+        /** Every food logged, newest first, as `GET /api/diary/logged-foods` answers it. */
+        var logged: List<RecentFood> = emptyList(),
         var combos: List<Combo> = emptyList(),
         var recipes: List<RecipeServing> = emptyList(),
         var nevo: List<Food> = emptyList(),
@@ -98,7 +99,7 @@ class LogFoodStateTest {
         }
 
         override suspend fun ingredients() = call("ingredients") { catalogue }
-        override suspend fun recentFoods() = call("recent") { recent }
+        override suspend fun loggedFoods() = call("logged") { logged }
         override suspend fun combos() = call("combos") { combos }
         override suspend fun recipes() = call("recipes") { recipes }
         override suspend fun usual(date: String, time: String) = call("usual $date $time") {
@@ -127,7 +128,7 @@ class LogFoodStateTest {
 
     private fun lately() = FakeServer(
         listOf(skyr, apple, oats),
-        recent = listOf(RecentFood(1, "Skyr, plain", 300.0, "g"), RecentFood(2, "Apple", 1.0, "piece"), RecentFood(99, "Gone", 1.0, "g")),
+        logged = listOf(RecentFood(1, "Skyr, plain", 300.0, "g"), RecentFood(2, "Apple", 1.0, "piece"), RecentFood(99, "Gone", 1.0, "g")),
         combos = listOf(snack),
         recipes = listOf(stew, traybake),
     )
@@ -484,7 +485,7 @@ class LogFoodStateTest {
         advanceUntilIdle()
 
         assertFalse(logged)
-        assertEquals(listOf("ingredients", "recent", "combos", "recipes").toSet(), screen.server.asked.toSet())
+        assertEquals(listOf("ingredients", "logged", "combos", "recipes").toSet(), screen.server.asked.toSet())
     }
 
     @Test
@@ -884,7 +885,7 @@ class LogFoodStateTest {
 
     private fun withBar() = lately().apply {
         catalogue = catalogue + bar
-        recent = listOf(RecentFood(5, "Protein bar", 1.0, "bar")) + recent
+        logged = listOf(RecentFood(5, "Protein bar", 1.0, "bar")) + logged
     }
 
     @Test
@@ -925,7 +926,7 @@ class LogFoodStateTest {
 
     @Test
     fun theSheetOpensAtTheUnitAndAmountLastLoggedOfEachFoodAndAtItsStartTheFirstTime() = runTest {
-        val screen = screen(FakeServer(listOf(skyr, apple, oats, product(4, "Wrap", label(300.0, 8.0), gramsPerPiece = 60.0)), recent = listOf(RecentFood(2, "Apple", 2.0, "piece"), RecentFood(1, "Skyr, plain", 150.0, "g"))))
+        val screen = screen(FakeServer(listOf(skyr, apple, oats, product(4, "Wrap", label(300.0, 8.0), gramsPerPiece = 60.0)), logged = listOf(RecentFood(2, "Apple", 2.0, "piece"), RecentFood(1, "Skyr, plain", 150.0, "g"))))
         screen.state.loadAll()
 
         fun opens(name: String) = screen.state.run { openAmount(food(name)); sheet!!.let { listOf(it.text, it.unit, it.lastTime) }.also { closeAmount() } }
@@ -940,7 +941,7 @@ class LogFoodStateTest {
 
     @Test
     fun theSheetOpensAtTheStartWhenTheUnitLastLoggedIsGoneFromTheFood() = runTest {
-        val screen = screen(FakeServer(listOf(skyr, apple), recent = listOf(RecentFood(1, "Skyr, plain", 2.0, "scoop"), RecentFood(2, "Apple", 3.0, "bar"))))
+        val screen = screen(FakeServer(listOf(skyr, apple), logged = listOf(RecentFood(1, "Skyr, plain", 2.0, "scoop"), RecentFood(2, "Apple", 3.0, "bar"))))
         screen.state.loadAll()
 
         screen.state.openAmount(screen.state.food("Skyr, plain"))
@@ -948,6 +949,23 @@ class LogFoodStateTest {
         screen.state.closeAmount()
         screen.state.openAmount(screen.state.food("Apple"))
         assertEquals(listOf("1", "piece", false), screen.state.sheet!!.let { listOf(it.text, it.unit, it.lastTime) })
+    }
+
+    @Test
+    fun aFoodLoggedBeforeTwentyOthersIsNotRecentButStillStartsAtItsAmountOfLastTime() = runTest {
+        val others = (1..20).map { product(100L + it, "Food $it", label(100.0, 5.0), gramsPerPiece = 50.0) }
+        val sinceThen = others.reversed().map { RecentFood(it.id, it.name, 3.0, "piece") }
+        val screen = screen(FakeServer(listOf(skyr, apple, oats) + others, logged = sinceThen + RecentFood(2, "Apple", 2.0, "piece") + RecentFood(1, "Skyr, plain", 150.0, "g")))
+        screen.state.loadAll()
+
+        assertEquals(sinceThen.map { it.name }, screen.state.shown().map { it.name }, "Recent holds the 20 logged last")
+        fun opens(name: String) = screen.state.run { openAmount(food(name)); sheet!!.let { listOf(it.text, it.unit, it.lastTime) }.also { closeAmount() } }
+        screen.state.type("apple")
+        assertEquals(listOf("2", "piece", true), opens("Apple"))
+        screen.state.type("skyr")
+        assertEquals(listOf("150", "g", true), opens("Skyr, plain"))
+        screen.state.toggle(screen.state.food("Skyr, plain"))
+        assertEquals(listOf(Pick.OfFood(1, 150.0, "g")), screen.state.picks.toList(), "its plus picks it in that amount too")
     }
 
     @Test
@@ -1150,7 +1168,7 @@ class LogFoodStateTest {
     @Test
     fun aFoodTheScannerHoldsInTwoUnitsThatCannotBeAddedIsPickedInBothCountedAndLoggedAsTwoEntries() = runTest {
         val scooped = skyr.copy(portions = listOf(Portion("scoop")))
-        val screen = screen(FakeServer(listOf(scooped, apple), recent = listOf(RecentFood(1, "Skyr, plain", 300.0, "g"))))
+        val screen = screen(FakeServer(listOf(scooped, apple), logged = listOf(RecentFood(1, "Skyr, plain", 300.0, "g"))))
         screen.state.loadAll()
 
         screen.state.fromScanner(listOf(Pick.OfFood(1, 200.0, "g"), Pick.OfFood(1, 2.0, "scoop"), Pick.OfFood(2, 1.0, "piece")), back = false)
@@ -1171,7 +1189,7 @@ class LogFoodStateTest {
     @Test
     fun theRowOfAFoodPickedInTwoUnitsShowsBothAmountsAndCountsBoth() = runTest {
         val scooped = skyr.copy(portions = listOf(Portion("scoop")))
-        val screen = screen(FakeServer(listOf(scooped), recent = listOf(RecentFood(1, "Skyr, plain", 300.0, "g"))))
+        val screen = screen(FakeServer(listOf(scooped), logged = listOf(RecentFood(1, "Skyr, plain", 300.0, "g"))))
         screen.state.loadAll()
         screen.state.fromScanner(listOf(Pick.OfFood(1, 200.0, "g"), Pick.OfFood(1, 2.0, "scoop")), back = false)
 
@@ -1185,7 +1203,7 @@ class LogFoodStateTest {
     @Test
     fun aFoodPickedInTwoUnitsIsTakenOutAndReplacedInBothWhenItsRowIsToggledOrItsSheetAddsIt() = runTest {
         val scooped = skyr.copy(portions = listOf(Portion("scoop")))
-        val screen = screen(FakeServer(listOf(scooped), recent = listOf(RecentFood(1, "Skyr, plain", 300.0, "g"))))
+        val screen = screen(FakeServer(listOf(scooped), logged = listOf(RecentFood(1, "Skyr, plain", 300.0, "g"))))
         screen.state.loadAll()
         screen.state.fromScanner(listOf(Pick.OfFood(1, 200.0, "g"), Pick.OfFood(1, 2.0, "scoop")), back = false)
 

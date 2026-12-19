@@ -87,6 +87,10 @@ fun Route.trackingRoutes(products: ProductFinder) {
 
     get("/api/diary/recent-foods") { call.respond(call.user.tracking.diary.recentFoods()) }
 
+    // Every food the account logged in the amount of last time, which Log food starts a food's amount sheet at and whose
+    // first ones it lists as Recent (issue 764); one answer for the screen, so opening a sheet asks nothing.
+    get("/api/diary/logged-foods") { call.respond(call.user.tracking.diary.loggedFoods()) }
+
     // The foods used lately, in recipes first and then in the diary, for the recipe editor's search (issue 639). Here, as the
     // diary's rules may read the recipes and not the other way round.
     get("/api/foods/used-lately") { call.respond(call.user.tracking.usedLately.list()) }

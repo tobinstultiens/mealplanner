@@ -17,13 +17,13 @@ import io.ktor.http.ContentType
 import io.ktor.http.contentType
 
 /*
- * What the log-food screen (issue 468) asks of the server besides the catalogue and the food search: the foods logged lately,
+ * What the log-food screen (issue 468) asks of the server besides the catalogue and the food search: the foods logged,
  * the combos, my recipes with a serving's numbers, and the three ways to log at a time of day. Each logging answers the
  * day it is on. They are extensions of [ApiClient], as the other `*Calls.kt` are.
  */
 
-/** The foods logged most recently, newest first, each in the amount and unit it was logged in last. */
-suspend fun ApiClient.recentFoods(): List<RecentFood> = http.get("api/diary/recent-foods").body()
+/** Every food the account logged, newest first, each in the amount and unit it was logged in last however long ago. */
+suspend fun ApiClient.loggedFoods(): List<RecentFood> = http.get("api/diary/logged-foods").body()
 
 suspend fun ApiClient.combos(): List<Combo> = http.get("api/combos").body()
 

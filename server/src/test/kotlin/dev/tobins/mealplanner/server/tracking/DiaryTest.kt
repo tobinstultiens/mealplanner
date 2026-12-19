@@ -360,6 +360,12 @@ class DiaryTest {
         val more = (1..21).map { http.post("/api/ingredients") { setBody(IngredientInput("Food $it", gramsPerPiece = 100.0)) }.body<Ingredient>() }
         http.logFoods("20:00", *more.map { MealFoodInput(it.id, 1.0, "piece") }.toTypedArray())
         assertEquals(more.reversed().take(20).map { it.name }, recent().map { it.name })
+
+        // Issue 764: every food logged, however long ago, by the same rule; the recent ones are its first 20.
+        val logged = http.get("/api/diary/logged-foods").body<List<RecentFood>>()
+        assertEquals(more.reversed().map { it.name } + listOf("Rice", "Ripe banana"), logged.map { it.name })
+        assertEquals(listOf(riceNow, bananaLast.copy(name = "Ripe banana")), logged.takeLast(2), "each in the amount and unit used last")
+        assertEquals(logged.take(20), recent())
     }
 
     /**
