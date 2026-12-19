@@ -1,4 +1,4 @@
-// Frozen from v0.1.22 (32609dd76e1655c21f5d35d0d9816682e1a0e631) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
+// Frozen from v0.1.23 (70c4086077d1b6e2299a6c18030971e0ec4d7052) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
 package dev.tobins.mealplanner.released.api
 
 import kotlinx.serialization.Serializable
@@ -47,11 +47,17 @@ data class ComboFromGroupInput(val groupId: Long, val name: String)
 data class LogComboInput(val date: String, val time: String? = null, val comboId: Long)
 
 /**
- * A food of the account logged lately (`GET /api/diary/recent-foods`), in the [amount] and [unit] it was picked in last,
- * so that it is logged again with one tap. [name] is the food's name now.
+ * A food the account logged, in the [amount] and [unit] it was picked in last, so that it is logged again with one tap and
+ * its amount sheet starts there. [name] is the food's name now. `GET /api/diary/logged-foods` answers every food the account
+ * logged (issue 764), newest first; `GET /api/diary/recent-foods`, which apps before it ask, the first [LISTED] of them.
  */
 @Serializable
-data class RecentFood(val ingredientId: Long, val name: String, val amount: Double, val unit: String)
+data class RecentFood(val ingredientId: Long, val name: String, val amount: Double, val unit: String) {
+    companion object {
+        /** How many foods the Recent list of Log food holds: about what a screen lists to pick from at a glance. */
+        const val LISTED = 20
+    }
+}
 
 /**
  * A food of the account used lately (`GET /api/foods/used-lately`, issue 639): put into one of its recipes or logged in its

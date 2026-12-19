@@ -1,4 +1,4 @@
-// Frozen from v0.1.22 (32609dd76e1655c21f5d35d0d9816682e1a0e631) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
+// Frozen from v0.1.23 (70c4086077d1b6e2299a6c18030971e0ec4d7052) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
 package dev.tobins.mealplanner.released.api
 
 import dev.tobins.mealplanner.released.recipes.IngredientLine

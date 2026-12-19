@@ -1,4 +1,4 @@
-// Frozen from v0.1.22 (32609dd76e1655c21f5d35d0d9816682e1a0e631) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
+// Frozen from v0.1.23 (70c4086077d1b6e2299a6c18030971e0ec4d7052) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
 package dev.tobins.mealplanner.released.api
 
 import kotlinx.serialization.Serializable
@@ -61,6 +61,13 @@ data class FoundProduct(
     val pack: PackSize? = null,
     /** Of a multi-pack sold as one: how many items it holds; the values and [pack] are those of one item. */
     val packOf: Int? = null,
+    /**
+     * How many pieces the pack holds and what one weighs or holds (issue 755), as the comparison reads them
+     * ([ComparedProduct.pieces]): `8` and `29 g` of 8 wraps in 232 g. Both null unless the store's pack says both; of a
+     * multi-pack each item is a piece. AH and Jumbo give them, Open Food Facts does not. Later than v0.1.22, which ignores them.
+     */
+    val pieces: Int? = null,
+    val piece: PackSize? = null,
 )
 
 /** Whether the source gave any of the eight values. */
