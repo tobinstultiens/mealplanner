@@ -112,6 +112,39 @@ class NewFoodScreenTest {
     }
 
     @Test
+    fun backOnTheUntouchedFormLeavesAtOnceAndAfterTypingAsks() {
+        show(FoodSource.TYPED)
+        waitFor("Name")
+        systemBack()
+        compose.waitForIdle()
+        assertEquals(1, left)
+        assertTrue(compose.onAllNodesWithText("Discard your changes?").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun backAfterTypingANameAsksBeforeLeaving() {
+        show(FoodSource.TYPED)
+        waitFor("Name")
+        type("Name", "Bar")
+        systemBack()
+        waitFor("Discard your changes?")
+        assertEquals(0, left)
+    }
+
+    @Test
+    fun backOnAFormFilledByAFoundBarcodeAndNotTouchedLeavesAtOnce() {
+        show(FoodSource.BARCODE, FakeScanner(ScanResult.Read(FakeBackend.FIBRE_UNREAD)))
+        tap("Scan barcode")
+        waitFor("FOUND AT AH")
+        compose.waitForIdle()
+
+        systemBack()
+        compose.waitForIdle()
+        assertEquals(1, left)
+        assertTrue(compose.onAllNodesWithText("Discard your changes?").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
     fun aFormOpenedFromTheScannersNotFoundAsksNothingUntilAnotherBarcodeIsTyped() {
         show(FoodSource.BARCODE, scanned = ScanResult.Read("8712345000009"))
         waitFor("AH, Jumbo and Open Food Facts have no values")
