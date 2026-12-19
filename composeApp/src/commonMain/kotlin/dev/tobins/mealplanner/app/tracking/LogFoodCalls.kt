@@ -10,10 +10,12 @@ import dev.tobins.mealplanner.api.RankedRecipes
 import dev.tobins.mealplanner.api.RecentFood
 import dev.tobins.mealplanner.app.ApiClient
 import io.ktor.client.call.body
+import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 
 /*
@@ -22,8 +24,25 @@ import io.ktor.http.contentType
  * day it is on. They are extensions of [ApiClient], as the other `*Calls.kt` are.
  */
 
-/** Every food the account logged, newest first, each in the amount and unit it was logged in last however long ago. */
-suspend fun ApiClient.loggedFoods(): List<RecentFood> = http.get("api/diary/logged-foods").body()
+/**
+ * Every food the account logged, newest first, each in the amount and unit it was logged in last however long ago (issue
+ * 764). A server from before that has no such route: it reads `logged-foods` as a day and refuses it (400, "date must be an
+ * ISO date"), or answers 404, where the route itself, which takes nothing, answers neither. The foods it lists as recent are
+ * then all there is, as before, and are asked straight away for the rest of the session. Any other failure is thrown.
+ */
+suspend fun ApiClient.loggedFoods(): List<RecentFood> {
+    if (LOGGED_FOODS !in missingRoutes) {
+        try {
+            return http.get(LOGGED_FOODS).body()
+        } catch (e: ClientRequestException) {
+            if (e.response.status != HttpStatusCode.BadRequest && e.response.status != HttpStatusCode.NotFound) throw e
+            missingRoutes += LOGGED_FOODS
+        }
+    }
+    return http.get("api/diary/recent-foods").body()
+}
+
+private const val LOGGED_FOODS = "api/diary/logged-foods"
 
 suspend fun ApiClient.combos(): List<Combo> = http.get("api/combos").body()
 

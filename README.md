@@ -1157,7 +1157,7 @@ two or three foods saved once and logged in one go.
 - Recent foods are the 20 foods logged most recently (logged, or their amount changed in the log), newest first, each
   once, in the amount and unit used last, by the food's name now; a food gone from the catalogue is not among them. The
   app takes them from all the foods logged (`logged-foods`), so that a food logged before those 20 still starts at its
-  amount of last time.
+  amount of last time; from a server without that route, from `recent-foods`.
 
 Routes:
 
@@ -1171,7 +1171,9 @@ Routes:
   `DiaryDay`; without a time it is logged at the time it is logged, as above.
 - `GET /api/diary/logged-foods` (issue 764): a list of `RecentFood` (`ingredientId`, `name`, `amount`, `unit`), every food
   the account logged and still has, each once, newest first, in the amount and unit used last however long ago. Log food
-  loads it once: its amount sheets start there, and its first 20 are the Recent list.
+  loads it once: its amount sheets start there, and its first 20 are the Recent list. A server from before it reads
+  `logged-foods` as a day and answers 400 (or 404): the app then asks `recent-foods` as before, and only that for the rest
+  of the session.
 - `GET /api/diary/recent-foods`: the first 20 of `logged-foods`, which apps before issue 764 ask.
 - `GET /api/foods/used-lately` (issue 639): a list of `UsedFood` (`ingredientId`, `name`), at most ten, for the recipe
   editor's search before a word is typed: the foods of the lines of my recipes saved with a food of their own, the recipe saved
