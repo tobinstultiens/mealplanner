@@ -1,11 +1,12 @@
-// Frozen from v0.1.21 (76b6d43a87810f677f38e1a1e5a3c3c4b67a3c85) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
+// Frozen from v0.1.22 (32609dd76e1655c21f5d35d0d9816682e1a0e631) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
 package dev.tobins.mealplanner.released.api
 
 import kotlinx.serialization.Serializable
 
 /*
- * Looking a product's label up (issue 354): the server asks AH, and for a barcode AH cannot answer Open Food Facts; the
- * app asks only the server. An answer is a suggestion that fills the product's form: nothing is saved by it.
+ * Looking a product's label up (issue 354): the server asks AH, and for a barcode AH cannot answer Open Food Facts and
+ * then Jumbo (issue 747); the app asks only the server. An answer is a suggestion that fills the product's form: nothing
+ * is saved by it.
  */
 
 /** `GET /api/products/search?q=`: AH's products for a name, to pick one of; [problems] as in [ProductLookup]. */
@@ -48,7 +49,7 @@ data class ProductLookup(
  */
 @Serializable
 data class FoundProduct(
-    /** What `LabelNutrition.source` keeps once it is saved ([LabelSource]): `ah:61758`, `off:8712800035626`. */
+    /** What `LabelNutrition.source` keeps once it is saved ([LabelSource]): `ah:61758`, `off:8712800035626`, `jumbo:778049ZK`. */
     val source: String,
     val name: String,
     val brand: String? = null,
@@ -108,12 +109,22 @@ object LookupProblem {
 
     /** Open Food Facts would have been asked, but the server has no contact for it (`MEALPLANNER_OPENFOODFACTS_CONTACT`). */
     const val OFF_NOT_CONFIGURED = "off_not_configured"
+
+    /** Jumbo did not answer, or answered in a form that is not understood (issue 747). */
+    const val JUMBO_FAILED = "jumbo_failed"
+
+    /**
+     * Jumbo would have been asked, but the account had the stores asked for as many barcodes this minute as its scans may
+     * (issue 747); try again in a moment.
+     */
+    const val JUMBO_BUSY = "jumbo_busy"
 }
 
 /**
  * Where a label's values came from, as `LabelNutrition.source` keeps it: `ah:<product id>`, `off:<barcode>` or, for a
- * product of the comparison saved from Jumbo (issue 720), `jumbo:<sku>`; followed by `;changed` once a value was changed by
- * hand after the lookup. Text of another form (none is written) reads as null.
+ * product of the comparison saved from Jumbo (issue 720) or a barcode looked up at Jumbo (issue 747), `jumbo:<sku>`;
+ * followed by `;changed` once a value was changed by hand after the lookup. Text of another form (none is written) reads
+ * as null.
  *
  * An app from before `jumbo` (v0.1.20 and older) reads a Jumbo source as text of another form: it counts the food as
  * before, its form says "Values from jumbo:<sku>" as the text stands, and it saves the text back unchanged, without

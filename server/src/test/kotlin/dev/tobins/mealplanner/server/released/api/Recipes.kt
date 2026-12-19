@@ -1,4 +1,4 @@
-// Frozen from v0.1.21 (76b6d43a87810f677f38e1a1e5a3c3c4b67a3c85) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
+// Frozen from v0.1.22 (32609dd76e1655c21f5d35d0d9816682e1a0e631) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
 package dev.tobins.mealplanner.released.api
 
 import kotlinx.serialization.EncodeDefault
@@ -99,18 +99,6 @@ data class RecipeCost(
 
 @Serializable
 data class RatingInput(val rating: Int?)
-
-/**
- * How a recipe was to be generated, a request of the generation that issue 479 removed. It stays while a release whose
- * frozen types have it is supported: `ReleasedAppTest` checks every frozen enum against this module's.
- */
-enum class GenerationMode {
-    /** A recipe that fits the slot and the wish. */
-    PREFERENCE,
-
-    /** Something different from what was eaten lately, built from what is at home and on offer. */
-    TASTE_BREAKER,
-}
 
 /**
  * Body for creating (`POST /api/recipes`) or replacing (`PUT /api/recipes/{id}`) a recipe of mine: one made in the app,
