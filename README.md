@@ -1019,7 +1019,7 @@ instead") is `ingredients/ScanCamera.kt`, which the recipe editor's scan of a pa
   under it, and "Type the number instead", which asks for the digits under the barcode and looks them up as a reading is.
   The camera is asked for on the first press, here; refused or not there, the line says so and the number can still be typed.
 - A barcode is asked of the server (`GET /api/diary/barcode/{code}`). A product the account has opens a sheet over the camera:
-  "Found in your foods", its name, how often it was logged and the amount of last time; less and more (one of a portion, 5 g of
+  "Found in your foods", its name, how often it was logged and the amount of last time (for a food never logged: one piece where its weight is known, else one of its first portion); less and more (one of a portion, 5 g of
   grams), the kcal, what it weighs and its protein; its units (its first portion, grams, its other portions). Back closes the sheet.
 - "Log at 16:00" logs it with the foods waiting as one group (`POST /api/diary/usual`) and returns to the diary, whose bar
   names what was logged with "Undo" for five seconds. "Add, scan next" puts it with the foods waiting, shown at the bottom

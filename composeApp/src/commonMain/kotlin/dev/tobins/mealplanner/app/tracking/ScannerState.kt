@@ -172,15 +172,15 @@ internal class ScannerState(
     }
 
     /**
-     * Opens the sheet of [food] in the amount it was logged in last, when it still has that unit; else one of its first
-     * portion, else the amount a food starts in.
+     * Opens the sheet of [food] in the amount it was logged in last, when it still has that unit; else, as Log food starts
+     * a food never logged: one piece where its weight is known, else one of its first portion, else the amount a food starts in.
      */
     private fun open(food: Ingredient, found: ScannedFood) {
         val lastUnit = found.lastUnit?.takeIf { unit -> food.units.any { portionKey(it) == portionKey(unit) } }
         val last = found.lastAmount?.takeIf { lastUnit != null && it > 0 }
         val (amount, unit) = when {
             last != null && lastUnit != null -> last to lastUnit
-            food.portions.isNotEmpty() -> 1.0 to food.portions.first().name
+            food.gramsPerPiece == null && food.portions.isNotEmpty() -> 1.0 to food.portions.first().name
             else -> startingAmount(food)
         }
         timesLogged = found.timesLogged

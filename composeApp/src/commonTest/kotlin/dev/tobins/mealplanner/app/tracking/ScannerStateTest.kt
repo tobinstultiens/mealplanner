@@ -36,6 +36,13 @@ class ScannerStateTest {
         portions = listOf(Portion("bar", grams = 55.0), Portion("pack", grams = 220.0)),
     )
 
+    /** A pack of wraps of 232 g whose piece weighs 29 g, never logged. */
+    private val wraps = Ingredient(
+        13, "Wraps", null, 29.0, null, null, null, false,
+        label = LabelNutrition(FoodBasis.PER_100_G, Nutrition(300.0, 8.0, 3.0, null, 50.0, 4.0, 7.0, null)),
+        portions = listOf(Portion("pack", grams = 232.0)),
+    )
+
     /** A skyr of 60 kcal in 100 g without a portion. */
     private val skyr = Ingredient(
         13, "Skyr", null, null, null, null, null, false,
@@ -51,6 +58,7 @@ class ScannerStateTest {
 
     private val barCode = "8710000123456"
     private val shakeCode = "8710000777777"
+    private val wrapsCode = "8726900008244"
     private val skyrCode = "8710000654321"
     private val newCode = "8710000999999"
 
@@ -91,6 +99,7 @@ class ScannerStateTest {
                 barCode to ScannedFood(bar, timesLogged = 6, lastAmount = 1.0, lastUnit = "bar"),
                 skyrCode to ScannedFood(skyr),
                 shakeCode to ScannedFood(shake),
+                wrapsCode to ScannedFood(wraps),
             ),
         )
         val said = mutableListOf<String>()
@@ -118,6 +127,18 @@ class ScannerStateTest {
         assertEquals(barCode, screen.state.lastRead)
         assertFalse(screen.state.reading, "nor while the sheet is open")
         assertEquals(emptyList(), screen.new)
+    }
+
+    @Test
+    fun aFoodNeverLoggedWithAPackAndAWeightPerPieceOpensTheSheetAtOnePiece() = runTest {
+        val screen = screen()
+
+        screen.read(wrapsCode)
+        advanceUntilIdle()
+
+        val sheet = screen.state.sheet!!
+        assertEquals("1" to "piece", sheet.text to sheet.unit)
+        assertFalse(sheet.lastTime)
     }
 
     @Test
