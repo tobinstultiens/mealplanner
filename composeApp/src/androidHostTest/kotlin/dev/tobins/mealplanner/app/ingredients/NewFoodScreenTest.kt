@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
@@ -202,6 +203,20 @@ class NewFoodScreenTest {
 
         assertEquals(30.0, saved.single().first.gramsPerPiece)
         assertEquals(232.0, saved.single().first.portions.single().grams)
+    }
+
+    @Test
+    fun theOfferedPieceHasAControlToRemoveItAndUsingItTakesTheRowAway() {
+        show(FoodSource.BARCODE)
+        type("Barcode, 8 to 14 digits", FakeBackend.PACK_OF_PIECES)
+        tap("Look up")
+        waitFor("FOUND AT JUMBO")
+        assertEquals("29", shown("Weight of one piece in g"))
+
+        compose.onNode(hasContentDescription("Remove the piece")).performScrollTo().performClick()
+
+        compose.onAllNodes(hasContentDescription("Remove the piece")).assertCountEquals(0)
+        compose.onAllNodes(hasContentDescription("Weight of one piece in g")).assertCountEquals(0)
     }
 
     @Test

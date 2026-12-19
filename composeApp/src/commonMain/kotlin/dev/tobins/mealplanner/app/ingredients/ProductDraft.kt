@@ -217,13 +217,13 @@ data class ProductDraft(
      * The form filled with what a lookup [found]: its name, its values, each left empty that it does not give, its basis
      * (to be chosen when it does not say: [basisNeeded]) and its source; its pack as a portion named [packName], unless a
      * portion of that name is there; and the weight of one of its pieces ([offeredPiece]), unless the form has a piece
-     * already. The portions there are stay: a lookup only adds. A product without any value ([hasValues]) gives its name,
+     * with a weight already (one removed or emptied is none). The portions there are stay: a lookup only adds. A product without any value ([hasValues]) gives its name,
      * pack and piece only: the values are empty, to be typed, and no source is kept, as none of them comes from it.
      */
     fun filledWith(found: FoundProduct, packName: String, locale: FormatLocale): ProductDraft {
         val pack = found.pack?.takeIf { size -> (size.grams ?: size.ml) != null && portions.none { portionKey(it.name) == portionKey(packName) } }
             ?.let { size -> Portion(packName, grams = size.grams, ml = size.ml).row(nextKey, locale) }
-        val onePiece = piece ?: offeredPiece(found)?.takeIf { original?.gramsPerPiece == null }?.let { pieceRow(it, locale) }
+        val onePiece = piece?.takeIf { it.size.isNotBlank() } ?: offeredPiece(found)?.takeIf { original?.gramsPerPiece == null }?.let { pieceRow(it, locale) }
         val named = copy(name = found.name, portions = portions + listOfNotNull(pack), nextKey = nextKey + if (pack != null) 1 else 0, piece = onePiece)
         if (!found.hasValues) return named.copy(values = emptyMap(), filled = null, basisNeeded = false)
         val ml = found.basis?.let { it == FoodBasis.PER_100_ML }

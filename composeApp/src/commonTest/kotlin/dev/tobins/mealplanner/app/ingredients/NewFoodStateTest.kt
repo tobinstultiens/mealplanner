@@ -1082,6 +1082,57 @@ class NewFoodStateTest {
         assertNull(server.sent.single().gramsPerPiece)
     }
 
+    /** Another pack of pieces: 6 in 240 g, a piece of 40 g. */
+    private val rolls = wraps.copy(source = "jumbo:1", name = "Jumbo Rolls 6 Stuks", pack = PackSize(grams = 240.0), pieces = 6, piece = PackSize(grams = 40.0))
+
+    @Test
+    fun aPieceRemovedIsOfferedAgainByTheNextProductWithPieces() = runTest {
+        val server = FakeServer(ProductLookup(wraps))
+        val screen = screen(server, FoodSource.BARCODE)
+        screen.state.lookUp("8726900008244")
+        advanceUntilIdle()
+
+        screen.state.removePiece()
+        assertNull(screen.state.piece)
+        assertTrue(screen.state.unsaved, "removing the piece is the person's change")
+        server.answer = ProductLookup(rolls)
+        screen.state.lookUp("8712345678906")
+        advanceUntilIdle()
+
+        assertEquals("40", screen.state.piece!!.size)
+    }
+
+    @Test
+    fun aPieceEmptiedIsOfferedAgainByTheNextProductWithPieces() = runTest {
+        val server = FakeServer(ProductLookup(wraps))
+        val screen = screen(server, FoodSource.BARCODE)
+        screen.state.lookUp("8726900008244")
+        advanceUntilIdle()
+
+        screen.state.setPieceSize("")
+        assertTrue(screen.state.unsaved, "emptying the piece is the person's change")
+        server.answer = ProductLookup(rolls)
+        screen.state.lookUp("8712345678906")
+        advanceUntilIdle()
+
+        assertEquals("40", screen.state.piece!!.size)
+    }
+
+    @Test
+    fun aPieceTypedStaysWhenAnotherProductWithPiecesIsLookedUp() = runTest {
+        val server = FakeServer(ProductLookup(wraps))
+        val screen = screen(server, FoodSource.BARCODE)
+        screen.state.lookUp("8726900008244")
+        advanceUntilIdle()
+        screen.state.setPieceSize("31")
+
+        server.answer = ProductLookup(rolls)
+        screen.state.lookUp("8712345678906")
+        advanceUntilIdle()
+
+        assertEquals("31", screen.state.piece!!.size)
+    }
+
     @Test
     fun aPieceChangedByHandStaysWhenTheBarcodeIsForgottenAndOverARecreatedActivity() = runTest {
         val screen = screen(FakeServer(ProductLookup(wraps)), FoodSource.BARCODE)
