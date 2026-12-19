@@ -509,16 +509,23 @@ internal class LogFoodState(
     /**
      * Takes the food that was saved in the new-food form into the catalogue. Saved only, it is picked: one of its portion,
      * when it has one. Saved to be logged ([log], "Save and log", issue 525), it is not picked yet: its amount sheet opens,
-     * with one portion selected where it has one, else 100 g (100 ml for a drink). The sheet's buttons then do what they do
+     * at one piece where it has a weight per piece, else with one portion selected where it has one, else 100 g (100 ml for a drink). The sheet's buttons then do what they do
      * for a food of the search: "Log at" logs it with what was picked before and leaves, "Add to the meal" picks it, and
      * Cancel leaves the food saved and nothing picked, with the search as it was, so that the list shows the food.
      */
     fun adopt(made: Ingredient, log: Boolean = false) {
         catalogue = Load.Ready(ingredients.orEmpty().filterNot { it.id == made.id } + made)
-        val (amount, unit) = made.portions.firstOrNull()?.let { 1.0 to it.name } ?: startingAmountOf(made)
+        val portion = made.portions.firstOrNull()?.let { 1.0 to it.name }
         newFood = null
         scanned = null
-        if (log) sheet = sheetAt(AmountSheetState.Place(made, amount, unit)) else picks += Pick.OfFood(made.id, amount, unit)
+        if (log) {
+            // A food never logged starts as the search starts it: at one piece when its piece weighs something, else at its portion.
+            val (amount, unit) = if (made.gramsPerPiece != null) startingAmountOf(made) else portion ?: startingAmountOf(made)
+            sheet = sheetAt(AmountSheetState.Place(made, amount, unit))
+        } else {
+            val (amount, unit) = portion ?: startingAmountOf(made)
+            picks += Pick.OfFood(made.id, amount, unit)
+        }
     }
 
     /**

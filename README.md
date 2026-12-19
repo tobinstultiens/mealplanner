@@ -1110,7 +1110,7 @@ portion.
 - Only the energy is needed, besides the name; a value left empty is unknown, not zero. A portion left empty is no portion: both
   buttons save the food without one. A name another ingredient has is refused, as the server would.
 - "Save only" saves the food and goes back to the list with it picked. "Save and log" (issue 525) saves it and opens its amount
-  sheet over Log food (the one a food of the search opens, above), with one portion selected where the food has one, else 100 g
+  sheet over Log food (the one a food of the search opens, above), at one piece where the food has a weight per piece, else with one portion selected where it has one, else 100 g
   (100 ml for a drink). "Log at" there logs it, with anything picked before, at the time chosen on Log food and goes back to the
   diary; "Add to the meal" picks it; Cancel leaves the food saved and nothing picked. The same holds whether the food was typed,
   read from a barcode or from a photo of the label, and when the form was opened from the scanner. A failure to save is said on

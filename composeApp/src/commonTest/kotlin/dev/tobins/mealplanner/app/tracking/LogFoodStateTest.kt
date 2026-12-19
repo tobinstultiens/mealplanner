@@ -752,6 +752,17 @@ class LogFoodStateTest {
     }
 
     @Test
+    fun savedToBeLoggedAFoodWithAPackAndAWeightPerPieceOpensItsSheetAtOnePiece() = runTest {
+        val screen = screen(lately())
+        screen.state.loadAll()
+
+        screen.state.adopt(product(70, "Wraps", label(300.0, 8.0), gramsPerPiece = 29.0).copy(portions = listOf(Portion("pack", grams = 232.0))), log = true)
+
+        val sheet = screen.state.sheet!!
+        assertEquals(listOf("1", "piece"), listOf(sheet.text, sheet.unit))
+    }
+
+    @Test
     fun logAtOnTheSheetOfASavedFoodLogsItWithWhatWasPickedBefore() = runTest {
         val screen = screen(lately(), LogFoodState.start("2026-11-18", "13:00"))
         screen.state.loadAll()
