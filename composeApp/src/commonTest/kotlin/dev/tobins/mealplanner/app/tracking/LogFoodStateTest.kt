@@ -924,6 +924,33 @@ class LogFoodStateTest {
     }
 
     @Test
+    fun theSheetOpensAtTheUnitAndAmountLastLoggedOfEachFoodAndAtItsStartTheFirstTime() = runTest {
+        val screen = screen(FakeServer(listOf(skyr, apple, oats, product(4, "Wrap", label(300.0, 8.0), gramsPerPiece = 60.0)), recent = listOf(RecentFood(2, "Apple", 2.0, "piece"), RecentFood(1, "Skyr, plain", 150.0, "g"))))
+        screen.state.loadAll()
+
+        fun opens(name: String) = screen.state.run { openAmount(food(name)); sheet!!.let { listOf(it.text, it.unit, it.lastTime) }.also { closeAmount() } }
+
+        assertEquals(listOf("2", "piece", true), opens("Apple"))
+        assertEquals(listOf("150", "g", true), opens("Skyr, plain"))
+        screen.state.type("wrap")
+        assertEquals(listOf("1", "piece", false), opens("Wrap"), "never logged, with a piece: one piece")
+        screen.state.type("oats")
+        assertEquals(listOf("100", "g", false), opens("Rolled oats"), "never logged, without a piece: as before")
+    }
+
+    @Test
+    fun theSheetOpensAtTheStartWhenTheUnitLastLoggedIsGoneFromTheFood() = runTest {
+        val screen = screen(FakeServer(listOf(skyr, apple), recent = listOf(RecentFood(1, "Skyr, plain", 2.0, "scoop"), RecentFood(2, "Apple", 3.0, "bar"))))
+        screen.state.loadAll()
+
+        screen.state.openAmount(screen.state.food("Skyr, plain"))
+        assertEquals(listOf("100", "g", false), screen.state.sheet!!.let { listOf(it.text, it.unit, it.lastTime) })
+        screen.state.closeAmount()
+        screen.state.openAmount(screen.state.food("Apple"))
+        assertEquals(listOf("1", "piece", false), screen.state.sheet!!.let { listOf(it.text, it.unit, it.lastTime) })
+    }
+
+    @Test
     fun addToTheMealPicksTheAmountEmptiesTheSearchAndClosesTheSheet() = runTest {
         val screen = screen(withBar())
         screen.state.loadAll()

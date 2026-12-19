@@ -1052,7 +1052,10 @@ instead") is `ingredients/ScanCamera.kt`, which the recipe editor's scan of a pa
   list changes with the hour). A usual food is in the amount of last time and shows only there, not again below; a combo is
   the account's combo of that name, and one that is gone is left out. The foods logged lately follow by when they were last
   logged. With nothing usual around the hour there is no section, and the other lists and the search have none.
-- A picked food starts in the amount used last (a food found by the search in the amount it starts in in a recipe). A tap on a
+- A picked food starts in the amount used last (a food found by the search in the amount it starts in in a recipe). The amount
+  sheet opens at the unit and amount the account last logged of that food (issue 764; the foods of the Recent list), and only
+  the first time at one piece where a piece's weight is known, else as before; when that unit is gone from the food (a portion
+  removed) it opens as for the first time. The recipe editor's sheet is unchanged. A tap on a
   food's name opens the amount sheet (`tracking/AmountSheet.kt`, `AmountSheetState.kt`): the amount it shows, selected so that
   the first key replaces it, typed on the sheet's own number keys; grams (millilitres for a drink), the food's portion and a
   piece where its weight is known (issue 755: a pack of wraps saved with its piece is logged as "2 pieces"), where choosing one puts in its usual amount (what the amount weighs, or one portion); the kcal of the amount.
