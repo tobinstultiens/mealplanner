@@ -34,12 +34,18 @@ class Diary(private val store: TrackingStore, private val profiles: Profiles) {
     }
 
     /**
-     * The account's [RECENT_FOODS] foods logged most recently, newest first, each once, in the amount and unit it was
-     * picked in last (logged, or its amount changed). A food gone from the catalogue cannot be logged again and is not
-     * among them.
+     * The account's [RecentFood.LISTED] foods logged most recently, the first of [loggedFoods]: the Recent list of apps
+     * before issue 764, and the diary's part of the foods used lately ([UsedLately]).
      */
-    fun recentFoods(): List<RecentFood> =
-        store.recentFoods(RECENT_FOODS).map { RecentFood(it.ingredientId!!, it.name, it.amount, it.unit) }
+    fun recentFoods(): List<RecentFood> = loggedFoods().take(RecentFood.LISTED)
+
+    /**
+     * Every food the account logged, newest first, each once, in the amount and unit it was picked in last (logged, or its
+     * amount changed), however long ago (issue 764): Log food starts a food's amount sheet there, and lists the first
+     * [RecentFood.LISTED] as Recent. A food gone from the catalogue cannot be logged again and is not among them.
+     */
+    fun loggedFoods(): List<RecentFood> =
+        store.loggedFoods().map { RecentFood(it.ingredientId!!, it.name, it.amount, it.unit) }
 
     /**
      * On how many days from [from] to [until] (both included) each food of the account was logged, by ingredient id; a
@@ -71,9 +77,4 @@ class Diary(private val store: TrackingStore, private val profiles: Profiles) {
         fibreG = fibreG,
         food = loggedFood(),
     )
-
-    private companion object {
-        /** About what a screen lists to pick from at a glance. */
-        const val RECENT_FOODS = 20L
-    }
 }

@@ -1052,8 +1052,8 @@ instead") is `ingredients/ScanCamera.kt`, which the recipe editor's scan of a pa
   list changes with the hour). A usual food is in the amount of last time and shows only there, not again below; a combo is
   the account's combo of that name, and one that is gone is left out. The foods logged lately follow by when they were last
   logged. With nothing usual around the hour there is no section, and the other lists and the search have none.
-- A picked food starts in the amount used last (a food found by the search in the amount it starts in in a recipe). The amount
-  sheet opens at the unit and amount the account last logged of that food (issue 764; the foods of the Recent list), and only
+- A picked food starts in the amount it was logged in last (one never logged in the amount it starts in in a recipe). The
+  amount sheet opens at the unit and amount the account last logged of that food, however long ago (issue 764), and only
   the first time at one piece where a piece's weight is known, else as before; when that unit is gone from the food (a portion
   removed) it opens as for the first time. The recipe editor's sheet is unchanged. A tap on a
   food's name opens the amount sheet (`tracking/AmountSheet.kt`, `AmountSheetState.kt`): the amount it shows, selected so that
@@ -1155,7 +1155,9 @@ two or three foods saved once and logged in one go.
   gone food; changing the combo's foods replaces them with those sent, so a gone food, which cannot be sent, leaves it.
   While the food is there, the combo shows its name now.
 - Recent foods are the 20 foods logged most recently (logged, or their amount changed in the log), newest first, each
-  once, in the amount and unit used last, by the food's name now; a food gone from the catalogue is not among them.
+  once, in the amount and unit used last, by the food's name now; a food gone from the catalogue is not among them. The
+  app takes them from all the foods logged (`logged-foods`), so that a food logged before those 20 still starts at its
+  amount of last time; from a server without that route, from `recent-foods`.
 
 Routes:
 
@@ -1167,7 +1169,12 @@ Routes:
   `DELETE /api/combos/{id}` (204).
 - `POST /api/diary/combos` with `{"date": "2026-11-18", "time": "15:30", "comboId": 3}` (201) logs it and answers the
   `DiaryDay`; without a time it is logged at the time it is logged, as above.
-- `GET /api/diary/recent-foods`: a list of `RecentFood` (`ingredientId`, `name`, `amount`, `unit`).
+- `GET /api/diary/logged-foods` (issue 764): a list of `RecentFood` (`ingredientId`, `name`, `amount`, `unit`), every food
+  the account logged and still has, each once, newest first, in the amount and unit used last however long ago. Log food
+  loads it once: its amount sheets start there, and its first 20 are the Recent list. A server from before it reads
+  `logged-foods` as a day and answers 400 (or 404): the app then asks `recent-foods` as before, and only that for the rest
+  of the session.
+- `GET /api/diary/recent-foods`: the first 20 of `logged-foods`, which apps before issue 764 ask.
 - `GET /api/foods/used-lately` (issue 639): a list of `UsedFood` (`ingredientId`, `name`), at most ten, for the recipe
   editor's search before a word is typed: the foods of the lines of my recipes saved with a food of their own, the recipe saved
   last first and in the order of its lines, then the foods logged lately (as `recent-foods`); each once.

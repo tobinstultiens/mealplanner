@@ -26,7 +26,8 @@ internal interface LogFoodServer : FoodSearchServer {
     /** The account's ingredients, foods and products, which the rows count their numbers from. */
     suspend fun ingredients(): List<Ingredient>
 
-    suspend fun recentFoods(): List<RecentFood>
+    /** Every food the account logged, newest first, in the amount of last time: where its sheet starts; the first are Recent. */
+    suspend fun loggedFoods(): List<RecentFood>
 
     suspend fun combos(): List<Combo>
 
@@ -54,7 +55,7 @@ internal fun ApiClient.logFoodServer(): LogFoodServer {
     val search = api.foodSearchServer()
     return object : LogFoodServer, FoodSearchServer by search {
         override suspend fun ingredients() = api.ingredients()
-        override suspend fun recentFoods() = api.recentFoods()
+        override suspend fun loggedFoods() = api.loggedFoods()
         override suspend fun combos() = api.combos()
         override suspend fun usual(date: String, time: String) = api.usualAround(date, time)
         override suspend fun recipes() = api.rankedRecipes().recipes

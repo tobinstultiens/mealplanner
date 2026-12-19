@@ -42,6 +42,7 @@ import dev.tobins.mealplanner.api.RankedRecipes
 import dev.tobins.mealplanner.api.WeekPicks
 import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.api.RecentFood
+import dev.tobins.mealplanner.api.ScannedFood
 import dev.tobins.mealplanner.api.UsedFood
 import dev.tobins.mealplanner.api.LogFoodsInput
 import dev.tobins.mealplanner.api.TypedEntry
@@ -381,6 +382,50 @@ class AccountsTest {
         assertEquals(listOf(RecentFood(aliceBanana.id, "Banana", 1.0, "piece")), alice.get("/api/diary/recent-foods").body<List<RecentFood>>())
         assertEquals(listOf(bobs), bob.get("/api/combos").body<List<Combo>>())
         assertEquals(emptyList(), bob.get("/api/diary/$date").body<DiaryDay>().groups)
+    }
+
+    /**
+     * Issue 764: the amount a food was logged in last, however long ago, is the account's own. Each account has a banana of
+     * the same barcode; Alice logged hers as 2 pieces and then 21 other foods, Bob his as 150 g, Carol hers never. By the
+     * list of foods logged (where Log food's search takes it) and by the barcode, each gets its own amount or none, and Bob
+     * cannot change Alice's.
+     */
+    @Test
+    fun theAmountAFoodWasLoggedInLastIsTheAccountsOwnHoweverLongAgo() = testApplication {
+        start()
+        val date = "2026-11-16"
+        val barcode = "8710000000005"
+        val accounts = listOf("alice", "bob", "carol").associateWith { name ->
+            val client = clientFor(name)
+            client to client.post("/api/ingredients") { setBody(IngredientInput("Banana", gramsPerPiece = 120.0, barcode = barcode)) }.body<Ingredient>()
+        }
+        val (alice, aliceBanana) = accounts.getValue("alice")
+        val (bob, bobBanana) = accounts.getValue("bob")
+        val (carol, carolBanana) = accounts.getValue("carol")
+        suspend fun HttpClient.log(time: String, vararg foods: MealFoodInput) = post("/api/diary/foods") { setBody(LogFoodsInput(date, time, foods.toList())) }.body<DiaryDay>()
+        suspend fun HttpClient.logged() = get("/api/diary/logged-foods").body<List<RecentFood>>()
+        suspend fun HttpClient.scan() = get("/api/diary/barcode/$barcode").body<ScannedFood>()
+        val aliceEntry = alice.log("08:00", MealFoodInput(aliceBanana.id, 2.0, "piece")).groups.single().entries.single()
+        val others = (1..21).map { alice.post("/api/ingredients") { setBody(IngredientInput("Food $it", gramsPerPiece = 100.0)) }.body<Ingredient>() }
+        alice.log("12:00", *others.map { MealFoodInput(it.id, 1.0, "piece") }.toTypedArray())
+        bob.log("09:00", MealFoodInput(bobBanana.id, 150.0, "g"))
+
+        // Alice's banana is no longer among her recent foods, but she still gets it in the amount of last time.
+        assertEquals(others.reversed().take(20).map { it.id }, alice.get("/api/diary/recent-foods").body<List<RecentFood>>().map { it.ingredientId })
+        assertEquals(RecentFood(aliceBanana.id, "Banana", 2.0, "piece"), alice.logged().last())
+        assertEquals(22, alice.logged().size)
+        assertEquals(Triple(aliceBanana.id, 2.0, "piece"), alice.scan().let { Triple(it.food?.id, it.lastAmount, it.lastUnit) })
+
+        // Bob gets his own, and none of Alice's foods; Carol, who never logged hers, gets none.
+        assertEquals(listOf(RecentFood(bobBanana.id, "Banana", 150.0, "g")), bob.logged())
+        assertEquals(Triple(bobBanana.id, 150.0, "g"), bob.scan().let { Triple(it.food?.id, it.lastAmount, it.lastUnit) })
+        assertEquals(emptyList(), carol.logged())
+        assertEquals(Triple(carolBanana.id, null, null), carol.scan().let { Triple(it.food?.id, it.lastAmount, it.lastUnit) })
+
+        // Bob cannot change the amount of Alice's entry, and so not what she starts at.
+        assertEquals(HttpStatusCode.NotFound, bob.put("/api/diary/entries/${aliceEntry.id}/food") { setBody(MealFoodInput(bobBanana.id, 5.0, "piece")) }.status)
+        assertEquals(RecentFood(aliceBanana.id, "Banana", 2.0, "piece"), alice.logged().last())
+        assertEquals(listOf(RecentFood(bobBanana.id, "Banana", 150.0, "g")), bob.logged())
     }
 
     /**

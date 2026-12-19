@@ -130,20 +130,20 @@ selectGroupNamesOn:
 SELECT id, name FROM foodLogGroup
 WHERE userId = :userId AND name IS NOT NULL AND id IN (SELECT groupId FROM foodLog WHERE userId = :userId AND date = :date);
 
--- The account's foods logged most recently, each once, with the amount and unit of the entry that picked it last, newest
--- first. When a food was picked is compared as a moment (julianday), not as text: `Instant` writes no fraction for a
--- whole second, which as text would sort after a later moment of that second.
-selectRecentFoods:
-SELECT f.ingredientId, i.name, f.amount, f.unit
-FROM foodLog f JOIN ingredient i ON i.id = f.ingredientId AND i.userId = :userId
-WHERE f.userId = :userId AND f.amount IS NOT NULL AND f.unit IS NOT NULL AND f.id = (
-    SELECT last.id FROM foodLog last
-    WHERE last.userId = :userId AND last.ingredientId = f.ingredientId
-    ORDER BY julianday(last.pickedAt) DESC, last.id DESC
-    LIMIT 1
+-- Every food the account logged and still has, each once, with the amount and unit of the entry that picked it last,
+-- newest first (issue 764): what its amount sheet starts at however long ago that was, and the first ones are the foods
+-- logged lately. The newest entry of a food decides, and one without an amount leaves the food out. When a food was
+-- picked is compared as a moment (julianday), not as text: `Instant` writes no fraction for a whole second, which as text
+-- would sort after a later moment of that second. One pass over the account's entries, numbered newest first per food.
+selectLoggedFoods:
+SELECT ingredientId, name, amount, unit FROM (
+    SELECT f.id, f.ingredientId, i.name, f.amount, f.unit, julianday(f.pickedAt) AS picked,
+        row_number() OVER (PARTITION BY f.ingredientId ORDER BY julianday(f.pickedAt) DESC, f.id DESC) AS newest
+    FROM foodLog f JOIN ingredient i ON i.id = f.ingredientId AND i.userId = :userId
+    WHERE f.userId = :userId
 )
-ORDER BY julianday(f.pickedAt) DESC, f.id DESC
-LIMIT :limit;
+WHERE newest = 1 AND amount IS NOT NULL AND unit IS NOT NULL
+ORDER BY picked DESC, id DESC;
 
 -- The account's foods logged from :from to :until (ISO dates, both included), each with on how many of those days it was
 -- logged (issue 475): an entry without a food (typed, a serving of a recipe, a food gone from the catalogue) is none.
@@ -212,7 +212,7 @@ DELETE FROM weight WHERE userId = ? AND date = ?;
 countFoodLogged:
 SELECT count(*) FROM foodLog WHERE userId = :userId AND ingredientId = :ingredientId;
 
--- The amount and unit the account logged its food :ingredientId in last, as selectRecentFoods takes it.
+-- The amount and unit the account logged its food :ingredientId in last, as selectLoggedFoods takes it.
 selectLastOfFood:
 SELECT amount, unit FROM foodLog
 WHERE userId = :userId AND ingredientId = :ingredientId AND amount IS NOT NULL AND unit IS NOT NULL

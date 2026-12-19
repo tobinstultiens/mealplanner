@@ -115,6 +115,13 @@ class ApiClient(
     /** What every call of a feature's package (`PlanCalls.kt`, ...) is made with; they are extensions of this class. */
     internal val http = if (engine == null) HttpClient(setUp) else HttpClient(engine, setUp)
 
+    /**
+     * The routes this server turned out not to have, by path, for as long as this client lives (the session): a call that
+     * falls back to an older route on a server from before a newer one (Log food's `loggedFoods`) then asks only the older
+     * one, not both each time a screen opens.
+     */
+    internal val missingRoutes: MutableSet<String> = mutableSetOf()
+
     fun close() = http.close()
 
     companion object {

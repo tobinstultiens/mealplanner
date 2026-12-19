@@ -49,8 +49,8 @@ internal fun logFoodCatalogue(): List<Ingredient> = listOf(
     Ingredient(307, "Rolled oats", null, null, null, null, null, false, label = label(370.0, 13.0, 10.0)),
 )
 
-/** The foods logged lately, newest first, in the amount they were logged in last. */
-internal val recentFoods = listOf(
+/** The foods logged, newest first, in the amount they were logged in last (all of them fit on Recent). */
+internal val loggedFoods = listOf(
     RecentFood(301, "Protein bar, caramel", 1.0, "bar"),
     RecentFood(302, "Apple", 1.0, "piece"),
     RecentFood(303, "Skyr, plain", 300.0, "g"),
@@ -80,14 +80,14 @@ internal val servingsOfMyRecipes = listOf(
 )
 
 /**
- * `GET /api/diary/recent-foods`, `GET` and `POST /api/combos`, `GET /api/recipes/ranked` and `POST /api/diary/foods`, `/combos`
+ * `GET /api/diary/logged-foods`, `GET` and `POST /api/combos`, `GET /api/recipes/ranked` and `POST /api/diary/foods`, `/combos`
  * and `/recipes`: what the log-food screen asks, and the day a logging answers. A logging adds its entries to the day, at its
  * time; combos made stay.
  */
 internal fun FakeBackend.logFoodRoute(method: String, path: String, sent: String): String? {
     val change = "$method $path $sent".trim()
     return when {
-        path == "/api/diary/recent-foods" -> json.encodeToString(recentFoods)
+        path == "/api/diary/logged-foods" -> json.encodeToString(loggedFoods)
         path == "/api/recipes/ranked" -> json.encodeToString(RankedRecipes("2026-11-16", RecipeOrder.SAVING, servingsOfMyRecipes))
         method == "GET" && path == "/api/combos" -> json.encodeToString(combos.toList())
         method == "POST" && path == "/api/combos" -> {

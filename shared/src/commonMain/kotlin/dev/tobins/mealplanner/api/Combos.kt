@@ -46,11 +46,17 @@ data class ComboFromGroupInput(val groupId: Long, val name: String)
 data class LogComboInput(val date: String, val time: String? = null, val comboId: Long)
 
 /**
- * A food of the account logged lately (`GET /api/diary/recent-foods`), in the [amount] and [unit] it was picked in last,
- * so that it is logged again with one tap. [name] is the food's name now.
+ * A food the account logged, in the [amount] and [unit] it was picked in last, so that it is logged again with one tap and
+ * its amount sheet starts there. [name] is the food's name now. `GET /api/diary/logged-foods` answers every food the account
+ * logged (issue 764), newest first; `GET /api/diary/recent-foods`, which apps before it ask, the first [LISTED] of them.
  */
 @Serializable
-data class RecentFood(val ingredientId: Long, val name: String, val amount: Double, val unit: String)
+data class RecentFood(val ingredientId: Long, val name: String, val amount: Double, val unit: String) {
+    companion object {
+        /** How many foods the Recent list of Log food holds: about what a screen lists to pick from at a glance. */
+        const val LISTED = 20
+    }
+}
 
 /**
  * A food of the account used lately (`GET /api/foods/used-lately`, issue 639): put into one of its recipes or logged in its
