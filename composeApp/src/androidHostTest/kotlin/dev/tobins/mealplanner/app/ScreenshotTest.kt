@@ -575,6 +575,10 @@ enum class Shot(
     COMPARE(heightDp = 1500, shows = "AH Protein wraps", content = { api, _ -> compare(api) }),
     COMPARE_NL(dutch = true, heightDp = 1500, shows = "AH Protein wraps", content = { api, _ -> compare(api) }),
     COMPARE_NL_X2(dutch = true, fontScale = 2.0f, heightDp = 3200, shows = "AH Protein wraps", content = { api, _ -> compare(api) }),
+    // The list as a phone of 411 × 891 dp shows it at twice the font, in English and Dutch (issue 757): the bar at the bottom
+    // keeps to about a sixth of the height, so the list has the rest.
+    COMPARE_X2_PHONE(widthDp = 411, fontScale = 2.0f, heightDp = 891, shows = "AH Protein wraps", content = { api, _ -> compare(api) }),
+    COMPARE_NL_X2_PHONE(dutch = true, widthDp = 411, fontScale = 2.0f, heightDp = 891, shows = "AH Protein wraps", content = { api, _ -> compare(api) }),
     COMPARE_ASKING(
         heightDp = 1100, shows = "Jumbo Low carb wraps", setup = { it.ahComparisonAnswer = java.util.concurrent.CountDownLatch(1) },
         content = { api, _ -> compare(api) },

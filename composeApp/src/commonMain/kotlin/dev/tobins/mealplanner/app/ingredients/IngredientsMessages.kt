@@ -267,6 +267,10 @@ enum class IngredientsMsg(override val english: String, override val dutch: Stri
     COMPARE_NOT_KNOWN("{0} not known", "{0} onbekend"),
     COMPARE_BEST_IN_LIST("{0}, the best in the list", "{0}, de beste van de lijst"),
     COMPARE_TICK("Compare: {0} at {1}", "Vergelijken: {0} bij {1}"),
+    // The bar's hint as it is shown, `{0}` the plus drawn as the rows' (issue 757): short, so that at twice the font it keeps
+    // to two lines on a phone of 411 dp; the last two words are kept together, so neither line ends in one alone.
+    COMPARE_TICK_HINT_SHORT("Compare 2 or 3 with {0}. Green is the\u00A0best.", "Vergelijk 2 of 3 met {0}. Groen is het\u00A0beste."),
+    // The same hint as a screen reader says it, which does not see the plus in it.
     COMPARE_TICK_HINT(
         "Tick two or three with the plus to put them side by side. Green numbers are the best in the list.",
         "Vink er twee of drie aan met de plus om ze naast elkaar te zetten. Groene getallen zijn de beste van de lijst.",

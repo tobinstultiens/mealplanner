@@ -748,7 +748,9 @@ the table, and is never the best. The scan's alternatives open the same sheet an
 products (a row, a product's sheet, the side-by-side table, the scan) has the price per kg beside it, or per litre for a pack
 in millilitres, worked out from the pack (or so many pieces of a known weight); a pack of unknown size shows its price
 alone. "Price" sorts by that price per kg or litre, one without a pack size last, and says per what; a product without
-values is last in every order. The best number of each column among the products with values is green and heavier. Two or three
+values is last in every order. The best number of each column among the products with values is green and heavier. Until two
+are ticked, the bar at the bottom says what the plus and the green are for in two short sentences with the plus drawn in them,
+two lines at most at twice the font on a phone of 411 dp (a screen reader hears it in full); two or three
 ticked open "Side by side" (a fourth tick takes the place of the oldest); a product opened shows its values per 100 g and
 per piece, and "Save to my foods" saves it as one of the account's foods with its values, pack, piece, barcode and the
 product as its source (`ah:<id>`, `jumbo:<sku>`). A product that is one of the account's foods already, saved in an earlier
