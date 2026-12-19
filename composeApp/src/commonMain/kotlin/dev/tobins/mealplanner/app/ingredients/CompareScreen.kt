@@ -544,6 +544,7 @@ private fun Footer(state: CompareState) {
     Row(
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)
             .drawBehind { drawLine(line, Offset.Zero, Offset(size.width, 0f), strokeWidth = 1.dp.toPx()) }
+            .navigationBarsPadding()
             .heightIn(min = 52.dp)
             .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
