@@ -1858,14 +1858,10 @@ raise the patch number of the latest tag (the first release is `0.1.0`), or ente
 `0.2.0`. The version code is derived from it (`1.2.3` → 10203), so later releases install as
 updates. The release's notes are written by `scripts/release-notes.sh`: one line per squash commit
 title since the previous `v*` tag (newest first), without the references at its end (` (#n)`,
-` (Closes #n)`, ` (Refs #n)`, also with several numbers), and only for commits that change a file under
-`composeApp/`, `androidApp/` or `shared/` outside the test source folders, so merges that only change
-tests or only the server are left out. A commit is also left out when its message has a `## App release`
-section whose first line says `not needed` (any case, a leading list dash allowed); `required` and
-`wanted` keep it, and a commit without the section is judged by its files. The pull request's own
-`## App release` line gets into the commit through the repository's squash setting (Settings, General,
-Pull Requests: "pull request title and description"); commits squashed before that setting was changed
-have no such section, so on today's history nothing more is left out. The app shows them under "What's new"
+` (Closes #n)`, ` (Refs #n)`, also with several numbers). The title alone decides: every merged change gets a
+line, also one that only changes the server, except a title that starts with `Internal: ` (a change nobody
+using the app can notice: tests, refactors, tooling) or with `Freeze the API of`. The commit's files and
+body are not read. The app shows them under "What's new"
 where it offers the update; a release without notes is offered without that heading. Only an app that
 already has this feature shows them, so the first release that displays notes is the one after it.
 The script is tested by `scripts/test-release-notes.sh`, which CI runs in the `scripts` job.
