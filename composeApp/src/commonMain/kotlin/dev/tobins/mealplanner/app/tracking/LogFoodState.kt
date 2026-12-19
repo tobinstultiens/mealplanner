@@ -34,6 +34,8 @@ import dev.tobins.mealplanner.app.recipes.startingAmount
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.changeFailureSentence
 import dev.tobins.mealplanner.app.ui.load
+import dev.tobins.mealplanner.nutrition.portionKey
+import dev.tobins.mealplanner.nutrition.units
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -646,13 +648,20 @@ internal class LogFoodState(
 
     private fun pickOf(ingredient: Ingredient): Pick.OfFood = startingAmountOf(ingredient).let { (amount, unit) -> Pick.OfFood(ingredient.id, amount, unit) }
 
-    /** The amount a food starts in when it is picked: the one it was logged in last, else the one a recipe line of it starts in. */
+    /**
+     * The amount a food starts in when it is picked or its sheet opens (issue 764): the one it was logged in last, else the
+     * one a recipe line of it starts in, which is also the start when the unit last used is gone from the food.
+     */
     private fun startingAmountOf(ingredient: Ingredient): Pair<Double, String> =
-        (recent as? Load.Ready)?.value?.firstOrNull { it.ingredientId == ingredient.id }?.let { it.amount to it.unit } ?: startingAmount(ingredient)
+        (recent as? Load.Ready)?.value?.firstOrNull { it.ingredientId == ingredient.id }?.let { inUnitOf(ingredient, it.amount, it.unit) } ?: startingAmount(ingredient)
+
+    /** [amount] of [unit] while [ingredient] still has that unit (its portion or piece may have gone since); else where it starts. */
+    private fun inUnitOf(ingredient: Ingredient, amount: Double, unit: String): Pair<Double, String> =
+        if (ingredient.units.any { portionKey(it) == portionKey(unit) }) amount to unit else startingAmount(ingredient)
 
     private fun recentRows(all: List<Ingredient>, lately: List<RecentFood>): List<LogRow> {
         val byId = all.associateBy { it.id }
-        return lately.mapNotNull { food -> byId[food.ingredientId]?.let { foodRow(it, food.amount, food.unit) } }
+        return lately.mapNotNull { food -> byId[food.ingredientId]?.let { ingredient -> inUnitOf(ingredient, food.amount, food.unit).let { (amount, unit) -> foodRow(ingredient, amount, unit) } } }
     }
 
     /**
@@ -669,7 +678,7 @@ internal class LogFoodState(
     private fun usualRow(food: UsualFood, byId: Map<Long, Ingredient>, saved: List<Combo>, all: List<Ingredient>): LogRow? {
         if (food.combo) return saved.firstOrNull { it.name == food.name }?.let { comboRow(it, all) }
         val item = food.items.singleOrNull() ?: return null
-        return byId[item.ingredientId]?.let { foodRow(it, item.amount, item.unit) }
+        return byId[item.ingredientId]?.let { ingredient -> inUnitOf(ingredient, item.amount, item.unit).let { (amount, unit) -> foodRow(ingredient, amount, unit) } }
     }
 
     /**
