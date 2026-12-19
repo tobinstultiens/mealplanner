@@ -85,6 +85,28 @@ class ProductLookupApiTest {
     }
 
     @Test
+    fun aJumboPackOfPiecesIsAnsweredWithHowManyAndTheWeightOfOne() = testApplication {
+        val http = start()
+        val found = http.get("/api/products/barcode/$JUMBO_MINI_WRAPS") { bearerAuth("t") }.body<ProductLookup>()
+
+        val wraps = found.product!!
+        assertEquals("jumbo:779649ZK", wraps.source)
+        assertEquals(PackSize(grams = 232.0), wraps.pack)
+        assertEquals(8, wraps.pieces)
+        assertEquals(PackSize(grams = 29.0), wraps.piece)
+    }
+
+    @Test
+    fun aPackThatCountsNoPiecesIsAnsweredWithoutAPiece() = testApplication {
+        val http = start()
+        val bottle = http.get("/api/products/barcode/8712800035626") { bearerAuth("t") }.body<ProductLookup>().product!!
+
+        assertEquals(PackSize(ml = 1000.0), bottle.pack)
+        assertNull(bottle.pieces)
+        assertNull(bottle.piece)
+    }
+
+    @Test
     fun theInstalledAppReadsJumbosProductAsFromJumbo() = testApplication {
         val http = start()
         sources.unknownAtAh += JUMBO_ONLY
@@ -93,6 +115,17 @@ class ProductLookupApiTest {
         val found = releasedJson.decodeFromString<ReleasedProductLookup>(text).product!!
         assertEquals(LabelSource.Origin.JUMBO, LabelSource.parse(found.source)!!.origin)
         assertEquals(297.0, found.per100.kcal)
+    }
+
+    @Test
+    fun theInstalledAppReadsAProductWithItsPiecesAsBefore() = testApplication {
+        val http = start()
+        val text = http.get("/api/products/barcode/$JUMBO_MINI_WRAPS") { bearerAuth("t") }.bodyAsText()
+
+        assertTrue("\"piece\"" in text, text)
+        val found = releasedJson.decodeFromString<ReleasedProductLookup>(text).product!!
+        assertEquals(282.0, found.per100.kcal)
+        assertEquals(232.0, found.pack!!.grams)
     }
 
     @Test
@@ -148,5 +181,8 @@ class ProductLookupApiTest {
     private companion object {
         /** Santa Maria's wraps, recorded at AH and at Jumbo with its table; a test that makes AH not know them has them at Jumbo only. */
         const val JUMBO_ONLY = "7311310331276"
+
+        /** Jumbo's own mini wraps, 8 in 232 g, recorded at Jumbo only, as `jumbo-search-tortilla-wraps.json` has them. */
+        const val JUMBO_MINI_WRAPS = "8726900008244"
     }
 }

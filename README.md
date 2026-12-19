@@ -438,7 +438,8 @@ its word. The barcode is asked of the server as the diary's scanner asks it (`GE
 account has no food of it, of the stores (`GET /api/products/barcode/{code}`, AH, Open Food Facts and Jumbo). The account's food, or a store's product
 with its values per 100 g or 100 ml and its kcal, opens the amount sheet below, and nothing is added before "Add to the
 recipe"; a store's product becomes a food of the account only then (`POST /api/ingredients`, as the new-food form fills it:
-its name, values, pack as a portion and the barcode, so the next scan finds it). A barcode that neither finds, or a
+its name, values, pack as a portion, its weight per piece where the store counts its pieces, so that the sheet offers a
+piece, and the barcode, so the next scan finds it). A barcode that neither finds, or a
 product without such values, goes back to the sheet, which says so and offers "New product". The same button is in the
 search of "Another food", whose food found comes back to the row's sheet. A typed amount and food
 (`400 ml kokosmelk`) is read as a pasted line, and once the server has read it (`POST /api/recipes/lines`, so a word linked
@@ -566,7 +567,9 @@ products (server)": what that scan or a word's list stored answers without a cal
 account's scans). Jumbo's product fills the form as AH's does, "Values from Jumbo".
 Filled are the name, per 100 g or per 100 ml, the eight values (each the source does not give, or gives in a form that
 cannot be read, left empty, and the form says which), and the pack's net content as a portion "pack" (of a multi-pack
-its single item, "item") to rename or remove. Under the name the form says "Values from AH" or "Values from Open Food
+its single item, "item") to rename or remove; where the store counts the pack's pieces and gives its weight (8 wraps in
+232 g), the weight of one piece under the portions ("piece", 29 g, issue 755), saved as the product's weight per piece and
+removed with its ×. Under the name the form says "Values from AH" or "Values from Open Food
 Facts" (with the credit and link Open Food Facts' licence asks); a value or the basis changed afterwards makes it
 "Values from AH, changed by hand", which is saved with the product. A product a source has without any value that reads
 (a table per portion only, or AH's without a table) gives its name and pack only: the form says its values are to be
@@ -598,7 +601,8 @@ before anything is asked (400 otherwise): `GET /api/products/search?q=<2 to 80 c
 (`products`: AH's `id`, `name`, `brand`, `netContent` and of a multi-pack `packOf`, its `id` being that of one item);
 `GET /api/products/ah/{id}` (digits; `?packOf=` as the search gave it) and `GET /api/products/barcode/{8 to 14 digits}`
 answer `ProductLookup`: `product` (`source`, `name`, `brand`, `basis`, `per100` with salt as sodium, `unread`, `pack`,
-`packOf`), null when not found, and `problems`, codes of what went wrong at a source (`ah_failed`, `ah_no_table`,
+`packOf`, and since issue 755 `pieces` and `piece`, the pack's pieces and what one weighs, both null unless the store gives
+both, which v0.1.22 ignores), null when not found, and `problems`, codes of what went wrong at a source (`ah_failed`, `ah_no_table`,
 `off_failed`, `off_busy`, `off_not_configured`, and since issue 747 `jumbo_failed` and `jumbo_busy`, the account's scans of
 the minute used up; an app takes one it does not know as a problem, as v0.1.21 does these two). A source failing is in
 `problems`, never a failed request. Open Food Facts is asked at most 15 times a minute for the whole server; beyond that
@@ -1048,8 +1052,8 @@ instead") is `ingredients/ScanCamera.kt`, which the recipe editor's scan of a pa
   logged. With nothing usual around the hour there is no section, and the other lists and the search have none.
 - A picked food starts in the amount used last (a food found by the search in the amount it starts in in a recipe). A tap on a
   food's name opens the amount sheet (`tracking/AmountSheet.kt`, `AmountSheetState.kt`): the amount it shows, selected so that
-  the first key replaces it, typed on the sheet's own number keys; grams (millilitres for a drink) or the food's portion (or a
-  piece), where choosing one puts in its usual amount (what the amount weighs, or one portion); the kcal of the amount.
+  the first key replaces it, typed on the sheet's own number keys; grams (millilitres for a drink), the food's portion and a
+  piece where its weight is known (issue 755: a pack of wraps saved with its piece is logged as "2 pieces"), where choosing one puts in its usual amount (what the amount weighs, or one portion); the kcal of the amount.
   "Add to the meal" picks it in that amount; "Log at 16:00" logs it with what was picked before and goes back to the diary.
   Both stay off at 0 and above what a food may weigh (`MealFoodInput.MAX_GRAMS`, 5000 g, which the server refuses). The sheet
   and its dimming are drawn over the whole app, the bottom bar too (`ui/Overlay.kt`).
@@ -1092,7 +1096,9 @@ portion.
 - The barcode field's text goes with a new food from every tab, looked up or not: a valid one (8 to 14 digits) is saved with it, one that is not says "A barcode has 8 to 14 digits." on the tab in view and keeps Save off until it is fixed or cleared.
 - Barcode: the digits are typed and "Look up" asks the server, which asks AH, then Open Food Facts, then Jumbo (see "Looking a product up");
   in the Android app on a phone with a camera "Scan barcode" reads them with the camera (see "Scanning a barcode"). What is found
-  fills the form, with the pack as the portion unless one was typed; a barcode no source knows says so ("AH, Jumbo and Open Food
+  fills the form, with the pack as the portion unless one was typed, and under it one piece ("piece = 29 g") where the store
+  counts the pack's pieces and gives its weight (issue 755; see "Looking a product up"), saved as the food's weight per piece
+  and left out when its field is emptied; a barcode no source knows says so ("AH, Jumbo and Open Food
   Facts have no values for this barcode") and offers "Type the label". The values a source gave in a form that cannot be read stay empty and have the outline of "check this" with a line
   naming them, until each is typed over. Values without a stated basis wait for a choice of per 100 g or per 100 ml; for a drink
   typed by hand, "Per 100 ml instead" next to the heading changes the basis, and the portion's weight to millilitres.

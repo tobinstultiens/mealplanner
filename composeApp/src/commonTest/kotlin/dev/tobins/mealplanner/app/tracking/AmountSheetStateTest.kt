@@ -127,6 +127,28 @@ class AmountSheetStateTest {
         assertEquals(listOf("g", "bar"), sheet(bar, 1.0, "bar").units)
     }
 
+    /** Jumbo's mini wraps saved from a scan (issue 755): 282 kcal in 100 g, the pack of 232 g and a piece of 29 g. */
+    private val wraps = Ingredient(
+        4, "Mini wraps", null, 29.0, null, null, null, false,
+        label = LabelNutrition(FoodBasis.PER_100_G, Nutrition(282.0, 9.2, 5.4, 1.2, 46.0, 1.5, 6.2, 204.0)),
+        portions = listOf(Portion("pack", grams = 232.0)),
+    )
+
+    @Test
+    fun aFoodWithAPortionAndAPieceOffersBothAndTwoPiecesCountTheirWeight() {
+        val sheet = sheet(wraps, 1.0, "pack")
+        assertEquals(listOf("g", "pack", "piece"), sheet.units)
+
+        sheet.choose("piece")
+        sheet.press('2')
+
+        assertEquals(58.0, sheet.weight)
+        assertEquals(164, sheet.kcal, "282 kcal in 100 g, of 58 g")
+        // The scanner's sheet has it after the portions.
+        val scanned = AmountSheetState(AmountSheetState.Place(wraps, 1.0, "pack", everyPortion = true))
+        assertEquals(listOf("pack", "g", "piece"), scanned.units)
+    }
+
     @Test
     fun changingBetweenGramsAndThePortionPutsInItsUsualAmountSelectedAndKeepsTheKcalRight() {
         val sheet = sheet(bar, 1.0, "bar")

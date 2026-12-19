@@ -18,8 +18,8 @@ import kotlin.math.roundToInt
 /**
  * What the amount sheet of `docs/design/log-ux/Search.dc.html` shows and changes (issue 521): the amount of one [food] in
  * one of its units, typed on the sheet's own number keys. It opens with the amount it is given, selected, so that the first
- * key replaces it and a later key adds to it. The units are grams (millilitres for a drink) and the food's portion; choosing
- * one puts in that unit's usual amount, selected again. The kcal follow every key.
+ * key replaces it and a later key adds to it. The units are grams (millilitres for a drink), the food's portion and its
+ * piece; choosing one puts in that unit's usual amount, selected again. The kcal follow every key.
  *
  * The sheet is the same wherever an amount of a food is asked (Log food, an entry of the diary, a scanned product and a new
  * food); what its buttons do is the caller's, which reads [amount] and [unit].
@@ -74,8 +74,9 @@ class AmountSheetState(place: Place, private val decimal: Char = FormatLocale.En
     val amount: Double? get() = typed.toDoubleOrNull()?.takeIf { it > 0 }
 
     /**
-     * The base unit of the food (millilitres for a drink counted per 100 ml, else grams), then its portion, then the unit it
-     * opened in when that is another one. In the scanner's form ([Place.everyPortion]) a food with portions has them all,
+     * The base unit of the food (millilitres for a drink counted per 100 ml, else grams), then its portion, then a piece
+     * when a piece's weight is known (a pack of wraps saved with its piece, issue 755: logged as "2 pieces"), then the unit
+     * it opened in when that is another one. In the scanner's form ([Place.everyPortion]) a food with portions has them all,
      * the first one before the base unit.
      */
     val units: List<String> = buildList {
@@ -88,6 +89,7 @@ class AmountSheetState(place: Place, private val decimal: Char = FormatLocale.En
             add(baseUnit(food))
             portionUnit(food)?.let(::add)
         }
+        if (food.gramsPerPiece != null && PIECE !in this) add(PIECE)
         if (none { portionKey(it) == portionKey(startUnit) } && food.units.any { portionKey(it) == portionKey(startUnit) }) add(startUnit)
     }
 

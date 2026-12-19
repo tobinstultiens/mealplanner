@@ -748,6 +748,31 @@ class RecipeEditorStateTest {
     }
 
     @Test
+    fun aStoresPackOfPiecesIsAddedPerPieceAndItsFoodKeepsTheWeightOfOne() = runTest {
+        val screen = adding()
+        // Jumbo's mini wraps as the barcode lookup gives them (issue 755): 8 in 232 g.
+        screen.server.storeBarcodes["8726900008244"] = ProductLookup(
+            FoundProduct(
+                "jumbo:779649ZK", "Mini wraps", "Jumbo", FoodBasis.PER_100_G, Nutrition(282.0, 9.2, 5.4, 1.2, 46.0, 1.5, 6.2, 204.0),
+                pack = PackSize(grams = 232.0), pieces = 8, piece = PackSize(grams = 29.0),
+            ),
+        )
+        screen.state.load()
+        screen.scanning(word = "wra")
+        screen.state.scanned("8726900008244")
+        advanceUntilIdle()
+
+        val chip = screen.state.amount!!.chips.single { it.name == PIECE }
+        assertEquals(29.0, chip.weight)
+        screen.state.changeAmount { it.choosing(chip) }
+        screen.state.confirmAmount()
+        advanceUntilIdle()
+
+        assertEquals(29.0, screen.server.made.single().gramsPerPiece)
+        assertEquals(listOf("1", PIECE), screen.state.draft.rows.single().let { listOf(it.amount, it.unit) })
+    }
+
+    @Test
     fun aBarcodeNobodyKnowsAddsNothingAndTheSearchSaysSoWithItsWordKept() = runTest {
         val screen = adding()
         // A store's product without values cannot be counted either.

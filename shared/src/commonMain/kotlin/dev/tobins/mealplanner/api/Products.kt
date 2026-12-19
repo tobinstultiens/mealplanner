@@ -60,6 +60,13 @@ data class FoundProduct(
     val pack: PackSize? = null,
     /** Of a multi-pack sold as one: how many items it holds; the values and [pack] are those of one item. */
     val packOf: Int? = null,
+    /**
+     * How many pieces the pack holds and what one weighs or holds (issue 755), as the comparison reads them
+     * ([ComparedProduct.pieces]): `8` and `29 g` of 8 wraps in 232 g. Both null unless the store's pack says both; of a
+     * multi-pack each item is a piece. AH and Jumbo give them, Open Food Facts does not. Later than v0.1.22, which ignores them.
+     */
+    val pieces: Int? = null,
+    val piece: PackSize? = null,
 )
 
 /** Whether the source gave any of the eight values. */

@@ -118,7 +118,11 @@ class NewFoodStateTest {
 
     /** The form as Log food opens it after a scan nobody knows the barcode of: [NewFoodState.startWith] looks it up. */
     private fun TestScope.openedFromTheScanner(barcode: String, answer: ProductLookup = ProductLookup()): NewFoodState =
-        screen(FakeServer(answer), FoodSource.TYPED).state.also { it.startWith(barcode); advanceUntilIdle() }
+        openedFromTheScannerWith(FakeServer(answer), barcode)
+
+    /** As [openedFromTheScanner], with [server] answering, to see what it is sent. */
+    private fun TestScope.openedFromTheScannerWith(server: FakeServer, barcode: String): NewFoodState =
+        screen(server, FoodSource.TYPED).state.also { it.startWith(barcode); advanceUntilIdle() }
 
     @Test
     fun onlyATypedBarcodeIsUnsavedButDoesNotSayWhatIsMissing() = runTest {
@@ -988,6 +992,84 @@ class NewFoodStateTest {
         screen.state.forgetBarcode()
 
         assertEquals("10", screen.state.draft.value(LabelValue.CARBS))
+    }
+
+    // --- The weight of one piece (issue 755)
+
+    /** Jumbo's mini wraps as the barcode lookup gives them: 8 in 232 g, a piece of 29 g. */
+    private val wraps = FoundProduct(
+        source = "jumbo:779649ZK", name = "Jumbo Mini Tortilla Volkoren 8 Stuks", basis = FoodBasis.PER_100_G,
+        per100 = Nutrition(kcal = 282.0, proteinG = 9.2, fatG = 5.4, saturatedFatG = 1.2, carbsG = 46.0, sugarG = 1.5, fibreG = 6.2, sodiumMg = 204.0),
+        pack = PackSize(grams = 232.0), pieces = 8, piece = PackSize(grams = 29.0),
+    )
+
+    @Test
+    fun aScannedPackOfPiecesOffersOnePieceNextToThePackAndSavesItsWeight() = runTest {
+        val server = FakeServer(ProductLookup(wraps))
+        val state = openedFromTheScannerWith(server, "8726900008244")
+
+        assertEquals(listOf("pack" to "232"), state.draft.portions.map { it.name to it.size })
+        assertEquals("29", state.piece!!.size)
+        state.save(log = true)
+        advanceUntilIdle()
+
+        val sent = server.sent.single()
+        assertEquals(29.0, sent.gramsPerPiece)
+        assertEquals(listOf(Portion("pack", grams = 232.0)), sent.portions)
+    }
+
+    @Test
+    fun thePieceCanBeChangedOrEmptiedBeforeSaving() = runTest {
+        val server = FakeServer(ProductLookup(wraps))
+        val state = openedFromTheScannerWith(server, "8726900008244")
+
+        state.setPieceSize("abc")
+        assertEquals(NumberProblem.NOT_A_NUMBER, state.pieceSizeProblem)
+        assertFalse(state.canSave)
+        state.setPieceSize("30")
+        state.save(log = false)
+        advanceUntilIdle()
+        assertEquals(30.0, server.sent.last().gramsPerPiece)
+
+        val again = FakeServer(ProductLookup(wraps))
+        val emptied = openedFromTheScannerWith(again, "8726900008244")
+        emptied.setPieceSize("")
+        assertNull(emptied.pieceSizeProblem)
+        emptied.save(log = false)
+        advanceUntilIdle()
+        assertNull(again.sent.single().gramsPerPiece)
+    }
+
+    @Test
+    fun aPackWithoutPiecesIsFilledAsBeforeAndAnotherBarcodeTakesThePieceAway() = runTest {
+        val server = FakeServer(ProductLookup(wraps))
+        val screen = screen(server, FoodSource.BARCODE)
+        screen.state.lookUp("8726900008244")
+        advanceUntilIdle()
+
+        server.answer = ProductLookup(bar)
+        screen.state.lookUp("8712345678906")
+        advanceUntilIdle()
+
+        assertNull(screen.state.piece)
+        screen.state.save(log = false)
+        advanceUntilIdle()
+        assertNull(server.sent.single().gramsPerPiece)
+    }
+
+    @Test
+    fun aPieceChangedByHandStaysWhenTheBarcodeIsForgottenAndOverARecreatedActivity() = runTest {
+        val screen = screen(FakeServer(ProductLookup(wraps)), FoodSource.BARCODE)
+        screen.state.lookUp("8726900008244")
+        advanceUntilIdle()
+        screen.state.setPieceSize("31")
+
+        val place = Json.decodeFromString(NewFoodState.Place.serializer(), Json.encodeToString(NewFoodState.Place.serializer(), screen.state.place))
+        val again = NewFoodState(FakeServer(ProductLookup()), this, { Strings.English }, emptyList(), { _, _ -> }, {}, place)
+        assertEquals("31", again.piece!!.size)
+
+        again.forgetBarcode()
+        assertEquals("31", again.piece!!.size, "typed, it is the person's")
     }
 
     // --- A photo of the label (issue 470)

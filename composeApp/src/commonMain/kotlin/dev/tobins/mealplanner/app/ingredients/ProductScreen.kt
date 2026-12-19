@@ -81,8 +81,9 @@ import dev.tobins.mealplanner.app.ui.AppTextField
  * portion the product had asks first, as recipes with a line in it stop counting that line.
  *
  * At its top a product is looked up (issue 354): a name is searched at AH and one of what it finds picked, a barcode is
- * looked up at once (at Open Food Facts when AH cannot answer it). That fills the form, with its source shown and its pack
- * as a portion, and says what the source did not give or could not answer; nothing is saved until Save. A new product
+ * looked up at once (at Open Food Facts when AH cannot answer it). That fills the form, with its source shown, its pack
+ * as a portion and the weight of one of its pieces where the store counts them (issue 755), and says what the source did
+ * not give or could not answer; nothing is saved until Save. A new product
  * starts with [name], in its name and in the lookup's field. A name that another ingredient of [catalogue] has is said at
  * the name, as the server would refuse it. A new product with a [barcode] is saved with it (the recipe editor's, after a scan
  * nobody knew), which the form does not show; a save the server refuses is said as any failed save, and the form stays.
@@ -244,6 +245,9 @@ fun ProductScreen(
                         onRemove = { draft = draft.removingPortion(row.key) },
                     )
                 }
+            }
+            draft.piece?.let { piece ->
+                PieceField(piece, enabled, onChange = { draft = draft.changingPiece(it) }, onRemove = { draft = draft.removingPiece() })
             }
             TextButton(onClick = { draft = draft.addingPortion() }, enabled = enabled) { Text(t(IngredientsMsg.ADD_PORTION)) }
         }
@@ -408,6 +412,33 @@ internal fun numberProblemText(problem: NumberProblem, needed: String, t: String
     NumberProblem.NOT_A_NUMBER -> t(IngredientsMsg.PRODUCT_NOT_A_NUMBER)
     NumberProblem.NEGATIVE -> t(IngredientsMsg.PRODUCT_NEGATIVE)
     NumberProblem.ZERO -> t(IngredientsMsg.PORTION_SIZE_ZERO)
+}
+
+/**
+ * The weight of one piece a lookup offered (issue 755), as a portion is drawn: the word, which is the unit's and is not
+ * typed, with the way to remove it, and under it the weight in grams. Emptied, the product is saved without it.
+ */
+@Composable
+private fun PieceField(piece: PieceRow, enabled: Boolean, onChange: (String) -> Unit, onRemove: () -> Unit) {
+    val t = LocalStrings.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(t(IngredientsMsg.PORTION_PIECE), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        BarAction(AppIcons.Close, t(IngredientsMsg.REMOVE_PIECE), onRemove, enabled = enabled)
+    }
+    Row(Modifier.padding(start = 24.dp, bottom = Spacing.Related), verticalAlignment = Alignment.Top) {
+        val problem = piece.sizeProblem
+        AppTextField(
+            piece.size, onChange,
+            label = { Text(t(IngredientsMsg.PIECE_WEIGHT, "g")) },
+            isError = problem != null,
+            // Never "needed": an empty weight is no piece.
+            supportingText = problem?.let { { Text(numberProblemText(it, "", t)) } },
+            enabled = enabled,
+            singleLine = true,
+            keyboardOptions = Typing.Plain.copy(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+            modifier = Modifier.weight(1f),
+        )
+    }
 }
 
 /**

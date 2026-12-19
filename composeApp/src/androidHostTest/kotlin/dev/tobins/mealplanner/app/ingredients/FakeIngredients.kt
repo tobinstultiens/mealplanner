@@ -18,6 +18,7 @@ import dev.tobins.mealplanner.app.FakeBackend.Companion.AH_WITHOUT_TABLE
 import dev.tobins.mealplanner.app.FakeBackend.Companion.FIBRE_UNREAD
 import dev.tobins.mealplanner.app.FakeBackend.Companion.OFF_WITHOUT_BASIS
 import dev.tobins.mealplanner.app.FakeBackend.Companion.OFF_WITHOUT_VALUES
+import dev.tobins.mealplanner.app.FakeBackend.Companion.PACK_OF_PIECES
 import dev.tobins.mealplanner.nutrition.NutritionCalculator
 import dev.tobins.mealplanner.nutrition.Salt
 import dev.tobins.mealplanner.recipes.IngredientLine
@@ -53,8 +54,8 @@ internal fun FakeBackend.productSearch(text: String): ProductSearch =
 
 /**
  * `GET /api/products/ah/{id}` and `GET /api/products/barcode/{code}`: [optimel] by its id or barcode; by made-up
- * barcodes, a protein bar of AH whose fibre cannot be read, a product of AH without a table, one of Open Food Facts without values (per portion only) and one of Open
- * Food Facts whose values do not say per what; nothing else.
+ * barcodes, a protein bar of AH whose fibre cannot be read, a product of AH without a table, one of Open Food Facts without values (per portion only), one of Open
+ * Food Facts whose values do not say per what, and Jumbo's wraps with their pieces; nothing else.
  */
 internal fun FakeBackend.productLookup(by: String, key: String): ProductLookup = when {
     !productSourceAnswers -> ProductLookup(problems = listOf(LookupProblem.AH_FAILED))
@@ -67,6 +68,12 @@ internal fun FakeBackend.productLookup(by: String, key: String): ProductLookup =
         FoundProduct(
             "ah:41", "Protein bar, caramel", "Brand", FoodBasis.PER_100_G, Nutrition(360.0, 36.0, 12.0, 5.0, 31.0, 4.2, null, Salt.sodiumMg(0.4)),
             unread = listOf("fibreG"), pack = PackSize(grams = 55.0),
+        ),
+    )
+    by == "barcode" && key == PACK_OF_PIECES -> ProductLookup(
+        FoundProduct(
+            "jumbo:779649ZK", "Jumbo Mini Tortilla Volkoren 8 Stuks", "Jumbo", FoodBasis.PER_100_G,
+            Nutrition(282.0, 9.2, 5.4, 1.2, 46.0, 1.5, 6.2, Salt.sodiumMg(0.51)), pack = PackSize(grams = 232.0), pieces = 8, piece = PackSize(grams = 29.0),
         ),
     )
     by == "barcode" && key == OFF_WITHOUT_BASIS ->

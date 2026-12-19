@@ -154,6 +154,24 @@ class NewFoodScreenTest {
     }
 
     @Test
+    fun aPackOfPiecesOffersOnePieceUnderThePackAndSavesItsWeight() {
+        show(FoodSource.BARCODE)
+
+        type("Barcode, 8 to 14 digits", FakeBackend.PACK_OF_PIECES)
+        tap("Look up")
+        waitFor("FOUND AT JUMBO")
+
+        assertEquals("232", shown("Portion size in g"))
+        assertEquals("29", shown("Weight of one piece in g"))
+        type("Weight of one piece in g", "30")
+        press("Save only")
+        compose.waitUntil(timeoutMillis = 10_000) { saved.isNotEmpty() }
+
+        assertEquals(30.0, saved.single().first.gramsPerPiece)
+        assertEquals(232.0, saved.single().first.portions.single().grams)
+    }
+
+    @Test
     fun aTypedBarcodeIsLookedUpAsAScannedOneIs() {
         show(FoodSource.BARCODE)
 

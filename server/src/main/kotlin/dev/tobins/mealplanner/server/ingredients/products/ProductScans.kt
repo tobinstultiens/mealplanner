@@ -177,12 +177,12 @@ class ProductScans(
 
     /**
      * [this] store's product as the label lookup gives one ([FoundProduct]), its source the one a food saved from it keeps
-     * ([LabelSource.ofProduct]) and its pack the one a comparison's product is saved with; null when its id is not of its
-     * store's form.
+     * ([LabelSource.ofProduct]) and its pack and pieces the ones a comparison's product is saved with (issue 755); null when
+     * its id is not of its store's form.
      */
     private fun ComparedProduct.found(): FoundProduct? {
         val source = LabelSource.ofProduct(store, id) ?: return null
-        return FoundProduct(source.toString(), name, brand, basis, per100, pack = pack)
+        return FoundProduct(source.toString(), name, brand, basis, per100, pack = pack, pieces = pieces, piece = piece)
     }
 
     companion object {

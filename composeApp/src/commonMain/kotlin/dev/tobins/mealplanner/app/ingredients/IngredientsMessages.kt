@@ -115,6 +115,11 @@ enum class IngredientsMsg(override val english: String, override val dutch: Stri
     PORTION_PACK("pack", "verpakking"),
     PORTION_ITEM("item", "los stuk"),
 
+    // The weight of one piece a lookup offers next to the pack (issue 755), saved as the food's piece: the diary's word for it.
+    PORTION_PIECE("piece", "stuk"),
+    PIECE_WEIGHT("Weight of one piece in {0}", "Gewicht van één stuk in {0}"),
+    REMOVE_PIECE("Remove the piece", "Het stuk verwijderen"),
+
     // --- The new-food form (issue 469)
     NEW_FOOD("New food", "Nieuw product"),
     EDIT_FOOD("Edit food", "Product wijzigen"),

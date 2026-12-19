@@ -107,8 +107,9 @@ import dev.tobins.mealplanner.nutrition.LabelReading
  * leaves, after asking when something was typed. A new food starts as [source] says, with [name] typed in.
  *
  * Only the energy is needed; a value left empty is unknown, not zero. A value a source could not read has the outline of
- * "check this" until it is typed over. A barcode is looked up at AH, then at Open Food Facts, and fills the form; one neither
- * knows leads on to the label. Where there is a [scanner] (the Android app on a phone with a camera) the barcode can be scanned;
+ * "check this" until it is typed over. A barcode is looked up at AH, then at Open Food Facts, and fills the form, with the
+ * weight of one piece under the portion where the store counts the pack's pieces (issue 755); one neither knows leads on
+ * to the label. Where there is a [scanner] (the Android app on a phone with a camera) the barcode can be scanned;
  * elsewhere it is typed. Where there is a [photos] reader (the same) the table on the pack can be photographed and is read on
  * the phone (issue 470); the browser has no photo, so its source control has two entries.
  *
@@ -639,7 +640,10 @@ private fun ValueBox(
     }
 }
 
-/** The portion's name and size on the quiet fill, and under them what one portion counts. */
+/**
+ * The portion's name and size on the quiet fill, under them the weight of one piece where a lookup offered one (issue 755),
+ * and under those what one portion counts.
+ */
 @Composable
 private fun PortionCard(state: NewFoodState) {
     val t = LocalStrings.current
@@ -660,10 +664,29 @@ private fun PortionCard(state: NewFoodState) {
                     Text(numberProblemText(it, t(IngredientsMsg.PORTION_SIZE_NEEDED, state.portionUnit), t), style = text(12), color = colors.error)
                 }
             }
+            state.piece?.let { PieceLine(it, state) }
             HorizontalDivider(color = MaterialTheme.appColors.divider)
             Counted(state)
         }
     }
+}
+
+/**
+ * The weight of one piece as the portion's line has its size: "piece = 29 g", the word being the unit's, which is not
+ * typed. Emptied, the food is saved without it; what is wrong with the weight is said under it.
+ */
+@Composable
+private fun PieceLine(piece: PieceRow, state: NewFoodState) {
+    val t = LocalStrings.current
+    val colors = MaterialTheme.colorScheme
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(t(IngredientsMsg.PORTION_PIECE), Modifier.weight(1f).padding(horizontal = 12.dp), style = text(16))
+        Text("=", style = text(15), color = colors.onSurfaceVariant)
+        PortionField(piece.size, state::setPieceSize, t(IngredientsMsg.PIECE_WEIGHT, "g"), "g", !state.saving, Modifier.width(84.dp), decimal = true, weight = FontWeight.Bold)
+        Text("g", style = text(15), color = colors.onSurfaceVariant)
+    }
+    // Never "needed": an empty weight is no piece.
+    state.pieceSizeProblem?.let { Text(numberProblemText(it, "", t), style = text(12), color = colors.error) }
 }
 
 private fun portionNameText(problem: PortionNameProblem, name: String, t: Strings): String = when (problem) {

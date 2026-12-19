@@ -481,6 +481,9 @@ class FakeBackend(
         /** AH has it as a protein bar of 55 g, its fibre given in a form that cannot be read. */
         const val FIBRE_UNREAD = "8712345678906"
 
+        /** Jumbo has it as its mini wraps, 8 in 232 g: a piece of 29 g (issue 755). */
+        const val PACK_OF_PIECES = "8726900008244"
+
         /** An access token every call answers 401 to. */
         const val REFUSED_TOKEN = "refused-token"
 

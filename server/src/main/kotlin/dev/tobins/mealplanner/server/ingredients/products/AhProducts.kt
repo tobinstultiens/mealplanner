@@ -168,9 +168,10 @@ object AhProductReader {
     /**
      * The product of a GraphQL answer with its table per 100 g or 100 ml, salt as sodium; null for `data: null`, which is
      * how AH answers an id it does not have. A product without such a table (a bundle, one per portion only) comes with
-     * no basis and no values: a table on another basis is not converted.
+     * no basis and no values: a table on another basis is not converted. Its pieces are read as [values] reads them, by
+     * the product's own title (issue 755).
      */
-    fun product(body: String, packOf: Int? = null): FoundProduct? = read(body, packOf)?.first
+    fun product(body: String, packOf: Int? = null): FoundProduct? = read(body, packOf, title = null)?.first
 
     /**
      * The values of a GraphQL answer as a comparison keeps them (issue 678): [product]'s table, and its pack with the
@@ -178,12 +179,15 @@ object AhProductReader {
      * the answer being one item's, each item is a piece. An id AH does not have (`data: null`) gives none.
      */
     fun values(body: String, title: String, packOf: Int?): ProductValues {
-        val (product, packTexts) = read(body, packOf) ?: return ProductValues.NONE
-        return ProductValues(product.basis, product.per100, piecesOf(packTexts, title, packOf))
+        val (product, pieces) = read(body, packOf, title) ?: return ProductValues.NONE
+        return ProductValues(product.basis, product.per100, pieces)
     }
 
-    /** [product]'s answer with the texts of its pack, its net contents first: what [product] and [values] read. */
-    private fun read(body: String, packOf: Int?): Pair<FoundProduct, List<String>>? {
+    /**
+     * [product]'s answer with the pieces of its pack ([piecesOf]: its net contents, then its pack size, and [title], else
+     * the product's own): what [product] and [values] read, so that a lookup and a comparison count the same pieces.
+     */
+    private fun read(body: String, packOf: Int?, title: String?): Pair<FoundProduct, Pieces>? {
         val answer = json.parseToJsonElement(body).jsonObject
         check("data" in answer) { "AH's GraphQL answer has no data: ${answer["errors"] ?: body.take(200)}" }
         val product = answer["data"].objectOrNull()?.get("product").objectOrNull() ?: return null
@@ -196,17 +200,21 @@ object AhProductReader {
         val values = table?.let(::values)
         val packTexts = netContents + listOfNotNull(product.text("salesUnitSize"))
         val pack = packOf(packTexts)
+        val name = product.text("title") ?: error("AH's product has no title")
+        val pieces = piecesOf(packTexts, title ?: name, packOf)
         val found = FoundProduct(
             source = LabelSource(LabelSource.Origin.AH, id.toString()).toString(),
-            name = product.text("title") ?: error("AH's product has no title"),
+            name = name,
             brand = product.text("brand"),
             basis = table?.text("basisQuantity")?.let(::basisOf),
             per100 = values?.first ?: NO_VALUES,
             unread = values?.second.orEmpty(),
             pack = if (packOf != null) pack?.copy(single = true) else pack,
             packOf = packOf,
+            pieces = pieces.count,
+            piece = pieces.piece,
         )
-        return found to packTexts
+        return found to pieces
     }
 
     /** The eight values of a table, by their GS1 nutrient codes, and the names of those given that did not read. */

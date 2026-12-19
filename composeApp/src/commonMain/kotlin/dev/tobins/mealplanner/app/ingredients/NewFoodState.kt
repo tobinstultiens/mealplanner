@@ -100,7 +100,8 @@ internal data class PortionNumbers(val kcal: Long?, val proteinG: Long?, val car
  * tells it what the person did. A plain class in the screen's own [scope], with [Place] saved for a re-created activity.
  *
  * The food is a [ProductDraft] (the product form's model, so a food saved here is the same kind of product): its name, six
- * values per 100 g or 100 ml, and one portion. A value left empty is unknown, not zero. A barcode is looked up with
+ * values per 100 g or 100 ml, one portion, and the weight of one piece where a lookup offered one (issue 755). A value
+ * left empty is unknown, not zero. A barcode is looked up with
  * [lookUp] and its answer fills the form; one that neither AH nor Open Food Facts knows [offersLabel]. A value a source
  * could not read is in [toCheck] until it is typed over. [save] makes the product, and [onSaved] gets it with whether it
  * is to be logged ("Save and log", issue 525: the caller then asks the amount); a failure is said with [say]. A barcode a
@@ -236,9 +237,9 @@ internal class NewFoodState(
 
     /**
      * Takes away what a lookup or a photo filled in, so that one product's numbers are never saved for another: the name, each value
-     * (the saturated fat and salt that are not shown too), the portion and the basis go back to what they were before the
-     * lookup, unless the person changed them since; the source of the values and the marks to check go. What was typed
-     * stays.
+     * (the saturated fat and salt that are not shown too), the portion, the piece and the basis go back to what they were
+     * before the lookup, unless the person changed them since; the source of the values and the marks to check go. What
+     * was typed stays.
      */
     private fun forgetLookup() {
         val old = before ?: return
@@ -250,6 +251,7 @@ internal class NewFoodState(
                 (if (now.value(v) == filled.value(v)) old.value(v) else now.value(v)).takeIf { it.isNotEmpty() }?.let { v to it }
             }.toMap(),
             portions = if (now.portions == filled.portions) old.portions else now.portions,
+            piece = if (now.piece == filled.piece) old.piece else now.piece,
             perMl = if (now.perMl == filled.perMl) old.perMl else now.perMl,
             filled = null,
             basisNeeded = false,
@@ -289,7 +291,10 @@ internal class NewFoodState(
         }
     }
 
-    /** Fills the form with the product [answer] found, if it found one: its name, values, basis and pack as the portion; what it could not read is to be checked. */
+    /**
+     * Fills the form with the product [answer] found, if it found one: its name, values, basis, pack as the portion and the
+     * weight of one of its pieces (issue 755); what it could not read is to be checked.
+     */
     private fun fill(answer: ProductLookup) {
         val found = answer.product ?: return
         val t = strings()
@@ -387,6 +392,19 @@ internal class NewFoodState(
     private fun changePortion(change: (PortionRow) -> PortionRow) {
         draft = draft.copy(portions = listOf(change(portion)) + otherPortions, nextKey = maxOf(draft.nextKey, 1))
     }
+
+    /**
+     * The weight of one piece a lookup offered (issue 755), shown under the portion while there is one; null otherwise. It
+     * stays while its field is emptied, which saves the food without it.
+     */
+    val piece: PieceRow? get() = draft.piece
+
+    fun setPieceSize(text: String) {
+        draft = draft.changingPiece(text)
+    }
+
+    /** What is wrong with the piece's weight, or null; none while it is empty. */
+    val pieceSizeProblem: NumberProblem? get() = draft.piece?.sizeProblem
 
     // --- What it says and counts
 
