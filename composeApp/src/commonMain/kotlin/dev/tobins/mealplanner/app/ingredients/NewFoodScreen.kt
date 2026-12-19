@@ -78,6 +78,7 @@ import dev.tobins.mealplanner.app.LocalStrings
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.AppCard
 import dev.tobins.mealplanner.app.ui.AppIcons
+import dev.tobins.mealplanner.app.ui.BarAction
 import dev.tobins.mealplanner.app.ui.AppSnackbarHost
 import dev.tobins.mealplanner.app.ui.AppTextField
 import dev.tobins.mealplanner.app.ui.CommonMsg
@@ -684,6 +685,7 @@ private fun PieceLine(piece: PieceRow, state: NewFoodState) {
         Text("=", style = text(15), color = colors.onSurfaceVariant)
         PortionField(piece.size, state::setPieceSize, t(IngredientsMsg.PIECE_WEIGHT, "g"), "g", !state.saving, Modifier.width(84.dp), decimal = true, weight = FontWeight.Bold)
         Text("g", style = text(15), color = colors.onSurfaceVariant)
+        BarAction(AppIcons.Close, t(IngredientsMsg.REMOVE_PIECE), state::removePiece, enabled = !state.saving)
     }
     // Never "needed": an empty weight is no piece.
     state.pieceSizeProblem?.let { Text(numberProblemText(it, "", t), style = text(12), color = colors.error) }

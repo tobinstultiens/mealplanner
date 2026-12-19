@@ -270,7 +270,7 @@ internal class NewFoodState(
     /**
      * Opens the form with the barcode [text] a scan on the screen before read (Log food's "Scan"): it is looked up like any
      * other, but it is what the form started with, so that it alone is no typing to lose ([unsaved]). A lookup that finds a
-     * product fills the form as ever, and that is a change as before.
+     * product fills the form, and what it left is nothing to discard ([unsaved]) until the person changes it.
      */
     fun startWith(text: String) {
         startBarcode = text
@@ -401,9 +401,14 @@ internal class NewFoodState(
 
     /**
      * The weight of one piece a lookup offered (issue 755), shown under the portion while there is one; null otherwise. It
-     * stays while its field is emptied, which saves the food without it.
+     * stays while its field is emptied, which saves the food without it; [removePiece] takes it away.
      */
     val piece: PieceRow? get() = draft.piece
+
+    /** Takes the piece away, as the product form's × does; a product looked up next offers its own piece again. */
+    fun removePiece() {
+        draft = draft.removingPiece()
+    }
 
     fun setPieceSize(text: String) {
         draft = draft.changingPiece(text)
