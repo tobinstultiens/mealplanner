@@ -1,0 +1,83 @@
+{
+ "data": {
+  "searchProducts": {
+   "start": 0,
+   "count": 1,
+   "products": [
+    {
+     "id": "779649ZK",
+     "title": "Jumbo Mini Tortilla Volkoren 8 Stuks",
+     "subtitle": "232 g",
+     "brand": "Jumbo",
+     "ean": "8726900008244",
+     "image": "https://www.jumbo.com/dam-images/fit-in/360x360/Products/24092026_1790249915319_1790249922399_8726900008244_1.png",
+     "link": "/producten/jumbo-mini-tortilla-volkoren-8-stuks-779649ZK",
+     "price": {
+      "price": 109,
+      "promoPrice": null,
+      "pricePerUnit": {
+       "price": 470,
+       "unit": "kg"
+      }
+     },
+     "promotions": [],
+     "nutritionsTable": {
+      "columns": [
+       "Voedingswaarden",
+       "per 100 g",
+       "per portie (29 g)"
+      ],
+      "rows": [
+       [
+        "Energie",
+        "kJ 1188 / kcal 282",
+        "kJ 344 / kcal 82"
+       ],
+       [
+        "Vetten",
+        "5.4 g",
+        "1.6 g"
+       ],
+       [
+        "waarvan verzadigde vetzuren",
+        "1.2 g",
+        "0.3 g"
+       ],
+       [
+        "Koolhydraten",
+        "46.0 g",
+        "13.3 g"
+       ],
+       [
+        "waarvan suikers",
+        "1.5 g",
+        "0.4 g"
+       ],
+       [
+        "Vezels",
+        "6.2 g",
+        "1.8 g"
+       ],
+       [
+        "Eiwitten",
+        "9.2 g",
+        "2.7 g"
+       ],
+       [
+        "Zout",
+        "0.51 g",
+        "0.15 g"
+       ],
+       [
+        "Deze verpakking bevat 8 porties."
+       ]
+      ]
+     },
+     "availability": {
+      "isAvailable": true
+     }
+    }
+   ]
+  }
+ }
+}

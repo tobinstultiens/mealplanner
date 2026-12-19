@@ -1007,6 +1007,15 @@ only the server (`server/.../ingredients/products/`). Routes, all as of 26 Novem
   multi-pack (`"6 x 250 ml"`) its single item. The form offers it as a portion named "pack" ("item" for one of a
   multi-pack; "verpakking" and "los stuk" in Dutch), which the person can rename or remove. A count (`"4 stuks"`) offers
   none.
+- **The piece** (issue 755): the lookup's answer has the pack's `pieces` and the weight of one (`piece`), read as the
+  comparison reads them (`piecesOf`; see "Comparing a food's products"): a count in the pack's texts or the title
+  (`8 stuks`) with a weight, shared by them, or the items of a multi-pack; Jumbo's by its own reading, which takes a portion
+  of the table that is close to the share (`per portie (29 g)`). Both are null unless both are known: a count without the
+  pack's weight gives no piece, nothing is guessed. Open Food Facts gives none. The form offers one piece in grams next to
+  the pack ("piece = 29 g", "stuk" in Dutch; whole grams from 10 g, a tenth below) for a pack of two or more pieces whose
+  values are not per 100 ml, not for one item of a multi-pack (the item is the portion already); it is saved unrounded as the
+  food's weight per piece (`gramsPerPiece`), as "Save to my foods" saves a compared product's, and can be changed or
+  emptied first.
 - **Open Food Facts, by barcode only:** `GET https://world.openfoodfacts.org/api/v3/product/{barcode}?fields=product_name,brands,quantity,nutrition_data_per,nutriments`,
   asked only when AH does not have the barcode, has no table that reads (with its energy), or does not answer. Found:
   200 with `result.id` `product_found`; unknown: 404 with `product_not_found`. Its values are numbers: `energy-kcal_100g`,
@@ -1023,8 +1032,8 @@ only the server (`server/.../ingredients/products/`). Routes, all as of 26 Novem
   the scan and the comparison too, a barcode it has not got is remembered for a day, and asking it counts as one of the
   account's 10 scans a minute, beyond which the form says to try again in a moment (`jumbo_busy`). So the diary's scan, the
   new-food form and the recipe editor's barcode button find what the scan in the shop finds, and ask Jumbo no more often.
-  The form is filled with Jumbo's title, its values, its basis and its pack (the net content the price buys) and says
-  "Values from Jumbo"; the source kept is `jumbo:<sku>`. Jumbo's barcode route is asked for 8, 12, 13 or 14 digits only,
+  The form is filled with Jumbo's title, its values, its basis, its pack (the net content the price buys) and its piece
+  (see "The piece") and says "Values from Jumbo"; the source kept is `jumbo:<sku>`. Jumbo's barcode route is asked for 8, 12, 13 or 14 digits only,
   as the scan is.
 
 **Open Food Facts' terms.** The database is under the Open Database License (ODbL), its contents under the Database

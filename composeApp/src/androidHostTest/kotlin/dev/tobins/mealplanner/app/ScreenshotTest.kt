@@ -1075,6 +1075,15 @@ enum class Shot(
         heightDp = 1250, fills = listOf("Barcode, 8 to 14 digits" to FakeBackend.FIBRE_UNREAD), taps = listOf("Look up" to "FOUND AT AH"),
         content = { api, _ -> NewFoodScreen(api, FoodSource.BARCODE, { _, _ -> }, {}, scanner = refusingScanner) },
     ),
+    // A pack the store counts the pieces of (issue 755): one piece under the pack, in English and Dutch.
+    NEW_FOOD_BARCODE_PIECE(
+        heightDp = 1250, fills = listOf("Barcode, 8 to 14 digits" to FakeBackend.PACK_OF_PIECES), taps = listOf("Look up" to "FOUND AT JUMBO"),
+        content = { api, _ -> NewFoodScreen(api, FoodSource.BARCODE, { _, _ -> }, {}, scanner = refusingScanner) },
+    ),
+    NEW_FOOD_BARCODE_PIECE_NL(
+        dutch = true, heightDp = 1300, fills = listOf("Streepjescode, 8 tot 14 cijfers" to FakeBackend.PACK_OF_PIECES), taps = listOf("Opzoeken" to "GEVONDEN BIJ JUMBO"),
+        content = { api, _ -> NewFoodScreen(api, FoodSource.BARCODE, { _, _ -> }, {}, scanner = refusingScanner) },
+    ),
     NEW_FOOD_BARCODE_UNKNOWN(
         heightDp = 1150, fills = listOf("Barcode, 8 to 14 digits" to "8712345000009"), taps = listOf("Look up" to "NOT FOUND"),
         content = { api, _ -> NewFoodScreen(api, FoodSource.BARCODE, { _, _ -> }, {}, scanner = refusingScanner) },

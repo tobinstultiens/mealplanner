@@ -268,6 +268,78 @@ class ProductDraftTest {
         assertEquals("Found at Jumbo", Strings.English(IngredientsMsg.NEW_FOOD_FOUND_AT, sourceName("jumbo:778049ZK")!!))
     }
 
+    // --- The weight of one piece (issue 755)
+
+    /** Jumbo's mini wraps as the barcode lookup gives them: 8 in 232 g, a piece of 29 g. */
+    private val wraps = FoundProduct(
+        "jumbo:779649ZK", "Jumbo Mini Tortilla Volkoren 8 Stuks", "Jumbo", FoodBasis.PER_100_G,
+        Nutrition(282.0, 9.2, 5.4, 1.2, 46.0, 1.5, 6.2, Salt.sodiumMg(0.51)), pack = PackSize(grams = 232.0),
+        pieces = 8, piece = PackSize(grams = 29.0),
+    )
+
+    @Test
+    fun aPackOfPiecesOffersOnePieceNextToThePackWhichIsSavedAsTheWeightPerPiece() {
+        val draft = ProductDraft().filledWith(wraps, "pack", FormatLocale.English)
+
+        assertEquals(PieceRow("29", Given("29", 29.0)), draft.piece)
+        val input = draft.input()
+        assertEquals(listOf(Portion("pack", grams = 232.0)), input.portions, "the piece is no portion: it is the food's piece")
+        assertEquals(29.0, input.gramsPerPiece)
+    }
+
+    @Test
+    fun thePieceCanBeChangedOrRemovedAndEmptiedItIsNone() {
+        val draft = ProductDraft().filledWith(wraps, "pack", FormatLocale.English)
+
+        assertEquals(30.5, draft.changingPiece("30,5").input().gramsPerPiece)
+        assertNull(draft.removingPiece().input().gramsPerPiece)
+        val emptied = draft.changingPiece(" ")
+        assertTrue(emptied.canSave)
+        assertNull(emptied.input().gramsPerPiece)
+        for (bad in listOf("abc", "-3", "0")) {
+            assertFalse(draft.changingPiece(bad).canSave, bad)
+            assertTrue(draft.changingPiece(bad).piece!!.sizeProblem != null, bad)
+        }
+    }
+
+    @Test
+    fun thePieceIsShownInWholeGramsAndSavedAsTheStoreSharedThePack() {
+        // 740 g shared by 12: 61.67 g, shown as 62 and saved unrounded, so that twelve of them weigh the pack.
+        val twelve = wraps.copy(pack = PackSize(grams = 740.0), pieces = 12, piece = PackSize(grams = 740.0 / 12))
+        val draft = ProductDraft().filledWith(twelve, "pack", FormatLocale.English)
+        assertEquals("62", draft.piece!!.size)
+        assertEquals(740.0 / 12, draft.input().gramsPerPiece)
+        assertEquals(740.0 / 12, draft.changingPiece("62").input().gramsPerPiece, "typed back as shown, it is as given")
+        assertEquals(61.0, draft.changingPiece("61").input().gramsPerPiece, "typed, it is what is typed")
+        // Below 10 g a tenth counts, with the language's decimal comma.
+        val small = wraps.copy(pack = PackSize(grams = 100.0), pieces = 16, piece = PackSize(grams = 6.25))
+        assertEquals("6,3", ProductDraft().filledWith(small, "verpakking", FormatLocale.Dutch).piece!!.size)
+    }
+
+    @Test
+    fun noPieceIsOfferedWhereTheStoreGivesNoneOrThePortionIsThePieceAlready() {
+        fun offered(found: FoundProduct) = ProductDraft().filledWith(found, "pack", FormatLocale.English).piece
+        assertNull(offered(wraps.copy(pieces = null, piece = null)), "no pieces, as when the pack's weight is not known")
+        assertNull(offered(wraps.copy(pieces = 1, piece = PackSize(grams = 232.0))), "a pack of one is its own piece")
+        assertNull(offered(wraps.copy(pack = PackSize(grams = 29.0, single = true), packOf = 8)), "one item of a multi-pack is the portion")
+        assertNull(offered(wraps.copy(piece = PackSize(ml = 29.0))), "a piece in millilitres is no weight")
+        assertNull(offered(wraps.copy(basis = FoodBasis.PER_100_ML)), "values per 100 ml")
+        // A product without values still gives its piece, as it gives its pack.
+        assertEquals("29", offered(wraps.copy(basis = null, per100 = withoutValues.per100))!!.size)
+    }
+
+    @Test
+    fun aLookupLeavesAPieceThereIsAndThatOfAProductBeingChanged() {
+        val typed = ProductDraft().filledWith(wraps, "pack", FormatLocale.English).changingPiece("31")
+        assertEquals("31", typed.filledWith(wraps, "pack", FormatLocale.English).piece!!.size, "a lookup only adds")
+
+        val draft = bar.toProductDraft(FormatLocale.English)
+        assertNull(draft.piece, "the form shows no piece of its own")
+        val looked = draft.filledWith(wraps, "pack", FormatLocale.English)
+        assertNull(looked.piece, "the bar has a weight per piece already")
+        assertEquals(45.0, looked.input().gramsPerPiece)
+    }
+
     @Test
     fun aProductOpenedAndSavedAsItWasIsTheSameProduct() {
         val draft = bar.toProductDraft(FormatLocale.Dutch)

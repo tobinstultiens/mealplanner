@@ -15,10 +15,10 @@ import dev.tobins.mealplanner.app.Strings
 
 /**
  * The account's food a store's [found] product would be saved as: as the new-food form fills itself with it (its name, its
- * values per 100 g or 100 ml, its pack as a portion) and with [barcode] when there is one, so that the next scan finds it
- * among the account's foods. Named as no other food of [catalogue] is (the server refuses a name twice). Null when it
- * cannot be counted as it is: without its values, without saying per what they are, or without its kcal; the person then
- * makes it a new food by hand.
+ * values per 100 g or 100 ml, its pack as a portion, the weight of one of its pieces where the store counts them: issue
+ * 755) and with [barcode] when there is one, so that the next scan finds it among the account's foods. Named as no other
+ * food of [catalogue] is (the server refuses a name twice). Null when it cannot be counted as it is: without its values,
+ * without saying per what they are, or without its kcal; the person then makes it a new food by hand.
  */
 internal fun scannedProduct(found: FoundProduct, barcode: String?, catalogue: List<Ingredient>, t: Strings): IngredientInput? {
     val pack = t(if (found.pack?.single == true) IngredientsMsg.PORTION_ITEM else IngredientsMsg.PORTION_PACK)

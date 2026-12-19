@@ -218,9 +218,12 @@ data class IngredientAmount(
         fun newIngredient(food: Food, catalogue: List<Ingredient>): Ingredient =
             Ingredient(NEW_FOOD_ID, nameFor(food, catalogue), food, null, null, null, null, false)
 
-        /** An ingredient made of a store's [product] to count by, as saving it would make it: its name, label and portions. */
+        /**
+         * An ingredient made of a store's [product] to count by, as saving it would make it: its name, label, portions and
+         * weight per piece, so that its sheet offers a piece before it is saved (issue 755).
+         */
         fun productIngredient(product: IngredientInput): Ingredient =
-            Ingredient(NEW_FOOD_ID, product.name, null, null, null, null, null, false, label = product.label, portions = product.portions.orEmpty())
+            Ingredient(NEW_FOOD_ID, product.name, null, product.gramsPerPiece, null, null, null, false, label = product.label, portions = product.portions.orEmpty())
     }
 }
 

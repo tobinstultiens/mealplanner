@@ -92,6 +92,9 @@ class ProductFinderTest {
         assertEquals(55.0, item.per100.kcal)
         assertEquals(4, item.packOf)
         assertEquals(PackSize(ml = 330.0, single = true), item.pack)
+        // Each item is a piece, as the comparison counts them (issue 755).
+        assertEquals(4, item.pieces)
+        assertEquals(PackSize(ml = 330.0), item.piece)
     }
 
     @Test
@@ -127,9 +130,27 @@ class ProductFinderTest {
         assertEquals(emptyList(), found.problems)
         assertEquals("ah:61758", found.product!!.source)
         assertEquals(31.0, found.product!!.per100.kcal)
+        assertNull(found.product!!.pieces, "a bottle of 1 l counts no pieces")
+        assertNull(found.product!!.piece)
         assertTrue(sources.requests.none { it.startsWith(offHost) })
         // The 14 digits of AH's own barcode field are the same product.
         assertEquals("ah:61758", sources.finder().barcode("08712800035626").product!!.source)
+    }
+
+    @Test
+    fun aBarcodeOfAnAhPackCountedInPiecesGivesHowManyAndTheWeightOfOne() = runBlocking {
+        // The barcode as AH would answer it for a box of four of its bars: 200 g, its pack size "4 stuks" (issue 755).
+        sources.ahEdit = {
+            it.replace("\"webshopId\": 417523,", "\"webshopId\": 599562,")
+                .replace("\"salesUnitSize\": \"50 g\"", "\"salesUnitSize\": \"4 stuks\"").replace("\"50.0 Gram\"", "\"200.0 Gram\"")
+        }
+
+        val box = sources.finder().barcode("7311310331276").product!!
+
+        assertEquals("ah:599562", box.source)
+        assertEquals(PackSize(grams = 200.0), box.pack)
+        assertEquals(4, box.pieces)
+        assertEquals(PackSize(grams = 50.0), box.piece)
     }
 
     @Test

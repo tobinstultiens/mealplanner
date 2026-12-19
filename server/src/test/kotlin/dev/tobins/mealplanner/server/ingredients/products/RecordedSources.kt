@@ -102,8 +102,8 @@ class RecordedSources {
 
     /**
      * The search of the word sent, as `jumbo-search-<word>.json` (spaces as hyphens); a word of digits (a barcode) as
-     * `jumbo-ean-<digits>.json`, whose `7311310331276` is the product of that barcode as `jumbo-search-tortilla-wraps.json`
-     * has it, with its table, alone in a page; a word with no recording finds nothing.
+     * `jumbo-ean-<digits>.json`, whose `7311310331276` and `8726900008244` are the products of those barcodes as
+     * `jumbo-search-tortilla-wraps.json` has them, with their tables, each alone in a page; a word with no recording finds nothing.
      */
     private fun MockRequestHandleScope.jumbo(request: HttpRequestData): HttpResponseData {
         val text = (request.body as TextContent).text

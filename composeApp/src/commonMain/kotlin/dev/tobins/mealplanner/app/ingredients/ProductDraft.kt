@@ -50,18 +50,36 @@ private fun given(given: Given?, text: String): Double? = given?.takeIf { it.tex
  */
 @Serializable
 data class PortionRow(val key: Long, val name: String = "", val size: String = "", val ml: Boolean = false, val given: Given? = null) {
-    val sizeValue: Double? get() = given(given, size) ?: readAmount(size)
+    val sizeValue: Double? get() = sizeOf(given, size)
 
     /** What is wrong with the size, or null: none given, no number, below 0, or 0, which no portion weighs. */
     val sizeProblem: NumberProblem?
-        get() = when {
-            size.isBlank() -> NumberProblem.NEEDED
-            sizeValue != null -> null
-            else -> numberProblem(size) ?: NumberProblem.ZERO
-        }
+        get() = if (size.isBlank()) NumberProblem.NEEDED else sizeProblemOf(size, sizeValue)
 
     fun portion(): Portion = Portion(name.trim(), grams = sizeValue.takeUnless { ml }, ml = sizeValue.takeIf { ml })
 }
+
+/**
+ * The weight of one piece as a lookup offered it (issue 755): its [size] in grams as typed, [given] the weight it was
+ * filled with, saved as it was while its text is unchanged. It is saved as the food's weight per piece, as a food saved
+ * from the comparison has it, not as a named portion: "piece" is a unit already, which every recipe line and the diary
+ * count by that weight. Left empty it is no piece, as an empty portion of the new-food form is none.
+ */
+@Serializable
+data class PieceRow(val size: String, val given: Given? = null) {
+    /** The weight of one piece in grams; null while empty or no number above 0. */
+    val sizeValue: Double? get() = sizeOf(given, size)
+
+    /** What is wrong with the weight, or null: none while empty (no piece), else no number, below 0, or 0. */
+    val sizeProblem: NumberProblem? get() = if (size.isBlank()) null else sizeProblemOf(size, sizeValue)
+}
+
+/** A size as typed, or as it was [given] while its [text] is still the text it showed; null when it is no number above 0. */
+private fun sizeOf(given: Given?, text: String): Double? = given(given, text) ?: readAmount(text)
+
+/** What is wrong with a size typed as [text] and read as [value]: nothing, no number, below 0, or 0. */
+private fun sizeProblemOf(text: String, value: Double?): NumberProblem? =
+    if (value != null) null else numberProblem(text) ?: NumberProblem.ZERO
 
 /** What is wrong with a portion's name, for the line under its field. */
 enum class PortionNameProblem { NEEDED, TAKEN, IS_UNIT, BAD_CHARACTER }
@@ -91,7 +109,8 @@ data class Filled(val source: String?, val perMl: Boolean?, val values: Map<Labe
  * The product form's fields: the [name], whether the [values] (each as typed) are per 100 ml ([perMl]) or per 100 g, and
  * the [portions]. [original] is the ingredient being changed, null for a new one: what the form does not show of it
  * (its NEVO food, weights, price, being a staple) is saved as it was. [filled] is what its values were filled with.
- * [basisNeeded] while a lookup gave values without saying per what: the person chooses before it can be saved.
+ * [basisNeeded] while a lookup gave values without saying per what: the person chooses before it can be saved. [piece] is
+ * the weight of one piece a lookup offered (issue 755), shown only then; null while none was offered or it was removed.
  */
 @Serializable
 data class ProductDraft(
@@ -103,6 +122,7 @@ data class ProductDraft(
     val original: Ingredient? = null,
     val filled: Filled? = null,
     val basisNeeded: Boolean = false,
+    val piece: PieceRow? = null,
 ) {
     fun value(of: LabelValue): String = values[of].orEmpty()
 
@@ -178,7 +198,7 @@ data class ProductDraft(
      */
     val canSave: Boolean
         get() = name.isNotBlank() && !basisNeeded && LabelValue.entries.all { valueProblem(it) == null } &&
-            portions.all { nameProblem(it) == null && it.sizeProblem == null }
+            portions.all { nameProblem(it) == null && it.sizeProblem == null } && piece?.sizeProblem == null
 
     /**
      * The portions the ingredient had that this draft no longer has, renamed ones too: a recipe line in one of them is
@@ -196,14 +216,15 @@ data class ProductDraft(
     /**
      * The form filled with what a lookup [found]: its name, its values, each left empty that it does not give, its basis
      * (to be chosen when it does not say: [basisNeeded]) and its source; its pack as a portion named [packName], unless a
-     * portion of that name is there. The portions there are stay: a lookup only adds. A product without any value
-     * ([hasValues]) gives its name and pack only: the values are empty, to be typed, and no source is kept, as none of
-     * them comes from it.
+     * portion of that name is there; and the weight of one of its pieces ([offeredPiece]), unless the form has a piece
+     * already. The portions there are stay: a lookup only adds. A product without any value ([hasValues]) gives its name,
+     * pack and piece only: the values are empty, to be typed, and no source is kept, as none of them comes from it.
      */
     fun filledWith(found: FoundProduct, packName: String, locale: FormatLocale): ProductDraft {
         val pack = found.pack?.takeIf { size -> (size.grams ?: size.ml) != null && portions.none { portionKey(it.name) == portionKey(packName) } }
             ?.let { size -> Portion(packName, grams = size.grams, ml = size.ml).row(nextKey, locale) }
-        val named = copy(name = found.name, portions = portions + listOfNotNull(pack), nextKey = nextKey + if (pack != null) 1 else 0)
+        val onePiece = piece ?: offeredPiece(found)?.takeIf { original?.gramsPerPiece == null }?.let { pieceRow(it, locale) }
+        val named = copy(name = found.name, portions = portions + listOfNotNull(pack), nextKey = nextKey + if (pack != null) 1 else 0, piece = onePiece)
         if (!found.hasValues) return named.copy(values = emptyMap(), filled = null, basisNeeded = false)
         val ml = found.basis?.let { it == FoodBasis.PER_100_ML }
         val given = found.per100.given(locale)
@@ -218,13 +239,22 @@ data class ProductDraft(
     /** Values per 100 ml when [ml], else per 100 g, as the person chose. */
     fun choosingBasis(ml: Boolean): ProductDraft = copy(perMl = ml, basisNeeded = false)
 
-    /** The body that saves it; only when [canSave]. */
+    /** With the piece's weight typed as [size]; empty, it is no piece. */
+    fun changingPiece(size: String): ProductDraft = copy(piece = piece?.copy(size = size))
+
+    /** Without the piece a lookup offered: the food is saved without a weight per piece, or with the one it had. */
+    fun removingPiece(): ProductDraft = copy(piece = null)
+
+    /**
+     * The body that saves it; only when [canSave]. The weight of one piece is the [piece]'s when one is given, else the
+     * one the ingredient had.
+     */
     fun input(): IngredientInput {
         val kept = original
         return IngredientInput(
             name = name.trim(),
             nevoCode = kept?.food?.nevoCode,
-            gramsPerPiece = kept?.gramsPerPiece,
+            gramsPerPiece = piece?.sizeValue ?: kept?.gramsPerPiece,
             gramsPerMl = kept?.gramsPerMl,
             category = kept?.category,
             pricePerKg = kept?.pricePerKg,
@@ -276,6 +306,28 @@ private fun Nutrition.given(locale: FormatLocale): Map<LabelValue, Given> = mapO
 ).mapNotNull { (value, number) ->
     number?.let { value to Given(formatLabelValue(if (value == LabelValue.SALT) Salt.saltG(it) else it, locale), it) }
 }.toMap()
+
+/**
+ * The weight of one piece the form offers of what a lookup [found] (issue 755): the store's pieces of a pack that holds
+ * several, in grams, so that the food can be logged and used in a recipe per piece. None for a pack of one, or for one
+ * item of a multi-pack, whose portion is that item already; none in millilitres, or of values per 100 ml, as a weight per
+ * piece is in grams; none when the pack's weight is not known, as the store then gives no piece (nothing is guessed).
+ */
+private fun offeredPiece(found: FoundProduct): Double? {
+    if ((found.pieces ?: 0) < 2 || found.pack?.single == true || found.basis == FoodBasis.PER_100_ML) return null
+    return found.piece?.grams?.takeIf { it > 0 }
+}
+
+/**
+ * [grams] as the piece's field shows it: whole grams, below 10 g to a tenth, as the comparison writes a piece ("8 pieces
+ * of 29 g"); a share such as 740 g / 12 shows as 62 and is saved as it was given ([PieceRow.given]), so that the pieces
+ * of a pack weigh the pack.
+ */
+private fun pieceRow(grams: Double, locale: FormatLocale): PieceRow {
+    val shown = if (grams < 10) (grams * 10).roundToLong() / 10.0 else grams.roundToLong().toDouble()
+    val text = formatLabelValue(shown, locale)
+    return PieceRow(text, Given(text, grams))
+}
 
 /** [this] portion as a row of the form, its size as [locale] writes it and kept as it was ([PortionRow.given]). */
 private fun Portion.row(key: Long, locale: FormatLocale): PortionRow {
