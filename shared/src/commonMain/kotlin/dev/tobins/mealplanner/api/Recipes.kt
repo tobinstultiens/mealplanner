@@ -74,17 +74,6 @@ data class ManyAddedInput(
     val inRotation: Boolean = true,
 )
 
-/** Body of `PUT /api/recipes/{id}/rotation`. */
-@Serializable
-data class RotationInput(val inRotation: Boolean)
-
-/** Body of `PUT /api/recipes/rotation`: [RotationInput] for many recipes at once; nothing changes unless all can. */
-@Serializable
-data class ManyRotationInput(
-    val ids: List<Long>,
-    val inRotation: Boolean,
-)
-
 /** What a serving costs, from regular store prices and this week's offers. */
 @Serializable
 data class RecipeCost(

@@ -230,13 +230,14 @@ The cooking site is a bank of recipes to choose from, not the list of what an ac
 - **The rotation** was the part of my recipes the planner picked from on its own. The planner is gone (issues 478 and
   479) and nothing reads the rotation any more: the app shows nothing of it (issue 503: no switch, no choice in the
   list, and the editor saves the meal types a recipe has as they were), and the ranking of "Cook this week" does not
-  read it. The server still keeps it, for installed apps: adding a recipe puts it in the rotation unless the request
-  says `"inRotation": false`, recipes made in the app start in it, and `PUT /api/recipes/{id}/rotation` with
-  `{"inRotation": false}` takes one out; a bank recipe cannot go in (409).
+  read it. The server still keeps it: adding a recipe puts it in the rotation unless the request says
+  `"inRotation": false`, recipes made in the app start in it, and putting one back in the bank takes it out. The two
+  routes that put a recipe of mine in it or took it out (`PUT /api/recipes/{id}/rotation`, `PUT
+  /api/recipes/rotation`), which no app from v0.1.16 on calls, went in issue 772 (404).
 
-`PUT /api/recipes/added` and `PUT /api/recipes/rotation` do the same for many recipes at once
-(`{"ids": [1, 2, 3], "added": false}`) and answer my recipes; if one of them cannot be changed (another
-account's: 404; a bank recipe into the rotation, or a recipe made in the app back to the bank: 409), none is. Whether a recipe is added and in the rotation is the
+`PUT /api/recipes/added` does the same as `PUT /api/recipes/{id}/added` for many recipes at once
+(`{"ids": [1, 2, 3], "added": false}`) and answers my recipes; if one of them cannot be changed (another
+account's: 404; a recipe made in the app back to the bank: 409), none is. Whether a recipe is added and in the rotation is the
 account's: a sync never changes it, nor does saving a recipe's settings. `RecipeSummary` says it in `added`,
 `inRotation` and `removedFromSite`, which default to what servers before the bank meant (`true`, `true`,
 `false`). Recipes there before the bank (database version 17, `16.sqm`) stayed added and in the rotation,
@@ -848,8 +849,9 @@ and a tab an older app saved open the diary. Since issue 479 the server no longe
 its meal prep, the foods of a slot, the pantry and the stock, the old shopping list with its advice, toppings, standard
 meals, the routines, recipe generation and registration (404); the README of release v0.1.15 (`git show
 v0.1.15:README.md`) describes them. The routes the installed app v0.1.16 calls stay: the offers and prices, the
-mappings, the old log (`/api/days`, `/api/log`; a day has no planned meals, and what it expects is what was logged),
-the rotation and `/api/notifications`, which tells of the weigh-in alone (see "API compatibility"). Issue 518 removed
+mappings and `/api/notifications`, which tells of the weigh-in alone (see "API compatibility"). The old log of food eaten
+outside the plan (`/api/days`, `/api/log`) and the routes that set the rotation stayed for it too, until issue 772 found
+that no app from v0.1.16 on calls them and removed them (404). Issue 518 removed
 what they left behind: their types in `shared` (issue 733 the last three enums, which no app reads), and what the
 database kept of them, a recipe's keeping days and standard-meal mark, an ingredient's keeping and the routines and
 shopping advice of an account (database version 37). A recipe still knows whether it holds the old foods of a slot,
@@ -862,9 +864,9 @@ per 1000 kcal of what keeps the weight (`TargetCalculator`), not of the lower ta
 Gezondheidsraad advises 3.0 to 3.5 g per MJ of the energy requirement (Voedingsnormen 2026, as the
 Voedingscentrum gives it), and 14 g per 1000 kcal is 3.35 g per MJ. The profile can set its own target
 (`Profile.fibreOverrideG`, 10 to 100 g). A recipe's fibre is its ingredients' per serving (their own values or their NEVO
-food's); one without a fibre value counts as none. Extras typed in the installed app have no fibre, and those typed in
-the diary the fibre typed, if any (issue 465); a food logged from the catalogue has its own, stored with its entry (issue
-362). The day view's (`DayView.eatenFibreG`, `expectedFibreG`) is the log's.
+food's); one without a fibre value counts as none. An entry typed in the diary has the fibre typed, if any (issue 465),
+and one typed in an app from before the diary none; a food logged from the catalogue has its own, stored with its entry (issue 362). The
+day's fibre (`DiaryDay.eaten.fibreG`) is its entries'.
 
 `Profile.priority` (Balanced, Protein, Fibre or Price) told the planner which part of a meal's score to raise; it is
 stored and read by nothing since the planner went (issue 479). An app from before the priority and the fibre target
@@ -881,9 +883,9 @@ diary (see "The diary").
 How a logged food counts:
 
 - The server counts it from the food's values when it is logged (its label's values, or else its NEVO food's), and keeps the kcal, protein, carbs, fat and fibre it found with the entry. A value the food does
-  not have is kept as unknown, not as 0 (issue 465). The day counts those in what was eaten (a typed entry has the fibre typed in the diary, and none from the installed app);
-  an unknown value counts as nothing. A food that counts as nothing
-  (no values, or an amount it cannot weigh) has no numbers, reads as 0 in the installed app and says "not counted".
+  not have is kept as unknown, not as 0 (issue 465). The day counts those in what was eaten (a typed entry has the fibre
+  typed in the diary); an unknown value counts as nothing. A food that counts as nothing
+  (no values, or an amount it cannot weigh) has no numbers and says "not counted".
 - The numbers stay what they were: a product's values changed later do not reach a day logged before, so a day that is
   over keeps its totals. Changing the amount (or unit, or food) counts it again from the values of that moment. Saved in
   the amount and unit it has, it is not counted again: the app sends nothing, and the server leaves an unchanged amount
@@ -897,20 +899,16 @@ How a logged food counts:
 - Its unit counts as the one last picked for that food, as in a recipe.
 
 The log is `foodLog`; a food's columns (version 29 of the database, `28.sqm`) hold the ingredient (`ON DELETE SET NULL`),
-its name, amount and unit as picked, its fibre, whether it counted, and when it was picked. An installed app that does
-not know foods reads such an entry as a typed one: the server writes its description in English from the food and amount
-("2 bar Protein bar", "1 piece Banana", "150 g Rice"), with its kcal and protein; the app that knows foods words it
-itself from `LogEntry.food`.
+its name, amount and unit as picked, its fibre, whether it counted, and when it was picked. The server writes a food's
+description in English from the food and amount ("2 bar Protein bar", "1 piece Banana", "150 g Rice"); the app words it
+itself from `DiaryEntry.food` (`LoggedFood`: its ingredient, null once gone, name, amount, unit and whether it counted),
+which is null for a typed entry.
 
-- `POST /api/log/foods` with `{"date": "2026-11-18", "ingredientId": 7, "amount": 2, "unit": "bar"}` logs a food (201),
-  `PUT /api/log/{id}/food` with `{"ingredientId": 7, "amount": 1, "unit": "bar"}` changes it and counts it again (the
-  food, amount and unit it has already change nothing), `PUT
-  /api/log/{id}` with `{"description": "Apple", "kcal": 80, "proteinG": 0.5}` types any entry over, and `POST /api/log`
-  (a `LogEntry` without `food` or `fibreG`) and `DELETE /api/log/{id}` add and remove a typed entry as before; each but the
-  removal answers the day. `LogEntry.food` (`LoggedFood`: its ingredient, null once gone, name, amount, unit and whether
-  it counted) is null for a typed entry, and `LogEntry.fibreG` for one typed by these routes or a food without fibre. 404
-  for an entry or an ingredient not in the account; 400 for an amount of 0 or less, one above 5000 g or a unit the food
-  does not have; 409 for counting again an entry whose food is gone, or a typed one.
+A food is logged, counted again and typed over through the diary's routes ("The diary"): 404 for an entry or an
+ingredient not in the account; 400 for an amount of 0 or less, one above 5000 g or a unit the food does not have; 409 for
+counting again an entry whose food is gone, or a typed one. The log's routes of before the diary (`GET /api/days/{date}`,
+`POST /api/log`, `POST /api/log/foods`, `PUT /api/log/{id}`, `PUT /api/log/{id}/food`, `DELETE /api/log/{id}`), which
+no app from v0.1.16 on calls, went in issue 772 (404).
 
 ## The diary
 
@@ -918,14 +916,12 @@ The log is read and written as a diary too (issue 465), the home of the redesign
 what is logged in one request is one group, and a day counts kcal, protein, carbs, fat and fibre against the targets.
 
 - An entry is logged at the time asked (`HH:mm`, the household's time), or else at the time it is logged, in Amsterdam
-  as `serverTime()` gives it; the routes of the installed app above log at that time too. Entries from before the diary
-  have no time and no group.
-- A group is what one request logged: the foods of `POST /api/diary/foods`, or one typed entry, or one entry of the
-  installed app's routes, or a combo (below), or a serving of a recipe ("Picks and recipes on offer"). It is a row of its
-  own (`foodLogGroup`), which has the combo's or the recipe's name when it was logged from one (`DiaryGroup.name`, null
-  otherwise). An entry whose time is changed leaves its group for one of its
-  own, without a name, so a group is always at one time; alone in its group, the group moves with it. A group goes with
-  its last entry.
+  as `serverTime()` gives it. Entries from before the diary have no time and no group.
+- A group is what one request logged: the foods of `POST /api/diary/foods`, or one typed entry, or a combo (below), or a
+  serving of a recipe ("Picks and recipes on offer"). It is a row of its own (`foodLogGroup`), which has the combo's or
+  the recipe's name when it was logged from one (`DiaryGroup.name`, null otherwise). An entry whose time is changed
+  leaves its group for one of its own, without a name, so a group is always at one time; alone in its group, the group
+  moves with it. A group goes with its last entry.
 - A number not known stays null in the entry (a food without that value, a typed entry without it) and adds nothing to the
   day's totals. The diary's day counts the log alone; a serving of a recipe eaten is an entry
   of the log ("Picks and recipes on offer").
@@ -975,12 +971,13 @@ and the totals `eaten`):
 
 - `GET /api/diary/{date}`.
 - `POST /api/diary/foods` with `{"date": "2026-11-18", "time": "12:30", "foods": [{"ingredientId": 7, "amount": 2,
-  "unit": "bar"}]}` (201): every food counted as `POST /api/log/foods` counts one, or none of them logged; 1 to 50 foods.
+  "unit": "bar"}]}` (201): every food counted from its values now ("Food eaten outside the plan"), or none of them
+  logged; 1 to 50 foods.
 - `POST /api/diary/typed` with `{"date": "2026-11-18", "time": "10:00", "entry": {"description": "Yoghurt", "kcal": 150,
   "proteinG": 10, "carbsG": 12}}` (201): kcal is needed; protein, carbs, fat and fibre are left out when not known.
 - `PUT /api/diary/entries/{id}/time` with `{"time": "07:30"}`; `PUT /api/diary/entries/{id}/food` with a food in an
-  amount, as `PUT /api/log/{id}/food`; `PUT /api/diary/entries/{id}/typed` with an `entry` as above, which types any entry
-  over; `DELETE /api/diary/entries/{id}`.
+  amount, counted again (the food, amount and unit it has already change nothing); `PUT /api/diary/entries/{id}/typed`
+  with an `entry` as above, which types any entry over; `DELETE /api/diary/entries/{id}`.
 - `PUT /api/diary/entries/{id}/place` with `{"date", "time", "groupId"}` moves an entry: into the group named when it is the
   account's at that day and time, else with its group when it was alone in it, else into a new group; without a `time` it has
   none and is in no group, as an entry from before the diary. It answers the day moved to.
@@ -1629,7 +1626,11 @@ When the owner drops support for installs from before a named release, the pull 
 removes the `ReleasedAppTest` checks that call them, and `released/` stays as frozen. Issue 479 did so for the routes of
 the features the app lost in issue 478, which only installs before v0.1.16 called; every route v0.1.16 calls stays, and
 `GET /api/notifications` answers the weigh-in alone (`weighIn`, and `weighInDay` when the app sends `?today=`), with the
-other facts empty.
+other facts empty. Issue 772 did so for the old log (`/api/days`, `/api/log`) and the two routes that set the rotation,
+which no app from v0.1.16 on calls (`git grep` over `composeApp` and `androidApp` at each tag from v0.1.16 to v0.1.23
+finds none): `ReleasedAppTest` lost its reads of them and kept its checks of the routes it reads next to them, and the
+types only they answered went from `shared` (`DayView`, `LogEntry` and the meals of the plan it held), while `MealStatus`
+stays, as v0.1.23 has it.
 
 The app's `ApiClient` turns an unknown enum value into the field's default, so a new value is safe for an
 app from the first release after v0.1.3 on, for a field that has a default; a list of enums is not covered.
@@ -1949,9 +1950,8 @@ each with the catalogue ingredient it is, or as the text of the import format, s
 ingredients"; `PUT` and `DELETE` also for a recipe taken from the cooking site, the account's own copy; `POST /api/recipes/lines` looks lines up without saving; `POST /api/recipes/link` reads the recipe of a linked page without saving, see "Reading a link";
 `POST /api/recipes/{id}/copy`, `/delete` and `/restore` for "Duplicate" and "Delete" with "Undo";
 `GET /api/recipes/bank` the bank, `PUT /api/recipes/{id}/added` with
-`{"added": true, "inRotation": true}` and `PUT /api/recipes/{id}/rotation` with `{"inRotation": false}` answering the
-recipe, `PUT /api/recipes/added` and `PUT /api/recipes/rotation` with `{"ids": [1, 2, 3], ...}` for many at once
-answering my recipes; see "Recipes: the bank, my recipes and the rotation"; `GET /api/recipes/ranked`, see "Picks and
+`{"added": true, "inRotation": true}` answering the recipe, `PUT /api/recipes/added` with `{"ids": [1, 2, 3], ...}` for
+many at once answering my recipes; see "Recipes: the bank, my recipes and the rotation"; `GET /api/recipes/ranked`, see "Picks and
 recipes on offer"), `/api/picks/{weekStart}` (the week's picks, same section), `/api/sync/cooking`, `/api/foods` (NEVO
 search), `/api/ingredients` (catalogue), `/api/products` (a product's label looked up at AH and Open Food Facts, saving
 nothing; see "An ingredient's nutrition and its portions"; `GET /api/products/compare` a word's products at the stores
@@ -1962,8 +1962,7 @@ which orders the shopping list; `PUT /api/ingredients/{id}/section` corrects one
 range; see "Portion per meal"), `/api/shops` (the stores the account shops at; only their offers count for costs, picks
 and the list), `/api/shopping/{weekStart}` (the shopping list of the picks with its ticks, own items, suggestions to
 stock up and the products taken for its foods, see "The shopping list of the picks"), `/api/diary` and `/api/combos` (what was eaten, see "The diary"),
-`/api/days/{date}` and `/api/log` (the log as installed apps read it; a food of the catalogue logged with
-`/api/log/foods`, see "Food eaten outside the plan"), `/api/diary/week/{date}` (a week for Progress),
+`/api/diary/week/{date}` (a week for Progress),
 `/api/notifications` (the weigh-in that is due, see "Android app", "Notifications"),
 `/api/weights` (weight log, trend and target suggestion; the newest weighing is the profile's weight, so the targets follow it:
 a weighing for an earlier day leaves the profile alone, and removing the newest one gives the profile the weight of the newest

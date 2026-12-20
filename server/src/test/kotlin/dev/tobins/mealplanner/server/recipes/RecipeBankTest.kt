@@ -3,7 +3,6 @@ package dev.tobins.mealplanner.server.recipes
 import dev.tobins.mealplanner.api.ActivityLevel
 import dev.tobins.mealplanner.api.AddedInput
 import dev.tobins.mealplanner.api.ManyAddedInput
-import dev.tobins.mealplanner.api.ManyRotationInput
 import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.RatingInput
@@ -13,7 +12,6 @@ import dev.tobins.mealplanner.api.RecipeKind
 import dev.tobins.mealplanner.api.RecipeSettings
 import dev.tobins.mealplanner.api.RecipeSource
 import dev.tobins.mealplanner.api.RecipeSummary
-import dev.tobins.mealplanner.api.RotationInput
 import dev.tobins.mealplanner.api.Sex
 import dev.tobins.mealplanner.server.ServerConfig
 import dev.tobins.mealplanner.server.TestTokens
@@ -134,22 +132,13 @@ class RecipeBankTest {
     @Test
     fun manyAreChangedAtOnceOrNoneAre() = testApplication {
         val http = start()
-        val (stew, curry, chili) = listOf("Stew", "Curry", "Chili").map { http.id(it) }
+        val (stew, curry) = listOf("Stew", "Curry").map { http.id(it) }
 
         assertEquals(HttpStatusCode.NotFound, http.put("/api/recipes/added") { setBody(ManyAddedInput(listOf(stew, curry, 99999), added = true)) }.status)
         assertEquals(emptyList(), http.mine(), "nothing added")
         val mine = http.put("/api/recipes/added") { setBody(ManyAddedInput(listOf(stew, curry), added = true)) }.body<List<RecipeSummary>>()
         assertEquals(listOf("Curry", "Stew"), mine.map { it.title })
         assertTrue(mine.all { it.added && it.inRotation })
-
-        val out = http.put("/api/recipes/rotation") { setBody(ManyRotationInput(listOf(stew, curry), inRotation = false)) }.body<List<RecipeSummary>>()
-        assertTrue(out.none { it.inRotation })
-        // The chili is only in the bank: neither it nor the stew goes in the rotation.
-        val bankOne = http.put("/api/recipes/rotation") { setBody(ManyRotationInput(listOf(stew, chili), inRotation = true)) }
-        assertEquals(HttpStatusCode.Conflict, bankOne.status)
-        assertTrue("Add \"Chili\" to your recipes first" in bankOne.error(), bankOne.error())
-        assertTrue(http.mine().none { it.inRotation })
-        assertEquals(HttpStatusCode.Conflict, http.put("/api/recipes/$chili/rotation") { setBody(RotationInput(true)) }.status)
 
         val left = http.put("/api/recipes/added") { setBody(ManyAddedInput(listOf(stew), added = false)) }.body<List<RecipeSummary>>()
         assertEquals(listOf("Curry"), left.map { it.title })

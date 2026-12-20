@@ -215,7 +215,8 @@ class RecipeBankRealDataTest {
 
     /**
      * Across 28.sqm (issue 362): every table keeps its rows and every row what it had, every entry of the log stays a typed
-     * one, and every account reads every day it logged with the entries and numbers the rows had. Run as the tests above;
+     * one, and every account reads every day it logged in the diary with the entries and numbers the rows had (SQLite's
+     * `printf` writes an unknown number as 0, as this does). Run as the tests above;
      * prints each account's days and entries.
      */
     @Test
@@ -253,9 +254,10 @@ class RecipeBankRealDataTest {
             val scope = UserScope(account, db, foods, offers, priceScope.prices, createTempDirectory("pictures").toFile())
             val dates = query(url, "SELECT DISTINCT date FROM foodLog WHERE userId = $account ORDER BY date")
             val read = dates.flatMap { date ->
-                scope.tracking.foodLog.day(date).extras.map { entry ->
+                val day = scope.tracking.diary.day(date)
+                (day.untimed + day.groups.flatMap { it.entries }).sortedBy { it.id }.map { entry ->
                     assertTrue(entry.food == null && entry.fibreG == null, "account $account, $date: $entry")
-                    "${entry.date} ${entry.id} ${entry.description} ${"%.3f".format(java.util.Locale.ROOT, entry.kcal)} ${"%.3f".format(java.util.Locale.ROOT, entry.proteinG)}"
+                    "${entry.date} ${entry.id} ${entry.description} ${"%.3f".format(java.util.Locale.ROOT, entry.kcal ?: 0.0)} ${"%.3f".format(java.util.Locale.ROOT, entry.proteinG ?: 0.0)}"
                 }
             }
             println("Account $account: ${dates.size} days logged, ${read.size} entries")

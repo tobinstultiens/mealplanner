@@ -102,7 +102,7 @@ The recipes (`recipes`), as their classes came out of `RecipeRepository` and `Re
 |---|---|
 | `RecipeStore` | The store: reads and writes the recipes, their lines, their own photos and what is stored of their pictures for one account, and opens their transactions |
 | `RecipeView` | The recipes as the app shows them: my recipes, the bank, one recipe with its lines, nutrition and this week's cost, which every change answers |
-| `MyRecipes` | Which recipes are mine: adds them from the bank and puts them back, the rotation, deleting one; a recipe of another account or only in the bank is refused here (404, 409) |
+| `MyRecipes` | Which recipes are mine: adds them from the bank, in the rotation or not, and puts them back, deleting one; a recipe of another account or only in the bank is refused here (404, 409) |
 | `RecipeEdits` | Writes a recipe: a new one, an edit, a copy of one of mine ("<name> (copy)"), the lines of one being edited as they would be saved, its rating, kind and slots |
 | `RecipeDeletions` | Deletes one of my recipes so that it can be brought back (issue 535): keeps what the deletion takes (the row, lines, own photo, picks with the servings eaten) in `DeletedRecipes` for five minutes, puts a cooking-site recipe not changed in the app back in the bank, and brings a recipe back as it was, once, for the account that deleted it |
 | `DeletedRecipes` | What the recipes deleted in the last five minutes took, by account, in the server's memory: made once by `Application` and handed to every account's scope, so that "Undo" works across requests; a restart forgets it |
@@ -193,7 +193,7 @@ The tracking (`tracking`), as its classes came out of `TrackingRepository`:
 | Class | What it does |
 |---|---|
 | `TrackingStore` | The store: reads and writes the food eaten (`foodLog`), the groups it was logged in (`foodLogGroup`), the combos with their foods (`combo`, `comboFood`) and the weighings (`weight`, all `Tracking.sq`) for one account, and opens their transactions |
-| `FoodLogging` | What was eaten: a day of the log with the totals against the targets; logs a typed entry, foods in an amount or a combo at a time, in a group, recounts or types one over, moves one to another time, removes one |
+| `FoodLogging` | What was eaten: logs a typed entry, foods in an amount or a combo at a time, in a group, recounts or types one over, moves one to another time, removes one |
 | `Diary` | The diary's day: the log by time of day in the groups it was logged in, with their names and the five numbers eaten and the targets; the foods logged most recently; on how many days each food was logged |
 | `Combos` | The account's combos: makes one by hand or from a group of the day, renames, changes and deletes one, and reads them for listing and logging |
 | `EatenServings` | A serving of a recipe eaten, of a pick of the week or not: one entry in a group named after the recipe, counted against the pick |
