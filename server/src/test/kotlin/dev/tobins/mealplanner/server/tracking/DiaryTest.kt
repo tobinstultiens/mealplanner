@@ -3,7 +3,6 @@ package dev.tobins.mealplanner.server.tracking
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
 import dev.tobins.mealplanner.api.ActivityLevel
-import dev.tobins.mealplanner.api.DayView
 import dev.tobins.mealplanner.api.DiaryDay
 import dev.tobins.mealplanner.api.DiaryEntry
 import dev.tobins.mealplanner.api.DiaryTotals
@@ -12,10 +11,7 @@ import dev.tobins.mealplanner.api.FoodBasis
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.LabelNutrition
-import dev.tobins.mealplanner.api.LogEntry
-import dev.tobins.mealplanner.api.LogFoodInput
 import dev.tobins.mealplanner.api.LogFoodsInput
-import dev.tobins.mealplanner.api.LogTextInput
 import dev.tobins.mealplanner.api.LogTypedInput
 import dev.tobins.mealplanner.api.LoggedFood
 import dev.tobins.mealplanner.api.MealFoodInput
@@ -168,11 +164,6 @@ class DiaryTest {
         assertEquals(day.copy(addedEntryIds = emptyList()), http.diary(), "the day reads back as logged")
         assertEquals(emptyList(), day.untimed)
         assertEquals(2000, day.targets?.kcal)
-
-        // The installed app's day has both, with the numbers it knows.
-        val old = http.get("/api/days/$date").body<DayView>()
-        assertEquals(listOf(108.0, 180.0), old.extras.map { it.kcal })
-        assertEquals(listOf(288.0, 14.7, 4.65), listOf(old.eatenKcal, old.eatenProteinG, old.eatenFibreG).map(::rounded))
     }
 
     @Test
@@ -241,20 +232,18 @@ class DiaryTest {
     }
 
     @Test
-    fun anEntryWithoutATimeGetsTheTimeItIsLoggedAtAlsoFromTheInstalledApp() = testApplication {
+    fun anEntryWithoutATimeGetsTheTimeItIsLoggedAt() = testApplication {
         start()
         val http = clientFor("alice")
         val k = http.kitchen()
         val clock = DateTimeFormatter.ofPattern("HH:mm")
         val before = serverTime().format(clock)
         http.logFoods(null, MealFoodInput(k.rice.id, 50.0, "g"))
-        http.post("/api/log/foods") { setBody(LogFoodInput(date, k.banana.id, 1.0, "piece")) }
-        http.post("/api/log") { setBody(LogEntry(0, date, "Apple", 80.0, 0.5)) }
         created(http.post("/api/diary/typed") { setBody(LogTypedInput(date, entry = TypedEntry("Tea", 2.0))) })
         val after = serverTime().format(clock)
 
         val day = http.diary()
-        assertEquals(4, day.groups.size, "each request a group of its own")
+        assertEquals(2, day.groups.size, "each request a group of its own")
         assertTrue(day.groups.all { it.time == before || it.time == after }, "${day.groups.map { it.time }} not $before or $after")
         assertEquals(emptyList(), day.untimed)
     }
@@ -269,12 +258,10 @@ class DiaryTest {
         val typed = created(http.post("/api/diary/typed") { setBody(LogTypedInput(date, "10:00", TypedEntry(" Yoghurt ", 150.0, 10.0, carbsG = 12.0))) })
         val yoghurt = typed.groups.single().entries.single()
         assertEquals(DiaryEntry(yoghurt.id, date, "10:00", "Yoghurt", 150.0, 10.0, carbsG = 12.0), yoghurt)
-        // Typed over with all five; and by the installed app, which knows kcal and protein only.
+        // Typed over with all five.
         val retyped = ok(http.put("/api/diary/entries/${yoghurt.id}/typed") { setBody(TypedEntry("Greek yoghurt", 200.0, 18.0, 8.0, 10.0, 0.0)) })
         assertEquals(listOf(200.0, 18.0, 8.0, 10.0, 0.0), numbers(retyped.groups.single().entries.single()))
         assertEquals(listOf(200.0, 18.0, 8.0, 10.0, 0.0), numbers(retyped.eaten))
-        http.put("/api/log/${yoghurt.id}") { setBody(LogTextInput("Yoghurt", 150.0, 10.0)) }
-        assertEquals(listOf(150.0, 10.0, null, null, null), numbers(http.diary().groups.single().entries.single()))
 
         // A food's amount changed is counted again, carbs and fat too, and keeps its time and group.
         val lunch = http.logFoods("12:00", MealFoodInput(k.rice.id, 100.0, "g"), MealFoodInput(k.bar.id, 1.0, "bar")).groups.last()
@@ -288,12 +275,12 @@ class DiaryTest {
 
         // Removed: the day without it; the group goes with its last entry.
         val withoutRice = ok(http.delete("/api/diary/entries/${rice.id}"))
-        assertEquals(listOf("10:00" to listOf("Yoghurt"), "12:00" to listOf("1 bar Protein bar")), timeline(withoutRice))
+        assertEquals(listOf("10:00" to listOf("Greek yoghurt"), "12:00" to listOf("1 bar Protein bar")), timeline(withoutRice))
         val bar = withoutRice.groups.last().entries.single()
         assertEquals(listOf("10:00"), timeline(ok(http.delete("/api/diary/entries/${bar.id}"))).map { it.first })
         assertEquals(listOf(typed.groups.single().id), db.trackingQueries.selectLogForDate(1, date).executeAsList().map { it.groupId })
         assertEquals(1L, groupsStored(), "the lunch's group is gone")
-        http.delete("/api/log/${yoghurt.id}")
+        ok(http.delete("/api/diary/entries/${yoghurt.id}"))
         assertEquals(DiaryDay(date, http.diary().targets, emptyList(), emptyList(), DiaryTotals()), http.diary())
         answer(http.delete("/api/diary/entries/${yoghurt.id}"), HttpStatusCode.NotFound)
 

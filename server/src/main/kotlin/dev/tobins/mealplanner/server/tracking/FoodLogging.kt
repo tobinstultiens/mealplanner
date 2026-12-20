@@ -1,14 +1,10 @@
 package dev.tobins.mealplanner.server.tracking
 
-import dev.tobins.mealplanner.api.DayView
 import dev.tobins.mealplanner.api.DiaryDay
 import dev.tobins.mealplanner.api.EntryTimeInput
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.LogComboInput
-import dev.tobins.mealplanner.api.LogEntry
-import dev.tobins.mealplanner.api.LogFoodInput
 import dev.tobins.mealplanner.api.LogFoodsInput
-import dev.tobins.mealplanner.api.LogTextInput
 import dev.tobins.mealplanner.api.LogTypedInput
 import dev.tobins.mealplanner.api.LogUsualInput
 import dev.tobins.mealplanner.api.LoggedFood
@@ -20,13 +16,11 @@ import dev.tobins.mealplanner.nutrition.portionKey
 import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.server.ConflictException
 import dev.tobins.mealplanner.server.NotFoundException
-import dev.tobins.mealplanner.server.accounts.Profiles
 import dev.tobins.mealplanner.server.db.FoodLog
 import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.serverTime
 import java.math.BigDecimal
 import java.math.RoundingMode
-import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -34,66 +28,27 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 
 /**
- * What was actually eaten: the log, and a day of it with the totals against the targets. An entry is typed, or a food of
- * the catalogue in an amount, counted once and kept so (README, "Food eaten outside the plan"). It is not on the shopping
- * list.
+ * What was actually eaten: logging it, changing an entry and removing one. An entry is typed, or a food of the catalogue
+ * in an amount, counted once and kept so (README, "Food eaten outside the plan"). It is not on the shopping list.
  *
  * Every entry is logged at a time of day, the one asked or else the one it is logged at ([now]), in a group with what was
- * logged in the same request (issue 465); a combo logged is one group carrying its name ([combos], issue 467). The routes
- * of the installed app answer its [DayView]; those of the diary its [DiaryDay] ([diary]).
+ * logged in the same request (issue 465); a combo logged is one group carrying its name ([combos], issue 467). Each answers
+ * the diary's [DiaryDay] ([diary]).
  */
 class FoodLogging(
     private val store: TrackingStore,
-    private val profiles: Profiles,
     private val ingredients: Catalogue,
     private val diary: Diary,
     private val combos: Combos,
     private val now: () -> LocalTime = { serverTime() },
 ) {
-    /**
-     * The day of [date] as apps before the diary read it ([DayView]): its log, counted against the targets. The plan with
-     * days is gone (issue 479), so it has no planned meals, and what was eaten and what is expected are both the log.
-     */
-    fun day(date: String): DayView {
-        val day = parseDate(date)
-        val extras = store.entriesOn(day.toString()).map { it.toEntry() }
-        val kcal = extras.sumOf { it.kcal }
-        val proteinG = extras.sumOf { it.proteinG }
-        // One typed in the installed app has no fibre, as it types kcal and protein only.
-        val fibreG = extras.sumOf { it.fibreG ?: 0.0 }
-        return DayView(
-            date = day.toString(),
-            weekStart = day.with(DayOfWeek.MONDAY).toString(),
-            dayIndex = day.dayOfWeek.value - 1,
-            targets = profiles.state().targets,
-            meals = emptyList(),
-            extras = extras,
-            eatenKcal = kcal,
-            eatenProteinG = proteinG,
-            expectedKcal = kcal,
-            expectedProteinG = proteinG,
-            eatenFibreG = fibreG,
-            expectedFibreG = fibreG,
-        )
-    }
-
-    /** A typed entry, as the installed app sends it: a description and rough numbers. The food's fields are the server's. */
-    fun log(entry: LogEntry): DayView {
-        require(entry.food == null && entry.fibreG == null) { "a food is logged with POST /api/log/foods, not typed" }
-        return day(insertTyped(entry.date, null, TypedEntry(entry.description, entry.kcal, entry.proteinG)))
-    }
-
     /** [input]'s entry typed on its date, at its time or now: a group of its own. */
     fun logTyped(input: LogTypedInput): DiaryDay = diary.day(insertTyped(input.date, input.time, input.entry))
 
     /**
-     * Logs the account's food [LogFoodInput.ingredientId] (another's is not there, 404) in an amount of one of its units
-     * ([foodLine]), with what it counts from its values now (issue 362), as the installed app sends it.
+     * [input]'s foods eaten together: one group of the day, each the account's food (another's is not there, 404) in an
+     * amount of one of its units ([foodLine]), counted from its values now (issue 362). Nothing is logged if one fails.
      */
-    fun logFood(input: LogFoodInput): DayView =
-        day(insertFoods(input.date, null, listOf(MealFoodInput(input.ingredientId, input.amount, input.unit))).date)
-
-    /** [input]'s foods eaten together: one group of the day, each counted as [logFood] counts one. Nothing is logged if one fails. */
     fun logFoods(input: LogFoodsInput): DiaryDay = answered(insertFoods(input.date, input.time, input.foods))
 
     /** The day [logged] was written on, with the ids of exactly the entries of its group, which no earlier or concurrent logging shares. */
@@ -132,13 +87,7 @@ class FoodLogging(
      * was, by any client, the entry is not recounted. An entry not of the account is not there (404); a typed one, or one
      * whose food is gone, has nothing to recount from (409): it is typed over instead.
      */
-    fun changeFood(id: Long, input: MealFoodInput): DayView = day(recount(id, input))
-
-    /** [changeFood], answering the diary's day. */
     fun changeEntryFood(id: Long, input: MealFoodInput): DiaryDay = diary.day(recount(id, input))
-
-    /** Entry [id] typed over with [input]: a typed entry from then on, on its own date, without carbs, fat or fibre. Not the account's: 404. */
-    fun retype(id: Long, input: LogTextInput): DayView = day(typeOver(id, TypedEntry(input.description, input.kcal, input.proteinG)))
 
     /** Entry [id] typed over with [input]'s numbers, those left out unknown: a typed entry from then on. */
     fun retypeEntry(id: Long, input: TypedEntry): DiaryDay = diary.day(typeOver(id, input))
@@ -159,9 +108,6 @@ class FoodLogging(
         }
         return diary.day(date)
     }
-
-    /** Removes entry [id], as the installed app does: nothing happens for an entry the account does not have. */
-    fun deleteLog(id: Long) = store.writing { store.entry(id)?.let(::remove) }
 
     /** Removes entry [id] and answers its day; not the account's: 404. */
     fun deleteEntry(id: Long): DiaryDay {
@@ -209,7 +155,7 @@ class FoodLogging(
     /** Foods written on [date] as the group [groupId]. */
     private class Inserted(val date: String, val groupId: Long)
 
-    /** [changeFood]'s recount; the entry's date. */
+    /** [changeEntryFood]'s recount; the entry's date. */
     private fun recount(id: Long, input: MealFoodInput): String = store.writing {
         val entry = store.entry(id) ?: throw NotFoundException("No log entry with id $id")
         if (entry.ingredientId == null) {
@@ -269,32 +215,18 @@ class FoodLogging(
         return ingredientId == input.ingredientId && amount == input.amount && portionKey(unit) == portionKey(input.unit)
     }
 
-    /**
-     * The entry as the installed app reads it, which knows no time, carbs or fat, and no unknown kcal or protein: those
-     * count as nothing, as they add nothing to the day.
-     */
-    private fun FoodLog.toEntry() = LogEntry(
-        id = id,
-        date = date,
-        description = description,
-        kcal = kcal ?: 0.0,
-        proteinG = proteinG ?: 0.0,
-        fibreG = fibreG,
-        food = loggedFood(),
-    )
-
     companion object {
         /** More foods than one sits down to: a mistake of the client rather than a meal. */
         const val MAX_FOODS = 50
 
-        /** The most a typed entry may say it has, as for the installed app's typed entries. */
+        /** The most a typed entry may say it has: more is a typing mistake rather than what was eaten. */
         private const val MAX_KCAL = 10000.0
         private const val MAX_GRAMS = 1000.0
 
         /**
-         * A logged food's line in English, its [LogEntry.description] for an app that does not know foods and shows that
-         * alone: the amount in its unit, then the food ("2 bar Protein bar", "1 piece Banana", "150 g Rice"). The app that
-         * knows foods words it itself, in its language.
+         * A logged food's line in English, its [DiaryEntry.description][dev.tobins.mealplanner.api.DiaryEntry.description]
+         * for a client that shows that alone: the amount in its unit, then the food ("2 bar Protein bar", "1 piece Banana",
+         * "150 g Rice"). The app that knows foods words it itself, in its language.
          */
         fun describe(name: String, amount: Double, unit: String): String {
             val shown = BigDecimal.valueOf(amount).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()

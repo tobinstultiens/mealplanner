@@ -197,8 +197,6 @@ class RecipeStore(private val db: Database, private val userId: Long) {
     /** Recipe [id] is back in the bank, and out of the rotation. */
     fun removeFromMine(id: Long) = q.removeFromMine(userId, id)
 
-    fun setInRotation(id: Long, inRotation: Boolean) = q.setInRotation(inRotation.toLong(), userId, id)
-
     /** Every cooking-site recipe of the account, in the bank, one of mine or removed from the site. */
     fun synced(): List<SelectSynced> = q.selectSynced(userId).executeAsList()
 

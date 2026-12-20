@@ -9,12 +9,9 @@ import dev.tobins.mealplanner.api.DiaryRestoreInput
 import dev.tobins.mealplanner.api.EntryPlaceInput
 import dev.tobins.mealplanner.api.EntryTimeInput
 import dev.tobins.mealplanner.api.LogComboInput
-import dev.tobins.mealplanner.api.LogEntry
-import dev.tobins.mealplanner.api.LogFoodInput
 import dev.tobins.mealplanner.api.LogFoodsInput
 import dev.tobins.mealplanner.api.LogPickInput
 import dev.tobins.mealplanner.api.LogRecipeInput
-import dev.tobins.mealplanner.api.LogTextInput
 import dev.tobins.mealplanner.api.LogUsualInput
 import dev.tobins.mealplanner.api.LogTypedInput
 import dev.tobins.mealplanner.api.MealFoodInput
@@ -31,28 +28,11 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 
-/** What was eaten and weighed: a day with its totals, the log of extras, the diary with its combos and servings of recipes, and the weights. */
+/** What was eaten and weighed: the diary with its combos and servings of recipes, and the weights. */
 fun Route.trackingRoutes(products: ProductFinder) {
-    // One day as apps before the diary read it: the log, and totals against the targets.
-    get("/api/days/{date}") { call.respond(call.user.tracking.foodLog.day(call.parameters["date"]!!)) }
-
-    // A typed entry, as every app sends it.
-    post("/api/log") { call.respond(HttpStatusCode.Created, call.user.tracking.foodLog.log(call.receive<LogEntry>())) }
-
-    // A food of the catalogue in an amount (issue 362), counted now; its amount changed and recounted; any entry typed over.
-    post("/api/log/foods") { call.respond(HttpStatusCode.Created, call.user.tracking.foodLog.logFood(call.receive<LogFoodInput>())) }
-
-    put("/api/log/{id}/food") { call.respond(call.user.tracking.foodLog.changeFood(call.logId(), call.receive<MealFoodInput>())) }
-
-    put("/api/log/{id}") { call.respond(call.user.tracking.foodLog.retype(call.logId(), call.receive<LogTextInput>())) }
-
-    delete("/api/log/{id}") {
-        call.user.tracking.foodLog.deleteLog(call.logId())
-        call.respond(HttpStatusCode.NoContent)
-    }
-
     // The diary (issue 465): a day by time of day, foods logged together, typed entries with their five numbers, and an
-    // entry's time, food, numbers or removal, each answering the day. The routes above answer as before.
+    // entry's time, food, numbers or removal, each answering the day. The log's routes of before the diary (`/api/days`,
+    // `/api/log`), which no app from v0.1.16 on calls, went in issue 772.
     get("/api/diary/{date}") { call.respond(call.user.tracking.diary.day(call.parameters["date"]!!)) }
 
     post("/api/diary/foods") { call.respond(HttpStatusCode.Created, call.user.tracking.foodLog.logFoods(call.receive<LogFoodsInput>())) }

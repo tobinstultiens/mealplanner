@@ -2,11 +2,9 @@ package dev.tobins.mealplanner.server.recipes
 
 import dev.tobins.mealplanner.api.AddedInput
 import dev.tobins.mealplanner.api.ManyAddedInput
-import dev.tobins.mealplanner.api.ManyRotationInput
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeSource
 import dev.tobins.mealplanner.api.RecipeSummary
-import dev.tobins.mealplanner.api.RotationInput
 import dev.tobins.mealplanner.api.UsedFood
 import dev.tobins.mealplanner.server.ConflictException
 import dev.tobins.mealplanner.server.NotFoundException
@@ -18,8 +16,8 @@ import java.time.Instant
  * Which of the account's recipes are mine, and changing that. Those from its cooking site start in its bank; the
  * account adds the ones it cooks to "my recipes". Recipes made in the app are always mine. A recipe added from the bank
  * is taken: the account's own copy, edited and deleted as one made in the app, which the sync no longer changes (issue
- * 340). This adds recipes and puts them back in the bank, puts them in the rotation and takes them out, and deletes. See
- * README, "Recipes: the bank, my recipes and the rotation".
+ * 340). This adds recipes, in the rotation or not, puts them back in the bank, and deletes. See README, "Recipes: the
+ * bank, my recipes and the rotation".
  */
 class MyRecipes(
     private val store: RecipeStore,
@@ -62,18 +60,6 @@ class MyRecipes(
         return view.list()
     }
 
-    /** Puts one of my recipes in the rotation or takes it out ([changeRotation]); answers it as it is then ([RecipeView.found]). */
-    fun setRotation(id: Long, input: RotationInput): RecipeDetail {
-        changeRotation(listOf(id), input.inRotation)
-        return view.found(id)
-    }
-
-    /** [setRotation] for many recipes at once, answering my recipes as they are then. */
-    fun setRotation(input: ManyRotationInput): List<RecipeSummary> {
-        changeRotation(input.ids, input.inRotation)
-        return view.list()
-    }
-
     /**
      * Adds [ids] to my recipes, [inRotation] or not, or puts them back in the bank: all of them, or none
      * when one cannot be (not the account's: 404; [requireRemovable]: 409). Adding
@@ -94,12 +80,6 @@ class MyRecipes(
             }
         }
         if (added) ingredients.autoLink()
-    }
-
-    /** Puts [ids], all of them mine, in the rotation or takes them out; none when one of them is not mine. */
-    private fun changeRotation(ids: Collection<Long>, inRotation: Boolean) = store.writing {
-        val rows = ids.distinct().map(::requireMine)
-        rows.forEach { store.setInRotation(it.id, inRotation) }
     }
 
     /**

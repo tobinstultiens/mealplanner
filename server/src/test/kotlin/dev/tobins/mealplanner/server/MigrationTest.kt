@@ -9,10 +9,10 @@ import dev.tobins.mealplanner.api.LogPickInput
 import dev.tobins.mealplanner.api.PickInput
 import dev.tobins.mealplanner.api.DiaryEntry
 import dev.tobins.mealplanner.api.DiaryTotals
-import dev.tobins.mealplanner.api.LogEntry
-import dev.tobins.mealplanner.api.LogFoodInput
+import dev.tobins.mealplanner.api.LogFoodsInput
 import dev.tobins.mealplanner.api.LogTypedInput
 import dev.tobins.mealplanner.api.LoggedFood
+import dev.tobins.mealplanner.api.MealFoodInput
 import dev.tobins.mealplanner.api.TypedEntry
 import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.OfferExclusionRequest
@@ -1842,8 +1842,8 @@ class MigrationTest {
 
     /**
      * 28.sqm (issue 362) adds columns to the log alone: every table keeps its rows and every row what it had, every entry
-     * stays a typed one (no food, no fibre, counted), and each account reads its days with the entries, numbers and totals
-     * they had. A food is logged in the new columns afterwards.
+     * stays a typed one (no food, no fibre, counted), and each account reads its days in the diary with the entries, numbers
+     * and totals they had. A food is logged in the new columns afterwards.
      */
     @Test
     fun aVersionTwentyEightDatabaseKeepsEveryRowAndEveryLoggedEntryAsItWas() {
@@ -1892,22 +1892,22 @@ class MigrationTest {
         val priceScope = PriceScope(db, emptyList(), null, foods)
         val offers = priceScope.offers
         fun scope(id: Long) = UserScope(id, db, foods, offers, priceScope.prices, createTempDirectory("pictures").toFile(), today = { LocalDate.parse(date) })
-        val alice = scope(1).tracking.foodLog.day(date)
-        assertEquals(listOf(LogEntry(1, date, "Apple", 80.0, 0.5), LogEntry(2, date, "A handful of almonds", 170.0, 6.0)), alice.extras)
-        assertEquals(listOf(250.0, 6.5, 0.0), listOf(alice.eatenKcal, alice.eatenProteinG, alice.eatenFibreG))
-        assertEquals(listOf(LogEntry(3, "2026-11-10", "Beer", 210.5, 1.5)), scope(1).tracking.foodLog.day("2026-11-10").extras)
-        assertEquals(listOf(LogEntry(4, date, "Crisps", 300.0, 3.0)), scope(2).tracking.foodLog.day(date).extras)
+        val alice = scope(1).tracking.diary.day(date)
+        assertEquals(listOf(DiaryEntry(1, date, null, "Apple", 80.0, 0.5), DiaryEntry(2, date, null, "A handful of almonds", 170.0, 6.0)), alice.untimed)
+        assertEquals(DiaryTotals(kcal = 250.0, proteinG = 6.5), alice.eaten)
+        assertEquals(listOf(DiaryEntry(3, "2026-11-10", null, "Beer", 210.5, 1.5)), scope(1).tracking.diary.day("2026-11-10").untimed)
+        assertEquals(listOf(DiaryEntry(4, date, null, "Crisps", 300.0, 3.0)), scope(2).tracking.diary.day(date).untimed)
 
-        // A food goes in the new columns: 100 g of beef, 150 kcal, 20 g protein and 1 g fibre.
-        val logged = scope(1).tracking.foodLog.logFood(LogFoodInput(date, 1, 100.0, "g")).extras.last()
-        assertEquals(LogEntry(5, date, "100 g Beef", 150.0, 20.0, fibreG = 1.0, food = LoggedFood(1, "Beef", 100.0, "g")), logged)
+        // A food goes in the new columns: 100 g of beef, 150 kcal, 20 g protein, no carbs, 4 g fat and 1 g fibre.
+        val logged = scope(1).tracking.foodLog.logFoods(LogFoodsInput(date, "12:00", listOf(MealFoodInput(1, 100.0, "g")))).groups.single().entries.single()
+        assertEquals(DiaryEntry(5, date, "12:00", "100 g Beef", 150.0, 20.0, 0.0, 4.0, 1.0, LoggedFood(1, "Beef", 100.0, "g")), logged)
         driver.close()
     }
 
     /**
      * 29.sqm (issue 465) rebuilds the log: every table keeps its rows, and every entry its id, account, date, description,
      * numbers and food, with no time, no group and no carbs or fat. Each account's diary gives its entries untimed with the
-     * numbers they had, and the installed app's day reads as before. The ids of removed entries are not given again.
+     * numbers they had. The ids of removed entries are not given again.
      */
     @Test
     fun aVersionTwentyNineDatabaseKeepsEveryEntryWithItsNumbersAndNoTime() {
@@ -1975,11 +1975,7 @@ class MigrationTest {
         assertEquals(emptyList(), diary.groups)
         assertEquals(DiaryTotals(kcal = 230.0, proteinG = 20.5, fibreG = 1.0), diary.eaten)
         assertEquals(listOf(DiaryEntry(5, date, null, "Crisps", 300.0, 3.0)), scope(2).tracking.diary.day(date).untimed)
-        // The installed app's day reads its entries as before.
-        val day = scope(1).tracking.foodLog.day(date)
-        assertEquals(listOf(LogEntry(1, date, "Apple", 80.0, 0.5)), day.extras.take(1))
-        assertEquals(listOf(230.0, 20.5, 1.0), listOf(day.eatenKcal, day.eatenProteinG, day.eatenFibreG))
-        assertEquals(listOf(LogEntry(4, "2026-11-10", "Beer", 210.5, 1.5)), scope(1).tracking.foodLog.day("2026-11-10").extras)
+        assertEquals(listOf(DiaryEntry(4, "2026-11-10", null, "Beer", 210.5, 1.5)), scope(1).tracking.diary.day("2026-11-10").untimed)
 
         // A new entry gets an id no entry ever had, a time and a group.
         val logged = scope(2).tracking.foodLog.logTyped(LogTypedInput(date, "15:30", TypedEntry("Tea", 2.0))).groups.single()

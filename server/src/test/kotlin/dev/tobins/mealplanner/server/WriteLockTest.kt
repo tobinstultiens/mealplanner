@@ -17,7 +17,6 @@ import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeInput
 import dev.tobins.mealplanner.api.RecipeSummary
-import dev.tobins.mealplanner.api.RotationInput
 import dev.tobins.mealplanner.api.Sex
 import dev.tobins.mealplanner.api.ShoppingCheck
 import dev.tobins.mealplanner.api.ShoppingExtraInput
@@ -203,7 +202,6 @@ class WriteLockTest {
         whileAnotherWrites("a new ingredient", "Catalogue.linking") { http.post("/api/ingredients") { setBody(IngredientInput("Pepper")) } }
         val own = http.post("/api/recipes") { setBody(RecipeInput("Beef bowl", 1, "300 | g | beef")) }.body<RecipeDetail>().summary
         whileAnotherWrites("editing a recipe", "RecipeEdits.update") { http.put("/api/recipes/${own.id}") { setBody(RecipeInput("Beef bowl", 2, "300 | g | beef")) } }
-        whileAnotherWrites("taking it out of the rotation", "MyRecipes.changeRotation") { http.put("/api/recipes/${own.id}/rotation") { setBody(RotationInput(false)) } }
         whileAnotherWrites("adding it again, in the rotation", "MyRecipes.changeAdded") { http.put("/api/recipes/${own.id}/added") { setBody(AddedInput(added = true)) } }
         File(dir, "cooking/content/recipes/dinner0.md").appendText("\nA new note.")
         whileAnotherWrites("a sync of the cooking site", "BankSync.syncCookingSite") { http.post("/api/sync/cooking") }

@@ -15,9 +15,11 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import dev.tobins.mealplanner.api.DiaryDay
 import dev.tobins.mealplanner.api.Food
 import dev.tobins.mealplanner.api.FoodBasis
 import dev.tobins.mealplanner.api.FoodDataset
+import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeKind
 import dev.tobins.mealplanner.api.RecipeSummary
@@ -30,8 +32,13 @@ import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
 import io.ktor.client.request.post
+import io.ktor.client.request.request
+import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.config.MapApplicationConfig
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation as ServerContentNegotiation
@@ -225,6 +232,41 @@ class ApplicationTest {
         )
         assertEquals(List(removed.size) { HttpStatusCode.NotFound }, removed.map { it.status })
         assertEquals(HttpStatusCode.NotFound, client.post("/api/registration").status, "without a login")
+    }
+
+    /**
+     * Issue 772 removed the routes of the log from before the diary and the two that set the rotation, which no app from
+     * v0.1.16 on calls: each answers 404 to a login, also for an entry, a food and a recipe the account has, which stay as
+     * they were.
+     */
+    @Test
+    fun theOldLogsRoutesAndTheRotationsAreNotThere() = testApplication {
+        val http = start()
+        suspend fun send(method: HttpMethod, path: String, body: String? = null) = http.request(path) {
+            this.method = method
+            body?.let { contentType(ContentType.Application.Json); setBody(it) }
+        }
+        val date = "2026-11-17"
+        val rice = send(HttpMethod.Post, "/api/ingredients", """{"name":"Rice"}""").body<Ingredient>().id
+        val stew = send(HttpMethod.Post, "/api/recipes", """{"title":"Stew","servings":2,"ingredients":"200 | g | rice"}""").body<RecipeDetail>().summary.id
+        val day = send(HttpMethod.Post, "/api/diary/typed", """{"date":"$date","time":"10:00","entry":{"description":"Apple","kcal":80.0}}""").body<DiaryDay>()
+        val entry = day.groups.single().entries.single().id
+        val typed = """{"date":"$date","description":"Pear","kcal":60.0,"proteinG":0.5}"""
+        val food = """{"date":"$date","ingredientId":$rice,"amount":50.0,"unit":"g"}"""
+
+        val removed = listOf(
+            send(HttpMethod.Get, "/api/days/$date"),
+            send(HttpMethod.Post, "/api/log", typed),
+            send(HttpMethod.Post, "/api/log/foods", food),
+            send(HttpMethod.Put, "/api/log/$entry", typed),
+            send(HttpMethod.Put, "/api/log/$entry/food", food),
+            send(HttpMethod.Delete, "/api/log/$entry"),
+            send(HttpMethod.Put, "/api/recipes/rotation", """{"ids":[$stew],"inRotation":false}"""),
+            send(HttpMethod.Put, "/api/recipes/$stew/rotation", """{"inRotation":false}"""),
+        )
+        assertEquals(List(8) { HttpStatusCode.NotFound }, removed.map { it.status })
+        assertEquals(day, send(HttpMethod.Get, "/api/diary/$date").body<DiaryDay>(), "the day as it was")
+        assertTrue(send(HttpMethod.Get, "/api/recipes/$stew").body<RecipeDetail>().summary.inRotation, "the stew still in the rotation")
     }
 
     @Test

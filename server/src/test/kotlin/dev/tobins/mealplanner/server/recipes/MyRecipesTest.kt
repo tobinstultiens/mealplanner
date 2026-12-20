@@ -4,7 +4,6 @@ import dev.tobins.mealplanner.api.AddedInput
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.api.RecipeInput
-import dev.tobins.mealplanner.api.RotationInput
 import dev.tobins.mealplanner.server.Interleaving
 import dev.tobins.mealplanner.server.NotFoundException
 import dev.tobins.mealplanner.server.UserScope
@@ -45,11 +44,9 @@ class MyRecipesTest {
         alice.recipes.edits.create(RecipeInput(title, 2, "300 | g | beef", "Cook.", mealSlots = listOf(slot))).summary.id
 
     @Test
-    fun aRecipeDeletedWhileItIsAddedOrPutInOrOutOfTheRotationIsNotFound() {
+    fun aRecipeDeletedWhileItIsAddedIsNotFound() {
         val changes = mapOf<String, (Long) -> Unit>(
             "added" to { alice.recipes.mine.setAdded(it, AddedInput(added = true, inRotation = false)) },
-            "put in the rotation" to { alice.recipes.mine.setRotation(it, RotationInput(inRotation = true)) },
-            "taken out of the rotation" to { alice.recipes.mine.setRotation(it, RotationInput(inRotation = false)) },
         )
         val answers = changes.mapValues { (what, change) ->
             val id = recipe("Beef bowl")

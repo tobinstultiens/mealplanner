@@ -3,8 +3,6 @@ package dev.tobins.mealplanner.server
 import dev.tobins.mealplanner.api.ActivityLevel
 import dev.tobins.mealplanner.api.AddedInput
 import dev.tobins.mealplanner.api.ManyAddedInput
-import dev.tobins.mealplanner.api.ManyRotationInput
-import dev.tobins.mealplanner.api.RotationInput
 import dev.tobins.mealplanner.api.UnmappedText
 import dev.tobins.mealplanner.server.accounts.AccountStore
 import dev.tobins.mealplanner.server.accounts.Identity
@@ -26,7 +24,6 @@ import java.io.File
 import dev.tobins.mealplanner.api.AuthConfig
 import dev.tobins.mealplanner.api.CookingRepoSetting
 import dev.tobins.mealplanner.api.CookingSyncStatus
-import dev.tobins.mealplanner.api.DayView
 import dev.tobins.mealplanner.api.DiaryDay
 import dev.tobins.mealplanner.api.EntryTimeInput
 import dev.tobins.mealplanner.api.Combo
@@ -46,14 +43,12 @@ import dev.tobins.mealplanner.api.ScannedFood
 import dev.tobins.mealplanner.api.UsedFood
 import dev.tobins.mealplanner.api.LogFoodsInput
 import dev.tobins.mealplanner.api.TypedEntry
+import dev.tobins.mealplanner.api.LogTypedInput
 import dev.tobins.mealplanner.api.FoodBasis
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.IngredientSection
-import dev.tobins.mealplanner.api.LogEntry
 import dev.tobins.mealplanner.api.LoginToken
-import dev.tobins.mealplanner.api.LogFoodInput
-import dev.tobins.mealplanner.api.LogTextInput
 import dev.tobins.mealplanner.api.LabelNutrition
 import dev.tobins.mealplanner.api.MappedLine
 import dev.tobins.mealplanner.api.MappingRequest
@@ -178,8 +173,8 @@ class AccountsTest {
         val onion = alice.post("/api/ingredients") { setBody(IngredientInput("Shallot")) }.body<Ingredient>()
         alice.put("/api/profile") { setBody(Profile(weightKg = 70.0, heightCm = 170.0, ageYears = 30, sex = Sex.FEMALE, activity = ActivityLevel.LIGHT)) }
         alice.put("/api/weights/2026-11-10") { setBody(70.0) }
-        val day = alice.post("/api/log") { setBody(LogEntry(0, "2026-11-10", "Apple", 80.0, 0.5)) }.body<DayView>()
-        val logId = day.extras.single().id
+        val day = alice.post("/api/diary/typed") { setBody(LogTypedInput("2026-11-10", "10:00", TypedEntry("Apple", 80.0, 0.5))) }.body<DiaryDay>()
+        val logId = day.groups.single().entries.single().id
 
         // Bob sees none of it.
         assertEquals(emptyList(), bob.get("/api/recipes").body<List<RecipeSummary>>())
@@ -191,14 +186,14 @@ class AccountsTest {
         assertTrue(bob.get("/api/ingredients").body<List<Ingredient>>().none { it.name == "Shallot" })
         assertNull(bob.get("/api/profile").body<ProfileState>().profile)
         assertEquals(emptyList(), bob.get("/api/weights").body<WeightLog>().entries)
-        assertEquals(emptyList(), bob.get("/api/days/2026-11-10").body<DayView>().extras)
+        assertEquals(emptyList(), bob.get("/api/diary/2026-11-10").body<DiaryDay>().groups)
         assertEquals(HttpStatusCode.NotFound, bob.put("/api/picks/2026-11-09/${stew.id}") { setBody(PickInput(2)) }.status, "a recipe of another account")
-        bob.delete("/api/log/$logId")
+        assertEquals(HttpStatusCode.NotFound, bob.delete("/api/diary/entries/$logId").status)
 
         // ...and Alice's data is untouched.
         assertEquals(listOf("Alice's stew"), alice.get("/api/recipes").body<List<RecipeSummary>>().map { it.title })
         assertNull(alice.get("/api/recipes/${stew.id}").body<RecipeDetail>().summary.rating)
-        assertEquals(1, alice.get("/api/days/2026-11-10").body<DayView>().extras.size)
+        assertEquals(day, alice.get("/api/diary/2026-11-10").body<DiaryDay>())
 
         // Shop sections set by hand are per account: Bob can neither see nor change Alice's, and
         // his ingredient of the same name keeps its automatic section.
@@ -264,35 +259,6 @@ class AccountsTest {
         bob.put("/api/profile") { setBody("""{"weightKg":80.0,"heightCm":180.0,"ageYears":30,"sex":"MALE","activity":"LIGHT"}""") }
         assertEquals(0.5 to 1.0, bob.range())
         assertEquals(1.0 to 2.0, alice.range())
-    }
-
-    /** Issue 362: a food is logged as eaten from the account's own catalogue only, and an entry is changed by its account alone. */
-    @Test
-    fun anotherAccountsFoodCanNeitherBeLoggedNorItsEntryChanged() = testApplication {
-        start()
-        val date = "2026-11-16"
-        val accounts = listOf("alice", "bob").associateWith { name ->
-            val client = clientFor(name)
-            client to client.post("/api/ingredients") { setBody(IngredientInput("Banana", gramsPerPiece = 120.0)) }.body<Ingredient>()
-        }
-        val (alice, aliceBanana) = accounts.getValue("alice")
-        val (bob, bobBanana) = accounts.getValue("bob")
-        val aliceEntry = alice.post("/api/log/foods") { setBody(LogFoodInput(date, aliceBanana.id, 2.0, "piece")) }.body<DayView>().extras.single()
-
-        // Bob cannot log Alice's banana, nor turn his own entry into it.
-        assertEquals(HttpStatusCode.NotFound, bob.post("/api/log/foods") { setBody(LogFoodInput(date, aliceBanana.id, 1.0, "piece")) }.status)
-        assertEquals(emptyList(), bob.get("/api/days/$date").body<DayView>().extras)
-        val bobEntry = bob.post("/api/log/foods") { setBody(LogFoodInput(date, bobBanana.id, 1.0, "piece")) }.body<DayView>().extras.single()
-        assertEquals(HttpStatusCode.NotFound, bob.put("/api/log/${bobEntry.id}/food") { setBody(MealFoodInput(aliceBanana.id, 1.0, "piece")) }.status)
-        // Nor change, type over or remove Alice's entry.
-        assertEquals(HttpStatusCode.NotFound, bob.put("/api/log/${aliceEntry.id}/food") { setBody(MealFoodInput(bobBanana.id, 3.0, "piece")) }.status)
-        assertEquals(HttpStatusCode.NotFound, bob.put("/api/log/${aliceEntry.id}") { setBody(LogTextInput("Mine now", 1.0, 0.0)) }.status)
-        bob.delete("/api/log/${aliceEntry.id}")
-
-        // Alice's day is as she logged it, and Bob's his own.
-        assertEquals(listOf(aliceEntry), alice.get("/api/days/$date").body<DayView>().extras)
-        assertEquals(listOf(bobEntry), bob.get("/api/days/$date").body<DayView>().extras)
-        assertEquals(bobBanana.id, bobEntry.food?.ingredientId)
     }
 
     /**
@@ -1434,10 +1400,9 @@ class AccountsTest {
         assertEquals(emptyList(), bob.get("/api/recipes").body<List<RecipeSummary>>())
         assertNotNull(bob.get("/api/sync/cooking").body<CookingSyncStatus>().syncedAt, "the first look imported")
 
-        // Bob adds the stew, rates it and takes it out of his rotation: Alice's stew stays in her bank, unrated.
-        bob.put("/api/recipes/${bobs.getValue("Stew")}/added") { setBody(AddedInput(added = true)) }
+        // Bob adds the stew out of his rotation and rates it: Alice's stew stays in her bank, unrated.
+        bob.put("/api/recipes/${bobs.getValue("Stew")}/added") { setBody(AddedInput(added = true, inRotation = false)) }
         bob.put("/api/recipes/${bobs.getValue("Stew")}/rating") { setBody(RatingInput(5)) }
-        bob.put("/api/recipes/${bobs.getValue("Stew")}/rotation") { setBody(RotationInput(false)) }
         assertEquals(emptyList(), alice.get("/api/recipes").body<List<RecipeSummary>>())
         assertEquals(setOf("Curry", "Stew"), alice.get("/api/recipes/bank").body<List<RecipeSummary>>().map { it.title }.toSet())
         assertNull(alice.get("/api/recipes/${alices.getValue("Stew")}").body<RecipeDetail>().summary.rating)
@@ -1458,7 +1423,6 @@ class AccountsTest {
                 assertEquals(HttpStatusCode.NotFound, reader.get("/api/recipes/$id/image").status)
                 assertEquals(HttpStatusCode.NotFound, reader.put("/api/recipes/$id/rating") { setBody(RatingInput(1)) }.status)
                 assertEquals(HttpStatusCode.NotFound, reader.put("/api/recipes/$id/added") { setBody(AddedInput(added = true)) }.status)
-                assertEquals(HttpStatusCode.NotFound, reader.put("/api/recipes/$id/rotation") { setBody(RotationInput(true)) }.status)
             }
         }
         assertNull(bob.get("/api/recipes/${bobs.getValue("Curry")}").body<RecipeDetail>().summary.rating)
@@ -1562,17 +1526,15 @@ class AccountsTest {
             assertEquals(HttpStatusCode.NotFound, bob.get("/api/recipes/$id").status)
             assertEquals(HttpStatusCode.NotFound, bob.put("/api/recipes/$id/added") { setBody(AddedInput(added = true)) }.status)
             assertEquals(HttpStatusCode.NotFound, bob.put("/api/recipes/$id/added") { setBody(AddedInput(added = false)) }.status)
-            assertEquals(HttpStatusCode.NotFound, bob.put("/api/recipes/$id/rotation") { setBody(RotationInput(false)) }.status)
         }
         for (added in listOf(true, false)) {
             assertEquals(HttpStatusCode.NotFound, bob.put("/api/recipes/added") { setBody(ManyAddedInput(listOf(bobsStew, stew, curry), added)) }.status)
         }
-        assertEquals(HttpStatusCode.NotFound, bob.put("/api/recipes/rotation") { setBody(ManyRotationInput(listOf(bobsStew, stew), inRotation = false)) }.status)
         assertTrue(bob.get("/api/recipes").body<List<RecipeSummary>>().single().inRotation, "his own unchanged: all or nothing")
         assertEquals(before, alicesState())
 
         // Alice's own changes leave Bob's recipes alone, also with his recipe's id among hers.
-        assertEquals(HttpStatusCode.NotFound, alice.put("/api/recipes/rotation") { setBody(ManyRotationInput(listOf(stew, bobsStew), inRotation = false)) }.status)
+        assertEquals(HttpStatusCode.NotFound, alice.put("/api/recipes/added") { setBody(ManyAddedInput(listOf(stew, bobsStew), added = false)) }.status)
         assertEquals(HttpStatusCode.NotFound, alice.put("/api/recipes/$bobsStew/added") { setBody(AddedInput(added = false)) }.status)
         assertEquals(before, alicesState())
         assertTrue(bob.get("/api/recipes").body<List<RecipeSummary>>().single().added)

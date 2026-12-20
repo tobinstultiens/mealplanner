@@ -8,14 +8,12 @@ import dev.tobins.mealplanner.released.Health
 import dev.tobins.mealplanner.released.api.ActivityLevel
 import dev.tobins.mealplanner.released.api.AuthConfig
 import dev.tobins.mealplanner.released.api.CookingSyncStatus
-import dev.tobins.mealplanner.released.api.DayView
 import dev.tobins.mealplanner.released.api.Food
 import dev.tobins.mealplanner.released.api.FoodDataset
 import dev.tobins.mealplanner.released.api.Ingredient
 import dev.tobins.mealplanner.released.api.IngredientInput
 import dev.tobins.mealplanner.released.api.IngredientSection
 import dev.tobins.mealplanner.released.api.LabelSource
-import dev.tobins.mealplanner.released.api.LogEntry
 import dev.tobins.mealplanner.released.api.MappingRequest
 import dev.tobins.mealplanner.released.api.Me
 import dev.tobins.mealplanner.released.api.MealSlot
@@ -202,16 +200,12 @@ class ReleasedAppTest {
         assertTrue(http.read<PricesState>("/api/prices").prices.isNotEmpty())
 
         http.readsOffersAfterAnExclusion()
-        http.readsADayWithALoggedFood(chicken)
-        http.readsADayLoggedInTheDiary(chicken)
-        http.readsADayWithAServingOfAPick(mine.summary.id)
+        http.readsItsProfileAfterADayLoggedInTheDiary(chicken)
+        http.logsAServingOfAPick(mine.summary.id)
         http.readsItsListAfterTheListOfThePicksChanged(mine.summary.id)
 
-        // The day, a log entry, weights and what is due.
+        // Weights and what is due.
         val date = "2026-11-17"
-        http.read<DayView>("/api/days/$date")
-        val entry = http.post("/api/log") { setBody(LogEntry(0, date, "Apple", 80.0, 0.5)) }.read<DayView>().extras.single()
-        http.delete("/api/log/${entry.id}")
         http.put("/api/weights/$date") { setBody(90.5) }.read<WeightLog>()
         assertTrue(http.read<WeightLog>("/api/weights").entries.isNotEmpty())
         http.delete("/api/weights/$date").read<WeightLog>()
@@ -238,63 +232,27 @@ class ReleasedAppTest {
     }
 
     /**
-     * A food logged as eaten outside the plan in a newer app (issue 362): 150 g of [chicken] (200 kcal and 20 g protein per
-     * 100 g) on Wednesday. The installed app reads the day with it as an entry of the server's line in English and its kcal and
-     * protein, which the day counts; adds a typed entry next to it, as it does; and removes the food's entry, leaving the typed one.
-     */
-    private suspend fun HttpClient.readsADayWithALoggedFood(chicken: Ingredient) {
-        val date = "2026-11-18"
-        val empty = read<DayView>("/api/days/$date")
-        assertTrue(empty.extras.isEmpty())
-        val logged = post("/api/log/foods") { setBody("""{"date":"$date","ingredientId":${chicken.id},"amount":150.0,"unit":"g"}""") }
-        assertTrue(logged.status.isSuccess(), logged.bodyAsText())
-        val before = read<DayView>("/api/days/$date")
-        val food = before.extras.single()
-        assertEquals(listOf<Any>("150 g ${chicken.name}", 300L, 30L), listOf(food.description, Math.round(food.kcal), Math.round(food.proteinG)))
-        assertEquals(Math.round(empty.eatenKcal + 300.0), Math.round(before.eatenKcal))
-
-        val both = post("/api/log") { setBody(LogEntry(0, date, "Apple", 80.0, 0.5)) }.read<DayView>()
-        assertEquals(listOf(food.description, "Apple"), both.extras.map { it.description })
-        assertEquals(Math.round(before.eatenKcal + 80.0), Math.round(both.eatenKcal))
-        assertTrue(delete("/api/log/${food.id}").status.isSuccess())
-        assertEquals(listOf("Apple"), read<DayView>("/api/days/$date").extras.map { it.description })
-    }
-
-    /**
      * The diary of a newer app (issue 465): 100 g of [chicken] logged at a time, and a juice typed with carbs but without
-     * protein, on Thursday; and carbs and fat targets in the profile. The installed app reads the day with both entries, the
-     * protein not known as none, and the profile and its targets.
+     * protein, on Thursday; and carbs and fat targets in the profile. The installed app reads the profile and its targets.
      */
-    private suspend fun HttpClient.readsADayLoggedInTheDiary(chicken: Ingredient) {
+    private suspend fun HttpClient.readsItsProfileAfterADayLoggedInTheDiary(chicken: Ingredient) {
         val date = "2026-11-19"
         val food = post("/api/diary/foods") { setBody("""{"date":"$date","time":"12:30","foods":[{"ingredientId":${chicken.id},"amount":100.0,"unit":"g"}]}""") }
         assertTrue(food.status.isSuccess(), food.bodyAsText())
         val typed = post("/api/diary/typed") { setBody("""{"date":"$date","entry":{"description":"Juice","kcal":90.0,"carbsG":20.0}}""") }
         assertTrue(typed.status.isSuccess(), typed.bodyAsText())
-        val day = read<DayView>("/api/days/$date")
-        assertEquals(listOf("100 g ${chicken.name}" to 200L, "Juice" to 90L), day.extras.map { it.description to Math.round(it.kcal) })
-        assertEquals(0.0, day.extras.last().proteinG)
 
         val profile = """{"weightKg":90.0,"heightCm":180.0,"ageYears":30,"sex":"MALE","activity":"LIGHT","kcalOverride":2000,"likes":["chicken"],"carbsOverrideG":220,"fatOverrideG":65}"""
         assertEquals(2000, put("/api/profile") { setBody(profile) }.read<ProfileState>().targets?.kcal)
         assertEquals(2000, read<ProfileState>("/api/profile").targets?.kcal)
     }
 
-    /**
-     * Recipe [recipeId] picked for the week in a newer app and a serving of it logged as eaten on Friday (issue 471): the
-     * installed app reads the day with the serving as an entry of the recipe's kcal and protein, which the day counts.
-     */
-    private suspend fun HttpClient.readsADayWithAServingOfAPick(recipeId: Long) {
+    /** Recipe [recipeId] picked for the week in a newer app and a serving of it logged as eaten on Friday (issue 471). */
+    private suspend fun HttpClient.logsAServingOfAPick(recipeId: Long) {
         val date = "2026-11-20"
-        val before = read<DayView>("/api/days/$date")
         val pick = put("/api/picks/$week/$recipeId") { setBody("""{"servings":2}""") }.read<WeekPicks>().picks.single()
         val eaten = post("/api/diary/picks") { setBody("""{"date":"$date","time":"19:00","pickId":${pick.id}}""") }
         assertTrue(eaten.status.isSuccess(), eaten.bodyAsText())
-
-        val day = read<DayView>("/api/days/$date")
-        val serving = day.extras.single { it.description == "1 serving ${pick.recipe.title}" }
-        assertEquals(listOf(Math.round(pick.recipe.kcal!!), Math.round(pick.recipe.proteinG!!)), listOf(Math.round(serving.kcal), Math.round(serving.proteinG)))
-        assertEquals(Math.round(before.eatenKcal + serving.kcal), Math.round(day.eatenKcal))
     }
 
     /** Recipe [recipeId] picked for the week, whose list of the picks (issue 474) has a row ticked and an own item added. */
