@@ -202,4 +202,14 @@ class SameKindTest {
         assertEquals(emptyList(), missing("fraîche", list(*four.take(3).toTypedArray(), "Sour cream", "Quark")), "3 of 5 is under the limit")
         assertEquals(emptyList(), missing("fraîche", list()))
     }
+
+    /** Issue 776: the reading of names the app is told of. */
+    @Test
+    fun aNameHoldsEveryWordInTheReadingOfTheOtherRules() {
+        assertEquals(true, namesEvery("entrecote", "Runderentrecote"))
+        assertEquals(false, namesEvery("entrecote", "Kogelbiefstuk"))
+        assertEquals(true, namesEvery("Proteine wraps", "Protéïne wrap"), "no accents, a final s may be missing")
+        assertEquals(false, namesEvery("tortilla wraps", "Jumbo Tortilla's"), "one of the two words only")
+        assertEquals(true, namesEvery("kip a", "Kipfilet"), "a word under three letters is not counted")
+    }
 }

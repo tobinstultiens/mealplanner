@@ -92,7 +92,9 @@ internal fun FakeBackend.comparison(query: Map<String, String>): ProductComparis
         "yoghurt drink" -> sampleDrinks.filter { it.store in stores }
         else -> stores.flatMap { if (it == Store.AH) sampleAh else sampleJumbo }
     }
-    val marked = products.map { it.copy(verdict = productVerdicts["${it.store}:${it.id}"], ingredientId = foodOf(it)) }
+    // As the server tells (issue 776), for the one word whose picture shows it: the wraps, without the tortilla's and the salsa.
+    val named = { product: ComparedProduct -> if (word == "wraps") "wrap" in product.name.lowercase() else null }
+    val marked = products.map { it.copy(verdict = productVerdicts["${it.store}:${it.id}"], ingredientId = foodOf(it), namesSearch = named(it)) }
     return ProductComparison(word, marked, stores.map { StoreSearch(it, FETCHED) })
 }
 

@@ -83,6 +83,12 @@ data class ComparedProduct(
     val fetchedAt: String,
     val verdict: ProductVerdict? = null,
     val ingredientId: Long? = null,
+    /**
+     * Whether the product's name holds every word of the search (issue 776), as the server reads names (lower case, without
+     * accents, in a longer word too, a final "s" may be missing, words under three letters not counted). Decided for each
+     * answer and never stored; null from a server that does not say, which an app reads as holding them.
+     */
+    val namesSearch: Boolean? = null,
 )
 
 /**

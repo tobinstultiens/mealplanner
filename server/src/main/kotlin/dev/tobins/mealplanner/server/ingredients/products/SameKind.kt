@@ -57,6 +57,13 @@ internal fun <T> titleHoldsWord(word: String, products: List<T>, title: (T) -> S
     return if (holding.size * TITLE_SHARE_DENOMINATOR >= products.size * TITLE_SHARE_NUMERATOR) holding else products
 }
 
+/**
+ * Whether [title] holds every word of [word], read as [sameKind] reads names (issue 776): the comparison tells the app, so
+ * that it lists the products named what was searched before the others. A search without a word of three letters is held
+ * by every name.
+ */
+internal fun namesEvery(word: String, title: String): Boolean = holdsEvery(title, searchWords(word))
+
 private const val TITLE_SHARE_NUMERATOR = 4
 private const val TITLE_SHARE_DENOMINATOR = 5
 

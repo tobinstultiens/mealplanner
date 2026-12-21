@@ -658,6 +658,10 @@ every 5 of that store's listed titles hold it; where fewer do ("wraps" at Jumbo)
 by the shelf rule, and both rules are decided on the store's whole list. A search of two or more words is not touched by
 it.
 
+Neither rule puts a product second: each product carries `namesSearch` (issue 776), whether its name holds every word of
+the search (read as above, true for a search without a word of three letters), which the app uses to list the products
+named what was searched first. Older servers leave it out; the installed app ignores it.
+
 `PUT /api/products/{store}/{id}/verdict` with `{"verdict": "GOOD"}` (or `FINE`, `NOT_AGAIN`) keeps the account's verdict
 on the store's product `id` (`store` in any case), in place of one given before; `DELETE` there takes it back (taken back
 twice, or never given, changes nothing). Both answer 204. A store that is no `Store`, an empty or blank number, one over 64
@@ -772,6 +776,14 @@ is said. The verdict is kept with the account, so it shows in every later compar
 liked says "You liked it" on its row. One said "Not again" of is listed last, under "You did not like these", dimmed and
 without a rank, in every order and per piece, and loses its tick; the ranks and the green best numbers count only the
 products above that heading. "Fine" changes nothing in the list.
+
+The list has two parts (issue 776). The products whose name holds every word of the search come first, in the order of the
+chosen sort, ranked, and the green best numbers count among them alone; the products whose name lacks a word follow under
+"Names without all your words", in the order of the chosen sort, without a rank, so that a near product with better values
+does not stand above a product named what was searched. The server tells each product (`namesSearch`, decided for each
+answer and never stored) with the reading of names the rules above use. Where no listed product holds the words, or the
+server does not tell (an older one), there is one list as before, without the heading; the products said "Not again" of are
+last either way, and only the others count for whether any name holds the words. The scan's alternatives keep their order.
 
 From a recipe (issue 682), the search sheet of "Add ingredient" (and of "Another food") shows "Compare at AH and Jumbo"
 under its results once a word of two letters or more is typed; "Compare" opens the comparison with that word, without

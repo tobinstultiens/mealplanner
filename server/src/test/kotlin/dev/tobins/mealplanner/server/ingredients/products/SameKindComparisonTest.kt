@@ -139,4 +139,15 @@ class SameKindComparisonTest {
         val scans = ProductScans(searches, listOf(recorded.ah, recorded.jumbo), recorded.finder(withOff = false), Duration.ofDays(90), scope) { now }
         assertEquals(listOf(salsa), scans.scan(alice, "7311312001474").products.map { it.id }, "the scanned salsa has no 'yoghurt' in its title")
     }
+
+    /** Issue 776: each product says whether its name holds every word of the search, whichever products the rules left out. */
+    @Test
+    fun eachProductSaysWhetherItsNameHoldsEveryWordOfTheSearch() {
+        val answer = compare()
+
+        assertTrue(answer.products.all { it.namesSearch != null })
+        assertTrue(answer.products.any { it.namesSearch == true } && answer.products.any { it.namesSearch == false })
+        assertTrue(answer.products.all { (it.namesSearch == true) == namesEvery("tortilla wraps", it.name) })
+        assertTrue(compare("ab").products.all { it.namesSearch == true }, "a search without a word of three letters is held by every name")
+    }
 }

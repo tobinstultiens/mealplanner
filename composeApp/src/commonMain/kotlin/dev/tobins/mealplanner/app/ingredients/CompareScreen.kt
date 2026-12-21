@@ -293,11 +293,16 @@ private fun ProductList(state: CompareState) {
             val bests = bests(rows)
             val tops = Tops(rows)
             val firstDisliked = rows.indexOfFirst { it.product.disliked }
+            val firstApart = rows.indexOfFirst { it.apart && !it.product.disliked }
             rows.forEachIndexed { index, row ->
                 ProductRow(
                     row, bests, tops,
                     divider = index > 0 || notes.isNotEmpty() || empty != null,
-                    heading = index == firstDisliked,
+                    heading = when (index) {
+                        firstDisliked -> IngredientsMsg.COMPARE_DISLIKED
+                        firstApart -> IngredientsMsg.COMPARE_NOT_NAMED
+                        else -> null
+                    },
                     ticked = row.product.key in state.ticked,
                     saved = state.foodOf(row.product) != null,
                     noPiece = state.perPieceShown && !row.perPiece && row.values != null,
@@ -397,11 +402,12 @@ internal fun verdictMark(product: ComparedProduct, t: Strings): String? = when (
 /**
  * One product: its place, name, pack and price (and per kg or litre), under "Best mix" its score, its store, then its calories, protein and fibre with a bar each and the plus
  * that ticks it. The best of each in the list is green and heavier, and says so to a screen reader. A product the account said
- * "Not again" of is dimmed, says so, and the first of them carries the heading "You did not like these" ([heading]).
+ * "Not again" of is dimmed, says so, and the first of them carries the heading "You did not like these" ([heading]); the first
+ * whose name lacks a word of the search carries "Not named like your search" in the same way (issue 776).
  */
 @Composable
 private fun ProductRow(
-    row: CompareRow, bests: Bests, tops: Tops, divider: Boolean, heading: Boolean, ticked: Boolean, saved: Boolean, noPiece: Boolean,
+    row: CompareRow, bests: Bests, tops: Tops, divider: Boolean, heading: Msg?, ticked: Boolean, saved: Boolean, noPiece: Boolean,
     score: String?, onOpen: () -> Unit, onTick: () -> Unit,
 ) {
     val t = LocalStrings.current
@@ -413,9 +419,9 @@ private fun ProductRow(
         Modifier.fillMaxWidth().alpha(if (product.disliked) DISLIKED_ALPHA else 1f).padding(top = 8.dp, bottom = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (heading) {
+        if (heading != null) {
             Text(
-                t(IngredientsMsg.COMPARE_DISLIKED), Modifier.padding(start = 2.dp, top = 2.dp, end = 2.dp).semantics { heading() },
+                t(heading), Modifier.padding(start = 2.dp, top = 2.dp, end = 2.dp).semantics { heading() },
                 style = text(12, FontWeight.SemiBold), color = colors.onSurfaceVariant,
             )
         }

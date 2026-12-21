@@ -113,13 +113,13 @@ class ProductComparisons(
      * [shop]'s stored list for [word] without the products of another kind ([sameKind], issue 744), decided on the whole
      * list as stored, and of a one-word search without those whose title lacks the word where nearly all have it
      * ([titleHoldsWord], issue 750); both rules read the whole list, so neither changes the other's count. What is left out stays stored: the rule is applied to every answer, so a list fetched again or a
-     * changed rule decides anew.
+     * changed rule decides anew. Each product says whether its name holds every word ([ComparedProduct.namesSearch], issue 776).
      */
     private fun listed(shop: Store, word: String): List<ComparedProduct> {
         val whole = store.listed(shop, word)
         val ofKind = sameKind(shop, word, whole, { it.product.name }, { it.shelf }).toSet()
         val titled = titleHoldsWord(word, whole) { it.product.name }.toSet()
-        return whole.filter { it in ofKind && it in titled }.map { it.product }
+        return whole.filter { it in ofKind && it in titled }.map { it.product.copy(namesSearch = namesEvery(word, it.product.name)) }
     }
 
     /**
