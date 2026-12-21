@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
@@ -63,6 +64,9 @@ class ScanAlternativesScreenTest {
     private val backend = FakeBackend()
     private val api = ApiClient(backend.settings)
 
+    /** The addresses "Open at ..." was asked to open. */
+    private val opened = mutableListOf<String>()
+
     /** What "To the shopping list" was given, by the product's name. */
     private val listed = mutableListOf<String>()
 
@@ -84,7 +88,7 @@ class ScanAlternativesScreenTest {
 
     /** The Shopping tab, with the scan over it while it is open, as the app shows them; the phone has no camera, so the number is typed. */
     private fun showShoppingTab() = compose.setContent {
-        CompositionLocalProvider(LocalStrings provides Strings.English) {
+        CompositionLocalProvider(LocalStrings provides Strings.English, LocalUriHandler provides RecordingUris(opened)) {
             var scanning by remember { mutableStateOf(false) }
             val scope = rememberCoroutineScope()
             val session = remember { ShoppingSession(scope, api.shoppingServer(), ShoppingCache(MemorySettingsStorage())) }
@@ -154,6 +158,16 @@ class ScanAlternativesScreenTest {
         compose.onAllNodesWithText("To the shopping list").fetchSemanticsNodes().let { assertTrue(it.isNotEmpty()) }
         compose.onNodeWithText("Close").performClick()
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Tried it?", substring = true).fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
+    fun aProductsSheetFromTheScanHasTheLinkToItsPageAtItsStore() {
+        scan(SCANNED_WRAPS)
+        waitFor("Jumbo Low carb wraps 4 stuks")
+        compose.onNodeWithText("Jumbo Low carb wraps 4 stuks").performScrollTo().performClick()
+        waitFor("Tried it? Your verdict is kept for next time")
+        compose.onNodeWithText("Open at Jumbo").performScrollTo().performClick()
+        assertEquals(listOf("https://www.jumbo.com/producten/product-778049ZK"), opened)
     }
 
     @Test

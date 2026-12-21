@@ -57,6 +57,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -403,7 +404,7 @@ internal fun verdictMark(product: ComparedProduct, t: Strings): String? = when (
  * One product: its place, name, pack and price (and per kg or litre), under "Best mix" its score, its store, then its calories, protein and fibre with a bar each and the plus
  * that ticks it. The best of each in the list is green and heavier, and says so to a screen reader. A product the account said
  * "Not again" of is dimmed, says so, and the first of them carries the heading "You did not like these" ([heading]); the first
- * whose name lacks a word of the search carries "Not named like your search" in the same way (issue 776).
+ * whose name lacks a word of the search carries "Names without all your words" in the same way (issue 776).
  */
 @Composable
 private fun ProductRow(
@@ -841,11 +842,24 @@ internal fun ProductSheet(state: CompareState, row: CompareRow, use: CompareUse?
             }
             else -> Text(t(IngredientsMsg.COMPARE_CANNOT_SAVE), style = text(13).copy(lineHeight = 18.sp), color = colors.onSurfaceVariant)
         }
+        StorePageButton(product)
         if (use != null && (!use.countedOnly || state.counted(product))) {
             PrimaryButton({ use.use(product, state.foodOf(product)) }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = state.saving == null) {
                 Text(t(use.label), style = text(15, FontWeight.Bold))
             }
         }
+    }
+}
+
+/** "Open at AH" or "Open at Jumbo": the product's page at its store, in the browser or a new tab; nothing for a product without a known address. */
+@Composable
+internal fun StorePageButton(product: ComparedProduct) {
+    val t = LocalStrings.current
+    val address = product.pageUrl ?: return
+    val store = product.store ?: return
+    val uris = LocalUriHandler.current
+    SecondaryButton({ uris.openUri(address) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Text(t(IngredientsMsg.COMPARE_OPEN_AT_STORE, store.shortName()), style = text(14, FontWeight.SemiBold))
     }
 }
 

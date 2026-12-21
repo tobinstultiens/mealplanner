@@ -1,5 +1,6 @@
 package dev.tobins.mealplanner.app.ingredients
 
+import androidx.compose.ui.platform.UriHandler
 import dev.tobins.mealplanner.api.ComparedProduct
 import dev.tobins.mealplanner.api.FoodBasis
 import dev.tobins.mealplanner.api.LabelSource
@@ -131,4 +132,11 @@ internal fun FakeBackend.judge(method: String, store: String, id: String, sent: 
     val key = "$store:$id"
     if (method == "DELETE") productVerdicts.remove(key) else productVerdicts[key] = json.decodeFromString<ProductVerdictInput>(sent).verdict
     return ""
+}
+
+/** The addresses a screen asked to open, in place of a browser. */
+class RecordingUris(private val opened: MutableList<String>) : UriHandler {
+    override fun openUri(uri: String) {
+        opened += uri
+    }
 }
