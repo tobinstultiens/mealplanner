@@ -724,4 +724,57 @@ class CompareStateTest {
         state.sortBy(CompareSort.PRICE)
         assertEquals(listOf("70", "72", "71", "73"), state.order())
     }
+
+    // Issue 776: "entrecote" lists a Runderentrecote and a Kogelbiefstuk with the higher score, as the store's search finds both.
+    private val entrecote = product(Store.AH, "10", 190.0, protein = 20.0, fibre = null).copy(name = "Runderentrecote", namesSearch = true)
+    private val biefstuk = product(Store.AH, "11", 110.0, protein = 24.0, fibre = null).copy(name = "Kogelbiefstuk", namesSearch = false)
+
+    @Test
+    fun theProductsNamedWhatWasSearchedComeFirstRankedAndTheOthersFollowUnderTheirHeadingWithoutARankInEverySort() = runTest {
+        val state = answeredWith(biefstuk, entrecote)
+        for (sort in CompareSort.entries) {
+            state.sortBy(sort)
+            assertEquals(listOf("10", "11"), state.order(), "$sort")
+            assertEquals(listOf(1, null), state.rows.map { it.rank }, "$sort")
+            assertEquals(listOf(false, true), state.rows.map { it.apart }, "$sort: the second is under the heading")
+        }
+        assertEquals(Bests(kcal = 190.0, proteinG = 20.0, fibreG = null), bests(state.rows), "the best values are the named product's")
+    }
+
+    @Test
+    fun aProductNamedWithOnlyOneOfTwoWordsIsUnderTheHeadingAndKeepsTheSortsOrderThere() = runTest {
+        val both = product(Store.AH, "20", 300.0, protein = 8.0).copy(name = "Tortilla wraps", namesSearch = true)
+        val one = product(Store.AH, "21", 250.0, protein = 9.0).copy(name = "Tortilla", namesSearch = false)
+        val other = product(Store.AH, "22", 150.0, protein = 20.0).copy(name = "Wraps", namesSearch = false)
+        val state = answeredWith(one, other, both)
+
+        assertEquals(listOf("20", "22", "21"), state.order(), "best mix within the part: the score")
+        assertEquals(listOf(1, null, null), state.rows.map { it.rank })
+        state.sortBy(CompareSort.CALORIES)
+        assertEquals(listOf("20", "22", "21"), state.order())
+    }
+
+    @Test
+    fun aListWithNoNameHoldingTheWordsIsAsItWasWithoutTheHeadingAndAnOlderServerSaysNothing() = runTest {
+        val none = answeredWith(biefstuk, biefstuk.copy(id = "12", namesSearch = false)).rows
+        assertEquals(listOf(1, 2), none.map { it.rank })
+        assertTrue(none.none { it.apart })
+        val older = answeredWith(biefstuk.copy(namesSearch = null), entrecote.copy(namesSearch = null)).rows
+        assertEquals(listOf("11", "10"), older.map { it.product.id }, "by the score alone")
+        assertEquals(listOf(1, 2), older.map { it.rank })
+        assertTrue(older.none { it.apart })
+    }
+
+    @Test
+    fun aNotAgainProductWhoseNameHoldsTheWordIsStillLastAndOneWhoseNameLacksItStaysBeforeIt() = runTest {
+        val named = entrecote.copy(verdict = ProductVerdict.NOT_AGAIN)
+        val state = answeredWith(named, biefstuk, entrecote.copy(id = "13", namesSearch = true, per100 = entrecote.per100.copy(kcal = 400.0)))
+        assertEquals(listOf("13", "11", "10"), state.order())
+        assertEquals(listOf(1, null, null), state.rows.map { it.rank })
+        assertEquals(listOf(false, true, false), state.rows.map { it.apart })
+
+        val onlyDisliked = answeredWith(named, biefstuk).rows
+        assertTrue(onlyDisliked.none { it.apart }, "no listed product that is not disliked holds the word: as it was")
+        assertEquals(listOf("11", "10"), onlyDisliked.map { it.product.id })
+    }
 }

@@ -387,4 +387,14 @@ class ScanAlternativesStateTest {
         assertEquals(CompareSheet.Product("JUMBO:4"), again.compare.sheet)
         assertEquals("tortilla wraps", again.compare.word)
     }
+
+    @Test
+    fun theAlternativesKeepTheSortsOrderWhateverTheNamesSayOfTheWord() = runTest {
+        fun order(ah: ProductComparison) = scanned(ah = ah).state.rows.ids()
+        val plainOrder = order(ahAnswer)
+        val named = ahAnswer.copy(products = listOf(plain.copy(namesSearch = true), proteinWraps.copy(namesSearch = false), noValues.copy(namesSearch = false)))
+
+        assertEquals(plainOrder, order(named))
+        assertTrue(scanned(ah = named).state.rows.none { it.apart })
+    }
 }

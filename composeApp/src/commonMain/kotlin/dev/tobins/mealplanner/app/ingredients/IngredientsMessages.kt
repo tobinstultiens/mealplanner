@@ -310,6 +310,7 @@ enum class IngredientsMsg(override val english: String, override val dutch: Stri
     COMPARE_VERDICT_NOT_AGAIN("Not again", "Niet meer"),
     COMPARE_LIKED("You liked it", "Vond je lekker"),
     COMPARE_DISLIKED("You did not like these", "Deze vond je niet lekker"),
+    COMPARE_NOT_NAMED("Names without all your words", "Namen zonder al je woorden"),
 
     // --- Scanning a product in the shop and what beats it (issue 709)
     SCAN_CAMERA_TITLE("Scan a product", "Scan een product"),

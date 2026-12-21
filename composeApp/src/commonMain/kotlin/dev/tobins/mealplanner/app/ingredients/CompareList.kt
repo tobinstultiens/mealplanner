@@ -11,7 +11,9 @@ import kotlin.math.roundToLong
  * The comparison's list as plain functions (issue 680): which products show, in which order, with which values, which of
  * them are the best, and the side-by-side table, so that a test reads them without drawing. The values are per 100 g or
  * 100 ml as the label gives them; per piece only where the weight of one piece is known. A product the account said
- * "Not again" of (issue 681) is listed last, under its own heading, and counts for no rank and no best value.
+ * "Not again" of (issue 681) is listed last, under its own heading, and counts for no rank and no best value. A product
+ * whose name lacks a word of the search (issue 776) is listed after those that have every word and before those, under its
+ * own heading, and counts for no rank and no best value either.
  */
 
 /** The orders of the list, "Best mix" first: the standard. */
@@ -31,6 +33,12 @@ val ComparedProduct.key: String get() = "${store?.name}:$id"
 
 /** Whether the account said "Not again" of the product: it is listed last, without a rank. */
 val ComparedProduct.disliked: Boolean get() = verdict == ProductVerdict.NOT_AGAIN
+
+/**
+ * Whether the server says the product's name lacks a word of the search (issue 776). A product it says nothing of (an older
+ * server) counts as named.
+ */
+val ComparedProduct.unnamed: Boolean get() = namesSearch == false
 
 /** Whether there is anything to compare by: per what the values are, and the calories. */
 val ComparedProduct.hasValues: Boolean get() = basis != null && per100.kcal != null
@@ -160,13 +168,16 @@ fun pieceOffered(listed: List<ComparedProduct>): Boolean = listed.count { it.pie
  * One product as the list shows it. [values] are per piece when [perPiece], else per 100 g or ml; null for a product without
  * values. [rank] is its place among the products whose values are in the list's own measure, null for the others (one
  * without values, in the per-piece view one whose piece is not known, which shows its values per 100 g, and one the account
- * said "Not again" of).
+ * said "Not again" of, and one that [apart]).
+ * [apart] says the product's name lacks a word of the search while another's has every word (issue 776): it is listed
+ * after those, under its own heading.
  */
 data class CompareRow(
     val product: ComparedProduct,
     val values: ShownValues?,
     val perPiece: Boolean,
     val rank: Int?,
+    val apart: Boolean = false,
 )
 
 /** The best values of the ranked rows of a list: the fewest calories, the most protein, the most fibre (null for none). */
@@ -189,28 +200,35 @@ private fun sortKey(sort: CompareSort, product: ComparedProduct, values: ShownVa
 /**
  * The [listed] products in the order of [sort], per piece when [perPiece] (and [pieceOffered]): first those whose values
  * are in the list's measure, ranked; then, per piece, those whose piece is not known, with their values per 100 g; then
- * those without values; and last, in the same parts, those the account said "Not again" of, none of them ranked. Within
- * each part in the order of [sort], what it cannot rank by last, "Best mix" with the same score by fewer calories, and otherwise as the stores listed them.
+ * those without values; then, when [namedFirst] and some product's name holds every word of the search while another's does
+ * not (issue 776), in the same parts, the products whose name lacks a word, none of them ranked; and last, in the same
+ * parts, those the account said "Not again" of, none of them ranked. Within each part in the order of [sort], what it
+ * cannot rank by last, "Best mix" with the same score by fewer calories, and otherwise as the stores listed them.
+ * The scan's alternatives are listed without [namedFirst]: their order is the sort's alone.
  */
-fun compareRows(listed: List<ComparedProduct>, sort: CompareSort, perPiece: Boolean): List<CompareRow> {
+fun compareRows(listed: List<ComparedProduct>, sort: CompareSort, perPiece: Boolean, namedFirst: Boolean = false): List<CompareRow> {
+    val candidates = listed.filter { !it.disliked }
+    val split = namedFirst && candidates.any { it.namesSearch == true } && candidates.any { it.unnamed }
     val piece = perPiece && pieceOffered(listed)
     val parts = listed.map { product ->
         val pieceAmount = product.pieceAmount
+        val apart = split && product.unnamed
         when {
-            !product.hasValues -> 2 to CompareRow(product, null, false, null)
-            piece && pieceAmount != null -> 0 to CompareRow(product, product.values(pieceAmount), true, null)
-            piece -> 1 to CompareRow(product, product.values(), false, null)
-            else -> 0 to CompareRow(product, product.values(), false, null)
+            !product.hasValues -> 2 to CompareRow(product, null, false, null, apart)
+            piece && pieceAmount != null -> 0 to CompareRow(product, product.values(pieceAmount), true, null, apart)
+            piece -> 1 to CompareRow(product, product.values(), false, null, apart)
+            else -> 0 to CompareRow(product, product.values(), false, null, apart)
         }
     }
     val order = compareBy<Pair<Int, CompareRow>> { it.second.product.disliked }
+        .thenBy { it.second.apart }
         .thenBy { it.first }
         .thenBy(nullsLast()) { sortKey(sort, it.second.product, it.second.values) }
         .thenBy(nullsLast()) { if (sort == CompareSort.MIX) it.second.values?.kcal else null }
         // Under Price, the products without a pack size are in the order of their pack's price.
         .thenBy(nullsLast()) { if (sort == CompareSort.PRICE && it.second.product.unitPrice == null) it.second.product.priceEur else null }
     var rank = 0
-    return parts.sortedWith(order).map { (part, row) -> if (part == 0 && !row.product.disliked) row.copy(rank = ++rank) else row }
+    return parts.sortedWith(order).map { (part, row) -> if (part == 0 && !row.product.disliked && !row.apart) row.copy(rank = ++rank) else row }
 }
 
 /**

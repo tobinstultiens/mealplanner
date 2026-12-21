@@ -636,6 +636,15 @@ enum class Shot(
     // of the one said "Not again" of, in English and Dutch.
     COMPARE_NOT_AGAIN(heightDp = 1800, shows = "You did not like these", setup = ::judged, content = { api, _ -> compare(api) }),
     COMPARE_NOT_AGAIN_NL(dutch = true, heightDp = 1800, shows = "Deze vond je niet lekker", setup = ::judged, content = { api, _ -> compare(api) }),
+    // The products named what was searched first, ranked; the others under their heading, without a rank (issue 776).
+    COMPARE_NOT_NAMED(
+        heightDp = 1800, shows = "Names without all your words",
+        content = { api, _ -> compare(api, CompareState.Place(typed = "wraps", word = "wraps")) },
+    ),
+    COMPARE_NOT_NAMED_NL(
+        dutch = true, heightDp = 1800, shows = "Namen zonder al je woorden",
+        content = { api, _ -> compare(api, CompareState.Place(typed = "wraps", word = "wraps")) },
+    ),
     COMPARE_PRODUCT_VERDICT(
         inApp = true, heightDp = 900, shows = "Tried it? Your verdict is kept for next time", setup = ::judged,
         content = { api, _ -> compare(api, comparing.copy(sheet = CompareSheet.Product("JUMBO:778049ZK"))) },

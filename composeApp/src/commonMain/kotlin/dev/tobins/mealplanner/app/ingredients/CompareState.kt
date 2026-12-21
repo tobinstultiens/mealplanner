@@ -221,7 +221,7 @@ internal class CompareState(
             }
         }
 
-    val rows: List<CompareRow> get() = compareRows(listed, sort, perPieceShown)
+    val rows: List<CompareRow> get() = compareRows(listed, sort, perPieceShown, namedFirst = true)
 
     /** Ticks [key]'s product, or takes its tick away; a fourth tick takes the oldest one's place. */
     fun tick(key: String) {
