@@ -297,6 +297,7 @@ enum class IngredientsMsg(override val english: String, override val dutch: Stri
     // --- A product's sheet
     COMPARE_MACROS("{0} kcal · {1} protein · {2} fibre", "{0} kcal · {1} eiwit · {2} vezels"),
     COMPARE_MACROS_NO_FIBRE("{0} kcal · {1} protein · fibre not known", "{0} kcal · {1} eiwit · vezels onbekend"),
+    COMPARE_OPEN_AT_STORE("Open at {0}", "Openen bij {0}"),
     COMPARE_PIECE_OF("Per piece, {0}", "Per stuk, {0}"),
     COMPARE_PROTEIN_PER_EURO("{0} protein for €1", "{0} eiwit voor €1"),
     COMPARE_SAVE_TO_FOODS("Save to my foods", "Opslaan in mijn producten"),

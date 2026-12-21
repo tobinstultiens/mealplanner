@@ -1,6 +1,7 @@
 package dev.tobins.mealplanner.app.ingredients
 
 import dev.tobins.mealplanner.api.ComparedProduct
+import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.FoodBasis
 import dev.tobins.mealplanner.api.PackSize
 import dev.tobins.mealplanner.api.ProductVerdict
@@ -30,6 +31,17 @@ enum class CompareSort(val label: Msg, val order: Msg) {
 
 /** The store's product, told apart from every other of the list: the store and the store's own number. */
 val ComparedProduct.key: String get() = "${store?.name}:$id"
+
+/**
+ * The address of the product's page at its store, made from the store and its own number; null for a store this app does not
+ * know. Jumbo needs words before the sku and sends any words on to the product's own page (the sku alone answers a list).
+ */
+val ComparedProduct.pageUrl: String?
+    get() = when (store) {
+        Store.AH -> "https://www.ah.nl/producten/product/wi$id"
+        Store.JUMBO -> "https://www.jumbo.com/producten/product-$id"
+        else -> null
+    }
 
 /** Whether the account said "Not again" of the product: it is listed last, without a rank. */
 val ComparedProduct.disliked: Boolean get() = verdict == ProductVerdict.NOT_AGAIN

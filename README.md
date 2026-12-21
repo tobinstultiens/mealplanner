@@ -765,7 +765,11 @@ ticked open "Side by side" (a fourth tick takes the place of the oldest); a prod
 per piece, and "Save to my foods" saves it as one of the account's foods with its values, pack, piece, barcode and the
 product as its source (`ah:<id>`, `jumbo:<sku>`). A product that is one of the account's foods already, saved in an earlier
 visit, from another word, by a scan or from a recipe (the server's `ingredientId`, issue 715), says "In your foods" from the
-start, in the list and in its sheet, and is not offered to be saved again. The
+start, in the list and in its sheet, and is not offered to be saved again. A product's sheet also has "Open at AH" or
+"Open at Jumbo" (issue 777), which opens the product's page at the store (in the browser or the store's app on Android, a new tab
+in the web app); the address is made in the app from the store and the store's number (`https://www.ah.nl/producten/product/wi<id>`,
+`https://www.jumbo.com/producten/product-<sku>`, which Jumbo sends on to the product's own page), and a product of a store the app
+does not know has no link. The sheet is the scan in the shop's too. The
 word, the stores, the order, per piece, the ticks and the open sheet stay over a re-created activity (back closes the sheet
 first, also before the stores have answered again). A product on offer
 shows the store's promotion text on its own line under its pack and price, in the list and in its sheet; the price stays the

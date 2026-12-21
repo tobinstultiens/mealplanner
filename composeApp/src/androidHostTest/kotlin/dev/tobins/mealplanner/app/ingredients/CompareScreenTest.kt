@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalUriHandler
+import dev.tobins.mealplanner.api.ComparedProduct
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -22,6 +24,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -192,6 +195,39 @@ class CompareScreenTest {
         waitFor("56")
         waitFor("39")
         assertTrue(compose.onAllNodesWithText("not known", substring = true, ignoreCase = true).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun theSheetOfAnAhAndOfAJumboProductOpenItsPageAtItsStore() {
+        val opened = mutableListOf<String>()
+        compose.setContent {
+            CompositionLocalProvider(LocalStrings provides Strings.English, LocalUriHandler provides RecordingUris(opened)) { CompareScreen(api, onBack = {}) }
+        }
+        search("tortilla wraps")
+        waitForBothStores()
+        compose.onNodeWithText("AH Protein wraps").performScrollTo().performClick()
+        waitFor("Save to my foods")
+        compose.onNodeWithText("Open at AH").performScrollTo().performClick()
+        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithText("Jumbo Low carb wraps 4 stuks").performScrollTo().performClick()
+        waitFor("Save to my foods")
+        compose.onNodeWithText("Open at Jumbo").performScrollTo().performClick()
+        assertEquals(listOf("https://www.ah.nl/producten/product/wi441215", "https://www.jumbo.com/producten/product-778049ZK"), opened)
+    }
+
+    @Test
+    fun aProductOfAStoreTheAppDoesNotKnowHasNoLinkOnItsSheet() {
+        val opened = mutableListOf<String>()
+        compose.setContent {
+            CompositionLocalProvider(LocalStrings provides Strings.English, LocalUriHandler provides RecordingUris(opened)) {
+                Column {
+                    StorePageButton(ComparedProduct(store = null, id = "1", name = "from a later store", fetchedAt = "2026-12-21T09:00:00Z"))
+                    Text("end of sheet")
+                }
+            }
+        }
+        compose.onNodeWithText("end of sheet").assertIsDisplayed()
+        assertTrue(compose.onAllNodesWithText("Open at", substring = true).fetchSemanticsNodes().isEmpty())
     }
 
     @Test
