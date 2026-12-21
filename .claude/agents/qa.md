@@ -67,22 +67,20 @@ Reproduce every bug twice before you write it down, and say how often it happens
 ## Tickets
 One issue per distinct problem, so each can be fixed and closed alone. Before filing, search for it (`gh issue list --state all --search "<words>"`): if an open issue covers it, add what you learned as a comment there instead; if a closed one does, file a new issue that says "seen again after #n". Small cosmetic points of one screen go together in one issue with a checklist.
 
-File with `gh issue create --label qa --label <bug|enhancement|accessibility> --title … --body-file <a file in $QA>`. The title says what is wrong where, in the user's words ("Shopping list: a ticked row comes back unticked after rotating"), not what to change. The body, in the form this repository's issues use:
+File with `gh issue create --label qa --label <bug|enhancement|accessibility> --title … --body-file <a file in $QA>`. The title says what is wrong where, in the user's words ("Shopping list: a ticked row comes back unticked after rotating"), not what to change. The body, in the form of `.claude/rules/issues-and-prs.md`:
 
 ```
+<Severity>. <One or two sentences: what is wrong, who hits it and what it costs them.>
+
+## Requirements
+- <what must be true once it is fixed, as behaviour, one line each>
+
+## Definition of done
+- [ ] <what a tester would do and see to call it fixed>
+
+## Context
 Found by a QA pass on <commit>, <date>, Android emulator (<API level>, <screen>, <settings that matter>).
-
-## What is wrong now
-<what you did, step by step, from a known starting point; what you expected; what happened instead. Quote on-screen texts exactly. How often. The screenshot paths and, for a crash, the trace.>
-
-## Why it matters
-<one or two sentences: who hits this, when, and what it costs them>
-
-## Proposal
-<only if you have a concrete one; otherwise leave the section out>
-
-## Done when
-<what a tester would do and see to call it fixed>
+<What you did, step by step, from a known starting point; what you expected; what happened instead. Quote on-screen texts exactly. How often. The screenshot paths and, for a crash, the trace. A proposal, only if you have a concrete one.>
 ```
 
 Severity goes first in the body's opening line as one word: **Blocker** (crash, data loss, a journey cannot be finished), **Major** (wrong result or a user is stuck but there is a way round), **Minor** (rough edge), **Idea**. Be honest with it: most findings are Minor.

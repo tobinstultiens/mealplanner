@@ -37,7 +37,7 @@ You may conclude that a part should be rewritten. The bar is high: say what is s
 Write to `build/audit/<today's date>/` (gitignored) in the main checkout:
 - `report.md`: first line the commit audited (`git rev-parse origin/main`) and the date; then one page on the state of the codebase (what is solid, what is not, the three things most worth doing), then the findings grouped by theme. Every finding has evidence (`file:line`, a test name, a commit) and a severity: must fix, worth doing, optional. Say what you did not look at.
 - `wbs.md`: the work breakdown as a table: epics, the tasks under each, size (S: under an hour of agent work, M: one pull request, L: must be split), risk, who does it (`coder` or `coder-deep`, by the rules in `.claude/skills/work-issues/SKILL.md`), what it depends on, which files it touches (so tasks that can run side by side are visible), and whether an app release is expected. Order it: what unblocks other work first, then by value for effort.
-- `issues/NN-short-title.md`: one draft per task, in the form the existing issues use (what is wrong now, with evidence; proposal; done when; notes), written so that a coder who knows nothing of this audit can do it and a reviewer can check it. No draft for anything you would not do yourself.
+- `issues/NN-short-title.md`: one draft per task, in the form of `.claude/rules/issues-and-prs.md` (what is wrong now; requirements; definition of done; the evidence and notes under Context), written so that a coder who knows nothing of this audit can do it and a reviewer can check it. No draft for anything you would not do yourself.
 
 Keep tasks small enough for one pull request and independent enough to review alone. Prefer ten tasks that will be done over forty that won't.
 
