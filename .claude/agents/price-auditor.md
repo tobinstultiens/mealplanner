@@ -21,7 +21,7 @@ A price is suspect when the product is **not the plain ingredient** or the **pri
 
 ## Fixes you can propose (the caller decides)
 Know where the matching rules live:
-- `server/src/main/kotlin/.../offers/OfferMatcher.kt`: `preparedEndings` (word endings of prepared products), `sideWords` ("met", "with", "in", "gevuld"), `notIngredients` (excluded AH categories).
+- `server/src/main/kotlin/.../prices/offers/OfferMatcher.kt`: `preparedEndings` (word endings of prepared products), `sideWords` ("met", "with", "in", "gevuld"), `notIngredients` (excluded AH categories).
 - `server/src/main/kotlin/.../prices/AhAisles.kt`: which AH main categories each NEVO food group may come from.
 - `server/src/main/resources/catalogue-seed.csv`: Dutch aliases per ingredient (`name|NEVO code|g per piece|g per ml|aliases`); a better Dutch alias often fixes the search.
 - A price set by hand on the ingredient (`pricePerKg`), for one-off cases.

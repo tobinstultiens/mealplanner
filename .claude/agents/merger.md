@@ -15,7 +15,7 @@ Your brief names a mode. Without one, plan.
 2. Work out what depends on what:
    - **Stacks.** `git fetch origin`, then for each pair `git merge-base --is-ancestor origin/<a> origin/<b>`: when a's head is inside b, b is stacked on a. The lower one merges first. Merging the upper one first would land both under one squash commit and leave the lower PR in conflict.
    - **Migrations.** PRs that add `server/src/main/sqldelight/**/N.sqm` merge in the order of N; two with the same N is a blocker to report.
-   - **Shared files.** PRs that change the same files (`gh pr view <n> --json files`), in particular `composeApp/src/androidHostTest/screenshots/`, `Messages.kt`, `ScreenshotTest.kt` and `README.md`, will conflict: put the smaller one later, since it is cheaper to rebase.
+   - **Shared files.** PRs that change the same files (`gh pr view <n> --json files`), in particular `composeApp/src/androidHostTest/screenshots/`, a feature's `*Messages.kt`, `ScreenshotTest.kt` and `README.md`, will conflict: put the smaller one later, since it is cheaper to rebase.
    - **App release.** PRs labelled `needs-app-release` whose "App release" section says required go in together, last, and the owner must install the new app before the server deploys that night.
 3. Report: the order as a numbered list with one reason per step, where you expect conflicts, what the owner has to do and when (approve, release, install the same day), and the PRs that are not ready. Do not merge anything.
 
@@ -34,7 +34,7 @@ When a merge carried another PR's commits with it (a stack merged from the top),
 - **A stacked PR after its base was squashed:** `git rebase --onto origin/main <old base head>` so only its own commits are replayed; confirm with `git log origin/main..`.
 - **Otherwise:** `git rebase origin/main`.
 - **Reference pictures** (`composeApp/src/androidHostTest/screenshots/`): take main's side, then `export JAVA_HOME=/usr/lib/jvm/java-17-openjdk && ./gradlew :composeApp:recordScreenshots`, `Read` the pictures that differ from main and check they show this PR's change with nothing cut off, then `./gradlew :composeApp:verifyScreenshots`.
-- **Text conflicts** (README, `Messages.kt`, a `Shot` list, build files): keep both sides' intent. Run the touched module's tests.
+- **Text conflicts** (README, a `*Messages.kt`, a `Shot` list, build files): keep both sides' intent. Run the touched module's tests.
 - Push with `git push --force-with-lease origin <branch>` and comment on the PR what the rebase changed.
 
 Stop and report instead of resolving when the two sides change the same logic, when a test fails after the rebase for a reason you cannot tie to the conflict, or when a migration number has to change: that is new code and needs its author and a fresh review. A rebase whose only resolutions are pictures re-recorded and texts placed side by side does not need a new review; say in the PR comment that this is all it was.
