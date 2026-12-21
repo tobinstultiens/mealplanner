@@ -1,4 +1,4 @@
-// Frozen from v0.1.23 (70c4086077d1b6e2299a6c18030971e0ec4d7052) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
+// Frozen from v0.1.24 (014f9d1c37f5196c83cd4a401bea6f3fc9e55769) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
 package dev.tobins.mealplanner.released.api
 
 import kotlinx.serialization.EncodeDefault
@@ -73,17 +73,6 @@ data class ManyAddedInput(
     val ids: List<Long>,
     val added: Boolean,
     val inRotation: Boolean = true,
-)
-
-/** Body of `PUT /api/recipes/{id}/rotation`. */
-@Serializable
-data class RotationInput(val inRotation: Boolean)
-
-/** Body of `PUT /api/recipes/rotation`: [RotationInput] for many recipes at once; nothing changes unless all can. */
-@Serializable
-data class ManyRotationInput(
-    val ids: List<Long>,
-    val inRotation: Boolean,
 )
 
 /** What a serving costs, from regular store prices and this week's offers. */

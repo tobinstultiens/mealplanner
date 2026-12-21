@@ -1,44 +1,15 @@
-// Frozen from v0.1.23 (70c4086077d1b6e2299a6c18030971e0ec4d7052) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
+// Frozen from v0.1.24 (014f9d1c37f5196c83cd4a401bea6f3fc9e55769) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
 package dev.tobins.mealplanner.released.api
 
-import kotlinx.serialization.EncodeDefault
-import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 /**
- * What became of a planned meal. Annotated because the app sends it bare as a request body: the web
- * client cannot find a serializer by reflection, as the JVM and Android do for an enum without one.
+ * What became of a meal of the plan with days that issue 479 removed. No type of today holds it, but it stays: the apps
+ * from v0.1.16 to v0.1.23 know it, and an enum a frozen release reads stays as long as one has it (README, "API
+ * compatibility").
  */
 @Serializable
 enum class MealStatus { PLANNED, EATEN, SKIPPED }
-
-/**
- * Something eaten outside the plan (README, "Food eaten outside the plan"): typed, as a description with rough numbers, or
- * a food of the account's catalogue picked in an amount ([food], issue 362), whose numbers the server counted when it was
- * logged or its amount last changed. Either way the entry keeps its numbers: a food's values changed later do not reach it.
- * Also the body of `POST /api/log` for a typed entry, where [fibreG] and [food] stay null and are not sent, so that the body
- * is the one apps sent before them.
- */
-@OptIn(ExperimentalSerializationApi::class)
-@Serializable
-data class LogEntry(
-    val id: Long = 0,
-    /** ISO date. */
-    val date: String,
-    /** As typed; for a food, the server's line in English ("2 bar Protein bar"), for apps that do not know foods. */
-    val description: String,
-    val kcal: Double,
-    val proteinG: Double,
-    /**
-     * The entry's fibre, which the day's fibre counts as it counts a planned meal's: a logged food's, or what was typed in
-     * the diary; null when not known, as for an entry typed by `POST /api/log`.
-     */
-    @EncodeDefault(EncodeDefault.Mode.NEVER)
-    val fibreG: Double? = null,
-    /** The food it is, in the amount and unit it was picked in; null for a typed entry. */
-    @EncodeDefault(EncodeDefault.Mode.NEVER)
-    val food: LoggedFood? = null,
-)
 
 /**
  * A food logged as eaten outside the plan (issue 362): the account's ingredient or product [ingredientId] in [amount] of
@@ -58,49 +29,8 @@ data class LoggedFood(
 )
 
 /**
- * Body of `POST /api/log/foods`: the account's ingredient [ingredientId] in [amount] of [unit] eaten on [date] (ISO), counted
- * from its values now. The answer is the day's [DayView]. `PUT /api/log/{id}/food` takes a [MealFoodInput] to change the
- * amount, the unit or the food, and recounts.
- */
-@Serializable
-data class LogFoodInput(val date: String, val ingredientId: Long, val amount: Double, val unit: String)
-
-/**
- * Body of `PUT /api/log/{id}`: the entry typed over, a typed entry from then on (a food's entry too, such as one whose food
- * is gone and cannot be recounted). Its date stays. The answer is the day's [DayView].
- */
-@Serializable
-data class LogTextInput(val description: String, val kcal: Double, val proteinG: Double)
-
-/** One day as the Today screen shows it. */
-@Serializable
-data class DayView(
-    val date: String,
-    /** The plan week this day belongs to (its Monday). */
-    val weekStart: String,
-    /** Offset of the day within that week. */
-    val dayIndex: Int,
-    /** Null until a profile exists. */
-    val targets: DailyTargets?,
-    val meals: List<PlannedMeal>,
-    val extras: List<LogEntry>,
-    /** Eaten meals plus extras. */
-    val eatenKcal: Double,
-    val eatenProteinG: Double,
-    /** Everything planned that is not skipped, plus extras: where the day ends if the plan is followed. */
-    val expectedKcal: Double,
-    val expectedProteinG: Double,
-    /**
-     * Fibre eaten and expected, as the kcal; null from a server before fibre counted. An extra's fibre counts here
-     * ([LogEntry.fibreG]); one typed by `POST /api/log` has kcal and protein only, so it adds nothing.
-     */
-    val eatenFibreG: Double? = null,
-    val expectedFibreG: Double? = null,
-)
-
-/**
  * One day of the diary (`GET /api/diary/{date}`, issue 465): what was logged, by time of day, and what it adds up to. It
- * holds the log alone, not the meals of the plan; the routes of the log ([DayView]) stay as they were for the installed app.
+ * holds the log alone, not the meals of the plan.
  */
 @Serializable
 data class DiaryDay(
