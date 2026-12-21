@@ -515,6 +515,7 @@ private fun ItemRow(row: LogRow, picked: Boolean, onToggle: () -> Unit, onEdit: 
 /** The line under a row's name, as the design words it: `1 bar · 55 g · 20 g protein`, `Apple + Protein bar · 20 g protein`, `1 serving · 52 g protein · 9 g fibre`. */
 private fun detailOf(row: LogRow, t: Strings): String = when (row) {
     is LogRow.OfFood -> listOfNotNull(
+        row.alsoNamed,
         t(TrackingMsg.LOG_DETAIL_NEW).takeIf { row.newFood != null },
         (listOf(foodAmount(row.amount, row.unit, t)) + row.also.map { foodAmount(it.amount, it.unit, t) }).joinToString(" + "),
         row.grams?.takeIf { row.unit != "g" }?.let { t(TrackingMsg.NUTRIENT_ONLY, formatAmount(it.roundToInt().toDouble(), t.locale)) },
