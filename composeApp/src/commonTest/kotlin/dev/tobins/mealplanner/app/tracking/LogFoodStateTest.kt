@@ -24,6 +24,7 @@ import dev.tobins.mealplanner.api.UsualAround
 import dev.tobins.mealplanner.api.UsualFood
 import dev.tobins.mealplanner.api.UsualItem
 import dev.tobins.mealplanner.app.Strings
+import dev.tobins.mealplanner.search.folded
 import dev.tobins.mealplanner.app.ingredients.FoodSource
 import dev.tobins.mealplanner.app.ingredients.ScanResult
 import dev.tobins.mealplanner.app.ui.AppError
@@ -106,7 +107,7 @@ class LogFoodStateTest {
             val hour = "${time.substringBefore(':')}:00"
             UsualAround(hour, usualAt[hour].orEmpty())
         }
-        override suspend fun searchFoods(query: String) = call("search $query") { nevo.filter { query.lowercase() in it.nameEn.lowercase() } }
+        override suspend fun searchFoods(query: String) = call("search $query") { nevo.filter { folded(query) in folded(it.nameEn) || folded(query) in folded(it.nameNl) } }
         override suspend fun createIngredient(input: IngredientInput) = call("createIngredient") {
             product(90, input.name, label(372.0, 13.0, 10.0)).also { catalogue = catalogue + it }
         }
@@ -121,9 +122,9 @@ class LogFoodStateTest {
 
     private class Screen(val server: FakeServer, val state: LogFoodState, val said: List<String>)
 
-    private fun TestScope.screen(server: FakeServer, place: LogFoodState.Place = LogFoodState.start("2026-11-18", "16:20")): Screen {
+    private fun TestScope.screen(server: FakeServer, place: LogFoodState.Place = LogFoodState.start("2026-11-18", "16:20"), strings: Strings = Strings.English): Screen {
         val said = mutableListOf<String>()
-        return Screen(server, LogFoodState(server, this, { Strings.English }, { said += it }, place), said)
+        return Screen(server, LogFoodState(server, this, { strings }, { said += it }, place), said)
     }
 
     private fun lately() = FakeServer(
@@ -300,6 +301,53 @@ class LogFoodStateTest {
         screen.state.type("lentil")
         screen.state.searchFoods()
         assertEquals(listOf("Lentil stew"), screen.state.shown().map { it.name })
+    }
+
+    private val primeRib = Food(1402, "Runderentrecote rauw", "Beef prime rib raw", null, "Meat", FoodBasis.PER_100_G, Nutrition(150.0, 20.0, 8.0, 3.5, 0.0, 0.0, 0.0, 50.0))
+
+    @Test
+    fun aFoodFoundByItsNameInTheOtherLanguageShowsThatNameToo() = runTest {
+        val english = screen(lately().apply { nevo = listOf(primeRib) })
+        english.state.loadAll()
+        english.state.type("entrecot")
+        english.state.searchFoods()
+        assertEquals(listOf("Beef prime rib raw"), english.state.shown().map { it.name })
+        assertEquals("Runderentrecote rauw", (english.state.shown().single() as LogRow.OfFood).alsoNamed)
+        english.state.type("entrecôte")
+        english.state.searchFoods()
+        assertEquals("Runderentrecote rauw", (english.state.shown().single() as LogRow.OfFood).alsoNamed, "an accent that the name lacks")
+
+        val dutch = screen(lately().apply { nevo = listOf(primeRib) }, strings = Strings.Dutch)
+        dutch.state.loadAll()
+        dutch.state.type("prime rib")
+        dutch.state.searchFoods()
+        assertEquals(listOf("Runderentrecote rauw"), dutch.state.shown().map { it.name })
+        assertEquals("Beef prime rib raw", (dutch.state.shown().single() as LogRow.OfFood).alsoNamed)
+    }
+
+    @Test
+    fun aFoodFoundByTheNameItShowsHasNoSecondName() = runTest {
+        val screen = screen(lately().apply { nevo = listOf(primeRib) })
+        screen.state.loadAll()
+        screen.state.type("beef prime")
+        screen.state.searchFoods()
+        assertNull((screen.state.shown().single() as LogRow.OfFood).alsoNamed)
+    }
+
+    @Test
+    fun aFoodOfMineAndARecipeAreFoundWithoutAccents() = runTest {
+        val crème = product(30, "Crème fraîche", label(300.0, 2.0))
+        val screen = screen(lately().apply { catalogue = catalogue + crème; recipes = recipes + RecipeServing(9, "Gebakken courgette à la crème", kcal = 300.0) })
+        screen.state.loadAll()
+        screen.state.type("creme fraiche")
+        screen.state.searchFoods()
+        assertEquals(listOf("Crème fraîche"), screen.state.shown().map { it.name })
+        screen.state.type("crème fraîche")
+        screen.state.searchFoods()
+        assertEquals(listOf("Crème fraîche"), screen.state.shown().map { it.name })
+        screen.state.type("a la creme")
+        screen.state.searchFoods()
+        assertEquals(listOf("Gebakken courgette à la crème"), screen.state.shown().map { it.name })
     }
 
     @Test

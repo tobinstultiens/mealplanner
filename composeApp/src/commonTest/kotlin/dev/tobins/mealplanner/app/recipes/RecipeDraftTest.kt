@@ -13,6 +13,7 @@ import dev.tobins.mealplanner.api.RecipeKind
 import dev.tobins.mealplanner.api.RecipeLineInput
 import dev.tobins.mealplanner.api.RecipeSource
 import dev.tobins.mealplanner.api.RecipeSummary
+import dev.tobins.mealplanner.app.Language
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.recipes.HugoRecipeParser
 import dev.tobins.mealplanner.recipes.PlainLines
@@ -343,6 +344,19 @@ class RecipeDraftTest {
         assertFalse(good.changing(0) { it.copy(amount = "a bit") }.canSave)
         assertTrue(good.changing(0) { it.copy(amount = "1/2") }.canSave)
         assertEquals(0.5, good.changing(0) { it.copy(amount = "0,5") }.rows[0].amountValue)
+    }
+
+    @Test
+    fun aFoundFoodSaysTheNameItWasFoundByWhenTheRowDoesNotShowIt() {
+        val ribeye = food(7, "Beef prime rib raw", "Runderentrecote rauw", 150.0, 20.0)
+        val mine = Ingredient(8, "Prime rib", ribeye, null, null, null, null, false)
+        assertEquals("Runderentrecote rauw", alsoNamed(Found.NewFood(ribeye), "entrecôte", Language.ENGLISH))
+        assertEquals("Beef prime rib raw", alsoNamed(Found.NewFood(ribeye), "prime rib", Language.DUTCH))
+        assertEquals(null, alsoNamed(Found.NewFood(ribeye), "beef prime", Language.ENGLISH))
+        assertEquals("Runderentrecote rauw", alsoNamed(Found.Mine(mine), "entrecote", Language.ENGLISH))
+        assertEquals(null, alsoNamed(Found.Mine(mine), "prime", Language.ENGLISH), "the row's own name holds it")
+        assertEquals(listOf(Found.NewFood(ribeye)), found(emptyList(), listOf(ribeye), "ENTRECÔTE"))
+        assertEquals(listOf(Found.Mine(mine)), found(listOf(mine), emptyList(), "entrecôte"))
     }
 
     @Test

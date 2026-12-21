@@ -31,6 +31,7 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
+import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
@@ -382,6 +383,8 @@ class ApplicationTest {
         "NEVO-Online 2025 9.0|Vlees en gevogelte|Meat and poultry|2341|Kipfilet gepaneerd rauw|Chicken fillet breaded raw||per 100g|131|21,5|2,3|0,6|5,6|0,4|0,6|",
         "NEVO-Online 2025 9.0|Melk en melkproducten|Milk and milk products|279|Melk halfvolle|Milk semi-skimmed||per 100ml|47|3,5|1,5|1|4,7|4,7|0|43",
         "NEVO-Online 2025 9.0|Melk en melkproducten|Milk and milk products|305|Kwark magere|Quark low fat|Magere kwark|per 100g|51|8,4|0|0|3,8|3,8|0|40",
+        "NEVO-Online 2025 9.0|Vlees en gevogelte|Meat and poultry|1402|Runderentrecote rauw|Beef prime rib raw||per 100g|150|20,0|8,0|3,5|0|0|0|50",
+        "NEVO-Online 2025 9.0|Melk en melkproducten|Milk and milk products|1999|Crème fraîche|Cream fraiche||per 100g|300|2,0|30,0|20,0|3|3|0|30",
     ).joinToString("\r\n")
 
     private fun nevoFile(): File = kotlin.io.path.createTempFile("nevo", ".csv").toFile().apply { writeText(nevoSample) }
@@ -391,7 +394,7 @@ class ApplicationTest {
         val http = start(nevoFile = nevoFile())
 
         val dataset = http.get("/api/foods/dataset").body<FoodDataset>()
-        assertEquals(FoodDataset(4, "NEVO-online version 2025/9.0, RIVM, Bilthoven"), dataset)
+        assertEquals(FoodDataset(6, "NEVO-online version 2025/9.0, RIVM, Bilthoven"), dataset)
 
         val chicken = http.get("/api/foods?q=chicken fillet").body<List<Food>>()
         assertEquals(listOf(1634, 2341), chicken.map { it.nevoCode }, "shorter name ranks first")
@@ -406,6 +409,18 @@ class ApplicationTest {
         assertEquals(listOf(305), http.get("/api/foods?q=magere kwark").body<List<Food>>().map { it.nevoCode })
         assertEquals(emptyList(), http.get("/api/foods?q=tofu").body<List<Food>>())
         assertEquals(HttpStatusCode.BadRequest, http.get("/api/foods").status)
+    }
+
+    @Test
+    fun foodSearchTakesNoNoticeOfAccents() = testApplication {
+        val http = start(nevoFile = nevoFile())
+        suspend fun codes(q: String) = http.get("/api/foods") { parameter("q", q) }.body<List<Food>>().map { it.nevoCode }
+
+        assertEquals(listOf(1402), codes("entrecote"))
+        assertEquals(codes("entrecote"), codes("entrecôte"), "an accent typed that the name lacks")
+        assertEquals(listOf(1402), codes("prime rib"), "found by its English name")
+        assertEquals(listOf(1999), codes("creme fraiche"), "no accents typed for a name that has them")
+        assertEquals(listOf(1999), codes("CRÈME fraîche"))
     }
 
     @Test

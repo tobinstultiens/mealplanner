@@ -549,6 +549,11 @@ enum class Shot(
         writing = true, logFood = true, heightDp = 900, types = listOf("skyr, protein bar, traybake" to "rice"), shows = "Rice white raw",
         content = { api, _ -> LogFoodScreen(api, FakeBackend.TODAY, {}, {}) },
     ),
+    // A food found by its name in the other language says that name on its row (issue 775): "rijst" finds "Rice white raw" in English.
+    LOG_FOOD_SEARCH_OTHER_NAME(
+        writing = true, logFood = true, heightDp = 900, types = listOf("skyr, protein bar, traybake" to "rijst"), shows = "Rijst wit rauw",
+        content = { api, _ -> LogFoodScreen(api, FakeBackend.TODAY, {}, {}) },
+    ),
     LOG_FOOD_COMBOS(
         writing = true, logFood = true, heightDp = 900,
         taps = listOf("Combos" to "A combo is a set of foods"), presses = listOf("Add Afternoon snack" to "kcal picked"),

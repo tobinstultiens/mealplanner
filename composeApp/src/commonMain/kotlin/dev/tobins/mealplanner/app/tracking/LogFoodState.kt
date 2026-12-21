@@ -28,6 +28,7 @@ import dev.tobins.mealplanner.app.ingredients.FoodSource
 import dev.tobins.mealplanner.app.ingredients.ScanResult
 import dev.tobins.mealplanner.app.recipes.FoodSearchState
 import dev.tobins.mealplanner.app.recipes.Found
+import dev.tobins.mealplanner.app.recipes.alsoNamed
 import dev.tobins.mealplanner.app.recipes.found
 import dev.tobins.mealplanner.app.recipes.nameFor
 import dev.tobins.mealplanner.app.recipes.startingAmount
@@ -36,6 +37,7 @@ import dev.tobins.mealplanner.app.ui.changeFailureSentence
 import dev.tobins.mealplanner.app.ui.load
 import dev.tobins.mealplanner.nutrition.portionKey
 import dev.tobins.mealplanner.nutrition.units
+import dev.tobins.mealplanner.search.folded
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -104,6 +106,8 @@ internal sealed interface LogRow {
         val newFood: Food? = null,
         /** Whether the food is one the account made, with values of its own, which "Edit food" can change. */
         val editable: Boolean = false,
+        /** The name the search found the food by when [name] does not hold what was typed (issue 775): its other language's name or its synonym. */
+        val alsoNamed: String? = null,
     ) : LogRow {
         /**
          * The one number a row says besides its amount: the protein of a food that is rich in it, else its fibre when it has
@@ -721,14 +725,15 @@ internal class LogFoodState(
 
     /** What the search for [query] found: foods of the account and NEVO foods, then those of my recipes whose title has it. */
     private fun results(): Load<List<LogRow>> = both(catalogue, recipes.orNone()) { all, mine ->
-        val words = query.trim().lowercase()
+        val words = folded(query.trim())
         val foods = found(all, search.foods, query).map { hit ->
+            val also = alsoNamed(hit, query, strings().language)
             when (hit) {
-                is Found.Mine -> startingAmountOf(hit.ingredient).let { (amount, unit) -> foodRow(hit.ingredient, amount, unit) }
-                is Found.NewFood -> newFoodRow(hit.food)
+                is Found.Mine -> startingAmountOf(hit.ingredient).let { (amount, unit) -> foodRow(hit.ingredient, amount, unit).copy(alsoNamed = also) }
+                is Found.NewFood -> newFoodRow(hit.food).copy(alsoNamed = also)
             }
         }
-        foods + mine.filter { words in it.title.lowercase() }.map(::recipeRow)
+        foods + mine.filter { words in folded(it.title) }.map(::recipeRow)
     }
 
     /** A NEVO food that is not the account's yet, as 100 g (or 100 ml) of it, which is what its values are of. */

@@ -85,7 +85,7 @@ internal fun IngredientSearch(
         if (query.trim().length >= 2 && found.isEmpty() && failed == null) {
             Text(t(RecipesMsg.EDITOR_NOTHING_FOUND), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        found.forEach { FoundRow(it, enabled, detail(it)) { onPick(it) } }
+        found.forEach { FoundRow(it, alsoNamed(it, query, t.language), enabled, detail(it)) { onPick(it) } }
         val name = query.trim()
         if (onNewProduct != null && name.length >= 2) {
             Row(
@@ -102,10 +102,10 @@ internal fun IngredientSearch(
 
 /**
  * One thing a search found: its name, and what 100 g or 100 ml of it has, or the [detail] given; a NEVO food says it is
- * new to the account.
+ * new to the account, and the name it was found by comes first when the row's name is not it ([alsoNamed]).
  */
 @Composable
-private fun FoundRow(found: Found, enabled: Boolean, detail: String?, onPick: () -> Unit) {
+private fun FoundRow(found: Found, alsoNamed: String?, enabled: Boolean, detail: String?, onPick: () -> Unit) {
     val t = LocalStrings.current
     val (name, counted) = when (found) {
         is Found.Mine -> found.ingredient.name to found.ingredient.values
@@ -122,7 +122,7 @@ private fun FoundRow(found: Found, enabled: Boolean, detail: String?, onPick: ()
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.bodyLarge)
             Text(
-                if (found is Found.NewFood) "${t(RecipesMsg.FOUND_NEW)} · $values" else values,
+                listOfNotNull(alsoNamed, t(RecipesMsg.FOUND_NEW).takeIf { found is Found.NewFood }, values).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall.numeric(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

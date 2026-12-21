@@ -1,5 +1,6 @@
 package dev.tobins.mealplanner.app.recipes
 
+import dev.tobins.mealplanner.app.Language
 import dev.tobins.mealplanner.app.ingredients.freeName
 import dev.tobins.mealplanner.api.Food
 import dev.tobins.mealplanner.api.FoodBasis
@@ -25,6 +26,7 @@ import dev.tobins.mealplanner.recipes.HugoRecipeParser
 import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.recipes.parseAmount
 import dev.tobins.mealplanner.recipes.toIngredientLine
+import dev.tobins.mealplanner.search.folded
 import dev.tobins.mealplanner.units.Dimension
 import kotlinx.serialization.Serializable
 import kotlin.math.roundToLong
@@ -464,19 +466,38 @@ sealed interface Found {
 /**
  * What a search for [query] offers (issue 342): the account's ingredients whose name, or whose food's name in either
  * language, has it (those starting with it first), and those whose food the NEVO search found; then the [foods] it
- * found that no ingredient of the account is yet, which picking adds. Nothing for fewer than two letters.
+ * found that no ingredient of the account is yet, which picking adds. Nothing for fewer than two letters. Case and
+ * accents make no difference (issue 775).
  */
 fun found(catalogue: List<Ingredient>, foods: List<Food>, query: String): List<Found> {
-    val words = query.trim().lowercase()
+    val words = folded(query.trim())
     if (words.length < 2) return emptyList()
-    fun Ingredient.names() = listOfNotNull(name, food?.nameEn, food?.nameNl, food?.synonym).map { it.lowercase() }
+    fun Ingredient.names() = listOfNotNull(name, food?.nameEn, food?.nameNl, food?.synonym).map(::folded)
     val owned = catalogue.mapNotNull { ingredient -> ingredient.food?.nevoCode?.let { it to ingredient } }.toMap()
     val byName = catalogue.filter { ingredient -> ingredient.names().any { words in it } }
-        .sortedWith(compareBy({ !it.name.lowercase().startsWith(words) }, { it.name.lowercase() }))
+        .sortedWith(compareBy({ !folded(it.name).startsWith(words) }, { folded(it.name) }))
     val byFood = foods.mapNotNull { owned[it.nevoCode] }
     val mine = (byName + byFood).distinctBy { it.id }.take(MAX_FOUND)
     val new = foods.filter { it.nevoCode !in owned }.take(MAX_FOUND)
     return mine.map(Found::Mine) + new.map(Found::NewFood)
+}
+
+/**
+ * The name [found] was found by, when it is not the one its row shows (issue 775): its NEVO name in the other language or
+ * its synonym, for a search whose [query] the shown name does not hold; else null. The row shows an ingredient by its own
+ * name and a NEVO food by its name in [language]. A query whose words are spread over two names has none to show.
+ */
+fun alsoNamed(found: Found, query: String, language: Language): String? {
+    val words = folded(query.trim()).split(Regex("\\s+")).filter { it.isNotEmpty() }
+    fun holds(name: String) = folded(name).let { folded -> words.all { it in folded } }
+    val (shown, others) = when (found) {
+        is Found.Mine -> found.ingredient.name to listOfNotNull(found.ingredient.food?.nameEn, found.ingredient.food?.nameNl, found.ingredient.food?.synonym)
+        is Found.NewFood -> found.food.let { food ->
+            val dutch = language == Language.DUTCH
+            (if (dutch) food.nameNl else food.nameEn) to listOfNotNull(if (dutch) food.nameEn else food.nameNl, food.synonym)
+        }
+    }
+    return if (words.isEmpty() || holds(shown)) null else others.firstOrNull(::holds)
 }
 
 /** At most this many of each kind of [found], so that the rows under the search field fit on a screen. */

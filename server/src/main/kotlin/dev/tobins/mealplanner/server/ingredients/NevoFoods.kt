@@ -4,6 +4,7 @@ import dev.tobins.mealplanner.api.Food
 import dev.tobins.mealplanner.api.FoodBasis
 import dev.tobins.mealplanner.api.FoodDataset
 import dev.tobins.mealplanner.api.Nutrition
+import dev.tobins.mealplanner.search.folded
 import dev.tobins.mealplanner.server.ingredients.products.basisOf
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
@@ -45,15 +46,15 @@ class NevoFoods(private val store: FoodStore) {
     fun find(nevoCode: Int): Food? = loaded().byCode[nevoCode]
 
     /**
-     * Foods whose Dutch name, English name or synonym contains every word of [query].
+     * Foods whose Dutch name, English name or synonym contains every word of [query], without regard to case or accents.
      * Best matches first: a name that starts with the query, then shorter names.
      */
     fun search(query: String, limit: Int = 20): List<Food> {
-        val words = query.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val words = folded(query).split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (words.isEmpty()) return emptyList()
         val phrase = words.joinToString(" ")
         return all().mapNotNull { food ->
-            val names = listOfNotNull(food.nameEn, food.nameNl, food.synonym).map { it.lowercase() }
+            val names = listOfNotNull(food.nameEn, food.nameNl, food.synonym).map(::folded)
             val haystack = names.joinToString(" | ")
             if (!words.all { it in haystack }) return@mapNotNull null
             val best = names.filter { name -> words.all { it in name } }.minOfOrNull { name ->

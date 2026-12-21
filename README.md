@@ -466,7 +466,8 @@ window's soft input mode is "adjust resize", and a sheet ends above the keyboard
 
 A row whose food is not known ("Not counted yet: choose the food") opens the sheet "Which food is …?": a search that starts
 with the row's word (the account's ingredients by their name and their NEVO food's English or Dutch name and, after a
-pause in typing, the NEVO foods it has no ingredient for yet, each with what it would count in the row), "New product"
+pause in typing, the NEVO foods it has no ingredient for yet, each with what it would count in the row; names are read without
+regard to accents, and a food found by a name its row does not show says that name too, as in Log food's search), "New product"
 named as typed (the product's form, issue 354), and "Leave it out of the numbers". A choice is linked to the word for the
 account (`PUT /api/mappings`: a NEVO food becomes an ingredient of the account, named after the food with " (NEVO)" added
 when the name is taken; leaving it out links the word to an ingredient of its name that is left out of the nutrition,
@@ -1041,7 +1042,11 @@ instead") is `ingredients/ScanCamera.kt`, which the recipe editor's scan of a pa
   The time starts at the time of day now and moves an hour at a time: the whole hour before or after (from 16:20 to
   16:00, then 15:00), round midnight.
 - A search over the account's foods and products, the NEVO foods and my recipes, from two letters. A NEVO food that is picked
-  becomes an ingredient of the account first, as in a recipe.
+  becomes an ingredient of the account first, as in a recipe. The searches read a food's Dutch name, its English name and
+  NEVO's synonym (and the account's own name for it), without regard to case or accents ("entrecôte" finds "Runderentrecote
+  rauw", "creme fraiche" finds "Crème fraîche"), and so do the titles of my recipes. A row is named in the app's language;
+  when that name does not hold what was typed, the name the food was found by (its other language's name or its synonym) is
+  the first thing on the row's second line, also in the recipe editor's ingredient search (issue 775).
 - The lists Recent (the foods logged lately, in the amount last used), Combos and Recipes (one serving of each of my recipes,
   ranked as on the Recipes tab). Each row has its kcal, and a plus that picks it; a pick can come from any list.
 - The first list starts with "Usual around 16:00" (issue 527), in a card of its own: the foods and combos that are usual around

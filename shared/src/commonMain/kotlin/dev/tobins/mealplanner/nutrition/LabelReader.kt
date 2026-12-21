@@ -1,5 +1,6 @@
 package dev.tobins.mealplanner.nutrition
 
+import dev.tobins.mealplanner.search.folded
 import kotlinx.serialization.Serializable
 import kotlin.math.abs
 import kotlin.math.roundToLong
@@ -323,14 +324,14 @@ private class Line(val text: String, named: Nutrient?) {
 
 /** [text] as the lines the recogniser made of it, without empty ones; each is named for its first nutrient. */
 private fun linesOf(text: String): List<Line> =
-    text.lines().map { it.trim() }.filter { it.isNotEmpty() }.map { Line(it, Nutrient.hits(fold(it)).firstOrNull()?.nutrient) }
+    text.lines().map { it.trim() }.filter { it.isNotEmpty() }.map { Line(it, Nutrient.hits(folded(it)).firstOrNull()?.nutrient) }
 
 /**
  * [line] cut where another nutrient's name begins: a sentence "energie 1395 kJ / 333 kcal, vetten 0,9 g, ..." holds a row
  * for each. A line of one nutrient is left whole, however many languages name it, and what comes before the first name is a piece of its own.
  */
 private fun piecesOf(line: Line): List<Line> {
-    val hits = Nutrient.hits(fold(line.text))
+    val hits = Nutrient.hits(folded(line.text))
     val starts = hits.filterIndexed { i, hit -> i == 0 || hit.nutrient != hits[i - 1].nutrient }
     if (starts.size < 2) return listOf(line)
     val cuts = (listOf(0) + starts.map { it.start } + line.text.length).distinct()
@@ -377,15 +378,6 @@ private fun findAmounts(text: String): List<Amount> = AMOUNT.findAll(text).mapNo
     if (measure == Measure.PERCENT || digits.toDoubleOrNull() == null) null
     else Amount(digits, measure, less.isNotEmpty(), fixed = number.any { digitFor(it) != null })
 }.toList()
-
-private val ACCENTS = mapOf(
-    'à' to 'a', 'á' to 'a', 'â' to 'a', 'ã' to 'a', 'ä' to 'a', 'å' to 'a', 'ç' to 'c', 'è' to 'e', 'é' to 'e', 'ê' to 'e', 'ë' to 'e',
-    'ì' to 'i', 'í' to 'i', 'î' to 'i', 'ï' to 'i', 'ñ' to 'n', 'ò' to 'o', 'ó' to 'o', 'ô' to 'o', 'õ' to 'o', 'ö' to 'o',
-    'ù' to 'u', 'ú' to 'u', 'û' to 'u', 'ü' to 'u', 'ý' to 'y', 'ÿ' to 'y',
-)
-
-/** [text] in lower case without accents, each character one character, so that a place in it is a place in [text]: names are compared in this form. */
-private fun fold(text: String): String = text.lowercase().map { if (it == 'ß') 's' else ACCENTS[it] ?: it }.joinToString("")
 
 /**
  * What the lines above the first row say: whether the table is per 100 ml, and which of its columns is the one per 100 g
