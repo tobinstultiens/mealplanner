@@ -227,6 +227,25 @@ class ScreensKeepPlaceTest {
         waitFor("Compare products at the stores")
     }
 
+    /** Issue 782: "Probably at home" stays open over another tab and a re-created activity. */
+    @Test
+    fun probablyAtHomeStaysOpenOverAnotherTabAndARecreatedActivity() {
+        backend.pinches = true
+        startApp()
+        waitFor("Today")
+        openTab("Shopping")
+        waitFor("Probably at home")
+        compose.onNodeWithText("Probably at home").performScrollTo().performClick()
+        waitFor("Sugar, 2\u00A0g")
+
+        openTab("Progress")
+        await("the list gone") { compose.onAllNodesWithText("Sugar, 2\u00A0g").fetchSemanticsNodes().isEmpty() }
+        openTab("Shopping")
+        waitFor("Sugar, 2\u00A0g")
+        restoration.emulateSavedInstanceStateRestore()
+        waitFor("Sugar, 2\u00A0g")
+    }
+
     /**
      * Issue 709: "Scan" on the Shopping tab opens the camera, which back closes again to the list. (What a barcode shows, and
      * how it keeps its place, is `ScanAlternativesScreenTest`'s, with a camera of its own: this phone's is not drawn here.)

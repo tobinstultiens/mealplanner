@@ -7,6 +7,7 @@ import dev.tobins.mealplanner.api.ShoppingGroup
 import dev.tobins.mealplanner.api.ShoppingProduct
 import dev.tobins.mealplanner.api.ShoppingProductInput
 import dev.tobins.mealplanner.api.ShoppingRow
+import dev.tobins.mealplanner.api.ShoppingSeasoning
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.StockUpSuggestion
 import dev.tobins.mealplanner.api.WeekShopping
@@ -14,6 +15,7 @@ import dev.tobins.mealplanner.app.FakeBackend
 import dev.tobins.mealplanner.app.FakeBackend.Refusal
 import dev.tobins.mealplanner.app.ingredients.sampleAh
 import dev.tobins.mealplanner.app.ingredients.sampleJumbo
+import dev.tobins.mealplanner.shopping.ShopSection
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 
@@ -53,6 +55,28 @@ private fun FakeBackend.pickedRows(): List<ShoppingRow> {
     )
 }
 
+/**
+ * The pinches of the picks ([FakeBackend.pinches]) as rows: each at home until it is put on the list as to buy or ticked. The
+ * garam masala only seasons, so it is a row only then ([seasonings] names it otherwise). The soy sauce is on offer at Jumbo.
+ */
+private fun FakeBackend.pinchRows(): List<ShoppingRow> {
+    if (!pinches) return emptyList()
+    fun row(id: Long, name: String, section: ShopSection, recipes: List<String>, grams: Double? = null, offer: Offer? = null, saving: Double? = null): ShoppingRow {
+        val ticked = "i$id" in shoppingChecked
+        val bought = id in toBuy
+        return ShoppingRow(
+            "i$id", name, section.title, grams = grams, recipes = recipes, checked = ticked, offer = offer, saving = saving,
+            compareWord = name.lowercase(), atHome = !ticked && !bought, addedToBuy = bought && !ticked,
+        )
+    }
+    return listOfNotNull(
+        row(41, "Soy sauce, less salt", ShopSection.SAUCES, listOf(CHICKEN), 30.0, deal(Store.JUMBO, "Sojasaus 150 ml", "1+1 gratis", 1.35, 0.5), 0.27),
+        row(42, "Black pepper", ShopSection.SAUCES, listOf(CHICKEN, CHICKPEA), 1.0),
+        row(44, "Garam masala", ShopSection.SAUCES, listOf(CHICKEN)).takeIf { 44L in toBuy },
+        row(43, "Sugar", ShopSection.BAKING, listOf(CHICKPEA), 2.0),
+    )
+}
+
 /** The product the list takes for a food from the comparison's sample products, as the server makes it: two packs for the row. */
 internal fun sampleShoppingProduct(store: Store, id: String): ShoppingProduct? =
     (sampleAh + sampleJumbo).firstOrNull { it.store == store && it.id == id }?.let { compared ->
@@ -65,7 +89,7 @@ internal fun sampleShoppingProduct(store: Store, id: String): ShoppingProduct? =
 /** The list of [weekStart] as the server answers it now: the rows grouped, the own items last, what is suggested left. */
 internal fun FakeBackend.weekShopping(weekStart: String): WeekShopping {
     if (emptyWeek) return WeekShopping(weekStart, emptyList())
-    val rows = pickedRows() + ownItems.map { it.copy(checked = it.key in shoppingChecked) }
+    val rows = (if (onlyPinches) emptyList() else pickedRows()) + pinchRows() + ownItems.map { it.copy(checked = it.key in shoppingChecked) }
     val groups = (Store.entries + null).mapNotNull { store ->
         val inGroup = rows.filter { (it.product?.store ?: it.offer?.store) == store }
         if (inGroup.isEmpty()) null else ShoppingGroup(store, inGroup, saving = inGroup.sumOf { it.saving ?: 0.0 })
@@ -75,6 +99,7 @@ internal fun FakeBackend.weekShopping(weekStart: String): WeekShopping {
         groups,
         saving = groups.sumOf { it.saving },
         stockUp = suggestions.filter { it.ingredientId !in stockedUp },
+        seasonings = if (pinches && 44L !in toBuy) listOf(ShoppingSeasoning(44, "Garam masala", listOf(CHICKEN))) else emptyList(),
     )
 }
 
@@ -86,7 +111,7 @@ internal val FakeBackend.suggestions: List<StockUpSuggestion>
         StockUpSuggestion(33, "Protein bar, caramel", 14, 30, deal(Store.JUMBO, "Proteïnereep caramel", "25% korting", 1.89, 0.75)),
     )
 
-/** The shopping routes: the list, a tick, an own item, a suggestion put on the list. Each change is noted in [FakeBackend.changes] and answers the list. */
+/** The shopping routes: the list, a tick, an own item, a suggestion or a food at home put on the list. Each change is noted in [FakeBackend.changes] and answers the list. */
 internal fun FakeBackend.shoppingRoute(method: String, parts: List<String>, sent: String): String? {
     val week = parts.getOrNull(2) ?: return null
     when {
@@ -112,6 +137,11 @@ internal fun FakeBackend.shoppingRoute(method: String, parts: List<String>, sent
             stockedUp += id
             ownItems += ShoppingRow("x:${ownItems.size + 1}", suggestion.name, "Other", offer = suggestion.offer)
             changes += "PUT /api/shopping/$week/stock-up/$id"
+        }
+        parts.getOrNull(3) == "to-buy" -> {
+            val id = parts[4].toLong()
+            if (method == "PUT") toBuy += id else toBuy -= id
+            changes += "$method /api/shopping/$week/to-buy/$id"
         }
         method == "PUT" && parts.getOrNull(3) == "product" -> {
             val input = json.decodeFromString<ShoppingProductInput>(sent)

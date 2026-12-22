@@ -15,8 +15,8 @@ import io.ktor.http.ContentType
 import io.ktor.http.contentType
 
 /*
- * The server calls of the shopping list of the week's picks (issues 474 and 475): the list, its ticks, own items and the
- * suggestions to stock up on. Each answers the week's list. They are extensions of [ApiClient], which keeps the address,
+ * The server calls of the shopping list of the week's picks (issues 474, 475 and 782): the list, its ticks, own items, the
+ * suggestions to stock up on and the foods probably at home put on the list. Each answers the week's list. They are extensions of [ApiClient], which keeps the address,
  * the login, the errors and the retries for all of them.
  */
 
@@ -54,3 +54,9 @@ suspend fun ApiClient.clearShoppingProduct(weekStart: String, ingredientId: Long
 /** Puts the suggestion to stock up on [ingredientId] on the list, as an own item. */
 suspend fun ApiClient.putStockUpOnList(weekStart: String, ingredientId: Long): WeekShopping =
     http.put("api/shopping/$weekStart/stock-up/$ingredientId").body()
+
+/** Puts the food [ingredientId], which is probably at home, on the list as one to buy that week; with [toBuy] false undoes that (issue 782). */
+suspend fun ApiClient.setToBuy(weekStart: String, ingredientId: Long, toBuy: Boolean): WeekShopping {
+    val path = "api/shopping/$weekStart/to-buy/$ingredientId"
+    return (if (toBuy) http.put(path) else http.delete(path)).body()
+}

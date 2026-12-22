@@ -26,6 +26,9 @@ internal interface ShoppingServer {
     /** Puts the suggestion to stock up on [ingredientId] on the list, as an own item. */
     suspend fun addStockUp(weekStart: String, ingredientId: Long): Load<WeekShopping>
 
+    /** Puts the food [ingredientId], probably at home, on the list as one to buy; with [toBuy] false undoes that (issue 782). */
+    suspend fun setToBuy(weekStart: String, ingredientId: Long, toBuy: Boolean): Load<WeekShopping>
+
     /** Takes [product] for the food [ingredientId], every week (issue 683). */
     suspend fun chooseProduct(weekStart: String, ingredientId: Long, product: ShoppingProductInput): Load<WeekShopping>
 
@@ -50,6 +53,9 @@ internal fun ApiClient.shoppingServer(): ShoppingServer = object : ShoppingServe
     override suspend fun removeExtra(weekStart: String, id: Long) = load { removeWeekShoppingExtra(weekStart, id) }
 
     override suspend fun addStockUp(weekStart: String, ingredientId: Long) = load { putStockUpOnList(weekStart, ingredientId) }
+
+    override suspend fun setToBuy(weekStart: String, ingredientId: Long, toBuy: Boolean) =
+        load { (this@shoppingServer).setToBuy(weekStart, ingredientId, toBuy) }
 
     override suspend fun chooseProduct(weekStart: String, ingredientId: Long, product: ShoppingProductInput) =
         load { chooseShoppingProduct(weekStart, ingredientId, product) }

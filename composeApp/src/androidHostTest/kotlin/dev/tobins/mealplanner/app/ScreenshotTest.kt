@@ -239,6 +239,18 @@ private fun spinachTaken(backend: FakeBackend) {
     backend.shoppingProducts[8] = ShoppingProduct(Store.AH, "200301", "AH Verse spinazie", "300 g", 1.99, "2026-11-18T09:00:00Z", packs = 2, price = 3.98)
 }
 
+/** The picks need pinches too, which are probably at home (issue 782); nothing is suggested, so that the picture is of the list. */
+private fun withPinches(backend: FakeBackend) {
+    backend.pinches = true
+    backend.stockedUp += listOf(31L, 32L, 33L)
+}
+
+/** The picks need [withPinches], of which the sugar and the soy sauce were put on the list. */
+private fun pinchesAdded(backend: FakeBackend) {
+    withPinches(backend)
+    backend.toBuy += listOf(41L, 43L)
+}
+
 /** The oats go by a product Jumbo no longer lists (issue 683): the row shows its last price, of 4 November. */
 private fun oatsGone(backend: FakeBackend) {
     spinachTaken(backend)
@@ -575,6 +587,19 @@ enum class Shot(
     SHOPPING_PRODUCT(heightDp = 1500, shows = "AH Verse spinazie", setup = ::spinachTaken, content = { api, _ -> shopping(api) }),
     SHOPPING_PRODUCT_NL(dutch = true, heightDp = 1500, shows = "AH Verse spinazie", setup = ::spinachTaken, content = { api, _ -> shopping(api) }),
     SHOPPING_PRODUCT_GONE(heightDp = 1500, shows = "No longer sold", setup = ::oatsGone, content = { api, _ -> shopping(api) }),
+    // What is probably at home (issue 782): closed, naming the foods; open, with "Add" on each, also in Dutch and in Dutch at the
+    // largest font; two of them put on the list, with the way back; and picks that need nothing else.
+    SHOPPING_AT_HOME(heightDp = 1500, shows = "Probably at home", setup = ::withPinches, content = { api, _ -> shopping(api) }),
+    SHOPPING_AT_HOME_OPEN(heightDp = 1700, setup = ::withPinches, taps = listOf("Probably at home" to "Sugar, 2\u00A0g"), content = { api, _ -> shopping(api) }),
+    SHOPPING_AT_HOME_OPEN_NL(dutch = true, heightDp = 1900, setup = ::withPinches, taps = listOf("Waarschijnlijk in huis" to "Sugar, 2\u00A0g"), content = { api, _ -> shopping(api) }),
+    SHOPPING_AT_HOME_OPEN_NL_X2(
+        dutch = true, fontScale = 2.0f, heightDp = 2900, setup = ::withPinches,
+        taps = listOf("Waarschijnlijk in huis" to "Sugar, 2\u00A0g"), content = { api, _ -> shopping(api) },
+    ),
+    SHOPPING_AT_HOME_ADDED(heightDp = 1700, shows = "Probably at home", setup = ::pinchesAdded, content = { api, _ -> shopping(api) }),
+    SHOPPING_ALL_AT_HOME(
+        heightDp = 900, shows = "Probably at home", setup = { withPinches(it); it.onlyPinches = true }, content = { api, _ -> shopping(api) },
+    ),
     // The comparison of the stores' products of a word (issue 680): the list, with AH still being asked, per piece, the
     // side-by-side table of three ticked products and a product's sheet, in English and Dutch; the list in Dutch at twice the font.
     COMPARE(heightDp = 1500, shows = "AH Protein wraps", content = { api, _ -> compare(api) }),
