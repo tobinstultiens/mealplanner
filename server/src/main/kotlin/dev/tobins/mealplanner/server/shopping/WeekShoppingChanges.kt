@@ -15,7 +15,8 @@ import dev.tobins.mealplanner.server.recipes.parseWeek
  * The changes of the list of the week's picks (issue 474), each answering it ([WeekShoppingView]): ticking a row off and
  * on, ticking one again for what the picks need now, and adding and deleting own items ([Ticking.insertTick] stores what a
  * tick remembers, [OwnItems] the own items). And putting a suggestion to stock up on the list, or dismissing it for the
- * week ([EatenOften], issue 475), and choosing or clearing the product taken for a food ([ChosenProducts], issue 711).
+ * week ([EatenOften], issue 475), putting a food that is probably at home on the list as to buy, and back (issue 782), and
+ * choosing or clearing the product taken for a food ([ChosenProducts], issue 711).
  */
 class WeekShoppingChanges(
     private val store: ShoppingStore,
@@ -111,6 +112,37 @@ class WeekShoppingChanges(
         store.writing {
             ingredients.find(ingredientId) ?: throw NotFoundException("No ingredient with id $ingredientId")
             store.insertCheck(start, ShoppingKey.StockUpDismissed(ingredientId), null, null, null, null, null)
+        }
+        return view.get(start)
+    }
+
+    /**
+     * Puts ingredient [ingredientId], probably at home, on the list of the week starting [weekStart] as to buy (issue 782):
+     * a row as any other, that week only, as it is kept with the week's ticks ([ShoppingKey.ToBuy]). Once more changes
+     * nothing. An ingredient that is not the account's is a 404; one that is neither a row of what the picks need nor among
+     * the foods that only season (no pick uses it, or it is water or a staple) a 409, as there is nothing to make a row of.
+     */
+    fun putToBuy(weekStart: String, ingredientId: Long): WeekShopping {
+        val start = parseWeek(weekStart)
+        store.writing {
+            val ingredient = ingredients.find(ingredientId) ?: throw NotFoundException("No ingredient with id $ingredientId")
+            if (!view.listed(start).picksUse(ingredient)) {
+                throw ConflictException("The list of the week of $start has no ${ingredient.name} to buy")
+            }
+            store.insertCheck(start, ShoppingKey.ToBuy(ingredientId), null, null, null, null, null)
+        }
+        return view.get(start)
+    }
+
+    /**
+     * Undoes [putToBuy]: the food is probably at home again when the picks still need as little of it. One not put on the
+     * list changes nothing, also when no pick uses it any more; an ingredient that is not the account's is a 404.
+     */
+    fun undoToBuy(weekStart: String, ingredientId: Long): WeekShopping {
+        val start = parseWeek(weekStart)
+        store.writing {
+            ingredients.find(ingredientId) ?: throw NotFoundException("No ingredient with id $ingredientId")
+            store.deleteCheck(start, ShoppingKey.ToBuy(ingredientId))
         }
         return view.get(start)
     }

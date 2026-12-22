@@ -4,6 +4,7 @@ import dev.tobins.mealplanner.api.FoodBasis
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.api.PackSize
+import dev.tobins.mealplanner.api.SectionChoice
 import dev.tobins.mealplanner.api.ShoppingProduct
 import dev.tobins.mealplanner.api.ShoppingProductInput
 import dev.tobins.mealplanner.api.ShoppingRow
@@ -184,6 +185,19 @@ class ChosenProductsTest {
         assertEquals(listOf(Store.AH.name to listOf("Beef"), null to listOf("Lentils")), read.groups.map { g -> g.store?.name to g.rows.map { it.name } })
         assertEquals(listOf(null, null), read.groups.first().rows.single().let { listOf(it.offer, it.saving) })
         assertEquals(0.0, read.saving)
+    }
+
+    /** Whether a row is of so little that it is probably at home (issue 782) goes by the pack the account takes, not the price lookup's. */
+    @Test
+    fun aRowIsProbablyAtHomeByThePackOfTheChosenProduct() = testApplication {
+        val products = ProductSearchStore(Database(pickServer()))
+        products.list(Store.AH, "linzen", listedAt, StoreListing("51", "AH Linzen", packSize = "100 g", priceEur = 1.0), grams = 100.0)
+        val http = pickClient("alice")
+        val kitchen = http.pickKitchen()
+        http.put("/api/ingredients/${kitchen.lentils.id}/section") { setBody(SectionChoice("WORLD")) }
+        http.pick(http.newRecipe("Soup", 2, "60 | g | Lentils").id, 2)
+        assertEquals(true, http.list().row("Lentils").atHome, "60 g of the kilo of the price lookup")
+        assertEquals(false, http.choose(kitchen.lentils.id, ShoppingProductInput(Store.AH, "51")).row("Lentils").atHome, "60 g of 100 g")
     }
 
     @Test

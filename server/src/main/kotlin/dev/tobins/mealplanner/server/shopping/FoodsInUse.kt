@@ -13,7 +13,7 @@ import java.time.temporal.TemporalAdjusters
  * The foods the account uses, whose products at the stores the server fetches ahead at night (issue 690): the
  * ingredients of my recipes, and the rows of the shopping lists of this week and the next (the picks' foods and the
  * account's own items). Recipes only in the bank are not cooked from, so they do not count. What only seasons (the
- * negligible ingredients, as the list leaves them out), Water and Salt are left out, as the price lookup leaves them.
+ * negligible ingredients, which the list has no rows of by itself), Water and Salt are left out, as the price lookup leaves them.
  */
 class FoodsInUse(
     private val week: WeekShoppingView,

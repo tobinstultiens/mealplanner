@@ -13,7 +13,7 @@ private const val SHOPS_KEY = "shops"
 
 /**
  * What the shopping list's rules read and write in the database for one account (`Shopping.sq`): the ticks of a
- * week's list (`shoppingCheck`, dismissed suggestions to stock up among them), the account's own items
+ * week's list (`shoppingCheck`, dismissed suggestions to stock up and foods to buy though probably at home among them), the account's own items
  * (`shoppingExtra`) and the products it takes for its foods (`shoppingProduct`, with what the shared stored products say
  * of them), and which stores the account shops at among its other small settings (`userMeta`, so no table changes for
  * it). Rows in, values out, and no rule of what may change. It is built for the account [userId], so a

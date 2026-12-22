@@ -29,6 +29,7 @@ class ShoppingKeyTest {
         "t:olive oil" to ShoppingKey.Text("olive oil"),
         "x:5" to ShoppingKey.Extra(5),
         "stock-up-dismissed:i9" to ShoppingKey.StockUpDismissed(9),
+        "to-buy:i9" to ShoppingKey.ToBuy(9),
     )
 
     @Test
@@ -51,6 +52,7 @@ class ShoppingKeyTest {
         val unknown = listOf(
             "ix", "ichicken", "i", "i1.5", "", "x:", "x:coffee", "x5",
             "nonsense", "stock-up-dismissed:i", "stock-up-dismissed:ix", "stock-up-dismissed:9",
+            "to-buy:i", "to-buy:ix", "to-buy:9", "to-buy:i09",
             // The advice of the list of the plan's days, which issue 479 removed, has no rows any more.
             "ahead:i7", "stock:i8", "dismissed:buy-ahead", "dismissed:stock-up",
             // Another spelling of a key names no row: a tick under it would never show.
@@ -82,6 +84,8 @@ class ShoppingKeyTest {
         assertEquals(HttpStatusCode.BadRequest, tick("ahead:i7").status)
         // A dismissed suggestion to stock up is no row: it is dismissed on the list of the picks, not ticked (issue 475).
         assertEquals(HttpStatusCode.BadRequest, tick("stock-up-dismissed:i12").status)
+        // Nor is a food to buy though it is probably at home: its row has the key of its ingredient (issue 782).
+        assertEquals(HttpStatusCode.BadRequest, tick("to-buy:i12").status)
         // A key of a row this week's list does not have (any more) is kept, as before.
         assertEquals(HttpStatusCode.OK, tick("i12").status)
         assertEquals(week, tick("t:olive oil").body<WeekShopping>().weekStart)

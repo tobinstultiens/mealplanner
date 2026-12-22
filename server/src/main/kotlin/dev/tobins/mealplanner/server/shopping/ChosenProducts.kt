@@ -96,7 +96,7 @@ class ChosenProduct(val store: Store, val productId: String, val shown: ProductC
      * The pack's weight in grams: as the store gave it, else its volume at the food's density (1 g/ml without one, as
      * [PackSize.grams] takes it), else read from the store's text, pieces by the food's weight of one. Null when unknown.
      */
-    private fun packGrams(ingredient: Ingredient?): Double? =
+    internal fun packGrams(ingredient: Ingredient?): Double? =
         (shown.packGrams ?: shown.packMl?.let { it * (ingredient?.gramsPerMl ?: 1.0) } ?: PackSize.grams(shown.packSize, ingredient?.gramsPerPiece, ingredient?.gramsPerMl))
             ?.takeIf { it > 0 }
 

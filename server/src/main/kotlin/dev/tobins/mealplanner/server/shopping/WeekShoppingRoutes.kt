@@ -17,8 +17,8 @@ import io.ktor.server.routing.put
 import io.ktor.server.routing.route
 
 /**
- * The shopping list of the week's picks (issue 474) with its suggestions to stock up (issue 475) and the products taken
- * for its foods (issue 711), each route answering the week's [dev.tobins.mealplanner.api.WeekShopping].
+ * The shopping list of the week's picks (issue 474) with its suggestions to stock up (issue 475), what is probably at
+ * home put on it as to buy (issue 782) and the products taken for its foods (issue 711), each route answering the week's [dev.tobins.mealplanner.api.WeekShopping].
  */
 fun Route.weekShoppingRoutes() {
     route("/api/shopping/{weekStart}") {
@@ -46,6 +46,12 @@ fun Route.weekShoppingRoutes() {
 
         // Dismisses a suggestion to stock up for this week.
         delete("/stock-up/{ingredientId}") { call.respond(call.user.shopping.weekChanges.dismissStockUp(call.weekStart(), call.ingredientId())) }
+
+        // Puts a food that is probably at home on this week's list as to buy (issue 782).
+        put("/to-buy/{ingredientId}") { call.respond(call.user.shopping.weekChanges.putToBuy(call.weekStart(), call.ingredientId())) }
+
+        // Leaves it to what is at home again.
+        delete("/to-buy/{ingredientId}") { call.respond(call.user.shopping.weekChanges.undoToBuy(call.weekStart(), call.ingredientId())) }
 
         // Takes a store's product for a food, every week, in place of one taken before (issue 711).
         put("/product/{ingredientId}") {
