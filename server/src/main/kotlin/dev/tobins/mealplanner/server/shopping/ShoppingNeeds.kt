@@ -10,6 +10,7 @@ import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.ingredients.ShoppingKey
 import dev.tobins.mealplanner.server.recipes.RecipeLines
+import dev.tobins.mealplanner.shopping.ProbablyAtHome
 import dev.tobins.mealplanner.shopping.ShopSection
 import dev.tobins.mealplanner.shopping.bestOffer
 import dev.tobins.mealplanner.units.Dimension
@@ -79,58 +80,74 @@ class ShoppingNeed(val key: ShoppingKey, val ingredient: Ingredient?, val name: 
     )
 }
 
-/** What some recipes need, in walking order, with the staples and to-taste names they use set apart. */
-class ShoppingNeeds(val needs: List<ShoppingNeed>, val staples: List<String>, val toTaste: List<String>)
+/**
+ * What some recipes need, in walking order, with the staples and to-taste names they use set apart. [seasonings] is what
+ * only seasons, which is no row unless the account wants to buy it (issue 782): the negligible ingredients, and Salt and
+ * other foods that keep ([ProbablyAtHome.keeps]) where they are used "to taste", without an amount. One that has a need is
+ * not among them.
+ */
+class ShoppingNeeds(val needs: List<ShoppingNeed>, val seasonings: List<ShoppingNeed>, val staples: List<String>, val toTaste: List<String>)
 
 /**
  * What [recipes] need. Each is scaled to its portions; staples are left out and only named as a
- * reminder, as is what is used "to taste". Needs come in the order of the walk through the shop,
- * by section ([sectionOf], by ingredient id) and then by name.
+ * reminder, as is what is used "to taste"; water is left out without a word, as it comes from the tap. Needs come in the
+ * order of the walk through the shop, by section ([sectionOf], by ingredient id) and then by name.
  */
 fun shoppingNeeds(recipes: List<PlannedRecipe>, lines: Map<Long, RecipeLines>, sectionOf: Map<Long, ShopSection>): ShoppingNeeds {
     val needs = linkedMapOf<ShoppingKey, ShoppingNeed>()
+    val seasonings = linkedMapOf<ShoppingKey, ShoppingNeed>()
     val staples = sortedSetOf<String>()
     val toTaste = sortedSetOf<String>()
     for (planned in recipes) {
         val recipe = lines[planned.recipeId] ?: continue
         val factor = planned.portions / recipe.servings
         for ((line, ingredient) in recipe.lines) {
+            val name = ingredient?.name ?: IngredientLine.coreText(line.ingredientText)
+            if (ProbablyAtHome.isWater(name)) continue
             if (ingredient?.isStaple == true) {
-                staples += ingredient.name
+                staples += name
                 continue
             }
-            if (ingredient?.negligible == true || (line.amount == null && NutritionCalculator.isSeasoning(line.ingredientText, ingredient))) {
-                if (ingredient?.name != "Water") toTaste += ingredient?.name ?: IngredientLine.coreText(line.ingredientText)
-                continue
-            }
-            val key = ingredient?.let { ShoppingKey.Ingredient(it.id) }
-                ?: ShoppingKey.Text(Catalogue.normalise(IngredientLine.coreText(line.ingredientText)))
-            val need = needs.getOrPut(key) {
+            val negligible = ingredient?.negligible == true
+            val seasons = negligible || (line.amount == null && NutritionCalculator.isSeasoning(line.ingredientText, ingredient))
+            if (seasons) toTaste += name
+            val section = ingredient?.let { sectionOf[it.id] } ?: ShopSection.OTHER
+            // Used "to taste", a fresh food (parsley to garnish) or a line linked to none is not said to be at home.
+            val keeps = ingredient != null && (negligible || ProbablyAtHome.isSalt(name) || ProbablyAtHome.keeps(section))
+            if (seasons && !keeps) continue
+            val key = ingredient?.let { ShoppingKey.Ingredient(it.id) } ?: ShoppingKey.Text(Catalogue.normalise(name))
+            val need = (if (seasons) seasonings else needs).getOrPut(key) {
                 ShoppingNeed(
                     key = key,
                     ingredient = ingredient,
-                    name = ingredient?.name ?: IngredientLine.coreText(line.ingredientText).replaceFirstChar { it.uppercase() },
-                    section = ingredient?.let { sectionOf[it.id] } ?: ShopSection.OTHER,
+                    name = ingredient?.name ?: name.replaceFirstChar { it.uppercase() },
+                    section = section,
                 )
             }
             need.recipes += planned.title
-            val amount = line.amount ?: continue // "salt to taste": needed, but no quantity
-            val grams = gramsOf(line, ingredient)
-            if (grams != null) need.grams += grams * factor else need.gramsKnown = false
-            // A portion ("2 bar", issue 351) is weighed, not a piece of what the store sells; one that is gone says its unit.
-            val inPortion = ingredient != null && line.inPortionOf(ingredient)
-            if (line.dimension == Dimension.COUNT && !inPortion) need.pieces += amount * factor
-            // Only a count that adds no weight: one with a weight per piece is in the grams already.
-            if (line.unitIsTheIngredient && !inPortion && grams == null) need.addOwnPieces(amount * factor)
-            val unit = line.unit
-            if (grams == null && unit != null && (inPortion || !line.unitIsTheIngredient)) need.addOther(unit, amount * factor)
+            need.addLine(line, factor)
         }
     }
     return ShoppingNeeds(
-        needs = needs.values.sortedWith(compareBy({ it.section.ordinal }, { it.name.lowercase() })),
+        needs = needs.values.sortedWith(walkingOrder),
+        seasonings = seasonings.values.filter { it.key !in needs }.sortedWith(walkingOrder),
         staples = staples.toList(),
         toTaste = toTaste.toList(),
     )
+}
+
+/** Adds the amount of [line], a line of this need's ingredient, times [factor]; one without an amount ("salt to taste") adds none. */
+private fun ShoppingNeed.addLine(line: IngredientLine, factor: Double) {
+    val amount = line.amount ?: return
+    val weight = gramsOf(line, ingredient)
+    if (weight != null) grams += weight * factor else gramsKnown = false
+    // A portion ("2 bar", issue 351) is weighed, not a piece of what the store sells; one that is gone says its unit.
+    val inPortion = ingredient != null && line.inPortionOf(ingredient)
+    if (line.dimension == Dimension.COUNT && !inPortion) pieces += amount * factor
+    // Only a count that adds no weight: one with a weight per piece is in the grams already.
+    if (line.unitIsTheIngredient && !inPortion && weight == null) addOwnPieces(amount * factor)
+    val unit = line.unit
+    if (weight == null && unit != null && (inPortion || !line.unitIsTheIngredient)) addOther(unit, amount * factor)
 }
 
 /** The weight of a line with an amount, by the ingredient's conversions or else its own; null when it can't be told. */

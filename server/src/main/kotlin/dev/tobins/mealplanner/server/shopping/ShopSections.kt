@@ -19,8 +19,8 @@ import dev.tobins.mealplanner.shopping.ShopSection
  */
 class ShopSections(private val ingredients: Catalogue, private val prices: IngredientPrices) {
     /**
-     * Every ingredient that can be on the shopping list, with its section. Negligible ones
-     * (spices and the like) never are, so they have no section to correct.
+     * Every ingredient the shopping list has rows of by itself, with its section. Negligible ones
+     * (spices and the like) are a row only when put on it as to buy, so they are not listed to be corrected.
      */
     fun list(): List<IngredientSection> {
         val byHand = ingredients.sectionsByHand()

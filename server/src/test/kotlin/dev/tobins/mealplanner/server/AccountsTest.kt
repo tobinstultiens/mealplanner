@@ -575,6 +575,42 @@ class AccountsTest {
     }
 
     /**
+     * Issue 782: what an account puts on its list as to buy, though probably at home, is its own. Another account can
+     * neither put it there nor undo it, and the same food of its own stays as it was.
+     */
+    @Test
+    fun anotherAccountsFoodToBuyCanNeitherBeAddedNorUndone() = testApplication {
+        pickServer()
+        val week = PICK_WEEK
+        suspend fun HttpClient.list() = get("/api/shopping/$week").body<WeekShopping>()
+        fun WeekShopping.toBuy() = groups.flatMap { it.rows }.filterNot { it.atHome }.map { it.name }
+        // Each has 2 g of sugar and a spice on the week's list, both probably at home.
+        val accounts = listOf("alice", "bob").map { name ->
+            val http = pickClient(name)
+            val sugar = http.post("/api/ingredients") { setBody(IngredientInput("Sugar")) }.body<Ingredient>()
+            http.put("/api/ingredients/${sugar.id}/section") { setBody(SectionChoice("BAKING")) }
+            val spice = http.post("/api/ingredients") { setBody(IngredientInput("Ras el hanout", negligible = true)) }.body<Ingredient>()
+            http.pick(http.newRecipe("Chai", 1, "2 | g | sugar\n1 | g | ras el hanout").id, 1)
+            http to listOf(sugar.id, spice.id)
+        }
+        val (alice, hers) = accounts[0]
+        val (bob, his) = accounts[1]
+        val before = alice.list()
+        assertEquals(emptyList(), before.toBuy())
+
+        for (id in hers) assertEquals(HttpStatusCode.NotFound, bob.put("/api/shopping/$week/to-buy/$id").status)
+        assertEquals(before, alice.list())
+        for (id in hers) assertEquals(HttpStatusCode.OK, alice.put("/api/shopping/$week/to-buy/$id").status)
+        val added = alice.list()
+        assertEquals(setOf("Sugar", "Ras el hanout"), added.toBuy().toSet())
+        assertEquals(emptyList(), bob.list().toBuy(), "hers put nothing on his list")
+
+        for (id in hers) assertEquals(HttpStatusCode.NotFound, bob.delete("/api/shopping/$week/to-buy/$id").status)
+        for (id in his) assertEquals(HttpStatusCode.OK, bob.delete("/api/shopping/$week/to-buy/$id").status)
+        assertEquals(added, alice.list())
+    }
+
+    /**
      * A recipe line saved with its ingredient (issue 340) has one of the account's own: another account's is refused in a
      * new recipe and in a changed one, and nothing is saved; a recipe whose lines have Alice's ingredients is Alice's alone.
      */

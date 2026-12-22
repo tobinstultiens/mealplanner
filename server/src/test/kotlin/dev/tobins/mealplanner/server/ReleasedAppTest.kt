@@ -35,6 +35,7 @@ import dev.tobins.mealplanner.released.api.Store as ReleasedStore
 import dev.tobins.mealplanner.released.api.ShopsSetting
 import dev.tobins.mealplanner.released.api.SyncResult
 import dev.tobins.mealplanner.released.api.UnmappedText
+import dev.tobins.mealplanner.released.api.WeekShopping as ReleasedWeekShopping
 import dev.tobins.mealplanner.released.api.WeightLog
 import dev.tobins.mealplanner.server.accounts.LOGIN_SCOPES
 import dev.tobins.mealplanner.server.prices.offers.OfferSource
@@ -263,6 +264,27 @@ class ReleasedAppTest {
         assertTrue(ticked.status.isSuccess(), ticked.bodyAsText())
         val added = post("/api/shopping/$week/extras") { setBody("""{"name":"Tea"}""") }
         assertTrue(added.status.isSuccess(), added.bodyAsText())
+    }
+
+    /**
+     * A row of so little that it is probably at home (issue 782) is in its group with its amount and its saving, as the
+     * installed app reads the rows there and knows nothing of what sets it apart: only water has no row any more.
+     */
+    @Test
+    fun theInstalledAppStillFindsWhatIsProbablyAtHomeAmongItsRows() = testApplication {
+        val http = start()
+        suspend fun ingredient(name: String) = http.get("/api/ingredients").read<List<Ingredient>>().firstOrNull { it.name == name }
+            ?: http.post("/api/ingredients") { setBody(IngredientInput(name)) }.read<Ingredient>()
+        val sugar = ingredient("Sugar")
+        ingredient("Water")
+        http.put("/api/ingredients/${sugar.id}/section") { setBody(SectionChoice("BAKING")) }.read<IngredientSection>()
+        val pudding = http.post("/api/recipes") { setBody(RecipeInput("Pudding", 1, "2 | g | sugar\n300 | g | leek\n100 | ml | water")) }.read<RecipeDetail>()
+        http.put("/api/picks/$week/${pudding.summary.id}") { setBody("""{"servings":1}""") }.read<WeekPicks>()
+
+        val now = Json.decodeFromString<WeekShopping>(http.get("/api/shopping/$week").bodyAsText())
+        assertEquals(listOf("Sugar"), now.groups.flatMap { it.rows }.filter { it.atHome }.map { it.name })
+        val installed = http.read<ReleasedWeekShopping>("/api/shopping/$week")
+        assertEquals(setOf("Sugar" to 2.0, "Leek" to 300.0), installed.groups.flatMap { it.rows }.map { it.name to it.grams }.toSet())
     }
 
     /**

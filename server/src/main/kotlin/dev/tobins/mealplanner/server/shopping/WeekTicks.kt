@@ -18,7 +18,8 @@ internal class Saving(val euros: Double, val store: Store?)
 /** The account's ticks of a week, as the list of the picks ([WeekShoppingView]) reads them from `shoppingCheck`. */
 class WeekTicks(private val store: ShoppingStore) {
     /**
-     * The ticks of the week starting [start] by key, dismissed suggestions to stock up among them. A stored key that is no
+     * The ticks of the week starting [start] by key, dismissed suggestions to stock up and foods to buy though
+     * probably at home among them. A stored key that is no
      * key ([ShoppingKey.parseOrNull]) matches no row, so it is left out: one of the advice of the list of the plan's days
      * among them, which issue 479 removed.
      */

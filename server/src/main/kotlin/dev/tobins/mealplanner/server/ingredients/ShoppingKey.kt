@@ -37,11 +37,20 @@ sealed interface ShoppingKey {
         override fun toString() = "$STOCK_UP_DISMISSED$id"
     }
 
+    /**
+     * Not a row: ingredient [id], probably at home (issue 782), is to buy this week all the same, kept with the week's ticks
+     * under a key no row has. Its row has the key of its [Ingredient].
+     */
+    data class ToBuy(val id: Long) : ShoppingKey {
+        override fun toString() = "$TO_BUY$id"
+    }
+
     companion object {
         private const val INGREDIENT = "i"
         private const val TEXT = "t:"
         private const val EXTRA = "x:"
         private const val STOCK_UP_DISMISSED = "stock-up-dismissed:i"
+        private const val TO_BUY = "to-buy:i"
 
         /** The key [key] stands for; an [IllegalArgumentException] (a 400) when it is no key a list has. */
         fun parse(key: String): ShoppingKey = parseOrNull(key) ?: throw IllegalArgumentException("Unknown shopping item $key")
@@ -53,6 +62,7 @@ sealed interface ShoppingKey {
         fun parseOrNull(key: String): ShoppingKey? {
             val parsed = when {
                 key.startsWith(STOCK_UP_DISMISSED) -> key.removePrefix(STOCK_UP_DISMISSED).toLongOrNull()?.let(::StockUpDismissed)
+                key.startsWith(TO_BUY) -> key.removePrefix(TO_BUY).toLongOrNull()?.let(::ToBuy)
                 key.startsWith(EXTRA) -> key.removePrefix(EXTRA).toLongOrNull()?.let(::Extra)
                 key.startsWith(TEXT) -> Text(key.removePrefix(TEXT))
                 key.startsWith(INGREDIENT) -> key.removePrefix(INGREDIENT).toLongOrNull()?.let(::Ingredient)

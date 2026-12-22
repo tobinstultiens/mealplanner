@@ -70,8 +70,8 @@ class FoodsInUseTest {
 
     /**
      * "Compare" on a row of the list (issue 683) searches the word the night asks the stores for the row's food, so that it
-     * is answered from what is stored: the row says it ([dev.tobins.mealplanner.api.ShoppingRow.compareWord]). An own item,
-     * and Water, which the night does not ask for, have none.
+     * is answered from what is stored: the row says it ([dev.tobins.mealplanner.api.ShoppingRow.compareWord]). An own item
+     * has none; Water, which the night does not ask for, has no row.
      */
     @Test
     fun aRowOfAFoodSaysTheWordTheNightAsksForItAndAnOwnItemNone() = testApplication {
@@ -99,7 +99,7 @@ class FoodsInUseTest {
 
         assertEquals("kipfilet", rows.getValue("Chicken fillet").compareWord)
         assertEquals("rice", rows.getValue("Rice").compareWord)
-        rows["Water"]?.let { assertNull(it.compareWord, "the night does not ask for water") }
+        assertNull(rows["Water"], "water has no row, and the night does not ask for it")
         assertNull(rows.getValue("Tortilla chips").compareWord, "an own item can have no product")
         val words = rows.values.mapNotNull { it.compareWord }
         assertEquals(words.sorted(), store.asked.filter { it in words }.sorted(), "each row's word is one the night asked")

@@ -1,4 +1,4 @@
--- Items ticked off on a week's shopping list, and dismissed advice groups (ShoppingKey). A tick of a
+-- Items ticked off on a week's shopping list, dismissed suggestions to stock up and foods to buy though probably at home (ShoppingKey). A tick of a
 -- row of what the week's meals need keeps what the row said then (name, grams, pieces), so that the
 -- list can tell when the plan needs more since, or no longer needs it; all three are NULL for other
 -- ticks and for ticks from before version 12. Since version 16 it also keeps what the row's offer

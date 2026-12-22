@@ -65,6 +65,20 @@ class IngredientPrices(private val stored: PriceStore, private val offers: Weekl
     }
 
     /**
+     * The weight in grams of the pack each of the account's ingredients is priced with, by ingredient id: read from the
+     * pack's text as the price lookup reads it, else worked out from the pack's price and the price per kg. Ingredients
+     * with a price set by hand are left out, as for [productImages].
+     */
+    fun packGrams(ingredients: Catalogue): Map<Long, Double> {
+        val looked = stored.prices().associateBy { it.name.lowercase() }
+        return ingredients.list().filter { it.pricePerKg == null }.mapNotNull { i ->
+            val price = looked[i.name.lowercase()] ?: return@mapNotNull null
+            val grams = PackSize.grams(price.packSize, i.gramsPerPiece, i.gramsPerMl) ?: price.packPrice?.let { it / price.eurosPerKg * 1000 }
+            grams?.takeIf { it.isFinite() && it > 0 }?.let { i.id to it }
+        }.toMap()
+    }
+
+    /**
      * Offers valid at some point between [from] and [until] for one account's ingredients, by
      * ingredient id, at every store; each with its [Offer.paidShare] against the ingredient's regular price.
      */

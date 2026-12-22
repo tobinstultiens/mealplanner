@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 /**
  * The shopping list of the week's picks (`GET /api/shopping/{weekStart}`, issue 474): what the recipes picked for the
  * week starting on Monday [weekStart] (ISO) need for all their servings, the same ingredient of several picks added up,
- * and the account's own items. Nothing is taken off for what is at home. The rows are in [groups], one per store with
+ * and the account's own items. Nothing is taken off for what is at home, which is not known. The rows are in [groups], one per store with
  * the offers they go by and then "Any store"; [saving] is what this week's offers save on the list, the sum of the
  * groups' savings.
  *
@@ -16,6 +16,10 @@ import kotlinx.serialization.Serializable
  * [stockUp] suggests what the account eats often and is on offer this week (issue 475): a suggestion is put on the list
  * as an own item (`PUT .../stock-up/{ingredientId}`) or dismissed for the week (`DELETE .../stock-up/{ingredientId}`),
  * each answering the list.
+ *
+ * A row can be of so little that it is probably at home ([ShoppingRow.atHome], issue 782), and [seasonings] are the foods
+ * that only season, which are no rows. Either is put on the list as to buy that week (`PUT .../to-buy/{ingredientId}`),
+ * which makes it a row like the others, and back (`DELETE .../to-buy/{ingredientId}`), each answering the list.
  *
  * A food can have a product the account takes for it (issue 711): a [ShoppingProductInput] chooses or changes it
  * (`PUT .../product/{ingredientId}`) and `DELETE .../product/{ingredientId}` clears it, each answering the list. It is kept
@@ -32,7 +36,11 @@ data class WeekShopping(
     val staples: List<String> = emptyList(),
     /** Seasoning and garnish the picks use "to taste", without an amount. */
     val toTaste: List<String> = emptyList(),
-    /** Euros this week's offers save on the rows, the sum of [ShoppingGroup.saving]; 0 when nothing is known to be saved. */
+    /**
+     * Euros this week's offers save on the rows, the sum of [ShoppingGroup.saving]; 0 when nothing is known to be saved.
+     * Rows probably at home ([ShoppingRow.atHome]) count too, as an app that does not set them apart shows this sum with
+     * them on its list; one that does adds up the rows it shows.
+     */
     val saving: Double = 0.0,
     /** What the account eats often that is on offer this week and not on the list, the most days first, then by name. */
     val stockUp: List<StockUpSuggestion> = emptyList(),
@@ -41,13 +49,23 @@ data class WeekShopping(
      * rows have no price on the list, so this is not what the whole list costs.
      */
     val productsPrice: Double = 0.0,
+    /**
+     * The foods the picks use that only season (garam masala, baking powder, salt or a pinch of pepper without an amount),
+     * in walking order: probably at home, and no row unless put on the list as to buy or ticked off. Not among them are a
+     * food that has a row, water, a fresh food "to taste" (parsley to garnish) and a line linked to no food.
+     */
+    val seasonings: List<ShoppingSeasoning> = emptyList(),
 )
+
+/** A food of the account's catalogue ([ingredientId], [name]) that only seasons the picks titled [recipes] ([WeekShopping.seasonings]). */
+@Serializable
+data class ShoppingSeasoning(val ingredientId: Long, val name: String, val recipes: List<String> = emptyList())
 
 /**
  * The rows of a [WeekShopping] to buy at one [store]: those whose [ShoppingRow.offer] is that store's, and those whose
  * chosen product ([ShoppingRow.product]) is. [store] is null for "Any store", the rows without either, which comes last;
  * the stores come in the order of [Store]. A group without rows is left out. [saving] is the sum of its rows'
- * [ShoppingRow.saving], [productsPrice] of their [ShoppingProduct.price].
+ * [ShoppingRow.saving], [productsPrice] of their [ShoppingProduct.price], those probably at home ([ShoppingRow.atHome]) too.
  */
 @Serializable
 data class ShoppingGroup(
@@ -118,6 +136,19 @@ data class ShoppingRow(
      * no food, a bought row no pick needs any more) and for a food the night does not ask for.
      */
     val compareWord: String? = null,
+    /**
+     * True for a row of so little of a food that keeps that it is probably at home, and not one to buy (issue 782,
+     * [dev.tobins.mealplanner.shopping.ProbablyAtHome]). It is in its group all the same, so that an app that does not know
+     * this field shows it as before. Never for a ticked row, one put on the list as to buy, an own item, a line linked to
+     * no food, a row no pick needs any more, or one without [grams], except Salt, which is at home whatever its amount.
+     */
+    val atHome: Boolean = false,
+    /**
+     * True for a row that is one to buy only because the account put it on the list as to buy (`PUT .../to-buy/{ingredientId}`):
+     * undoing that (`DELETE`) makes it [atHome] again, or takes it off the rows to [WeekShopping.seasonings]. So not for a
+     * ticked row, nor for one the picks have come to need so much of that it is to buy anyway. Never together with [atHome].
+     */
+    val addedToBuy: Boolean = false,
 )
 
 /**
