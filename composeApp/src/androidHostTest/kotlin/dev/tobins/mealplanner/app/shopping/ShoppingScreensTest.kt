@@ -4,7 +4,10 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -117,6 +120,50 @@ class ShoppingScreensTest {
         waitFor("1 of 6 ticked")
         compose.onNodeWithContentDescription("Remove Coffee from the list").performScrollTo().performClick()
         waitForChange("DELETE /api/shopping/${FakeBackend.WEEK_START}/extras/1")
+    }
+
+    private val adds = hasContentDescription("Add Sugar to the list")
+
+    /** Issue 782: the pinches are named and not counted; "Add" makes one a row, which says how to undo it. */
+    @Test
+    fun aFoodProbablyAtHomeIsNamedAddedAndTakenBack() {
+        backend.pinches = true
+        session.retry()
+        waitFor("Black pepper\u00A0· Soy sauce, less salt\u00A0· Garam masala\u00A0· Sugar")
+        waitFor("4 foods")
+        waitFor("1 of 5 ticked")
+        waitFor("€6.55 saved")
+        assertTrue(compose.onAllNodes(adds).fetchSemanticsNodes().isEmpty(), "closed at first")
+
+        val card = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Expand))
+        card.performScrollTo().performClick()
+        waitFor("Check that you have these")
+        compose.onNode(adds).performScrollTo().performClick()
+        waitForChange("PUT /api/shopping/${FakeBackend.WEEK_START}/to-buy/43")
+        waitFor("1 of 6 ticked")
+        waitFor("3 foods")
+        assertTrue(compose.onAllNodes(adds).fetchSemanticsNodes().isEmpty())
+
+        val undo = "I have Sugar at home, take it off the list"
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(hasContentDescription(undo) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription(undo).performScrollTo().performClick()
+        waitForChange("DELETE /api/shopping/${FakeBackend.WEEK_START}/to-buy/43")
+        waitFor("1 of 5 ticked")
+        waitFor("4 foods")
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Collapse)).performScrollTo().performClick()
+        waitFor("Black pepper\u00A0· Soy sauce, less salt\u00A0· Garam masala\u00A0· Sugar")
+    }
+
+    /** Issue 782: picks of which everything is probably at home are not "no dinners picked". */
+    @Test
+    fun picksWithOnlyPinchesSayThatAllIsProbablyAtHome() {
+        backend.pinches = true
+        backend.onlyPinches = true
+        session.retry()
+        waitFor("Nothing to buy: what your picks need is probably at home.")
+        waitFor("What your 2 dinner picks need")
+        waitFor("0 of 0 ticked")
+        assertTrue(!shown("Any store"))
     }
 
     /**

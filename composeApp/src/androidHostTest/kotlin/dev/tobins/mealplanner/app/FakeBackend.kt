@@ -117,6 +117,14 @@ class FakeBackend(
     internal val shoppingChecked: MutableSet<String> = ConcurrentHashMap.newKeySet<String>().apply { add("i1") }
     internal val ownItems: MutableList<ShoppingRow> = CopyOnWriteArrayList()
     internal val stockedUp: MutableSet<Long> = ConcurrentHashMap.newKeySet()
+    /**
+     * Whether the picks need pinches too, which are probably at home (issue 782): sugar, soy sauce, black pepper and a seasoning.
+     * With [onlyPinches] they need nothing else. [toBuy] has the ones put on the list, by ingredient id.
+     */
+    internal var pinches = false
+    internal var onlyPinches = false
+    internal val toBuy: MutableSet<Long> = ConcurrentHashMap.newKeySet()
+
     /** The products taken for the foods on the shopping list (issue 683), by ingredient id; a test may set them before the list loads. */
     internal val shoppingProducts: MutableMap<Long, dev.tobins.mealplanner.api.ShoppingProduct> = ConcurrentHashMap()
 

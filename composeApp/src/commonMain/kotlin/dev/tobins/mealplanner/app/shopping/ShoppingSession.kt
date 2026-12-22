@@ -48,6 +48,9 @@ import kotlin.time.Duration.Companion.seconds
  * tick's, and without a connection nothing is queued and a notice says so. Ticking works offline
  * for any row, an own item too.
  *
+ * Putting a food that is probably at home on the list, and back ([setToBuy], issue 782), needs the server in the same way; the
+ * food moves at once and the answer confirms it.
+ *
  * Taking a store's product for a food (issue 683, [chooseProduct]) and clearing it ([clearProduct]) need the server too, in
  * the same way; the answer is the list with the row going by the product, or by the plain food again.
  *
@@ -93,8 +96,12 @@ internal class ShoppingSession(
      */
     val exclusions = OfferExclusionQueue(scope, cache, server, turn, sendSoon = { fetch(weekStart) }, rejected = { waitingNotices += it })
 
-    /** The list of [weekStart], never another week's. */
-    val state: Load<WeekShopping> get() = loaded
+    /** The foods on their way from what is probably at home to the rows to buy (true), or back (false). */
+    private var moving: Map<Long, Boolean> by mutableStateOf(emptyMap())
+
+    /** The list of [weekStart], never another week's, with the foods on their way ([setToBuy]) where they go. */
+    val state: Load<WeekShopping>
+        get() = (loaded as? Load.Ready)?.takeIf { moving.isNotEmpty() }?.let { Load.Ready(it.value.withMoves(moving)) } ?: loaded
 
     /** When the stored copy shown was saved, while the server cannot be reached; null when online. */
     var offlineSince: String? by mutableStateOf(null)
@@ -331,18 +338,47 @@ internal class ShoppingSession(
         choosingProduct += ingredientId
         scope.launch {
             try {
-                turn.withLock {
-                    when (val result = timed { request(week) }) {
-                        is Load.Ready -> {
-                            cache.save(result.value, nowIso())
-                            display(week, ticksOf(week).reset(result.value))
-                        }
-                        is Load.Failed -> waitingNotices += noAnswerNotice(week, result) ?: noticeFor(failed, result)
-                        Load.Loading -> Unit
-                    }
-                }
+                change(week, failed) { request(week) }
             } finally {
                 choosingProduct -= ingredientId
+            }
+        }
+    }
+
+    /** Sends a change of [week]'s list in its turn and shows the list it answers; a failure is a notice, [failed] unless no answer came in time. */
+    private suspend fun change(week: String, failed: Msg, request: suspend () -> Load<WeekShopping>): Load<WeekShopping> = turn.withLock {
+        val result = timed(request)
+        when (result) {
+            is Load.Ready -> {
+                cache.save(result.value, nowIso())
+                display(week, ticksOf(week).reset(result.value))
+            }
+            is Load.Failed -> waitingNotices += noAnswerNotice(week, result) ?: noticeFor(failed, result)
+            Load.Loading -> Unit
+        }
+        result
+    }
+
+    /** Whether the food [ingredientId] is on its way to the list or back, so that its button waits for the answer. */
+    fun isMoving(ingredientId: Long): Boolean = ingredientId in moving
+
+    /**
+     * "Add" on a food that is probably at home (issue 782): it becomes a row to buy, this week only; with [toBuy] false that is
+     * undone. It shows where it goes at once, and goes back with a notice when the server does not take it. Needs a
+     * connection. A refusal means the picks have changed elsewhere, so the list is fetched again.
+     */
+    fun setToBuy(ingredientId: Long, toBuy: Boolean) {
+        if (isMoving(ingredientId)) return
+        if (!canChangeExtras) return needsConnection()
+        val week = weekStart
+        moving += ingredientId to toBuy
+        scope.launch {
+            try {
+                val failed = if (toBuy) ShoppingMsg.STOCK_UP_ADD_FAILED else ShoppingMsg.AT_HOME_UNDO_FAILED
+                val result = change(week, failed) { server.setToBuy(week, ingredientId, toBuy) }
+                if (result is Load.Failed && result.refused) fetch(week)
+            } finally {
+                moving -= ingredientId
             }
         }
     }
@@ -397,6 +433,7 @@ internal class ShoppingSession(
         if (!sameWeek) {
             offlineSince = null
             putOnList = emptyList()
+            moving = emptyMap()
         }
         if (!sameWeek || loaded !is Load.Ready) loaded = cache.load(week)?.let { Load.Ready(ticksOf(week).reset(it.first)) } ?: Load.Loading
         fetch(week)

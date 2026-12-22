@@ -38,6 +38,9 @@ object AppIcons {
         )
     }
 
+    /** Material Symbol `keyboard_arrow_down`: a card that opens; turned over, one that closes. */
+    val ChevronDown: ImageVector by lazy { symbol("ChevronDown", "M480-344 240-584l56-56 184 184 184-184 56 56-240 240Z") }
+
     /** Material Symbol `more_vert`. */
     val More: ImageVector by lazy {
         symbol(
@@ -242,7 +245,7 @@ object AppIcons {
     /** Every icon, for checking that all of them can be built. */
     internal val all: List<ImageVector> by lazy {
         listOf(
-            Back, ChevronLeft, More, Close, Torch, TorchOff, Add, Sync, Edit, Person, Settings, Diary, Shopping,
+            Back, ChevronLeft, ChevronDown, More, Close, Torch, TorchOff, Add, Sync, Edit, Person, Settings, Diary, Shopping,
             ShoppingFilled, Recipes, RecipesFilled, Progress, ProgressFilled, Star, StarFilled, Warning, Error, Search,
         )
     }

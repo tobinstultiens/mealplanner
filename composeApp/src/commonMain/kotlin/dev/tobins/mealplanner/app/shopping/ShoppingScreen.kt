@@ -52,12 +52,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
@@ -107,7 +110,7 @@ import dev.tobins.mealplanner.app.ui.shortName
 /**
  * The short shopping list of the redesign (issue 476), as `docs/design/redesign/Shopping.dc.html` draws it: how many rows
  * are ticked and what the week's offers save, the suggestions to stock up on, then what the picks need per store, and a
- * field for something else to buy. The week, the list and its ticks live in [session], which the app keeps: leaving the
+ * field for something else to buy. Before that field, which the design does not draw: what is probably at home (issue 782). The week, the list and its ticks live in [session], which the app keeps: leaving the
  * tab for a recipe or another tab loses none of it. [onCompare] opens the comparison of the stores' products (issue 680),
  * which `docs/design/compare-products/Entry.dc.html` puts at the top of the list; [onCompareRow] opens it for a row's food
  * (issue 683), which the same board gives every row of a food; [onScan] opens the scan in the shop (issue 709) beside it.
@@ -155,6 +158,7 @@ internal fun ShoppingScreen(session: ShoppingSession, onCompare: () -> Unit, onC
                     CompareEntry(onCompare, onScan)
                     StockUp(session.suggestions(current.value), session)
                     ThisWeek(current.value, session, onCompareRow)
+                    AtHome(current.value.probablyAtHome, session)
                     OwnItem(session)
                 }
             }
@@ -178,15 +182,16 @@ private fun Header(list: WeekShopping) {
         // A flow, so that at a large font the count goes under the title instead of breaking the title's word.
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.Bottom) {
             Text(t(AppMsg.TAB_SHOPPING), style = MaterialTheme.typography.headlineMedium)
-            Text(t(ShoppingMsg.TICKED_COUNT, list.tickedCount, list.rows.size), style = text(13), color = muted)
+            Text(t(ShoppingMsg.TICKED_COUNT, list.tickedCount, list.rowsToBuy.size), style = text(13), color = muted)
         }
         val intro = if (picks == 0) t(ShoppingMsg.INTRO_NO_PICKS) else t.plural(ShoppingPlural.INTRO, picks)
         Text(
             buildAnnotatedString {
                 append(intro)
-                if (list.saving > 0) {
+                val saving = list.savingToBuy
+                if (saving > 0) {
                     append(" ")
-                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.appColors.offer)) { append(t(ShoppingMsg.SAVED, formatEuro(list.saving, t.locale))) }
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.appColors.offer)) { append(t(ShoppingMsg.SAVED, formatEuro(saving, t.locale))) }
                     append(" ${t(ShoppingMsg.SAVED_WITH_OFFERS)}")
                 }
             },
@@ -304,13 +309,14 @@ private fun Suggestion(suggestion: StockUpSuggestion, onList: Boolean, onAdd: ()
 @Composable
 private fun ThisWeek(list: WeekShopping, session: ShoppingSession, onCompareRow: (RowComparison) -> Unit) {
     val t = LocalStrings.current
-    if (list.groups.isEmpty()) {
-        EmptyState(Spot.NothingToBuy, t(ShoppingMsg.NOTHING_TO_BUY))
+    val groups = list.groupsToBuy
+    if (groups.isEmpty()) {
+        EmptyState(Spot.NothingToBuy, t(if (list.probablyAtHome.isEmpty()) ShoppingMsg.NOTHING_TO_BUY else ShoppingMsg.ALL_AT_HOME))
         return
     }
     // The heading has the distance of 8 above it that the design gives it, on top of the gap between the parts.
     Text(t(ShoppingMsg.FOR_THE_PICKS), Modifier.padding(top = Spacing.Related), style = MaterialTheme.typography.titleMedium)
-    list.groups.forEach { group -> StoreCard(group, session, onCompareRow) }
+    groups.forEach { group -> StoreCard(group, session, onCompareRow) }
 }
 
 /** One store's card: its name and how many rows are still to get, then its rows. */
@@ -338,10 +344,18 @@ private fun StoreCard(group: ShoppingGroup, session: ShoppingSession, onCompareR
 }
 
 /**
+ * Whether a row of this width, in the units of its text, has too little room for its name beside a button (a large font); the
+ * button then goes under the texts.
+ */
+@Composable
+private fun Dp.isNarrow(): Boolean = this / LocalDensity.current.fontScale < 210.dp
+
+/**
  * One row: a tick box, the food with its amount, what it is for, and its deal under them; "Compare" at its end for a row of
  * a food (issue 683), an own item's way to remove it there instead. Ticking strikes it through. A row whose food has a
  * product taken for it names the product in place of the food, with its store, its pack and what the row costs by it, and,
- * when the stores no longer list it, from when its price is; a long press offers "Clear the product".
+ * when the stores no longer list it, from when its price is; a long press offers "Clear the product". A row that is there only
+ * because of "Add" under "Probably at home" has the way back under its texts, until it is ticked.
  */
 @Composable
 private fun RowOfList(row: ShoppingRow, session: ShoppingSession, onCompareRow: (RowComparison) -> Unit) {
@@ -369,9 +383,7 @@ private fun RowOfList(row: ShoppingRow, session: ShoppingSession, onCompareRow: 
         }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        // The width of the row in the units of its text: below this the name would get too little room beside "Compare" (a
-        // large font), which then goes under the texts.
-        val narrow = maxWidth / LocalDensity.current.fontScale < 210.dp
+        val narrow = maxWidth.isNarrow()
         Row(
             Modifier.fillMaxWidth().heightIn(min = 54.dp).then(press).padding(vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -396,6 +408,7 @@ private fun RowOfList(row: ShoppingRow, session: ShoppingSession, onCompareRow: 
                     Text(it, style = text(12), color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 row.offer?.let { Text(it.dealText(t), style = text(12, FontWeight.SemiBold), color = MaterialTheme.appColors.offer) }
+                if (row.addedToBuy && !row.checked && food != null) HaveAtHome(row.name, enabled = !session.isMoving(food)) { session.setToBuy(food, false) }
                 if (narrow) compare?.let { Box(Modifier.padding(top = 4.dp)) { it() } }
             }
             if (!narrow) compare?.invoke()
@@ -413,6 +426,98 @@ private fun RowOfList(row: ShoppingRow, session: ShoppingSession, onCompareRow: 
                     },
                 )
             }
+        }
+    }
+}
+
+/** "I have it at home": takes the food [name] off the rows to buy, back to what is probably at home. */
+@Composable
+private fun HaveAtHome(name: String, enabled: Boolean, onClick: () -> Unit) {
+    val t = LocalStrings.current
+    TextButton(
+        onClick,
+        Modifier.heightIn(min = 44.dp).semantics { contentDescription = t(ShoppingMsg.AT_HOME_UNDO_NAMED, name) },
+        enabled = enabled,
+        contentPadding = PaddingValues(0.dp),
+    ) { Text(t(ShoppingMsg.AT_HOME_UNDO), style = text(13, FontWeight.Bold)) }
+}
+
+/**
+ * "Probably at home" (issue 782): the [foods] the picks need only a little of and those that only season, which are not rows to
+ * buy. Closed it names them all, so that the cupboard can be checked without opening it; open it has a line per food with
+ * "Add", which makes it a row of its store. Without a connection "Add" waits, and the card says why, as [OwnItem] does.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AtHome(foods: List<ShoppingRow>, session: ShoppingSession) {
+    if (foods.isEmpty()) return
+    val t = LocalStrings.current
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    var open by rememberSaveable { mutableStateOf(false) }
+    val turn = {
+        open = !open
+        true
+    }
+    AppCard(Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.fillMaxWidth().clickable(role = Role.Button) { turn() }
+                // Says "expanded" or "collapsed" to a screen reader, with the action to change it.
+                .semantics { if (open) collapse(action = turn) else expand(action = turn) }
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+        ) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), horizontalArrangement = Arrangement.spacedBy(Spacing.Related), verticalAlignment = Alignment.CenterVertically) {
+                // A flow, so that at a large font the count goes under the title instead of breaking the title's words.
+                FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+                    Text(t(ShoppingMsg.AT_HOME_TITLE), Modifier.padding(end = Spacing.Related), style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp))
+                    Text(t.plural(ShoppingPlural.AT_HOME_COUNT, foods.size), style = text(12), color = muted)
+                }
+                Icon(AppIcons.ChevronDown, contentDescription = null, Modifier.size(20.dp).rotate(if (open) 180f else 0f), tint = muted)
+            }
+            Text(
+                // Between dots, as a food's name may have a comma of its own ("Skyr, plain").
+                if (open) t(ShoppingMsg.AT_HOME_HINT) else foods.joinToString("\u00A0· ") { it.name },
+                Modifier.padding(bottom = 6.dp),
+                style = text(13).copy(lineHeight = 1.45.em),
+                color = muted,
+            )
+        }
+        if (open) {
+            Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 6.dp)) {
+                if (!session.canChangeExtras) {
+                    Text(t(ShoppingMsg.EXTRA_NEEDS_CONNECTION), Modifier.padding(bottom = Spacing.Related), style = text(12), color = muted)
+                }
+                foods.forEach { food -> FoodAtHome(food, session) }
+            }
+        }
+    }
+}
+
+/** One food that is probably at home, with the little the picks need of it, and "Add". */
+@Composable
+private fun FoodAtHome(food: ShoppingRow, session: ShoppingSession) {
+    val t = LocalStrings.current
+    val id = food.foodId ?: return
+    HorizontalDivider(color = MaterialTheme.appColors.rowDivider)
+    val add = @Composable {
+        SecondaryButton(
+            { session.setToBuy(id, true) },
+            Modifier.semantics { contentDescription = t(ShoppingMsg.STOCK_UP_ADD_NAMED, food.name) },
+            enabled = session.canChangeExtras && !session.isMoving(id),
+            contentPadding = PaddingValues(horizontal = 12.dp),
+        ) { Text(t(ShoppingMsg.STOCK_UP_ADD), style = text(13, FontWeight.Bold)) }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val narrow = maxWidth.isNarrow()
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(food.nameWithLittle(t.locale), style = text(15, FontWeight.Medium))
+                if (narrow) add()
+            }
+            if (!narrow) add()
         }
     }
 }

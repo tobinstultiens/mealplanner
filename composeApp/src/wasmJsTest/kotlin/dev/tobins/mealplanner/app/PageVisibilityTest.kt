@@ -69,6 +69,7 @@ class PageVisibilityTest {
         override suspend fun addExtra(weekStart: String, name: String) = noItems(weekStart)
         override suspend fun removeExtra(weekStart: String, id: Long) = noItems(weekStart)
         override suspend fun addStockUp(weekStart: String, ingredientId: Long) = noItems(weekStart)
+        override suspend fun setToBuy(weekStart: String, ingredientId: Long, toBuy: Boolean) = noItems(weekStart)
         override suspend fun chooseProduct(weekStart: String, ingredientId: Long, product: ShoppingProductInput) = noItems(weekStart)
         override suspend fun clearProduct(weekStart: String, ingredientId: Long) = noItems(weekStart)
         override suspend fun setExcluded(change: ExclusionChange): Load<OfferExclusions> = Load.Ready(OfferExclusions(emptyList()))

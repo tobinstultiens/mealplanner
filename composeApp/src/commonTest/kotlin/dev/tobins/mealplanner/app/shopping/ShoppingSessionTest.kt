@@ -139,6 +139,19 @@ class ShoppingSessionTest {
             return Load.Ready(listFor(weekStart))
         }
 
+        /** Answers a food put on the list as to buy, or that undone, in place of the change, as a refusal. */
+        var toBuyAnswer: Load<WeekShopping>? = null
+
+        override suspend fun setToBuy(weekStart: String, ingredientId: Long, toBuy: Boolean): Load<WeekShopping> {
+            asked += "${if (toBuy) "to buy" else "at home"} $weekStart $ingredientId"
+            if (unreachable) return Load.Failed("Unable to resolve host")
+            if ("to-buy" in neverMade) awaitCancellation()
+            delay(latency)
+            toBuyAnswer?.let { return it }
+            lists[weekStart] = listFor(weekStart).mapRows { if (it.key == "i$ingredientId") it.copy(atHome = !toBuy, addedToBuy = toBuy) else it }
+            return Load.Ready(listFor(weekStart))
+        }
+
         /** The products taken for foods, as the server keeps them; [productAnswer] replaces the answer, as a refusal. */
         val products = mutableMapOf<Long, ShoppingProduct>()
         var productAnswer: Load<WeekShopping>? = null
@@ -1222,6 +1235,101 @@ class ShoppingSessionTest {
         settle()
 
         assertEquals(listOf(skyr), session.shown().stockUp)
+        assertEquals(1, session.notices.size)
+    }
+
+    /** 2 g of sugar, which is probably at home (issue 782). */
+    private val sugar = row("i12").copy(name = "Sugar", grams = 2.0, atHome = true)
+
+    private fun ShoppingSession.toBuy() = shown().rowsToBuy.map { it.key }
+
+    @Test
+    fun aFoodAtHomeIsAddedAtOnceStaysARowAfterARestartAndGoesBack() = runTest {
+        server.lists[monday] = listWith(row("a"), sugar)
+        val session = session()
+        session.resume()
+        settle()
+        assertEquals(listOf("a"), session.toBuy())
+        assertEquals(listOf("Sugar"), session.shown().probablyAtHome.map { it.name })
+
+        session.setToBuy(12, true)
+        assertEquals(listOf("a", "i12"), session.toBuy(), "before the answer")
+        assertTrue(session.isMoving(12))
+        session.setToBuy(12, true)
+        settle()
+        assertEquals(1, server.asked.count { it == "to buy $monday 12" }, "a second tap sends nothing")
+        assertFalse(session.isMoving(12))
+        assertEquals(emptyList(), session.shown().probablyAtHome)
+
+        // Another session on the same phone, without a connection: the stored list has the row and that it was added.
+        server.unreachable = true
+        val restarted = session()
+        restarted.resume()
+        settle()
+        assertTrue(restarted.shown().rowsToBuy.single { it.key == "i12" }.addedToBuy)
+
+        server.unreachable = false
+        restarted.retry()
+        settle()
+        restarted.setToBuy(12, false)
+        assertEquals(listOf("a"), restarted.toBuy())
+        settle()
+        assertEquals("at home $monday 12", server.asked.last())
+        assertEquals(listOf("a"), restarted.toBuy())
+        assertTrue(restarted.notices.isEmpty())
+    }
+
+    @Test
+    fun withoutAConnectionAFoodAtHomeStaysThereAndANoticeSaysWhy() = runTest {
+        server.lists[monday] = listWith(row("a"), sugar)
+        val session = session()
+        session.resume()
+        settle()
+        // The connection is lost, which the app finds out by the "Add" itself.
+        server.unreachable = true
+        session.setToBuy(12, true)
+        settle()
+        assertEquals(listOf("a"), session.toBuy())
+        assertEquals(listOf(ShoppingMsg.STOCK_UP_ADD_FAILED), session.notices.map { it.msg })
+        session.shown(session.notices.first())
+
+        session.retry()
+        settle()
+        assertFalse(session.canChangeExtras)
+        session.setToBuy(12, true)
+        assertEquals(listOf("a"), session.toBuy())
+        settle()
+        assertEquals(1, server.asked.count { it.startsWith("to buy") }, "known to be offline, nothing goes out")
+        assertEquals(listOf(ShoppingMsg.EXTRA_NEEDS_CONNECTION), session.notices.map { it.msg })
+    }
+
+    @Test
+    fun aFoodThatIsNoLongerNeededIsRefusedAndTheListIsFetchedAgain() = runTest {
+        server.lists[monday] = listWith(row("a"), sugar)
+        val session = session()
+        session.resume()
+        settle()
+        // Its recipe was unpicked on another device.
+        server.lists[monday] = listWith(row("a"))
+        server.toBuyAnswer = Load.Failed("Not on the list", 409)
+        session.setToBuy(12, true)
+        settle()
+        assertEquals(listOf("a"), session.toBuy())
+        assertEquals(emptyList(), session.shown().probablyAtHome)
+        assertEquals(listOf(ShoppingMsg.STOCK_UP_ADD_FAILED), session.notices.map { it.msg })
+    }
+
+    @Test
+    fun aFoodThatGetsNoAnswerInTimeShowsWhatTheServerHasAndSaysSo() = runTest {
+        server.lists[monday] = listWith(row("a"), sugar)
+        val session = session()
+        session.resume()
+        settle()
+        server.neverMade += "to-buy"
+        session.setToBuy(12, true)
+        settle()
+        assertEquals(listOf("a"), session.toBuy())
+        assertFalse(session.isMoving(12))
         assertEquals(1, session.notices.size)
     }
 

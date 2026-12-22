@@ -47,6 +47,17 @@ enum class ShoppingMsg(override val english: String, override val dutch: String)
     STOCK_UP_ADD_NAMED("Add {0} to the list", "Zet {0} op de lijst"),
     STOCK_UP_ADD_FAILED("Could not put it on the list: {0}", "Het op de lijst zetten is niet gelukt: {0}"),
 
+    // --- What is probably at home (issue 782)
+    AT_HOME_TITLE("Probably at home", "Waarschijnlijk in huis"),
+    AT_HOME_HINT("Check that you have these, and add what has run out.", "Kijk of je dit in huis hebt, en voeg toe wat op is."),
+    AT_HOME_UNDO("I have it at home", "Heb ik in huis"),
+    AT_HOME_UNDO_NAMED("I have {0} at home, take it off the list", "Ik heb {0} in huis, haal het van de lijst"),
+    AT_HOME_UNDO_FAILED("Could not take it off the list: {0}", "Het van de lijst halen is niet gelukt: {0}"),
+    ALL_AT_HOME(
+        "Nothing to buy: what your picks need is probably at home.",
+        "Niets te kopen: wat je gekozen recepten nodig hebben, is waarschijnlijk in huis.",
+    ),
+
     // --- The list
     FOR_THE_PICKS("For this week's picks", "Voor de recepten van deze week"),
     ANY_STORE("Any store", "Elke winkel"),
@@ -90,6 +101,7 @@ enum class ShoppingPlural(
         "What your {0} dinner pick needs, per store, and what is worth stocking up on.", "What your {0} dinner picks need, per store, and what is worth stocking up on.",
         "Wat je {0} gekozen avondmaaltijd nodig heeft, per winkel, en wat het inslaan waard is.", "Wat je {0} gekozen avondmaaltijden nodig hebben, per winkel, en wat het inslaan waard is.",
     ),
+    AT_HOME_COUNT("{0} food", "{0} foods", "{0} product", "{0} producten"),
     TICKS_NOT_SENT(
         "{0} tick has not reached the server yet; it is sent again", "{0} ticks have not reached the server yet; they are sent again",
         "{0} vinkje heeft de server nog niet bereikt; het wordt opnieuw verstuurd", "{0} vinkjes hebben de server nog niet bereikt; ze worden opnieuw verstuurd",

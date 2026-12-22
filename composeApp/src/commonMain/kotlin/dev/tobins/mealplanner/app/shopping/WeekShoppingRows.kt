@@ -5,6 +5,7 @@ import dev.tobins.mealplanner.api.ShoppingCheck
 import dev.tobins.mealplanner.api.ShoppingGroup
 import dev.tobins.mealplanner.api.ShoppingProduct
 import dev.tobins.mealplanner.api.ShoppingRow
+import dev.tobins.mealplanner.api.ShoppingSeasoning
 import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.FormatLocale
@@ -12,6 +13,7 @@ import dev.tobins.mealplanner.app.ui.dayMonthLabel
 import dev.tobins.mealplanner.app.ui.formatAmount
 import dev.tobins.mealplanner.app.ui.formatEuro
 import dev.tobins.mealplanner.app.ui.shortName
+import dev.tobins.mealplanner.shopping.ShopSection
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
@@ -19,11 +21,59 @@ import kotlinx.serialization.json.Json
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-/** Every row of the list, store by store, "Any store" last. */
+/** Every row the server sent, store by store, "Any store" last; those probably at home too, which are not shown to buy ([rowsToBuy]). */
 internal val WeekShopping.rows: List<ShoppingRow> get() = groups.flatMap { it.rows }
 
-/** How many rows are ticked, for the header's count. */
-internal val WeekShopping.tickedCount: Int get() = rows.count { it.checked }
+/**
+ * Whether the row is one to buy, not one that is probably at home (issue 782). A ticked row was bought: the server says so
+ * itself, but a tick that still waits on the phone is laid over a row the server has at home.
+ */
+internal val ShoppingRow.isToBuy: Boolean get() = !atHome || checked
+
+/** The stores' cards: each group with its rows to buy, without the groups that have only rows probably at home. */
+internal val WeekShopping.groupsToBuy: List<ShoppingGroup>
+    get() = groups.map { group -> group.copy(rows = group.rows.filter { it.isToBuy }) }.filter { it.rows.isNotEmpty() }
+
+/** The rows of the stores' cards, for the counts. */
+internal val WeekShopping.rowsToBuy: List<ShoppingRow> get() = rows.filter { it.isToBuy }
+
+/** What this week's offers save on the rows to buy; the list's own [WeekShopping.saving] counts what is at home too. */
+internal val WeekShopping.savingToBuy: Double get() = rowsToBuy.sumOf { it.saving ?: 0.0 }
+
+/** How many rows to buy are ticked, for the header's count. */
+internal val WeekShopping.tickedCount: Int get() = rowsToBuy.count { it.checked }
+
+/**
+ * What is probably at home (issue 782), in walking order: the rows of a little, and the foods that only season as rows
+ * without an amount. The server does not say a seasoning's section; nearly all are spices, so they come with those.
+ */
+internal val WeekShopping.probablyAtHome: List<ShoppingRow>
+    get() = (rows.filterNot { it.isToBuy }.sortedBy { it.name.lowercase() } + seasonings.map { it.asRow(ShopSection.SAUCES).copy(atHome = true) })
+        .sortedBy { row -> ShopSection.entries.firstOrNull { it.title == row.category } ?: ShopSection.OTHER }
+
+private fun ShoppingSeasoning.asRow(section: ShopSection) = ShoppingRow("i$ingredientId", name, section.title, recipes = recipes)
+
+/**
+ * The list with [moves] (by food: put on the list to buy, or back to what is at home) laid over it, as the server is about to
+ * answer. A food that only seasons gets a row under "Any store" until the answer says where it goes.
+ */
+internal fun WeekShopping.withMoves(moves: Map<Long, Boolean>): WeekShopping {
+    if (moves.isEmpty()) return this
+    val moved = groups.map { group ->
+        group.copy(rows = group.rows.map { row ->
+            when (row.foodId?.let(moves::get)) {
+                true -> if (row.atHome) row.copy(atHome = false, addedToBuy = true) else row
+                false -> if (row.addedToBuy) row.copy(atHome = true, addedToBuy = false) else row
+                null -> row
+            }
+        })
+    }
+    val (added, left) = seasonings.partition { moves[it.ingredientId] == true }
+    val rows = added.map { it.asRow(ShopSection.SAUCES).copy(addedToBuy = true) }
+    val anyStore = moved.firstOrNull { it.store == null } ?: ShoppingGroup(rows = emptyList())
+    val groups = if (rows.isEmpty()) moved else moved.filter { it.store != null } + anyStore.copy(rows = anyStore.rows + rows)
+    return copy(groups = groups, seasonings = left)
+}
 
 /** The food of a row of a food, the number in its key `i<id>`; null for an own item and a line linked to no food. */
 internal val ShoppingRow.foodId: Long? get() = if (key.startsWith("i")) key.removePrefix("i").toLongOrNull() else null
@@ -60,8 +110,8 @@ internal val ShoppingRow.extraId: Long? get() = if (key.startsWith("x:")) key.re
 /** How many rows of the group are still to get, for the line at its right. */
 internal val ShoppingGroup.toGet: Int get() = rows.count { !it.checked }
 
-/** How many different recipes the rows are for: the picks, as the list knows them. */
-internal val WeekShopping.pickCount: Int get() = rows.flatMapTo(mutableSetOf()) { it.recipes }.size
+/** How many different recipes the list is for: the picks, also one of which everything is probably at home. */
+internal val WeekShopping.pickCount: Int get() = (rows.flatMap { it.recipes } + seasonings.flatMap { it.recipes }).toSet().size
 
 /**
  * The list with [ticks] (checked or not, by row key) laid over its rows. A bought row no pick needs any more goes at once
@@ -123,6 +173,10 @@ internal fun ShoppingRow.amountText(locale: FormatLocale): String {
 /** The row as the list names it: `Chicken thighs, 1 kg`, or the name alone when no amount is known. */
 internal fun ShoppingRow.nameWithAmount(locale: FormatLocale): String =
     amountText(locale).let { if (it.isEmpty()) name else "$name, $it" }
+
+/** As [nameWithAmount], for a food under "Probably at home": its amount keeps to one line (`2 g`), beside the button. */
+internal fun ShoppingRow.nameWithLittle(locale: FormatLocale): String =
+    amountText(locale).let { if (it.isEmpty()) name else "$name, ${it.replace(' ', '\u00A0')}" }
 
 /** What the row says it is for: the picks that use it, or that it was bought and no pick needs it now; empty for an own item. */
 internal fun ShoppingRow.forWhat(strings: Strings): String =
