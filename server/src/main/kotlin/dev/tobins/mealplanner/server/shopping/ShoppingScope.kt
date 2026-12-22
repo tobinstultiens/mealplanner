@@ -41,7 +41,7 @@ class ShoppingScope(
         store, WeekTicks(store), recipes.picks, recipes.candidates, ingredients, sections::byIngredient, shops,
         weekOffers = { start, stores -> WeekOffers.of(prices, ingredients, start, stores) },
         productImages = { prices.productImages(ingredients) },
-        packGrams = { prices.packGrams(ingredients) },
+        regularPacks = { prices.regularPacks(ingredients) },
         eatenOften = EatenOften(ingredients, daysLogged, today),
         chosen = products::byFood,
         compareWords = { FoodsInUse.words(ingredients) },

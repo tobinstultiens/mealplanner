@@ -69,13 +69,13 @@ class ChosenProduct(val store: Store, val productId: String, val shown: ProductC
     /**
      * The product on the row of [need], with what the row costs at it: the packs its amount needs, as the price lookup
      * reads a product's pack ([packGrams]) and as an offer's packs to buy are counted ([PackSize.toBuy]): the weight by
-     * the pack's weight, else the pieces by the pack's pieces (only for a row whose every amount is weight or pieces),
-     * rounded up to whole packs. Where neither compares the row costs one pack, and [ShoppingProduct.packs] is null to
+     * the pack's weight, else the pieces by the pack's pieces (only for a row whose every amount counts whole ones of the
+     * food, [ShoppingNeed.allPieces]: a clove or a slice is no piece of a pack), rounded up to whole packs. Where neither compares the row costs one pack, and [ShoppingProduct.packs] is null to
      * say that it is not known.
      */
     fun on(need: ShoppingNeed): ShoppingProduct {
         val byWeight = packGrams(need.ingredient)?.let { pack -> need.totalGrams?.let { PackSize.packsFor(it / pack) } }
-        val pieces = need.pieces.takeIf { it > 0 && need.otherAmounts.isEmpty() }
+        val pieces = need.pieces.takeIf { need.allPieces }
         val packs = byWeight ?: packPieces()?.let { pack -> pieces?.let { PackSize.packsFor(it / pack) } }
         return ShoppingProduct(
             store = store,

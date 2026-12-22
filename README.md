@@ -1307,7 +1307,7 @@ The week's shopping list holds what the picks need (issue 474). It took the plac
 
 Routes, each answering the `WeekShopping` (`groups` of `ShoppingGroup`, each a `store` or null for "Any store", its
 `rows` of `ShoppingRow`, its `saving` and its `productsPrice`; `staples`, `toTaste`, `seasonings`, the list's `saving` and its
-`productsPrice`; a row's `atHome`, see "What is probably at home", and `product`, see "The product taken for a food" below):
+`productsPrice`; a row's `pickUp`, see "What to pick up", `atHome`, see "What is probably at home", and `product`, see "The product taken for a food" below):
 
 - `GET /api/shopping/{weekStart}`; a week is named by its Monday, any other date is a 400.
 - `PUT /api/shopping/{weekStart}` with a `ShoppingCheck` (`{"key": "i12", "checked": true}`, with `shown` for a tick sent
@@ -1317,6 +1317,24 @@ Routes, each answering the `WeekShopping` (`groups` of `ShoppingGroup`, each a `
   tick, 409 when no pick needs it).
 - `POST /api/shopping/{weekStart}/extras` with `{"name": "Coffee"}` (201) and `DELETE /api/shopping/{weekStart}/extras/{id}`
   add and delete an own item (`docs/data-sources.md`, "Own items on the shopping list").
+
+#### What to pick up
+
+A row says what to take in the shop rather than what the recipes use (issue 783); the amounts themselves stay exact, and
+so do what a tick keeps and what an offer saves.
+
+- `pickUp` (`ShoppingPacks`: `count`, and `size` as the store writes it) is the number of packs that hold the row's amount.
+  The pack is that of the product taken for the food; else the one the offer on the row names; else that of the product the
+  regular price comes from (not for a food with a price set by hand). A taken product is never replaced by another pack.
+- An offer names no one size when it gives none, a range or a choice ("125-150 gram", "150 of 200 gram") or "per 100 gram":
+  then the regular price's pack is said only when that product is from the offer's store. A deal by weight ("1,69 per
+  kilo") has no packs.
+- None when the pack can't be compared with the amount (weight with weight, a volume at the food's density, 1 g/ml without
+  one; pieces with pieces for an amount counted in whole ones without a weight), and none for a row whose whole amount is not known in grams or
+  pieces, such as one with an amount in bags.
+- `allPieces` says that every amount of the row counts whole ones of the food, not a weight, a clove or a slice. The rules
+  for the words are in `shared` (`shopping/PickUp.kt`): loose fruit and vegetables counted that way say their pieces alone,
+  and a row without packs says its weight rounded up, to 10 g under 100 g, to 50 g under 1 kg and to 100 g above.
 
 #### What is probably at home
 
@@ -1398,9 +1416,10 @@ follows the product, also when another product would be cheaper.
 - The row's price is counted from the product's pack as the price lookup reads a product's pack and as an offer's packs
   to buy are counted: the row's weight by the pack's weight (as the store gave it; else its volume at the food's density,
   1 g/ml without one; else read from the pack's text, pieces by the food's weight of one), else, for a row whose every
-  amount is a weight or pieces, its pieces by the pack's pieces; rounded up to whole packs, times the pack's price. Where
-  neither compares (a row with an amount in bags, or a volume without a density; a pack without a size) the row costs
-  one pack and `packs` is null. A product without a price prices nothing.
+  amount counts whole ones of the food (with `stuks`, `piece`, `whole` or no unit), its pieces by the pack's pieces;
+  rounded up to whole packs, times the pack's price. Where neither compares (a row with an amount in bags, or partly by
+  weight and partly counted without a weight per piece; cloves or slices and a pack without a weight; a pack without a
+  size) the row costs one pack and `packs` is null. A product without a price prices nothing.
 - The row is in the group of the product's store, also of a store the account does not shop at, and has no `offer` and
   no `saving`: the week's offers are matched to a food by its names, not to a product, so whether an offer is on the
   chosen product is not known. Its price is the product's regular price; the store's `promotion` is named, not counted.

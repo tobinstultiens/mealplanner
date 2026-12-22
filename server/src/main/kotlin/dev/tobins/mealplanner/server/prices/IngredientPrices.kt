@@ -12,6 +12,9 @@ import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.shopping.bestOffer
 import java.time.LocalDate
 
+/** The pack of the product a food's regular price comes from: [store]'s, its [size] as written there and its weight in [grams]. */
+class RegularPack(val store: Store, val size: String?, val grams: Double?)
+
 /**
  * What one account's ingredients cost: their regular prices, looked up ([PriceLookup]) or set by hand, and the
  * offers on them with the share of the regular price each saves. The looked-up prices are shared by every account: a
@@ -65,16 +68,16 @@ class IngredientPrices(private val stored: PriceStore, private val offers: Weekl
     }
 
     /**
-     * The weight in grams of the pack each of the account's ingredients is priced with, by ingredient id: read from the
-     * pack's text as the price lookup reads it, else worked out from the pack's price and the price per kg. Ingredients
-     * with a price set by hand are left out, as for [productImages].
+     * The pack of the product each of the account's ingredients is priced with, by ingredient id: its weight is read from
+     * the pack's text as the price lookup reads it, else worked out from the pack's price and the price per kg.
+     * Ingredients with a price set by hand are left out, as for [productImages].
      */
-    fun packGrams(ingredients: Catalogue): Map<Long, Double> {
+    fun regularPacks(ingredients: Catalogue): Map<Long, RegularPack> {
         val looked = stored.prices().associateBy { it.name.lowercase() }
         return ingredients.list().filter { it.pricePerKg == null }.mapNotNull { i ->
             val price = looked[i.name.lowercase()] ?: return@mapNotNull null
             val grams = PackSize.grams(price.packSize, i.gramsPerPiece, i.gramsPerMl) ?: price.packPrice?.let { it / price.eurosPerKg * 1000 }
-            grams?.takeIf { it.isFinite() && it > 0 }?.let { i.id to it }
+            i.id to RegularPack(Store.valueOf(price.store), price.packSize, grams?.takeIf { it.isFinite() && it > 0 })
         }.toMap()
     }
 
