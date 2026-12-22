@@ -201,4 +201,23 @@ class PricingTest {
         assertEquals(listOf("Tofu"), cost.estimated)
         assertNull(Pricing.NONE.cost(listOf(line to ingredient(9, "Tofu")), servings = 1), "nothing to price with")
     }
+
+    @Test
+    fun aSizeIsGivenAsTheStoreWritesIt() {
+        val written = mapOf(
+            "500 g" to "500 g", "Alle flessen à 1,5 Liter, per fles" to "1,5 Liter", "2 x 250 g" to "2 x 250 g",
+            "Tray met 24 blikken à 33cl" to "24 blikken à 33cl", "AH Witlof 4 stuks" to "4 stuks", "ca. 600 g" to "600 g",
+            "Los, per stuk" to "per stuk", "8 pakjes à 5 stuks" to "8 pakjes à 5 stuks",
+        )
+        assertEquals(written, written.mapValues { PackSize.written(it.key) })
+    }
+
+    @Test
+    fun aRangeAChoiceOfSizesAndAPriceByWeightAreNoPacksSize() {
+        val texts = listOf(
+            "125-150 gram", "2-8 stuks", "150 of 200 gram", "75, 135 of 150 gram", "750 ml - 1 liter",
+            "Hak witte bonen 360 gram of sperziebonen 340 gram", "Los, per 500 gram", "Per 100 gram", "Diverse soorten", null,
+        )
+        assertEquals(emptyList(), texts.filter { PackSize.written(it) != null })
+    }
 }

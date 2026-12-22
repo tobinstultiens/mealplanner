@@ -4,6 +4,7 @@ import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.ShoppingGroup
 import dev.tobins.mealplanner.api.ShoppingItem
+import dev.tobins.mealplanner.api.ShoppingPacks
 import dev.tobins.mealplanner.api.ShoppingProduct
 import dev.tobins.mealplanner.api.ShoppingRow
 import dev.tobins.mealplanner.api.ShoppingSeasoning
@@ -12,6 +13,7 @@ import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.ingredients.ShoppingKey
+import dev.tobins.mealplanner.server.prices.RegularPack
 import dev.tobins.mealplanner.server.recipes.PickedRecipe
 import dev.tobins.mealplanner.server.recipes.Picks
 import dev.tobins.mealplanner.server.recipes.RecipeCandidates
@@ -44,8 +46,8 @@ class WeekShoppingView(
     private val weekOffers: (LocalDate, Set<Store>) -> WeekOffers,
     /** The picture of the product each of the account's ingredients is priced with, by id. */
     private val productImages: () -> Map<Long, String>,
-    /** The weight of the pack each of the account's ingredients is priced with, by id. */
-    private val packGrams: () -> Map<Long, Double>,
+    /** The pack of the product each of the account's ingredients is priced with, by id. */
+    private val regularPacks: () -> Map<Long, RegularPack>,
     /** What the account eats often, suggested to stock up on by the week's offers. */
     private val eatenOften: EatenOften,
     /** The products the account takes for its foods, by ingredient id ([ChosenProducts.byFood]). */
@@ -57,7 +59,7 @@ class WeekShoppingView(
      * A row of the list: [item] says it with its amounts, recipes, tick and regular price, which a tick remembers and a
      * late tick is bounded by ([Ticking.insertTick]); with the [offer] it shows, what that
      * saves on it ([saving]), the [store] whose group it is in, whether no pick needs it any more ([noLongerNeeded]),
-     * the [product] the account takes for its food, whether it is probably at home ([atHome]), and whether it would be, or
+     * the [product] the account takes for its food, the packs to [pickUp] for it ([packsToPickUp]), whether it is probably at home ([atHome]), and whether it would be, or
      * would be no row, had the account not put it on the list as to buy ([addedToBuy]).
      */
     internal class ListedRow(
@@ -69,6 +71,8 @@ class WeekShoppingView(
         val product: ShoppingProduct? = null,
         val atHome: Boolean = false,
         val addedToBuy: Boolean = false,
+        val pickUp: ShoppingPacks? = null,
+        val allPieces: Boolean = false,
     ) {
         /** What the row saves as it is ticked now, which its tick keeps: [saving], with its offer's store when that is above 0. */
         fun savingNow(): Saving = (saving ?: 0.0).let { euros -> Saving(euros, offer?.store?.takeIf { euros > 0 }) }
@@ -143,7 +147,7 @@ class WeekShoppingView(
         val (seasoningRows, seasonings) = needs.seasonings.partition { it.key in ticks || it.ingredient?.id in toBuy }
         val onlySeason = seasoningRows.mapTo(HashSet()) { it.key }
         val images = productImages()
-        val packs = packGrams()
+        val packs = regularPacks()
         val offers = week.best.filterValues { it.paidShare != null }
         val products = chosen()
         val listedNeeds = (needs.needs + seasoningRows + ownNeeds(ownRows, sectionOf, ingredients)).sortedWith(walkingOrder)
@@ -158,10 +162,11 @@ class WeekShoppingView(
             val saving = if (need.key is ShoppingKey.Extra || offer == null) null else saved[id]
             // What the row is unless it is put on the list as to buy; a ticked row is bought, whatever its amount.
             val leftAtHome = need.key !in ticked &&
-                (need.key in onlySeason || need.isProbablyAtHome(taken?.packGrams(need.ingredient) ?: packs[id]))
+                (need.key in onlySeason || need.isProbablyAtHome(taken?.packGrams(need.ingredient) ?: packs[id]?.grams))
             ListedRow(
                 item, offer, saving, product?.store ?: offer?.store, noLongerNeeded = false, product,
                 atHome = leftAtHome && id !in toBuy, addedToBuy = leftAtHome && id in toBuy,
+                pickUp = packsToPickUp(need, product, offer, id?.let { packs[it] }), allPieces = need.allPieces,
             )
         }
         val rows = needed + bought(ticks, needed.mapTo(HashSet()) { it.item.key }, sectionOf)
@@ -258,5 +263,7 @@ class WeekShoppingView(
         compareWord = (ShoppingKey.parseOrNull(item.key) as? ShoppingKey.Ingredient)?.takeIf { !noLongerNeeded }?.let { words[it.id] },
         atHome = atHome,
         addedToBuy = addedToBuy,
+        pickUp = pickUp,
+        allPieces = allPieces,
     )
 }

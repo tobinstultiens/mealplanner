@@ -149,7 +149,22 @@ data class ShoppingRow(
      * ticked row, nor for one the picks have come to need so much of that it is to buy anyway. Never together with [atHome].
      */
     val addedToBuy: Boolean = false,
+    /**
+     * What to pick up for the row's amount (issue 783): packs of the product taken for the food, else of the pack the
+     * [offer] names, else of the product the regular price comes from. Null when no pack is known or it can't be compared
+     * with the amount; an app then says the amount rounded up ([dev.tobins.mealplanner.shopping.roundedUpGrams]).
+     */
+    val pickUp: ShoppingPacks? = null,
+    /**
+     * True when every amount of the row counts whole ones of the food ("2 onions", not "200 g" or "3 cloves"), so that
+     * [pieces] alone says all that is needed ([dev.tobins.mealplanner.shopping.saysPiecesAlone]).
+     */
+    val allPieces: Boolean = false,
 )
+
+/** [count] packs of [size], the pack's size as the store writes it ("250 g", "6 stuks"): what to pick up for a row. */
+@Serializable
+data class ShoppingPacks(val count: Int = 1, val size: String = "")
 
 /**
  * The product an account takes for a food on its shopping list (issue 711): a store's product ([store], the store's own
@@ -158,8 +173,8 @@ data class ShoppingRow(
  * stored products no longer hold it ([stored] false) they are the last ones the list showed, and [promotion] is null.
  *
  * [packs] is what the row's amount needs of the pack: its weight by the pack's weight, or its pieces by the pack's
- * pieces, rounded up to whole packs; null when the two can't be compared (a row with amounts that can't be weighed, a
- * pack without a size). [price] is [packs] times [packPrice], one pack when [packs] is null; null without a price. The
+ * pieces where every amount counts whole ones of the food, rounded up to whole packs; null when the two can't be compared
+ * (a row with an amount in bags, or partly by weight and partly counted, or a pack without a size). [price] is [packs] times [packPrice], one pack when [packs] is null; null without a price. The
  * row's price is the product's regular price: [promotion], the store's text of an offer on it, is named and not counted.
  */
 @Serializable

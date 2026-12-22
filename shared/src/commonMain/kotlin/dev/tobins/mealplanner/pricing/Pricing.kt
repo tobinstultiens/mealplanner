@@ -28,6 +28,14 @@ object PackSize {
     /** "8 pakjes à 5 stuks", "3x 16 stuks", "4-pack à 6 stuks": a count, then the pieces in each. */
     private val piecesPerPack = Regex("""$PACK_PREFIX(\d+)\s*(?:stuks|stuk|st)\b""")
     private val everyItem = Regex("""\balle\b""")
+    private val perStuk = Regex("per stuk")
+
+    /** "125-150 gram", "150 of 200 gram", "75, 135 of 150 gram": two numbers that leave open which size the pack is. */
+    private val severalSizes = Regex("""\d\s*(?:(?:$UNITS|stuks|stuk|st)\b\s*)?(?:-|–|t/m|tot\b|of\b|,\s)\s*\d""")
+    private val either = Regex("""\bof\b""")
+
+    /** "per 100 gram", "los per kilo": a price by weight, not a pack. */
+    private val perWeight = Regex("""\bper\s+(?:\d+\s*)?(?:kilogram|kg|kilo|gram|gr|g)\b""")
 
     /**
      * Grams in a pack, or null when the text gives no size that can be converted: volumes
@@ -52,6 +60,25 @@ object PackSize {
         piecesInPack(t)?.let { return it }
         return pieces.find(t)?.let { it.groupValues[1].toIntOrNull() } ?: if (t.contains("per stuk")) 1 else null
     }
+
+    /**
+     * The size in [text] as the store writes it ("500 gram", "4-pack à 1 liter", "3 stuks"): the one [grams] and [pieces]
+     * read. Null when [text] gives none, or not the size of one pack: a range or a choice of sizes ("125-150 gram",
+     * "360 gram of sperziebonen 340 gram") and a price by weight ("per 100 gram") say no number of packs.
+     */
+    fun written(text: String?): String? {
+        val t = readable(text) ?: return null
+        if (severalSizes.containsMatchIn(t) || perWeight.containsMatchIn(t)) return null
+        if (either.containsMatchIn(t) && single.findAll(t).count() > 1) return null
+        val match = multi.find(t) ?: packOf(t) ?: single.find(t) ?: piecesMatch(t) ?: return null
+        // Lower case keeps the length of all a store writes; where it would not, the lower case is what is shown.
+        val asWritten = if (t.length == text?.length) text.substring(match.range) else match.value
+        return asWritten.trim().removePrefix("(")
+    }
+
+    /** Where [pieces] reads its count in [t]. */
+    private fun piecesMatch(t: String): MatchResult? =
+        piecesPerPack.find(t)?.takeIf { piecesInPack(t) != null } ?: pieces.find(t) ?: perStuk.find(t)
 
     /** The pieces of a pack of packs ("8 pakjes à 5 stuks": 40, "3x 16 stuks": 48), null for another text. */
     private fun piecesInPack(t: String): Int? {

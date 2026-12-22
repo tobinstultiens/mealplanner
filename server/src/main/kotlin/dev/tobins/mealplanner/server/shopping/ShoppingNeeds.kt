@@ -32,6 +32,11 @@ class ShoppingNeed(val key: ShoppingKey, val ingredient: Ingredient?, val name: 
     private val others = linkedMapOf<String, Double>()
     val recipes = linkedSetOf<String>()
 
+    private var otherThanPieces = false
+
+    /** Whether [pieces] says all that is needed: every amount counts whole ones of the food, none a weight or a part. */
+    val allPieces: Boolean get() = !otherThanPieces && pieces > 0
+
     /** The total weight, when every use could be converted to grams and there is some. */
     val totalGrams: Double? get() = grams.takeIf { gramsKnown && it > 0 }
 
@@ -44,6 +49,11 @@ class ShoppingNeed(val key: ShoppingKey, val ingredient: Ingredient?, val name: 
     /** Adds a count of the ingredient itself, which [pieces] counts too. */
     fun addOwnPieces(amount: Double) {
         ownPieces += amount
+    }
+
+    /** Notes an amount that is no count of whole ones: a weight, a volume, a container or a part such as a clove. */
+    fun addOtherThanPieces() {
+        otherThanPieces = true
     }
 
     /** Adds a line that has no weight: a count in a container or a volume without a density. */
@@ -144,11 +154,18 @@ private fun ShoppingNeed.addLine(line: IngredientLine, factor: Double) {
     // A portion ("2 bar", issue 351) is weighed, not a piece of what the store sells; one that is gone says its unit.
     val inPortion = ingredient != null && line.inPortionOf(ingredient)
     if (line.dimension == Dimension.COUNT && !inPortion) pieces += amount * factor
+    if (inPortion || !line.countsWholeOnes()) addOtherThanPieces()
     // Only a count that adds no weight: one with a weight per piece is in the grams already.
     if (line.unitIsTheIngredient && !inPortion && weight == null) addOwnPieces(amount * factor)
     val unit = line.unit
     if (weight == null && unit != null && (inPortion || !line.unitIsTheIngredient)) addOther(unit, amount * factor)
 }
+
+/** The count units that name a whole one of the food; a clove, a slice or a handful is a part of what the shop sells. */
+private val wholeUnits = setOf("piece", "whole")
+
+private fun IngredientLine.countsWholeOnes(): Boolean =
+    dimension == Dimension.COUNT && (unitIsTheIngredient || unit?.lowercase() in wholeUnits)
 
 /** The weight of a line with an amount, by the ingredient's conversions or else its own; null when it can't be told. */
 private fun gramsOf(line: IngredientLine, ingredient: Ingredient?): Double? =
