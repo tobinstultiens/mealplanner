@@ -7,19 +7,13 @@ import dev.tobins.mealplanner.api.ShoppingProduct
 import dev.tobins.mealplanner.api.ShoppingRow
 import dev.tobins.mealplanner.api.ShoppingSeasoning
 import dev.tobins.mealplanner.api.WeekShopping
-import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.FormatLocale
 import dev.tobins.mealplanner.app.ui.dayMonthLabel
-import dev.tobins.mealplanner.app.ui.formatAmount
-import dev.tobins.mealplanner.app.ui.formatEuro
-import dev.tobins.mealplanner.app.ui.shortName
 import dev.tobins.mealplanner.shopping.ShopSection
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import kotlin.math.ceil
-import kotlin.math.roundToInt
 
 /** Every row the server sent, store by store, "Any store" last; those probably at home too, which are not shown to buy ([rowsToBuy]). */
 internal val WeekShopping.rows: List<ShoppingRow> get() = groups.flatMap { it.rows }
@@ -146,56 +140,6 @@ internal fun ShoppingRow.shownAtTick(today: String): ShoppingCheck.Shown {
         savingStore = offer?.store?.takeIf { saved > 0 },
         tickedOn = today,
     )
-}
-
-/** `450 g`, `1.4 kg`: a weight the way the list writes it. */
-fun weightText(grams: Double, locale: FormatLocale): String =
-    if (grams >= 1000) "${formatAmount(grams / 1000, locale)} kg" else "${grams.roundToInt()} g"
-
-/** `3`: a count of pieces, rounded up, as nobody buys 1.5 onions. */
-private fun piecesText(pieces: Double): String = ceil(pieces - 1e-9).toInt().toString()
-
-/**
- * `3 · 330 g`, `450 g`, `2`, `200 g + 2 + 1 bag`, `250 ml`, or empty when the recipes give no quantity. What could not
- * be weighed ([ShoppingRow.otherAmounts]) follows the known weight, with the count of the ingredient itself between
- * ([ShoppingRow.ownPieces]); the piece count is left out then, as it would count those amounts a second time. A bought
- * row no pick needs any more says what was bought.
- */
-internal fun ShoppingRow.amountText(locale: FormatLocale): String {
-    if (noLongerNeeded) {
-        return listOfNotNull(boughtPieces?.let(::piecesText), boughtGrams?.let { weightText(it, locale) }).joinToString(" · ")
-    }
-    val weight = (grams ?: knownGrams)?.let { weightText(it, locale) }
-    if (otherAmounts.isNotEmpty()) return (listOfNotNull(weight, ownPieces?.let(::piecesText)) + otherAmounts).joinToString(" + ")
-    return listOfNotNull(pieces?.let(::piecesText), weight).joinToString(" · ")
-}
-
-/** The row as the list names it: `Chicken thighs, 1 kg`, or the name alone when no amount is known. */
-internal fun ShoppingRow.nameWithAmount(locale: FormatLocale): String =
-    amountText(locale).let { if (it.isEmpty()) name else "$name, $it" }
-
-/** As [nameWithAmount], for a food under "Probably at home": its amount keeps to one line (`2 g`), beside the button. */
-internal fun ShoppingRow.nameWithLittle(locale: FormatLocale): String =
-    amountText(locale).let { if (it.isEmpty()) name else "$name, ${it.replace(' ', '\u00A0')}" }
-
-/** What the row says it is for: the picks that use it, or that it was bought and no pick needs it now; empty for an own item. */
-internal fun ShoppingRow.forWhat(strings: Strings): String =
-    if (noLongerNeeded) strings(ShoppingMsg.NO_LONGER_NEEDED) else recipes.joinToString(", ")
-
-/**
- * `AH · 2 × 6 stuks · €4.98`: the store of the row's product, its pack (with how many of them the row takes, when that is more
- * than one), and what the row costs by it as the server counts it; what is not known is left out.
- */
-internal fun ShoppingProduct.line(locale: FormatLocale): String {
-    val several = packs?.takeIf { it > 1 }
-    val pack = when {
-        several != null && packSize != null -> "$several × $packSize"
-        several != null -> "$several ×"
-        else -> packSize
-    }
-    // Each part keeps to one line (`2 × 300 g`), and the dot stays with the part before it.
-    return listOfNotNull(store?.shortName(), pack?.takeIf { it.isNotBlank() }, price?.let { formatEuro(it, locale) })
-        .joinToString("\u00A0· ") { it.trim().replace(' ', '\u00A0') }
 }
 
 /**

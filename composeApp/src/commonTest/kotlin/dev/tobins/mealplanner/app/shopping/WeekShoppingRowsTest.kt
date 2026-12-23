@@ -2,6 +2,7 @@ package dev.tobins.mealplanner.app.shopping
 
 import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.ShoppingGroup
+import dev.tobins.mealplanner.api.ShoppingPacks
 import dev.tobins.mealplanner.api.ShoppingProduct
 import dev.tobins.mealplanner.api.ShoppingRow
 import dev.tobins.mealplanner.api.ShoppingSeasoning
@@ -96,32 +97,146 @@ class WeekShoppingRowsTest {
         assertEquals(list, list.withTicks(emptyMap()))
     }
 
+    /** The words with plain spaces, to read the expectations; that they do not break is a test of its own. */
+    private fun String.plain() = replace('\u00A0', ' ')
+
+    private fun ShoppingRow.says(locale: FormatLocale = en) = amountText(locale).plain()
+
+    private fun ShoppingRow.under(strings: Strings = Strings.English) = forWhat(strings).plain()
+
+    private fun packed(count: Int, size: String, grams: Double? = null, pieces: Double? = null, allPieces: Boolean = false) =
+        ShoppingRow("i1", "Butter", "Dairy and eggs", grams = grams, pieces = pieces, recipes = listOf("Soup"), pickUp = ShoppingPacks(count, size), allPieces = allPieces)
+
     @Test
-    fun amountsRoundPiecesUpAndSwitchToKilograms() {
-        assertEquals("450 g", amount(grams = 450.2).amountText(en))
-        assertEquals("1.25 kg", amount(grams = 1250.0).amountText(en))
-        assertEquals("2 · 165 g", amount(grams = 165.0, pieces = 1.5).amountText(en))
-        assertEquals("3", amount(pieces = 3.0).amountText(en))
-        assertEquals("", amount().amountText(en))
-        assertEquals("1,25 kg", amount(grams = 1250.0).amountText(nl))
+    fun aRowWithoutPacksSaysItsWeightRoundedUp() {
+        assertEquals("500 g", amount(grams = 450.2).says())
+        assertEquals("40 g", amount(grams = 31.0).says())
+        assertEquals("1.3 kg", amount(grams = 1250.0).says())
+        assertEquals("1,3 kg", amount(grams = 1250.0).says(nl))
+        assertEquals("", amount().says())
+        assertEquals("3", amount(pieces = 3.0).says(), "an older server: no weight to say")
+        assertEquals("150 g", amount(grams = 120.0, pieces = 1.0).says(), "a count of part of the row says nothing beside the weight")
+    }
+
+    @Test
+    fun aRowCountedInWholeOnesSaysItsCountAloneButForMeatAndFish() {
+        val beans = amount(grams = 120.0, pieces = 1.0).copy(allPieces = true)
+        assertEquals("1", beans.says())
+        assertEquals("2 · 350 g", beans.copy(category = "Meat", grams = 330.0, pieces = 1.5).says())
+        assertEquals("2 · 350 g", beans.copy(category = "Fish", grams = 330.0, pieces = 2.0).says())
+        assertEquals("8", amount(pieces = 8.0, other = arrayOf("8 piece")).copy(allPieces = true).says(), "counted in stuks")
+        assertEquals("Sweetcorn (canned), 1", beans.copy(name = "Sweetcorn (canned)").nameWithAmount(nl))
+    }
+
+    @Test
+    fun looseFruitAndVegetablesCountedInPiecesSayThemAlone() {
+        val onion = packed(1, "1 kg", grams = 124.0, pieces = 1.5, allPieces = true).copy(name = "Onion", category = "Fruit and vegetables")
+        assertEquals("Onion, 2", onion.nameWithAmount(en))
+        assertEquals("Soup", onion.under(), "no need under it")
     }
 
     @Test
     fun amountsKeepWhatCannotBeWeighed() {
-        assertEquals("200 g + 1 bag", amount(known = 200.0, pieces = 1.0, other = arrayOf("1 bag")).amountText(en))
-        assertEquals("250 ml", amount(other = arrayOf("250 ml")).amountText(en))
-        assertEquals("2 + 1 bag", amount(pieces = 3.0, own = 2.0, other = arrayOf("1 bag")).amountText(en))
-        assertEquals("200 g + 2 + 1 bag", amount(known = 200.0, pieces = 2.5, own = 1.5, other = arrayOf("1 bag")).amountText(en), "rounded up")
+        assertEquals("200 g + 1 bag", amount(known = 200.0, pieces = 1.0, other = arrayOf("1 bag")).says())
+        assertEquals("250 ml", amount(other = arrayOf("250 ml")).says())
+        assertEquals("2 + 1 bag", amount(pieces = 3.0, own = 2.0, other = arrayOf("1 bag")).says())
+        assertEquals("250 g + 2 + 1 bag", amount(known = 210.0, pieces = 2.5, own = 1.5, other = arrayOf("1 bag")).says(), "rounded up")
+    }
+
+    @Test
+    fun aRowWithPacksSaysThemWithTheExactNeedUnderItsName() {
+        val butter = packed(1, "250 g", grams = 15.0)
+        assertEquals("Butter, 1 × 250 g", butter.nameWithAmount(en).plain())
+        assertEquals("15 g needed · Soup", butter.under())
+        assertEquals("15 g nodig · Soup", butter.under(Strings.Dutch))
+        assertEquals("1,25 kg nodig · Soup", packed(2, "1 kg", grams = 1250.0).under(Strings.Dutch))
+        assertEquals("15 g needed", butter.copy(recipes = emptyList()).under())
+    }
+
+    @Test
+    fun theNeedIsLeftOutWhenThePacksAreJustIt() {
+        assertEquals("Soup", packed(1, "300 g", grams = 300.0).under())
+        assertEquals("Soup", packed(2, "200 gram", grams = 400.0).under())
+        assertEquals("Soup", packed(1, "6 stuks", grams = 330.0, pieces = 6.0, allPieces = true).under())
+        assertEquals("Soup", packed(3, "per stuk", pieces = 3.0, allPieces = true).under())
+        assertEquals("250 g needed · Soup", packed(1, "250 ml", grams = 250.0).under(), "a volume says nothing of the weight without a density")
+    }
+
+    @Test
+    fun aPackOfOnePieceIsNoSizeAndAPackOfSeveralStandsApart() {
+        listOf("per stuk", "Per piece", "los per stuk", "1 stuk").forEach { assertEquals("3", packed(3, it, grams = 600.0).says(), it) }
+        assertEquals("2 × (3 x 7 g)", packed(2, "3 x 7 g", grams = 30.0).says())
+        assertEquals("2 × (4-pack à 1 liter)", packed(2, "4-pack à 1 liter", grams = 5000.0).says())
+        assertEquals("2 × 6 stuks", packed(2, "6 stuks", pieces = 10.0, allPieces = true).says())
+        val cucumbers = ShoppingProduct(Store.AH, "1", "AH Komkommer", "per stuk", 0.99, packs = 3, price = 2.97)
+        assertEquals("AH · 3 · €2.97", cucumbers.line(en).plain())
+        assertEquals("AH · 1 · €0.99", cucumbers.copy(packs = 1, price = 0.99).line(en).plain(), "how many, also when that is one")
+    }
+
+    @Test
+    fun anAmountNeverBreaksBetweenItsNumberAndUnit() {
+        val row = packed(2, "350 g", grams = 440.0)
+        assertEquals("2\u00A0×\u00A0350\u00A0g", row.amountText(en))
+        assertEquals("440\u00A0g needed\u00A0· Soup", row.forWhat(Strings.English))
+        val chicken = amount(grams = 300.0, pieces = 1.0).copy(category = "Meat", allPieces = true)
+        assertEquals("1\u00A0· 300\u00A0g", chicken.amountText(en), "it may break after the dot")
+    }
+
+    /** A taken product names its packs on its own line, so the row adds only the need. */
+    @Test
+    fun aRowWithATakenProductSaysItsNeedBesideTheRecipes() {
+        val spinach = packed(2, "300 g", grams = 440.0).taken("300 g", packs = 2)
+        assertEquals("440 g needed · Soup", spinach.under())
+        assertEquals("Soup", spinach.copy(grams = 600.0).under())
+    }
+
+    private fun ShoppingRow.taken(size: String, packs: Int?) =
+        copy(product = ShoppingProduct(Store.AH, "1", "AH product", size, 0.99, packs = packs, price = 0.99))
+
+    @Test
+    fun looseFruitAndVegetablesWithATakenProductSayHowManyToTake() {
+        val onion = packed(1, "1 kg", grams = 124.0, pieces = 1.5, allPieces = true).copy(category = "Fruit and vegetables")
+        listOf("1 kg" to 1, "per stuk" to 1, "2 stuks" to 1).forEach { (size, packs) ->
+            val row = onion.taken(size, packs)
+            assertEquals("2 needed · Soup", row.under(), size)
+            assertEquals("2 nodig · Soup", row.under(Strings.Dutch), size)
+        }
+        assertEquals("3 needed · Soup", onion.copy(pieces = 3.0).taken("per stuk", 3).under(), "also when the packs are just that")
+    }
+
+    @Test
+    fun aPackCountedInPiecesHasItsNeedInPieces() {
+        val eggs = packed(1, "6 stuks", grams = 240.0, pieces = 4.0, allPieces = true).copy(name = "Egg")
+        assertEquals("Egg, 1 × 6 stuks", eggs.nameWithAmount(en).plain())
+        listOf(eggs, eggs.taken("6 stuks", 1)).forEach { row ->
+            assertEquals("4 needed · Soup", row.under())
+            assertEquals("4 nodig · Soup", row.under(Strings.Dutch))
+        }
+        val dozen = packed(2, "6 stuks", grams = 720.0, pieces = 12.0, allPieces = true)
+        assertEquals("Soup", dozen.under(), "the packs hold just the pieces")
+        assertEquals("Soup", dozen.taken("6 stuks", 2).under())
+        assertEquals("240 g needed · Soup", eggs.copy(allPieces = false).under(), "partly by weight")
+    }
+
+    @Test
+    fun aTakenProductWhosePacksAreNotKnownSaysTheNeedAsWithoutAPack() {
+        val spinach = packed(1, "300 g", grams = 440.0).copy(pickUp = null).taken("zak", packs = null)
+        assertEquals("450 g needed · Soup", spinach.under())
+        assertEquals("450 g nodig · Soup", spinach.under(Strings.Dutch))
+        assertEquals("250 g + 1 bag needed · Soup", spinach.copy(grams = null, knownGrams = 210.0, otherAmounts = listOf("1 bag")).under())
+        val corn = spinach.copy(grams = 120.0, pieces = 1.0, allPieces = true)
+        assertEquals("1 needed · Soup", corn.under())
+        assertEquals("1 nodig · Soup", corn.under(Strings.Dutch))
     }
 
     @Test
     fun aBoughtRowNoPickNeedsSaysWhatWasBoughtAndWhy() {
-        val bought = ShoppingRow("k", "Onion", "c", checked = true, noLongerNeeded = true, boughtGrams = 500.0, boughtPieces = 2.0)
-        assertEquals("2 · 500 g", bought.amountText(en))
-        assertEquals("Onion, 2 · 500 g", bought.nameWithAmount(en))
+        val bought = ShoppingRow("k", "Onion", "c", checked = true, noLongerNeeded = true, boughtGrams = 524.0, boughtPieces = 2.0)
+        assertEquals("2 · 524 g", bought.says())
+        assertEquals("Onion, 2 · 524 g", bought.nameWithAmount(en).plain())
         assertEquals(Strings.English(ShoppingMsg.NO_LONGER_NEEDED), bought.forWhat(Strings.English))
         assertEquals("Soup", row("a").forWhat(Strings.English))
-        assertEquals("a, 100 g", row("a").nameWithAmount(en))
+        assertEquals("a, 100 g", row("a").nameWithAmount(en).plain())
     }
 
     @Test
@@ -132,6 +247,11 @@ class WeekShoppingRowsTest {
         assertEquals(2.5, saving.saving)
         assertEquals(Store.JUMBO, saving.savingStore)
         assertEquals("2026-11-17", saving.tickedOn)
+
+        // What the row says is rounded or in packs; what the tick keeps is what the picks need (issue 783).
+        val inPacks = packed(1, "250 g", grams = 15.0, pieces = 1.5).shownAtTick("2026-11-17")
+        assertEquals(15.0, inPacks.grams)
+        assertEquals(1.5, inPacks.pieces)
 
         val plain = row("b").shownAtTick("2026-11-17")
         assertEquals(0.0, plain.saving)
@@ -145,7 +265,7 @@ class WeekShoppingRowsTest {
         val wraps = ShoppingProduct(Store.AH, "441215", "AH Protein wraps", "6 stuks", 2.49, "2026-11-18T09:00:00Z", packs = 2, price = 4.98)
         assertEquals("AH · 2 × 6 stuks · €4.98", line(wraps))
         assertEquals("AH · 2 × 6 stuks · €4,98", line(wraps, nl))
-        assertEquals("AH · 6 stuks · €2.49", line(wraps.copy(packs = 1, price = 2.49)))
+        assertEquals("AH · 1 × 6 stuks · €2.49", line(wraps.copy(packs = 1, price = 2.49)))
         assertEquals("AH · 6 stuks · €2.49", line(wraps.copy(packs = null, price = 2.49)), "one pack when the two do not compare")
         assertEquals("Jumbo", line(wraps.copy(store = Store.JUMBO, packSize = null, packs = null, price = null)))
         assertEquals(listOf("AH\u00A0·", "2\u00A0×\u00A06\u00A0stuks\u00A0·", "€4.98"), wraps.line(en).split(' '), "a line breaks only after a dot")

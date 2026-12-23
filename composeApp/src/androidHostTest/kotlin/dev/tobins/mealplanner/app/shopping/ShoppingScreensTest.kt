@@ -122,6 +122,20 @@ class ShoppingScreensTest {
         waitForChange("DELETE /api/shopping/${FakeBackend.WEEK_START}/extras/1")
     }
 
+    /** Issue 783: a row says what to pick up, with what the picks need on the line under it when the packs are not just that. */
+    @Test
+    fun aRowSaysWhatToPickUpAndTheNeedUnderIt() {
+        waitFor("Red bell pepper, 4")
+        waitFor("Chicken thigh fillet, 3\u00A0×\u00A0600\u00A0g")
+        waitFor("1.4\u00A0kg needed\u00A0· Slow-cooked")
+        waitFor("Rolled oats, 1\u00A0×\u00A0500\u00A0g")
+        waitFor("350\u00A0g needed\u00A0· Overnight oats")
+        waitFor("Feta, 2\u00A0×\u00A0200\u00A0g")
+        assertTrue(!shown("400\u00A0g needed"), "two packs of 200 g are just the 400 g")
+        waitFor("Spinach, 450\u00A0g")
+        assertTrue(!shown("430"), "no known pack: the rounded weight alone")
+    }
+
     private val adds = hasContentDescription("Add Sugar to the list")
 
     /** Issue 782: the pinches are named and not counted; "Add" makes one a row, which says how to undo it. */
@@ -143,6 +157,8 @@ class ShoppingScreensTest {
         waitFor("1 of 6 ticked")
         waitFor("3 foods")
         assertTrue(compose.onAllNodes(adds).fetchSemanticsNodes().isEmpty())
+        waitFor("Sugar, 1\u00A0×\u00A01\u00A0kg")
+        waitFor("2\u00A0g needed")
 
         val undo = "I have Sugar at home, take it off the list"
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(hasContentDescription(undo) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
@@ -180,12 +196,12 @@ class ShoppingScreensTest {
         waitForChange("""PUT /api/shopping/${FakeBackend.WEEK_START}/product/8 {"store":"AH","id":"441215"}""")
         waitFor("AH Protein wraps")
         waitFor("AH\u00A0· 2\u00A0×\u00A06\u00A0stuks\u00A0· €4.98")
-        assertTrue(compose.onAllNodesWithText("Spinach, 450 g").fetchSemanticsNodes().isEmpty(), "the product in place of the food")
+        assertTrue(compose.onAllNodesWithText("Spinach, 450\u00A0g").fetchSemanticsNodes().isEmpty(), "the product in place of the food")
 
         compose.onNodeWithText("AH Protein wraps").performScrollTo().performTouchInput { longClick() }
         waitFor("Clear the product")
         compose.onNodeWithText("Clear the product").performClick()
         waitForChange("DELETE /api/shopping/${FakeBackend.WEEK_START}/product/8")
-        waitFor("Spinach, 450 g")
+        waitFor("Spinach, 450\u00A0g")
     }
 }
