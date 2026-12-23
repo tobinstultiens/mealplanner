@@ -351,11 +351,12 @@ private fun StoreCard(group: ShoppingGroup, session: ShoppingSession, onCompareR
 private fun Dp.isNarrow(): Boolean = this / LocalDensity.current.fontScale < 210.dp
 
 /**
- * One row: a tick box, the food with its amount, what it is for, and its deal under them; "Compare" at its end for a row of
- * a food (issue 683), an own item's way to remove it there instead. Ticking strikes it through. A row whose food has a
- * product taken for it names the product in place of the food, with its store, its pack and what the row costs by it, and,
- * when the stores no longer list it, from when its price is; a long press offers "Clear the product". A row that is there only
- * because of "Add" under "Probably at home" has the way back under its texts, until it is ticked.
+ * One row: a tick box, the food with what to pick up of it, what is needed and what for, and its deal under them;
+ * "Compare" at its end for a row of a food (issue 683), an own item's way to remove it there instead. Ticking strikes it
+ * through. A row whose food has a product taken for it names the product in place of the food, with its store, its pack and
+ * what the row costs by it, and, when the stores no longer list it, from when its price is; a long press offers "Clear the
+ * product". A row that is there only because of "Add" under "Probably at home" has the way back under its texts, until it
+ * is ticked.
  */
 @Composable
 private fun RowOfList(row: ShoppingRow, session: ShoppingSession, onCompareRow: (RowComparison) -> Unit) {
@@ -391,21 +392,21 @@ private fun RowOfList(row: ShoppingRow, session: ShoppingSession, onCompareRow: 
         ) {
             TickBox(row.checked)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                // A product's name is the store's, in Dutch and often long: whole, hyphenated where a word does not fit, as the comparison shows it.
+                // Whole, as the amount ends it. A product's name is the store's, often long and in Dutch: hyphenated where it must be.
                 Text(
                     product?.name ?: row.nameWithAmount(t.locale),
                     style = if (product != null) text(15, FontWeight.Medium).copy(hyphens = Hyphens.Auto, localeList = LocaleList("nl")) else text(15, FontWeight.Medium),
                     color = if (row.checked) muted else MaterialTheme.colorScheme.onSurface,
                     textDecoration = if (row.checked) TextDecoration.LineThrough else null,
-                    maxLines = if (product != null) Int.MAX_VALUE else 2,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 product?.let { chosen ->
                     chosen.line(t.locale).takeIf { it.isNotEmpty() }?.let { Text(it, style = text(12, FontWeight.SemiBold), color = muted) }
                     chosen.lastPriceDay(t.locale)?.let { Text(t(ShoppingMsg.PRODUCT_GONE, it), style = text(12), color = muted) }
                 }
                 row.forWhat(t).takeIf { it.isNotEmpty() }?.let {
-                    Text(it, style = text(12), color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    // A line more when the need starts it, so that it does not push the picks' names off.
+                    val lines = if (row.need(t.locale) != null) 3 else 2
+                    Text(it, style = text(12), color = muted, maxLines = lines, overflow = TextOverflow.Ellipsis)
                 }
                 row.offer?.let { Text(it.dealText(t), style = text(12, FontWeight.SemiBold), color = MaterialTheme.appColors.offer) }
                 if (row.addedToBuy && !row.checked && food != null) HaveAtHome(row.name, enabled = !session.isMoving(food)) { session.setToBuy(food, false) }

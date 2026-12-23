@@ -234,9 +234,13 @@ private fun scanAlternatives(api: ApiClient, barcode: String) = ScanAlternatives
     use = CompareUse(ShoppingMsg.TO_THE_LIST, countedOnly = false) { _, _ -> },
 )
 
-/** The spinach of the list goes by AH's fresh spinach (issue 683): two bags of 300 g for the 450 g the picks need. */
+/**
+ * The spinach of the list goes by AH's fresh spinach (issue 683): two bags of 300 g for the 430 g the picks need. The red
+ * peppers go by AH's three, so that their need in pieces shows under a product (issue 783).
+ */
 private fun spinachTaken(backend: FakeBackend) {
     backend.shoppingProducts[8] = ShoppingProduct(Store.AH, "200301", "AH Verse spinazie", "300 g", 1.99, "2026-11-18T09:00:00Z", packs = 2, price = 3.98)
+    backend.shoppingProducts[9] = ShoppingProduct(Store.AH, "200302", "AH Rode paprika", "3 stuks", 2.29, "2026-11-18T09:00:00Z", packs = 2, price = 4.58)
 }
 
 /** The picks need pinches too, which are probably at home (issue 782); nothing is suggested, so that the picture is of the list. */
