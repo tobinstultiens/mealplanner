@@ -4,6 +4,7 @@ import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.ShoppingCheck
 import dev.tobins.mealplanner.api.ShoppingExtraInput
 import dev.tobins.mealplanner.api.ShoppingGroup
+import dev.tobins.mealplanner.api.ShoppingMeasure
 import dev.tobins.mealplanner.api.ShoppingPacks
 import dev.tobins.mealplanner.api.ShoppingProduct
 import dev.tobins.mealplanner.api.ShoppingProductInput
@@ -16,6 +17,8 @@ import dev.tobins.mealplanner.app.FakeBackend
 import dev.tobins.mealplanner.app.FakeBackend.Refusal
 import dev.tobins.mealplanner.app.ingredients.sampleAh
 import dev.tobins.mealplanner.app.ingredients.sampleJumbo
+import dev.tobins.mealplanner.shopping.BuyingUnit
+import dev.tobins.mealplanner.shopping.MILLILITRES
 import dev.tobins.mealplanner.shopping.ShopSection
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -52,11 +55,28 @@ private fun FakeBackend.pickedRows(): List<ShoppingRow> {
         )
     }
     return listOf(
-        row("i9", "Red bell pepper", "Fruit & vegetables", listOf(CHICKPEA), "rode paprika", pieces = 4.0, offer = deal(Store.AH, "Rode paprika 500 g", "25% korting", 2.24, 0.75), saving = 0.75),
-        row("i1", "Chicken thigh fillet", "Meat", listOf(CHICKEN), "kipdijfilet", grams = 1400.0, offer = deal(Store.JUMBO, "Kipdijfilet 600 g", "2 voor 9,00", 4.50, 0.75), saving = 3.50, pickUp = ShoppingPacks(3, "600 g")),
-        row("i2", "Feta", "Dairy", listOf(CHICKPEA), "feta", grams = 400.0, offer = deal(Store.LIDL, "Griekse feta 200 g", "1+1 gratis", 1.79, 0.5), saving = 2.30, pickUp = ShoppingPacks(2, "200 g")),
-        row("i8", "Spinach", "Fruit & vegetables", listOf(CHICKEN), "spinazie", grams = 430.0),
-        row("i6", "Rolled oats", "Breakfast", listOf(OATS, CHICKPEA), "havermout", grams = 350.0, pickUp = ShoppingPacks(1, "500 g")),
+        row("i9", "Red bell pepper", ShopSection.FRUIT_VEG.title, listOf(CHICKPEA), "rode paprika", pieces = 4.0, offer = deal(Store.AH, "Rode paprika 500 g", "25% korting", 2.24, 0.75), saving = 0.75),
+        row("i1", "Chicken thigh fillet", ShopSection.MEAT.title, listOf(CHICKEN), "kipdijfilet", grams = 1400.0, offer = deal(Store.JUMBO, "Kipdijfilet 600 g", "2 voor 9,00", 4.50, 0.75), saving = 3.50, pickUp = ShoppingPacks(3, "600 g")),
+        row("i2", "Feta", ShopSection.DAIRY.title, listOf(CHICKPEA), "feta", grams = 400.0, offer = deal(Store.LIDL, "Griekse feta 200 g", "1+1 gratis", 1.79, 0.5), saving = 2.30, pickUp = ShoppingPacks(2, "200 g")),
+        row("i8", "Spinach", ShopSection.FRUIT_VEG.title, listOf(CHICKEN), "spinazie", grams = 430.0),
+        row("i6", "Rolled oats", ShopSection.BREAKFAST.title, listOf(OATS, CHICKPEA), "havermout", grams = 350.0, pickUp = ShoppingPacks(1, "500 g")),
+    )
+}
+
+/**
+ * Rows of what nobody asks for in grams (issue 793), in place of the others ([FakeBackend.buyingWords]): a tin and a drink
+ * without a known pack, and cloves of garlic and millilitres of milk under their packs.
+ */
+private fun FakeBackend.wordRows(): List<ShoppingRow> {
+    fun row(id: Long, name: String, section: ShopSection, measure: ShoppingMeasure, grams: Double, pack: String? = null, packMl: Double? = null) = ShoppingRow(
+        "i$id", name, section.title, neededMillilitres = packMl, grams = grams, recipes = listOf(CHICKEN), checked = "i$id" in shoppingChecked,
+        compareWord = name.lowercase(), pickUp = pack?.let { ShoppingPacks(1, it) }, measure = measure,
+    )
+    return listOf(
+        row(51, "Garlic", ShopSection.FRUIT_VEG, ShoppingMeasure(5.0, BuyingUnit.CLOVE.key), 20.0, "100 g"),
+        row(52, "Milk", ShopSection.DAIRY, ShoppingMeasure(80.0, MILLILITRES), 82.4, "1 l", packMl = 80.0),
+        row(53, "Sweetcorn (canned)", ShopSection.TINS, ShoppingMeasure(1.0, BuyingUnit.CAN.key), 150.0),
+        row(54, "Red wine", ShopSection.DRINKS, ShoppingMeasure(150.0, MILLILITRES, drink = true), 150.0),
     )
 }
 
@@ -66,16 +86,16 @@ private fun FakeBackend.pickedRows(): List<ShoppingRow> {
  */
 private fun FakeBackend.pinchRows(): List<ShoppingRow> {
     if (!pinches) return emptyList()
-    fun row(id: Long, name: String, section: ShopSection, recipes: List<String>, grams: Double? = null, pack: String? = null, offer: Offer? = null, saving: Double? = null): ShoppingRow {
+    fun row(id: Long, name: String, section: ShopSection, recipes: List<String>, grams: Double? = null, pack: String? = null, offer: Offer? = null, saving: Double? = null, packMl: Double? = null): ShoppingRow {
         val ticked = "i$id" in shoppingChecked
         val bought = id in toBuy
         return ShoppingRow(
             "i$id", name, section.title, grams = grams, recipes = recipes, checked = ticked, offer = offer, saving = saving,
-            compareWord = name.lowercase(), atHome = !ticked && !bought, addedToBuy = bought && !ticked, pickUp = pack?.let { ShoppingPacks(1, it) },
+            compareWord = name.lowercase(), atHome = !ticked && !bought, addedToBuy = bought && !ticked, pickUp = pack?.let { ShoppingPacks(1, it) }, neededMillilitres = packMl,
         )
     }
     return listOfNotNull(
-        row(41, "Soy sauce, less salt", ShopSection.SAUCES, listOf(CHICKEN), 30.0, "150 ml", deal(Store.JUMBO, "Sojasaus 150 ml", "1+1 gratis", 1.35, 0.5), 0.27),
+        row(41, "Soy sauce, less salt", ShopSection.SAUCES, listOf(CHICKEN), 30.0, "150 ml", deal(Store.JUMBO, "Sojasaus 150 ml", "1+1 gratis", 1.35, 0.5), 0.27, packMl = 30.0),
         row(42, "Black pepper", ShopSection.SAUCES, listOf(CHICKEN, CHICKPEA), 1.0, "50 g"),
         row(44, "Garam masala", ShopSection.SAUCES, listOf(CHICKEN)).takeIf { 44L in toBuy },
         row(43, "Sugar", ShopSection.BAKING, listOf(CHICKPEA), 2.0, "1 kg"),
@@ -94,7 +114,8 @@ internal fun sampleShoppingProduct(store: Store, id: String): ShoppingProduct? =
 /** The list of [weekStart] as the server answers it now: the rows grouped, the own items last, what is suggested left. */
 internal fun FakeBackend.weekShopping(weekStart: String): WeekShopping {
     if (emptyWeek) return WeekShopping(weekStart, emptyList())
-    val rows = (if (onlyPinches) emptyList() else pickedRows()) + pinchRows() + ownItems.map { it.copy(checked = it.key in shoppingChecked) }
+    val picked = if (buyingWords) wordRows() else pickedRows()
+    val rows = (if (onlyPinches) emptyList() else picked) + pinchRows() + ownItems.map { it.copy(checked = it.key in shoppingChecked) }
     val groups = (Store.entries + null).mapNotNull { store ->
         val inGroup = rows.filter { (it.product?.store ?: it.offer?.store) == store }
         if (inGroup.isEmpty()) null else ShoppingGroup(store, inGroup, saving = inGroup.sumOf { it.saving ?: 0.0 })

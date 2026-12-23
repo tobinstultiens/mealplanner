@@ -394,7 +394,7 @@ private fun RowOfList(row: ShoppingRow, session: ShoppingSession, onCompareRow: 
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 // Whole, as the amount ends it. A product's name is the store's, often long and in Dutch: hyphenated where it must be.
                 Text(
-                    product?.name ?: row.nameWithAmount(t.locale),
+                    product?.name ?: row.nameWithAmount(t),
                     style = if (product != null) text(15, FontWeight.Medium).copy(hyphens = Hyphens.Auto, localeList = LocaleList("nl")) else text(15, FontWeight.Medium),
                     color = if (row.checked) muted else MaterialTheme.colorScheme.onSurface,
                     textDecoration = if (row.checked) TextDecoration.LineThrough else null,
@@ -405,7 +405,7 @@ private fun RowOfList(row: ShoppingRow, session: ShoppingSession, onCompareRow: 
                 }
                 row.forWhat(t).takeIf { it.isNotEmpty() }?.let {
                     // A line more when the need starts it, so that it does not push the picks' names off.
-                    val lines = if (row.need(t.locale) != null) 3 else 2
+                    val lines = if (row.need(t) != null) 3 else 2
                     Text(it, style = text(12), color = muted, maxLines = lines, overflow = TextOverflow.Ellipsis)
                 }
                 row.offer?.let { Text(it.dealText(t), style = text(12, FontWeight.SemiBold), color = MaterialTheme.appColors.offer) }

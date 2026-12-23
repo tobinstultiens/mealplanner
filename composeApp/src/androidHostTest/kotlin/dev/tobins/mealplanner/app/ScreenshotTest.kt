@@ -591,6 +591,9 @@ enum class Shot(
     SHOPPING_PRODUCT(heightDp = 1500, shows = "AH Verse spinazie", setup = ::spinachTaken, content = { api, _ -> shopping(api) }),
     SHOPPING_PRODUCT_NL(dutch = true, heightDp = 1500, shows = "AH Verse spinazie", setup = ::spinachTaken, content = { api, _ -> shopping(api) }),
     SHOPPING_PRODUCT_GONE(heightDp = 1500, shows = "No longer sold", setup = ::oatsGone, content = { api, _ -> shopping(api) }),
+    // What nobody weighs (issue 793): a tin and a drink by their count and volume, and cloves and millilitres needed of packs.
+    SHOPPING_BUYING_WORDS(heightDp = 1300, shows = "Sweetcorn", setup = { it.buyingWords = true }, content = { api, _ -> shopping(api) }),
+    SHOPPING_BUYING_WORDS_NL(dutch = true, heightDp = 1600, shows = "Sweetcorn", setup = { it.buyingWords = true }, content = { api, _ -> shopping(api) }),
     // What is probably at home (issue 782): closed, naming the foods; open, with "Add" on each, also in Dutch and in Dutch at the
     // largest font; two of them put on the list, with the way back; and picks that need nothing else.
     SHOPPING_AT_HOME(heightDp = 1500, shows = "Probably at home", setup = ::withPinches, content = { api, _ -> shopping(api) }),

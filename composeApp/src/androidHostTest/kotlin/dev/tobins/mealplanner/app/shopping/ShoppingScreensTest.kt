@@ -136,6 +136,18 @@ class ShoppingScreensTest {
         assertTrue(!shown("430"), "no known pack: the rounded weight alone")
     }
 
+    /** Issue 793: a tin and a drink say so, cloves and millilitres are what is needed of their packs. */
+    @Test
+    fun whatNobodyWeighsIsSaidAsItIsBought() {
+        backend.buyingWords = true
+        session.retry()
+        waitFor("Sweetcorn (canned), 1\u00A0can")
+        waitFor("Red wine, 150\u00A0ml")
+        waitFor("Garlic, 1\u00A0×\u00A0100\u00A0g")
+        waitFor("5\u00A0cloves needed")
+        waitFor("80\u00A0ml needed")
+    }
+
     private val adds = hasContentDescription("Add Sugar to the list")
 
     /** Issue 782: the pinches are named and not counted; "Add" makes one a row, which says how to undo it. */

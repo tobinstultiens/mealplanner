@@ -2,6 +2,7 @@ package dev.tobins.mealplanner.server.shopping
 
 import dev.tobins.mealplanner.api.ShoppingCheck
 import dev.tobins.mealplanner.api.ShoppingExtraInput
+import dev.tobins.mealplanner.api.ShoppingMeasure
 import dev.tobins.mealplanner.api.ShoppingRow
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.WeekShopping
@@ -48,6 +49,23 @@ class WeekShoppingViewTest {
         assertEquals(1000.0 to listOf("Stew", "Chili"), beef.grams to beef.recipes)
         assertEquals(listOf("Beef" to 1000.0, "Lentils" to 200.0, "Lettuce" to 200.0), rows.map { it.name to it.grams }.sortedBy { it.first })
         assertTrue(rows.none { it.checked || it.noLongerNeeded })
+    }
+
+    @Test
+    fun theListSaysWhatAllAmountsOfARowHaveInCommon() = testApplication {
+        pickServer()
+        val http = pickClient("alice")
+        http.pickKitchen()
+        val stew = http.newRecipe("Stew", 2, "2 | clove | Garlic\n100 | ml | Stock\n200 | g | Beef")
+        val soup = http.newRecipe("Soup", 1, "1 | teentje | Garlic\n50 | ml | Stock")
+        http.pick(stew.id, 2)
+        http.pick(soup.id, 1)
+
+        val rows = http.list().groups.flatMap { it.rows }.associateBy { it.name }
+
+        assertEquals(ShoppingMeasure(3.0, "clove"), rows.getValue("Garlic").measure)
+        assertEquals(ShoppingMeasure(150.0, "ml"), rows.getValue("Stock").measure)
+        assertEquals(null, rows.getValue("Beef").measure)
     }
 
     @Test
