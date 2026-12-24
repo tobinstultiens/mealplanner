@@ -151,7 +151,8 @@ class ShoppingNeeds(val needs: List<ShoppingNeed>, val seasonings: List<Shopping
  * reminder, as is what is used "to taste"; water is left out without a word, as it comes from the tap. Needs come in the
  * order of the walk through the shop, by section ([sectionOf], by ingredient id) and then by name. [foodNamed] looks a
  * line's text up in the account's catalogue, which tells a count of the food itself (`2 | rode ui`) from one in a word
- * (`2 | handvol`).
+ * (`2 | handvol`). A line of no ingredient that says one of its foods in other words counts for that food
+ * ([withOtherWords]).
  */
 fun shoppingNeeds(
     recipes: List<PlannedRecipe>,
@@ -166,7 +167,7 @@ fun shoppingNeeds(
     for (planned in recipes) {
         val recipe = lines[planned.recipeId] ?: continue
         val factor = planned.portions / recipe.servings
-        for ((line, ingredient) in recipe.lines) {
+        for ((line, ingredient) in withOtherWords(recipe.lines, foodNamed)) {
             val name = ingredient?.name ?: IngredientLine.coreText(line.ingredientText)
             if (ProbablyAtHome.isWater(name)) continue
             if (ingredient?.isStaple == true) {
