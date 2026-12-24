@@ -139,30 +139,31 @@ class ShoppingNeed(val key: ShoppingKey, val ingredient: Ingredient?, val name: 
 }
 
 /**
- * What some recipes need, in walking order, with the staples and to-taste names they use set apart. [seasonings] is what
+ * What some recipes need, in walking order, with the to-taste names they use set apart. [seasonings] is what
  * only seasons, which is no row unless the account wants to buy it (issue 782): the negligible ingredients, and Salt and
- * other foods that keep ([ProbablyAtHome.keeps]) where they are used "to taste", without an amount. One that has a need is
- * not among them.
+ * other foods that keep ([ProbablyAtHome.keeps]), or that the account set something for, where they are used "to taste",
+ * without an amount. One that has a need is not among them.
  */
-class ShoppingNeeds(val needs: List<ShoppingNeed>, val seasonings: List<ShoppingNeed>, val staples: List<String>, val toTaste: List<String>)
+class ShoppingNeeds(val needs: List<ShoppingNeed>, val seasonings: List<ShoppingNeed>, val toTaste: List<String>)
 
 /**
- * What [recipes] need. Each is scaled to its portions; staples are left out and only named as a
- * reminder, as is what is used "to taste"; water is left out without a word, as it comes from the tap. Needs come in the
+ * What [recipes] need. Each is scaled to its portions; what is used "to taste" is left out and only named as a
+ * reminder; water is left out without a word, as it comes from the tap. Needs come in the
  * order of the walk through the shop, by section ([sectionOf], by ingredient id) and then by name. [foodNamed] looks a
  * line's text up in the account's catalogue, which tells a count of the food itself (`2 | rode ui`) from one in a word
  * (`2 | handvol`). A line of no ingredient that says one of its foods in other words counts for that food
- * ([withOtherWords]).
+ * ([withOtherWords]). [always] are the foods the account always has at home or always buys (issue 784), by id: those are
+ * named also where a fresh one is only used "to taste" (parsley to garnish), so that the list can put them where they go.
  */
 fun shoppingNeeds(
     recipes: List<PlannedRecipe>,
     lines: Map<Long, RecipeLines>,
     sectionOf: Map<Long, ShopSection>,
     foodNamed: (IngredientLine) -> Ingredient?,
+    always: Set<Long> = emptySet(),
 ): ShoppingNeeds {
     val needs = linkedMapOf<ShoppingKey, ShoppingNeed>()
     val seasonings = linkedMapOf<ShoppingKey, ShoppingNeed>()
-    val staples = sortedSetOf<String>()
     val toTaste = sortedSetOf<String>()
     for (planned in recipes) {
         val recipe = lines[planned.recipeId] ?: continue
@@ -170,16 +171,13 @@ fun shoppingNeeds(
         for ((line, ingredient) in withOtherWords(recipe.lines, foodNamed)) {
             val name = ingredient?.name ?: IngredientLine.coreText(line.ingredientText)
             if (ProbablyAtHome.isWater(name)) continue
-            if (ingredient?.isStaple == true) {
-                staples += name
-                continue
-            }
             val negligible = ingredient?.negligible == true
             val seasons = negligible || (line.amount == null && NutritionCalculator.isSeasoning(line.ingredientText, ingredient))
             if (seasons) toTaste += name
             val section = ingredient?.let { sectionOf[it.id] } ?: ShopSection.OTHER
             // Used "to taste", a fresh food (parsley to garnish) or a line linked to none is not said to be at home.
-            val keeps = ingredient != null && (negligible || ProbablyAtHome.isSalt(name) || ProbablyAtHome.keeps(section))
+            val keeps = ingredient != null &&
+                (negligible || ingredient.id in always || ProbablyAtHome.isSalt(name) || ProbablyAtHome.keeps(section))
             if (seasons && !keeps) continue
             val key = ingredient?.let { ShoppingKey.Ingredient(it.id) } ?: ShoppingKey.Text(Catalogue.normalise(name))
             val need = (if (seasons) seasonings else needs).getOrPut(key) {
@@ -198,7 +196,6 @@ fun shoppingNeeds(
     return ShoppingNeeds(
         needs = needs.values.sortedWith(walkingOrder),
         seasonings = seasonings.values.filter { it.key !in needs }.sortedWith(walkingOrder),
-        staples = staples.toList(),
         toTaste = toTaste.toList(),
     )
 }

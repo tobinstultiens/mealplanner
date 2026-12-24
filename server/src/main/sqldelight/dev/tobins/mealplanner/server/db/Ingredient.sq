@@ -124,6 +124,13 @@ SELECT id, section FROM ingredient WHERE userId = ? AND section IS NOT NULL;
 setSection:
 UPDATE ingredient SET section = ? WHERE userId = ? AND id = ?;
 
+-- The ingredients marked as a staple, which the shopping list takes as always at home (issue 784).
+selectStaples:
+SELECT id FROM ingredient WHERE userId = ? AND isStaple = 1;
+
+clearStaple:
+UPDATE ingredient SET isStaple = 0 WHERE userId = ? AND id = ?;
+
 selectAliases:
 SELECT * FROM ingredientAlias WHERE userId = ?;
 

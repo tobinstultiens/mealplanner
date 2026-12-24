@@ -117,6 +117,12 @@ class IngredientStore(private val db: Database, private val userId: Long) {
 
     fun setSection(id: Long, section: ShopSection?) = q.setSection(section?.name, userId, id)
 
+    /** The ids of the ingredients marked as a staple. */
+    fun staples(): List<Long> = q.selectStaples(userId).executeAsList()
+
+    /** Ingredient [id] is no staple any more. */
+    fun clearStaple(id: Long) = q.clearStaple(userId, id)
+
     /** The account's links from a line text (normalised) to an ingredient. */
     fun aliases(): List<IngredientAlias> = q.selectAliases(userId).executeAsList()
 

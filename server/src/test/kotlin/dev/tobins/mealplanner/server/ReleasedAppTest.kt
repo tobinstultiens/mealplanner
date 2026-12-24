@@ -288,6 +288,32 @@ class ReleasedAppTest {
     }
 
     /**
+     * Foods a newer app set to always at home and always to buy (issue 784). The installed app reads the list, on which both
+     * are rows, and saves each food as its editor does, without what is set: that stays as it was.
+     */
+    @Test
+    fun theInstalledAppReadsTheListAndSavesAFoodWithoutLosingThatItIsAlwaysAtHomeOrToBuy() = testApplication {
+        val http = start()
+        suspend fun ingredient(input: IngredientInput) = http.post("/api/ingredients") { setBody(input) }.read<Ingredient>()
+        val noodles = ingredient(IngredientInput("Soba noodles"))
+        val spice = ingredient(IngredientInput("Ras el hanout", negligible = true))
+        val soup = http.post("/api/recipes") { setBody(RecipeInput("Soba soup", 1, "300 | g | soba noodles\n1 | g | ras el hanout")) }.read<RecipeDetail>()
+        http.put("/api/picks/$week/${soup.summary.id}") { setBody("""{"servings":1}""") }.read<WeekPicks>()
+        http.put("/api/shopping/$week/always/${noodles.id}") { setBody("""{"always":"AT_HOME"}""") }.read<ReleasedWeekShopping>()
+        http.put("/api/shopping/$week/always/${spice.id}") { setBody("""{"always":"BUY"}""") }.read<ReleasedWeekShopping>()
+        suspend fun set() = Json.decodeFromString<WeekShopping>(http.get("/api/shopping/$week").bodyAsText()).groups.flatMap { it.rows }.associate { it.name to it.always?.name }
+        assertEquals(mapOf("Soba noodles" to "AT_HOME", "Ras el hanout" to "BUY"), set())
+
+        val installed = http.read<ReleasedWeekShopping>("/api/shopping/$week")
+        assertEquals(setOf("Soba noodles", "Ras el hanout"), installed.groups.flatMap { it.rows }.map { it.name }.toSet())
+        for (food in listOf(noodles, spice)) {
+            val body = releasedJson.encodeToString(IngredientInput(food.name, gramsPerPiece = 100.0, isStaple = false, negligible = food.negligible))
+            http.put("/api/ingredients/${food.id}") { setBody(body) }.read<Ingredient>()
+        }
+        assertEquals(mapOf("Soba noodles" to "AT_HOME", "Ras el hanout" to "BUY"), set())
+    }
+
+    /**
      * A recipe whose lines a newer app saved with their ingredients (issue 340). The installed app reads it, each line with
      * its ingredient, and saves it as it does, as text. A line whose text it left as it was keeps its ingredient, also when
      * its amount changed; one whose text it changed is looked up by the new text, as any line of text is.

@@ -1,5 +1,6 @@
 package dev.tobins.mealplanner.server.shopping
 
+import dev.tobins.mealplanner.api.ShoppingAlwaysInput
 import dev.tobins.mealplanner.api.ShoppingCheck
 import dev.tobins.mealplanner.api.ShoppingExtraInput
 import dev.tobins.mealplanner.api.ShoppingProductInput
@@ -18,7 +19,8 @@ import io.ktor.server.routing.route
 
 /**
  * The shopping list of the week's picks (issue 474) with its suggestions to stock up (issue 475), what is probably at
- * home put on it as to buy (issue 782) and the products taken for its foods (issue 711), each route answering the week's [dev.tobins.mealplanner.api.WeekShopping].
+ * home put on it as to buy (issue 782), the products taken for its foods (issue 711) and the foods always at home or
+ * always to buy (issue 784), each route answering the week's [dev.tobins.mealplanner.api.WeekShopping].
  */
 fun Route.weekShoppingRoutes() {
     route("/api/shopping/{weekStart}") {
@@ -60,6 +62,14 @@ fun Route.weekShoppingRoutes() {
 
         // Takes the plain food again.
         delete("/product/{ingredientId}") { call.respond(call.user.shopping.weekChanges.clearProduct(call.weekStart(), call.ingredientId())) }
+
+        // Sets a food to always at home or always to buy, every week, whatever the amount (issue 784).
+        put("/always/{ingredientId}") {
+            call.respond(call.user.shopping.weekChanges.setAlways(call.weekStart(), call.ingredientId(), call.receive<ShoppingAlwaysInput>()))
+        }
+
+        // Leaves it to the rule again.
+        delete("/always/{ingredientId}") { call.respond(call.user.shopping.weekChanges.clearAlways(call.weekStart(), call.ingredientId())) }
     }
 }
 

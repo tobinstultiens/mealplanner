@@ -1281,7 +1281,7 @@ The week's shopping list holds what the picks need (issue 474). It took the plac
 (`/api/plans/{weekStart}/shopping`), which issue 479 removed with the plan.
 
 - What the picks need for all their servings, those already eaten too (they were bought with the rest, so eating does not
-  change the list), added up per ingredient: one row per ingredient, staples only named, seasoning "to taste" named apart, a line without an amount a row without one. Plus the account's own items.
+  change the list), added up per ingredient: one row per ingredient, seasoning "to taste" named apart, a line without an amount a row without one. Plus the account's own items.
   Water has no row. Nothing is taken off for what is at home, which the server does not know: a row of a little of a food
   that keeps says that it is probably at home (below, "What is probably at home"). What the account eats often is
   suggested to stock up on (below).
@@ -1315,8 +1315,8 @@ The week's shopping list holds what the picks need (issue 474). It took the plac
   `checked`, `noLongerNeeded`, with what was bought, under the store its tick saved at; un-ticking it takes it off.
 
 Routes, each answering the `WeekShopping` (`groups` of `ShoppingGroup`, each a `store` or null for "Any store", its
-`rows` of `ShoppingRow`, its `saving` and its `productsPrice`; `staples`, `toTaste`, `seasonings`, the list's `saving` and its
-`productsPrice`; a row's `pickUp`, `measure` and `neededMillilitres`, see "What to pick up", `atHome`, see "What is probably at home", and `product`, see "The product taken for a food" below):
+`rows` of `ShoppingRow`, its `saving` and its `productsPrice`; `toTaste`, `seasonings`, the list's `saving` and its
+`productsPrice`; a row's `pickUp`, `measure` and `neededMillilitres`, see "What to pick up", `atHome` and `always`, see "What is probably at home", and `product`, see "The product taken for a food" below):
 
 - `GET /api/shopping/{weekStart}`; a week is named by its Monday, any other date is a 400.
 - `PUT /api/shopping/{weekStart}` with a `ShoppingCheck` (`{"key": "i12", "checked": true}`, with `shown` for a tick sent
@@ -1388,8 +1388,9 @@ A bought row no pick needs says what was bought, and a food under "Probably at h
 
 #### What is probably at home
 
-Nobody shops for 2 g of sugar (issue 782). The server keeps nothing about what is at home; it guesses from the amount
-(`ProbablyAtHome` in `shared`, whose limits and sections were proposed with the issue and are not the owner's choice).
+Nobody shops for 2 g of sugar (issue 782). The server does not know what is at home; it guesses from the amount
+(`ProbablyAtHome` in `shared`, whose limits and sections were proposed with the issue and are not the owner's choice),
+unless the account set that it always has a food at home or always buys it (issue 784, below).
 
 - A row is probably at home (`atHome`) when its food keeps for months and the picks need only a little of it, all picks
   added up. A food keeps when its shop section is sauces, spices and oil; pasta, rice and world foods; breakfast and
@@ -1410,6 +1411,25 @@ Nobody shops for 2 g of sugar (issue 782). The server keeps nothing about what i
   to buy, the row says so (`addedToBuy`), so that an app can offer to undo it: not when it is ticked, nor when the picks
   have come to need too much of it to be at home. Undone, it is at home again; one that was ticked off stays a row.
 
+A food can be set to "always at home" or "always buy", for every week and whatever its amount (issue 784). What is set
+goes before the rule above:
+
+- Always at home (`AT_HOME`): its row is `atHome`, also of a lot, of an amount in bags or without one, and where it only
+  seasons it is in `seasonings`, a fresh food "to taste" too. Putting it on the list as to buy still makes it a row that week.
+- Always buy (`BUY`): it is a row to buy, also where it only seasons or is used "to taste", then with the amount the picks
+  give, if any. Nothing puts it on the list of a week whose picks do not use it.
+- A row and a seasoning say what is set in `always`, null when the rule decides. A ticked row stays a row and stays ticked,
+  and is where it is set once un-ticked.
+- Setting a food that was put on this week's list as to buy to always at home takes that back, so it goes home at once; it
+  can be put on the list again. Setting it to always buy leaves that as it is, so clearing the setting later the same week
+  brings back the row that was added.
+- It is the account's own, in its own table (`shoppingAlways`, version 43 of the database, `42.sqm`), removed with the
+  account and with the food, and not a field of the ingredient: an app that saves the ingredient without knowing of it
+  leaves it as it was.
+- An ingredient with `isStaple`, which no screen sets, is always at home while nothing is set for it. It used to be left off
+  the list and named in `staples`, which is now always empty. Clearing the setting takes `isStaple` off too.
+- Water is on no list whatever is set, so setting it is a 409. Salt can be set as any food.
+
 The Shopping tab shows these foods in a card "Probably at home" after the stores' cards, closed at first: how many there are
 and their names, so that the cupboard can be checked without opening it. Open, it has a line per food, in walking order (the
 seasonings after the spices, as the list does not say their section), with its amount and "Add", which moves it to its store's
@@ -1421,6 +1441,10 @@ Routes, each answering the `WeekShopping`:
 - `PUT /api/shopping/{weekStart}/to-buy/{ingredientId}` puts the food on the list as to buy; once more changes nothing. A
   food that is neither a row of what the picks need nor in `seasonings` is a 409.
 - `DELETE /api/shopping/{weekStart}/to-buy/{ingredientId}` undoes it; one not put there changes nothing.
+- `PUT /api/shopping/{weekStart}/always/{ingredientId}` with a `ShoppingAlwaysInput` (`{"always": "AT_HOME"}` or
+  `{"always": "BUY"}`) sets the food for every week, in place of what was set before; also a food no pick uses now. Another
+  value is a 400, water a 409.
+- `DELETE /api/shopping/{weekStart}/always/{ingredientId}` leaves it to the rule again; one with nothing set changes nothing.
 
 404 for an ingredient not in the account, 400 for an id that is no number or a week that is no Monday.
 
@@ -2092,7 +2116,7 @@ which orders the shopping list; `PUT /api/ingredients/{id}/section` corrects one
 (links from recipe ingredient texts to catalogue ingredients), `/api/profile` (body data, daily targets and the portion
 range; see "Portion per meal"), `/api/shops` (the stores the account shops at; only their offers count for costs, picks
 and the list), `/api/shopping/{weekStart}` (the shopping list of the picks with its ticks, own items, suggestions to
-stock up, foods to buy though probably at home and the products taken for its foods, see "The shopping list of the picks"), `/api/diary` and `/api/combos` (what was eaten, see "The diary"),
+stock up, foods to buy though probably at home, foods always at home or always to buy and the products taken for its foods, see "The shopping list of the picks"), `/api/diary` and `/api/combos` (what was eaten, see "The diary"),
 `/api/diary/week/{date}` (a week for Progress),
 `/api/notifications` (the weigh-in that is due, see "Android app", "Notifications"),
 `/api/weights` (weight log, trend and target suggestion; the newest weighing is the profile's weight, so the targets follow it:

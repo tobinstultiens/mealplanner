@@ -25,6 +25,11 @@ import kotlinx.serialization.Serializable
  * (`PUT .../product/{ingredientId}`) and `DELETE .../product/{ingredientId}` clears it, each answering the list. It is kept
  * with the food for every week, and its row names it ([ShoppingRow.product]).
  *
+ * A food can be set to be always at home or always to buy (issue 784), whatever its amount: a [ShoppingAlwaysInput] sets or
+ * changes it (`PUT .../always/{ingredientId}`) and `DELETE .../always/{ingredientId}` leaves it to the rule again, each
+ * answering the list. It is kept for every week, and the food's row or seasoning says it ([ShoppingRow.always],
+ * [ShoppingSeasoning.always]).
+ *
  * It took the place of the list of the plan's days, which issue 479 removed. Its ticks and own items are kept where that
  * list kept them, so a row ticked there was still ticked here for the same week.
  */
@@ -32,7 +37,10 @@ import kotlinx.serialization.Serializable
 data class WeekShopping(
     val weekStart: String,
     val groups: List<ShoppingGroup>,
-    /** Names of staples the picks use, as a reminder to check the cupboard: they are never rows. */
+    /**
+     * Always empty since issue 784, and kept for the installed apps: a staple ([Ingredient.isStaple]) is always at home
+     * ([ShoppingAlways.AT_HOME]), so it is a row or a seasoning that says so.
+     */
     val staples: List<String> = emptyList(),
     /** Seasoning and garnish the picks use "to taste", without an amount. */
     val toTaste: List<String> = emptyList(),
@@ -51,15 +59,32 @@ data class WeekShopping(
     val productsPrice: Double = 0.0,
     /**
      * The foods the picks use that only season (garam masala, baking powder, salt or a pinch of pepper without an amount),
-     * in walking order: probably at home, and no row unless put on the list as to buy or ticked off. Not among them are a
-     * food that has a row, water, a fresh food "to taste" (parsley to garnish) and a line linked to no food.
+     * in walking order: probably at home, and no row unless put on the list as to buy, always to buy or ticked off. Not
+     * among them are a food that has a row, water, a fresh food "to taste" (parsley to garnish) unless it is always at home,
+     * and a line linked to no food.
      */
     val seasonings: List<ShoppingSeasoning> = emptyList(),
 )
 
-/** A food of the account's catalogue ([ingredientId], [name]) that only seasons the picks titled [recipes] ([WeekShopping.seasonings]). */
+/**
+ * A food of the account's catalogue ([ingredientId], [name]) that only seasons the picks titled [recipes]
+ * ([WeekShopping.seasonings]). [always] is what is set for it: [ShoppingAlways.AT_HOME], or null when the rule put it here.
+ */
 @Serializable
-data class ShoppingSeasoning(val ingredientId: Long, val name: String, val recipes: List<String> = emptyList())
+data class ShoppingSeasoning(
+    val ingredientId: Long,
+    val name: String,
+    val recipes: List<String> = emptyList(),
+    val always: ShoppingAlways? = null,
+)
+
+/** What an account set for a food, on every week's list and whatever the amount (issue 784): it always has it at home, or always buys it. */
+@Serializable
+enum class ShoppingAlways { AT_HOME, BUY }
+
+/** `PUT /api/shopping/{weekStart}/always/{ingredientId}`: what to set for the food (issue 784); `DELETE` there leaves it to the rule again. */
+@Serializable
+data class ShoppingAlwaysInput(val always: ShoppingAlways)
 
 /**
  * The rows of a [WeekShopping] to buy at one [store]: those whose [ShoppingRow.offer] is that store's, and those whose
@@ -141,12 +166,15 @@ data class ShoppingRow(
      * [dev.tobins.mealplanner.shopping.ProbablyAtHome]). It is in its group all the same, so that an app that does not know
      * this field shows it as before. Never for a ticked row, one put on the list as to buy, an own item, a line linked to
      * no food, a row no pick needs any more, or one without [grams], except Salt, which is at home whatever its amount.
+     * What is set for the food ([always]) goes before that: always at home it is true whatever the amount, also without
+     * one, and always to buy it is false.
      */
     val atHome: Boolean = false,
     /**
      * True for a row that is one to buy only because the account put it on the list as to buy (`PUT .../to-buy/{ingredientId}`):
      * undoing that (`DELETE`) makes it [atHome] again, or takes it off the rows to [WeekShopping.seasonings]. So not for a
-     * ticked row, nor for one the picks have come to need so much of that it is to buy anyway. Never together with [atHome].
+     * ticked row, nor for one that is to buy anyway: the picks have come to need so much of it, or it is always to buy
+     * ([always]). Never together with [atHome].
      */
     val addedToBuy: Boolean = false,
     /**
@@ -173,6 +201,12 @@ data class ShoppingRow(
      * weight is not known whole and the amounts are not all volumes, and for meat and fish.
      */
     val neededMillilitres: Double? = null,
+    /**
+     * What the account set for the row's food for every week (issue 784); null when nothing is set and the rule decides, and
+     * for an own item and a line linked to no food. It says what is set and not where the row is: a ticked row, and one put
+     * on this week's list as to buy ([addedToBuy]), are not at home though the food is set to be always there.
+     */
+    val always: ShoppingAlways? = null,
 )
 
 /**

@@ -1,5 +1,7 @@
 package dev.tobins.mealplanner.server.shopping
 
+import dev.tobins.mealplanner.api.ShoppingAlways
+import dev.tobins.mealplanner.api.ShoppingAlwaysInput
 import dev.tobins.mealplanner.api.ShoppingCheck
 import dev.tobins.mealplanner.api.ShoppingExtraInput
 import dev.tobins.mealplanner.api.ShoppingProductInput
@@ -15,8 +17,9 @@ import dev.tobins.mealplanner.server.recipes.parseWeek
  * The changes of the list of the week's picks (issue 474), each answering it ([WeekShoppingView]): ticking a row off and
  * on, ticking one again for what the picks need now, and adding and deleting own items ([Ticking.insertTick] stores what a
  * tick remembers, [OwnItems] the own items). And putting a suggestion to stock up on the list, or dismissing it for the
- * week ([EatenOften], issue 475), putting a food that is probably at home on the list as to buy, and back (issue 782), and
- * choosing or clearing the product taken for a food ([ChosenProducts], issue 711).
+ * week ([EatenOften], issue 475), putting a food that is probably at home on the list as to buy, and back (issue 782),
+ * choosing or clearing the product taken for a food ([ChosenProducts], issue 711), and setting that a food is always at home
+ * or always to buy, or leaving it to the rule again ([AlwaysChoices], issue 784).
  */
 class WeekShoppingChanges(
     private val store: ShoppingStore,
@@ -25,6 +28,7 @@ class WeekShoppingChanges(
     private val ownItems: OwnItems,
     private val ingredients: Catalogue,
     private val products: ChosenProducts,
+    private val always: AlwaysChoices,
 ) {
     /**
      * Ticks a row off, or back on. A row of what the picks need remembers what it says as it is ticked and what its offer
@@ -120,7 +124,7 @@ class WeekShoppingChanges(
      * Puts ingredient [ingredientId], probably at home, on the list of the week starting [weekStart] as to buy (issue 782):
      * a row as any other, that week only, as it is kept with the week's ticks ([ShoppingKey.ToBuy]). Once more changes
      * nothing. An ingredient that is not the account's is a 404; one that is neither a row of what the picks need nor among
-     * the foods that only season (no pick uses it, or it is water or a staple) a 409, as there is nothing to make a row of.
+     * the foods that only season (no pick uses it, or it is water) a 409, as there is nothing to make a row of.
      */
     fun putToBuy(weekStart: String, ingredientId: Long): WeekShopping {
         val start = parseWeek(weekStart)
@@ -135,7 +139,7 @@ class WeekShoppingChanges(
     }
 
     /**
-     * Undoes [putToBuy]: the food is probably at home again when the picks still need as little of it. One not put on the
+     * Undoes [putToBuy]: the food is at home again when it always is or the picks still need as little of it. One not put on the
      * list changes nothing, also when no pick uses it any more; an ingredient that is not the account's is a 404.
      */
     fun undoToBuy(weekStart: String, ingredientId: Long): WeekShopping {
@@ -161,6 +165,28 @@ class WeekShoppingChanges(
     fun clearProduct(weekStart: String, ingredientId: Long): WeekShopping {
         val start = parseWeek(weekStart)
         products.clear(ingredientId)
+        return view.get(start)
+    }
+
+    /**
+     * Sets food [ingredientId] to [input]'s always at home or always to buy from now on, every week ([AlwaysChoices.set]).
+     * Set to always at home, it is no longer to buy in the week starting [weekStart] either ([putToBuy]): who sets it on a
+     * row put there sees it go home at once, and can put it back. Only as the setting changes, so a request sent twice does
+     * not undo what was put on the list in between.
+     */
+    fun setAlways(weekStart: String, ingredientId: Long, input: ShoppingAlwaysInput): WeekShopping {
+        val start = parseWeek(weekStart)
+        store.writing {
+            val changed = always.set(ingredientId, input.always)
+            if (changed && input.always == ShoppingAlways.AT_HOME) store.deleteCheck(start, ShoppingKey.ToBuy(ingredientId))
+        }
+        return view.get(start)
+    }
+
+    /** Leaves food [ingredientId] to the rule again ([AlwaysChoices.clear]); answers the list of the week starting [weekStart]. */
+    fun clearAlways(weekStart: String, ingredientId: Long): WeekShopping {
+        val start = parseWeek(weekStart)
+        always.clear(ingredientId)
         return view.get(start)
     }
 }

@@ -14,8 +14,8 @@ private const val SHOPS_KEY = "shops"
 /**
  * What the shopping list's rules read and write in the database for one account (`Shopping.sq`): the ticks of a
  * week's list (`shoppingCheck`, dismissed suggestions to stock up and foods to buy though probably at home among them), the account's own items
- * (`shoppingExtra`) and the products it takes for its foods (`shoppingProduct`, with what the shared stored products say
- * of them), and which stores the account shops at among its other small settings (`userMeta`, so no table changes for
+ * (`shoppingExtra`), the products it takes for its foods (`shoppingProduct`, with what the shared stored products say
+ * of them) and the foods it always has at home or always buys (`shoppingAlways`), and which stores the account shops at among its other small settings (`userMeta`, so no table changes for
  * it). Rows in, values out, and no rule of what may change. It is built for the account [userId], so a
  * caller never names one, and every query it runs is of that account only. The rules ([WeekShoppingView], [Ticking],
  * [OwnItems], [ShopChoice], ...) call it and no query.
@@ -97,6 +97,17 @@ class ShoppingStore(private val db: Database, private val userId: Long) {
 
     /** Clears the product chosen for food [ingredientId]; gives how many were deleted, 0 or 1. */
     fun deleteChosenProduct(ingredientId: Long): Long = q.deleteChosenProduct(userId, ingredientId).value
+
+    /** What the account set for its foods for every week, by ingredient id, as stored (names, not parsed here). */
+    fun always(): Map<Long, String> = q.selectAlways(userId).executeAsList().associate { it.ingredientId to it.always }
+
+    /** Keeps [always] for food [ingredientId], in place of what was set before. */
+    fun putAlways(ingredientId: Long, always: String) {
+        q.upsertAlways(userId, ingredientId, always)
+    }
+
+    /** Clears what is set for food [ingredientId]; gives how many were deleted, 0 or 1. */
+    fun deleteAlways(ingredientId: Long): Long = q.deleteAlways(userId, ingredientId).value
 
     /** The names of the stores the account shops at, as stored, those this version does not know among them; null when never chosen. */
     fun shopNames(): List<String>? =

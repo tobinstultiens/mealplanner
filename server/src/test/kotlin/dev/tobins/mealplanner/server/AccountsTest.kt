@@ -74,6 +74,8 @@ import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.api.SectionChoice
 import dev.tobins.mealplanner.api.Sex
+import dev.tobins.mealplanner.api.ShoppingAlways
+import dev.tobins.mealplanner.api.ShoppingAlwaysInput
 import dev.tobins.mealplanner.api.ShoppingCheck
 import dev.tobins.mealplanner.api.ShoppingExtraInput
 import dev.tobins.mealplanner.api.ShoppingRowKey
@@ -608,6 +610,52 @@ class AccountsTest {
         for (id in hers) assertEquals(HttpStatusCode.NotFound, bob.delete("/api/shopping/$week/to-buy/$id").status)
         for (id in his) assertEquals(HttpStatusCode.OK, bob.delete("/api/shopping/$week/to-buy/$id").status)
         assertEquals(added, alice.list())
+    }
+
+    /**
+     * Issue 784: that a food is always at home or always to buy is set for the account's own foods alone. Another account
+     * neither sees it on its list nor sets, changes or clears it, not even naming the food's id, and the same food of its
+     * own goes by the rule still. That it goes with its account is in `MigrationTest`
+     * (`aVersionFortyTwoDatabaseKeepsEveryRowAndHasNothingSetForItsFoodsYet`).
+     */
+    @Test
+    fun whatAnotherAccountSetForItsFoodsIsNeitherShownNorChanged() = testApplication {
+        pickServer()
+        val week = PICK_WEEK
+        suspend fun HttpClient.list() = get("/api/shopping/$week").body<WeekShopping>()
+        suspend fun HttpClient.set(food: Long, always: ShoppingAlways) = put("/api/shopping/$week/always/$food") { setBody(ShoppingAlwaysInput(always)) }.status
+        fun WeekShopping.said() = groups.flatMap { it.rows }.associate { it.name to (it.always to it.atHome) } + seasonings.associate { it.name to (it.always to true) }
+        // Each has 300 g of leek, to buy by the rule, and a spice, at home by the rule, on the week's list.
+        val accounts = listOf("alice", "bob").map { name ->
+            val http = pickClient(name)
+            val foods = listOf(IngredientInput("Leek"), IngredientInput("Ras el hanout", negligible = true))
+                .map { http.post("/api/ingredients") { setBody(it) }.body<Ingredient>().id }
+            http.pick(http.newRecipe("Curry", 1, "300 | g | leek\n1 | g | ras el hanout").id, 1)
+            http to foods
+        }
+        val (alice, hers) = accounts[0]
+        val (bob, his) = accounts[1]
+        val byTheRule = mapOf("Leek" to (null to false), "Ras el hanout" to (null to true))
+        assertEquals(byTheRule, alice.list().said())
+
+        assertEquals(HttpStatusCode.OK, alice.set(hers[0], ShoppingAlways.AT_HOME))
+        assertEquals(HttpStatusCode.OK, alice.set(hers[1], ShoppingAlways.BUY))
+        val set = alice.list()
+        assertEquals(mapOf("Leek" to (ShoppingAlways.AT_HOME to true), "Ras el hanout" to (ShoppingAlways.BUY to false)), set.said())
+        assertEquals(byTheRule, bob.list().said(), "what she set is not on his list")
+
+        for (id in hers) {
+            for (always in ShoppingAlways.entries) assertEquals(HttpStatusCode.NotFound, bob.set(id, always))
+            assertEquals(HttpStatusCode.NotFound, bob.delete("/api/shopping/$week/always/$id").status)
+            assertEquals(HttpStatusCode.Unauthorized, client.delete("/api/shopping/$week/always/$id").status)
+        }
+        assertEquals(set, alice.list())
+
+        // What he sets for his own foods is his alone, and clearing it leaves hers.
+        assertEquals(HttpStatusCode.OK, bob.set(his[0], ShoppingAlways.BUY))
+        assertEquals(ShoppingAlways.BUY to false, bob.list().said()["Leek"])
+        for (id in his) assertEquals(HttpStatusCode.OK, bob.delete("/api/shopping/$week/always/$id").status)
+        assertEquals(byTheRule to set, bob.list().said() to alice.list())
     }
 
     /**

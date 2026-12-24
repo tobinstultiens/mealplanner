@@ -156,6 +156,15 @@ class Catalogue(private val store: IngredientStore, private val foods: NevoFoods
         store.setSection(id, section)
     }
 
+    /** The ids of the ingredients marked as a staple ([Ingredient.isStaple]), which the shopping list takes as always at home. */
+    fun staples(): Set<Long> = store.staples().toSet()
+
+    /** Takes the mark of a staple off ingredient [id]; one without it stays as it is. */
+    fun clearStaple(id: Long): Unit = store.writing {
+        requireIngredient(id)
+        store.clearStaple(id)
+    }
+
     private fun requireIngredient(id: Long) =
         store.ingredient(id) ?: throw NotFoundException("No ingredient with id $id")
 
