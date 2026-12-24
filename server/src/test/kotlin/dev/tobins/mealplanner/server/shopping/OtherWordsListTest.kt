@@ -45,6 +45,8 @@ class OtherWordsListTest {
 
         assertEquals("i${lime.id}" to "Lime", row.key to row.name)
         assertEquals(2.0 to 120.0, row.pieces to row.grams)
+        // "Lime, 2": a bare count, as the limes of the line that says so.
+        assertEquals(true to null, row.allPieces to row.measure)
         assertEquals(listOf("Salsa", "Curry"), row.recipes)
     }
 

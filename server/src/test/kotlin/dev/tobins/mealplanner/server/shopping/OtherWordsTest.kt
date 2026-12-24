@@ -2,6 +2,7 @@ package dev.tobins.mealplanner.server.shopping
 
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.RecipeLineInput
+import dev.tobins.mealplanner.api.ShoppingMeasure
 import dev.tobins.mealplanner.recipes.HugoRecipeParser
 import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.recipes.PlainLines
@@ -98,17 +99,38 @@ class OtherWordsTest {
     /** [written] as the editor saves a row with all of it in the text. */
     private fun typed(written: String) = checkNotNull(RecipeLineInput(text = written).toIngredientLine())
 
-    /** The rows a recipe of [lines] gives, each as its food, its count and what else it says. */
-    private fun rows(lines: List<IngredientLine>) = shoppingNeeds(
-        listOf(PlannedRecipe(1, "Salsa", 1.0)),
-        mapOf(1L to RecipeLines(1, lines.map { it to find(it) })),
+    /** What a row says of its need, as far as its words go by it (issue 793). */
+    private data class Said(
+        val food: String,
+        val pieces: Double,
+        val otherAmounts: List<String> = emptyList(),
+        /** Whether the row is its count alone ("Lime, 2"). */
+        val allPieces: Boolean = true,
+        val measure: ShoppingMeasure? = null,
+    )
+
+    private fun said(need: ShoppingNeed) = Said(need.name, need.pieces, need.otherAmounts, need.allPieces, need.measure)
+
+    /** The needs of one recipe per list of [recipes]. */
+    private fun needs(vararg recipes: List<IngredientLine>) = shoppingNeeds(
+        recipes.indices.map { PlannedRecipe(it.toLong(), "R$it", 1.0) },
+        recipes.indices.associate { i -> i.toLong() to RecipeLines(1, recipes[i].map { it to find(it) }) },
         emptyMap(),
         ::find,
-    ).needs.map { Triple(it.name, it.pieces, it.otherAmounts) }
+    ).needs
 
-    private fun whole(food: String, amount: Double) = Triple(food, amount, emptyList<String>())
+    private fun rows(lines: List<IngredientLine>) = needs(lines).map(::said)
 
-    private fun part(food: String, amount: Double, measure: String) = Triple(food, amount, listOf("1 $measure"))
+    private fun whole(food: String, amount: Double) = Said(food, amount)
+
+    /** A knob or a bunch is said by its word; a piece counts as a bare one, as "1 piece" of a food does. */
+    private fun part(food: String, amount: Double, measure: String) = Said(
+        food,
+        amount,
+        listOf("1 $measure"),
+        allPieces = measure == "piece",
+        measure = if (measure == "piece") null else ShoppingMeasure(amount, measure),
+    )
 
     @Test
     fun aWrittenLineCountsForItsFoodPastedAndTyped() {
@@ -144,6 +166,24 @@ class OtherWordsTest {
     }
 
     @Test
+    fun aReadLineAndAPlainLimeOfAnotherRecipeAreACountOfLimes() {
+        listOf(pasted("1 lime"), checkNotNull(parser.line(1.0, "lime", "", null))).forEach { plain ->
+            val need = needs(listOf(pasted("juice of 1 lime")), listOf(plain)).single()
+
+            assertEquals(2.0 to true, need.pieces to need.allPieces)
+            assertNull(need.measure)
+        }
+    }
+
+    @Test
+    fun aKnobAndABunchNextToAPlainOneAreNoBareCount() {
+        val need = needs(listOf(typed("1-inch knob of ginger")), listOf(checkNotNull(parser.line(1.0, "ginger", "", null)))).single()
+
+        assertEquals(false to null, need.allPieces to need.measure)
+        assertEquals(listOf("1 knob"), need.otherAmounts)
+    }
+
+    @Test
     fun countedWhitesAndTheYolksOfEggsAreTheSameEggs() {
         assertEquals(listOf(whole("egg", 2.0)), rows(listOf(pasted("2 egg whites"), pasted("egg yolk of 2 eggs"))))
     }
@@ -158,7 +198,7 @@ class OtherWordsTest {
         // The line of no known food and the plain lime stay; of the parts, the two juices need most.
         assertEquals(listOf(lines.last().first to null, plain), read.dropLast(1))
         assertEquals(lime to 2.0, read.last().let { it.second to it.first.amount })
-        val need = shoppingNeeds(listOf(PlannedRecipe(1, "Salsa", 1.0)), mapOf(1L to RecipeLines(1, read)), emptyMap())
+        val need = shoppingNeeds(listOf(PlannedRecipe(1, "Salsa", 1.0)), mapOf(1L to RecipeLines(1, read)), emptyMap()) { asked -> lime.takeIf { asked.ingredientText == "lime" } }
             .needs.single { it.ingredient == lime }
         assertEquals(3.0 to true, need.pieces to need.allPieces)
     }
