@@ -92,6 +92,21 @@ class ShoppingNeedsTest {
     }
 
     @Test
+    fun aPartWithoutAWeightCostsNothingByTheKiloAloneOrBesideAWeighedLine() {
+        val cucumber = Ingredient(8, "Cucumber", null, 350.0, null, null, null, isStaple = false)
+        val slices = count(10.0, "piece", "cucumber slices")
+        for (lines in listOf(listOf(slices), listOf(grams(200.0, "cucumber"), slices))) {
+            val need = need(cucumber, ShopSection.FRUIT_VEG, *lines.toTypedArray())
+
+            val item = need.toItem(need.key, checked = false, offers = emptyList(), productImage = null, perKg = 3.0)
+
+            assertNull(item.regularPrice)
+            assertNull(item.grams)
+            assertEquals(listOf("20 slices"), item.otherAmounts)
+        }
+    }
+
+    @Test
     fun meatAndFishAreAskedForByWeight() {
         val ham = Ingredient(7, "Ham", null, 20.0, null, null, null, isStaple = false)
 

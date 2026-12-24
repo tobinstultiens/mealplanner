@@ -4,6 +4,13 @@ package dev.tobins.mealplanner.shopping
 const val MILLILITRES = "ml"
 
 /**
+ * The name the editor of a food gives the portion of a product sold one by one, in the app's two languages. The shopping
+ * list reads a count in it as a count of whole ones (issue 799).
+ */
+const val ITEM_PORTION_ENGLISH = "item"
+const val ITEM_PORTION_DUTCH = "los stuk"
+
+/**
  * A container or a part of a food that a shopping list asks for by its count (issue 793): nobody asks for 20 g of garlic,
  * but for 5 cloves. [words] are the ways recipes write it, in English and Dutch. Apart from the unit table and the
  * parser, which these do not change: a line is read, weighed and priced as before.
