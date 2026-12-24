@@ -156,11 +156,34 @@ data class ShoppingRow(
      */
     val pickUp: ShoppingPacks? = null,
     /**
-     * True when every amount of the row counts whole ones of the food ("2 onions", not "200 g" or "3 cloves"), so that
-     * [pieces] alone says all that is needed ([dev.tobins.mealplanner.shopping.saysPiecesAlone]).
+     * True when every amount of the row is a bare count of the food ("2 onions", "2 stuks", "2 large"; not "200 g",
+     * "3 cloves", "2 cans" or "2 handvol"), so that [pieces] alone says all that is needed ([dev.tobins.mealplanner.shopping.saysPiecesAlone]).
      */
     val allPieces: Boolean = false,
+    /**
+     * What all the amounts of the row have in common besides their weight (issue 793): a count in one kind of container or
+     * part, or a volume. Null when the amounts differ in that, when one of them has none ("to taste"), and for meat and
+     * fish, which are asked for by weight.
+     */
+    val measure: ShoppingMeasure? = null,
+    /**
+     * What the row's amount takes of its pack, in millilitres and not rounded, when that pack's size is a volume: the
+     * taken product's, else that of [pickUp]. However the recipes write it: what is not measured by volume is converted at
+     * the density the packs were counted with, which an app does not have. Null for another pack, without one, when the
+     * weight is not known whole and the amounts are not all volumes, and for meat and fish.
+     */
+    val neededMillilitres: Double? = null,
 )
+
+/**
+ * [amount] of [unit], not rounded: millilitres ([dev.tobins.mealplanner.shopping.MILLILITRES]), or a count of the
+ * [dev.tobins.mealplanner.shopping.BuyingUnit] with that key, or, with [asWritten], of a word the server does not know, to
+ * be said as it stands. [drink] is true for a volume of what one buys by the volume,
+ * which is then said so also without a pack. An app that does not know a unit that is not [asWritten] says the row
+ * without it.
+ */
+@Serializable
+data class ShoppingMeasure(val amount: Double = 0.0, val unit: String = "", val drink: Boolean = false, val asWritten: Boolean = false)
 
 /** [count] packs of [size], the pack's size as the store writes it ("250 g", "6 stuks"): what to pick up for a row. */
 @Serializable

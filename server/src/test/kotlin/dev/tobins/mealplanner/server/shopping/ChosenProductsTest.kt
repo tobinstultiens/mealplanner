@@ -224,7 +224,7 @@ class ChosenProductsTest {
         // What can't be compared costs one pack, and says so: a row in bags, and a pack without a size.
         val inBags = need(pieces = 2.0).also {
             it.addOther("bag", 2.0)
-            it.addOtherThanPieces()
+            it.addOtherThanBare(countsPacks = false)
         }
         assertEquals(null to 2.0, product("8 stuks", pieces = 8).packsAndPrice(inBags))
         assertEquals(null to 2.0, product(null).packsAndPrice(need(grams = 500.0)))
@@ -232,11 +232,11 @@ class ChosenProductsTest {
         val inStuks = need(pieces = 10.0).also { it.addOther("piece", 10.0) }
         assertEquals(2 to 4.0, product("8 stuks", pieces = 8).packsAndPrice(inStuks))
         // Cloves or slices are no pieces of a pack, nor are pieces that are only part of the amount.
-        val cloves = need(grams = 50.0, pieces = 10.0).also { it.addOtherThanPieces() }
+        val cloves = need(grams = 50.0, pieces = 10.0).also { it.addOtherThanBare(countsPacks = false) }
         assertEquals(null to 2.0, product(null, pieces = 8).packsAndPrice(cloves))
         val partlyByWeight = need(grams = 200.0, pieces = 10.0).also {
             it.gramsKnown = false
-            it.addOtherThanPieces()
+            it.addOtherThanBare(countsPacks = false)
         }
         assertEquals(null to 2.0, product("8 stuks", pieces = 8).packsAndPrice(partlyByWeight))
         // A product without a price prices nothing.

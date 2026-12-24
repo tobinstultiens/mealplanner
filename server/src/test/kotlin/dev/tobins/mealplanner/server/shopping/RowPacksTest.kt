@@ -5,6 +5,9 @@ import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.api.PackSize
+import dev.tobins.mealplanner.api.RecipeLineInput
+import dev.tobins.mealplanner.api.RecipeInput
+import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.SectionChoice
 import dev.tobins.mealplanner.api.ShoppingExtraInput
 import dev.tobins.mealplanner.api.ShoppingPacks
@@ -64,6 +67,33 @@ class RowPacksTest {
         assertEquals(ShoppingPacks(3, "200 g"), http.row("Butter").pickUp)
     }
 
+    /** Issue 793: the app has no density, so the server says what a row takes of a pack sold by volume. */
+    @Test
+    fun whatARowTakesOfAPackSoldByVolumeIsSaidInMillilitresAtTheDensityThePacksAreCountedWith() = testApplication {
+        val db = Database(pickServer())
+        val http = pickClient("alice")
+        val milk = http.food("Milk", gramsPerMl = 1.03)
+        http.food("Stock")
+        http.food("Flour")
+        db.price("Milk", "1 l")
+        db.price("Stock", "340 ml")
+        db.price("Flour", "1 kg")
+        http.pick(http.newRecipe("Soup", 1, "103 | g | milk\n250 | g | stock\n300 | g | flour").id, 1)
+
+        assertEquals(100.0, http.row("Milk").neededMillilitres!!, 1e-9)
+        assertEquals(250.0, http.row("Stock").neededMillilitres!!, 1e-9, "1 g/ml without a density")
+        assertNull(http.row("Flour").neededMillilitres, "sold by weight")
+
+        // The product's pack weighs 1050 g by the store, and its packs are counted with that.
+        val products = ProductSearchStore(db)
+        products.replaceSearch(Store.JUMBO, "melk", LISTED, listOf("M1"))
+        val values = ProductValues(FoodBasis.PER_100_ML, Nutrition(47.0, 3.4, null, null, null, null, null, null), Pieces(PackSize(grams = 1050.0)))
+        products.replaceProduct(Store.JUMBO, StoreListing("M1", "Jumbo Milk", packSize = "1 l", priceEur = 1.2), values, LISTED)
+        val taken = answer(http.put("/api/shopping/$PICK_WEEK/product/${milk.id}") { setBody(ShoppingProductInput(Store.JUMBO, "M1")) }, HttpStatusCode.OK)
+
+        assertEquals(103.0 / 1050 * 1000, taken.body<WeekShopping>().row("Milk").neededMillilitres!!, 1e-9)
+    }
+
     @Test
     fun anOfferThatNamesNoOneSizeLeavesItToTheRegularPackOfItsOwnStoreOnly() = testApplication {
         val db = Database(pickServer())
@@ -118,6 +148,56 @@ class RowPacksTest {
             rows.associate { it.name to it.pickUp },
         )
         assertEquals(listOf(null), http.list().rows().filter { it.key.startsWith("x") }.map { it.pickUp }, "an own item has no amount")
+    }
+
+    /** Issue 793: from the recipe's lines, in spellings the parser reads as the food itself, to what the app is sent. */
+    @Test
+    fun twoClovesOrSprigsAreNoTwoPiecesOfAPack() = testApplication {
+        val db = Database(pickServer())
+        val http = pickClient("alice")
+        val foods = listOf("Garlic", "Shallot", "Parsley", "Celery", "Lime")
+        val ids = foods.associateWith { name ->
+            db.price(name, "3 stuks")
+            http.food(name).also { http.put("/api/ingredients/${it.id}/section") { setBody(SectionChoice("FRUIT_VEG")) } }.id
+        }
+        // Lines saved with their food, as the editor saves them: read as text alone, "tenen" would be looked up as the food.
+        val written = listOf("tenen" to "Garlic", "teen" to "Shallot", "handvol" to "Parsley", "florps" to "Celery", "stuks" to "Lime")
+        val lines = written.map { (unit, name) -> RecipeLineInput(if (unit == "teen") 1.0 else 2.0, unit, name.lowercase(), ids.getValue(name)) }
+        val recipe = answer(http.post("/api/recipes") { setBody(RecipeInput("Sauce", 1, instructions = "Cook.", lines = lines)) }, HttpStatusCode.Created)
+        http.pick(recipe.body<RecipeDetail>().summary.id, 1)
+
+        fun said(row: ShoppingRow) = listOf(row.measure?.let { it.amount to it.unit }, row.pieces, row.allPieces, row.pickUp)
+        val rows = http.list().rows().associateBy { it.name }
+        assertEquals(listOf(2.0 to "clove", 2.0, false, null), said(rows.getValue("Garlic")))
+        assertEquals(listOf(1.0 to "clove", 1.0, false, null), said(rows.getValue("Shallot")))
+        assertEquals(listOf(2.0 to "handful", 2.0, false, null), said(rows.getValue("Parsley")))
+        assertEquals(listOf(2.0 to "florps", 2.0, false, null), said(rows.getValue("Celery")))
+        assertEquals(listOf(null, 2.0, true, ShoppingPacks(1, "3 stuks")), said(rows.getValue("Lime")))
+
+        // Nor does a product taken for the food count them: one pack, and how many it takes is not known.
+        val products = ProductSearchStore(db)
+        products.replaceSearch(Store.JUMBO, "knoflook", LISTED, listOf("G1"))
+        val values = ProductValues(FoodBasis.PER_100_G, Nutrition(130.0, 6.0, null, null, null, null, null, null), Pieces(PackSize(grams = 150.0)))
+        products.replaceProduct(Store.JUMBO, StoreListing("G1", "Jumbo Garlic", packSize = "3 stuks", priceEur = 1.0), values, LISTED)
+        val input = ShoppingProductInput(Store.JUMBO, "G1")
+        val taken = answer(http.put("/api/shopping/$PICK_WEEK/product/${ids.getValue("Garlic")}") { setBody(input) }, HttpStatusCode.OK)
+        assertNull(taken.body<WeekShopping>().row("Garlic").product?.packs)
+    }
+
+    @Test
+    fun containersOfAFoodSoldInPiecesStillCountItsPacks() = testApplication {
+        val db = Database(pickServer())
+        val http = pickClient("alice")
+        val food = http.food("Sardines")
+        db.price("Sardines", "3 stuks")
+        val line = RecipeLineInput(4.0, "cans", "sardines", food.id)
+        val recipe = answer(http.post("/api/recipes") { setBody(RecipeInput("Toast", 1, instructions = "Cook.", lines = listOf(line))) }, HttpStatusCode.Created)
+        http.pick(recipe.body<RecipeDetail>().summary.id, 1)
+
+        val sardines = http.row("Sardines")
+        assertEquals(ShoppingPacks(2, "3 stuks"), sardines.pickUp)
+        assertEquals(listOf(false, 4.0), listOf(sardines.allPieces, sardines.pieces))
+        assertEquals(4.0 to "can", sardines.measure?.let { it.amount to it.unit })
     }
 
     @Test
@@ -200,8 +280,8 @@ class RowPacksTest {
     private fun Database.offer(store: String, title: String, size: String, deal: String = "25% korting") =
         offerQueries.insertOffer(store, title, deal, null, null, size, null, PICK_WEEK, "2026-11-22", null, null)
 
-    private suspend fun HttpClient.food(name: String): Ingredient =
-        answer(post("/api/ingredients") { setBody(IngredientInput(name)) }, HttpStatusCode.Created).body()
+    private suspend fun HttpClient.food(name: String, gramsPerMl: Double? = null): Ingredient =
+        answer(post("/api/ingredients") { setBody(IngredientInput(name, gramsPerMl = gramsPerMl)) }, HttpStatusCode.Created).body()
 
     private fun WeekShopping.rows(): List<ShoppingRow> = groups.flatMap { it.rows }
 

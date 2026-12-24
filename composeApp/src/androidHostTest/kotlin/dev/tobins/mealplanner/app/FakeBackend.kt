@@ -123,6 +123,9 @@ class FakeBackend(
      */
     internal var pinches = false
     internal var onlyPinches = false
+
+    /** The picks need what nobody asks for in grams (issue 793) instead: a tin, a drink, cloves and millilitres of milk. */
+    internal var buyingWords = false
     internal val toBuy: MutableSet<Long> = ConcurrentHashMap.newKeySet()
 
     /** The products taken for the foods on the shopping list (issue 683), by ingredient id; a test may set them before the list loads. */

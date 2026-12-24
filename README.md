@@ -1308,7 +1308,7 @@ The week's shopping list holds what the picks need (issue 474). It took the plac
 
 Routes, each answering the `WeekShopping` (`groups` of `ShoppingGroup`, each a `store` or null for "Any store", its
 `rows` of `ShoppingRow`, its `saving` and its `productsPrice`; `staples`, `toTaste`, `seasonings`, the list's `saving` and its
-`productsPrice`; a row's `pickUp`, see "What to pick up", `atHome`, see "What is probably at home", and `product`, see "The product taken for a food" below):
+`productsPrice`; a row's `pickUp`, `measure` and `neededMillilitres`, see "What to pick up", `atHome`, see "What is probably at home", and `product`, see "The product taken for a food" below):
 
 - `GET /api/shopping/{weekStart}`; a week is named by its Monday, any other date is a 400.
 - `PUT /api/shopping/{weekStart}` with a `ShoppingCheck` (`{"key": "i12", "checked": true}`, with `shown` for a tick sent
@@ -1333,23 +1333,44 @@ so do what a tick keeps and what an offer saves.
 - None when the pack can't be compared with the amount (weight with weight, a volume at the food's density, 1 g/ml without
   one; pieces with pieces for an amount counted in whole ones without a weight), and none for a row whose whole amount is not known in grams or
   pieces, such as one with an amount in bags.
-- `allPieces` says that every amount of the row counts whole ones of the food, not a weight, a clove or a slice. A line
-  counts whole ones with `stuks`, `piece`, `whole` or the food itself as its unit (`2 | onion`); a line with no unit at all
-  (`2 | | pepper`) does not.
+- `allPieces` says that every amount of the row is a bare count of the food: no unit but the food's own name or alias
+  (`2 | onion`), or a word that means whole ones (`stuks`, `piece`, `whole`, a size such as `large` or `middelgroot`). Any
+  other word is said with the count, known or not (issue 793: a list of words for parts is never complete). A line with no
+  unit at all (`2 | | pepper`) counts nothing. Packs counted in pieces are also counted from containers written in the
+  plural ("2 cans", as before), never from parts or from a word nobody knows.
+- `measure` (`ShoppingMeasure`: `amount`, not rounded, `unit`, `drink` and `asWritten`; issue 793) says what all of the row's amounts
+  have in common besides their weight: a count of one kind of container or part (`can`, `jar`, `bottle`, `pack`, `bag`,
+  `clove`, `slice`, `sprig`, `sheet`, `bunch`, `stalk`, `handful`, `pinch`, `stick`, `knob`, `leaf`, `tub`, `box`,
+  `carton`, `tube`; English and Dutch ways of writing one are the same, `shared`, `shopping/BuyingUnit.kt`), a count in a
+  word that is none of these, as the recipe writes it (`asWritten`: "2 florps"), or `ml` when every line measures by volume (spoons and cups too). None as soon
+  as one line differs or has no amount, and none in the meat and fish sections. `drink` is true for a volume in the drinks
+  section, and in the dairy section for a food with a label giving its values per 100 ml: NEVO gives milk per 100 g, which
+  does not say that it pours. It changes nothing in how a line is read, weighed or priced.
+  A count that could not be weighed in a word that is not the food itself is in `otherAmounts` ("2 handvol") and not in
+  `ownPieces`.
+
+- `neededMillilitres` (issue 793) is what the row's amount takes of its pack when the pack's size is a volume (the taken
+  product's, else the offer's or the regular price's), however the recipes write it, as the app has no density. Exact where
+  every line measures by volume; else the whole weight at the density the packs were counted with (the product's own pack
+  weight where the store gives one, else the food's density, 1 g/ml without one). None in the meat and fish sections.
 
 The app words a row by the first of these that holds (the rounding and the rule for pieces are in `shared`,
 `shopping/PickUp.kt`; the words in `composeApp`, `shopping/RowWords.kt`):
 
-1. Loose fruit and vegetables counted in whole ones say their pieces alone, rounded up: "Onion, 2".
+1. Loose fruit and vegetables counted bare say their pieces alone, rounded up: "Onion, 2".
 2. A row with a pack says the packs: "Butter, 1 × 250 g". A pack of one piece ("per stuk") is the count alone, and a size
    that counts several itself stands apart: "2 × (3 x 7 g)".
-3. Else the weight rounded up, to 10 g under 100 g, to 50 g under 1 kg and to 100 g above: "Tomato puree, 40 g". A row
+3. Else a count of a container or part in the app's language (a word nobody knows as written), rounded up: "Sweetcorn (canned), 1 can". Else a drink's
+   volume, rounded up by the steps of a weight below, from 1000 ml in l: "Red wine, 150 ml".
+4. Else the weight rounded up, to 10 g under 100 g, to 50 g under 1 kg and to 100 g above: "Tomato puree, 40 g". A row
    counted in whole ones says its count instead, with the weight beside it in the meat and fish sections. What could not be
    weighed keeps its words ("200 g + 1 bag").
 
-A row that says packs starts the line under it with what is needed: in pieces where the pack counts them and the row is
+A row that says packs starts the line under it with what is needed: in parts where the row counts them ("5 cloves
+needed" under "1 × 100 g"; a tin or jar is not said there, as the recipe's is not the store's pack), else in ml or l where
+the pack is sold by volume ("80 ml needed" under "1 × 1 l", `neededMillilitres`), else in pieces where the pack counts them and the row is
 counted in whole ones ("4 needed" under "1 × 6 stuks"), else the exact weight ("15 g needed"), or the pieces when there is
-no weight. It is left out when the packs hold just that (never said of a pack by volume, as the app has no density).
+no weight. It is left out when the packs hold just that (a pack by volume is compared by `neededMillilitres`, never by the weight).
 
 A row with a taken product is named by the product, with how many of its packs to take, also when that is one, and says
 its need the same way. Loose fruit and vegetables counted in whole ones always say their pieces there ("2 needed"). Where
@@ -1443,7 +1464,7 @@ follows the product, also when another product would be cheaper.
 - The row's price is counted from the product's pack as the price lookup reads a product's pack and as an offer's packs
   to buy are counted: the row's weight by the pack's weight (as the store gave it; else its volume at the food's density,
   1 g/ml without one; else read from the pack's text, pieces by the food's weight of one), else, for a row whose every
-  amount counts whole ones of the food (with `stuks`, `piece`, `whole` or the food itself as its unit; not a line with no
+  amount is a bare count or one of containers (see `allPieces` above; not a line with no
   unit at all), its pieces by the pack's pieces; rounded up to whole packs, times the pack's price. Where neither
   compares (a row with an amount in bags, or partly by weight and partly counted without a weight per piece; cloves or
   slices and a pack without a weight; a pack without a size) the row costs one pack and `packs` is null. A product
