@@ -1285,6 +1285,14 @@ The week's shopping list holds what the picks need (issue 474). It took the plac
   Water has no row. Nothing is taken off for what is at home, which the server does not know: a row of a little of a food
   that keeps says that it is probably at home (below, "What is probably at home"). What the account eats often is
   suggested to stock up on (below).
+- A line of no ingredient that says one of the account's foods in other words counts for that food, with the amount it
+  names (issue 785, `OtherWords.kt`): a part of a number of foods ("juice of 1 lime", "zest of 1 orange", "egg white
+  of 1 egg", "sap van 1 limoen", "eiwit van 1 ei"), a piece or bunch ("1-inch knob of ginger", "1 bunch scallion
+  whites") and whites ("egg whites"). A length is no count: "4 cm piece ginger" is one piece. The parts of a food in
+  one recipe come from the same ones (the juice and the zest of 1 lime are one lime); across recipes and next to "1
+  lime" the amounts add up. A food with the word in its own name ("lime juice") and a link for the line's text go
+  first. A line of two foods, of a weight or volume, or of a food the account does not have stays a row of its own.
+  Only the list reads a line so: nutrition, cost, what a pick's offers save and the texts to link do not.
 - A row whose ingredient has an offer this week at the account's stores, with a deal that can be valued, shows the best
   one (the same offer the picks name for it, `WeekOffers`; of two stores the one whose deal takes off the largest share)
   and is under that store; every other row is under "Any store", last. A row's saving is what the picks count for that
