@@ -282,9 +282,10 @@ internal fun FakeBackend.recipeDetail(id: Long) = RecipeDetail(
     problems = emptyList(),
 )
 
+/** A line of a linked ingredient, which weighs something as on the server: 100 g for each one counted. */
 internal fun FakeBackend.line(amount: Double?, unit: String?, dimension: Dimension?, item: String) = MappedLine(
     IngredientLine(amount, unit, dimension, if (dimension == Dimension.COUNT) null else amount, item, null),
     ingredientId = 1,
     ingredientName = item.substringBefore(" to taste"),
-    grams = amount.takeIf { dimension != Dimension.COUNT },
+    grams = if (dimension == Dimension.COUNT) amount?.times(100) else amount,
 )

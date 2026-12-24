@@ -386,8 +386,8 @@ fun DraftRow.inUnit(unit: String, ingredient: Ingredient?): DraftRow {
     val before = line()
     val namesIt = before?.unitIsTheIngredient == true && (ingredient == null || !before.inPortionOf(ingredient))
     val text = if (namesIt) before!!.ingredientText else text
-    val held = converted?.takeIf { it.text == amount }?.held ?: amountValue?.let { value -> this.unit?.let { measureOf(value, it, ingredient) } }
-    val value = held?.let { quantityIn(it, unit, ingredient) }
+    val held = converted?.takeIf { it.text == amount }?.held ?: amountValue?.let { value -> this.unit?.let { measureOf(value, it, text, ingredient) } }
+    val value = held?.let { quantityIn(it, unit, text, ingredient) }
         ?: return copy(unit = unit, text = text, converted = converted?.takeIf { it.text == amount }?.copy(held = null))
     val shown = convertedText(value, unit)
     return copy(unit = unit, text = text, amount = shown, converted = Converted(shown, value, held))
@@ -414,8 +414,8 @@ private fun convertedText(amount: Double, unit: String): String {
  * [amount] in [unit] of [ingredient] as a [Measure]: a weight or a volume of the unit table as it is, one of its portions
  * as what the portion holds (grams or millilitres, issue 351), a piece by its weight; null when not known.
  */
-private fun measureOf(amount: Double, unit: String, ingredient: Ingredient?): Measure? {
-    val parsed = HugoRecipeParser().line(amount, unit, "", null) ?: return null
+private fun measureOf(amount: Double, unit: String, text: String, ingredient: Ingredient?): Measure? {
+    val parsed = HugoRecipeParser().line(amount, unit, text, null) ?: return null
     val line = if (ingredient == null) parsed else measured(parsed, ingredient) ?: return null
     return when (line.dimension) {
         Dimension.WEIGHT -> line.baseAmount?.let { Measure(it, ml = false) }
@@ -429,8 +429,8 @@ private fun measureOf(amount: Double, unit: String, ingredient: Ingredient?): Me
  * [held] in [unit]: within weights or within volumes as they are, which is how a drink counted per 100 ml counts too;
  * between a weight and a volume only through the ingredient's known density; null when unknown.
  */
-private fun quantityIn(held: Measure, unit: String, ingredient: Ingredient?): Double? {
-    val one = measureOf(1.0, unit, ingredient) ?: return null
+private fun quantityIn(held: Measure, unit: String, text: String, ingredient: Ingredient?): Double? {
+    val one = measureOf(1.0, unit, text, ingredient) ?: return null
     if (held.ml == one.ml) return held.amount / one.amount
     val gramsPerMl = ingredient?.gramsPerMl ?: return null
     return if (held.ml) held.amount * gramsPerMl / one.amount else held.amount / gramsPerMl / one.amount

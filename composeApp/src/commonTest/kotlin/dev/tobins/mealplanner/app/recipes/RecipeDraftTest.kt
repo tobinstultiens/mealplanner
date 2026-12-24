@@ -158,6 +158,17 @@ class RecipeDraftTest {
         assertEquals(RecipeLineInput(100.0, "g", "lemon, juiced", lemon.id, "Stew"), juiced.input())
     }
 
+    /** The sheet and the dialog go from sticks to grams: not by the weight of a whole celery (issue 804). */
+    @Test
+    fun aPartWithoutAWeightIsNotCountedAndKeepsItsNumberInGrams() {
+        val celery = chicken.copy(name = "Celery", gramsPerPiece = 500.0)
+        for (row in listOf(DraftRow(1, "3", "stick", "celery", celery.id, null), DraftRow(1, "3", PIECE, "sticks celery", celery.id, null))) {
+            assertEquals(RowCount.WEIGHT_UNKNOWN, row.count(celery))
+            assertEquals("3", row.inUnit("g", celery).amount)
+            assertEquals("120", row.inUnit("g", celery.copy(portions = listOf(Portion("stick", grams = 40.0)))).amount)
+        }
+    }
+
     /** A drink counted per 100 ml without a known density, with its pack of 1 l and a glass as portions (issue 354). */
     private val drink = Ingredient(
         7, "Drink yoghurt", null, null, null, null, null, false,

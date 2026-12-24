@@ -5,6 +5,8 @@ import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.MappingRequest
 import dev.tobins.mealplanner.api.UnmappedText
+import dev.tobins.mealplanner.nutrition.NutritionCalculator
+import dev.tobins.mealplanner.nutrition.countedPart
 import dev.tobins.mealplanner.nutrition.inPortionOf
 import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.server.NotFoundException
@@ -65,12 +67,13 @@ class TextMappings(
     /**
      * Line texts of my recipes that need attention, most-used first: texts with an
      * amount but no ingredient (with suggestions from the catalogue and from NEVO), and
-     * linked texts that are counted in pieces while the weight per piece is unknown.
+     * linked texts that are counted in pieces while the weight per piece is unknown, or in a part of the food
+     * ("3 sticks celery") while the weight of that part is.
      */
     fun unmapped(limit: Int = 50): List<UnmappedText> {
         val resolve = catalogue.resolver()
         val ingredients = catalogue.list()
-        data class Use(val text: String, val recipes: MutableSet<String> = linkedSetOf(), var counted: Boolean = false, var ingredient: Ingredient? = null)
+        data class Use(val text: String, val recipes: MutableSet<String> = linkedSetOf(), var counted: Boolean = false, var ingredient: Ingredient? = null, var part: String? = null)
 
         val uses = linkedMapOf<String, Use>()
         for (row in store.myLines()) {
@@ -79,7 +82,7 @@ class TextMappings(
             val ingredient = resolve(line)
             if (ingredient?.negligible == true) continue
             // A line in a portion is weighed by the portion, or not at all once it is gone: a weight per piece would not help.
-            val needsWeight = ingredient != null && line.dimension == Dimension.COUNT && !line.inPortionOf(ingredient) && ingredient.gramsPerPiece == null
+            val needsWeight = ingredient != null && line.dimension == Dimension.COUNT && !line.inPortionOf(ingredient) && NutritionCalculator.quantityOf(line, ingredient) == null
             if (ingredient != null && !needsWeight) continue
             // Unlinked variants of one ingredient ("garlic, minced", "garlic, crushed") are one entry.
             val text = IngredientLine.withoutDescriptors(IngredientLine.coreText(line.ingredientText))
@@ -87,6 +90,7 @@ class TextMappings(
             val use = uses.getOrPut(singular(text)) { Use(text) }
             use.recipes += row.title
             use.ingredient = ingredient
+            use.part = use.part ?: ingredient?.let { line.countedPart(it) }?.written
             if (line.dimension == Dimension.COUNT) use.counted = true
         }
         return uses.entries
@@ -105,6 +109,7 @@ class TextMappings(
                         ingredients.filter { it.name.contains(term, ignoreCase = true) }.take(3).ifEmpty { null }
                     }.orEmpty(),
                     suggestedFoods = suggestFoods(terms),
+                    part = use.part,
                 )
             }
     }

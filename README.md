@@ -532,6 +532,24 @@ removed (`Ingredient.removedPortions`): a line in it is said not to be counted, 
 the texts to link do not ask a weight per piece for it; given again (in any case) it counts again. `gramsPerPiece`
 and the unit "piece" are as before.
 
+**A part of a food.** "3 sticks celery" is not three celeries (issue 804). A line counts a part of its food when its unit is
+a word for one (`3 | sticks | celery`) or its text starts or ends with one ("3 sticks celery", "3 celery sticks"), in
+English or Dutch: a clove, slice, stick, stalk, sprig, leaf, knob, wedge or sheet. Not when the food's own name has the word
+(two bay leaves are two of Bay leaf), nor when it says how a whole one is cut ("1 cucumber in slices"). Such a line weighs:
+
+1. what the food's portion of that name does, in any word for the part (a portion `plakje` serves "10 slices");
+2. else the food's weight per piece, when that can be the part's: at most 10 g for a clove, 5 g for a sprig, 30 g for a leaf,
+   40 g for a knob and 200 g for a stalk (a leek's; a celery is 500 g); for a slice 10 g of vegetables, fruit, potatoes and
+   herbs (NEVO's groups) and 80 g of any other food, for a stick 60 and 120 g, for a wedge 25 and 60 g. A sheet is always the
+   piece. So garlic (4 g), bacon (15 g), nori and the account's own "Bread" of 35 g count by their piece, and a slice of
+   mozzarella (125 g a piece), of cucumber (350 g) or of a gherkin (30 g) does not;
+3. else nothing: the line is not counted, and the recipe, the editor and the texts to link (`UnmappedText.part`, "sticks") say so.
+
+Its weight is given by writing the line in grams in the recipe editor, or for every recipe by a portion of that name
+(`PUT /api/ingredients/{id}`). Nutrition, cost, the editor's totals and the shopping list share the rule (`shared`,
+`nutrition/Parts.kt`). A bunch, a handful and a pinch are no part of one, and count by the weight per piece, as before.
+What was logged of a recipe keeps the numbers it was logged with.
+
 `POST /api/ingredients` and `PUT /api/ingredients/{id}` take `label` (null: none, counted by the NEVO food) and
 `portions` (the whole list, in its order; left out, a `PUT` keeps the portions there are). Another account's ingredient
 is 404, as for a line's `ingredientId`. The app sends neither field when it has none, so its body for a NEVO food is the
@@ -1348,14 +1366,12 @@ so do what a tick keeps and what an offer saves.
   other word is said with the count, known or not (issue 793: a list of words for parts is never complete). A line with no
   unit at all (`2 | | pepper`) counts nothing. Packs counted in pieces are also counted from containers written in the
   plural ("2 cans", as before), never from parts or from a word nobody knows.
-- A part is also counted where the unit does not say it (issue 799, `PartWords.kt`): one the words for the food end in
-  ("2 garlic cloves", "3 celery sticks"), unless the food's own name has it ("bay leaves" are whole ones of Bay leaf);
-  and the clove, for a count in pieces (as the editor saves one) of a food named garlic or knoflook whose piece weighs
-  10 g at most, as the start catalogue's ("whole garlic", "1 bulb garlic" and "1 | garlic |" stay a count of bulbs). Such a
-  part is weighed only by the food's portion of that name, or where a piece of the food is that part (the start
-  catalogue's garlic, bacon, raw ham, nori and fresh basil). Otherwise it has no weight and counts no packs, is said
-  beside the known weight of other lines ("500 g + 3 sticks"), and the row says no saving. A line of no ingredient stays a
-  row of its own ("Celery sticks, 3"). Only the list reads a line so.
+- Which part of a food a line counts, and what it weighs, is the recipe's own rule ("A part of a food", above). The list
+  also says the clove (issue 799, `PartWords.kt`) for a count in pieces (as the editor saves one) of a food named garlic or
+  knoflook whose piece weighs
+  10 g at most, as the start catalogue's ("whole garlic", "1 bulb garlic" and "1 | garlic |" stay a count of bulbs). A part
+  without a weight counts no packs, is said beside the known weight of other lines ("500 g + 3 sticks"), and the row says
+  no saving when the food has a weight per piece. A line of no ingredient stays a row of its own ("Celery sticks, 3").
 - `measure` (`ShoppingMeasure`: `amount`, not rounded, `unit`, `drink` and `asWritten`; issue 793) says what all of the row's amounts
   have in common besides their weight: a count of one kind of container or part (`can`, `jar`, `bottle`, `pack`, `bag`,
   `clove`, `slice`, `sprig`, `sheet`, `bunch`, `stalk`, `handful`, `pinch`, `stick`, `knob`, `leaf`, `tub`, `box`,
@@ -1568,7 +1584,8 @@ The app shows these in the Recipes tab (issue 472, `docs/design/redesign/Recipes
   of the day's kcal and what protein and fibre the day would reach (from today's diary and the targets; nothing without
   targets), and "Ingredients for N" with a stepper that starts at what the recipe makes and scales the amounts. Each
   ingredient shows the offer on it with "Not this ingredient" (the server then leaves that offer out of every saving); a line
-  no ingredient is linked to says it was not counted and leads to the screen that links lines to foods. "Pick for this week"
+  no ingredient is linked to says it was not counted, and so does one whose food has no weight for what it counts ("3
+  sticks celery"), with the way out: written in grams it counts. "Pick for this week"
   picks with the servings shown; "Log it now" logs a serving of the pick when the recipe is picked and has one left (so that
   the pick counts it), else of the recipe, and the page asks the diary again. A recipe with no number of servings shows no
   serving and no buttons, only a line that asks for one.
@@ -2149,6 +2166,6 @@ baseline for costing recipes; `POST /api/prices/refresh` starts a lookup).
 Ingredient texts are linked without manual work where the match is clear: through the default
 catalogue in `server/src/main/resources/catalogue-seed.csv` (common ingredients, their NEVO food,
 typical weights, and negligible items such as spices), and when a text is exactly the name of one
-NEVO food. Only the rest is listed to link (`/api/mappings/unmapped`); the app links a line in the recipe editor.
+NEVO food. Only the rest is listed to link (`/api/mappings/unmapped`), and the linked texts whose piece or part has no weight; the app links a line in the recipe editor.
 
 External data sources (store offers, nutrition data) are described in `docs/data-sources.md`.

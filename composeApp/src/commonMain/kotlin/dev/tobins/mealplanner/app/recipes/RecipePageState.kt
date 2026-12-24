@@ -460,15 +460,16 @@ internal fun leftToday(day: DiaryDay?, serving: RecipeServing?): LeftToday? {
 
 /**
  * An ingredient of the page: its [name] and [amount] for the servings shown, the [offer] the week has on it, and the
- * [mapped] line it is made from. [uncounted] says the app could not count it, as no ingredient is linked to it, which the
- * person can fix by linking the line to a food.
+ * [mapped] line it is made from. [notCounted] says why the numbers leave it out: no food is linked to it, or the food has no
+ * weight for what it counts ("3 sticks celery", issue 804), which the person can fix in the editor. Null for a line that
+ * counts, and for one that is to be left out.
  */
 internal data class PageLine(
     val name: String,
     val amount: String?,
     val offer: RecipeOffer?,
     val mapped: MappedLine,
-    val uncounted: Boolean,
+    val notCounted: RecipesMsg?,
 )
 
 /**
@@ -486,9 +487,16 @@ internal fun pageLines(detail: RecipeDetail, serving: RecipeServing?, servings: 
             amount = listOfNotNull(quantity, line.unit?.takeIf { quantity != null && !line.unitIsTheIngredient }).joinToString(" ").ifEmpty { null },
             offer = mapped.ingredientName?.let { name -> serving?.offers?.firstOrNull { it.ingredient == name } },
             mapped = mapped,
-            uncounted = mapped.ingredientName == null && !mapped.negligible && mapped.line.amount != null,
+            notCounted = mapped.whyNotCounted(),
         )
     }
+}
+
+private fun MappedLine.whyNotCounted(): RecipesMsg? = when {
+    negligible || line.amount == null -> null
+    ingredientName == null -> RecipesMsg.LINE_NOT_COUNTED
+    grams == null -> RecipesMsg.LINE_WEIGHT_UNKNOWN
+    else -> null
 }
 
 /** The offer as the page words it: its deal, or "on offer", at its store (`35% off at AH`). */

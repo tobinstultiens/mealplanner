@@ -266,7 +266,7 @@ class RecipePageStateTest {
 
         assertEquals("35% off at AH", state.lines[0].offer?.dealAt(Strings.English))
         assertNull(state.lines[1].offer)
-        assertEquals(listOf(false, false, true), state.lines.map { it.uncounted })
+        assertEquals(listOf(null, null, RecipesMsg.LINE_NOT_COUNTED), state.lines.map { it.notCounted })
     }
 
     @Test
@@ -275,8 +275,17 @@ class RecipePageStateTest {
 
         val lines = pageLines(detail.copy(ingredients = listOf(salt)), chicken, 4, Strings.English)
 
-        assertEquals(listOf(false), lines.map { it.uncounted })
+        assertNull(lines.single().notCounted)
         assertNull(lines.single().amount)
+    }
+
+    @Test
+    fun aLineOfAFoodWithoutAWeightForItSaysSo() {
+        val sticks = MappedLine(IngredientLine(3.0, "stick", Dimension.COUNT, null, "celery", null), 9, "Celery", grams = null)
+
+        val lines = pageLines(detail.copy(ingredients = listOf(sticks, sticks.copy(grams = 120.0), sticks.copy(negligible = true))), chicken, 4, Strings.English)
+
+        assertEquals(listOf(RecipesMsg.LINE_WEIGHT_UNKNOWN, null, null), lines.map { it.notCounted })
     }
 
     @Test

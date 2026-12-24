@@ -8,6 +8,7 @@ import dev.tobins.mealplanner.api.RecipeInput
 import dev.tobins.mealplanner.api.RecipeLineInput
 import dev.tobins.mealplanner.api.ShoppingMeasure
 import dev.tobins.mealplanner.api.ShoppingRow
+import dev.tobins.mealplanner.api.UnmappedText
 import dev.tobins.mealplanner.recipes.PlainLines
 import dev.tobins.mealplanner.server.ServerConfig
 import dev.tobins.mealplanner.server.TestTokens
@@ -179,6 +180,49 @@ class PartWordsListTest {
                 assertEquals(listOf(written), row.otherAmounts)
                 assertEquals(listOf(null, part.piece, 1.0, null, null, null), listOf(row.grams, row.knownGrams, row.pieces, row.pickUp, row.product, row.saving), part.written)
             }
+        }
+    }
+
+    /** The recipe's numbers and the list go by one rule (issue 804), whether the part is the line's unit or in its words. */
+    @Test
+    fun aPartInTheUnitIsWeighedByTheRecipeAndTheListAlike() {
+        val stick = Portion("stick", grams = 40.0)
+        val slice = Portion("slice", grams = 5.0)
+        data class Case(val written: String, val food: String, val portion: Portion?, val grams: Double?, val measure: ShoppingMeasure, val said: String)
+        val cases = listOf("3 | stick | celery", "3 | sticks | celery", "3 sticks celery").flatMap {
+            listOf(Case(it, "Celery", null, null, ShoppingMeasure(3.0, "stick"), "3 stick"), Case(it, "Celery", stick, 120.0, ShoppingMeasure(3.0, "stick"), ""))
+        } + listOf("10 | slice | cucumber", "10 slices cucumber").flatMap {
+            listOf(Case(it, "Cucumber", null, null, ShoppingMeasure(10.0, "slice"), "10 slice"), Case(it, "Cucumber", slice, 50.0, ShoppingMeasure(10.0, "slice"), ""))
+        } + listOf(
+            Case("4 | wedges | lemon", "Lemon", null, null, ShoppingMeasure(4.0, "wedges", asWritten = true), "4 wedges"),
+            Case("3 cloves garlic", "Garlic", null, 12.0, ShoppingMeasure(3.0, "clove"), ""),
+        )
+        for (case in cases) testApplication {
+            seededServer(packs = true)
+            val http = pickClient("alice")
+            http.newFood(IngredientInput("Celery", 9301, gramsPerPiece = 500.0))
+            val food = http.food(case.food)
+            case.portion?.let {
+                answer(http.put("/api/ingredients/${food.id}") { setBody(IngredientInput(food.name, food.food?.nevoCode, food.gramsPerPiece, portions = listOf(it))) }, HttpStatusCode.OK)
+            }
+
+            val recipe = http.save(PlainLines.read(case.written).map { it.copy(ingredientId = food.id) })
+            http.pick(recipe.summary.id, 1)
+            val row = http.list().groups.flatMap { it.rows }.single()
+
+            assertEquals(case.grams, recipe.ingredients.single().grams, case.toString())
+            assertEquals(case.grams ?: 0.0, rounded(recipe.summary.nutrition?.perServing?.kcal), "100 kcal per 100 g")
+            assertEquals(case.grams != null, recipe.summary.nutrition?.complete)
+            assertEquals(case.grams != null, recipe.summary.cost != null)
+            assertEquals(case.grams to case.measure, row.grams to row.measure, case.toString())
+            if (case.grams == null) {
+                assertEquals(case.said, row.otherAmounts.single().replace("sticks", "stick").replace("slices", "slice"))
+                assertEquals(listOf(null, null, null), listOf(row.pieces, row.pickUp, row.saving), case.toString())
+            }
+            // The texts to link say which part needs a weight, until a portion gives it.
+            val unmapped = http.get("/api/mappings/unmapped").body<List<UnmappedText>>()
+            val written = if (case.grams == null) listOf(food.id to case.written.split(' ', '|').first { it.isNotEmpty() && !it[0].isDigit() }) else emptyList()
+            assertEquals(written, unmapped.map { it.linkedIngredient?.id to it.part }, case.toString())
         }
     }
 
