@@ -285,7 +285,8 @@ for the server and the app).
 
 Only offers at the stores the account shops at count ("Stores I shop at", an account setting:
 `GET`/`PUT /api/shops`; an account that never chose shops at every store). The recipes' costs, the
-picks' savings and the list of the picks all leave the other stores out. The shopping list still carries every store's offers, and the app
+picks' savings and the list of the picks all leave the other stores out. The list also leaves out an extra
+store that saves too little to go there (README, "Which stores are a stop"). The shopping list still carries every store's offers, and the app
 leaves out those of stores not in use, with their pictures, in every view of the list. The stores can be
 chosen on the per-store list and under Settings, Shopping (one shared setting); logging out forgets the
 stores shown until the next account's answer arrives.
@@ -729,8 +730,8 @@ pick needs any more a 409).
 
 **What a tick saves.** Once ticked, a row keeps the saving it had at the tick (`ShoppingRow.boughtSaving`, kept with the
 tick since version 16 of the database), with the store of that offer, so a store's group says what the shop saved and
-does not shrink as the offer ends: the server works it out on the week's offers at the account's stores when it stores
-the tick, on the part of the need the tick keeps. A tick that saved nothing (no offer at a store in use) keeps 0. Un-ticking
+does not shrink as the offer ends: the server works it out on the week's offers at the stores that are a stop when it
+stores the tick, on the part of the need the tick keeps. A tick that saved nothing (no offer at a stop: the row is under "Any store") keeps 0. Un-ticking
 gives the saving up, and ticking it then keeps what it saves at that moment. Ticking a row that needs more again keeps what
 the first tick saved, also when that offer has ended, and adds what the rest saves at that moment, under the store of the
 rest's offer when it saves anything. An offer the account says is not the

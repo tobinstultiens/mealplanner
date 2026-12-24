@@ -27,6 +27,8 @@ class ShoppingScope(
     sections: ShopSections,
     /** The stores the account shops at: only their offers count for the list and for what a tick saves. */
     shops: () -> Set<Store>,
+    /** Euros an extra store must save on top of the other stops to be one too ([ShopChoice.leastSaving]). */
+    leastSaving: () -> Double,
     /** On how many days from the first date to the second each food was logged in the diary, by ingredient id. */
     daysLogged: (LocalDate, LocalDate) -> Map<Long, Int>,
     /** Today as the household sees it: the day a tick's saving is worked out for, and the last day counted for eating often. */
@@ -40,7 +42,7 @@ class ShoppingScope(
      * The list of the week's picks (issue 474), which suggests what the account eats often to stock up on (issue 475).
      */
     val week = WeekShoppingView(
-        store, WeekTicks(store), recipes.picks, recipes.candidates, ingredients, sections::byIngredient, shops,
+        store, WeekTicks(store), recipes.picks, recipes.candidates, ingredients, sections::byIngredient, shops, leastSaving,
         weekOffers = { start, stores -> WeekOffers.of(prices, ingredients, start, stores) },
         productImages = { prices.productImages(ingredients) },
         regularPacks = { prices.regularPacks(ingredients) },

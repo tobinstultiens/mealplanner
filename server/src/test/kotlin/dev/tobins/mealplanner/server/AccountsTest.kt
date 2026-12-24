@@ -95,6 +95,7 @@ import dev.tobins.mealplanner.server.ingredients.products.ProductValues
 import dev.tobins.mealplanner.server.ingredients.products.StoreListing
 import dev.tobins.mealplanner.server.prices.history.Verdict
 import dev.tobins.mealplanner.server.prices.offers.OfferSource
+import dev.tobins.mealplanner.server.shopping.everyOfferCounts
 import dev.tobins.mealplanner.shopping.ShopSection
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
@@ -818,7 +819,7 @@ class AccountsTest {
         val alice = clientFor("alice")
         val bob = clientFor("bob")
 
-        assertEquals(ShopsSetting(listOf(Store.AH)), alice.put("/api/shops") { setBody(ShopsSetting(listOf(Store.AH))) }.body<ShopsSetting>())
+        assertEquals(listOf(Store.AH), alice.put("/api/shops") { setBody(ShopsSetting(listOf(Store.AH))) }.body<ShopsSetting>().stores)
         // Bob neither sees Alice's choice nor changes it with his own.
         assertNull(bob.get("/api/shops").body<ShopsSetting>().stores, "never chosen: every store")
         bob.put("/api/shops") { setBody(ShopsSetting(listOf(Store.LIDL, Store.JUMBO))) }
@@ -826,6 +827,40 @@ class AccountsTest {
         bob.put("/api/shops") { setBody(ShopsSetting(null)) }
         assertEquals(listOf(Store.AH), alice.get("/api/shops").body<ShopsSetting>().stores)
         assertNull(bob.get("/api/shops").body<ShopsSetting>().stores)
+    }
+
+    /** From what saving an extra store is a stop is each account's own (issue 786), and decides the groups of its own list only. */
+    @Test
+    fun eachAccountSaysFromWhatSavingAnExtraStoreIsAStop() = testApplication {
+        val week = "2026-11-16"
+        val config = ServerConfig(port = 0, databaseUrl = "jdbc:sqlite::memory:", cookingRepo = null)
+        // Offers are shared: chicken a quarter off and salmon at half price, valid whatever day the test runs on.
+        val sources = listOf(Triple(Store.JUMBO, "Kipfilet", "25% korting"), Triple(Store.AH, "Zalmfilet", "50% korting")).map { (shop, title, deal) ->
+            object : OfferSource {
+                override val store = shop
+                override suspend fun fetch() = listOf(Offer(shop, "$title 1 kg", deal, packSize = "1 kg", validFrom = "2000-01-01", validUntil = "2999-12-31"))
+            }
+        }
+        application { module(config, openDatabase(config.databaseUrl).second, offerSources = sources, priceSource = null, verifier = TestTokens, today = { today }) }
+        val alice = clientFor("alice")
+        val bob = clientFor("bob")
+        alice.post("/api/offers/refresh")
+        // Each has a kilo of salmon and one of chicken to buy, €10 each: AH saves €5, and Jumbo adds €2.50.
+        for (client in listOf(alice, bob)) {
+            for (name in listOf("Kipfilet", "Zalmfilet")) client.post("/api/ingredients") { setBody(IngredientInput(name, pricePerKg = 10.0)) }
+            val recipe = client.post("/api/recipes") { setBody(RecipeInput("Feast", 1, "1000 | g | kipfilet\n1000 | g | zalmfilet")) }.body<RecipeDetail>().summary
+            client.put("/api/picks/$week/${recipe.id}") { setBody(PickInput(1)) }
+        }
+        suspend fun HttpClient.leastSaving() = get("/api/shops").body<ShopsSetting>().leastSaving
+        suspend fun HttpClient.stops() = get("/api/shopping/$week").body<WeekShopping>().groups.map { it.store }
+
+        alice.put("/api/shops") { setBody(ShopsSetting(leastSaving = 2.0)) }
+
+        assertEquals(2.0 to listOf(Store.AH, Store.JUMBO), alice.leastSaving() to alice.stops())
+        assertEquals(5.0 to listOf(Store.AH, null), bob.leastSaving() to bob.stops(), "Bob neither sees Alice's amount nor shops by it")
+        bob.put("/api/shops") { setBody(ShopsSetting(leastSaving = 50.0)) }
+        assertEquals(2.0 to listOf(Store.AH, Store.JUMBO), alice.leastSaving() to alice.stops(), "nor changes it with his own")
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/shops").status)
     }
 
     @Test

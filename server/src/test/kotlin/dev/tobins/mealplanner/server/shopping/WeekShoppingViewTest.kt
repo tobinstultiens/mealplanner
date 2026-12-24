@@ -4,6 +4,7 @@ import dev.tobins.mealplanner.api.ShoppingCheck
 import dev.tobins.mealplanner.api.ShoppingExtraInput
 import dev.tobins.mealplanner.api.ShoppingMeasure
 import dev.tobins.mealplanner.api.ShoppingRow
+import dev.tobins.mealplanner.api.ShopsSetting
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.server.recipes.PICK_WEEK
@@ -72,6 +73,7 @@ class WeekShoppingViewTest {
     fun aRowWithAnOfferIsUnderItsStoreWithTheDealAndTheListSavesTheSum() = testApplication {
         pickServer()
         val http = pickClient("alice")
+        http.everyOfferCounts()
         http.pickKitchen()
         val stew = http.newRecipe("Stew", 2, "400 | g | Beef\n200 | g | Lentils")
         val salad = http.newRecipe("Salad", 1, "200 | g | Chicken\n100 | g | Lettuce")
@@ -166,6 +168,11 @@ class WeekShoppingViewTest {
         http.post("/api/shopping/$PICK_WEEK/extras") { setBody(ShoppingExtraInput("Coffee")) }
         assertEquals(listOf(null to listOf("Coffee")), http.list().groups.map { group -> group.store to group.rows.map { it.name } })
     }
+}
+
+/** Makes every store with an offer a stop, however little it saves (issue 786), for the tests of what a row with its offer says. */
+internal suspend fun HttpClient.everyOfferCounts() {
+    answer(put("/api/shops") { setBody(ShopsSetting(leastSaving = 0.0)) }, HttpStatusCode.OK)
 }
 
 /** The list of the picks of [week]. */

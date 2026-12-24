@@ -36,7 +36,7 @@ class ShoppingNeed(val key: ShoppingKey, val ingredient: Ingredient?, val name: 
 
     /**
      * Whether a line counts a part the food has no weight for ([countedPart]): what an offer saves on this row is then not
-     * known and not said (issue 799).
+     * known and not said (issue 799, [savingOn]).
      */
     var partUnweighed = false
     var pieces = 0.0

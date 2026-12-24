@@ -372,6 +372,15 @@ class Pricing(
     private val fallbackPerKg: Double? = perKg.values.sorted().let { if (it.isEmpty()) null else it[it.size / 2] }
 
     /**
+     * Euros per kg to count [ingredient] at: its own price, else the median of the known ones, but for what costs next to
+     * nothing, which without a price of its own has none. Null when there is no price to go by.
+     */
+    fun eurosPerKg(ingredient: Ingredient): Double? = perKg[ingredient.id] ?: fallbackPerKg.takeUnless { costsNothing(ingredient) }
+
+    /** Whether a recipe's cost leaves [ingredient] out. */
+    private fun costsNothing(ingredient: Ingredient): Boolean = ingredient.negligible || ingredient.name in freeIngredients
+
+    /**
      * Cost of one of [servings] servings. Negligible ingredients, seasoning and water are free;
      * lines without a weight are skipped. Ingredients without a price are counted at the
      * median price and listed in [RecipeCost.estimated]. Null when nothing could be priced.
@@ -383,7 +392,7 @@ class Pricing(
         var priced = false
         val estimated = linkedSetOf<String>()
         for ((line, ingredient) in lines) {
-            if (ingredient == null || ingredient.negligible || ingredient.name in freeIngredients) continue
+            if (ingredient == null || costsNothing(ingredient)) continue
             if (NutritionCalculator.isSeasoning(line.ingredientText, ingredient) && line.amount == null) continue
             val grams = NutritionCalculator.quantityOf(line, ingredient)?.grams ?: continue
             val known = perKg[ingredient.id]

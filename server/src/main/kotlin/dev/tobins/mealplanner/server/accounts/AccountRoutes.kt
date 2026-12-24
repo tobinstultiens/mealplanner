@@ -31,7 +31,8 @@ fun Route.accountRoutes() {
         call.respond(call.user.profiles.save(DefaultJson.decodeFromJsonElement<Profile>(sent), sent.keys))
     }
 
-    // The stores the account shops at; offers elsewhere don't count for its recipes' costs and its shopping list.
+    // The stores the account shops at, and what an extra one must save to be a stop on its shopping list; offers elsewhere
+    // don't count for its recipes' costs and its shopping list.
     get("/api/shops") { call.respond(call.user.shops.setting()) }
 
     put("/api/shops") { call.respond(call.user.shops.save(call.receive<ShopsSetting>())) }
