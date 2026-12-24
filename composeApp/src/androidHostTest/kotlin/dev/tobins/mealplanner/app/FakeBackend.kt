@@ -128,6 +128,9 @@ class FakeBackend(
     internal var buyingWords = false
     internal val toBuy: MutableSet<Long> = ConcurrentHashMap.newKeySet()
 
+    /** What is set for foods for every week (issue 784), by ingredient id. */
+    internal val shoppingAlways: MutableMap<Long, dev.tobins.mealplanner.api.ShoppingAlways> = ConcurrentHashMap()
+
     /** The products taken for the foods on the shopping list (issue 683), by ingredient id; a test may set them before the list loads. */
     internal val shoppingProducts: MutableMap<Long, dev.tobins.mealplanner.api.ShoppingProduct> = ConcurrentHashMap()
 

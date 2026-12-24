@@ -1,6 +1,8 @@
 package dev.tobins.mealplanner.app.shopping
 
 import dev.tobins.mealplanner.api.Offer
+import dev.tobins.mealplanner.api.ShoppingAlways
+import dev.tobins.mealplanner.api.ShoppingAlwaysInput
 import dev.tobins.mealplanner.api.ShoppingCheck
 import dev.tobins.mealplanner.api.ShoppingExtraInput
 import dev.tobins.mealplanner.api.ShoppingGroup
@@ -47,11 +49,14 @@ private fun deal(store: Store, title: String, deal: String, price: Double, paidS
  */
 private fun FakeBackend.pickedRows(): List<ShoppingRow> {
     fun row(key: String, name: String, section: String, recipes: List<String>, word: String, grams: Double? = null, pieces: Double? = null, offer: Offer? = null, saving: Double? = null, pickUp: ShoppingPacks? = null): ShoppingRow {
-        val product = shoppingProducts[key.removePrefix("i").toLong()]
+        val id = key.removePrefix("i").toLong()
+        val product = shoppingProducts[id]
+        val leftAtHome = shoppingAlways[id] == ShoppingAlways.AT_HOME && key !in shoppingChecked
         return ShoppingRow(
             key, name, section, grams = grams, pieces = pieces, recipes = recipes, checked = key in shoppingChecked,
             offer = offer.takeIf { product == null }, saving = saving.takeIf { product == null }, product = product, compareWord = word,
             pickUp = pickUp.takeIf { product == null }, allPieces = pieces != null && grams == null,
+            atHome = leftAtHome && id !in toBuy, addedToBuy = leftAtHome && id in toBuy, always = shoppingAlways[id],
         )
     }
     return listOf(
@@ -88,19 +93,23 @@ private fun FakeBackend.pinchRows(): List<ShoppingRow> {
     if (!pinches) return emptyList()
     fun row(id: Long, name: String, section: ShopSection, recipes: List<String>, grams: Double? = null, pack: String? = null, offer: Offer? = null, saving: Double? = null, packMl: Double? = null): ShoppingRow {
         val ticked = "i$id" in shoppingChecked
-        val bought = id in toBuy
+        val always = shoppingAlways[id]
+        val leftAtHome = !ticked && always != ShoppingAlways.BUY
         return ShoppingRow(
             "i$id", name, section.title, grams = grams, recipes = recipes, checked = ticked, offer = offer, saving = saving,
-            compareWord = name.lowercase(), atHome = !ticked && !bought, addedToBuy = bought && !ticked, pickUp = pack?.let { ShoppingPacks(1, it) }, neededMillilitres = packMl,
+            compareWord = name.lowercase(), atHome = leftAtHome && id !in toBuy, addedToBuy = leftAtHome && id in toBuy, always = always, pickUp = pack?.let { ShoppingPacks(1, it) }, neededMillilitres = packMl,
         )
     }
     return listOfNotNull(
         row(41, "Soy sauce, less salt", ShopSection.SAUCES, listOf(CHICKEN), 30.0, "150 ml", deal(Store.JUMBO, "Sojasaus 150 ml", "1+1 gratis", 1.35, 0.5), 0.27, packMl = 30.0),
         row(42, "Black pepper", ShopSection.SAUCES, listOf(CHICKEN, CHICKPEA), 1.0, "50 g"),
-        row(44, "Garam masala", ShopSection.SAUCES, listOf(CHICKEN)).takeIf { 44L in toBuy },
+        row(44, "Garam masala", ShopSection.SAUCES, listOf(CHICKEN)).takeIf { masalaIsRow },
         row(43, "Sugar", ShopSection.BAKING, listOf(CHICKPEA), 2.0, "1 kg"),
     )
 }
+
+/** Whether the garam masala is a row to buy: put on this week's list, or always bought. */
+private val FakeBackend.masalaIsRow: Boolean get() = 44L in toBuy || shoppingAlways[44L] == ShoppingAlways.BUY
 
 /** The product the list takes for a food from the comparison's sample products, as the server makes it: two packs for the row. */
 internal fun sampleShoppingProduct(store: Store, id: String): ShoppingProduct? =
@@ -125,7 +134,7 @@ internal fun FakeBackend.weekShopping(weekStart: String): WeekShopping {
         groups,
         saving = groups.sumOf { it.saving },
         stockUp = suggestions.filter { it.ingredientId !in stockedUp },
-        seasonings = if (pinches && 44L !in toBuy) listOf(ShoppingSeasoning(44, "Garam masala", listOf(CHICKEN))) else emptyList(),
+        seasonings = if (pinches && !masalaIsRow) listOf(ShoppingSeasoning(44, "Garam masala", listOf(CHICKEN), shoppingAlways[44L])) else emptyList(),
     )
 }
 
@@ -168,6 +177,16 @@ internal fun FakeBackend.shoppingRoute(method: String, parts: List<String>, sent
             val id = parts[4].toLong()
             if (method == "PUT") toBuy += id else toBuy -= id
             changes += "$method /api/shopping/$week/to-buy/$id"
+        }
+        parts.getOrNull(3) == "always" -> {
+            val id = parts[4].toLong()
+            if (method == "PUT") {
+                val always = json.decodeFromString<ShoppingAlwaysInput>(sent).always
+                if (shoppingAlways.put(id, always) != always && always == ShoppingAlways.AT_HOME) toBuy -= id
+            } else {
+                shoppingAlways.remove(id)
+            }
+            changes += "$method /api/shopping/$week/always/$id $sent".trim()
         }
         method == "PUT" && parts.getOrNull(3) == "product" -> {
             val input = json.decodeFromString<ShoppingProductInput>(sent)

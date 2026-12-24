@@ -1,6 +1,7 @@
 package dev.tobins.mealplanner.app.shopping
 
 import androidx.compose.runtime.saveable.Saver
+import dev.tobins.mealplanner.api.ShoppingAlways
 import dev.tobins.mealplanner.api.ShoppingCheck
 import dev.tobins.mealplanner.api.ShoppingGroup
 import dev.tobins.mealplanner.api.ShoppingProduct
@@ -45,7 +46,7 @@ internal val WeekShopping.probablyAtHome: List<ShoppingRow>
     get() = (rows.filterNot { it.isToBuy }.sortedBy { it.name.lowercase() } + seasonings.map { it.asRow(ShopSection.SAUCES).copy(atHome = true) })
         .sortedBy { row -> ShopSection.entries.firstOrNull { it.title == row.category } ?: ShopSection.OTHER }
 
-private fun ShoppingSeasoning.asRow(section: ShopSection) = ShoppingRow("i$ingredientId", name, section.title, recipes = recipes)
+private fun ShoppingSeasoning.asRow(section: ShopSection) = ShoppingRow("i$ingredientId", name, section.title, recipes = recipes, always = always)
 
 /**
  * The list with [moves] (by food: put on the list to buy, or back to what is at home) laid over it, as the server is about to
@@ -63,11 +64,48 @@ internal fun WeekShopping.withMoves(moves: Map<Long, Boolean>): WeekShopping {
         })
     }
     val (added, left) = seasonings.partition { moves[it.ingredientId] == true }
-    val rows = added.map { it.asRow(ShopSection.SAUCES).copy(addedToBuy = true) }
-    val anyStore = moved.firstOrNull { it.store == null } ?: ShoppingGroup(rows = emptyList())
-    val groups = if (rows.isEmpty()) moved else moved.filter { it.store != null } + anyStore.copy(rows = anyStore.rows + rows)
-    return copy(groups = groups, seasonings = left)
+    return copy(groups = moved.withAnyStoreRows(added.map { it.asRow(ShopSection.SAUCES).copy(addedToBuy = true) }), seasonings = left)
 }
+
+/** The groups with [rows] added to "Any store", which stays last. */
+private fun List<ShoppingGroup>.withAnyStoreRows(rows: List<ShoppingRow>): List<ShoppingGroup> {
+    if (rows.isEmpty()) return this
+    val anyStore = firstOrNull { it.store == null } ?: ShoppingGroup(rows = emptyList())
+    return filter { it.store != null } + anyStore.copy(rows = anyStore.rows + rows)
+}
+
+/**
+ * The list with what is being set for foods ([settings], by food: always at home, always to buy, or null for the rule again)
+ * laid over it, as the server is about to answer. Only the server knows the rule, so a food left to it stays where it is
+ * until the answer.
+ */
+internal fun WeekShopping.withAlways(settings: Map<Long, ShoppingAlways?>): WeekShopping {
+    if (settings.isEmpty()) return this
+    val set = groups.map { group ->
+        group.copy(rows = group.rows.map { row ->
+            val food = row.foodId
+            if (food == null || food !in settings) return@map row
+            when (val always = settings[food]) {
+                ShoppingAlways.AT_HOME -> row.copy(always = always, atHome = !row.checked, addedToBuy = false)
+                ShoppingAlways.BUY -> row.copy(always = always, atHome = false, addedToBuy = false)
+                null -> row.copy(always = null)
+            }
+        })
+    }
+    val named = seasonings.map { if (it.ingredientId in settings) it.copy(always = settings[it.ingredientId]) else it }
+    val (bought, left) = named.partition { it.always == ShoppingAlways.BUY }
+    return copy(groups = set.withAnyStoreRows(bought.map { it.asRow(ShopSection.SAUCES) }), seasonings = left)
+}
+
+/**
+ * Whether the row's food can be set to always at home or always to buy (issue 784): not an own item, a line linked to no food,
+ * nor a bought row no pick needs any more.
+ */
+internal val ShoppingRow.canSetAlways: Boolean get() = foodId != null && !noLongerNeeded
+
+/** The row of the food [ingredientId], to buy or probably at home; null when the list has none that can be set ([canSetAlways]). */
+internal fun WeekShopping.settable(ingredientId: Long): ShoppingRow? =
+    (rowsToBuy + probablyAtHome).firstOrNull { it.foodId == ingredientId && it.canSetAlways }
 
 /** The food of a row of a food, the number in its key `i<id>`; null for an own item and a line linked to no food. */
 internal val ShoppingRow.foodId: Long? get() = if (key.startsWith("i")) key.removePrefix("i").toLongOrNull() else null

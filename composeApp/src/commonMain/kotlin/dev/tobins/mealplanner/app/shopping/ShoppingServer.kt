@@ -1,6 +1,7 @@
 package dev.tobins.mealplanner.app.shopping
 
 import dev.tobins.mealplanner.api.OfferExclusions
+import dev.tobins.mealplanner.api.ShoppingAlways
 import dev.tobins.mealplanner.api.ShoppingCheck
 import dev.tobins.mealplanner.api.ShoppingProductInput
 import dev.tobins.mealplanner.api.WeekShopping
@@ -29,6 +30,9 @@ internal interface ShoppingServer {
     /** Puts the food [ingredientId], probably at home, on the list as one to buy; with [toBuy] false undoes that (issue 782). */
     suspend fun setToBuy(weekStart: String, ingredientId: Long, toBuy: Boolean): Load<WeekShopping>
 
+    /** Sets the food [ingredientId] to always at home or always to buy, every week; with null the rule decides again (issue 784). */
+    suspend fun setAlways(weekStart: String, ingredientId: Long, always: ShoppingAlways?): Load<WeekShopping>
+
     /** Takes [product] for the food [ingredientId], every week (issue 683). */
     suspend fun chooseProduct(weekStart: String, ingredientId: Long, product: ShoppingProductInput): Load<WeekShopping>
 
@@ -56,6 +60,9 @@ internal fun ApiClient.shoppingServer(): ShoppingServer = object : ShoppingServe
 
     override suspend fun setToBuy(weekStart: String, ingredientId: Long, toBuy: Boolean) =
         load { (this@shoppingServer).setToBuy(weekStart, ingredientId, toBuy) }
+
+    override suspend fun setAlways(weekStart: String, ingredientId: Long, always: ShoppingAlways?) =
+        load { (this@shoppingServer).setAlways(weekStart, ingredientId, always) }
 
     override suspend fun chooseProduct(weekStart: String, ingredientId: Long, product: ShoppingProductInput) =
         load { chooseShoppingProduct(weekStart, ingredientId, product) }

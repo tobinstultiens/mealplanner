@@ -1,5 +1,7 @@
 package dev.tobins.mealplanner.app.shopping
 
+import dev.tobins.mealplanner.api.ShoppingAlways
+import dev.tobins.mealplanner.api.ShoppingAlwaysInput
 import dev.tobins.mealplanner.api.ShoppingCheck
 import dev.tobins.mealplanner.api.ShoppingExtraInput
 import dev.tobins.mealplanner.api.ShoppingProductInput
@@ -59,4 +61,14 @@ suspend fun ApiClient.putStockUpOnList(weekStart: String, ingredientId: Long): W
 suspend fun ApiClient.setToBuy(weekStart: String, ingredientId: Long, toBuy: Boolean): WeekShopping {
     val path = "api/shopping/$weekStart/to-buy/$ingredientId"
     return (if (toBuy) http.put(path) else http.delete(path)).body()
+}
+
+/** Sets the food [ingredientId] to always at home or always to buy, every week; with null the rule decides again (issue 784). */
+suspend fun ApiClient.setAlways(weekStart: String, ingredientId: Long, always: ShoppingAlways?): WeekShopping {
+    val path = "api/shopping/$weekStart/always/$ingredientId"
+    if (always == null) return http.delete(path).body()
+    return http.put(path) {
+        contentType(ContentType.Application.Json)
+        setBody(ShoppingAlwaysInput(always))
+    }.body()
 }
