@@ -18,7 +18,7 @@ data class Ingredient(
     val gramsPerMl: Double?,
     val category: String?,
     val pricePerKg: Double?,
-    /** Always at home: never on the shopping list. */
+    /** Always at home on the shopping list, as [ShoppingAlways.AT_HOME], unless the account set something else there (issue 784). */
     val isStaple: Boolean,
     /** Used in amounts that add next to nothing (herbs, spices, leaveners): left out of nutrition. */
     val negligible: Boolean = false,

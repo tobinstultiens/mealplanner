@@ -141,3 +141,24 @@ WHERE userId = :userId AND ingredientId = :ingredientId AND store = :store AND p
 
 deleteChosenProduct:
 DELETE FROM shoppingProduct WHERE userId = ? AND ingredientId = ?;
+
+-- What an account set for one of its foods on every week's shopping list (issue 784): that it always has it at home, or
+-- always buys it, in place of the rule that guesses. A food without a row goes by the rule, or is always at home when its
+-- ingredient isStaple. Apart from the ingredient, as an app that saves one knows nothing of this and would lose it. Its
+-- rows go with their account and with their food.
+CREATE TABLE shoppingAlways (
+    userId INTEGER NOT NULL REFERENCES appUser(id) ON DELETE CASCADE,
+    ingredientId INTEGER NOT NULL REFERENCES ingredient(id) ON DELETE CASCADE,
+    always TEXT NOT NULL,                 -- ShoppingAlways: AT_HOME, BUY
+    PRIMARY KEY (userId, ingredientId)
+);
+
+selectAlways:
+SELECT ingredientId, always FROM shoppingAlways WHERE userId = ?;
+
+-- What is set for a food, in place of what was set before.
+upsertAlways:
+INSERT OR REPLACE INTO shoppingAlways (userId, ingredientId, always) VALUES (?, ?, ?);
+
+deleteAlways:
+DELETE FROM shoppingAlways WHERE userId = ? AND ingredientId = ?;

@@ -370,7 +370,13 @@ class MigrationTest {
 
     /** Version 42 added the store's shelf of a compared product (41.sqm, issue 744): a column, last in its table. */
     private fun dropShelves(statement: Statement) {
+        dropAlways(statement)
         statement.execute("ALTER TABLE searchedProduct DROP COLUMN shelf")
+    }
+
+    /** Version 43 added the foods an account always has at home or always buys (42.sqm, issue 784): a table. */
+    private fun dropAlways(statement: Statement) {
+        statement.execute("DROP TABLE $alwaysTable")
     }
 
     /** The tables 37.sqm adds, which start empty; the hits first, as they refer to the lists. */
@@ -381,6 +387,9 @@ class MigrationTest {
 
     /** The table 40.sqm adds, which starts empty. */
     private val chosenProductTable = "shoppingProduct"
+
+    /** The table 42.sqm adds, which starts empty. */
+    private val alwaysTable = "shoppingAlways"
 
     /** The columns 36.sqm drops, by table. */
     private val unreadColumns = mapOf("recipe" to listOf("keepsDays", "keepsVacuumDays", "standardMeal"), "ingredient" to listOf("keeps"))
@@ -2245,9 +2254,9 @@ class MigrationTest {
         assertEquals(Database.Schema.version.toInt(), version(url))
         val after = single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(",")
         assertEquals(
-            kept, after - "serverLogin" - "recipePhoto" - productSearchTables.toSet() - verdictTable - chosenProductTable,
-            "the removed tables are gone, and only the logins of 34.sqm, the photos of 35.sqm, the stored products of 37.sqm, the verdicts of 39.sqm " +
-                "and the chosen products of 40.sqm came",
+            kept, after - "serverLogin" - "recipePhoto" - productSearchTables.toSet() - verdictTable - chosenProductTable - alwaysTable,
+            "the removed tables are gone, and only the logins of 34.sqm, the photos of 35.sqm, the stored products of 37.sqm, the verdicts of 39.sqm, " +
+                "the chosen products of 40.sqm and the foods always at home of 42.sqm came",
         )
         val fresh = "jdbc:sqlite:${createTempFile("fresh", ".db").toFile().apply { delete() }.path}"
         openDatabase(fresh).first.close()
@@ -2713,6 +2722,58 @@ class MigrationTest {
         driver.close()
     }
 
+    /**
+     * Issue 784: a version 42 database keeps every row of every table, the ingredients marked as a staple among them, and
+     * nothing is set yet for the foods, in a table the server then writes and reads, whose rows go with their account and
+     * with their food. The database is made up here; no account's database was used.
+     */
+    @Test
+    fun aVersionFortyTwoDatabaseKeepsEveryRowAndHasNothingSetForItsFoodsYet() {
+        val file = createTempFile("v42", ".db").toFile().apply { delete() }
+        val url = "jdbc:sqlite:${file.path}"
+        openDatabase(url).first.close()
+        DriverManager.getConnection(url).use { connection ->
+            connection.createStatement().use { statement ->
+                dropAlways(statement)
+                statement.execute("INSERT INTO appUser (id, subject, createdAt) VALUES (1, 'alice', '2026-01-01T00:00:00Z'), (2, 'bob', '2026-01-01T00:00:00Z')")
+                statement.execute("INSERT INTO ingredient (id, userId, name, isStaple, negligible) VALUES (1, 1, 'Rice', 1, 0), (2, 2, 'Rice', 0, 0), (3, 1, 'Mirin', 0, 0)")
+                statement.execute("INSERT INTO shoppingCheck (userId, weekStart, itemKey) VALUES (1, '2026-12-14', 'to-buy:i3')")
+                statement.execute("INSERT INTO shoppingProduct (userId, ingredientId, store, productId, name, priceAt) VALUES (1, 3, 'AH', '61758', 'AH Mirin', 1800000000)")
+                statement.execute("PRAGMA user_version = 42")
+            }
+        }
+        val tables = single(url, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").split(",")
+        val columnsBefore = tables.associateWith { columns(url, it) }
+        fun counts() = tables.associateWith { single(url, "SELECT count(*) FROM \"$it\"") }
+        fun rows() = tables.associateWith { table -> single(url, "SELECT ${columnsBefore.getValue(table).joinToString(" || '|' || ") { "coalesce(\"$it\", 'NULL')" }} FROM \"$table\" ORDER BY rowid") }
+        val before = counts() to rows()
+        val fixture = listOf("appUser", "ingredient", "shoppingCheck", "shoppingProduct")
+        assertTrue(fixture.none { before.first[it] == "0" }, "the fixture has rows: ${before.first}")
+
+        val (driver, db) = openDatabase(url)
+
+        assertEquals(Database.Schema.version.toInt(), version(url))
+        val fresh = "jdbc:sqlite:${createTempFile("fresh", ".db").toFile().apply { delete() }.path}"
+        openDatabase(fresh).first.close()
+        assertEquals(shapes(fresh), shapes(url), "every table as a fresh database has it")
+        assertEquals("ok" to "", single(url, "PRAGMA integrity_check") to single(url, "PRAGMA foreign_key_check"))
+        assertEquals(before, counts() to rows(), "every row of every table as it was")
+        assertEquals("0", single(url, "SELECT count(*) FROM $alwaysTable"))
+
+        for ((account, food) in listOf(1L to 1L, 2L to 2L, 1L to 3L)) ShoppingStore(db, account).putAlways(food, "BUY")
+        assertEquals(mapOf(1L to "BUY", 3L to "BUY"), ShoppingStore(db, 1).always())
+        DriverManager.getConnection(url).use { connection ->
+            connection.createStatement().use { statement ->
+                statement.execute("PRAGMA foreign_keys = ON")
+                statement.execute("DELETE FROM ingredient WHERE id = 3")
+                assertEquals("1|1,2|2", single(url, "SELECT userId || '|' || ingredientId FROM $alwaysTable ORDER BY userId"), "what was set went with its food")
+                statement.execute("DELETE FROM appUser WHERE id = 1")
+            }
+        }
+        assertEquals("2|2|BUY", single(url, "SELECT userId || '|' || ingredientId || '|' || always FROM $alwaysTable"), "what Alice set went with her account")
+        driver.close()
+    }
+
     /** The rows of [table] in [columns] only, by id: a table compared by the columns it had before a migration added one. */
     private fun rowsOf(url: String, table: String, columns: List<String>): String =
         single(url, "SELECT ${columns.joinToString(" || '|' || ") { "coalesce($it, 'NULL')" }} FROM \"$table\" ORDER BY id")
@@ -2723,8 +2784,8 @@ class MigrationTest {
      * columns of slots' foods, which 27.sqm adds, and those of logged foods, of the diary and of the picks, which 28.sqm,
      * 29.sqm and 31.sqm add, and a recipe's time, which 35.sqm adds, are left out, so that a migration before them is
      * compared by what it changed. The tables 33.sqm drops are left out too ([keptTables]), and so are the columns 36.sqm
-     * drops ([unreadColumns]) and the tables 37.sqm, 39.sqm and 40.sqm add ([productSearchTables], [verdictTable],
-     * [chosenProductTable]), which start empty.
+     * drops ([unreadColumns]) and the tables 37.sqm, 39.sqm, 40.sqm and 42.sqm add ([productSearchTables], [verdictTable],
+     * [chosenProductTable], [alwaysTable]), which start empty.
      */
     private fun everythingBut(url: String, vararg tables: String): List<String> = DriverManager.getConnection(url).use { connection ->
         fun query(sql: String): List<String> = connection.createStatement().executeQuery(sql).use { rows ->
@@ -2732,7 +2793,7 @@ class MigrationTest {
             generateSequence { if (rows.next()) (1..count).joinToString("|") { rows.getString(it).orEmpty() } else null }.toList()
         }
         query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
-            .filter { it !in tables && it !in removedTableNames && it !in productSearchTables && it != verdictTable && it != chosenProductTable }
+            .filter { it !in tables && it !in removedTableNames && it !in productSearchTables && it != verdictTable && it != chosenProductTable && it != alwaysTable }
             .flatMap { name ->
                 val columns = columns(url, name).filterNot {
                     name == "ingredient" && it in labelColumns || slotFoodsColumns[name] == it || name == "recipe" && it == "minutes" ||

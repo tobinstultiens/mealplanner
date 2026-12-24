@@ -198,7 +198,7 @@ class OtherWordsTest {
         // The line of no known food and the plain lime stay; of the parts, the two juices need most.
         assertEquals(listOf(lines.last().first to null, plain), read.dropLast(1))
         assertEquals(lime to 2.0, read.last().let { it.second to it.first.amount })
-        val need = shoppingNeeds(listOf(PlannedRecipe(1, "Salsa", 1.0)), mapOf(1L to RecipeLines(1, read)), emptyMap()) { asked -> lime.takeIf { asked.ingredientText == "lime" } }
+        val need = shoppingNeeds(listOf(PlannedRecipe(1, "Salsa", 1.0)), mapOf(1L to RecipeLines(1, read)), emptyMap(), { asked -> lime.takeIf { asked.ingredientText == "lime" } })
             .needs.single { it.ingredient == lime }
         assertEquals(3.0 to true, need.pieces to need.allPieces)
     }

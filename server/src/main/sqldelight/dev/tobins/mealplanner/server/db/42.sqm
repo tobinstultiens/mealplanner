@@ -1,0 +1,10 @@
+-- Version 42 -> 43: the foods an account always has at home or always buys, on every week's shopping list (issue 784). One
+-- new table that starts empty; no row of another table changes, and no other table refers to it. Its rows go with their
+-- account and their food. An ingredient marked isStaple stays so: the list reads it as always at home.
+
+CREATE TABLE shoppingAlways (
+    userId INTEGER NOT NULL REFERENCES appUser(id) ON DELETE CASCADE,
+    ingredientId INTEGER NOT NULL REFERENCES ingredient(id) ON DELETE CASCADE,
+    always TEXT NOT NULL,
+    PRIMARY KEY (userId, ingredientId)
+);

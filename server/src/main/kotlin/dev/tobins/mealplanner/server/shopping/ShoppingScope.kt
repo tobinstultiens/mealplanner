@@ -34,6 +34,8 @@ class ShoppingScope(
 ) {
     /** The products the account takes for its foods on the list (issue 711). */
     private val products = ChosenProducts(store, ingredients)
+    /** The foods the account always has at home or always buys (issue 784). */
+    private val always = AlwaysChoices(store, ingredients)
     /**
      * The list of the week's picks (issue 474), which suggests what the account eats often to stock up on (issue 475).
      */
@@ -44,10 +46,11 @@ class ShoppingScope(
         regularPacks = { prices.regularPacks(ingredients) },
         eatenOften = EatenOften(ingredients, daysLogged, today),
         chosen = products::byFood,
+        alwaysSet = always::byFood,
         compareWords = { FoodsInUse.words(ingredients) },
     )
     /** The foods the account uses, for the night's fetch of their products at the stores ([FoodsInUse], issue 690). */
     val foodsInUse = FoodsInUse(week, ingredients, today)
     private val ticking = Ticking(store, shops, PriceHistory(PriceStore(db))::offered, today)
-    val weekChanges = WeekShoppingChanges(store, week, ticking, OwnItems(store), ingredients, products)
+    val weekChanges = WeekShoppingChanges(store, week, ticking, OwnItems(store), ingredients, products, always)
 }
