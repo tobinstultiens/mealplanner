@@ -1,8 +1,11 @@
 package dev.tobins.mealplanner.server.shopping
 
 import dev.tobins.mealplanner.api.Ingredient
+import dev.tobins.mealplanner.api.RecipeLineInput
 import dev.tobins.mealplanner.recipes.HugoRecipeParser
 import dev.tobins.mealplanner.recipes.IngredientLine
+import dev.tobins.mealplanner.recipes.PlainLines
+import dev.tobins.mealplanner.recipes.toIngredientLine
 import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.recipes.RecipeLines
 import kotlin.test.Test
@@ -80,6 +83,69 @@ class OtherWordsTest {
             named.takeIf { Catalogue.singular(asked.item) == Catalogue.singular("scallion whites") }
         }.single()
         assertEquals(named to 1.0, found.second to found.first.amount)
+    }
+
+    /** The foods the written lines name, in English and Dutch. */
+    private val kitchen = listOf("lime", "lemon", "orange", "egg", "ginger", "scallion", "limoen", "citroen", "sinaasappel", "ei", "gember", "prei", "lente-ui")
+        .mapIndexed { index, name -> food(index.toLong(), name) }
+
+    private fun find(line: IngredientLine): Ingredient? =
+        kitchen.firstOrNull { it.name == Catalogue.singular(IngredientLine.coreText(line.ingredientText)) }
+
+    /** [written] as a paste of it saves it: a number at its start in the amount's field, with a unit or as pieces. */
+    private fun pasted(written: String) = checkNotNull(PlainLines.read(written).single().toIngredientLine())
+
+    /** [written] as the editor saves a row with all of it in the text. */
+    private fun typed(written: String) = checkNotNull(RecipeLineInput(text = written).toIngredientLine())
+
+    /** The rows a recipe of [lines] gives, each as its food, its count and what else it says. */
+    private fun rows(lines: List<IngredientLine>) = shoppingNeeds(
+        listOf(PlannedRecipe(1, "Salsa", 1.0)),
+        mapOf(1L to RecipeLines(1, lines.map { it to find(it) })),
+        emptyMap(),
+        ::find,
+    ).needs.map { Triple(it.name, it.pieces, it.otherAmounts) }
+
+    private fun whole(food: String, amount: Double) = Triple(food, amount, emptyList<String>())
+
+    private fun part(food: String, amount: Double, measure: String) = Triple(food, amount, listOf("1 $measure"))
+
+    @Test
+    fun aWrittenLineCountsForItsFoodPastedAndTyped() {
+        val expected = mapOf(
+            "juice of 1 lime" to whole("lime", 1.0),
+            "juice from 1/4 lemon" to whole("lemon", 0.25),
+            "juice of half a lemon" to whole("lemon", 0.5),
+            "juice of 1/2 a lemon" to whole("lemon", 0.5),
+            "juice of ½ a lemon" to whole("lemon", 0.5),
+            "zest of 1 orange" to whole("orange", 1.0),
+            "egg white of 1 egg" to whole("egg", 1.0),
+            "2 egg whites" to whole("egg", 2.0),
+            "1-inch knob of ginger" to part("ginger", 1.0, "knob"),
+            "1 inch knob of ginger" to part("ginger", 1.0, "knob"),
+            "1 thumb-sized piece of ginger" to part("ginger", 1.0, "piece"),
+            "1/4 thumb-size piece of ginger" to part("ginger", 0.25, "piece"),
+            "4 cm piece ginger" to part("ginger", 1.0, "piece"),
+            "4cm piece ginger" to part("ginger", 1.0, "piece"),
+            "1 bunch scallion whites" to part("scallion", 1.0, "bunch"),
+            "sap van 1 limoen" to whole("limoen", 1.0),
+            "sap van 1/4 citroen" to whole("citroen", 0.25),
+            "rasp van 1 sinaasappel" to whole("sinaasappel", 1.0),
+            "eiwit van 1 ei" to whole("ei", 1.0),
+            "wit van 1 prei" to whole("prei", 1.0),
+            "1 bosje lente-ui" to part("lente-ui", 1.0, "bunch"),
+            "1 stukje gember" to part("gember", 1.0, "piece"),
+            "4 cm stukje gember" to part("gember", 1.0, "piece"),
+        )
+        for ((written, row) in expected) {
+            assertEquals(listOf(row), rows(listOf(pasted(written))), "pasted: $written")
+            assertEquals(listOf(row), rows(listOf(typed(written))), "typed: $written")
+        }
+    }
+
+    @Test
+    fun countedWhitesAndTheYolksOfEggsAreTheSameEggs() {
+        assertEquals(listOf(whole("egg", 2.0)), rows(listOf(pasted("2 egg whites"), pasted("egg yolk of 2 eggs"))))
     }
 
     @Test

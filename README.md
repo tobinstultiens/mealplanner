@@ -1288,7 +1288,7 @@ The week's shopping list holds what the picks need (issue 474). It took the plac
 - A line of no ingredient that says one of the account's foods in other words counts for that food, with the amount it
   names (issue 785, `OtherWords.kt`): a part of a number of foods ("juice of 1 lime", "zest of 1 orange", "egg white of
   1 egg", "sap van 1 limoen", "eiwit van 1 ei"), a piece or bunch ("1-inch knob of ginger", "1 bunch scallion whites")
-  and whites ("egg whites"). The parts of a food in one recipe come from the same ones (the juice and the zest of 1 lime
+  and whites ("egg whites"). A length is no count: "4 cm piece ginger" is one piece. The parts of a food in one recipe come from the same ones (the juice and the zest of 1 lime
   are one lime); across recipes and next to "1 lime" the amounts add up. A food with the word in its own name ("lime
   juice") and a link for the line's text go first. A line of two foods, of a weight or volume, or of a food the account
   does not have stays a row of its own. Only the list reads a line so: nutrition, cost, what a pick's offers save and the

@@ -32,19 +32,27 @@ data class OtherWords(
  * a part of a number of foods ("zest of 1 orange", "sap van 1 limoen"), a piece or bunch of a food ("4 cm piece
  * ginger") and the whites of a food ("egg whites", "scallion whites"). A weight or a volume is left alone: 2 tbsp of
  * juice is no number of limes. So is "orange juice", which names a drink rather than oranges.
+ *
+ * A line that starts with a number and has no unit is stored as that many `piece`s of the rest (`PlainLines`), so that
+ * unit says no more than none: the words after it may name the measure ("1 | piece | thumb-sized piece of ginger").
  */
 fun otherWords(line: IngredientLine): OtherWords? {
     if (line.dimension == Dimension.WEIGHT || line.dimension == Dimension.VOLUME) return null
     if (otherInANote.containsMatchIn(line.ingredientText.lowercase())) return null
     // The unit of the line's own field ("1 | bunch | scallion whites"); not one that names the food.
-    val unit = line.unit?.takeUnless { line.unitIsTheIngredient }?.lowercase()
+    val field = line.unit?.takeUnless { line.unitIsTheIngredient }?.lowercase()
+    val unit = field?.takeUnless { it == PIECE }
     if (unit != null && unit !in measures) return null
-    val text = IngredientLine.coreText(line.ingredientText)
+    val core = IngredientLine.coreText(line.ingredientText)
+    // "4 cm piece ginger" is stored as 4 pieces of "cm piece ginger": the number is the piece's length, not a count.
+    val afterLength = if (field == PIECE) lengthBefore.matchEntire(core)?.groupValues?.get(1) else null
+    val text = afterLength ?: core
+    val counted = line.amount.takeIf { afterLength == null }
     val read = (if (unit == null) partOf(text) else null) ?: measured(text, unit)
     if (read == null || severalFoods.containsMatchIn(read.food)) return null
     // An amount both in the line's field and in its words ("2 | | juice of 1 lime") is not one to guess about.
-    if (line.amount != null && read.amount != null) return null
-    return read.copy(amount = line.amount ?: read.amount ?: 1.0.takeIf { read.measure != null })
+    if (counted != null && read.amount != null) return null
+    return read.copy(amount = counted ?: read.amount ?: 1.0.takeIf { read.measure != null })
 }
 
 /**
@@ -121,7 +129,8 @@ private fun measured(text: String, unit: String?): OtherWords? {
     }
 }
 
-private fun amountOf(text: String): Double? = amountWords[text] ?: parseAmount(text)
+/** The number an [AMOUNT] says; the "a" of "1/2 a lemon" adds nothing to it. */
+private fun amountOf(text: String): Double? = amountWords[text] ?: text.removeSuffix(" an").removeSuffix(" a").let { amountWords[it] ?: parseAmount(it) }
 
 private val amountWords = mapOf(
     "a" to 1.0, "an" to 1.0, "one" to 1.0, "een" to 1.0,
@@ -139,6 +148,9 @@ private val partWords = mapOf(
     "eigeel" to FoodPart.YOLK,
 )
 
+/** The unit of a count, also of one written without a unit. */
+private const val PIECE = "piece"
+
 /** Each measure as written, and the unit its line gets. */
 private val measures = mapOf(
     "knob" to "knob", "piece" to "piece", "pieces" to "piece", "stuk" to "piece", "stuks" to "piece", "stukje" to "piece",
@@ -146,10 +158,15 @@ private val measures = mapOf(
 )
 
 private const val AMOUNT =
-    "\\d+ \\d+/\\d+|\\d+/\\d+|\\d+(?:[.,]\\d+)?|[½¼¾]|half an|half a|a half|een halve|halve|half|an|a|one|een"
+    "\\d+ \\d+/\\d+|(?:\\d+/\\d+|[½¼¾])(?: an?(?= ))?|\\d+(?:[.,]\\d+)?|half an|half a|a half|een halve|halve|half|an|a|one|een"
 
 /** How big a piece is ("1-inch", "4 cm", "thumb-size"), which says nothing about what to buy. */
 private const val SIZE = "(?:\\d+(?:[.,]\\d+)?[- ]?(?:inch|cm)|thumb[- ]sized?|duimgrote?)"
+
+private val measurePatternWords = measures.keys.sortedByDescending { it.length }.joinToString("|")
+
+/** A unit of length left before a measure, its number taken as the line's amount: "cm piece ginger". */
+private val lengthBefore = Regex("(?:inch|cm) ((?:$measurePatternWords) .+)")
 
 private val partPattern = partWords.keys.sortedByDescending { it.length }.joinToString("|")
 
@@ -160,7 +177,7 @@ private val partOfPattern = Regex(
 )
 
 private val measurePattern =
-    Regex("(?:($AMOUNT) )?(?:$SIZE )?(${measures.keys.sortedByDescending { it.length }.joinToString("|")})(?: of| van)? (.+)")
+    Regex("(?:($AMOUNT) )?(?:$SIZE )?($measurePatternWords)(?: of| van)? (.+)")
 
 private val amountPattern = Regex("($AMOUNT) (.+)")
 
