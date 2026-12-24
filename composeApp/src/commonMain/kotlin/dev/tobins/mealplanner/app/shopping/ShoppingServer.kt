@@ -1,5 +1,7 @@
 package dev.tobins.mealplanner.app.shopping
 
+import dev.tobins.mealplanner.api.Ingredient
+import dev.tobins.mealplanner.api.MappingRequest
 import dev.tobins.mealplanner.api.OfferExclusions
 import dev.tobins.mealplanner.api.ShoppingAlways
 import dev.tobins.mealplanner.api.ShoppingCheck
@@ -8,6 +10,8 @@ import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.app.ApiClient
 import dev.tobins.mealplanner.app.Msg
 import dev.tobins.mealplanner.app.Strings
+import dev.tobins.mealplanner.app.ingredients
+import dev.tobins.mealplanner.app.linkText
 import dev.tobins.mealplanner.app.prices.ExclusionChange
 import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.load
@@ -39,6 +43,15 @@ internal interface ShoppingServer {
     /** Clears the product taken for the food [ingredientId]. */
     suspend fun clearProduct(weekStart: String, ingredientId: Long): Load<WeekShopping>
 
+    /** The account's foods, to choose which one a row is (issue 795). */
+    suspend fun foods(): Load<List<Ingredient>>
+
+    /** Links the text of a line to the food [ingredientId], for every recipe with that text; the list is not in the answer. */
+    suspend fun linkText(text: String, ingredientId: Long): Load<Ingredient>
+
+    /** Takes the link of [text] away. */
+    suspend fun unlinkText(text: String): Load<Unit>
+
     /** Makes or takes back one "Not this ingredient" ([ExclusionChange]); the answer is the account's list of them. */
     suspend fun setExcluded(change: ExclusionChange): Load<OfferExclusions>
 
@@ -68,6 +81,12 @@ internal fun ApiClient.shoppingServer(): ShoppingServer = object : ShoppingServe
         load { chooseShoppingProduct(weekStart, ingredientId, product) }
 
     override suspend fun clearProduct(weekStart: String, ingredientId: Long) = load { clearShoppingProduct(weekStart, ingredientId) }
+
+    override suspend fun foods() = load { ingredients() }
+
+    override suspend fun linkText(text: String, ingredientId: Long) = load { (this@shoppingServer).linkText(MappingRequest(text, ingredientId)) }
+
+    override suspend fun unlinkText(text: String) = load { (this@shoppingServer).unlinkText(text) }
 
     override suspend fun setExcluded(change: ExclusionChange) = load { setOfferExcluded(change.request, change.excluded) }
 

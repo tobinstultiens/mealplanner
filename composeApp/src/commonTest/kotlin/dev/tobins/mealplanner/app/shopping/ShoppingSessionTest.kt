@@ -1,5 +1,6 @@
 package dev.tobins.mealplanner.app.shopping
 
+import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.OfferExclusion
 import dev.tobins.mealplanner.api.OfferExclusions
@@ -200,6 +201,45 @@ class ShoppingSessionTest {
             productAnswer?.let { return it }
             products.remove(ingredientId)
             return Load.Ready(withProducts(listFor(weekStart)))
+        }
+
+        /** The account's foods; the links of texts, and what replaces the answer to linking or unlinking one, as a refusal. */
+        var foods: Load<List<Ingredient>> = Load.Ready(listOf(mayonnaise))
+        var linkAnswer: Load.Failed? = null
+
+        /** The rows a link joined, with the food's row as it was (null: it had none), as only the server's own lines tell them apart. */
+        private val joined = mutableMapOf<String, Pair<ShoppingRow, ShoppingRow?>>()
+
+        override suspend fun foods(): Load<List<Ingredient>> = foods
+
+        override suspend fun linkText(text: String, ingredientId: Long): Load<Ingredient> {
+            asked += "link $text $ingredientId"
+            if (unreachable) return Load.Failed("Unable to resolve host")
+            if ("link" in neverMade) awaitCancellation()
+            delay(latency)
+            linkAnswer?.let { return it }
+            lists.keys.toList().forEach { week ->
+                val rows = listFor(week).rows
+                val row = rows.singleOrNull { it.key == "t:$text" } ?: return@forEach
+                val own = rows.singleOrNull { it.key == "i$ingredientId" }
+                joined[text] = row to own
+                val both = (own ?: ShoppingRow("i$ingredientId", mayonnaise.name, "Sauces"))
+                    .copy(grams = (own?.grams ?: 0.0) + (row.grams ?: 0.0), checked = row.checked || own?.checked == true)
+                lists[week] = weekList(week, *(rows - row - setOfNotNull(own) + both).toTypedArray())
+            }
+            return Load.Ready(mayonnaise)
+        }
+
+        override suspend fun unlinkText(text: String): Load<Unit> {
+            asked += "unlink $text"
+            if (unreachable) return Load.Failed("Unable to resolve host")
+            delay(latency)
+            linkAnswer?.let { return it }
+            val (row, own) = joined.remove(text) ?: return Load.Ready(Unit)
+            lists.keys.toList().forEach { week ->
+                lists[week] = weekList(week, *(listFor(week).rows.filter { it.key != "i${mayonnaise.id}" } + listOfNotNull(own, row)).toTypedArray())
+            }
+            return Load.Ready(Unit)
         }
 
         /** The account's "Not this ingredient" list, the newest first; [exclusionAnswer] replaces the answer to a change, as a refusal. */
@@ -1472,6 +1512,177 @@ class ShoppingSessionTest {
         assertEquals(1, always().size, "known to be offline, nothing goes out")
         assertEquals(listOf(ShoppingMsg.ALWAYS_FAILED, ShoppingMsg.ALWAYS_NEEDS_CONNECTION), session.notices.map { it.msg })
         assertEquals(listOf("a"), session.toBuy())
+    }
+
+    /** A row of a line linked to no food (issue 795), and the food it is, which has a row of its own. */
+    private val lightMayo = row("t:light mayo").copy(name = "Light mayo", grams = 50.0)
+    private val mayonnaiseRow = row("i21").copy(name = "Mayonnaise", grams = 30.0)
+
+    private fun links() = server.asked.filter { it.startsWith("link") || it.startsWith("unlink") }
+
+    @Test
+    fun aFoodChosenForARowJoinsItWithTheFoodsRowAndUndoneItIsBack() = runTest {
+        server.lists[monday] = listWith(row("a"), lightMayo, mayonnaiseRow)
+        val session = session()
+        session.resume()
+        settle()
+        val before = session.shown()
+
+        session.linkFood("t:light mayo", mayonnaise)
+        session.linkFood("t:light mayo", mayonnaise)
+        assertEquals(mapOf("t:light mayo" to "Mayonnaise"), session.linking, "the row says what is being chosen")
+        assertNull(session.linkDone, "no undo before the server has it")
+        wait(4500)
+
+        assertEquals(listOf("link light mayo 21"), links(), "the text of the row's key, once")
+        assertEquals(listOf("a", "i21"), session.toBuy())
+        assertEquals(80.0, session.row("i21").grams)
+        assertEquals(emptyMap(), session.linking)
+        assertEquals("Counts as Mayonnaise", session.linkDone?.text(Strings.English))
+
+        session.undoLink()
+        assertNull(session.linkDone)
+        session.undoLink()
+        settle()
+        assertEquals(listOf("link light mayo 21", "unlink light mayo"), links())
+        assertEquals(before.rows.toSet(), session.shown().rows.toSet())
+        assertTrue(session.notices.isEmpty())
+
+        session.linkFood("t:light mayo", mayonnaise)
+        settle()
+        assertNull(session.linkDone, "the bar goes by itself")
+        assertEquals(listOf("a", "i21"), session.toBuy(), "the choice stays")
+    }
+
+    @Test
+    fun aRowTickedBeforeItsFoodIsChosenIsStillTickedAfterItAndAfterUndo() = runTest {
+        server.lists[monday] = listWith(lightMayo)
+        val session = session()
+        session.resume()
+        settle()
+
+        // Ticked a moment before: the tick reaches the server first, under the key the server moves it from.
+        session.tick("t:light mayo", true)
+        session.linkFood("t:light mayo", mayonnaise)
+        session.tick("t:light mayo", false)
+        wait(6500)
+        assertEquals(listOf("check $monday t:light mayo", "link light mayo 21"), server.asked.filter { !it.startsWith("list") })
+        assertEquals(listOf("i21" to true), session.shown().rows.map { it.key to it.checked })
+
+        session.undoLink()
+        settle()
+        assertEquals(listOf("t:light mayo" to true), session.shown().rows.map { it.key to it.checked })
+        assertEquals(emptyMap(), pending())
+    }
+
+    @Test
+    fun aTickThatStillWaitsIsSentBeforeTheFoodIsChosenAndOneTheServerFailsOnHoldsItBack() = runTest {
+        server.lists[monday] = listWith(lightMayo)
+        val session = session()
+        session.resume()
+        settle()
+        server.answer = { _, _ -> Load.Failed("Busy", 503) }
+        session.tick("t:light mayo", true)
+        settle()
+        session.retry()
+        settle()
+        assertEquals(1, session.stuckTicks)
+        session.linkFood("t:light mayo", mayonnaise)
+        settle()
+        assertEquals(emptyList(), links(), "linked now, the tick would be left behind")
+        assertEquals(listOf(ShoppingMsg.LINK_FAILED), session.notices.map { it.msg })
+        assertTrue(session.row("t:light mayo").checked)
+
+        server.answer = null
+        session.linkFood("t:light mayo", mayonnaise)
+        settle()
+        assertEquals(listOf("i21" to true), session.shown().rows.map { it.key to it.checked })
+    }
+
+    @Test
+    fun aFoodTheServerRefusesIsSaidAndTheListIsFetchedAgain() = runTest {
+        server.lists[monday] = listWith(row("a"), lightMayo)
+        val session = session()
+        session.resume()
+        settle()
+        server.linkAnswer = Load.Failed("No ingredient with id 21", 404)
+        val fetched = lists()
+
+        session.linkFood("t:light mayo", mayonnaise)
+        settle()
+        assertEquals(listOf(ShoppingMsg.LINK_FAILED to "No ingredient with id 21"), session.notices.map { it.msg to it.detail })
+        assertEquals(listOf("a", "t:light mayo"), session.toBuy())
+        assertEquals(emptyMap(), session.linking)
+        assertNull(session.linkDone, "nothing to undo")
+        assertEquals(fetched + 1, lists())
+
+        // Undoing is refused likewise: the choice stays, and it is said.
+        server.linkAnswer = null
+        session.linkFood("t:light mayo", mayonnaise)
+        wait(4500)
+        server.linkAnswer = Load.Failed("Not now", 409)
+        session.undoLink()
+        settle()
+        assertEquals(ShoppingMsg.LINK_UNDO_FAILED, session.notices.last().msg)
+        assertEquals(listOf("a", "i21"), session.toBuy())
+    }
+
+    @Test
+    fun withoutAConnectionNoFoodIsChosenAndANoticeSaysWhyAlsoWithoutAnAnswer() = runTest {
+        server.lists[monday] = listWith(lightMayo)
+        val session = session()
+        session.resume()
+        settle()
+        server.neverMade += "link"
+        session.linkFood("t:light mayo", mayonnaise)
+        settle()
+        assertEquals(CommonMsg.NO_ANSWER_SHOWS_SAVED, session.notices.single().msg)
+        session.shown(session.notices.single())
+
+        server.unreachable = true
+        session.retry()
+        settle()
+        session.linkFood("t:light mayo", mayonnaise)
+        settle()
+        assertEquals(1, links().size, "known to be offline, nothing goes out")
+        assertEquals(listOf(ShoppingMsg.LINK_NEEDS_CONNECTION), session.notices.map { it.msg })
+        assertEquals(listOf("t:light mayo"), session.toBuy())
+    }
+
+    @Test
+    fun aRowChosenToBeAFoodAtHomeIsNoRowToBuyAndTheBarSaysWhereItWent() = runTest {
+        server.lists[monday] = listWith(row("a"), lightMayo, mayonnaiseRow.copy(atHome = true))
+        val session = session()
+        session.resume()
+        settle()
+        session.linkFood("t:light mayo", mayonnaise)
+        wait(4500)
+        assertEquals(listOf("a"), session.toBuy())
+        assertEquals("Probably at home: Mayonnaise", session.linkDone?.text(Strings.English))
+    }
+
+    @Test
+    fun onlyARowOfALineLinkedToNoFoodThatAPickNeedsOffersToChooseOne() {
+        assertEquals("light mayo", lightMayo.unlinkedText)
+        assertNull(lightMayo.copy(noLongerNeeded = true, checked = true).unlinkedText)
+        assertNull(row("x:3").unlinkedText)
+        assertNull(mayonnaiseRow.unlinkedText)
+    }
+
+    @Test
+    fun theFoodsToChooseFromAreAskedAgainAfterAFailureAndKeptWhenALaterLoadFails() = runTest {
+        server.foods = Load.Failed("Busy", 503)
+        val session = session()
+        session.loadFoods()
+        settle()
+        assertIs<Load.Failed>(session.foods)
+        server.foods = Load.Ready(listOf(mayonnaise))
+        session.loadFoods()
+        settle()
+        server.foods = Load.Failed("Busy", 503)
+        session.loadFoods()
+        settle()
+        assertEquals(Load.Ready(listOf(mayonnaise)), session.foods)
     }
 
     /** The chicken row of a food, with the word the night asks the stores for it, as the server gives it (issue 683). */

@@ -149,10 +149,19 @@ internal fun ShoppingScreen(session: ShoppingSession, onCompare: () -> Unit, onC
         if (row != null) AlwaysSheet(row, session) { settingFood = null } else LaunchedEffect(Unit) { settingFood = null }
     }
 
+    // The row whose food is being chosen, by its key, likewise.
+    var choosingFor by rememberSaveable { mutableStateOf<String?>(null) }
+    choosingFor?.let { key ->
+        val row = (session.state as? Load.Ready)?.value?.rows?.firstOrNull { it.key == key && it.unlinkedText != null }
+        if (row != null) FoodChoiceSheet(row, session) { choosingFor = null } else LaunchedEffect(Unit) { choosingFor = null }
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
-            session.alwaysDone?.let { UndoBar(it.text(t), onUndo = session::undoAlways, Modifier.padding(horizontal = Spacing.ScreenEdge)) }
+            val bar = Modifier.padding(horizontal = Spacing.ScreenEdge)
+            session.alwaysDone?.let { UndoBar(it.text(t), onUndo = session::undoAlways, bar) }
+            session.linkDone?.let { UndoBar(it.text(t), onUndo = session::undoLink, bar) }
         },
         floatingActionButtonPosition = FabPosition.Center,
     ) { padding ->
@@ -170,7 +179,7 @@ internal fun ShoppingScreen(session: ShoppingSession, onCompare: () -> Unit, onC
                 ) {
                     CompareEntry(onCompare, onScan)
                     StockUp(session.suggestions(current.value), session)
-                    ThisWeek(current.value, session, onCompareRow, onSet = { settingFood = it })
+                    ThisWeek(current.value, session, onCompareRow, onSet = { settingFood = it }, onChoose = { choosingFor = it })
                     AtHome(current.value.probablyAtHome, session, onSet = { settingFood = it })
                     OwnItem(session)
                 }
@@ -319,11 +328,12 @@ private fun Suggestion(suggestion: StockUpSuggestion, onList: Boolean, onAdd: ()
 }
 
 /**
- * "For this week's picks": how to set a food for every week ([onSet]), then a card per store with its rows, "Any store" last;
+ * "For this week's picks": how to set a food for every week ([onSet]), then a card per store with its rows, "Any store" last,
+ * where a row of a line linked to no food asks which food it is ([onChoose], with the row's key);
  * or why there is nothing to buy.
  */
 @Composable
-private fun ThisWeek(list: WeekShopping, session: ShoppingSession, onCompareRow: (RowComparison) -> Unit, onSet: (Long) -> Unit) {
+private fun ThisWeek(list: WeekShopping, session: ShoppingSession, onCompareRow: (RowComparison) -> Unit, onSet: (Long) -> Unit, onChoose: (String) -> Unit) {
     val t = LocalStrings.current
     val groups = list.groupsToBuy
     if (groups.isEmpty()) {
@@ -338,12 +348,12 @@ private fun ThisWeek(list: WeekShopping, session: ShoppingSession, onCompareRow:
             Text(t(ShoppingMsg.ALWAYS_HINT), style = text(13).copy(lineHeight = 1.45.em), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    groups.forEach { group -> StoreCard(group, session, onCompareRow, onSet) }
+    groups.forEach { group -> StoreCard(group, session, onCompareRow, onSet, onChoose) }
 }
 
 /** One store's card: its name and how many rows are still to get, then its rows. */
 @Composable
-private fun StoreCard(group: ShoppingGroup, session: ShoppingSession, onCompareRow: (RowComparison) -> Unit, onSet: (Long) -> Unit) {
+private fun StoreCard(group: ShoppingGroup, session: ShoppingSession, onCompareRow: (RowComparison) -> Unit, onSet: (Long) -> Unit, onChoose: (String) -> Unit) {
     val t = LocalStrings.current
     AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
@@ -360,7 +370,7 @@ private fun StoreCard(group: ShoppingGroup, session: ShoppingSession, onCompareR
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            group.rows.forEach { row -> RowOfList(row, session, onCompareRow, onSet) }
+            group.rows.forEach { row -> RowOfList(row, session, onCompareRow, onSet, onChoose) }
         }
     }
 }
@@ -378,10 +388,11 @@ private fun Dp.isNarrow(): Boolean = this / LocalDensity.current.fontScale < 210
  * through. A row whose food has a product taken for it names the product in place of the food, with its store, its pack and
  * what the row costs by it, and, when the stores no longer list it, from when its price is. A long press on a row of a food
  * opens its sheet ([onSet]: [AlwaysSheet]); what is set for every week is a line of the row. A row that is there only because of "Add" under "Probably at home" has the way back under its texts, until it
- * is ticked.
+ * is ticked. A row of a line linked to no food asks which food it is there ([onChoose]), and cannot be ticked while one is
+ * being chosen.
  */
 @Composable
-private fun RowOfList(row: ShoppingRow, session: ShoppingSession, onCompareRow: (RowComparison) -> Unit, onSet: (Long) -> Unit) {
+private fun RowOfList(row: ShoppingRow, session: ShoppingSession, onCompareRow: (RowComparison) -> Unit, onSet: (Long) -> Unit, onChoose: (String) -> Unit) {
     val t = LocalStrings.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val product = row.product
@@ -391,7 +402,7 @@ private fun RowOfList(row: ShoppingRow, session: ShoppingSession, onCompareRow: 
         Modifier.combinedClickable(role = Role.Checkbox, onLongClickLabel = t(ShoppingMsg.ALWAYS_SET), onLongClick = { onSet(food) }) { session.tick(row.key, !row.checked) }
             .semantics { toggleableState = ToggleableState(row.checked) }
     } else {
-        Modifier.toggleable(row.checked, role = Role.Checkbox, onValueChange = { session.tick(row.key, it) })
+        Modifier.toggleable(row.checked, enabled = row.key !in session.linking, role = Role.Checkbox, onValueChange = { session.tick(row.key, it) })
     }
     HorizontalDivider(color = MaterialTheme.appColors.rowDivider)
     val compare: (@Composable () -> Unit)? = row.comparison?.let { compared ->
@@ -431,6 +442,10 @@ private fun RowOfList(row: ShoppingRow, session: ShoppingSession, onCompareRow: 
                 row.offer?.let { Text(it.dealText(t), style = text(12, FontWeight.SemiBold), color = MaterialTheme.appColors.offer) }
                 row.alwaysText(t)?.let { AlwaysLine(it) }
                 if (row.addedToBuy && !row.checked && food != null) HaveAtHome(row.name, enabled = !session.isMoving(food)) { session.setToBuy(food, false) }
+                if (row.unlinkedText != null) {
+                    val chosen = session.linking[row.key]
+                    if (chosen != null) AlwaysLine(t(ShoppingMsg.LINK_UNDERWAY, chosen)) else WhichFood(row.name) { onChoose(row.key) }
+                }
                 if (narrow) compare?.let { Box(Modifier.padding(top = 4.dp)) { it() } }
             }
             if (!narrow) compare?.invoke()
@@ -441,7 +456,18 @@ private fun RowOfList(row: ShoppingRow, session: ShoppingSession, onCompareRow: 
     }
 }
 
-/** What is set for a food for every week, under its texts. */
+/** "Which food is this?" under the texts of the row [name], a line linked to no food. */
+@Composable
+private fun WhichFood(name: String, onClick: () -> Unit) {
+    val t = LocalStrings.current
+    TextButton(
+        onClick,
+        Modifier.heightIn(min = 44.dp).semantics { contentDescription = t(ShoppingMsg.WHICH_FOOD_NAMED, name) },
+        contentPadding = PaddingValues(0.dp),
+    ) { Text(t(ShoppingMsg.WHICH_FOOD), style = text(13, FontWeight.Bold)) }
+}
+
+/** What is set for a food for every week, or being chosen for a row, under its texts. */
 @Composable
 private fun AlwaysLine(set: String) = Text(set, style = text(12, FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurfaceVariant)
 

@@ -1,6 +1,7 @@
 package dev.tobins.mealplanner.app.recipes
 
 import dev.tobins.mealplanner.app.Language
+import dev.tobins.mealplanner.app.named
 import dev.tobins.mealplanner.app.ingredients.freeName
 import dev.tobins.mealplanner.api.Food
 import dev.tobins.mealplanner.api.FoodBasis
@@ -472,10 +473,8 @@ sealed interface Found {
 fun found(catalogue: List<Ingredient>, foods: List<Food>, query: String): List<Found> {
     val words = folded(query.trim())
     if (words.length < 2) return emptyList()
-    fun Ingredient.names() = listOfNotNull(name, food?.nameEn, food?.nameNl, food?.synonym).map(::folded)
     val owned = catalogue.mapNotNull { ingredient -> ingredient.food?.nevoCode?.let { it to ingredient } }.toMap()
-    val byName = catalogue.filter { ingredient -> ingredient.names().any { words in it } }
-        .sortedWith(compareBy({ !folded(it.name).startsWith(words) }, { folded(it.name) }))
+    val byName = catalogue.named(query)
     val byFood = foods.mapNotNull { owned[it.nevoCode] }
     val mine = (byName + byFood).distinctBy { it.id }.take(MAX_FOUND)
     val new = foods.filter { it.nevoCode !in owned }.take(MAX_FOUND)

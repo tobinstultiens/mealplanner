@@ -16,6 +16,7 @@ import dev.tobins.mealplanner.app.createIngredient
 import dev.tobins.mealplanner.app.ingredients.productByBarcode
 import dev.tobins.mealplanner.app.ingredients.scannedFood
 import dev.tobins.mealplanner.app.ingredients
+import dev.tobins.mealplanner.app.linkText
 import dev.tobins.mealplanner.app.profile
 
 /**

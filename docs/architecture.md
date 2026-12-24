@@ -264,6 +264,7 @@ Only what starts the app, or what several features share:
 |---|---|
 | `App.kt`, `Routes.kt` | Start the app and put the screens together, so they name every feature |
 | `ApiClient.kt`, `SharedApiCalls.kt` | The client (the address, the login, the errors and the retries every call shares), and the server calls that more than one feature makes |
+| `FoodNames.kt` | The names a food of the account is found by, and the search in them that the recipe editor and the shopping list share |
 | `Messages.kt`, `AppMessages.kt`, `Strings.kt` | The `Msg` and `Plural` interfaces and the list of every enum of texts; the texts only the app's shell shows (tabs, notifications, updates); the language and how a text is filled in |
 | `Platform.kt` | The `expect`s every screen needs (back, system bars, keyboard, locale, the browser or not); the `actual`s are in the root of `androidMain` and `wasmJsMain` |
 | `SettingsStorage.kt`, `ScreenMemory.kt` | What the app keeps on the device, and where each screen was left |

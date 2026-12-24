@@ -107,6 +107,13 @@ internal val ShoppingRow.canSetAlways: Boolean get() = foodId != null && !noLong
 internal fun WeekShopping.settable(ingredientId: Long): ShoppingRow? =
     (rowsToBuy + probablyAtHome).firstOrNull { it.foodId == ingredientId && it.canSetAlways }
 
+/**
+ * The text of a line linked to no food (issue 795), which a link to a food is made with: what its key `t:<text>` holds, as the
+ * server compares texts, so that every line the row stands for is linked. Null for a row of a food, an own item and a bought
+ * row no pick needs any more.
+ */
+internal val ShoppingRow.unlinkedText: String? get() = if (key.startsWith("t:") && !noLongerNeeded) key.removePrefix("t:") else null
+
 /** The food of a row of a food, the number in its key `i<id>`; null for an own item and a line linked to no food. */
 internal val ShoppingRow.foodId: Long? get() = if (key.startsWith("i")) key.removePrefix("i").toLongOrNull() else null
 

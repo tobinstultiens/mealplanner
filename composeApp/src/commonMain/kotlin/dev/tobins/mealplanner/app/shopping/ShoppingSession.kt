@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.ShoppingAlways
 import dev.tobins.mealplanner.api.ShoppingProductInput
 import dev.tobins.mealplanner.api.StockUpSuggestion
@@ -199,7 +200,10 @@ internal class ShoppingSession(
     fun retry() = show(weekStart)
 
     /** The user ticks or un-ticks an item of the week shown: shown at once, kept, sent in turn. */
-    fun tick(key: String, checked: Boolean) = ticksOf(weekStart).choose(key, checked)
+    fun tick(key: String, checked: Boolean) {
+        // A row whose food is being chosen has another key once it is, which a tick of this one would miss.
+        if (key !in linking) ticksOf(weekStart).choose(key, checked)
+    }
 
     /**
      * The notice of a change of the list that got no answer within [TIME_LIMIT] (issue 437): the server may have made it,
@@ -409,7 +413,7 @@ internal class ShoppingSession(
         setting += ingredientId to always
         scope.launch {
             try {
-                if (sendAlways(week, ingredientId, always) && week == weekStart) offerUndo(AlwaysDone(ingredientId, row.name, always, row.always, row.addedToBuy))
+                if (sendAlways(week, ingredientId, always) && week == weekStart) offerUndo(always = AlwaysDone(ingredientId, row.name, always, row.always, row.addedToBuy))
             } finally {
                 setting -= ingredientId
             }
@@ -446,16 +450,106 @@ internal class ShoppingSession(
         return result is Load.Ready
     }
 
-    private fun offerUndo(done: AlwaysDone) {
-        alwaysDone = done
+    /** Offers "Undo" of the one change just made, in place of an earlier one's. */
+    private fun offerUndo(always: AlwaysDone? = null, link: LinkDone? = null) {
+        alwaysDone = always
+        linkDone = link
         scope.launch {
             delay(UNDO_TIME)
-            if (alwaysDone === done) alwaysDone = null
+            if (alwaysDone === always && linkDone === link) {
+                alwaysDone = null
+                linkDone = null
+            }
         }
     }
 
     private fun settingNeedsConnection() {
         waitingNotices += Notice(ShoppingMsg.ALWAYS_NEEDS_CONNECTION, "")
+    }
+
+    /** The account's foods, to choose which one a row is; as last loaded while they load again ([loadFoods]). */
+    var foods: Load<List<Ingredient>> by mutableStateOf(Load.Loading)
+        private set
+
+    /** Loads the [foods]; beside the turn of the changes, as it changes nothing. */
+    fun loadFoods() {
+        if (foods is Load.Failed) foods = Load.Loading
+        scope.launch {
+            val result = timed { server.foods() }
+            if (result is Load.Ready || foods !is Load.Ready) foods = result
+        }
+    }
+
+    /** The rows whose food is being chosen, by key, with the food's name; they cannot be ticked meanwhile. */
+    var linking: Map<String, String> by mutableStateOf(emptyMap())
+        private set
+
+    /** The food just chosen for a row, for the bar with "Undo"; null when no bar shows. */
+    var linkDone: LinkDone? by mutableStateOf(null)
+        private set
+
+    /**
+     * Says that the row [key], of a line linked to no food, is [food] (issue 795), for every recipe with its text and every
+     * week. The server's answer is not the list, so that is fetched: the row is then the food's, a tick of it too. Until then
+     * the row says what is being chosen, as only the server knows how the two add up. Then a bar offers to undo it
+     * ([linkDone]). Needs a connection; a failure is a notice, and a refusal fetches the list again.
+     */
+    fun linkFood(key: String, food: Ingredient) {
+        val row = (state as? Load.Ready)?.value?.rows?.firstOrNull { it.key == key } ?: return
+        val text = row.unlinkedText ?: return
+        if (key in linking) return
+        if (!online) return linkingNeedsConnection()
+        val week = weekStart
+        alwaysDone = null
+        linkDone = null
+        linking += key to food.name
+        scope.launch {
+            try {
+                turn.withLock {
+                    val result = sendTicksOf(key) ?: timed { server.linkText(text, food.id) }
+                    if (result is Load.Failed) return@withLock linkingFailed(week, ShoppingMsg.LINK_FAILED, result)
+                    load(week)
+                    if (week != weekStart) return@withLock
+                    val atHome = (state as? Load.Ready)?.value?.probablyAtHome.orEmpty().any { it.foodId == food.id }
+                    offerUndo(link = LinkDone(text, food.name, atHome))
+                }
+            } finally {
+                linking -= key
+            }
+        }
+    }
+
+    /** "Undo" on the bar: the text is linked to no food again, and its row is back as it was, ticked or not. */
+    fun undoLink() {
+        val done = linkDone ?: return
+        if (!online) return linkingNeedsConnection()
+        val week = weekStart
+        linkDone = null
+        scope.launch {
+            turn.withLock {
+                val result = timed { server.unlinkText(done.text) }
+                if (result is Load.Failed) linkingFailed(week, ShoppingMsg.LINK_UNDO_FAILED, result) else load(week)
+            }
+        }
+    }
+
+    private suspend fun linkingFailed(week: String, msg: Msg, failed: Load.Failed) {
+        waitingNotices += noAnswerNotice(week, failed) ?: noticeFor(msg, failed)
+        if (failed.refused) load(week)
+    }
+
+    /**
+     * Sends the ticks of row [key] that wait from before, as the server moves a tick to the row's food only when it has it.
+     * Gives why nothing can be linked now: no answer, or a tick the server keeps failing on.
+     */
+    private suspend fun sendTicksOf(key: String): Load.Failed? {
+        fun waits() = cache.weeksWithTicks().any { key in cache.pending(it) }
+        if (!waits()) return null
+        return sendWaiting() ?: if (waits()) Load.Failed(Strings.current.plural(ShoppingPlural.TICKS_NOT_SENT, 1)) else null
+    }
+
+    private fun linkingNeedsConnection() {
+        waitingNotices += Notice(ShoppingMsg.LINK_NEEDS_CONNECTION, "")
     }
 
     fun shown(notice: Notice) {
@@ -511,6 +605,7 @@ internal class ShoppingSession(
             moving = emptyMap()
             setting = emptyMap()
             alwaysDone = null
+            linkDone = null
         }
         if (!sameWeek || loaded !is Load.Ready) loaded = cache.load(week)?.let { Load.Ready(ticksOf(week).reset(it.first)) } ?: Load.Loading
         fetch(week)
@@ -637,7 +732,7 @@ internal class ShoppingSession(
         if (week == weekStart) loaded = Load.Ready(list)
     }
 
-    private suspend fun timed(request: suspend () -> Load<WeekShopping>): Load<WeekShopping> =
+    private suspend fun <T> timed(request: suspend () -> Load<T>): Load<T> =
         withTimeoutOrNull(TIME_LIMIT) { request() } ?: noAnswerInTime()
 
     /** What a request that got no answer within [TIME_LIMIT] failed with: sent, and maybe made by the server all the same. */
@@ -665,3 +760,6 @@ internal class ShoppingSession(
  * decides). [wasAdded]: it was on this week's list by "Add".
  */
 internal class AlwaysDone(val ingredientId: Long, val name: String, val after: ShoppingAlways?, val before: ShoppingAlways?, val wasAdded: Boolean)
+
+/** The food called [food] just chosen for a line's [text], linked to none before; [atHome]: its row is probably at home. */
+internal class LinkDone(val text: String, val food: String, val atHome: Boolean)

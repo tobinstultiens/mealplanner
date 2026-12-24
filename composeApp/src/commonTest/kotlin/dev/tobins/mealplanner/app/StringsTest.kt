@@ -4,6 +4,7 @@ import dev.tobins.mealplanner.api.MealSlot
 import dev.tobins.mealplanner.app.accounts.AccountsMsg
 import dev.tobins.mealplanner.app.ingredients.IngredientsMsg
 import dev.tobins.mealplanner.app.recipes.RecipesMsg
+import dev.tobins.mealplanner.app.shopping.ShoppingMsg
 import dev.tobins.mealplanner.app.shopping.ShoppingPlural
 import dev.tobins.mealplanner.app.tracking.TrackingMsg
 import dev.tobins.mealplanner.app.ui.CommonMsg
@@ -27,7 +28,7 @@ class StringsTest {
     private val sameInBothLanguages = setOf(
         CommonMsg.DETAILS, AppMsg.SLOT_LUNCH, AccountsMsg.CARD_SERVER, AccountsMsg.CARD_ACCOUNT, AccountsMsg.CARD_APP, AppMsg.LATER,
         AppMsg.LANGUAGE_ENGLISH, AppMsg.LANGUAGE_DUTCH, CommonMsg.OFFER_WAS, TrackingMsg.WEIGHING_ROW, TrackingMsg.AVG_KCAL,
-        AccountsMsg.SERVER_ADDRESS_HINT, AccountsMsg.APP_NAME, RecipesMsg.ROW_COUNTED, RecipesMsg.ROW_NOT_COUNTED, RecipesMsg.EDITOR_FOUND_COUNTS,
+        AccountsMsg.SERVER_ADDRESS_HINT, AccountsMsg.APP_NAME, RecipesMsg.ROW_COUNTED, RecipesMsg.ROW_NOT_COUNTED, RecipesMsg.EDITOR_FOUND_COUNTS, ShoppingMsg.LINK_IS,
         TrackingMsg.NUTRIENT_OF, TrackingMsg.NUTRIENT_ONLY, TrackingMsg.ENTRY_KCAL, TrackingMsg.LOG_SCAN, TrackingMsg.LOG_TAB_RECENT,
         TrackingMsg.PICK_LOG, TrackingMsg.USUAL_COMBO, RecipesMsg.PART_BANK, RecipesMsg.PART_BANK_COUNT,
         IngredientsMsg.NEW_FOOD_PER, AccountsMsg.CARD_HEALTH_CONNECT, TrackingMsg.AMOUNT_PER_100_G, TrackingMsg.AMOUNT_PER_100_ML, TrackingMsg.AMOUNT_GRAM,

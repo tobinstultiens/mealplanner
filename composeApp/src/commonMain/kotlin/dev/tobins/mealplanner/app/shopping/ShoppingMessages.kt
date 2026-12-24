@@ -84,6 +84,35 @@ enum class ShoppingMsg(override val english: String, override val dutch: String)
     ALWAYS_NEEDS_CONNECTION("Setting this needs a connection", "Dit instellen kan alleen met een verbinding"),
     ALWAYS_FAILED("Could not set it for every week: {0}", "Het voor elke week instellen is niet gelukt: {0}"),
 
+    // --- Which food a row is, whose line is linked to none (issue 795)
+    WHICH_FOOD("Which food is this?", "Welk voedingsmiddel is dit?"),
+    WHICH_FOOD_NAMED("Which food is “{0}”?", "Welk voedingsmiddel is “{0}”?"),
+    WHICH_FOOD_WHY(
+        "Choose one of your foods, so that the list knows its section, offers and packs.",
+        "Kies een van je producten, zodat de lijst de afdeling, de aanbiedingen en de verpakkingen kent.",
+    ),
+    WHICH_FOOD_SEARCH("Search your foods", "Zoek in je producten"),
+    WHICH_FOOD_LIKELY("Likely", "Waarschijnlijk"),
+    WHICH_FOOD_NONE(
+        "None of your foods is called that. Add it on “Log food” first, then choose it here.",
+        "Geen van je producten heet zo. Voeg het eerst toe bij “Eten loggen” en kies het dan hier.",
+    ),
+    WHICH_FOOD_LOAD_FAILED("Could not load your foods: {0}", "Je producten konden niet worden geladen: {0}"),
+    LINK_IS("“{0}” is {1}?", "“{0}” is {1}?"),
+    LINK_ON_THE_LIST("On the list it counts as {0}, this week and every week.", "Op de lijst telt het als {0}, deze week en elke week."),
+    LINK_IN_RECIPES(
+        "Every recipe with “{0}” then counts {1} too, so its calories, macros and cost change.",
+        "Elk recept met “{0}” telt dan ook {1} mee, dus de calorieën, macro's en kosten ervan veranderen.",
+    ),
+    LINK_CHOOSE("Choose this food", "Kies dit voedingsmiddel"),
+    LINK_ANOTHER("Another food", "Ander voedingsmiddel"),
+    LINK_UNDERWAY("Choosing {0}…", "{0} wordt gekozen…"),
+    LINK_DONE("Counts as {0}", "Telt als {0}"),
+    LINK_DONE_AT_HOME("Probably at home: {0}", "Waarschijnlijk in huis: {0}"),
+    LINK_NEEDS_CONNECTION("Choosing a food needs a connection", "Een voedingsmiddel kiezen kan alleen met een verbinding"),
+    LINK_FAILED("Could not choose the food: {0}", "Het voedingsmiddel kiezen is niet gelukt: {0}"),
+    LINK_UNDO_FAILED("Could not undo the choice: {0}", "De keuze ongedaan maken is niet gelukt: {0}"),
+
     // --- The list
     FOR_THE_PICKS("For this week's picks", "Voor de recepten van deze week"),
     ANY_STORE("Any store", "Elke winkel"),

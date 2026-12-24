@@ -39,6 +39,7 @@ import dev.tobins.mealplanner.app.ingredients.judge
 import dev.tobins.mealplanner.app.ingredients.createIngredient
 import dev.tobins.mealplanner.app.ingredients.foodsMatching
 import dev.tobins.mealplanner.app.ingredients.linkText
+import dev.tobins.mealplanner.app.ingredients.unlinkText
 import dev.tobins.mealplanner.app.ingredients.ingredients
 import dev.tobins.mealplanner.app.ingredients.nevo
 import dev.tobins.mealplanner.app.ingredients.productLookup
@@ -126,6 +127,9 @@ class FakeBackend(
 
     /** The picks need what nobody asks for in grams (issue 793) instead: a tin, a drink, cloves and millilitres of milk. */
     internal var buyingWords = false
+
+    /** The picks need [unlinkedRow] too: a line linked to no food (issue 795), which is the food's once its text is linked. */
+    internal var unlinkedLine = false
     internal val toBuy: MutableSet<Long> = ConcurrentHashMap.newKeySet()
 
     /** What is set for foods for every week (issue 784), by ingredient id. */
@@ -305,9 +309,10 @@ class FakeBackend(
             path == "/api/weights" -> json.encodeToString(weights)
             method == "POST" && path == "/api/ingredients" -> json.encodeToString(createIngredient(sent))
             method == "PUT" && path == "/api/mappings" -> json.encodeToString(linkText(sent))
+            method == "DELETE" && path == "/api/mappings" -> unlinkText(query.getValue("text"))
             method == "PUT" && parts.size == 3 && parts[1] == "ingredients" -> json.encodeToString(changeIngredient(parts[2].toLong(), sent))
             path == "/api/ingredients" -> json.encodeToString(
-                (if (writing) catalogue else ingredients).let { own -> own + (if (diary) diaryFoods.filter { food -> own.none { it.id == food.id } } else emptyList()) },
+                (if (writing || unlinkedLine) catalogue else ingredients).let { own -> own + (if (diary) diaryFoods.filter { food -> own.none { it.id == food.id } } else emptyList()) },
             )
             path == "/api/foods" -> json.encodeToString(foodsMatching(query.getValue("q")))
             path == "/api/products/search" -> json.encodeToString(productSearch(query.getValue("q")))
