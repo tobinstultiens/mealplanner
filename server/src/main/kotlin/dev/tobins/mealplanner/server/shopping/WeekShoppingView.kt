@@ -179,7 +179,7 @@ class WeekShoppingView(
             val offer = id?.let { offers[it] }.takeIf { product == null }
             val item = need.toItem(need.key, need.key in ticked, listOfNotNull(offer), id?.let { images[it] }, id?.let { week.prices.perKg[it] }, product)
                 .withBought(ticks[need.key])
-            val saving = if (need.key is ShoppingKey.Extra || offer == null) null else saved[id]
+            val saving = if (need.key is ShoppingKey.Extra || offer == null || need.partUnweighed) null else saved[id]
             // What the row is unless it is put on the list as to buy; a ticked row is bought, whatever its amount.
             val leftAtHome = need.key !in ticked && when (food?.let { always[it] }) {
                 ShoppingAlways.AT_HOME -> true

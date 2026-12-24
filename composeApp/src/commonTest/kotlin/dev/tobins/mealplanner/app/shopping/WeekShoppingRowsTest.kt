@@ -281,6 +281,35 @@ class WeekShoppingRowsTest {
     }
 
     @Test
+    fun filletsAreCountedNextToTheirWeight() {
+        for (section in listOf("Meat", "Fish")) {
+            for ((count, weight) in listOf(1.0 to 150.0, 2.0 to 300.0)) {
+                val row = ShoppingRow("i1", "Salmon", section, grams = weight, pieces = count, allPieces = true, recipes = listOf("Soup"))
+                val fillets = count.toInt()
+
+                assertEquals("$fillets · ${weight.toInt()} g", row.says())
+                // Under a pack that holds more than is needed the need is the weight, as it was before the parts were said.
+                val packed = row.copy(pickUp = ShoppingPacks(1, "500 g"))
+                assertEquals("1 × 500 g", packed.says())
+                assertEquals("${weight.toInt()} g needed · Soup", packed.under())
+            }
+        }
+    }
+
+    @Test
+    fun partsWithoutAWeightSayTheirCountAlsoBesideAWeighedLine() {
+        val own = ShoppingRow("t:celery sticks", "Celery sticks", "Other", pieces = 3.0, allPieces = true, recipes = listOf("Soup"))
+        assertEquals("3", own.says())
+
+        val sticks = ShoppingRow("i1", "Celery", "Fruit and vegetables", otherAmounts = listOf("3 sticks"), measure = ShoppingMeasure(3.0, "stick"), recipes = listOf("Soup"))
+        assertEquals("3 sticks", sticks.says())
+        assertEquals("3 stokjes", sticks.says(Strings.Dutch))
+
+        val beside = sticks.copy(knownGrams = 500.0, pieces = 1.0, measure = null)
+        assertEquals("500 g + 3 sticks", beside.says())
+    }
+
+    @Test
     fun theNeedUnderAPackSaysCloves() {
         val garlic = packed(1, "100 g", grams = 20.0).copy(measure = ShoppingMeasure(5.0, BuyingUnit.CLOVE.key))
         assertEquals("1 × 100 g", garlic.says())

@@ -1287,10 +1287,11 @@ The week's shopping list holds what the picks need (issue 474). It took the plac
   suggested to stock up on (below).
 - A line of no ingredient that says one of the account's foods in other words counts for that food, with the amount it
   names (issue 785, `OtherWords.kt`): a part of a number of foods ("juice of 1 lime", "zest of 1 orange", "egg white
-  of 1 egg", "sap van 1 limoen", "eiwit van 1 ei"), a piece or bunch ("1-inch knob of ginger", "1 bunch scallion
-  whites") and whites ("egg whites"). A length is no count: "4 cm piece ginger" is one piece. The parts of a food in
-  one recipe come from the same ones (the juice and the zest of 1 lime are one lime); across recipes and next to "1
-  lime" the amounts add up. A food with the word in its own name ("lime juice") and a link for the line's text go
+  of 1 egg", "sap van 1 limoen", "eiwit van 1 ei"; also "juice of 1½ lemons"), a piece or bunch
+  ("1-inch knob of ginger", "1 bunch scallion whites") and whites ("egg whites"). A length is no count: "4 cm piece
+  ginger" is one piece. The parts of a food in one recipe come from the same ones (the juice and the zest of 1 lime are
+  one lime); across recipes and next to "1 lime"
+  the amounts add up. A food with the word in its own name ("lime juice") and a link for the line's text go
   first. A line of two foods, of a weight or volume, or of a food the account does not have stays a row of its own.
   Only the list reads a line so: nutrition, cost, what a pick's offers save and the texts to link do not.
 - A row whose ingredient has an offer this week at the account's stores, with a deal that can be valued, shows the best
@@ -1342,10 +1343,19 @@ so do what a tick keeps and what an offer saves.
   one; pieces with pieces for an amount counted in whole ones without a weight), and none for a row whose whole amount is not known in grams or
   pieces, such as one with an amount in bags.
 - `allPieces` says that every amount of the row is a bare count of the food: no unit but the food's own name or alias
-  (`2 | onion`), or a word that means whole ones (`stuks`, `piece`, `whole`, a size such as `large` or `middelgroot`). Any
+  (`2 | onion`), or a word that means whole ones (`stuks`, `piece`, `whole`, a size such as `large` or `middelgroot`, the
+  "item" or "los stuk" portion of a product sold one by one, and in the meat and fish sections a fillet). Any
   other word is said with the count, known or not (issue 793: a list of words for parts is never complete). A line with no
   unit at all (`2 | | pepper`) counts nothing. Packs counted in pieces are also counted from containers written in the
   plural ("2 cans", as before), never from parts or from a word nobody knows.
+- A part is also counted where the unit does not say it (issue 799, `PartWords.kt`): one the words for the food end in
+  ("2 garlic cloves", "3 celery sticks"), unless the food's own name has it ("bay leaves" are whole ones of Bay leaf);
+  and the clove, for a count in pieces (as the editor saves one) of a food named garlic or knoflook whose piece weighs
+  10 g at most, as the start catalogue's ("whole garlic", "1 bulb garlic" and "1 | garlic |" stay a count of bulbs). Such a
+  part is weighed only by the food's portion of that name, or where a piece of the food is that part (the start
+  catalogue's garlic, bacon, raw ham, nori and fresh basil). Otherwise it has no weight and counts no packs, is said
+  beside the known weight of other lines ("500 g + 3 sticks"), and the row says no saving. A line of no ingredient stays a
+  row of its own ("Celery sticks, 3"). Only the list reads a line so.
 - `measure` (`ShoppingMeasure`: `amount`, not rounded, `unit`, `drink` and `asWritten`; issue 793) says what all of the row's amounts
   have in common besides their weight: a count of one kind of container or part (`can`, `jar`, `bottle`, `pack`, `bag`,
   `clove`, `slice`, `sprig`, `sheet`, `bunch`, `stalk`, `handful`, `pinch`, `stick`, `knob`, `leaf`, `tub`, `box`,

@@ -130,7 +130,13 @@ private fun measured(text: String, unit: String?): OtherWords? {
 }
 
 /** The number an [AMOUNT] says; the "a" of "1/2 a lemon" adds nothing to it. */
-private fun amountOf(text: String): Double? = amountWords[text] ?: text.removeSuffix(" an").removeSuffix(" a").let { amountWords[it] ?: parseAmount(it) }
+private fun amountOf(text: String): Double? {
+    wholeAndFraction.matchEntire(text)?.let { return it.groupValues[1].toDouble() + amountWords.getValue(it.groupValues[2]) }
+    return amountWords[text] ?: text.removeSuffix(" an").removeSuffix(" a").let { amountWords[it] ?: parseAmount(it) }
+}
+
+/** "1½" and "1 ½". */
+private val wholeAndFraction = Regex("(\\d+) ?([½¼¾])")
 
 private val amountWords = mapOf(
     "a" to 1.0, "an" to 1.0, "one" to 1.0, "een" to 1.0,
@@ -158,7 +164,7 @@ private val measures = mapOf(
 )
 
 private const val AMOUNT =
-    "\\d+ \\d+/\\d+|(?:\\d+/\\d+|[½¼¾])(?: an?(?= ))?|\\d+(?:[.,]\\d+)?|half an|half a|a half|een halve|halve|half|an|a|one|een"
+    "\\d+ \\d+/\\d+|\\d+ ?[½¼¾]|(?:\\d+/\\d+|[½¼¾])(?: an?(?= ))?|\\d+(?:[.,]\\d+)?|half an|half a|a half|een halve|halve|half|an|a|one|een"
 
 /** How big a piece is ("1-inch", "4 cm", "thumb-size"), which says nothing about what to buy. */
 private const val SIZE = "(?:\\d+(?:[.,]\\d+)?[- ]?(?:inch|cm)|thumb[- ]sized?|duimgrote?)"

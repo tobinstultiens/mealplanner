@@ -2,6 +2,8 @@ package dev.tobins.mealplanner.app.ingredients
 
 import dev.tobins.mealplanner.app.Msg
 import dev.tobins.mealplanner.app.Plural
+import dev.tobins.mealplanner.shopping.ITEM_PORTION_DUTCH
+import dev.tobins.mealplanner.shopping.ITEM_PORTION_ENGLISH
 
 /** The texts of products and foods, in English and Dutch side by side. */
 enum class IngredientsMsg(override val english: String, override val dutch: String) : Msg {
@@ -113,7 +115,7 @@ enum class IngredientsMsg(override val english: String, override val dutch: Stri
     NUTRIENT_SATURATED_FAT("saturated fat", "verzadigd vet"),
     NUTRIENT_SUGARS("sugars", "suikers"),
     PORTION_PACK("pack", "verpakking"),
-    PORTION_ITEM("item", "los stuk"),
+    PORTION_ITEM(ITEM_PORTION_ENGLISH, ITEM_PORTION_DUTCH),
 
     // The weight of one piece a lookup offers next to the pack (issue 755), saved as the food's piece: the diary's word for it.
     PORTION_PIECE("piece", "stuk"),
