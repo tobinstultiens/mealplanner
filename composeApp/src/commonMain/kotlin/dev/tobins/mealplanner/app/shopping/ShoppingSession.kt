@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.tobins.mealplanner.api.ShoppingAlways
 import dev.tobins.mealplanner.api.ShoppingProductInput
 import dev.tobins.mealplanner.api.StockUpSuggestion
 import dev.tobins.mealplanner.api.Store
@@ -49,7 +50,8 @@ import kotlin.time.Duration.Companion.seconds
  * for any row, an own item too.
  *
  * Putting a food that is probably at home on the list, and back ([setToBuy], issue 782), needs the server in the same way; the
- * food moves at once and the answer confirms it.
+ * food moves at once and the answer confirms it. So does setting a food to always at home or always to buy, for every week
+ * ([setAlways], issue 784), after which [alwaysDone] can be undone for a few seconds.
  *
  * Taking a store's product for a food (issue 683, [chooseProduct]) and clearing it ([clearProduct]) need the server too, in
  * the same way; the answer is the list with the row going by the product, or by the plain food again.
@@ -99,9 +101,13 @@ internal class ShoppingSession(
     /** The foods on their way from what is probably at home to the rows to buy (true), or back (false). */
     private var moving: Map<Long, Boolean> by mutableStateOf(emptyMap())
 
-    /** The list of [weekStart], never another week's, with the foods on their way ([setToBuy]) where they go. */
+    /** What is on its way to be set for foods, every week: always at home, always to buy, or null for the rule again. */
+    private var setting: Map<Long, ShoppingAlways?> by mutableStateOf(emptyMap())
+
+    /** The list of [weekStart], never another week's, with the foods on their way ([setToBuy], [setAlways]) where they go. */
     val state: Load<WeekShopping>
-        get() = (loaded as? Load.Ready)?.takeIf { moving.isNotEmpty() }?.let { Load.Ready(it.value.withMoves(moving)) } ?: loaded
+        get() = (loaded as? Load.Ready)?.takeIf { moving.isNotEmpty() || setting.isNotEmpty() }
+            ?.let { Load.Ready(it.value.withAlways(setting).withMoves(moving)) } ?: loaded
 
     /** When the stored copy shown was saved, while the server cannot be reached; null when online. */
     var offlineSince: String? by mutableStateOf(null)
@@ -359,8 +365,8 @@ internal class ShoppingSession(
         result
     }
 
-    /** Whether the food [ingredientId] is on its way to the list or back, so that its button waits for the answer. */
-    fun isMoving(ingredientId: Long): Boolean = ingredientId in moving
+    /** Whether the food [ingredientId] is on its way to the list or back, or being set, so that its buttons wait for the answer. */
+    fun isMoving(ingredientId: Long): Boolean = ingredientId in moving || ingredientId in setting
 
     /**
      * "Add" on a food that is probably at home (issue 782): it becomes a row to buy, this week only; with [toBuy] false that is
@@ -381,6 +387,75 @@ internal class ShoppingSession(
                 moving -= ingredientId
             }
         }
+    }
+
+    /** What was just set for every week, for the bar with "Undo"; null when no bar shows. */
+    var alwaysDone: AlwaysDone? by mutableStateOf(null)
+        private set
+
+    /**
+     * Sets the food [ingredientId] to always at home or always to buy, for every week, or with null leaves it to the rule
+     * again (issue 784). It shows at once, with the bar to undo it once the server has it ([alwaysDone]), and goes back with a
+     * notice when the server does not take it. Needs a connection. Nothing is sent for what is set already, nor for a food
+     * the list no longer has.
+     */
+    fun setAlways(ingredientId: Long, always: ShoppingAlways?) {
+        if (isMoving(ingredientId)) return
+        val row = (state as? Load.Ready)?.value?.settable(ingredientId) ?: return
+        if (row.always == always) return
+        if (!online) return settingNeedsConnection()
+        val week = weekStart
+        alwaysDone = null
+        setting += ingredientId to always
+        scope.launch {
+            try {
+                if (sendAlways(week, ingredientId, always) && week == weekStart) offerUndo(AlwaysDone(ingredientId, row.name, always, row.always, row.addedToBuy))
+            } finally {
+                setting -= ingredientId
+            }
+        }
+    }
+
+    /**
+     * "Undo" on the bar: what was set before is set again. A food that was on this week's list by "Add" is put there again
+     * too, as the server takes that back when a food becomes always at home.
+     */
+    fun undoAlways() {
+        val done = alwaysDone ?: return
+        val food = done.ingredientId
+        if (isMoving(food)) return
+        if (!online) return settingNeedsConnection()
+        val week = weekStart
+        alwaysDone = null
+        setting += food to done.before
+        if (done.wasAdded) moving += food to true
+        scope.launch {
+            try {
+                if (sendAlways(week, food, done.before) && done.wasAdded) change(week, ShoppingMsg.STOCK_UP_ADD_FAILED) { server.setToBuy(week, food, true) }
+            } finally {
+                setting -= food
+                moving -= food
+            }
+        }
+    }
+
+    /** Sends what to set for [ingredientId] and gives whether the server took it; a refusal fetches the list again, as in [setToBuy]. */
+    private suspend fun sendAlways(week: String, ingredientId: Long, always: ShoppingAlways?): Boolean {
+        val result = change(week, ShoppingMsg.ALWAYS_FAILED) { server.setAlways(week, ingredientId, always) }
+        if (result is Load.Failed && result.refused) fetch(week)
+        return result is Load.Ready
+    }
+
+    private fun offerUndo(done: AlwaysDone) {
+        alwaysDone = done
+        scope.launch {
+            delay(UNDO_TIME)
+            if (alwaysDone === done) alwaysDone = null
+        }
+    }
+
+    private fun settingNeedsConnection() {
+        waitingNotices += Notice(ShoppingMsg.ALWAYS_NEEDS_CONNECTION, "")
     }
 
     fun shown(notice: Notice) {
@@ -434,6 +509,8 @@ internal class ShoppingSession(
             offlineSince = null
             putOnList = emptyList()
             moving = emptyMap()
+            setting = emptyMap()
+            alwaysDone = null
         }
         if (!sameWeek || loaded !is Load.Ready) loaded = cache.load(week)?.let { Load.Ready(ticksOf(week).reset(it.first)) } ?: Load.Loading
         fetch(week)
@@ -572,6 +649,9 @@ internal class ShoppingSession(
         /** How long one request may take; the answer to a tick is the whole list, so this allows a slow connection. */
         val TIME_LIMIT = 10.seconds
 
+        /** How long the bar offers "Undo", as the diary's does. */
+        val UNDO_TIME = 5.seconds
+
         /** How often the list shown is fetched: someone elsewhere may be changing it, but rarely by the minute. */
         val REFRESH = 2.minutes
 
@@ -579,3 +659,9 @@ internal class ShoppingSession(
         val RECONNECT = 30.seconds
     }
 }
+
+/**
+ * What was set for the food [ingredientId], called [name], for every week: [after], in place of [before] (null: the rule
+ * decides). [wasAdded]: it was on this week's list by "Add".
+ */
+internal class AlwaysDone(val ingredientId: Long, val name: String, val after: ShoppingAlways?, val before: ShoppingAlways?, val wasAdded: Boolean)

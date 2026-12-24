@@ -6,8 +6,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -215,5 +220,57 @@ class ShoppingScreensTest {
         compose.onNodeWithText("Clear the product").performClick()
         waitForChange("DELETE /api/shopping/${FakeBackend.WEEK_START}/product/8")
         waitFor("Spinach, 450\u00A0g")
+    }
+
+    private fun waitForNode(matcher: SemanticsMatcher) =
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+
+    private val always = "/api/shopping/${FakeBackend.WEEK_START}/always"
+
+    /** Issue 784: a long press on a row sets its food for every week; under "Probably at home" its name does, and it says what is set. */
+    @Test
+    fun aFoodIsSetForEveryWeekFromItsRowAndFromProbablyAtHome() {
+        waitFor("Spinach")
+        compose.onNodeWithText("Spinach", substring = true).performScrollTo().performTouchInput { longClick() }
+        waitFor("What you choose counts for every week.")
+        compose.onNodeWithText("Let the app judge").assertIsSelected()
+        compose.onNodeWithText("Always at home").performClick()
+        waitForChange("""PUT $always/8 {"always":"AT_HOME"}""")
+        waitFor("Spinach: always at home")
+        waitFor("1 of 4 ticked")
+        assertTrue(!shown("What you choose counts"), "choosing closes the sheet")
+
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Expand)).performScrollTo().performClick()
+        waitForNode(hasText("Spinach", substring = true) and hasText("Always at home") and hasClickAction())
+        compose.onNode(hasText("Spinach", substring = true) and hasText("Always at home")).performScrollTo().performClick()
+        waitFor("What you choose counts for every week.")
+        compose.onNode(hasText("Always at home") and isSelectable()).assertIsSelected()
+        compose.onNodeWithText("Let the app judge").performClick()
+        waitForChange("DELETE $always/8")
+        waitFor("Spinach: the app judges again")
+        waitFor("1 of 5 ticked")
+    }
+
+    @Test
+    fun undoRightAfterChoosingSetsBackWhatWas() {
+        waitFor("Spinach")
+        compose.onNodeWithText("Spinach", substring = true).performScrollTo().performTouchInput { longClick() }
+        waitFor("Always buy")
+        compose.onNodeWithText("Always buy").performClick()
+        waitFor("Spinach: always buy")
+        compose.onNodeWithText("Undo").performClick()
+        waitForChange("DELETE $always/8")
+        compose.waitUntil(timeoutMillis = 10_000) { !shown("Always buy") && !shown("Undo") }
+    }
+
+    @Test
+    fun anOwnItemOffersNothingForEveryWeek() {
+        backend.ownItems += dev.tobins.mealplanner.api.ShoppingRow("x:1", "Coffee", "Other")
+        session.retry()
+        waitFor("Coffee")
+        compose.onNode(hasText("Coffee") and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnLongClick))
+        compose.onNode(hasText("Spinach", substring = true) and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick))
     }
 }

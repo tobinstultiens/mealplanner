@@ -1,6 +1,7 @@
 package dev.tobins.mealplanner.app.shopping
 
 import dev.tobins.mealplanner.api.Offer
+import dev.tobins.mealplanner.api.ShoppingAlways
 import dev.tobins.mealplanner.api.ShoppingGroup
 import dev.tobins.mealplanner.api.ShoppingMeasure
 import dev.tobins.mealplanner.api.ShoppingPacks
@@ -88,6 +89,30 @@ class WeekShoppingRowsTest {
         assertEquals(emptyList(), added.probablyAtHome)
         assertEquals(listOf("Sugar", "Garam masala").toSet(), added.withMoves(mapOf(12L to false, 44L to false)).probablyAtHome.map { it.name }.toSet())
         assertEquals(list, list.withMoves(emptyMap()))
+    }
+
+    /** Issue 784: a seasoning set to always buy is a row, a ticked row stays one, and what is set is said on the row. */
+    @Test
+    fun whatIsBeingSetForEveryWeekIsLaidOverTheListAndSaidOnTheRow() {
+        val list = WeekShopping("2026-11-16", listOf(ShoppingGroup(Store.AH, listOf(pinch, row("i2", checked = true)))), seasonings = listOf(masala))
+        val bought = list.withAlways(mapOf(12L to ShoppingAlways.BUY, 44L to ShoppingAlways.BUY, 2L to ShoppingAlways.AT_HOME))
+        assertEquals(listOf("Sugar", "i2", "Garam masala"), bought.rowsToBuy.map { it.name })
+        assertEquals(listOf(Store.AH, null), bought.groups.map { it.store })
+        assertEquals(listOf("Always buy", "Always at home", "Always buy"), bought.rowsToBuy.map { it.alwaysText(Strings.English) })
+
+        val home = list.withAlways(mapOf(44L to ShoppingAlways.AT_HOME))
+        assertEquals("Altijd in huis", home.probablyAtHome.single { it.foodId == 44L }.alwaysText(Strings.Dutch))
+        assertEquals("Always at home, to buy this week", pinch.copy(atHome = false, addedToBuy = true, always = ShoppingAlways.AT_HOME).alwaysText(Strings.English))
+        assertNull(home.withAlways(mapOf(44L to null)).probablyAtHome.single { it.foodId == 44L }.alwaysText(Strings.English))
+    }
+
+    @Test
+    fun onlyAFoodThePicksNeedCanBeSetForEveryWeek() {
+        val gone = row("i5", checked = true).copy(noLongerNeeded = true, always = ShoppingAlways.BUY)
+        val list = WeekShopping("2026-11-16", listOf(ShoppingGroup(null, listOf(row("i1"), pinch, gone, row("t:a leaf"), row("x:3")))), seasonings = listOf(masala))
+        assertEquals(listOf(1L, 12L, 44L), listOf(1L, 12L, 44L, 5L, 3L).filter { list.settable(it) != null })
+        assertEquals(listOf("i1", "i12"), list.rows.filter { it.canSetAlways }.map { it.key })
+        assertNull(gone.alwaysText(Strings.English))
     }
 
     @Test

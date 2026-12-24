@@ -67,7 +67,9 @@ import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.api.Sex
 import dev.tobins.mealplanner.api.ShopsSetting
+import dev.tobins.mealplanner.api.ShoppingAlways
 import dev.tobins.mealplanner.api.ShoppingProduct
+import dev.tobins.mealplanner.api.ShoppingRow
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.app.accounts.AccountShops
 import dev.tobins.mealplanner.app.accounts.ExcludedOffers
@@ -135,6 +137,7 @@ import dev.tobins.mealplanner.app.recipes.SiteChoice
 import dev.tobins.mealplanner.app.recipes.announceAdded
 import dev.tobins.mealplanner.app.recipes.recipe
 import dev.tobins.mealplanner.app.recipes.recipes
+import dev.tobins.mealplanner.app.shopping.AlwaysChoice
 import dev.tobins.mealplanner.app.shopping.ShoppingCache
 import dev.tobins.mealplanner.app.shopping.ShoppingMsg
 import dev.tobins.mealplanner.app.shopping.ShoppingScreen
@@ -254,6 +257,30 @@ private fun pinchesAdded(backend: FakeBackend) {
     withPinches(backend)
     backend.toBuy += listOf(41L, 43L)
 }
+
+/**
+ * What is set for every week (issue 784): feta and soy sauce are always bought, the oats and sugar always at home, of which the
+ * sugar was put on this week's list all the same.
+ */
+private fun alwaysSet(backend: FakeBackend) {
+    withPinches(backend)
+    backend.shoppingAlways += mapOf(2L to ShoppingAlways.BUY, 41L to ShoppingAlways.BUY, 6L to ShoppingAlways.AT_HOME, 43L to ShoppingAlways.AT_HOME)
+    backend.toBuy += 43L
+}
+
+/** The sheet of a food on the list (issue 784), as it opens over the list: of the spinach with a product taken and nothing set, or of [row]. */
+@Composable
+private fun alwaysSheet(
+    row: ShoppingRow = ShoppingRow("i8", "Spinach", "Vegetables", product = ShoppingProduct(Store.AH, "200301", "AH Verse spinazie", "300 g", 1.99)),
+    online: Boolean = true,
+) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer) { AlwaysChoice(row, online, enabled = online, {}, {}, {}) }
+    }
+}
+
+/** The sugar, always at home, as "Probably at home" opens its sheet. */
+private val sugarAtHome = ShoppingRow("i43", "Sugar", "Baking", grams = 2.0, atHome = true, always = ShoppingAlways.AT_HOME)
 
 /** The oats go by a product Jumbo no longer lists (issue 683): the row shows its last price, of 4 November. */
 private fun oatsGone(backend: FakeBackend) {
@@ -584,7 +611,7 @@ enum class Shot(
     // the chicken ticked, and "Any store" with an own item; in Dutch, at the largest font, and a week with nothing picked.
     SHOPPING(heightDp = 1500, content = { api, _ -> shopping(api) }),
     SHOPPING_NL(dutch = true, heightDp = 1500, content = { api, _ -> shopping(api) }),
-    SHOPPING_X2(fontScale = 2.0f, heightDp = 3000, content = { api, _ -> shopping(api) }),
+    SHOPPING_X2(fontScale = 2.0f, heightDp = 3100, content = { api, _ -> shopping(api) }),
     SHOPPING_EMPTY(emptyWeek = true, content = { api, _ -> shopping(api) }),
     // A product taken for a food (issue 683): the spinach goes by AH's, under AH, with its pack and what the row costs by it,
     // in English and Dutch; and the oats by a product Jumbo no longer lists, with the day of its last price.
@@ -598,14 +625,36 @@ enum class Shot(
     // largest font; two of them put on the list, with the way back; and picks that need nothing else.
     SHOPPING_AT_HOME(heightDp = 1500, shows = "Probably at home", setup = ::withPinches, content = { api, _ -> shopping(api) }),
     SHOPPING_AT_HOME_OPEN(heightDp = 1700, setup = ::withPinches, taps = listOf("Probably at home" to "Sugar, 2\u00A0g"), content = { api, _ -> shopping(api) }),
-    SHOPPING_AT_HOME_OPEN_NL(dutch = true, heightDp = 1900, setup = ::withPinches, taps = listOf("Waarschijnlijk in huis" to "Sugar, 2\u00A0g"), content = { api, _ -> shopping(api) }),
+    SHOPPING_AT_HOME_OPEN_NL(dutch = true, heightDp = 2050, setup = ::withPinches, taps = listOf("Waarschijnlijk in huis" to "Sugar, 2\u00A0g"), content = { api, _ -> shopping(api) }),
     SHOPPING_AT_HOME_OPEN_NL_X2(
-        dutch = true, fontScale = 2.0f, heightDp = 2900, setup = ::withPinches,
+        dutch = true, fontScale = 2.0f, heightDp = 3200, setup = ::withPinches,
         taps = listOf("Waarschijnlijk in huis" to "Sugar, 2\u00A0g"), content = { api, _ -> shopping(api) },
     ),
     SHOPPING_AT_HOME_ADDED(heightDp = 1700, shows = "Probably at home", setup = ::pinchesAdded, content = { api, _ -> shopping(api) }),
     SHOPPING_ALL_AT_HOME(
         heightDp = 900, shows = "Probably at home", setup = { withPinches(it); it.onlyPinches = true }, content = { api, _ -> shopping(api) },
+    ),
+    // Foods set for every week (issue 784): what is set on the rows and under "Probably at home", in English, Dutch and Dutch at
+    // the largest font; the sheet to choose, from a row with a product and from "Probably at home", and offline; the bar after.
+    SHOPPING_ALWAYS(heightDp = 1950, setup = ::alwaysSet, taps = listOf("Probably at home" to "Rolled oats, 350\u00A0g"), content = { api, _ -> shopping(api) }),
+    SHOPPING_ALWAYS_NL(dutch = true, heightDp = 2250, setup = ::alwaysSet, taps = listOf("Waarschijnlijk in huis" to "Rolled oats, 350\u00A0g"), content = { api, _ -> shopping(api) }),
+    SHOPPING_ALWAYS_NL_X2(
+        dutch = true, fontScale = 2.0f, heightDp = 3700, setup = ::alwaysSet,
+        taps = listOf("Waarschijnlijk in huis" to "Rolled oats, 350\u00A0g"), content = { api, _ -> shopping(api) },
+    ),
+    SHOPPING_ALWAYS_SHEET(content = { _, _ -> alwaysSheet() }),
+    SHOPPING_ALWAYS_SHEET_NL(dutch = true, content = { _, _ -> alwaysSheet() }),
+    SHOPPING_ALWAYS_SHEET_NL_X2(dutch = true, fontScale = 2.0f, heightDp = 1000, content = { _, _ -> alwaysSheet() }),
+    SHOPPING_ALWAYS_SHEET_AT_HOME(content = { _, _ -> alwaysSheet(sugarAtHome) }),
+    SHOPPING_ALWAYS_SHEET_AT_HOME_NL(dutch = true, content = { _, _ -> alwaysSheet(sugarAtHome) }),
+    SHOPPING_ALWAYS_SHEET_OFFLINE(content = { _, _ -> alwaysSheet(sugarAtHome, online = false) }),
+    SHOPPING_ALWAYS_DONE(
+        heightDp = 1800, setup = ::withPinches,
+        taps = listOf("Probably at home" to "Sugar, 2\u00A0g", "Sugar, 2\u00A0g" to "Always buy", "Always at home" to "Sugar: always at home"), content = { api, _ -> shopping(api) },
+    ),
+    SHOPPING_ALWAYS_DONE_NL(
+        dutch = true, heightDp = 2150, setup = ::withPinches,
+        taps = listOf("Waarschijnlijk in huis" to "Sugar, 2\u00A0g", "Sugar, 2\u00A0g" to "Altijd kopen", "Altijd in huis" to "Sugar: altijd in huis"), content = { api, _ -> shopping(api) },
     ),
     // The comparison of the stores' products of a word (issue 680): the list, with AH still being asked, per piece, the
     // side-by-side table of three ticked products and a product's sheet, in English and Dutch; the list in Dutch at twice the font.

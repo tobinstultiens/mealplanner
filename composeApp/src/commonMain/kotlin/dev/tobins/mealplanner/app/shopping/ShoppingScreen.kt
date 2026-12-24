@@ -26,8 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FabPosition
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -99,6 +98,7 @@ import dev.tobins.mealplanner.app.ui.SecondaryButton
 import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.Spot
 import dev.tobins.mealplanner.app.ui.Typing
+import dev.tobins.mealplanner.app.ui.UndoBar
 import dev.tobins.mealplanner.app.ui.appColors
 import dev.tobins.mealplanner.app.ui.dealText
 import dev.tobins.mealplanner.app.ui.formatEuro
@@ -142,7 +142,20 @@ internal fun ShoppingScreen(session: ShoppingSession, onCompare: () -> Unit, onC
     }
     technicalDetails?.let { DetailsDialog(t(CommonMsg.DETAILS), it) { technicalDetails = null } }
 
-    Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
+    // The food whose sheet "for every week" is open, by its key: a list that changes meanwhile leaves the sheet on that food.
+    var settingFood by rememberSaveable { mutableStateOf<Long?>(null) }
+    settingFood?.let { food ->
+        val row = (session.state as? Load.Ready)?.value?.settable(food)
+        if (row != null) AlwaysSheet(row, session) { settingFood = null } else LaunchedEffect(Unit) { settingFood = null }
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
+        floatingActionButton = {
+            session.alwaysDone?.let { UndoBar(it.text(t), onUndo = session::undoAlways, Modifier.padding(horizontal = Spacing.ScreenEdge)) }
+        },
+        floatingActionButtonPosition = FabPosition.Center,
+    ) { padding ->
         when (val current = session.state) {
             Load.Loading -> LoadingState(Modifier.padding(padding))
             is Load.Failed -> Column(Modifier.padding(padding)) {
@@ -157,8 +170,8 @@ internal fun ShoppingScreen(session: ShoppingSession, onCompare: () -> Unit, onC
                 ) {
                     CompareEntry(onCompare, onScan)
                     StockUp(session.suggestions(current.value), session)
-                    ThisWeek(current.value, session, onCompareRow)
-                    AtHome(current.value.probablyAtHome, session)
+                    ThisWeek(current.value, session, onCompareRow, onSet = { settingFood = it })
+                    AtHome(current.value.probablyAtHome, session, onSet = { settingFood = it })
                     OwnItem(session)
                 }
             }
@@ -305,9 +318,12 @@ private fun Suggestion(suggestion: StockUpSuggestion, onList: Boolean, onAdd: ()
     }
 }
 
-/** "For this week's picks": a card per store with its rows, "Any store" last; or why there is nothing to buy. */
+/**
+ * "For this week's picks": how to set a food for every week ([onSet]), then a card per store with its rows, "Any store" last;
+ * or why there is nothing to buy.
+ */
 @Composable
-private fun ThisWeek(list: WeekShopping, session: ShoppingSession, onCompareRow: (RowComparison) -> Unit) {
+private fun ThisWeek(list: WeekShopping, session: ShoppingSession, onCompareRow: (RowComparison) -> Unit, onSet: (Long) -> Unit) {
     val t = LocalStrings.current
     val groups = list.groupsToBuy
     if (groups.isEmpty()) {
@@ -315,13 +331,19 @@ private fun ThisWeek(list: WeekShopping, session: ShoppingSession, onCompareRow:
         return
     }
     // The heading has the distance of 8 above it that the design gives it, on top of the gap between the parts.
-    Text(t(ShoppingMsg.FOR_THE_PICKS), Modifier.padding(top = Spacing.Related), style = MaterialTheme.typography.titleMedium)
-    groups.forEach { group -> StoreCard(group, session, onCompareRow) }
+    Column(Modifier.padding(top = Spacing.Related), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(t(ShoppingMsg.FOR_THE_PICKS), style = MaterialTheme.typography.titleMedium)
+        // The one place that says so: a control on each row would be in the way of ticking.
+        if (list.rowsToBuy.any { it.canSetAlways }) {
+            Text(t(ShoppingMsg.ALWAYS_HINT), style = text(13).copy(lineHeight = 1.45.em), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    groups.forEach { group -> StoreCard(group, session, onCompareRow, onSet) }
 }
 
 /** One store's card: its name and how many rows are still to get, then its rows. */
 @Composable
-private fun StoreCard(group: ShoppingGroup, session: ShoppingSession, onCompareRow: (RowComparison) -> Unit) {
+private fun StoreCard(group: ShoppingGroup, session: ShoppingSession, onCompareRow: (RowComparison) -> Unit, onSet: (Long) -> Unit) {
     val t = LocalStrings.current
     AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
@@ -338,7 +360,7 @@ private fun StoreCard(group: ShoppingGroup, session: ShoppingSession, onCompareR
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            group.rows.forEach { row -> RowOfList(row, session, onCompareRow) }
+            group.rows.forEach { row -> RowOfList(row, session, onCompareRow, onSet) }
         }
     }
 }
@@ -354,21 +376,19 @@ private fun Dp.isNarrow(): Boolean = this / LocalDensity.current.fontScale < 210
  * One row: a tick box, the food with what to pick up of it, what is needed and what for, and its deal under them;
  * "Compare" at its end for a row of a food (issue 683), an own item's way to remove it there instead. Ticking strikes it
  * through. A row whose food has a product taken for it names the product in place of the food, with its store, its pack and
- * what the row costs by it, and, when the stores no longer list it, from when its price is; a long press offers "Clear the
- * product". A row that is there only because of "Add" under "Probably at home" has the way back under its texts, until it
+ * what the row costs by it, and, when the stores no longer list it, from when its price is. A long press on a row of a food
+ * opens its sheet ([onSet]: [AlwaysSheet]); what is set for every week is a line of the row. A row that is there only because of "Add" under "Probably at home" has the way back under its texts, until it
  * is ticked.
  */
 @Composable
-private fun RowOfList(row: ShoppingRow, session: ShoppingSession, onCompareRow: (RowComparison) -> Unit) {
+private fun RowOfList(row: ShoppingRow, session: ShoppingSession, onCompareRow: (RowComparison) -> Unit, onSet: (Long) -> Unit) {
     val t = LocalStrings.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val product = row.product
     val food = row.foodId
-    var menu by remember { mutableStateOf(false) }
-    val tick = { session.tick(row.key, !row.checked) }
-    // A row with a product has a long press for "Clear the product", and stays a check box to a screen reader.
-    val press = if (product != null && food != null) {
-        Modifier.combinedClickable(role = Role.Checkbox, onLongClickLabel = t(ShoppingMsg.PRODUCT_CLEAR), onLongClick = { menu = true }, onClick = tick)
+    // A row with a long press stays a check box to a screen reader.
+    val press = if (food != null && row.canSetAlways) {
+        Modifier.combinedClickable(role = Role.Checkbox, onLongClickLabel = t(ShoppingMsg.ALWAYS_SET), onLongClick = { onSet(food) }) { session.tick(row.key, !row.checked) }
             .semantics { toggleableState = ToggleableState(row.checked) }
     } else {
         Modifier.toggleable(row.checked, role = Role.Checkbox, onValueChange = { session.tick(row.key, it) })
@@ -409,6 +429,7 @@ private fun RowOfList(row: ShoppingRow, session: ShoppingSession, onCompareRow: 
                     Text(it, style = text(12), color = muted, maxLines = lines, overflow = TextOverflow.Ellipsis)
                 }
                 row.offer?.let { Text(it.dealText(t), style = text(12, FontWeight.SemiBold), color = MaterialTheme.appColors.offer) }
+                row.alwaysText(t)?.let { AlwaysLine(it) }
                 if (row.addedToBuy && !row.checked && food != null) HaveAtHome(row.name, enabled = !session.isMoving(food)) { session.setToBuy(food, false) }
                 if (narrow) compare?.let { Box(Modifier.padding(top = 4.dp)) { it() } }
             }
@@ -417,19 +438,12 @@ private fun RowOfList(row: ShoppingRow, session: ShoppingSession, onCompareRow: 
                 IconButton(onClick = { session.remove(id) }) { Icon(AppIcons.Close, t(ShoppingMsg.EXTRA_REMOVE, row.name)) }
             }
         }
-        if (product != null && food != null) {
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(
-                    text = { Text(t(ShoppingMsg.PRODUCT_CLEAR)) },
-                    onClick = {
-                        menu = false
-                        session.clearProduct(food)
-                    },
-                )
-            }
-        }
     }
 }
+
+/** What is set for a food for every week, under its texts. */
+@Composable
+private fun AlwaysLine(set: String) = Text(set, style = text(12, FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 /** "I have it at home": takes the food [name] off the rows to buy, back to what is probably at home. */
 @Composable
@@ -446,11 +460,11 @@ private fun HaveAtHome(name: String, enabled: Boolean, onClick: () -> Unit) {
 /**
  * "Probably at home" (issue 782): the [foods] the picks need only a little of and those that only season, which are not rows to
  * buy. Closed it names them all, so that the cupboard can be checked without opening it; open it has a line per food with
- * "Add", which makes it a row of its store. Without a connection "Add" waits, and the card says why, as [OwnItem] does.
+ * "Add", which makes it a row of its store this week, and a tap on its name for what counts every week ([onSet]). Without a connection "Add" waits, and the card says why, as [OwnItem] does.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AtHome(foods: List<ShoppingRow>, session: ShoppingSession) {
+private fun AtHome(foods: List<ShoppingRow>, session: ShoppingSession, onSet: (Long) -> Unit) {
     if (foods.isEmpty()) return
     val t = LocalStrings.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -487,15 +501,15 @@ private fun AtHome(foods: List<ShoppingRow>, session: ShoppingSession) {
                 if (!session.canChangeExtras) {
                     Text(t(ShoppingMsg.EXTRA_NEEDS_CONNECTION), Modifier.padding(bottom = Spacing.Related), style = text(12), color = muted)
                 }
-                foods.forEach { food -> FoodAtHome(food, session) }
+                foods.forEach { food -> FoodAtHome(food, session, onSet) }
             }
         }
     }
 }
 
-/** One food that is probably at home, with the little the picks need of it, and "Add". */
+/** One food that is probably at home, with the little the picks need of it and what is set for it, which open its sheet ([onSet]), and "Add". */
 @Composable
-private fun FoodAtHome(food: ShoppingRow, session: ShoppingSession) {
+private fun FoodAtHome(food: ShoppingRow, session: ShoppingSession, onSet: (Long) -> Unit) {
     val t = LocalStrings.current
     val id = food.foodId ?: return
     HorizontalDivider(color = MaterialTheme.appColors.rowDivider)
@@ -515,7 +529,13 @@ private fun FoodAtHome(food: ShoppingRow, session: ShoppingSession) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(food.nameWithLittle(t.locale), style = text(15, FontWeight.Medium))
+                Column(
+                    Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(onClickLabel = t(ShoppingMsg.ALWAYS_SET), role = Role.Button) { onSet(id) },
+                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                ) {
+                    Text(food.nameWithLittle(t.locale), style = text(15, FontWeight.Medium))
+                    food.alwaysText(t)?.let { AlwaysLine(it) }
+                }
                 if (narrow) add()
             }
             if (!narrow) add()

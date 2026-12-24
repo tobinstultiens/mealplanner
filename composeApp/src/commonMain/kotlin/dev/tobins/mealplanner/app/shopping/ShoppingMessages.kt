@@ -49,7 +49,10 @@ enum class ShoppingMsg(override val english: String, override val dutch: String)
 
     // --- What is probably at home (issue 782)
     AT_HOME_TITLE("Probably at home", "Waarschijnlijk in huis"),
-    AT_HOME_HINT("Check that you have these, and add what has run out.", "Kijk of je dit in huis hebt, en voeg toe wat op is."),
+    AT_HOME_HINT(
+        "Check that you have these. \"Add\" puts a food on this week's list; tap its name to set it for every week.",
+        "Kijk of je dit in huis hebt. \"Toevoegen\" zet iets op de lijst van deze week; tik op de naam om het voor elke week in te stellen.",
+    ),
     AT_HOME_UNDO("I have it at home", "Heb ik in huis"),
     AT_HOME_UNDO_NAMED("I have {0} at home, take it off the list", "Ik heb {0} in huis, haal het van de lijst"),
     AT_HOME_UNDO_FAILED("Could not take it off the list: {0}", "Het van de lijst halen is niet gelukt: {0}"),
@@ -57,6 +60,29 @@ enum class ShoppingMsg(override val english: String, override val dutch: String)
         "Nothing to buy: what your picks need is probably at home.",
         "Niets te kopen: wat je gekozen recepten nodig hebben, is waarschijnlijk in huis.",
     ),
+
+    // --- What is always at home, or always bought (issue 784)
+    ALWAYS_HINT("Always have a food, or always buy it? Press and hold it.", "Heb je iets altijd in huis, of koop je het altijd? Houd het ingedrukt."),
+    ALWAYS_SET("Set for every week", "Voor elke week instellen"),
+    ALWAYS_EVERY_WEEK("What you choose counts for every week.", "Je keuze geldt voor elke week."),
+    ALWAYS_RULE("Let the app judge", "Laat de app het bepalen"),
+    ALWAYS_RULE_DETAIL(
+        "At home when it keeps and your picks need only a little, else to buy.",
+        "In huis als het lang goed blijft en je recepten er weinig van nodig hebben, anders kopen.",
+    ),
+    ALWAYS_AT_HOME("Always at home", "Altijd in huis"),
+    ALWAYS_AT_HOME_DETAIL(
+        "Under \"Probably at home\", however much your picks need. \"Add\" still puts it on the list for one week.",
+        "Onder \"Waarschijnlijk in huis\", hoeveel je recepten ook nodig hebben. \"Toevoegen\" zet het nog steeds een week op de lijst.",
+    ),
+    ALWAYS_AT_HOME_ADDED("Always at home, to buy this week", "Altijd in huis, deze week wel kopen"),
+    ALWAYS_BUY("Always buy", "Altijd kopen"),
+    ALWAYS_BUY_DETAIL("On the list to buy, however little your picks need.", "Op de lijst, hoe weinig je recepten ook nodig hebben."),
+    ALWAYS_AT_HOME_DONE("{0}: always at home", "{0}: altijd in huis"),
+    ALWAYS_BUY_DONE("{0}: always buy", "{0}: altijd kopen"),
+    ALWAYS_RULE_DONE("{0}: the app judges again", "{0}: de app bepaalt het weer"),
+    ALWAYS_NEEDS_CONNECTION("Setting this needs a connection", "Dit instellen kan alleen met een verbinding"),
+    ALWAYS_FAILED("Could not set it for every week: {0}", "Het voor elke week instellen is niet gelukt: {0}"),
 
     // --- The list
     FOR_THE_PICKS("For this week's picks", "Voor de recepten van deze week"),

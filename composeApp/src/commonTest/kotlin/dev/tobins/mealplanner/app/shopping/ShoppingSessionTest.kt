@@ -3,6 +3,7 @@ package dev.tobins.mealplanner.app.shopping
 import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.OfferExclusion
 import dev.tobins.mealplanner.api.OfferExclusions
+import dev.tobins.mealplanner.api.ShoppingAlways
 import dev.tobins.mealplanner.api.ShoppingCheck
 import dev.tobins.mealplanner.api.ShoppingGroup
 import dev.tobins.mealplanner.api.ShoppingProduct
@@ -149,6 +150,22 @@ class ShoppingSessionTest {
             delay(latency)
             toBuyAnswer?.let { return it }
             lists[weekStart] = listFor(weekStart).mapRows { if (it.key == "i$ingredientId") it.copy(atHome = !toBuy, addedToBuy = toBuy) else it }
+            return Load.Ready(listFor(weekStart))
+        }
+
+        /** Answers what is set for a food for every week in place of the change, as a refusal. */
+        var alwaysAnswer: Load<WeekShopping>? = null
+
+        /** Sets it as the server does: the rule has the sugar at home, and always at home takes back an "Add". */
+        override suspend fun setAlways(weekStart: String, ingredientId: Long, always: ShoppingAlways?): Load<WeekShopping> {
+            asked += "always $weekStart $ingredientId $always"
+            if (unreachable) return Load.Failed("Unable to resolve host")
+            delay(latency)
+            alwaysAnswer?.let { return it }
+            lists[weekStart] = listFor(weekStart).mapRows {
+                val atHome = if (always == null) it.name == "Sugar" && !it.addedToBuy else always == ShoppingAlways.AT_HOME
+                if (it.key == "i$ingredientId") it.copy(always = always, atHome = atHome && !it.checked, addedToBuy = always == null && it.addedToBuy) else it
+            }
             return Load.Ready(listFor(weekStart))
         }
 
@@ -1331,6 +1348,130 @@ class ShoppingSessionTest {
         assertEquals(listOf("a"), session.toBuy())
         assertFalse(session.isMoving(12))
         assertEquals(1, session.notices.size)
+    }
+
+    private fun ShoppingSession.row(key: String) = shown().rows.single { it.key == key }
+
+    private fun always() = server.asked.filter { it.startsWith("always") || it.startsWith("to buy") }.map { it.replace(" $monday", "") }
+
+    /** Issue 784: what is set shows at once, stays, can be undone for a few seconds, and later be left to the rule again. */
+    @Test
+    fun aFoodSetToAlwaysAtHomeGoesHomeAtOnceAndCanBeUndoneOrLeftToTheRule() = runTest {
+        server.lists[monday] = listWith(row("i1"), row("i2"))
+        val session = session()
+        session.resume()
+        settle()
+
+        session.setAlways(1, ShoppingAlways.AT_HOME)
+        assertEquals(listOf("i2"), session.toBuy(), "before the answer")
+        assertEquals(ShoppingAlways.AT_HOME, session.shown().probablyAtHome.single().always)
+        assertTrue(session.isMoving(1))
+        assertNull(session.alwaysDone, "no undo before the server has it")
+        session.setAlways(1, ShoppingAlways.BUY)
+        wait(2500)
+        assertEquals(listOf("always 1 AT_HOME"), always(), "a second choice waits for the first")
+        assertEquals(ShoppingAlways.AT_HOME, session.alwaysDone?.after)
+
+        session.undoAlways()
+        assertNull(session.alwaysDone)
+        session.undoAlways()
+        settle()
+        assertEquals(listOf("always 1 AT_HOME", "always 1 null"), always())
+        assertEquals(listOf("i1", "i2"), session.toBuy())
+        assertNull(session.row("i1").always)
+
+        session.setAlways(1, ShoppingAlways.AT_HOME)
+        settle()
+        assertNull(session.alwaysDone, "the bar goes by itself")
+        session.setAlways(1, ShoppingAlways.AT_HOME)
+        assertEquals(3, always().size, "what is set already sends nothing")
+        session.setAlways(1, null)
+        settle()
+        assertEquals(listOf("i1", "i2"), session.toBuy())
+        assertTrue(session.notices.isEmpty())
+    }
+
+    @Test
+    fun aFoodAtHomeSetToAlwaysBuyIsARowAndUndoneItIsAtHomeAgain() = runTest {
+        server.lists[monday] = listWith(row("a"), sugar)
+        val session = session()
+        session.resume()
+        settle()
+
+        session.setAlways(12, ShoppingAlways.BUY)
+        assertEquals(listOf("a", "i12"), session.toBuy(), "before the answer")
+        wait(2500)
+        assertEquals(ShoppingAlways.BUY, session.row("i12").always)
+        assertFalse(session.row("i12").addedToBuy)
+
+        session.undoAlways()
+        settle()
+        assertEquals(listOf("a"), session.toBuy())
+    }
+
+    @Test
+    fun undoingAlwaysAtHomeOfAFoodAddedThisWeekPutsItOnThisWeeksListAgain() = runTest {
+        server.lists[monday] = listWith(row("a"), sugar.copy(atHome = false, addedToBuy = true))
+        val session = session()
+        session.resume()
+        settle()
+
+        session.setAlways(12, ShoppingAlways.AT_HOME)
+        assertEquals(listOf("a"), session.toBuy(), "it goes home at once")
+        wait(2500)
+        session.undoAlways()
+        assertEquals(listOf("a", "i12"), session.toBuy(), "before the answers")
+        settle()
+
+        assertEquals(listOf("always 12 AT_HOME", "always 12 null", "to buy 12"), always())
+        assertTrue(session.row("i12").addedToBuy)
+        assertNull(session.row("i12").always)
+    }
+
+    @Test
+    fun aRefusedSettingIsSaidAndTheFoodGoesBackWhereItWasAlsoWhenItIsCleared() = runTest {
+        server.lists[monday] = listWith(row("a"), sugar, row("i3").copy(always = ShoppingAlways.BUY))
+        val session = session()
+        session.resume()
+        settle()
+        server.alwaysAnswer = Load.Failed("Not this one", 409)
+        val fetched = lists()
+
+        session.setAlways(12, ShoppingAlways.BUY)
+        settle()
+        assertEquals(listOf("a", "i3"), session.toBuy())
+        assertNull(session.row("i12").always)
+        assertFalse(session.isMoving(12))
+
+        session.setAlways(3, null)
+        assertNull(session.row("i3").always, "before the answer")
+        settle()
+        assertEquals(ShoppingAlways.BUY, session.row("i3").always)
+        assertEquals(listOf(ShoppingMsg.ALWAYS_FAILED, ShoppingMsg.ALWAYS_FAILED), session.notices.map { it.msg })
+        assertEquals("Not this one", session.notices.first().detail)
+        assertNull(session.alwaysDone, "nothing to undo")
+        assertEquals(fetched + 2, lists(), "the list is fetched again after each")
+    }
+
+    @Test
+    fun withoutAConnectionNothingIsSetAndANoticeSaysWhy() = runTest {
+        server.lists[monday] = listWith(row("a"), sugar)
+        val session = session()
+        session.resume()
+        settle()
+        // The connection is lost, which the app finds out by the setting itself.
+        server.unreachable = true
+        session.setAlways(12, ShoppingAlways.BUY)
+        settle()
+        assertEquals(listOf("a"), session.toBuy())
+        session.retry()
+        settle()
+        session.setAlways(12, ShoppingAlways.BUY)
+        settle()
+
+        assertEquals(1, always().size, "known to be offline, nothing goes out")
+        assertEquals(listOf(ShoppingMsg.ALWAYS_FAILED, ShoppingMsg.ALWAYS_NEEDS_CONNECTION), session.notices.map { it.msg })
+        assertEquals(listOf("a"), session.toBuy())
     }
 
     /** The chicken row of a food, with the word the night asks the stores for it, as the server gives it (issue 683). */

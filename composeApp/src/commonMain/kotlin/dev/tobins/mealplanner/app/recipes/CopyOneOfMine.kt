@@ -15,6 +15,10 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.app.LocalStrings
+import dev.tobins.mealplanner.app.ui.ChoiceSheet
+import dev.tobins.mealplanner.app.ui.SheetColumn
+import dev.tobins.mealplanner.app.ui.SheetHeader
+import dev.tobins.mealplanner.app.ui.SheetRow
 
 /**
  * "Copy one of mine" (issue 535): a sheet that asks which of [mine] to start from, each as a row with its name and the line

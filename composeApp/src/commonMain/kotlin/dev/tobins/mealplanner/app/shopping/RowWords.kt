@@ -1,5 +1,6 @@
 package dev.tobins.mealplanner.app.shopping
 
+import dev.tobins.mealplanner.api.ShoppingAlways
 import dev.tobins.mealplanner.api.ShoppingPacks
 import dev.tobins.mealplanner.api.ShoppingProduct
 import dev.tobins.mealplanner.api.ShoppingRow
@@ -261,4 +262,11 @@ internal fun ShoppingProduct.line(locale: FormatLocale): String {
         else -> size.takeUnless { onePiece.containsMatchIn(it) }
     }
     return listOfNotNull(store?.shortName(), pack, price?.let { formatEuro(it, locale) }).map { it.trim().unbroken() }.dotted()
+}
+
+/** What is set for the row's food for every week, and that it is to buy this week all the same; null when the app judges, or it cannot be set. */
+internal fun ShoppingRow.alwaysText(strings: Strings): String? = when (always.takeIf { canSetAlways }) {
+    ShoppingAlways.AT_HOME -> strings(if (addedToBuy && !checked) ShoppingMsg.ALWAYS_AT_HOME_ADDED else ShoppingMsg.ALWAYS_AT_HOME)
+    ShoppingAlways.BUY -> strings(ShoppingMsg.ALWAYS_BUY)
+    null -> null
 }
