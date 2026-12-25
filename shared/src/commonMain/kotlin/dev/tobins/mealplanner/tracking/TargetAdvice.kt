@@ -13,25 +13,27 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
- * The advice on the calorie target, from what was measured (issue 800). What was eaten a day and what the weight did over
- * the same two weeks give what the body uses a day, and that minus the goal is the target. It never takes for granted that
- * the target was eaten, so without enough logged days or weighings there is no advice. Days are counted from any fixed origin.
+ * The advice on the calorie target, from what was measured (issue 800). What was eaten and what the weight did over the same
+ * days give what the body uses a day, and that minus the goal is the target. It never takes for granted that the target was
+ * eaten, so without enough logged days or weighings there is no advice. Days are counted from any fixed origin.
  */
 object TargetAdvice {
-    /** The days looked at: this many up to yesterday, as today is not over. */
-    const val PERIOD_DAYS = 14
+    /** The days that must be there for any advice: this many up to yesterday, as today is not over. */
+    private const val PERIOD_DAYS = 14
 
-    /** How many of those days must be logged in full. */
+    /** The most days looked at: older ones say too little of what the body uses now. */
+    const val LONGEST_PERIOD_DAYS = 28
+
+    /** How many of the last [PERIOD_DAYS] must be logged in full. */
     const val FULL_DAYS_NEEDED = 10
 
-    /** How many weighings the two weeks must have: every other day. */
+    /** How many weighings they must have: every other day. */
     private const val WEIGHINGS_NEEDED = 7
 
     /** How many days old the last full day and the last weighing may be; longer ago is no longer tracking. */
     private const val SLACK_DAYS = 3
 
-    /** How much a weighing of the two weeks before counts, against one of the two weeks themselves (see [rate]). */
-    private const val EARLIER_WEIGHT = 0.25
+    private const val WEEK = 7
 
     /** The most the target goes up or down at a time. */
     private const val MAX_STEP_KCAL = 250
@@ -55,105 +57,137 @@ object TargetAdvice {
     /** Suggested targets are whole fifties. */
     private const val STEP_KCAL = 50
 
-    /** What the weight lost a week, negative when it gained, and the standard error of that: how far off it typically is. */
-    data class Rate(val lossKgPerWeek: Double, val errorKgPerWeek: Double)
-
-    /** What the last two weeks say of the target: what that rests on, and another target if there is one to suggest. */
+    /** What the last weeks say of the target: what that rests on, and another target if there is one to suggest. */
     data class Advice(val basis: TargetBasis, val suggestion: TargetSuggestion?)
 
+    /** What was eaten and used a day over the same days, and the standard error of the use: how far off it typically is. */
+    private class Measured(val eatenKcal: Double, val usedKcal: Double, val errorKcal: Double)
+
     /**
-     * What the weight did over the two weeks; null unless they have [WEIGHINGS_NEEDED] weighings that reach from their first
-     * days ([SLACK_DAYS]) to their last. This morning's weighing is one of them: it shows what yesterday did.
-     *
-     * It is the slope of the straight line that fits the weighings best, wherever in the two weeks they are. The smoothed
-     * trend ([WeightTrend.smooth]) is no good for it, as it lags: two weeks after the first weighing it shows half of the
-     * loss, which would lower everyone's target. A line through two weeks alone swings by hundreds of kcal with the water in
-     * the body, so the weighings of the two weeks before steady it, counting a quarter each (`TargetAdviceTest` has the
-     * numbers). They count only as far as they go on without a pause, so what was weighed before a break has no say.
+     * What the weight lost a week over the last two weeks, negative when it gained: the straight line that fits the weighings
+     * best. Null unless they have [WEIGHINGS_NEEDED] that reach from their first days ([SLACK_DAYS]) to their last. This
+     * morning's weighing is one of them, as it shows what yesterday did.
      */
-    fun rate(weighings: List<Weighing>, today: Long): Rate? {
+    fun lossPerWeek(weighings: List<Weighing>, today: Long): Double? {
         val start = today - PERIOD_DAYS
         val period = weighings.filter { it.day in start..today }.sortedBy { it.day }
         if (period.size < WEIGHINGS_NEEDED || period.first().day > start + SLACK_DAYS || period.last().day < today - SLACK_DAYS) return null
-
-        val earlier = mutableListOf<Weighing>()
-        var next = period.first().day
-        for (weighing in weighings.filter { it.day in start - PERIOD_DAYS until start }.sortedByDescending { it.day }) {
-            if (next - weighing.day > SLACK_DAYS) break
-            earlier += weighing
-            next = weighing.day
-        }
-        return line(period.map { it to 1.0 } + earlier.map { it to EARLIER_WEIGHT })
-    }
-
-    /** The straight line closest to the weighings, each with how much it counts: its slope, and by their scatter around it how sure that is. */
-    private fun line(weighings: List<Pair<Weighing, Double>>): Rate {
-        val total = weighings.sumOf { (_, counts) -> counts }
-        val meanDay = weighings.sumOf { (weighing, counts) -> counts * weighing.day } / total
-        val meanKg = weighings.sumOf { (weighing, counts) -> counts * weighing.kg } / total
-        val spread = weighings.sumOf { (weighing, counts) -> counts * square(weighing.day - meanDay) }
-        val slope = weighings.sumOf { (weighing, counts) -> counts * (weighing.day - meanDay) * (weighing.kg - meanKg) } / spread
-
-        // Two weighings are used up by the line itself, which always fits two points.
-        val scatter = sqrt(weighings.sumOf { (weighing, _) -> square(weighing.kg - meanKg - slope * (weighing.day - meanDay)) } / (weighings.size - 2))
-        val error = max(scatter, LEAST_SCATTER_KG) * sqrt(weighings.sumOf { (weighing, counts) -> square(counts * (weighing.day - meanDay)) }) / spread
-        return Rate(lossKgPerWeek = -7 * slope, errorKgPerWeek = 7 * error)
+        val shares = slopeShares(period)
+        return -WEEK * period.indices.sumOf { shares[it] * period[it].kg }
     }
 
     /**
-     * What the two weeks before [today] say of the target of [profile]. [eatenByDay] is the kcal of each day of the diary that
+     * What the weeks before [today] say of the target of [profile]. [eatenByDay] is the kcal of each day of the diary that
      * has entries; an entry without known calories adds nothing to its day, as everywhere in the diary. A day is full from
      * half of the calories the formula says keep the weight: less is a day that was logged in part.
      */
-    fun of(profile: Profile, eatenByDay: Map<Long, Double>, rate: Rate?, today: Long): Advice {
+    fun of(profile: Profile, eatenByDay: Map<Long, Double>, weighings: List<Weighing>, today: Long): Advice {
         val fullDayKcal = ceil(TargetCalculator.maintenanceKcal(profile) / 2.0).toInt()
-        val full = eatenByDay.filter { (day, kcal) -> day in today - PERIOD_DAYS until today && kcal >= fullDayKcal }
+        val full = eatenByDay.filter { (day, kcal) -> day < today && kcal >= fullDayKcal }
+        val lately = full.filterKeys { it >= today - PERIOD_DAYS }
         val counted = TargetBasis(
-            fullDays = full.size,
+            fullDays = lately.size,
             fullDaysNeeded = FULL_DAYS_NEEDED,
             fullDayKcal = fullDayKcal,
-            foodMissing = full.size < FULL_DAYS_NEEDED || full.keys.max() < today - SLACK_DAYS,
-            weighingsMissing = rate == null,
-            eatenKcal = full.values.takeIf { it.isNotEmpty() }?.average()?.roundToInt(),
+            foodMissing = lately.size < FULL_DAYS_NEEDED || lately.keys.max() < today - SLACK_DAYS,
+            weighingsMissing = lossPerWeek(weighings, today) == null,
         )
-        val eaten = counted.eatenKcal
-        if (counted.foodMissing || rate == null || eaten == null) return Advice(counted, null)
+        if (counted.foodMissing || counted.weighingsMissing) return Advice(counted, null)
+
+        val weeks = weeksTracked(full.keys, weighings.map { it.day }.toSet(), today)
+        val measured = measure(full, weighings, today - weeks * WEEK, today)
+        val loss = (measured.usedKcal - measured.eatenKcal) / kcalPerDay(1.0)
 
         val current = TargetCalculator.targets(profile).kcal
-        val used = eaten + kcalPerDay(rate.lossKgPerWeek)
-        val margin = STANDARD_ERRORS * hypot(kcalPerDay(rate.errorKgPerWeek), averageError(full.values))
-        val fitting = max(used - kcalPerDay(profile.goalKgPerWeek), TargetCalculator.minimumKcal(profile.sex).toDouble())
+        val margin = STANDARD_ERRORS * measured.errorKcal
+        val fitting = max(measured.usedKcal - kcalPerDay(profile.goalKgPerWeek), TargetCalculator.minimumKcal(profile.sex).toDouble())
         val off = abs(fitting - current)
         val sure = off >= margin
         return Advice(
-            // Unsure when a change worth making is lost in the margin, or when even a whole step would be.
-            counted.copy(usedKcal = used.roundToInt(), marginKcal = margin.roundToInt(), unsure = !sure && (off >= MIN_CHANGE_KCAL || margin > MAX_STEP_KCAL)),
-            step(current, fitting, eaten, profile).takeIf { sure && abs(it - current) >= MIN_CHANGE_KCAL }
-                ?.let { TargetSuggestion(current, it, rate.lossKgPerWeek, profile.goalKgPerWeek) },
+            counted.copy(
+                weeks = weeks,
+                eatenKcal = measured.eatenKcal.roundToInt(),
+                lossKgPerWeek = loss,
+                usedKcal = measured.usedKcal.roundToInt(),
+                marginKcal = margin.roundToInt(),
+                // Unsure when a change worth making is lost in the margin, or when even a whole step would be.
+                unsure = !sure && (off >= MIN_CHANGE_KCAL || margin > MAX_STEP_KCAL),
+            ),
+            step(current, fitting, lately.values.average(), profile).takeIf { sure && abs(it - current) >= MIN_CHANGE_KCAL }
+                ?.let { TargetSuggestion(current, it, loss, profile.goalKgPerWeek) },
         )
     }
 
-    /** The standard error of the average of the full days, for the days that were not logged: none when all were. */
-    private fun averageError(full: Collection<Double>): Double {
-        val mean = full.average()
-        val variance = full.sumOf { square(it - mean) } / (full.size - 1)
-        return sqrt(variance / full.size * (1 - full.size / PERIOD_DAYS.toDouble()))
+    /**
+     * How many weeks can be measured: four or three when the ones before the last two were tracked as well as those must be,
+     * the same share of [full] days and of days [weighed] and no pause in either, and else two.
+     */
+    private fun weeksTracked(full: Set<Long>, weighed: Set<Long>, today: Long): Int {
+        val lastTwoWeeks = today - PERIOD_DAYS
+        return listOf(LONGEST_PERIOD_DAYS / WEEK, 3).firstOrNull { weeks ->
+            val earlier = today - weeks * WEEK until lastTwoWeeks
+            earlier.count { it in full } * PERIOD_DAYS >= FULL_DAYS_NEEDED * earlier.count() &&
+                earlier.count { it in weighed } * PERIOD_DAYS >= WEIGHINGS_NEEDED * earlier.count() &&
+                earlier.all { day -> (day..day + SLACK_DAYS).let { next -> next.any { it in full } && next.any { it in weighed } } }
+        } ?: (PERIOD_DAYS / WEEK)
+    }
+
+    /**
+     * What the body used a day from [start] to yesterday. What was eaten until a weighing is taken out of it, as the weight it
+     * would have added; what is left goes down in a straight line, by what the body uses. So a change in what is eaten is not
+     * taken for a change in what is used, and older weeks can count in full. They matter: the water in the body alone puts the use
+     * of two weeks hundreds of kcal off, and that of four weeks less than half as much.
+     *
+     * A day that was not logged in full counts as the average of the [full] days up to a week from it. That is a guess, and
+     * how far off it may be is part of the error, with the scatter of the weighings around the line.
+     */
+    private fun measure(full: Map<Long, Double>, weighings: List<Weighing>, start: Long, today: Long): Measured {
+        val days = (start until today).toList()
+        val period = weighings.filter { it.day in start..today }
+        val around = days.map { day -> days.filter { it != day && abs(it - day) <= WEEK }.mapNotNull { full[it] } }
+        val eaten = days.mapIndexed { index, day -> full[day] ?: around[index].average() }
+
+        val eatenUntil = eaten.runningFold(0.0) { sum, kcal -> sum + kcal }
+        val left = period.map { it.kg - eatenUntil[(it.day - start).toInt()] / TargetCalculator.KCAL_PER_KG }
+        val shares = slopeShares(period)
+        val slope = period.indices.sumOf { shares[it] * left[it] }
+
+        val meanDay = period.map { it.day }.average()
+        val meanLeft = left.average()
+        // Two weighings are used up by the line itself, which always fits two points.
+        val scatter = sqrt(period.indices.sumOf { square(left[it] - meanLeft - slope * (period[it].day - meanDay)) } / (period.size - 2))
+        val weighingError = TargetCalculator.KCAL_PER_KG * max(scatter, LEAST_SCATTER_KG) * sqrt(shares.sumOf { square(it) })
+
+        // How far the full days are from the average around them says how far off a guessed day may be.
+        val guess = around.map { 1 + 1.0 / it.size }
+        val daySpread = days.indices.filter { days[it] in full }.map { square(eaten[it] - around[it].average()) / guess[it] }.average()
+        // A day's kcal is in every weighing after it, so it has their shares in the slope.
+        val guessed = days.indices.filter { days[it] !in full }
+            .sumOf { index -> guess[index] * square(period.indices.filter { period[it].day > days[index] }.sumOf { shares[it] }) }
+        return Measured(eaten.average(), -slope * TargetCalculator.KCAL_PER_KG, hypot(weighingError, sqrt(guessed * daySpread)))
+    }
+
+    /** What each of the weighings adds to the slope (a day) of the straight line closest to them, for each unit of its value. */
+    private fun slopeShares(weighings: List<Weighing>): List<Double> {
+        val meanDay = weighings.map { it.day }.average()
+        val spread = weighings.sumOf { square(it.day - meanDay) }
+        return weighings.map { (it.day - meanDay) / spread }
     }
 
     /**
      * The target one step from [current] towards the [fitting] one: at most [MAX_STEP_KCAL], never past what was measured
      * and never below the minimum for the profile.
      *
-     * A lower one is also no more than [MAX_STEP_KCAL] below what was [eaten]. Who ate well over the target is not helped by
-     * a lower one, and who just took a lower one gets the next step once the diary shows it is followed, instead of being
-     * walked down in one evening by the same two weeks.
+     * A lower one is also no more than [MAX_STEP_KCAL] below what was [eaten] in the last two weeks. Who ate well over the
+     * target is not helped by a lower one, and who just took a lower one gets the next step once the diary shows it is
+     * followed, instead of being walked down in one evening by the same weeks.
      */
-    private fun step(current: Int, fitting: Double, eaten: Int, profile: Profile): Int {
+    private fun step(current: Int, fitting: Double, eaten: Double, profile: Profile): Int {
         val measured = (fitting / STEP_KCAL).roundToInt() * STEP_KCAL
         // The limits are rounded towards the target in use, so that a whole fifty never goes past them.
         val stepped = if (measured < current) {
-            val lowest = max(current, eaten) - MAX_STEP_KCAL
-            max(measured, ceil(lowest / STEP_KCAL.toDouble()).toInt() * STEP_KCAL).coerceAtMost(current)
+            val lowest = max(current.toDouble(), eaten) - MAX_STEP_KCAL
+            max(measured, ceil(lowest / STEP_KCAL).toInt() * STEP_KCAL).coerceAtMost(current)
         } else {
             min(measured, (current + MAX_STEP_KCAL) / STEP_KCAL * STEP_KCAL)
         }

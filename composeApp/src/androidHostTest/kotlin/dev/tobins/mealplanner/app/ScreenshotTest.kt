@@ -195,19 +195,19 @@ private val tooFewDays = WeightLog(
     actualKgPerWeek = null,
     suggestion = null,
     lossKgPerWeek = 0.2,
-    basis = TargetBasis(fullDays = 6, fullDaysNeeded = 10, fullDayKcal = 1240, foodMissing = true, eatenKcal = 2084),
+    basis = TargetBasis(fullDays = 6, fullDaysNeeded = 10, fullDayKcal = 1240, foodMissing = true),
 )
 
 /** The same weighings with enough days logged, by a weight that jumps too much to go by. */
 private val notSure = tooFewDays.copy(
-    basis = TargetBasis(fullDays = 11, fullDaysNeeded = 10, fullDayKcal = 1240, eatenKcal = 2084, usedKcal = 2304, marginKcal = 452, unsure = true),
+    basis = TargetBasis(fullDays = 11, fullDaysNeeded = 10, fullDayKcal = 1240, weeks = 2, eatenKcal = 2084, lossKgPerWeek = 0.2, usedKcal = 2304, marginKcal = 452, unsure = true),
 )
 
 /** The same weighings with enough days logged, of who eats the target and loses as meant. */
 private val targetFits = tooFewDays.copy(
     actualKgPerWeek = 0.47,
     lossKgPerWeek = 0.47,
-    basis = TargetBasis(fullDays = 13, fullDaysNeeded = 10, fullDayKcal = 1240, eatenKcal = 2084, usedKcal = 2601, marginKcal = 150),
+    basis = TargetBasis(fullDays = 13, fullDaysNeeded = 10, fullDayKcal = 1240, weeks = 3, eatenKcal = 2084, lossKgPerWeek = 0.47, usedKcal = 2601, marginKcal = 150),
 )
 
 /** One way of looking at a screen: light or dark, how wide the phone is, and the font scale in the settings. */

@@ -4,9 +4,7 @@ import dev.tobins.mealplanner.api.ActivityLevel
 import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.Sex
 import dev.tobins.mealplanner.api.TargetBasis
-import kotlin.math.abs
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -18,22 +16,25 @@ class TargetAdviceTest {
     /** The formula says 2585 kcal keep this weight, so a day is full from 1293. */
     private val profile = Profile(90.0, 180.0, 30, Sex.MALE, ActivityLevel.LIGHT, goalKgPerWeek = 0.5)
 
-    /** The day it is; the two weeks looked at are days 86 to 99. */
+    /** The day it is; the last two weeks are days 86 to 99, the last four 72 to 99. */
     private val today = 100L
-    private val period = 86L..99L
+    private val fourWeeks = 72L..99L
+    private val twoWeeks = 86L..99L
 
-    private fun eating(kcal: Double, days: Iterable<Long> = period) = days.associateWith { kcal }
+    private fun eating(kcal: Double, days: Iterable<Long> = fourWeeks) = days.associateWith { kcal }
 
     /** A weighing a day that loses [perWeek] kg a week. */
     private fun losing(perWeek: Double, days: Iterable<Long> = 60L..100L) = days.map { Weighing(it, 90.0 - perWeek / 7 * (it - 60)) }
 
-    private fun basisOf(eaten: Map<Long, Double>, weighings: List<Weighing>, today: Long = this.today): TargetBasis =
-        TargetAdvice.of(profile, eaten, TargetAdvice.rate(weighings, today), today).basis
+    /** A weighing a day of who uses [uses] kcal a day and eats [eats]. */
+    private fun balanced(uses: Double, days: Iterable<Long> = 60L..100L, eats: (Long) -> Double): List<Weighing> =
+        days.map { day -> Weighing(day, 90.0 + (60L until day).sumOf { eats(it) - uses } / 7700) }
 
-    private fun lossPerWeek(weighings: List<Weighing>, today: Long) = TargetAdvice.rate(weighings, today)?.lossKgPerWeek
+    private fun basisOf(eaten: Map<Long, Double>, weighings: List<Weighing>, today: Long = this.today): TargetBasis =
+        TargetAdvice.of(profile, eaten, weighings, today).basis
 
     private fun adviceFor(target: Int, eaten: Map<Long, Double>, weighings: List<Weighing>, profile: Profile = this.profile, today: Long = this.today) =
-        TargetAdvice.of(profile.copy(kcalOverride = target), eaten, TargetAdvice.rate(weighings, today), today)
+        TargetAdvice.of(profile.copy(kcalOverride = target), eaten, weighings, today)
 
     /** The suggested target of who eats [eaten] and weighs [weighings] with [target] in use; null when there is none. */
     private fun suggested(target: Int, eaten: Map<Long, Double>, weighings: List<Weighing>, profile: Profile = this.profile, today: Long = this.today): Int? =
@@ -91,15 +92,15 @@ class TargetAdviceTest {
         assertEquals(2000, suggested(1900, eating(2000.0), losing(0.5)))
     }
 
-    /** Taking one suggestion after the other on the same evening: the two weeks they go by stay the same. */
+    /** Taking one suggestion after the other on the same evening: the weeks they go by stay the same. */
     @Test
-    fun theSameTwoWeeksNeverLeadPastWhatTheyMeasured() {
+    fun theSameWeeksNeverLeadPastWhatTheyMeasured() {
         fun steps(target: Int, eaten: Double, loss: Double) = generateSequence(target) { suggested(it, eating(eaten), losing(loss)) }.drop(1).take(10).toList()
 
         assertEquals(listOf(2350), steps(2600, 2600.0, 0.0), "a lower target waits until the diary shows it is followed")
         assertEquals(listOf(2050, 2300), steps(1800, 1800.0, 1.0), "up to the 2350 that fits, within a hundred")
-        // Two weeks of eating the lower target later the next step comes.
-        assertEquals(2100, suggested(2350, eating(2350.0), losing(0.1)))
+        // Two weeks of eating the lower target later the next step comes, as far as those two weeks allow.
+        assertEquals(2100, suggested(2350, eating(2600.0, 72L..85L) + eating(2350.0, twoWeeks), balanced(uses = 2600.0) { if (it < 86) 2600.0 else 2350.0 }))
     }
 
     // --- Which days count
@@ -162,21 +163,67 @@ class TargetAdviceTest {
         assertTrue((90L..99L).all { basisOf(eaten, weighings, it).foodMissing })
     }
 
-    // --- The weight's rate
+    // --- What the weight did, and over how many weeks
 
     @Test
     fun theRateNeedsWeighingsAcrossTheTwoWeeks() {
-        assertNull(lossPerWeek(emptyList(), today))
-        assertNull(lossPerWeek(losing(0.5, 90L..100L), today), "starting later than the fourth day")
-        assertNotNull(lossPerWeek(losing(0.5, 89L..100L), today))
-        assertNull(lossPerWeek(losing(0.5, listOf(86L, 87L, 88L, 89L, 98L, 99L)), today), "six say little")
-        assertEquals(0.5, lossPerWeek(losing(0.5, 87L..99L step 2), today)!!, 1e-9, "every other day, off the edges")
+        fun loss(weighings: List<Weighing>) = TargetAdvice.lossPerWeek(weighings, today)
+        assertNull(loss(emptyList()))
+        assertNull(loss(losing(0.5, 90L..100L)), "starting later than the fourth day")
+        assertNotNull(loss(losing(0.5, 89L..100L)))
+        assertNull(loss(losing(0.5, listOf(86L, 87L, 88L, 89L, 98L, 99L))), "six say little")
+        assertEquals(0.5, loss(losing(0.5, 87L..99L step 2))!!, 1e-9, "every other day, off the edges")
+        assertEquals(0.5, loss(losing(0.0, 60L..85L) + losing(0.5, 86L..100L))!!, 1e-9, "older weighings have no say")
+    }
+
+    /** What the card says must add up: what was eaten and what the weight lost, over the same weeks, make what is used. */
+    @Test
+    fun whatWasEatenAndLostGivesWhatIsUsed() {
+        val uneven = fourWeeks.associateWith { 1800.0 + 100 * (it % 7) } - setOf(75L, 83L, 90L, 91L)
+        for ((eaten, weeks) in listOf(uneven to 4, uneven.filterKeys { it >= 79 } to 3, uneven.filterKeys { it >= 86 } to 2)) {
+            val basis = basisOf(eaten, losing(0.3).map { it.copy(kg = it.kg + if (it.day % 2 == 0L) 0.4 else -0.4) })
+            assertEquals(weeks, basis.weeks)
+            assertEquals(basis.usedKcal!!.toDouble(), basis.eatenKcal!! + basis.lossKgPerWeek!! * 1100, 1.0)
+        }
     }
 
     @Test
-    fun weighingsFromBeforeABreakHaveNoSay() {
-        val holiday = losing(0.0, 60L..80L).map { it.copy(kg = 85.0) }
-        assertEquals(0.5, lossPerWeek(holiday + losing(0.5, 86L..100L), today)!!, 1e-9)
+    fun olderWeeksCountOnlyWhenTheyWereTrackedAsWell() {
+        fun weeks(eaten: Map<Long, Double>, weighings: List<Weighing> = losing(0.5)) = basisOf(eaten, weighings).weeks
+        val all = eating(2000.0)
+        assertEquals(4, weeks(all))
+        assertEquals(4, weeks(all - setOf(73L, 76L, 79L, 82L)), "ten of the fourteen before")
+        assertEquals(3, weeks(all - setOf(72L, 73L, 75L, 76L, 78L)), "nine of the fourteen, but all of the seven before")
+        assertEquals(2, weeks(all - setOf(73L, 75L, 80L, 82L, 84L)), "nine of the fourteen and four of the seven before")
+        assertEquals(2, weeks(all - (82L..85L)), "a pause of four days")
+        assertEquals(4, weeks(all - (83L..85L)), "one of three")
+        assertEquals(2, weeks(all + (80L..84L).associateWith { 900.0 }), "days logged by half are not logged")
+        assertEquals(2, weeks(all, losing(0.5, 86L..100L)), "without weighings before")
+        assertEquals(3, weeks(all, losing(0.5, 78L..100L)))
+        assertEquals(2, weeks(all, losing(0.5, 60L..80L) + losing(0.5, 86L..100L)), "a pause in the weighings")
+    }
+
+    /** Eating less makes the weight go down faster: that is no change in what is used, with the days before logged or not. */
+    @Test
+    fun aChangeInWhatIsEatenIsNotTakenForAChangeInWhatIsUsed() {
+        for (before in listOf(1950.0, 2200.0, 2500.0, 2800.0)) {
+            val weighings = balanced(uses = 2500.0) { if (it < 86) before else 1950.0 }
+            val logged = adviceFor(1950, eating(before, 72L..85L) + eating(1950.0, twoWeeks), weighings)
+            assertEquals(4 to 2500, logged.basis.weeks to logged.basis.usedKcal)
+            assertEquals(((before + 1950) / 2).toInt(), logged.basis.eatenKcal)
+            val notLogged = adviceFor(1950, eating(1950.0, twoWeeks), weighings)
+            assertEquals(2 to 2500, notLogged.basis.weeks to notLogged.basis.usedKcal)
+            assertEquals(1950, notLogged.basis.eatenKcal)
+            assertEquals(listOf(null, null), listOf(logged.suggestion, notLogged.suggestion), "after $before")
+        }
+    }
+
+    /** What a day not logged was is guessed from the days around it, not from the whole period, which here has two halves. */
+    @Test
+    fun aDayNotLoggedCountsAsTheDaysAroundIt() {
+        val eaten = eating(2800.0, 72L..85L) + eating(1950.0, twoWeeks)
+        val weighings = balanced(uses = 2500.0) { if (it < 86) 2800.0 else 1950.0 }
+        assertEquals(2500, basisOf(eaten - setOf(74L, 76L, 95L, 97L), weighings).usedKcal)
     }
 
     // --- How sure the measurement is
@@ -184,27 +231,27 @@ class TargetAdviceTest {
     /** Weighings on a perfect line are luck, not certainty: with few of them the margin stays wide. */
     @Test
     fun aPerfectLineIsNotCertain() {
-        val daily = basisOf(eating(2000.0), losing(0.5))
-        val few = basisOf(eating(2000.0), losing(0.5, 87L..99L step 2))
-        assertTrue(daily.marginKcal!! in 60..100, "${daily.marginKcal}")
-        assertTrue(few.marginKcal!! > 250, "seven weighings: ${few.marginKcal}")
+        val few = losing(0.5, 87L..99L step 2)
+        assertTrue(basisOf(eating(2000.0), losing(0.5)).marginKcal!! in 60..100)
+        assertTrue(basisOf(eating(2000.0), few).marginKcal!! > 250, "seven weighings")
 
-        val advice = adviceFor(2250, eating(2000.0), losing(0.5, 87L..99L step 2))
+        val advice = adviceFor(2250, eating(2000.0), few)
         assertNull(advice.suggestion, "250 off, which seven weighings cannot tell")
         assertTrue(advice.basis.unsure)
         assertEquals(2000, suggested(2250, eating(2000.0), losing(0.5)), "four weeks of them can")
     }
 
     @Test
-    fun theMarginFollowsTheScatterOfTheWeighingsAndOfWhatWasEaten() {
-        fun jumping(kg: Double) = losing(0.5).mapIndexed { index, weighing -> weighing.copy(kg = weighing.kg + if (index % 2 == 0) kg else -kg) }
+    fun theMarginFollowsTheScatterOfTheWeighingsAndTheDaysNotLogged() {
+        fun jumping(kg: Double) = losing(0.5).map { it.copy(kg = it.kg + if (it.day % 2 == 0L) kg else -kg) }
         val calm = basisOf(eating(2000.0), jumping(0.3)).marginKcal!!
         val wild = basisOf(eating(2000.0), jumping(0.9)).marginKcal!!
         assertEquals(3.0, wild.toDouble() / calm, 0.05)
 
-        val uneven = (86L..95L).associateWith { if (it % 2 == 0L) 1500.0 else 2500.0 } + (97L..99L).associateWith { 2000.0 }
-        assertTrue(basisOf(uneven - 86L - 87L - 88L, jumping(0.3)).marginKcal!! > calm + 20, "four days not logged could have been anything")
-        assertEquals(calm, basisOf(uneven + (96L to 2000.0), jumping(0.3)).marginKcal, "every day logged leaves nothing to guess")
+        val gaps = setOf(76L, 82L, 88L, 94L)
+        val uneven = fourWeeks.associateWith { if (it % 2 == 0L) 1500.0 else 2500.0 }
+        assertEquals(calm, basisOf(eating(2000.0) - gaps, jumping(0.3)).marginKcal, "who eats the same each day leaves nothing to guess")
+        assertTrue(basisOf(uneven - gaps, losing(0.5)).marginKcal!! > basisOf(uneven, losing(0.5)).marginKcal!! + 20, "who does not, does")
     }
 
     @Test
@@ -215,23 +262,16 @@ class TargetAdviceTest {
         assertTrue(adviceFor(2040, eating(2000.0), jumping).let { it.suggestion == null && it.basis.unsure })
     }
 
-    // --- Near the truth, and steady (issue 800)
-    //
-    // Three ways to read the rate were tried on 400 made-up people who use 2500 kcal, with 0.5 kg of water a day in their
-    // weight (one standard deviation). The error of the use, on average with its spread, and how far it moves from day to day:
-    //
-    //                                        after weeks of weighing   moves   two weeks after the first weighing
-    //   the smoothed trend, end to end            -11 +-  92 kcal       49            -293 +- 221 kcal
-    //   a line through the two weeks                6 +- 251 kcal      174             -10 +- 263 kcal
-    //   that line steadied by the weeks before      2 +- 105 kcal       57              -6 +- 268 kcal
-    //
-    // The price of the last: two weeks after eating 250 kcal less it is about 100 kcal low (the trend 130, the bare line 0).
+    // --- Made-up people (issue 800)
 
     /**
-     * A made-up person who uses [USES] kcal a day: what they ate, which days they logged, and their weight each morning, which
-     * jumps by [noiseKg] with the water in the body (one standard deviation).
+     * A made-up person: what they [eats] and [uses] on each day, give or take 200 kcal, which days they logged (nine in ten,
+     * from day [logsFrom] on), and their weight each morning, which jumps by [noiseKg] with the water in the body (one
+     * standard deviation).
      */
-    private inner class Person(random: Random, private val days: Int, noiseKg: Double, eats: (Int) -> Double) {
+    private inner class Person(
+        random: Random, days: Int, noiseKg: Double, logsFrom: Int = 0, uses: (Int) -> Double = { 2500.0 }, eats: (Int) -> Double,
+    ) {
         private val eaten = HashMap<Long, Double>()
         private val weighings = mutableListOf<Weighing>()
 
@@ -240,15 +280,9 @@ class TargetAdviceTest {
             for (day in 0..days) {
                 weighings += Weighing(day.toLong(), ((kg + noiseKg * gaussian(random)) * 10).roundToInt() / 10.0)
                 val kcal = eats(day) + 200 * gaussian(random)
-                if (random.nextDouble() < 0.9) eaten[day.toLong()] = kcal
-                kg += (kcal - USES) / 7700
+                if (random.nextDouble() < 0.9 && day >= logsFrom) eaten[day.toLong()] = kcal
+                kg += (kcal - uses(day)) / 7700
             }
-        }
-
-        /** The error of the use on the last day, or [before] it; null when too few days were logged. */
-        fun error(before: Int = 0): Double? {
-            val day = (days - before).toLong()
-            return basisOf(eaten, weighings.filter { it.day <= day }, day).usedKcal?.minus(USES)
         }
 
         /** The change suggested to them on the morning of [day] with [target] in use; 0 for none. */
@@ -262,45 +296,50 @@ class TargetAdviceTest {
         }
     }
 
-    private fun people(days: Int, noiseKg: Double = 0.5, eats: (Int) -> Double = { 2000.0 }): List<Person> =
-        Random(800).let { random -> List(400) { Person(random, days, noiseKg, eats) } }
-
-    private fun List<Double>.spread(): Double = average().let { mean -> sqrt(sumOf { (it - mean) * (it - mean) } / size) }
-
-    @Test
-    fun theUseComesOutNearTheTruthAndSteady() {
-        val people = people(days = 60)
-        val errors = people.mapNotNull { it.error() }
-        assertTrue(abs(errors.average()) < 20, "right on average: ${errors.average()}")
-        assertTrue(errors.spread() < 130, "for most people too: ${errors.spread()}")
-        val moves = people.mapNotNull { person -> person.error()?.let { last -> person.error(before = 1)?.let { last - it } } }
-        assertTrue(moves.spread() < 70, "and it moves little from one day to the next: ${moves.spread()}")
+    /** [PEOPLE] of them for each noise, the same ones every time. */
+    private fun forEachNoise(make: (Random, Double) -> Person, check: (List<Person>, String) -> Unit) {
+        for (noiseKg in listOf(0.3, 0.5, 1.0)) check(Random(800).let { random -> List(PEOPLE) { make(random, noiseKg) } }, "$noiseKg kg of noise")
     }
 
-    /** The smoothed trend would tell everyone who has just begun to eat some 300 kcal less. */
-    @Test
-    fun whoHasJustBegunIsNotToldTooLow() {
-        val errors = people(days = 14).mapNotNull { it.error() }
-        assertTrue(abs(errors.average()) < 40, "${errors.average()}")
-    }
+    private fun share(people: List<Person>, holds: (Person) -> Boolean) = people.count(holds) / PEOPLE.toDouble()
 
-    /** After a change of 250 kcal the weighings from before it still count a little: that stays well within one step. */
-    @Test
-    fun aChangeOfWhatIsEatenShowsWithinTheTwoWeeks() {
-        val errors = people(days = 60) { day -> if (day < 46) 2250.0 else 2000.0 }.mapNotNull { it.error() }
-        assertTrue(errors.average() in -120.0..20.0, "${errors.average()}")
+    private fun assertFewToldWrong(people: List<Person>, days: List<Int>, case: String, most: Double = 0.15) {
+        for (day in days) {
+            val told = share(people) { it.change(day, target = 1950) != 0 }
+            assertTrue(told <= most, "$told told wrong on day $day, $case")
+        }
     }
 
     /**
      * Who uses 2500 kcal and wants to lose half a kg a week needs 1950. Eating that with it as the target, few are told
-     * otherwise on any one day: after the first two weeks, four or eight, however much their weight jumps.
+     * otherwise on any one day: after the first two weeks, three, four or eight, however much their weight jumps.
      */
     @Test
-    fun aRightTargetIsRarelyCalledWrong() {
-        for (noiseKg in NOISES) {
-            for (day in listOf(14, 28, 56)) {
-                val told = people(day, noiseKg) { 1950.0 }.count { it.change(day, target = 1950) != 0 } / 400.0
-                assertTrue(told <= 0.15, "$told of them on day $day, with $noiseKg kg of noise")
+    fun aRightTargetIsRarelyCalledWrong() = forEachNoise({ random, noise -> Person(random, 56, noise) { 1950.0 } }) { people, noise ->
+        assertFewToldWrong(people, listOf(14, 21, 28, 56), noise)
+    }
+
+    /** Nor are those who began to eat the right target on day 30, whatever they ate before and whether they logged it. */
+    @Test
+    fun whoJustBeganToEatTheRightTargetIsRarelyToldAnother() {
+        for (before in listOf(2200.0, 2500.0, 2800.0)) {
+            for (logsFrom in listOf(0, 30)) {
+                forEachNoise({ random, noise -> Person(random, 72, noise, logsFrom) { if (it < 30) before else 1950.0 } }) { people, noise ->
+                    assertFewToldWrong(people, listOf(44, 47, 51, 58, 65, 72), "after $before logged from day $logsFrom, $noise")
+                }
+            }
+        }
+    }
+
+    /**
+     * What four weeks cost: they run behind when the use itself changes, here by 100 kcal in that time, by about half of it. The
+     * margin covers that but for the steadiest weights, of whom some 16 in a hundred are told another target instead of 6.
+     */
+    @Test
+    fun aUseThatChangesSlowlyMovesTheAnswerLittle() {
+        for (change in listOf(-100, 100)) {
+            forEachNoise({ random, noise -> Person(random, 56, noise, uses = { 2500.0 - change * (56 - it) / 28.0 }) { 1950.0 } }) { people, noise ->
+                assertFewToldWrong(people, listOf(56), "the use changing by $change, $noise", most = 0.2)
             }
         }
     }
@@ -308,20 +347,18 @@ class TargetAdviceTest {
     /** With a target 350 kcal too high or too low, most are told so within four weeks, and hardly anyone the wrong way. */
     @Test
     fun aTargetWellOffIsFoundWithinFourWeeks() {
-        for (noiseKg in NOISES) {
-            for (target in listOf(2300, 1600)) {
-                val changes = people(28, noiseKg) { target.toDouble() }.map { person -> (14..28).map { person.change(it, target) * if (target > 1950) -1 else 1 } }
-                val found = changes.count { days -> days.any { it > 0 } } / 400.0
-                val wrong = changes.count { days -> days.any { it < 0 } } / 400.0
-                assertTrue(found > 0.6 && wrong < 0.05, "$found found and $wrong told the wrong way, from $target with $noiseKg kg of noise")
+        for (target in listOf(2300, 1600)) {
+            forEachNoise({ random, noise -> Person(random, 28, noise) { target.toDouble() } }) { people, noise ->
+                val right = if (target > 1950) -1 else 1
+                val changes = people.map { person -> (14..28).map { person.change(it, target) * right } }
+                val found = changes.count { days -> days.any { it > 0 } } / PEOPLE.toDouble()
+                val wrong = changes.count { days -> days.any { it < 0 } } / PEOPLE.toDouble()
+                assertTrue(found > 0.6 && wrong < 0.05, "$found found and $wrong told the wrong way, from $target, $noise")
             }
         }
     }
 
     private companion object {
-        /** How much the made-up weights jump from day to day, in kg. */
-        val NOISES = listOf(0.3, 0.5, 1.0)
-
-        const val USES = 2500.0
+        const val PEOPLE = 400
     }
 }

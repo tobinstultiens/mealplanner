@@ -87,6 +87,8 @@ class WeightAdviceTest {
         val basis = assertNotNull(log.basis)
         assertEquals(listOf<Any?>(12, 10, 2300, 2520), listOf(basis.fullDays, basis.fullDaysNeeded, basis.eatenKcal, basis.usedKcal))
         assertTrue(!basis.foodMissing && !basis.weighingsMissing)
+        assertEquals(2, basis.weeks)
+        assertEquals(0.2, assertNotNull(basis.lossKgPerWeek), 1e-6)
         assertEquals(0.2, assertNotNull(log.lossKgPerWeek), 1e-6)
         assertEquals(log.lossKgPerWeek, log.actualKgPerWeek)
         assertEquals(2300 to 2050, log.suggestion?.let { it.currentKcal to it.suggestedKcal })
@@ -94,6 +96,23 @@ class WeightAdviceTest {
         // Accepted: the same two weeks do not walk the target down further, and the diary's next days decide.
         http.put("/api/profile") { setBody(profile.copy(kcalOverride = 2050)) }
         assertNull(http.log().suggestion)
+    }
+
+    /** The days before the last two weeks count with what was eaten on them, so eating less than before is not taken for using less. */
+    @Test
+    fun olderWeeksCountWithWhatWasEatenOnThem() = testApplication {
+        val http = start()
+        http.put("/api/profile") { setBody(profile.copy(kcalOverride = 1950)) }
+        http.eat(2500.0, first = 28, last = 15)
+        http.eat(1950.0, first = 14, last = 1)
+        // They use 2500: nothing lost until two weeks ago, and half a kg a week since.
+        for (ago in 28L downTo 0L) http.put("/api/weights/${today.minusDays(ago)}") { setBody(80.0 + 0.5 / 7 * minOf(ago, 14L)) }
+        val log = http.log()
+        val basis = assertNotNull(log.basis)
+        assertEquals(listOf<Any?>(4, 2225, 2500), listOf(basis.weeks, basis.eatenKcal, basis.usedKcal))
+        assertEquals(0.25, assertNotNull(basis.lossKgPerWeek), 1e-6)
+        assertEquals(0.5, assertNotNull(log.lossKgPerWeek), 1e-6, "the last two weeks alone")
+        assertNull(log.suggestion)
     }
 
     /** An app up to v0.1.24 says "the trend matches your goal, keep the target" to a rate without a suggestion. */

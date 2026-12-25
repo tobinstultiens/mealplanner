@@ -20,10 +20,10 @@ class Weights(private val store: TrackingStore, private val profiles: Profiles, 
             dayOf = { LocalDate.parse(it).toEpochDay() },
         )
         val day = appDay ?: today()
-        val rate = TargetAdvice.rate(entries.map { Weighing(LocalDate.parse(it.date).toEpochDay(), it.kg) }, day.toEpochDay())
-        val loss = rate?.lossKgPerWeek
+        val weighings = entries.map { Weighing(LocalDate.parse(it.date).toEpochDay(), it.kg) }
+        val loss = TargetAdvice.lossPerWeek(weighings, day.toEpochDay())
         val profile = profiles.profile()
-        val advice = profile?.let { TargetAdvice.of(it, eatenBefore(day), rate, day.toEpochDay()) }
+        val advice = profile?.let { TargetAdvice.of(it, eatenBefore(day), weighings, day.toEpochDay()) }
         // An app up to v0.1.24 says "on your goal, keep the target" to a rate without a suggestion: it gets one only when that is so.
         val onGoal = loss != null && advice?.basis?.usedKcal != null && !advice.basis.unsure && TargetAdvice.isOnGoal(profile, loss)
         return WeightLog(
@@ -37,7 +37,7 @@ class Weights(private val store: TrackingStore, private val profiles: Profiles, 
 
     /** The kcal of each day with entries in the diary among the days the advice looks at, up to the day before [day]. */
     private fun eatenBefore(day: LocalDate): Map<Long, Double> =
-        store.kcalByDay(day.minusDays(TargetAdvice.PERIOD_DAYS.toLong()).toString(), day.minusDays(1).toString())
+        store.kcalByDay(day.minusDays(TargetAdvice.LONGEST_PERIOD_DAYS.toLong()).toString(), day.minusDays(1).toString())
             .mapKeys { (date, _) -> LocalDate.parse(date).toEpochDay() }
 
     /**

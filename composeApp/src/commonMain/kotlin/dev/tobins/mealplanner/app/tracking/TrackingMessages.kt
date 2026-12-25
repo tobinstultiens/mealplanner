@@ -38,7 +38,7 @@ enum class TrackingMsg(override val english: String, override val dutch: String)
     RATE_DOWN("{0} kg down", "{0} kg lichter"),
     RATE_UP("{0} kg up", "{0} kg zwaarder"),
     A_WEEK(" a week", " per week"),
-    RATE_OVER("over the last 2 weeks", "over de afgelopen 2 weken"),
+    RATE_OVER("over the last {0} weeks", "over de afgelopen {0} weken"),
     CHART_CAPTION("Grey dots are weigh-ins, the green line is the trend.", "Grijze stippen zijn metingen, de groene lijn is de trend."),
     CHART_DESCRIPTION("Weight: the trend goes from {0} to {1}", "Gewicht: de trend gaat van {0} naar {1}"),
     WEEK_TITLE("This week, kcal a day", "Deze week, kcal per dag"),
@@ -58,18 +58,18 @@ enum class TrackingMsg(override val english: String, override val dutch: String)
         "The advice on your target appears after two weeks of logging your food and weighing yourself.",
         "Het advies over je doel verschijnt als je twee weken je eten logt en jezelf weegt.",
     ),
-    // What the advice rests on (issue 800). {0} is eaten a day, {1} the kg a week and {2} used a day.
+    // What the advice rests on (issue 800). {0} is eaten a day, {1} the kg a week, {2} used a day and {3} the weeks.
     MEASURED_LOSS(
-        "In the last two weeks you ate {0} kcal a day and lost {1} kg a week, so you use about {2} kcal a day.",
-        "De afgelopen twee weken at je {0} kcal per dag en viel je {1} kg per week af, dus je verbruikt ongeveer {2} kcal per dag.",
+        "In the last {3} weeks you ate {0} kcal a day and lost {1} kg a week, so you use about {2} kcal a day.",
+        "De afgelopen {3} weken at je {0} kcal per dag en viel je {1} kg per week af, dus je verbruikt ongeveer {2} kcal per dag.",
     ),
     MEASURED_GAIN(
-        "In the last two weeks you ate {0} kcal a day and gained {1} kg a week, so you use about {2} kcal a day.",
-        "De afgelopen twee weken at je {0} kcal per dag en kwam je {1} kg per week aan, dus je verbruikt ongeveer {2} kcal per dag.",
+        "In the last {3} weeks you ate {0} kcal a day and gained {1} kg a week, so you use about {2} kcal a day.",
+        "De afgelopen {3} weken at je {0} kcal per dag en kwam je {1} kg per week aan, dus je verbruikt ongeveer {2} kcal per dag.",
     ),
     MEASURED_SAME(
-        "In the last two weeks you ate {0} kcal a day and your weight stayed the same, so you use about {2} kcal a day.",
-        "De afgelopen twee weken at je {0} kcal per dag en bleef je gewicht gelijk, dus je verbruikt ongeveer {2} kcal per dag.",
+        "In the last {3} weeks you ate {0} kcal a day and your weight stayed the same, so you use about {2} kcal a day.",
+        "De afgelopen {3} weken at je {0} kcal per dag en bleef je gewicht gelijk, dus je verbruikt ongeveer {2} kcal per dag.",
     ),
     TARGET_FITS_BETTER("A target of {0} kcal fits your goal better than {1}.", "Een caloriedoel van {0} kcal past beter bij wat je wilt bereiken dan {1}."),
     NOT_SURE_YET(

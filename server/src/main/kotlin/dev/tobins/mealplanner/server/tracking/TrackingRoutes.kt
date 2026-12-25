@@ -114,7 +114,7 @@ fun Route.trackingRoutes(products: ProductFinder) {
 
     diaryWeekRoutes()
 
-    // `?today=` is the app's own day, as for the notifications: the two weeks the advice on the target looks at end the day before it.
+    // `?today=` is the app's own day, as for the notifications: the days the advice on the target looks at end the day before it.
     get("/api/weights") { call.respond(call.user.tracking.weights.weights(call.appDay())) }
 
     put("/api/weights/{date}") {

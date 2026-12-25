@@ -141,14 +141,14 @@ data class WeightEntry(
 data class TargetSuggestion(
     val currentKcal: Int,
     val suggestedKcal: Int,
-    /** Loss per week over the last two weeks; negative when gaining. */
+    /** Loss per week over the weeks measured ([TargetBasis.weeks]); negative when gaining. */
     val actualKgPerWeek: Double,
     val goalKgPerWeek: Double,
 )
 
 /**
- * What the advice on the calorie target rests on (issue 800): the last two weeks of the diary and of the weighings. With
- * [foodMissing] or [weighingsMissing] there is too little of it, and so no advice.
+ * What the advice on the calorie target rests on (issue 800): the last [weeks] of the diary and of the weighings. With
+ * [foodMissing] or [weighingsMissing] there is too little of it: nothing is measured then, and there is no advice.
  */
 @Serializable
 data class TargetBasis(
@@ -161,11 +161,15 @@ data class TargetBasis(
     val foodMissing: Boolean = false,
     /** Too few weighings to say what the weight did, or none lately. */
     val weighingsMissing: Boolean = false,
-    /** What was eaten a day, on average over the full days; null without one. */
+    /** Over how many weeks up to yesterday the numbers below are: two, or three or four when those were tracked as well. */
+    val weeks: Int? = null,
+    /** What was eaten a day, on average; a day not logged in full counts as the full days around it. */
     val eatenKcal: Int? = null,
-    /** What the body uses a day, by what was eaten and what the weight did; null while something is missing. */
+    /** What the weight lost a week, negative when gaining. At 1100 kcal a day for each kg it is what [usedKcal] is over [eatenKcal]. */
+    val lossKgPerWeek: Double? = null,
+    /** What the body uses a day. */
     val usedKcal: Int? = null,
-    /** How far off [usedKcal] may be, by how much the weight jumps and by the days not logged; null with it. */
+    /** How far off [usedKcal] may be, by how much the weight jumps and by the days not logged. */
     val marginKcal: Int? = null,
     /** The target may be off by more than is worth changing, but within [marginKcal]: too unsure to suggest another or to say this one fits. */
     val unsure: Boolean = false,
@@ -181,7 +185,10 @@ data class WeightLog(
     val actualKgPerWeek: Double?,
     /** Null when the target fits what was measured, or when that is too little or too unsure to go by. */
     val suggestion: TargetSuggestion?,
-    /** What the weight loses a week over the last two weeks, negative when gaining; null with too few weighings, or from a server before issue 800. */
+    /**
+     * What the weight lost a week over the last two weeks by the weighings alone, negative when gaining; null with too few of
+     * them, or from a server before issue 800. Once the diary has enough too, [TargetBasis.lossKgPerWeek] is the better one.
+     */
     val lossKgPerWeek: Double? = null,
     /** What the advice on the target rests on; null without a profile, or from a server before issue 800. */
     val basis: TargetBasis? = null,

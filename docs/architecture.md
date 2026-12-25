@@ -202,7 +202,7 @@ The tracking (`tracking`), as its classes came out of `TrackingRepository`:
 | `RemovedEntries` | The entries removed in the last five minutes, of every account, kept in the server's memory under a random key for Undo; built once for the server, each account reaching only its own |
 | `DiaryWeeks` | A week of the diary for the Progress tab: each day's totals and how many entries it has |
 | `Scanning` | The account's own food of a scanned barcode, with how often and in what amount it was logged, for the diary's scanner: the account's foods first, AH only for a food saved from AH before its barcode was kept |
-| `Weights` | What was weighed: the weighings with their trend, the target they and the diary of the same two weeks suggest (`TargetAdvice` in `shared`), and the profile's weight, which follows the newest weighing in the transaction that records or removes it |
+| `Weights` | What was weighed: the weighings with their trend, the target they and the diary of the same weeks suggest (`TargetAdvice` in `shared`), and the profile's weight, which follows the newest weighing in the transaction that records or removes it |
 | `TrackingScope` | Builds the store and these classes for one account; `UserScope` builds it |
 
 `DueNotifications` (the weigh-in that is due, `GET /api/notifications`) is handed `Weights.lastWeighed` and `Weights.weighedOn`

@@ -231,8 +231,11 @@ private fun WeightCard(
     }
 }
 
-/** What the weight loses a week; a server from before issue 800 has it in the older field alone. */
-private val WeightLog.kgPerWeek: Double? get() = lossKgPerWeek ?: actualKgPerWeek
+/**
+ * What the weight loses a week: as the target's card has it once that was measured, so that the two say the same, and else by
+ * the last two weeks of weighings. A server from before issue 800 has it in the older field alone.
+ */
+private val WeightLog.kgPerWeek: Double? get() = basis?.lossKgPerWeek ?: lossKgPerWeek ?: actualKgPerWeek
 
 /** "Trend weight" and its number on the left, what the trend does a week on the right. */
 @Composable
@@ -258,7 +261,7 @@ private fun TrendRow(log: WeightLog, trendKg: Double) {
                     }
                     append(t(TrackingMsg.A_WEEK))
                     append("\n")
-                    append(t(TrackingMsg.RATE_OVER))
+                    append(t(TrackingMsg.RATE_OVER, log.basis?.weeks ?: 2))
                 },
                 Modifier.weight(1f).padding(start = Spacing.Related),
                 style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp, color = MaterialTheme.colorScheme.onSurfaceVariant).numeric(),
