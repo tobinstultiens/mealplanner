@@ -20,8 +20,9 @@ object NutritionCalculator {
 
     /**
      * Weight of [line] in grams, or null when it cannot be known: no amount, a count ("2 onions") without a weight per
-     * piece, or a count in a portion the ingredient no longer has. A line in one of its portions weighs what the portion
-     * does ([measured]), now: so a portion corrected corrects every line in it.
+     * piece, one of a part ("3 sticks celery") the ingredient has no weight for, or a count in a portion it no longer has.
+     * A line in one of its portions weighs what the portion does ([measured]), now: so a portion corrected corrects every
+     * line in it.
      */
     fun quantityOf(line: IngredientLine, ingredient: Ingredient): LineQuantity? {
         val measured = measured(line, ingredient) ?: return null
@@ -45,7 +46,7 @@ object NutritionCalculator {
      * Nutrition of one of [servings] servings. Negligible ingredients are ignored. Lines
      * without an amount cannot be counted: seasoning ("salt to taste") is ignored, anything
      * else is reported in [RecipeNutrition.unquantified]. Lines with an amount that cannot be counted (unmapped,
-     * no values, no weight per piece, or a portion that is gone) make the result incomplete. An ingredient counts by
+     * no values, no weight per piece or part, or a portion that is gone) make the result incomplete. An ingredient counts by
      * the values of its own label when it has them, else by its NEVO food ([values], issue 351).
      */
     fun perServing(lines: List<Pair<IngredientLine, Ingredient?>>, servings: Int): RecipeNutrition {

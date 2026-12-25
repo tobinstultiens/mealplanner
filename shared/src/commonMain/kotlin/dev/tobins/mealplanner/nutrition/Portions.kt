@@ -67,14 +67,23 @@ fun IngredientLine.inPortionOf(ingredient: Ingredient): Boolean =
  * [line] as what it stands for of [ingredient]: a line in one of its portions as that many grams or millilitres (the
  * portion's), any other line as it is; null for a line in a portion it removed, which is not counted at all. The unit
  * stays the portion's name, so the line still reads as written.
+ *
+ * A line that counts a part of it ([countedPart]) is in the portion of that name, in whatever words, or else in pieces when
+ * a piece is that part. Null for one whose weight is not known: three sticks of celery are not three celeries (issue 804).
  */
 fun measured(line: IngredientLine, ingredient: Ingredient): IngredientLine? {
-    if (!line.inPortionOf(ingredient)) return line
-    val portion = ingredient.portionNamed(line.unit) ?: return null
-    val amount = line.amount ?: return line
+    if (line.inPortionOf(ingredient)) return ingredient.portionNamed(line.unit)?.let(line::inPortion)
+    val part = line.countedPart(ingredient)?.part ?: return line
+    val portion = ingredient.portionOf(part) ?: return line.takeIf { ingredient.pieceIs(part) }
+    return line.inPortion(portion)
+}
+
+/** This count as that many of [portion]; null for a portion that says no size. */
+private fun IngredientLine.inPortion(portion: Portion): IngredientLine? {
+    val amount = amount ?: return this
     return when {
-        portion.grams != null -> line.copy(dimension = Dimension.WEIGHT, baseAmount = amount * portion.grams)
-        portion.ml != null -> line.copy(dimension = Dimension.VOLUME, baseAmount = amount * portion.ml)
+        portion.grams != null -> copy(dimension = Dimension.WEIGHT, baseAmount = amount * portion.grams)
+        portion.ml != null -> copy(dimension = Dimension.VOLUME, baseAmount = amount * portion.ml)
         else -> null
     }
 }

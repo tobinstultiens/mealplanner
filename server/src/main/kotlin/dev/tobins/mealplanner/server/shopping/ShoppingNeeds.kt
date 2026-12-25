@@ -7,9 +7,13 @@ import dev.tobins.mealplanner.api.ShoppingItem
 import dev.tobins.mealplanner.api.ShoppingMeasure
 import dev.tobins.mealplanner.api.ShoppingProduct
 import dev.tobins.mealplanner.api.ShoppingRow
+import dev.tobins.mealplanner.nutrition.CountedPart
 import dev.tobins.mealplanner.nutrition.NutritionCalculator
+import dev.tobins.mealplanner.nutrition.countedPart
 import dev.tobins.mealplanner.nutrition.inPortionOf
+import dev.tobins.mealplanner.nutrition.unitWord
 import dev.tobins.mealplanner.nutrition.values
+import dev.tobins.mealplanner.nutrition.wholeUnits
 import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.ingredients.ShoppingKey
@@ -33,8 +37,8 @@ class ShoppingNeed(val key: ShoppingKey, val ingredient: Ingredient?, val name: 
     var gramsKnown = true
 
     /**
-     * Whether a line counts a part the food has no weight for ([partGrams]). What the offers save is worked out from the
-     * recipes, which count such a line as whole ones, so it is not said of this row (issue 799).
+     * Whether a line counts a part the food has no weight for ([countedPart]): what an offer saves on this row is then not
+     * known and not said (issue 799).
      */
     var partUnweighed = false
     var pieces = 0.0
@@ -216,14 +220,15 @@ private fun ShoppingNeed.addLine(line: IngredientLine, factor: Double, namesFood
     val amount = line.amount ?: return addMeasure(null, 0.0)
     // A portion ("2 bar", issue 351) is weighed, not a piece of what the store sells; one that is gone says its unit. The
     // portion of a product sold one by one is that piece.
-    val inPortion = ingredient != null && line.inPortionOf(ingredient) && line.unitWord !in itemPortionWords
-    val part = ingredient?.takeUnless { inPortion }?.let { countedPart(line, it) }
-    val weight = if (ingredient != null && part != null) partGrams(line, ingredient, part.unit) else gramsOf(line, ingredient)
+    val inAnyPortion = ingredient != null && line.inPortionOf(ingredient)
+    val inPortion = inAnyPortion && line.unitWord !in itemPortionWords
+    val part = ingredient?.takeUnless { inAnyPortion }?.let { partToSay(line, it) }
+    val weight = gramsOf(line, ingredient)
     if (weight != null) grams += weight * factor else gramsKnown = false
-    // A part the food has no weight for is no piece of it either, to be counted or packed as one.
-    val unweighedPart = part != null && weight == null
-    if (unweighedPart) partUnweighed = true
-    if (line.dimension == Dimension.COUNT && !inPortion && !unweighedPart) pieces += amount * factor
+    if (part != null && weight == null) partUnweighed = true
+    // A part of a food whose weight per piece is a whole one's is no piece of it, to be counted or packed as one.
+    val lessThanAPiece = part != null && weight == null && ingredient.gramsPerPiece != null
+    if (line.dimension == Dimension.COUNT && !inPortion && !lessThanAPiece) pieces += amount * factor
     val bare = part == null && !inPortion && line.isBareCount(namesFood, askedByWeight)
     if (!bare) addOtherThanBare(countsPacks = part == null && !inPortion && line.isContainerCount())
     // Only a count that adds no weight: one with a weight per piece is in the grams already.
@@ -231,8 +236,12 @@ private fun ShoppingNeed.addLine(line: IngredientLine, factor: Double, namesFood
     if (own && weight == null) addOwnPieces(amount * factor)
     val unit = part?.written ?: line.unit
     if (weight == null && unit != null && !own) addOther(unit, amount * factor)
-    if (part != null) addMeasure(part.unit.key, amount * factor) else addMeasureOf(line, bare, inPortion, factor)
+    if (part != null) addPart(part, amount * factor) else addMeasureOf(line, bare, inPortion, factor)
 }
+
+/** Adds [amount] of [part], in the recipe's own word where the list has no unit for it. */
+private fun ShoppingNeed.addPart(part: CountedPart, amount: Double) =
+    addMeasure(part.part.unit?.key ?: part.written.lowercase(), amount, asWritten = part.part.unit == null)
 
 /**
  * Adds [line]'s volume, or its count in the word it is written with, which a portion of that name ("can") is too: a
@@ -251,16 +260,10 @@ private fun ShoppingNeed.addMeasureOf(line: IngredientLine, bare: Boolean, inPor
 private val itemPortionWords = setOf(ITEM_PORTION_ENGLISH, ITEM_PORTION_DUTCH)
 
 /** The words that count whole ones of a food: pieces, sizes and the portion of a single item. */
-internal val wholeWords = setOf(
-    "piece", "pieces", "stuk", "stuks", "st", "whole", "heel", "hele", "large", "big", "medium", "small",
-    "groot", "grote", "middelgroot", "middelgrote", "klein", "kleine",
-) + itemPortionWords
+internal val wholeWords = wholeUnits + itemPortionWords
 
 /** A fillet is a whole one of the meat and fish, which the counter sells by the fillet. */
 private val filletWords = setOf("fillet", "fillets", "filet", "filets")
-
-/** The unit as a word to compare: lower case and without the dot of an abbreviation. */
-internal val IngredientLine.unitWord: String get() = unit.orEmpty().trim().trimEnd('.').lowercase()
 
 /**
  * Whether the line counts whole ones of the food and says no more: without a unit, with a word for that ([wholeWords]), or

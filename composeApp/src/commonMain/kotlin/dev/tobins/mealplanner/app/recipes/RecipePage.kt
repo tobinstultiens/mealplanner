@@ -574,7 +574,7 @@ private fun IngredientRow(line: PageLine, onNotThis: (RecipeOffer) -> Unit) {
         line.offer?.let { offer ->
             TextButton(onClick = { onNotThis(offer) }, Modifier.heightIn(min = 44.dp)) { Text(t(CommonMsg.NOT_THIS_INGREDIENT), style = MaterialTheme.typography.bodySmall) }
         }
-        if (line.uncounted) Text(t(RecipesMsg.LINE_NOT_COUNTED), style = MaterialTheme.typography.bodySmall, color = colors.checkText)
+        line.notCounted?.let { Text(t(it), style = MaterialTheme.typography.bodySmall, color = colors.checkText) }
     }
 }
 

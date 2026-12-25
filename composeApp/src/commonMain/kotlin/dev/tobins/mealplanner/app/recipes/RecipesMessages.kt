@@ -337,6 +337,10 @@ enum class RecipesMsg(override val english: String, override val dutch: String) 
     ONE_SERVING_MORE("One serving more", "Eén portie meer"),
     DEAL_AT("{0} at {1}", "{0} bij {1}"),
     LINE_NOT_COUNTED("Not counted: no food is linked to it.", "Niet meegeteld: er is geen voedingsmiddel aan gekoppeld."),
+    LINE_WEIGHT_UNKNOWN(
+        "Not counted: its weight is not known. Written in grams it counts.",
+        "Niet meegeteld: het gewicht is niet bekend. In gram telt het mee.",
+    ),
     LOG_IT_NOW("Log it now", "Nu loggen"),
     SERVING_LOGGED("Logged one serving of {0}.", "Eén portie {0} gelogd."),
     LOG_FAILED("Could not log the serving: {0}", "Kon de portie niet loggen: {0}"),
