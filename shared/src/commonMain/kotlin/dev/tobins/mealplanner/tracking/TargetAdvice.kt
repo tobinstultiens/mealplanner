@@ -45,7 +45,7 @@ object TargetAdvice {
     /**
      * How many standard errors off the use may be: a smaller change than that is not suggested. Two leave a right
      * target alone on some 93 days of a hundred, however much the weight jumps, and still find one that is 350 kcal off within
-     * four weeks for most people (`TargetAdviceTest`).
+     * four weeks for most people (`TargetAdviceSimulationTest`).
      */
     private const val STANDARD_ERRORS = 2.0
 

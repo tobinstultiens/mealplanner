@@ -1061,7 +1061,7 @@ assumes that the target was eaten.
   0.2 kg, as a few can lie on it by chance) and by the days not logged. Another target is suggested only when it differs by more
   than that. With a weight that jumps by 0.3 to 1 kg from day to day, fewer than one in ten people whose target is right see a
   suggestion on a given day, also when they ate more until two weeks before, and most of those whose target is 350 kcal off see
-  the right one within four weeks (`TargetAdviceTest` simulates it). When the use itself changes the answer runs up to two weeks
+  the right one within four weeks (`TargetAdviceSimulationTest` simulates it). When the use itself changes the answer runs up to two weeks
   behind. When a change worth making may be hidden in the margin, the card says how far off the use can be and to keep the
   target for now.
 - A suggestion changes the target in use by 100 to 250 kcal, never goes past the target that fits and never below the
