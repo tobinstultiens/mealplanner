@@ -1,5 +1,7 @@
 package dev.tobins.mealplanner.api
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 enum class Store(val label: String) {
@@ -51,16 +53,34 @@ data class Offer(
 )
 
 /**
- * The stores an account shops at (`GET` and `PUT /api/shops`). Offers at other stores don't count
- * when the server plans meals or costs them.
+ * The stores an account shops at (`GET` and `PUT /api/shops`), and from what saving an extra one is worth a stop. Offers at other
+ * stores don't count when the server costs meals or makes the shopping list.
  */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class ShopsSetting(
     /** Null when the account never chose, which means every store. Never empty. */
     val stores: List<Store>? = null,
+    /**
+     * Euros an extra store must save on the shopping list, on top of the stores one goes to already, to be a stop too (issue
+     * 786), 0 to [MAX_LEAST_SAVING]; 0 makes every offer count. The store that saves most is a stop whatever this is. The
+     * server always answers the amount in force. Null in a `PUT` leaves it as it is, which is what an app that does not know
+     * it sends; [stores] is saved either way. Not sent when null, so that an app that only changes its stores saves the body
+     * it saved before.
+     */
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val leastSaving: Double? = null,
 ) {
     /** The stores whose offers count: all of them until the account chose. */
     fun storesInUse(): Set<Store> = stores?.toSet()?.ifEmpty { null } ?: Store.entries.toSet()
+
+    companion object {
+        /** [leastSaving] until the account sets it. */
+        const val DEFAULT_LEAST_SAVING = 5.0
+
+        /** More than this is a typing error: no week's offers save it at one store. */
+        const val MAX_LEAST_SAVING = 100.0
+    }
 }
 
 /** How the last fetch for one store went. */

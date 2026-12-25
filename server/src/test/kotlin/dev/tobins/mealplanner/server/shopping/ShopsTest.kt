@@ -111,7 +111,7 @@ class ShopsTest {
         val withJumbo = http.list()
         assertEquals(Store.JUMBO to Store.JUMBO, withJumbo.row("Chicken fillet").offer?.store to withJumbo.storeOf("Chicken fillet"))
 
-        assertEquals(ShopsSetting(listOf(Store.AH, Store.LIDL)), http.put("/api/shops") { setBody(ShopsSetting(listOf(Store.LIDL, Store.AH))) }.body<ShopsSetting>())
+        assertEquals(listOf(Store.AH, Store.LIDL), http.put("/api/shops") { setBody(ShopsSetting(listOf(Store.LIDL, Store.AH))) }.body<ShopsSetting>().stores)
         val withoutJumbo = http.list()
         assertNull(withoutJumbo.row("Chicken fillet").offer, "no offer at a store in use")
         assertNull(withoutJumbo.storeOf("Chicken fillet"))
@@ -130,6 +130,28 @@ class ShopsTest {
         assertNull(http.get("/api/shops").body<ShopsSetting>().stores, "nothing was saved")
         val twice = http.put("/api/shops") { setBody("""{"stores":["LIDL","AH","LIDL"]}""") }.body<ShopsSetting>()
         assertEquals(listOf(Store.AH, Store.LIDL), twice.stores)
+    }
+
+    @Test
+    fun anExtraStopSavesFiveEurosMoreUntilTheAccountSaysOtherwise() = testApplication {
+        val http = start()
+        suspend fun save(body: String) = http.put("/api/shops") { setBody(body) }
+        suspend fun setting() = http.get("/api/shops").body<ShopsSetting>()
+        assertEquals(ShopsSetting(null, leastSaving = 5.0), setting())
+
+        assertEquals(ShopsSetting(listOf(Store.AH), 2.5), save("""{"stores":["AH"],"leastSaving":2.5}""").body<ShopsSetting>())
+        // The installed app sends the stores alone, as does one that says null: the amount stays.
+        assertEquals(ShopsSetting(listOf(Store.LIDL), 2.5), save("""{"stores":["LIDL"]}""").body<ShopsSetting>())
+        assertEquals(ShopsSetting(null, 2.5), save("""{"leastSaving":null}""").body<ShopsSetting>())
+        // Every offer counts, and the most there is.
+        assertEquals(0.0, save("""{"leastSaving":0}""").body<ShopsSetting>().leastSaving)
+        assertEquals(100.0, save("""{"stores":["AH"],"leastSaving":100}""").body<ShopsSetting>().leastSaving)
+
+        // Nonsense is refused, and the stores sent with it are not saved either.
+        for (amount in listOf("-0.01", "100.01", "1e999", "NaN", "\"NaN\"", "\"much\"")) {
+            assertEquals(HttpStatusCode.BadRequest, save("""{"stores":["LIDL"],"leastSaving":$amount}""").status, amount)
+        }
+        assertEquals(ShopsSetting(listOf(Store.AH), 100.0), setting())
     }
 
     @Test

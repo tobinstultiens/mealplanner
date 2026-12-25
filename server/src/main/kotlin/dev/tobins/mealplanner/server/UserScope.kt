@@ -86,6 +86,7 @@ class UserScope(
         ShoppingScope(
             shoppingStore, db, recipes, ingredients, prices, sections,
             shops = shops::inUse,
+            leastSaving = shops::leastSaving,
             // The days each food was logged, handed over from the diary, so that the list does not use the tracking.
             daysLogged = { from, until -> tracking.diary.daysLogged(from, until) },
             today = today,

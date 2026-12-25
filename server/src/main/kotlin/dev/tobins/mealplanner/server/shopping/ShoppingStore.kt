@@ -10,13 +10,14 @@ import kotlinx.serialization.json.Json
 import java.time.LocalDate
 
 private const val SHOPS_KEY = "shops"
+private const val LEAST_SAVING_KEY = "shopsLeastSaving"
 
 /**
  * What the shopping list's rules read and write in the database for one account (`Shopping.sq`): the ticks of a
  * week's list (`shoppingCheck`, dismissed suggestions to stock up and foods to buy though probably at home among them), the account's own items
  * (`shoppingExtra`), the products it takes for its foods (`shoppingProduct`, with what the shared stored products say
- * of them) and the foods it always has at home or always buys (`shoppingAlways`), and which stores the account shops at among its other small settings (`userMeta`, so no table changes for
- * it). Rows in, values out, and no rule of what may change. It is built for the account [userId], so a
+ * of them) and the foods it always has at home or always buys (`shoppingAlways`), and which stores the account shops at, with what an extra one must save to be a stop, among its other small settings (`userMeta`, so no table changes for
+ * them). Rows in, values out, and no rule of what may change. It is built for the account [userId], so a
  * caller never names one, and every query it runs is of that account only. The rules ([WeekShoppingView], [Ticking],
  * [OwnItems], [ShopChoice], ...) call it and no query.
  */
@@ -118,6 +119,12 @@ class ShoppingStore(private val db: Database, private val userId: Long) {
 
     /** The account has not chosen its stores any more. */
     fun deleteShopNames() = db.userQueries.deleteUserMeta(userId, SHOPS_KEY)
+
+    /** Euros an extra store must save to be a stop, as the account set it; null when it never did. */
+    fun leastSaving(): Double? = db.userQueries.selectUserMeta(userId, LEAST_SAVING_KEY).executeAsOneOrNull()?.toDoubleOrNull()
+
+    /** An extra store must save [euros] to be a stop. */
+    fun saveLeastSaving(euros: Double) = db.userQueries.upsertUserMeta(userId, LEAST_SAVING_KEY, euros.toString())
 }
 
 /** What a row shows of a chosen product, as the stored products have it or as kept with the choice; [priceAt] in epoch seconds. */

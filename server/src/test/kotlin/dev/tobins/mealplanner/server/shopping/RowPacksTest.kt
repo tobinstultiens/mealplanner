@@ -98,6 +98,7 @@ class RowPacksTest {
     fun anOfferThatNamesNoOneSizeLeavesItToTheRegularPackOfItsOwnStoreOnly() = testApplication {
         val db = Database(pickServer())
         val http = pickClient("alice")
+        http.everyOfferCounts()
         // Each priced with AH's 250 g, and its offer as the store writes it.
         val offers = listOf(
             Triple("Cheese", "AH", "200-250 gram") to ShoppingPacks(2, "250 g"),

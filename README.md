@@ -1367,13 +1367,14 @@ The week's shopping list holds what the picks need (issue 474). It took the plac
   one lime); across recipes and next to "1 lime"
   the amounts add up. A food with the word in its own name ("lime juice") and a link for the line's text go
   first. A line of two foods, of a weight or volume, or of a food the account does not have stays a row of its own.
-  Only the list reads a line so: nutrition, cost, what a pick's offers save and the texts to link do not.
-- A row whose ingredient has an offer this week at the account's stores, with a deal that can be valued, shows the best
-  one (the same offer the picks name for it, `WeekOffers`; of two stores the one whose deal takes off the largest share)
-  and is under that store; every other row is under "Any store", last. A row's saving is what the picks count for that
-  offer: each pick's saving per serving times its servings, added up. A group's saving is the sum of its rows', and the
-  list's the sum of the groups'. An own item has no amount, so its offer saves nothing known. A row of a food the
-  account took a product for goes by that product instead (below, "The product taken for a food").
+  Only the list reads a line so, with what an offer saves on the row: nutrition, cost, what a pick's offers save and the
+  texts to link do not.
+- A row whose ingredient has an offer this week, with a deal that can be valued, at a store that is worth a stop (below,
+  "Which stores are a stop") shows the best one there (of two stores the one whose deal takes off the largest share) and
+  is under that store; every other row is under "Any store", last. A row's saving is what that offer takes off the
+  regular price of the row's amount, which is what the picks count for it, plus the lines in other words. A group's saving
+  is the sum of its rows', and the list's the sum of the groups'. An own item has no amount, so its offer saves nothing
+  known. A row of a food the account took a product for goes by that product instead (below, "The product taken for a food").
 - Ticks and own items are the rows of `shoppingCheck` and `shoppingExtra` the list of the plan's days had, under the same
   keys, so what was ticked there stays ticked. A tick remembers what the row said and
   what its offer saved, and a tick keeps what the phone showed within the same bounds
@@ -1392,7 +1393,7 @@ The week's shopping list holds what the picks need (issue 474). It took the plac
 
 Routes, each answering the `WeekShopping` (`groups` of `ShoppingGroup`, each a `store` or null for "Any store", its
 `rows` of `ShoppingRow`, its `saving` and its `productsPrice`; `toTaste`, `seasonings`, the list's `saving` and its
-`productsPrice`; a row's `pickUp`, `measure` and `neededMillilitres`, see "What to pick up", `atHome` and `always`, see "What is probably at home", `product`, see "The product taken for a food", and `stillToBuy`, see "A ticked row that needs more" below):
+`productsPrice`; a row's `pickUp`, `measure` and `neededMillilitres`, see "What to pick up", `atHome` and `always`, see "What is probably at home", `product`, see "The product taken for a food", `offerElsewhere`, see "Which stores are a stop", and `stillToBuy`, see "A ticked row that needs more" below):
 
 - `GET /api/shopping/{weekStart}`; a week is named by its Monday, any other date is a 400.
 - `PUT /api/shopping/{weekStart}` with a `ShoppingCheck` (`{"key": "i12", "checked": true}`, with `shown`, what the
@@ -1402,6 +1403,31 @@ Routes, each answering the `WeekShopping` (`groups` of `ShoppingGroup`, each a `
   now: the rest is bought too (404 without a tick, 409 when no pick needs it).
 - `POST /api/shopping/{weekStart}/extras` with `{"name": "Coffee"}` (201) and `DELETE /api/shopping/{weekStart}/extras/{id}`
   add and delete an own item (`docs/data-sources.md`, "Own items on the shopping list").
+
+#### Which stores are a stop
+
+One shops somewhere, but a second or third store is worth going to only for enough (issue 786, `Stops.kt`). How much is €5
+until the account sets it (`leastSaving` of `PUT /api/shops`, €0 to €100; 0 makes every offer count).
+
+- The store whose offers save most on the rows to buy is a stop, however little that is. An offer that saves an unknown
+  amount (on an own item, or an amount without a weight) counts for nothing; where no store saves a known amount, the
+  first one with an offer is a stop.
+- A store where the product taken for a row to buy is sold is a stop whatever it saves; one taken for a food that is
+  probably at home does not make it one. An account that shops at one store keeps its offers there.
+- Every other store is a stop only when it adds the amount or more to the stops there are. What it adds is, for each row,
+  what its offer saves more than the best offer at a stop does, and nothing where it saves less. The store that adds most
+  is taken first, until none adds enough.
+- Of stores that save or add the same, the first of Albert Heijn, Jumbo and Lidl is taken, so the same list always has the
+  same stops.
+- All this counts the rows to buy, ticked or not. What is probably at home does not count, also once it is ticked: ticking
+  a row never moves another.
+- A row goes to its best offer at a stop. One whose offers are all at other stores is under "Any store" as a row without an
+  offer: no `offer`, no `saving`, and the regular price's pack in `pickUp`; a tick of it remembers no saving. Its best offer
+  is in `offerElsewhere`, with its `store`, for an app to name. It is not in `offer`, as an app from before that field shows
+  the deal under "Any store" without saying where.
+- A bought row no pick needs any more stays under the store its tick saved at, so a store can have a group and be no stop.
+  A row ticked again for more keeps what its first tick saved, and that store while the rest saves nothing.
+- The recipes, the picks and the suggestions to stock up go by the offers of every store the account shops at.
 
 #### What to pick up
 
@@ -2250,8 +2276,9 @@ with their values, stored for every account, and `PUT`/`DELETE /api/products/{st
 verdict on one, see "Comparing a food's products (server)"), `/api/ingredients/sections` (each ingredient's shop section,
 which orders the shopping list; `PUT /api/ingredients/{id}/section` corrects one for the account), `/api/mappings`
 (links from recipe ingredient texts to catalogue ingredients), `/api/profile` (body data, daily targets and the portion
-range; see "Portion per meal"), `/api/shops` (the stores the account shops at; only their offers count for costs, picks
-and the list), `/api/shopping/{weekStart}` (the shopping list of the picks with its ticks, own items, suggestions to
+range; see "Portion per meal"), `/api/shops` (the stores the account shops at, `stores`, where only their offers count for costs, picks
+and the list, and what an extra store must save to be a stop on the list, `leastSaving`; a `PUT` without `leastSaving`, as an
+app from before it sends, leaves that as it is, and one without `stores` goes back to every store), `/api/shopping/{weekStart}` (the shopping list of the picks with its ticks, own items, suggestions to
 stock up, foods to buy though probably at home, foods always at home or always to buy and the products taken for its foods, see "The shopping list of the picks"), `/api/diary` and `/api/combos` (what was eaten, see "The diary"),
 `/api/diary/week/{date}` (a week for Progress),
 `/api/notifications` (the weigh-in that is due, see "Android app", "Notifications"),

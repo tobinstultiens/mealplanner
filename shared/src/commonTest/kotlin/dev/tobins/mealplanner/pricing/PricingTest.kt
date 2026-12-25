@@ -203,6 +203,16 @@ class PricingTest {
     }
 
     @Test
+    fun whatCostsNextToNothingHasOnlyAPriceOfItsOwn() {
+        val pricing = Pricing(perKg = mapOf(1L to 2.0, 2L to 4.0, 3L to 80.0))
+        assertEquals(4.0, pricing.eurosPerKg(ingredient(9, "Tofu")), "the median")
+        assertEquals(80.0, pricing.eurosPerKg(ingredient(3, "Cumin", negligible = true)))
+        assertNull(pricing.eurosPerKg(ingredient(9, "Nutmeg", negligible = true)))
+        assertNull(pricing.eurosPerKg(ingredient(9, "Salt")))
+        assertNull(Pricing.NONE.eurosPerKg(ingredient(9, "Tofu")))
+    }
+
+    @Test
     fun aSizeIsGivenAsTheStoreWritesIt() {
         val written = mapOf(
             "500 g" to "500 g", "Alle flessen à 1,5 Liter, per fles" to "1,5 Liter", "2 x 250 g" to "2 x 250 g",

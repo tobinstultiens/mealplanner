@@ -7,7 +7,8 @@ import kotlinx.serialization.Serializable
  * week starting on Monday [weekStart] (ISO) need for all their servings, the same ingredient of several picks added up,
  * and the account's own items. Nothing is taken off for what is at home, which is not known. The rows are in [groups], one per store with
  * the offers they go by and then "Any store"; [saving] is what this week's offers save on the list, the sum of the
- * groups' savings.
+ * groups' savings. A store that saves too little more than the others ([ShopsSetting.leastSaving], issue 786) is no stop, and
+ * its offers put no row in a group.
  *
  * A row is ticked with a [ShoppingCheck] (`PUT /api/shopping/{weekStart}`), ticked again for what it needs now with a
  * [ShoppingRowKey] (`PUT .../again`), and own items are added with a [ShoppingExtraInput] (`POST .../extras`) and deleted
@@ -88,7 +89,8 @@ data class ShoppingAlwaysInput(val always: ShoppingAlways)
 
 /**
  * The rows of a [WeekShopping] to buy at one [store]: those whose [ShoppingRow.offer] is that store's, and those whose
- * chosen product ([ShoppingRow.product]) is. [store] is null for "Any store", the rows without either, which comes last;
+ * chosen product ([ShoppingRow.product]) is. [store] is null for "Any store", which comes last: the rows without either, and
+ * those whose offers are all at stores that are no stop ([ShoppingRow.offerElsewhere]), which save nothing;
  * the stores come in the order of [Store]. A group without rows is left out. [saving] is the sum of its rows'
  * [ShoppingRow.saving], [productsPrice] of their [ShoppingProduct.price], those probably at home ([ShoppingRow.atHome]) too.
  */
@@ -131,14 +133,19 @@ data class ShoppingRow(
      */
     val noLongerNeeded: Boolean = false,
     /**
-     * The week's best offer of the row's ingredient at the account's stores whose deal can be valued
-     * ([Offer.paidShare]): the deal the row shows, and the store whose group it is in. Null for a row without one.
+     * The week's best offer of the row's ingredient, at the stores that are a stop, whose deal can be valued
+     * ([Offer.paidShare]): the deal the row shows, and the store whose group it is in. Null for a row without one there, also
+     * when a store that is no stop has one ([offerElsewhere]).
      */
     val offer: Offer? = null,
     /**
-     * Euros [offer] saves on what the picks need of it, as the picks count it (each pick's [RecipeOffer.savingPerServing]
-     * times its servings); null when it can't be worked out, or saves less than a cent on them.
+     * The best offer of a row whose offers are all at stores that are no stop (issue 786), with that store
+     * ([Offer.store]). The row is under "Any store", and [offer] and [saving] are null: nobody goes there for it. An app that
+     * shows it must name the store, which the group does not; [offer] is not used for that, as an app from before this field
+     * shows that one without its store. Null for every other row.
      */
+    val offerElsewhere: Offer? = null,
+    /** Euros [offer] saves on what the picks need of it; null when it can't be worked out, or is less than a cent. */
     val saving: Double? = null,
     /** A picture to recognise the row by: [offer]'s, else the product its regular price comes from. */
     val imageUrl: String? = null,
