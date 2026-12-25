@@ -1,4 +1,4 @@
-// Frozen from v0.1.24 (014f9d1c37f5196c83cd4a401bea6f3fc9e55769) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
+// Frozen from v0.1.25 (d935253e78bc372ae12d850bf63e449efd7f370b) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
 package dev.tobins.mealplanner.released.api
 
 import dev.tobins.mealplanner.released.recipes.IngredientLine
@@ -19,7 +19,7 @@ data class Ingredient(
     val gramsPerMl: Double?,
     val category: String?,
     val pricePerKg: Double?,
-    /** Always at home: never on the shopping list. */
+    /** Always at home on the shopping list, as [ShoppingAlways.AT_HOME], unless the account set something else there (issue 784). */
     val isStaple: Boolean,
     /** Used in amounts that add next to nothing (herbs, spices, leaveners): left out of nutrition. */
     val negligible: Boolean = false,
@@ -106,10 +106,15 @@ data class UnmappedText(
     val exampleRecipe: String,
     /** True when a line with this text is counted in pieces, so a weight per piece will be needed. */
     val countedInPieces: Boolean,
-    /** Set when the text is already linked and only a weight per piece is missing. */
+    /** Set when the text is already linked and only a weight is missing: that of a piece, or of [part]. */
     val linkedIngredient: Ingredient? = null,
     val suggestedIngredients: List<Ingredient>,
     val suggestedFoods: List<Food>,
+    /**
+     * The part a line of [linkedIngredient] counts, as the recipe writes it ("sticks"), when the ingredient has no weight for
+     * that part (issue 804). A portion of that name gives it; its weight per piece may be known, and is then a whole one's.
+     */
+    val part: String? = null,
 )
 
 /**

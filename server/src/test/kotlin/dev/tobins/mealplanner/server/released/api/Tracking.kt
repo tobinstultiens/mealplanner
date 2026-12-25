@@ -1,4 +1,4 @@
-// Frozen from v0.1.24 (014f9d1c37f5196c83cd4a401bea6f3fc9e55769) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
+// Frozen from v0.1.25 (d935253e78bc372ae12d850bf63e449efd7f370b) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
 package dev.tobins.mealplanner.released.api
 
 import kotlinx.serialization.Serializable
@@ -137,21 +137,89 @@ data class WeightEntry(
     val trendKg: Double = kg,
 )
 
-/** A proposed change of the calorie target, from comparing the weight trend with the goal. */
+/** A proposed change of the calorie target, from what was eaten and what the weight did (issue 800). */
 @Serializable
 data class TargetSuggestion(
     val currentKcal: Int,
     val suggestedKcal: Int,
-    /** Loss per week over the measured period according to the trend; negative when gaining. */
+    /** Loss per week over the weeks measured ([TargetBasis.weeks]); negative when gaining. */
     val actualKgPerWeek: Double,
     val goalKgPerWeek: Double,
+    /**
+     * The target that fits, when [suggestedKcal] is only a step on the way there (issue 817). Null when it is that target,
+     * when it is the minimum that a target under it goes to at once (issue 822), or from a server before issue 817.
+     */
+    val fittingKcal: Int? = null,
+    /**
+     * What was eaten a day in the last two weeks, when that is why the step is no bigger: a lower target stays close to it.
+     * Null when the step is as big as one change can be, or is none.
+     */
+    val eatenLatelyKcal: Int? = null,
+)
+
+/** Why a target that does not fit what was measured has no suggestion yet (issue 817). */
+@Serializable
+enum class TargetWait {
+    /** The target is new, and the days measured do not show it yet: a lower or a higher one waits (issue 826). */
+    NOT_IN_DIARY_YET,
+
+    /** More was eaten than the target, so a lower one would not help. */
+    EATING_MORE,
+}
+
+/**
+ * What the advice on the calorie target rests on (issue 800): the last [weeks] of the diary and of the weighings. With
+ * [foodMissing] or [weighingsMissing] there is too little of it: nothing is measured then, and there is no advice.
+ */
+@Serializable
+data class TargetBasis(
+    /** The full days among the last two weeks, today not among them, and how many the advice takes. */
+    val fullDays: Int,
+    val fullDaysNeeded: Int,
+    /** From how many kcal a day of the diary is a full one. */
+    val fullDayKcal: Int,
+    /** Too few full days, or none of the last three days is one. */
+    val foodMissing: Boolean = false,
+    /** Too few weighings to say what the weight did, or none lately. */
+    val weighingsMissing: Boolean = false,
+    /** Over how many weeks up to yesterday the numbers below are: two, or three or four when those were tracked as well. */
+    val weeks: Int? = null,
+    /** What was eaten a day, on average; a day not logged in full counts as the full days around it. */
+    val eatenKcal: Int? = null,
+    /** What the weight lost a week, negative when gaining. At 1100 kcal a day for each kg it is what [usedKcal] is over [eatenKcal]. */
+    val lossKgPerWeek: Double? = null,
+    /** What the body uses a day. */
+    val usedKcal: Int? = null,
+    /** How far off [usedKcal] may be, by how much the weight jumps and by the days not logged. */
+    val marginKcal: Int? = null,
+    /** The target may be off by more than is worth changing, but within [marginKcal]: too unsure to suggest another or to say this one fits. */
+    val unsure: Boolean = false,
+    /** Why another target waits; null when none does (issue 817). */
+    val wait: TargetWait? = null,
+    /**
+     * The lowest target advised, when it is what holds the advice: the goal asks for less, so nothing below it is suggested
+     * (issue 817), or the target in use is under it and the suggestion goes up to it (issue 822).
+     */
+    val minimumKcal: Int? = null,
 )
 
 @Serializable
 data class WeightLog(
     val entries: List<WeightEntry>,
-    /** Trend change per week over the last two weeks; null with too little data. */
+    /**
+     * What the weight loses a week, for apps up to v0.1.24, which read a rate without a [suggestion] as "on your goal, keep
+     * the target": so null too when that would be untrue. Newer apps read [lossKgPerWeek] and [basis].
+     */
     val actualKgPerWeek: Double?,
-    /** Null when the trend matches the goal or there is too little data. */
+    /** Null when the target fits what was measured, or when that is too little or too unsure to go by. */
     val suggestion: TargetSuggestion?,
+    /**
+     * What the weight lost a week over the last two weeks by the weighings alone, negative when gaining; null with too few of
+     * them, or from a server before issue 800. Once the diary has enough too, [TargetBasis.lossKgPerWeek] is the better one.
+     */
+    val lossKgPerWeek: Double? = null,
+    /** What the advice on the target rests on; null without a profile, or from a server before issue 800. */
+    val basis: TargetBasis? = null,
+    /** There is no profile, which any advice on the target needs; false from a server before issue 817. */
+    val profileMissing: Boolean = false,
 )
