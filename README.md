@@ -1395,7 +1395,7 @@ The week's shopping list holds what the picks need (issue 474). It took the plac
 
 Routes, each answering the `WeekShopping` (`groups` of `ShoppingGroup`, each a `store` or null for "Any store", its
 `rows` of `ShoppingRow`, its `saving` and its `productsPrice`; `toTaste`, `seasonings`, the list's `saving` and its
-`productsPrice`; a row's `pickUp`, `measure` and `neededMillilitres`, see "What to pick up", `atHome` and `always`, see "What is probably at home", `product`, see "The product taken for a food", `offerElsewhere`, see "Which stores are a stop", and `stillToBuy`, see "A ticked row that needs more" below):
+`productsPrice`; `price` and `unpriced` of the list and of a group, and a row's `price`, `priceAbout` and `priceStore`, see "What the shopping will cost"; a row's `pickUp`, `measure` and `neededMillilitres`, see "What to pick up", `atHome` and `always`, see "What is probably at home", `product`, see "The product taken for a food", `offerElsewhere`, see "Which stores are a stop", and `stillToBuy`, see "A ticked row that needs more" below):
 
 - `GET /api/shopping/{weekStart}`; a week is named by its Monday, any other date is a 400.
 - `PUT /api/shopping/{weekStart}` with a `ShoppingCheck` (`{"key": "i12", "checked": true}`, with `shown`, what the
@@ -1439,6 +1439,32 @@ until the account sets it (`leastSaving` of `PUT /api/shops`, €0 to €100; 0 
 - A bought row no pick needs any more stays under the store its tick saved at, so a store can have a group and be no stop.
   A row ticked again for more keeps what its first tick saved, and that store while the rest saves nothing.
 - The recipes, the picks and the suggestions to stock up go by the offers of every store the account shops at.
+
+#### What the shopping will cost
+
+The list says what each row to buy costs and the sum (issue 787, `RowPrice.kt`), by the stored prices only: no store is
+asked. A price is never made up: a row without one to go by has none.
+
+- A row's `price` is in whole cents: the packs to pick up (below) times the regular price of the pack, which is that of
+  the product the food's price is looked up from (Albert Heijn's). A pack of another size than that product's (an offer's)
+  is counted by its weight at the food's price per kilo.
+- A row under an offer's store costs the offer's price when the packs meet what the offer asks, read as the price history
+  reads deals (`DealTerms`). The packs the deal covers cost the deal's price and the rest the regular one: three packs at
+  "2 voor 5,00" are €5.00 and one regular pack. With fewer packs than it asks, the row costs the regular price. The regular
+  price at that store is the offer's own price before when it gives one, else Albert Heijn's.
+- A row with a taken product costs what the product says it does (`product.price`); it is one amount, not two to add up.
+- Without packs (none known, the size unreadable, or loose fruit and vegetables counted bare, unless the pack is one
+  piece) a row costs its weight at the price per kilo, or at the offer's price by weight. A percentage or a price for one
+  pack comes off as the share the row's saving goes by; a deal of several packs does not.
+- `priceAbout` marks a price that is not of the packs one takes home: by weight, or of one pack when the number of the
+  product's packs is not known. `priceStore` is the store whose price it is, also when only the packs an offer does not
+  cover are at it, so that a row under another store or "Any store" can say that the price is Albert Heijn's. It is null
+  for a price set by hand.
+- A ticked row costs what its whole need does, also when more is to buy, so ticking changes no sum.
+- A group's `price` is the sum of its rows' and the list's of its groups', added in cents; null without any price.
+  `unpriced` counts the rows to buy, own items too, that have none. What is probably at home, also once ticked, and a
+  bought row no pick needs any more say no price and are not counted.
+- The price need not add up with `saving`, which is what the offer takes off the need's weight, not off whole packs.
 
 #### What to pick up
 

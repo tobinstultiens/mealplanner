@@ -53,7 +53,9 @@ class AlwaysChoicesTest {
 
         val foods = listOf(rice, leek, yeast)
         val set = foods.map { http.always(it.id, ShoppingAlways.AT_HOME) }.last()
-        assertEquals(before.groups.map { group -> group.copy(rows = group.rows.map { it.copy(atHome = true, always = ShoppingAlways.AT_HOME) }) }, set.groups)
+        // At home, the three rows without a price are no rows to buy any more (issue 787).
+        val atHome = before.groups.map { group -> group.copy(rows = group.rows.map { it.copy(atHome = true, always = ShoppingAlways.AT_HOME) }, unpriced = 0) }
+        assertEquals(atHome, set.groups)
         assertEquals(set, http.always(rice.id, ShoppingAlways.AT_HOME), "once more changes nothing")
         assertEquals(List(3) { true }, http.list(nextWeek).rows().map { it.atHome })
 

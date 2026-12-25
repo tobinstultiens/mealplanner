@@ -10,6 +10,9 @@ import kotlinx.serialization.Serializable
  * groups' savings. A store that saves too little more than the others ([ShopsSetting.leastSaving], issue 786) is no stop, and
  * its offers put no row in a group.
  *
+ * A row to buy says what it costs ([ShoppingRow.price], issue 787), and [price] is the sum of those, per group too
+ * ([ShoppingGroup.price]); [unpriced] counts the rows to buy without a known price, which the sum leaves out.
+ *
  * A row is ticked with a [ShoppingCheck] (`PUT /api/shopping/{weekStart}`), ticked again for what it needs now with a
  * [ShoppingRowKey] (`PUT .../again`), and own items are added with a [ShoppingExtraInput] (`POST .../extras`) and deleted
  * (`DELETE .../extras/{id}`); each answers the list.
@@ -65,6 +68,17 @@ data class WeekShopping(
      * and a line linked to no food.
      */
     val seasonings: List<ShoppingSeasoning> = emptyList(),
+    /**
+     * Euros the list costs as far as that is known (issue 787): the sum of [ShoppingGroup.price], to the cent the sum of
+     * the rows' [ShoppingRow.price]. Ticking a row does not change it. Null when no row says a price, and from a server
+     * before this field.
+     */
+    val price: Double? = null,
+    /**
+     * How many rows to buy, ticked ones and own items too, say no price, so that [price] is without them: the sum of
+     * [ShoppingGroup.unpriced]. What is probably at home and bought rows no pick needs are no rows to buy.
+     */
+    val unpriced: Int = 0,
 )
 
 /**
@@ -93,6 +107,8 @@ data class ShoppingAlwaysInput(val always: ShoppingAlways)
  * those whose offers are all at stores that are no stop ([ShoppingRow.offerElsewhere]), which save nothing;
  * the stores come in the order of [Store]. A group without rows is left out. [saving] is the sum of its rows'
  * [ShoppingRow.saving], [productsPrice] of their [ShoppingProduct.price], those probably at home ([ShoppingRow.atHome]) too.
+ * [price] and [unpriced] are of its rows as [WeekShopping.price] and [WeekShopping.unpriced] are of the list's, without
+ * what is probably at home.
  */
 @Serializable
 data class ShoppingGroup(
@@ -100,6 +116,8 @@ data class ShoppingGroup(
     val rows: List<ShoppingRow>,
     val saving: Double = 0.0,
     val productsPrice: Double = 0.0,
+    val price: Double? = null,
+    val unpriced: Int = 0,
 )
 
 /**
@@ -221,6 +239,24 @@ data class ShoppingRow(
      * still to get, and ticks the rest off with a [ShoppingRowKey] (`PUT .../again`).
      */
     val stillToBuy: ShoppingRest? = null,
+    /**
+     * Euros what the row asks for costs, in whole cents (issue 787): the packs to pick up ([pickUp]) at the offer's price
+     * where the row is under an offer's store and they meet what the offer asks, else at the regular price; for a row
+     * with a [product] its [ShoppingProduct.price], so that an app says one of the two; without packs the weight at the
+     * price per kilo ([priceAbout]). Of a ticked row it is what the whole need costs, also with [stillToBuy]. It is the
+     * stored prices' answer, so it need not add up with [saving], which is of the need's weight and not of whole packs.
+     * Null when no price is known, and for a row that is not one to buy: probably at home, also once ticked, or bought
+     * with no pick needing it.
+     */
+    val price: Double? = null,
+    /** True when [price] is not of the packs one takes home but of a weight, or of one pack of an unknown number: "about". */
+    val priceAbout: Boolean = false,
+    /**
+     * The store whose price [price] is: the offer's, the [product]'s, or that of the regular price (Albert Heijn's), also
+     * in part, as for the packs an offer of another store does not cover. An app names it where it is not the store of the
+     * row's group, "Any store" included. Null without a [price] and for a price the account set by hand, which is no store's.
+     */
+    val priceStore: Store? = null,
 )
 
 /**
