@@ -5,9 +5,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
@@ -132,8 +138,8 @@ class RecipePageScreensTest {
         RuntimeEnvironment.setFontScale(2f)
     }
 
-    /** The header's Back that is on screen: the one of the page, or the one that stays at the upper edge once that scrolled away. */
-    private fun assertBackAtHand() = compose.onAllNodesWithContentDescription("Back").onLast().assertIsDisplayed()
+    /** The one Back there is: the page's, or the one that stays at the upper edge once that scrolled away. */
+    private fun assertBackAtHand() = compose.onNodeWithContentDescription("Back").assertIsDisplayed()
 
     @Test
     fun aLongNameAtALargeFontLeavesTheWholePageWithinReach() {
@@ -147,8 +153,8 @@ class RecipePageScreensTest {
         compose.onNodeWithText("Serve with rice or flatbread.", substring = true).performScrollTo().assertIsDisplayed()
 
         assertBackAtHand()
-        compose.onAllNodesWithText("Edit").onLast().assertIsDisplayed()
-        compose.onAllNodesWithContentDescription("More for this recipe").onLast().assertIsDisplayed()
+        compose.onNodeWithText("Edit").assertIsDisplayed()
+        compose.onNodeWithContentDescription("More for this recipe").assertIsDisplayed()
     }
 
     @Test
@@ -162,7 +168,7 @@ class RecipePageScreensTest {
         compose.onNodeWithText("Serve with rice or flatbread.", substring = true).performScrollTo()
 
         assertBackAtHand()
-        assertEquals(before, compose.onAllNodesWithContentDescription("Back").onLast().getBoundsInRoot())
+        assertEquals(before, compose.onNodeWithContentDescription("Back").getBoundsInRoot())
     }
 
     @Test
@@ -173,9 +179,36 @@ class RecipePageScreensTest {
         waitFor("Ingredients for")
 
         compose.onNodeWithText("Serve with rice or flatbread.", substring = true).performScrollTo().assertIsDisplayed()
-        compose.onAllNodesWithText("Add to my recipes").onLast().assertIsDisplayed().performClick()
+        compose.onNodeWithText("Add to my recipes").assertIsDisplayed().performClick()
 
         waitForStars()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun whatGetsTheFocusIsScrolledToBelowTheHeaderThatStays() {
+        backend.withTitle(4, "Chicken stew")
+        RuntimeEnvironment.setQualifiers("en-rGB-w411dp-h500dp")
+        // A keyboard user: only then does a star take the focus.
+        val keyboard = object : InputModeManager {
+            override val inputMode = InputMode.Keyboard
+
+            override fun requestInputMode(inputMode: InputMode) = inputMode == InputMode.Keyboard
+        }
+        compose.setContent {
+            CompositionLocalProvider(LocalStrings provides Strings.English, LocalInputModeManager provides keyboard) {
+                RecipePageScreen(api, 4, null, onBack = {}, onEdit = {}, onOpen = {}, onDeleted = {})
+            }
+        }
+        waitFor("Ingredients for")
+        compose.onNodeWithText("Serve with rice or flatbread.", substring = true).performScrollTo()
+
+        compose.onNodeWithContentDescription("Rate 3 stars").requestFocus().assertIsFocused()
+        compose.waitForIdle()
+
+        val header = compose.onNodeWithContentDescription("Back").getBoundsInRoot()
+        val star = compose.onNodeWithContentDescription("Rate 3 stars").getBoundsInRoot()
+        assertTrue(star.top >= header.bottom, "the star at $star is under the header's Back at $header")
     }
 
     @Test

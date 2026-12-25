@@ -35,6 +35,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -201,6 +202,8 @@ class RecipeScreensTest {
                 },
             )
         }
+        // A tall phone, so that the stars are tapped without scrolling: nothing lies over them.
+        RuntimeEnvironment.setQualifiers("en-rGB-w411dp-h1600dp")
         show(4, ApiClient(backend.settings, engine = flaky))
         waitForStars()
         offline.set(true)
@@ -214,9 +217,6 @@ class RecipeScreensTest {
         val asked = backend.requests.count { it == "GET /api/recipes/4" }
         compose.onNodeWithText("Retry").performClick()
         compose.waitUntil(timeoutMillis = 10_000) { backend.requests.count { it == "GET /api/recipes/4" } > asked }
-        // The page is scrolled to its end first, so that scrolling back to the star puts it at the top: lower, it sits
-        // under the line that the refresh failed, which takes the tap.
-        compose.onNodeWithText("Serve with rice or flatbread.").performScrollTo()
         rate(3)
         compose.waitUntil(timeoutMillis = 10_000) { ratingsSent().size == 2 }
         held.countDown()

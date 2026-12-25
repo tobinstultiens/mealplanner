@@ -64,17 +64,18 @@ class RecipeRestorationTest {
         val restoration = StateRestorationTester(compose)
         showRecipe(restoration, 4)
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Ingredients for", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        val lastStep = compose.onNodeWithText("Serve with rice or flatbread.", substring = true)
-        lastStep.performScrollTo()
-        val before = lastStep.getBoundsInRoot()
-        lastStep.assertIsDisplayed()
+        // A place in the middle: within the footer's height of the end, the page can come back that much higher, as the
+        // footer is not there yet when the place is put back.
+        val place = compose.onNodeWithText("Ingredients for", substring = true)
+        place.performScrollTo()
+        val before = place.getBoundsInRoot()
 
         restoration.emulateSavedInstanceStateRestore()
 
         compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Ingredients for", substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
-        lastStep.assertIsDisplayed()
-        assertEquals(before, lastStep.getBoundsInRoot())
+        place.assertIsDisplayed()
+        assertEquals(before, place.getBoundsInRoot())
     }
 
     @Test

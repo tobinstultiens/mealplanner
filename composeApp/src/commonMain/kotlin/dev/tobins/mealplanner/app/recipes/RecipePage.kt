@@ -1,7 +1,10 @@
 package dev.tobins.mealplanner.app.recipes
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -37,6 +40,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -57,6 +61,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -278,29 +283,40 @@ private class PageVoice(private val snackbar: SnackbarHostState) : PicksVoice {
  * The page scrolling as one, [top] included, so that a long name at a large font takes no room from the rest (issue 828).
  * Once [top] has scrolled up as far as its own height with the name cut to [PINNED_TITLE_LINES] lines, that shorter one
  * stays at the upper edge, so Back, "Edit" and the menu stay at hand. A name no longer than that looks as if its header
- * never moved, and every length goes by the same rule.
+ * never moved, and every length goes by the same rule. Only one of the two is ever read out, so nothing is there twice.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ScrollingPage(top: @Composable (titleLines: Int) -> Unit, body: @Composable () -> Unit) {
     val scroll = rememberScrollState()
     var topHeight by remember { mutableIntStateOf(0) }
+    var pinnedHeight by remember { mutableIntStateOf(0) }
     val scrolled by remember { derivedStateOf { scroll.value > 0 } }
-    Box {
-        Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-            Column(Modifier.onSizeChanged { topHeight = it.height }) { top(Int.MAX_VALUE) }
-            body()
+    val pinned by remember { derivedStateOf { pinnedHeight > 0 && scroll.value > maxOf(0, topHeight - pinnedHeight) } }
+    // What gets the focus is scrolled to below the header that stays, not behind it.
+    val below = remember {
+        object : BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+                if (offset < pinnedHeight) offset - pinnedHeight else super.calculateScrollDistance(offset, size, containerSize)
         }
-        // Composed only once the page has moved, so that a page at rest has each of its buttons once.
+    }
+    Box {
+        CompositionLocalProvider(LocalBringIntoViewSpec provides below) {
+            Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+                Column(Modifier.onSizeChanged { topHeight = it.height }.unreadWhen(pinned)) { top(Int.MAX_VALUE) }
+                body()
+            }
+        }
+        // Composed only once the page has moved; placed, so drawn and pressed, only once the header above has passed.
         if (scrolled) {
             // A surface, so that nothing shows through it and no press reaches what is under it.
             Surface(
-                Modifier.layout { measurable, constraints ->
-                    val pinned = measurable.measure(constraints)
-                    // Not placed until then: neither drawn nor pressed.
-                    layout(pinned.width, pinned.height) {
-                        if (scroll.value > topHeight - pinned.height) pinned.place(0, 0)
+                Modifier.onSizeChanged { pinnedHeight = it.height }
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        layout(placeable.width, placeable.height) { if (pinned) placeable.place(0, 0) }
                     }
-                },
+                    .unreadWhen(!pinned),
                 color = MaterialTheme.colorScheme.background,
             ) {
                 Column { top(PINNED_TITLE_LINES) }
@@ -308,6 +324,9 @@ private fun ScrollingPage(top: @Composable (titleLines: Int) -> Unit, body: @Com
         }
     }
 }
+
+/** Leaves what it modifies out for screen readers while [hidden]. */
+private fun Modifier.unreadWhen(hidden: Boolean): Modifier = if (hidden) clearAndSetSemantics {} else this
 
 /** How many lines of the name the header keeps while the page is scrolled down. */
 private const val PINNED_TITLE_LINES = 2
