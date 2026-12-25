@@ -59,6 +59,10 @@ class TrackingStore(private val db: Database, private val userId: Long) {
     fun daysLoggedByFood(from: String, until: String): List<SelectDaysLoggedByFood> =
         q.selectDaysLoggedByFood(userId = userId, from = from, until = until).executeAsList()
 
+    /** The kcal of each day of the account's diary that has entries, from [from] to [until] (ISO dates, both included). */
+    fun kcalByDay(from: String, until: String): Map<String, Double> =
+        q.selectKcalByDay(userId = userId, from = from, until = until).executeAsList().associate { it.date to it.kcal }
+
     /** The account's entries of foods it still has, from [from] to [until] (ISO dates, both included), oldest first, for [Usual]. */
     fun usualCandidates(from: String, until: String): List<SelectUsualCandidates> =
         q.selectUsualCandidates(userId = userId, from = from, until = until).executeAsList()

@@ -153,6 +153,14 @@ FROM foodLog f JOIN ingredient i ON i.id = f.ingredientId AND i.userId = :userId
 WHERE f.userId = :userId AND f.date BETWEEN :from AND :until
 GROUP BY i.id;
 
+-- What each day of the account's diary from :from to :until (ISO dates, both included) added up to, for the advice on the
+-- target (issue 800). An entry without known kcal adds nothing; a day without entries is not among them.
+selectKcalByDay:
+SELECT date, coalesce(sum(kcal), 0.0) AS kcal
+FROM foodLog
+WHERE userId = :userId AND date BETWEEN :from AND :until
+GROUP BY date;
+
 -- The account's entries of a food it still has, from :from to :until (ISO dates, both included), each with its time, amount, kcal
 -- and the name of the group it was logged in when that is a combo's (issue 522); the rule of what is usual is the code's.
 selectUsualCandidates:

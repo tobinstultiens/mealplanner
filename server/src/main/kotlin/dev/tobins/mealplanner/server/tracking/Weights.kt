@@ -3,42 +3,55 @@ package dev.tobins.mealplanner.server.tracking
 import dev.tobins.mealplanner.api.WeightEntry
 import dev.tobins.mealplanner.api.WeightLog
 import dev.tobins.mealplanner.server.accounts.Profiles
+import dev.tobins.mealplanner.tracking.TargetAdvice
 import dev.tobins.mealplanner.tracking.Weighing
 import dev.tobins.mealplanner.tracking.WeightTrend
 import java.time.LocalDate
 
 /**
- * What was weighed: the weighings with their trend and the targets they suggest, and the profile's weight, which follows
- * the newest weighing.
+ * What was weighed: the weighings with their trend, the target they and the diary of the same days suggest
+ * ([TargetAdvice]), and the profile's weight, which follows the newest weighing.
  */
-class Weights(private val store: TrackingStore, private val profiles: Profiles) {
-    fun weights(): WeightLog {
+class Weights(private val store: TrackingStore, private val profiles: Profiles, private val today: () -> LocalDate) {
+    /** The log as it stands on the app's own day [appDay], which the diary's days go by too; on the server's today when the app names none. */
+    fun weights(appDay: LocalDate? = null): WeightLog {
         val entries = WeightTrend.withTrend(
             store.weighings().map { WeightEntry(it.date, it.kg) },
             dayOf = { LocalDate.parse(it).toEpochDay() },
         )
-        val loss = WeightTrend.lossPerWeek(entries.map { Weighing(LocalDate.parse(it.date).toEpochDay(), it.kg) })
+        val day = appDay ?: today()
+        val weighings = entries.map { Weighing(LocalDate.parse(it.date).toEpochDay(), it.kg) }
+        val loss = TargetAdvice.lossPerWeek(weighings, day.toEpochDay())
         val profile = profiles.profile()
-        val targets = profiles.state().targets
+        val advice = profile?.let { TargetAdvice.of(it, eatenBefore(day), weighings, day.toEpochDay()) }
+        // An app up to v0.1.24 says "on your goal, keep the target" to a rate without a suggestion: it gets one only when that is so.
+        val onGoal = loss != null && advice?.basis?.usedKcal != null && !advice.basis.unsure && TargetAdvice.isOnGoal(profile, loss)
         return WeightLog(
             entries = entries,
-            actualKgPerWeek = loss,
-            suggestion = if (loss != null && profile != null && targets != null) WeightTrend.suggest(profile, targets, loss) else null,
+            actualKgPerWeek = loss.takeIf { advice?.suggestion != null || onGoal },
+            suggestion = advice?.suggestion,
+            lossKgPerWeek = loss,
+            basis = advice?.basis,
         )
     }
+
+    /** The kcal of each day with entries in the diary among the days the advice looks at, up to the day before [day]. */
+    private fun eatenBefore(day: LocalDate): Map<Long, Double> =
+        store.kcalByDay(day.minusDays(TargetAdvice.LONGEST_PERIOD_DAYS.toLong()).toString(), day.minusDays(1).toString())
+            .mapKeys { (date, _) -> LocalDate.parse(date).toEpochDay() }
 
     /**
      * Records a weighing (a second one for the same day replaces the first). The newest weighing is
      * the profile's weight, which the targets follow: a weighing for an earlier day leaves the profile alone.
      */
-    fun setWeight(date: String, kg: Double): WeightLog {
+    fun setWeight(date: String, kg: Double, appDay: LocalDate? = null): WeightLog {
         val day = parseDate(date)
         require(kg in 30.0..300.0) { "kg must be between 30 and 300" }
         store.writing {
             store.upsertWeight(day.toString(), kg)
             if (isNewest(day)) followNewestWeighing()
         }
-        return weights()
+        return weights(appDay)
     }
 
     /**
@@ -46,14 +59,14 @@ class Weights(private val store: TrackingStore, private val profiles: Profiles) 
      * that of the newest weighing left. Removing an older one changes nothing. When it was the only
      * one the profile keeps its weight: what it was before the first weighing is not stored.
      */
-    fun deleteWeight(date: String): WeightLog {
+    fun deleteWeight(date: String, appDay: LocalDate? = null): WeightLog {
         val day = parseDate(date)
         store.writing {
             val wasNewest = isNewest(day)
             store.deleteWeight(day.toString())
             if (wasNewest) followNewestWeighing()
         }
-        return weights()
+        return weights(appDay)
     }
 
     /** The day of the newest weighing; null when there is none. */

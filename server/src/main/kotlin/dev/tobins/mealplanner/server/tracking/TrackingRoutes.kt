@@ -114,11 +114,14 @@ fun Route.trackingRoutes(products: ProductFinder) {
 
     diaryWeekRoutes()
 
-    get("/api/weights") { call.respond(call.user.tracking.weights.weights()) }
+    // `?today=` is the app's own day, as for the notifications: the days the advice on the target looks at end the day before it.
+    get("/api/weights") { call.respond(call.user.tracking.weights.weights(call.appDay())) }
 
-    put("/api/weights/{date}") { call.respond(call.user.tracking.weights.setWeight(call.parameters["date"]!!, call.receive<Double>())) }
+    put("/api/weights/{date}") {
+        call.respond(call.user.tracking.weights.setWeight(call.parameters["date"]!!, call.receive<Double>(), call.appDay()))
+    }
 
-    delete("/api/weights/{date}") { call.respond(call.user.tracking.weights.deleteWeight(call.parameters["date"]!!)) }
+    delete("/api/weights/{date}") { call.respond(call.user.tracking.weights.deleteWeight(call.parameters["date"]!!, call.appDay())) }
 }
 
 private fun ApplicationCall.logId(): Long = parameters["id"]?.toLongOrNull() ?: throw IllegalArgumentException("Log id must be a number")

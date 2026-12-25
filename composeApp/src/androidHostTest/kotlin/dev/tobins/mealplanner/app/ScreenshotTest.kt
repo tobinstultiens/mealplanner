@@ -60,6 +60,8 @@ import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.tobins.mealplanner.api.ActivityLevel
 import dev.tobins.mealplanner.api.PlanPriority
+import dev.tobins.mealplanner.api.TargetBasis
+import dev.tobins.mealplanner.api.WeightEntry
 import dev.tobins.mealplanner.api.WeightLog
 import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.ProductVerdict
@@ -186,6 +188,27 @@ import kotlinx.coroutines.runBlocking
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
+
+/** Weighed for two weeks with six days logged in full: the weight's rate is known, the advice on the target waits. */
+private val tooFewDays = WeightLog(
+    listOf(WeightEntry("2026-11-04", 82.5, 82.5), WeightEntry("2026-11-11", 82.4, 82.4), WeightEntry("2026-11-18", 82.1, 82.3)),
+    actualKgPerWeek = null,
+    suggestion = null,
+    lossKgPerWeek = 0.2,
+    basis = TargetBasis(fullDays = 6, fullDaysNeeded = 10, fullDayKcal = 1240, foodMissing = true),
+)
+
+/** The same weighings with enough days logged, by a weight that jumps too much to go by. */
+private val notSure = tooFewDays.copy(
+    basis = TargetBasis(fullDays = 11, fullDaysNeeded = 10, fullDayKcal = 1240, weeks = 2, eatenKcal = 2084, lossKgPerWeek = 0.2, usedKcal = 2304, marginKcal = 452, unsure = true),
+)
+
+/** The same weighings with enough days logged, of who eats the target and loses as meant. */
+private val targetFits = tooFewDays.copy(
+    actualKgPerWeek = 0.47,
+    lossKgPerWeek = 0.47,
+    basis = TargetBasis(fullDays = 13, fullDaysNeeded = 10, fullDayKcal = 1240, weeks = 3, eatenKcal = 2084, lossKgPerWeek = 0.47, usedKcal = 2601, marginKcal = 150),
+)
 
 /** One way of looking at a screen: light or dark, how wide the phone is, and the font scale in the settings. */
 data class Look(val dark: Boolean, val widthDp: Int, val fontScale: Float) {
@@ -1325,6 +1348,13 @@ enum class Shot(
     PROGRESS(heightDp = 1800, content = { api, _ -> ProgressScreen(api, {}, {}) }),
     PROGRESS_NL(dutch = true, heightDp = 1800, content = { api, _ -> ProgressScreen(api, {}, {}) }),
     PROGRESS_EMPTY(emptyProgress = true, heightDp = 1050, content = { api, _ -> ProgressScreen(api, {}, {}) }),
+    // The target's card (issue 800) with too few full days logged and with a measurement that is not sure enough, in both languages,
+    // and with a target that fits.
+    PROGRESS_FEW_DAYS(heightDp = 1500, setup = { it.weights = tooFewDays }, content = { api, _ -> ProgressScreen(api, {}, {}) }),
+    PROGRESS_FEW_DAYS_NL(dutch = true, heightDp = 1500, setup = { it.weights = tooFewDays }, content = { api, _ -> ProgressScreen(api, {}, {}) }),
+    PROGRESS_UNSURE(heightDp = 1500, setup = { it.weights = notSure }, content = { api, _ -> ProgressScreen(api, {}, {}) }),
+    PROGRESS_UNSURE_NL(dutch = true, heightDp = 1500, setup = { it.weights = notSure }, content = { api, _ -> ProgressScreen(api, {}, {}) }),
+    PROGRESS_FITS(heightDp = 1500, setup = { it.weights = targetFits }, content = { api, _ -> ProgressScreen(api, {}, {}) }),
     // After the only weigh-in was removed (issue 196): the note that the profile keeps its weight, and the undo snackbar, in both languages.
     PROGRESS_KEPT(heightDp = 360, content = { _, _ -> removedWeighIn() }),
     PROGRESS_KEPT_NL(dutch = true, heightDp = 400, content = { _, _ -> removedWeighIn() }),
@@ -1496,7 +1526,10 @@ class ScreenshotTest(private val shot: Shot, private val look: Look) {
         .also { it.profile = shot.profile }
         .also {
             if (shot.emptyProgress) {
-                it.weights = WeightLog(emptyList(), actualKgPerWeek = null, suggestion = null)
+                it.weights = WeightLog(
+                    emptyList(), actualKgPerWeek = null, suggestion = null,
+                    basis = TargetBasis(fullDays = 0, fullDaysNeeded = 10, fullDayKcal = 1240, foodMissing = true, weighingsMissing = true),
+                )
                 it.diaryWeekLogged = emptyList()
             }
         }
