@@ -21,10 +21,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.tobins.mealplanner.app.LocalStrings
@@ -60,17 +60,35 @@ internal fun SheetColumn(content: @Composable ColumnScope.() -> Unit) {
     )
 }
 
-/** A sheet's [title] in [style], and "Cancel" at its end ([onCancel]). */
+/**
+ * A sheet's [title] in [style], and "Cancel" at its end ([onCancel]). The title wraps and is never cut off: it names what the
+ * choices are about. At a large font "Cancel" is under it, as beside it the title's words would break in the middle. So the
+ * header can be tall, and its sheet has to scroll.
+ */
 @Composable
 internal fun SheetHeader(title: String, onCancel: () -> Unit, style: TextStyle) {
     val t = LocalStrings.current
-    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), style = style, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        TextButton(onClick = onCancel, modifier = Modifier.heightIn(min = 44.dp), colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.appColors.greenText)) {
+    val below = LocalDensity.current.fontScale > MAX_FONT_SCALE_BESIDE
+    val cancel: @Composable (Modifier) -> Unit = { modifier ->
+        TextButton(onClick = onCancel, modifier = modifier.heightIn(min = 44.dp), colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.appColors.greenText)) {
             Text(t(CommonMsg.CANCEL), fontWeight = FontWeight.SemiBold)
         }
     }
+    val margin = Modifier.fillMaxWidth().padding(bottom = 6.dp)
+    if (below) {
+        Column(margin) {
+            Text(title, style = style)
+            cancel(Modifier.align(Alignment.End))
+        }
+    } else {
+        Row(margin, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), style = style)
+            cancel(Modifier)
+        }
+    }
 }
+
+private const val MAX_FONT_SCALE_BESIDE = 1.5f
 
 /** A choice of a sheet: a line above it, its [title] (in [color], the text colour when unspecified) and a muted [detail] under it. */
 @Composable

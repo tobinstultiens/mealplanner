@@ -176,9 +176,9 @@ internal fun WeekShopping.withTicks(ticks: Map<String, Boolean>): WeekShopping {
 }
 
 /**
- * What this row of the list shows as it is ticked on [today], for the server to remember when the tick reaches it
- * late ([ShoppingCheck.Shown]): the weight and pieces it says, and what its offer saves, with the store of that offer
- * when it saves anything.
+ * What this row of the list shows as it is ticked on [today] ([ShoppingCheck.Shown]), sent with every tick, at once or
+ * later, for the server to remember in place of what the row has come to say since: the weight and pieces it says, and
+ * what its offer saves, with the store of that offer when it saves anything.
  */
 internal fun ShoppingRow.shownAtTick(today: String): ShoppingCheck.Shown {
     val saved = saving ?: 0.0

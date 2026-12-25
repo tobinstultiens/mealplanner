@@ -1,7 +1,11 @@
 package dev.tobins.mealplanner.app.recipes
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import dev.tobins.mealplanner.app.LocalStrings
@@ -32,22 +36,24 @@ internal fun RecipeMenuSheet(title: String, isMeal: Boolean, canCook: Boolean, a
     }
 }
 
-/** The menu's body, apart from its sheet, so that a picture shows it on its own. */
+/** The menu's body, apart from its sheet, so that a picture shows it on its own; it scrolls when a long name leaves no room. */
 @Composable
 internal fun RecipeMenu(title: String, isMeal: Boolean, canCook: Boolean, actions: RecipeMenuActions, onDismiss: () -> Unit) {
     val t = LocalStrings.current
     fun choose(action: () -> Unit) = { onDismiss(); action() }
-    SheetColumn {
-        SheetHeader(title, onDismiss, MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold))
-        SheetRow(t(RecipesMsg.DUPLICATE), t(RecipesMsg.DUPLICATE_DETAIL), onClick = choose(actions.onDuplicate))
-        if (canCook) SheetRow(t(RecipesMsg.COOK), t(RecipesMsg.COOK_DETAIL), onClick = choose(actions.onCook))
-        if (isMeal) {
-            SheetRow(t(RecipesMsg.NOT_A_MEAL), t(RecipesMsg.NOT_A_MEAL_DETAIL), onClick = choose { actions.onMeal(false) })
-        } else {
-            SheetRow(t(RecipesMsg.A_MEAL), t(RecipesMsg.A_MEAL_DETAIL), onClick = choose { actions.onMeal(true) })
+    Box(Modifier.verticalScroll(rememberScrollState())) {
+        SheetColumn {
+            SheetHeader(title, onDismiss, MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold))
+            SheetRow(t(RecipesMsg.DUPLICATE), t(RecipesMsg.DUPLICATE_DETAIL), onClick = choose(actions.onDuplicate))
+            if (canCook) SheetRow(t(RecipesMsg.COOK), t(RecipesMsg.COOK_DETAIL), onClick = choose(actions.onCook))
+            if (isMeal) {
+                SheetRow(t(RecipesMsg.NOT_A_MEAL), t(RecipesMsg.NOT_A_MEAL_DETAIL), onClick = choose { actions.onMeal(false) })
+            } else {
+                SheetRow(t(RecipesMsg.A_MEAL), t(RecipesMsg.A_MEAL_DETAIL), onClick = choose { actions.onMeal(true) })
+            }
+            // The design's red for an action that removes; the theme's role for it is the error colour.
+            SheetRow(t(RecipesMsg.DELETE), t(RecipesMsg.DELETE_DETAIL), color = MaterialTheme.colorScheme.error, onClick = choose(actions.onDelete))
         }
-        // The design's red for an action that removes; the theme's role for it is the error colour.
-        SheetRow(t(RecipesMsg.DELETE), t(RecipesMsg.DELETE_DETAIL), color = MaterialTheme.colorScheme.error, onClick = choose(actions.onDelete))
     }
 }
 
@@ -66,17 +72,19 @@ internal fun PhotoMenuSheet(title: String, canPhotograph: Boolean, canRemove: Bo
     }
 }
 
-/** The photo's choices apart from their sheet, so that a picture shows them on their own. */
+/** The photo's choices apart from their sheet, so that a picture shows them on their own; they scroll as the menu does. */
 @Composable
 internal fun PhotoMenu(title: String, canPhotograph: Boolean, canRemove: Boolean, actions: PhotoMenuActions, onDismiss: () -> Unit) {
     val t = LocalStrings.current
     fun choose(action: () -> Unit) = { onDismiss(); action() }
-    SheetColumn {
-        SheetHeader(title, onDismiss, MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold))
-        if (canPhotograph) SheetRow(t(RecipesMsg.PHOTO_TAKE), t(RecipesMsg.PHOTO_TAKE_DETAIL), onClick = choose(actions.onTake))
-        SheetRow(t(RecipesMsg.PHOTO_CHOOSE), t(RecipesMsg.PHOTO_CHOOSE_DETAIL), onClick = choose(actions.onChoose))
-        if (canRemove) {
-            SheetRow(t(RecipesMsg.PHOTO_REMOVE), t(RecipesMsg.PHOTO_REMOVE_DETAIL), color = MaterialTheme.colorScheme.error, onClick = choose(actions.onRemove))
+    Box(Modifier.verticalScroll(rememberScrollState())) {
+        SheetColumn {
+            SheetHeader(title, onDismiss, MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold))
+            if (canPhotograph) SheetRow(t(RecipesMsg.PHOTO_TAKE), t(RecipesMsg.PHOTO_TAKE_DETAIL), onClick = choose(actions.onTake))
+            SheetRow(t(RecipesMsg.PHOTO_CHOOSE), t(RecipesMsg.PHOTO_CHOOSE_DETAIL), onClick = choose(actions.onChoose))
+            if (canRemove) {
+                SheetRow(t(RecipesMsg.PHOTO_REMOVE), t(RecipesMsg.PHOTO_REMOVE_DETAIL), color = MaterialTheme.colorScheme.error, onClick = choose(actions.onRemove))
+            }
         }
     }
 }

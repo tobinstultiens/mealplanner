@@ -50,8 +50,24 @@ private fun ShoppingRow.countedText(strings: Strings): String? {
     val measured = measure ?: return null
     val count = wholePieces(measured.amount)
     if (measured.asWritten) return "$count ${measured.unit}".unbroken()
-    return buyingUnit?.let { strings.plural(it.words(), count).unbroken() }
+    return buyingUnit?.let { strings.plural(wordsOf(it), count).unbroken() }
 }
+
+/**
+ * The words for this row's [unit]. The sticks of a plant that grows in stalks have their own: Dutch says "stengels
+ * bleekselderij", and keeps "stokjes" for a little stick such as cinnamon.
+ */
+private fun ShoppingRow.wordsOf(unit: BuyingUnit): ShoppingPlural {
+    val stalks = unit == BuyingUnit.STICK && name.lowercase().split(notLetters).any { it in stalkedPlants }
+    return if (stalks) ShoppingPlural.PLANT_STICKS else unit.words()
+}
+
+/** The plants whose sticks are stalks, in English and Dutch; "knolselderij" (celeriac) is none of them. */
+private val stalkedPlants = setOf(
+    "celery", "selderij", "selderie", "bleekselderij", "bleekselderie", "rhubarb", "rabarber", "lemongrass", "citroengras", "sereh",
+)
+
+private val notLetters = Regex("[^\\p{L}]+")
 
 /**
  * The pieces a pack counted in pieces is held against: those of a row of bare counts, and of containers, which the server
@@ -262,11 +278,23 @@ internal fun ShoppingRow.nameWithAmount(strings: Strings): String =
     (restText(strings) ?: amountText(strings)).let { if (it.isEmpty()) name else "$name, $it" }
 
 /**
+ * The small exact amount of a food under "Probably at home", in what the row says it in once it is on the list to buy:
+ * its parts, its containers when no pack stands for them, or its volume (a pack sold by it, or a drink); else as the
+ * recipes have it.
+ */
+private fun ShoppingRow.littleAmount(strings: Strings): String {
+    val unpacked = pickUp == null && product == null
+    val counted = countedText(strings).takeIf { unpacked || buyingUnit?.part == true }
+    val poured = neededMillilitres ?: millilitres?.takeIf { unpacked && measure?.drink == true }
+    return counted ?: poured?.let { volumeText(it, strings.locale) } ?: exactAmount(strings.locale)
+}
+
+/**
  * For a food under "Probably at home": the small exact amount (`2 g`), which helps to judge whether what is in the cupboard
  * is enough, on one line beside the button.
  */
-internal fun ShoppingRow.nameWithLittle(locale: FormatLocale): String =
-    exactAmount(locale).let { if (it.isEmpty()) name else "$name, ${it.unbroken()}" }
+internal fun ShoppingRow.nameWithLittle(strings: Strings): String =
+    littleAmount(strings).let { if (it.isEmpty()) name else "$name, ${it.unbroken()}" }
 
 /**
  * The line under the row's name: what the picks need when the row says packs, then the picks that use it, or that it was

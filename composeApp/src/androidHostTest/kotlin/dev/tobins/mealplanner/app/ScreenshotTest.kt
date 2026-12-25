@@ -716,9 +716,10 @@ enum class Shot(
     ),
     SHOPPING_ALWAYS_SHEET(content = { _, _ -> alwaysSheet() }),
     SHOPPING_ALWAYS_SHEET_NL(dutch = true, content = { _, _ -> alwaysSheet() }),
-    SHOPPING_ALWAYS_SHEET_NL_X2(dutch = true, fontScale = 2.0f, heightDp = 1000, content = { _, _ -> alwaysSheet() }),
+    SHOPPING_ALWAYS_SHEET_NL_X2(dutch = true, fontScale = 2.0f, heightDp = 1150, content = { _, _ -> alwaysSheet() }),
     SHOPPING_ALWAYS_SHEET_AT_HOME(content = { _, _ -> alwaysSheet(sugarAtHome) }),
     SHOPPING_ALWAYS_SHEET_AT_HOME_NL(dutch = true, content = { _, _ -> alwaysSheet(sugarAtHome) }),
+    SHOPPING_ALWAYS_SHEET_LONG_NL(dutch = true, heightDp = 800, content = { _, _ -> alwaysSheet(sugarAtHome.copy(name = longFood.name)) }),
     SHOPPING_ALWAYS_SHEET_OFFLINE(content = { _, _ -> alwaysSheet(sugarAtHome, online = false) }),
     SHOPPING_ALWAYS_DONE(
         heightDp = 1800, setup = ::withPinches,
@@ -732,13 +733,15 @@ enum class Shot(
     SHOPPING_WHICH_FOOD_NL_X2(dutch = true, fontScale = 2.0f, heightDp = 4250, shows = "Welk voedingsmiddel is dit?", setup = ::lightMayo, content = { api, _ -> shopping(api) }),
     SHOPPING_WHICH_FOOD_SHEET(content = { _, _ -> foodChoice() }),
     SHOPPING_WHICH_FOOD_SHEET_NL(dutch = true, content = { _, _ -> foodChoice() }),
+    // A title of several lines is whole, also the longest at 360 dp with font scale 1.3 (issue 818).
+    SHOPPING_WHICH_FOOD_SHEET_LONG_NL(dutch = true, heightDp = 800, content = { _, _ -> foodChoice(row = longRow) }),
     SHOPPING_WHICH_FOOD_SHEET_NONE(content = { _, _ -> foodChoice("gochujang") }),
     SHOPPING_WHICH_FOOD_SHEET_NONE_NL(dutch = true, content = { _, _ -> foodChoice("gochujang") }),
     SHOPPING_WHICH_FOOD_SHEET_OFFLINE(content = { _, _ -> foodChoice(online = false) }),
     SHOPPING_WHICH_FOOD_SHEET_FAILED(content = { _, _ -> foodChoice(foods = Load.Failed("The server is busy", 503)) }),
     SHOPPING_WHICH_FOOD_CHOSEN(content = { _, _ -> foodChoice(chosen = mayoFoods.last()) }),
     SHOPPING_WHICH_FOOD_CHOSEN_NL(dutch = true, content = { _, _ -> foodChoice(chosen = mayoFoods.last()) }),
-    SHOPPING_WHICH_FOOD_CHOSEN_LONG_NL_X2(dutch = true, fontScale = 2.0f, heightDp = 1100, content = { _, _ -> foodChoice(chosen = longFood, row = longRow) }),
+    SHOPPING_WHICH_FOOD_CHOSEN_LONG_NL_X2(dutch = true, fontScale = 2.0f, heightDp = 1200, content = { _, _ -> foodChoice(chosen = longFood, row = longRow) }),
     SHOPPING_WHICH_FOOD_DONE(
         heightDp = 1950, setup = ::lightMayo,
         taps = listOf("Which food is this?" to "Likely", "Mayonnaise" to "Choose this food", "Choose this food" to "Counts as Mayonnaise"),

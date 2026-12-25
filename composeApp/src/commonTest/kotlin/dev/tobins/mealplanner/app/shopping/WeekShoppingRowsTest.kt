@@ -77,7 +77,7 @@ class WeekShoppingRowsTest {
         val pepper = pinch.copy(key = "i14", name = "Black pepper", category = "Sauces, spices and oil")
         val oil = pepper.copy(key = "i15", name = "olive oil")
         val list = WeekShopping("2026-11-16", listOf(ShoppingGroup(Store.JUMBO, listOf(oil, pinch)), ShoppingGroup(null, listOf(pepper, row("i1")))), seasonings = listOf(masala))
-        assertEquals(listOf("Black pepper, 2\u00A0g", "olive oil, 2\u00A0g", "Garam masala", "Sugar, 2\u00A0g"), list.probablyAtHome.map { it.nameWithLittle(en) })
+        assertEquals(listOf("Black pepper, 2\u00A0g", "olive oil, 2\u00A0g", "Garam masala", "Sugar, 2\u00A0g"), list.probablyAtHome.map { it.nameWithLittle(Strings.English) })
         assertEquals(emptyList(), WeekShopping("2026-11-16", listOf(ShoppingGroup(null, listOf(row("i1"))))).probablyAtHome, "an older server says nothing of it")
     }
 
@@ -332,10 +332,54 @@ class WeekShoppingRowsTest {
 
         val sticks = ShoppingRow("i1", "Celery", "Fruit and vegetables", otherAmounts = listOf("3 sticks"), measure = ShoppingMeasure(3.0, "stick"), recipes = listOf("Soup"))
         assertEquals("3 sticks", sticks.says())
-        assertEquals("3 stokjes", sticks.says(Strings.Dutch))
+        assertEquals("3 stengels", sticks.says(Strings.Dutch))
 
         val beside = sticks.copy(knownGrams = 500.0, pieces = 1.0, measure = null)
         assertEquals("500 g + 3 sticks", beside.says())
+    }
+
+    /** Issue 818: what is probably at home says its amount in what the row says it in. */
+    @Test
+    fun milkAndMirinSayTheSameMeasureAsARowAndAtHome() {
+        fun poured(name: String, millilitres: Double, grams: Double) =
+            ShoppingRow("i1", name, "Drinks", grams = grams, recipes = listOf("Soup"), measure = ShoppingMeasure(millilitres, "ml", drink = true))
+        fun atHome(row: ShoppingRow, strings: Strings = Strings.English) = row.nameWithLittle(strings).plain()
+
+        val milk = poured("Milk", 450.0, 463.5)
+        assertEquals("450 ml", milk.says())
+        assertEquals("Milk, 450 ml", atHome(milk))
+
+        val mirin = poured("Mirin", 15.0, 16.5)
+        assertEquals("20 ml", mirin.says(), "rounded up to ask for")
+        assertEquals("Mirin, 15 ml", atHome(mirin), "exact at home")
+        val packed = mirin.copy(pickUp = ShoppingPacks(1, "150 ml"), neededMillilitres = 15.0)
+        assertEquals("15 ml needed · Soup", packed.under())
+        assertEquals("Mirin, 15 ml", atHome(packed))
+
+        val sticks = ShoppingRow("i2", "Cinnamon", "Sauces", grams = 2.0, measure = ShoppingMeasure(1.0, BuyingUnit.STICK.key))
+        assertEquals("Cinnamon, 1 stokje", atHome(sticks, Strings.Dutch))
+        val jar = sticks.copy(measure = ShoppingMeasure(1.0, BuyingUnit.JAR.key))
+        assertEquals("Cinnamon, 1 jar", atHome(jar))
+        assertEquals("Cinnamon, 2 g", atHome(jar.copy(pickUp = ShoppingPacks(1, "35 g"))), "the pack is not the recipe's jar")
+    }
+
+    /** Celery's sticks are stalks in Dutch, cinnamon's are little sticks (issue 818). */
+    @Test
+    fun celeryIsSaidInStengelsAndCinnamonInStokjes() {
+        fun sticks(name: String, count: Double = 3.0) =
+            ShoppingRow("i1", name, "Fruit and vegetables", measure = ShoppingMeasure(count, BuyingUnit.STICK.key), recipes = listOf("Soup"))
+        for (name in listOf("Celery", "Celery, raw", "Bleekselderij", "Rhubarb", "Citroengras")) {
+            assertEquals("3 stengels", sticks(name).says(Strings.Dutch), name)
+            assertEquals("3 sticks", sticks(name).says(), name)
+        }
+        for (name in listOf("Cinnamon", "Celeriac", "Knolselderij", "Carrot")) {
+            assertEquals("3 stokjes", sticks(name).says(Strings.Dutch), name)
+        }
+        val celery = sticks("Celery")
+        assertEquals("1 stengel", sticks("Celery", 1.0).says(Strings.Dutch))
+        assertEquals("3 stengels nodig · Soup", celery.copy(pickUp = ShoppingPacks(1, "400 g"), grams = 120.0).under(Strings.Dutch))
+        val more = celery.copy(checked = true, stillToBuy = ShoppingRest(measure = ShoppingMeasure(2.0, BuyingUnit.STICK.key)))
+        assertEquals("nog 2 stengels", more.restText(Strings.Dutch)?.plain())
     }
 
     @Test
