@@ -1,4 +1,4 @@
-// Frozen from v0.1.24 (014f9d1c37f5196c83cd4a401bea6f3fc9e55769) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
+// Frozen from v0.1.25 (d935253e78bc372ae12d850bf63e449efd7f370b) by scripts/freeze-api.sh. Do not edit: freeze again after a release.
 package dev.tobins.mealplanner.released.units
 
 enum class Dimension { WEIGHT, VOLUME, COUNT }
