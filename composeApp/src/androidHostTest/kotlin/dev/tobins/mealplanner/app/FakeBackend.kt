@@ -473,7 +473,7 @@ class FakeBackend(
         actualKgPerWeek = 0.2,
         suggestion = TargetSuggestion(2100, 1850, 0.2, 0.5),
         lossKgPerWeek = 0.2,
-        basis = TargetBasis(fullDays = 12, fullDaysNeeded = 10, fullDayKcal = 1240, eatenKcal = 2084, usedKcal = 2304),
+        basis = TargetBasis(fullDays = 12, fullDaysNeeded = 10, fullDayKcal = 1240, eatenKcal = 2084, usedKcal = 2304, marginKcal = 160),
     )
 
     /** The days of the week the fake diary has entries on, from Monday: their totals; the days after them have none. */

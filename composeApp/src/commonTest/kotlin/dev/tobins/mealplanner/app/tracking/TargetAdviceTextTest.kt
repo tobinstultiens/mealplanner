@@ -43,6 +43,21 @@ class TargetAdviceTextTest {
     }
 
     @Test
+    fun aMeasurementThatIsNotSureEnoughSaysHowFarOffItCanBe() {
+        val log = log(measured.copy(marginKcal = 452, unsure = true))
+        assertEquals(
+            "In the last two weeks you ate 2080 kcal a day and lost 0.2 kg a week, so you use about 2300 kcal a day. " +
+                "That can be 450 kcal off, which is not sure enough to change your target. Keep 2100 kcal for now.",
+            said(log),
+        )
+        assertEquals(
+            "De afgelopen twee weken at je 2080 kcal per dag en viel je 0,2 kg per week af, dus je verbruikt ongeveer 2300 kcal per dag. " +
+                "Dat kan er 450 kcal naast zitten: niet zeker genoeg om je doel te veranderen. Houd voorlopig 2100 kcal aan.",
+            said(log, Strings.Dutch),
+        )
+    }
+
+    @Test
     fun whatIsMissingIsSaid() {
         val few = TargetBasis(fullDays = 6, fullDaysNeeded = 10, fullDayKcal = 1297, foodMissing = true, eatenKcal = 2084)
         val days = "6 of the 10 full days needed for advice are logged in the last two weeks. A day counts from 1297 kcal, once it is over."

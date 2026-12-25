@@ -20,20 +20,18 @@ class Weights(private val store: TrackingStore, private val profiles: Profiles, 
             dayOf = { LocalDate.parse(it).toEpochDay() },
         )
         val day = appDay ?: today()
-        val loss = TargetAdvice.lossPerWeek(entries.map { Weighing(LocalDate.parse(it.date).toEpochDay(), it.kg) }, day.toEpochDay())
-        val state = profiles.state()
-        val profile = state.profile
-        val basis = profile?.let { TargetAdvice.basis(it, eatenBefore(day), loss, day.toEpochDay()) }
-        val targets = state.targets
-        val suggestion = if (loss != null && basis != null && targets != null) TargetAdvice.suggest(profile, targets, basis, loss) else null
+        val rate = TargetAdvice.rate(entries.map { Weighing(LocalDate.parse(it.date).toEpochDay(), it.kg) }, day.toEpochDay())
+        val loss = rate?.lossKgPerWeek
+        val profile = profiles.profile()
+        val advice = profile?.let { TargetAdvice.of(it, eatenBefore(day), rate, day.toEpochDay()) }
         // An app up to v0.1.24 says "on your goal, keep the target" to a rate without a suggestion: it gets one only when that is so.
-        val fits = loss != null && basis?.usedKcal != null && TargetAdvice.isOnGoal(profile, loss)
+        val onGoal = loss != null && advice?.basis?.usedKcal != null && !advice.basis.unsure && TargetAdvice.isOnGoal(profile, loss)
         return WeightLog(
             entries = entries,
-            actualKgPerWeek = loss.takeIf { suggestion != null || fits },
-            suggestion = suggestion,
+            actualKgPerWeek = loss.takeIf { advice?.suggestion != null || onGoal },
+            suggestion = advice?.suggestion,
             lossKgPerWeek = loss,
-            basis = basis,
+            basis = advice?.basis,
         )
     }
 

@@ -198,11 +198,16 @@ private val tooFewDays = WeightLog(
     basis = TargetBasis(fullDays = 6, fullDaysNeeded = 10, fullDayKcal = 1240, foodMissing = true, eatenKcal = 2084),
 )
 
+/** The same weighings with enough days logged, by a weight that jumps too much to go by. */
+private val notSure = tooFewDays.copy(
+    basis = TargetBasis(fullDays = 11, fullDaysNeeded = 10, fullDayKcal = 1240, eatenKcal = 2084, usedKcal = 2304, marginKcal = 452, unsure = true),
+)
+
 /** The same weighings with enough days logged, of who eats the target and loses as meant. */
 private val targetFits = tooFewDays.copy(
     actualKgPerWeek = 0.47,
     lossKgPerWeek = 0.47,
-    basis = TargetBasis(fullDays = 13, fullDaysNeeded = 10, fullDayKcal = 1240, eatenKcal = 2084, usedKcal = 2601),
+    basis = TargetBasis(fullDays = 13, fullDaysNeeded = 10, fullDayKcal = 1240, eatenKcal = 2084, usedKcal = 2601, marginKcal = 150),
 )
 
 /** One way of looking at a screen: light or dark, how wide the phone is, and the font scale in the settings. */
@@ -1343,9 +1348,12 @@ enum class Shot(
     PROGRESS(heightDp = 1800, content = { api, _ -> ProgressScreen(api, {}, {}) }),
     PROGRESS_NL(dutch = true, heightDp = 1800, content = { api, _ -> ProgressScreen(api, {}, {}) }),
     PROGRESS_EMPTY(emptyProgress = true, heightDp = 1050, content = { api, _ -> ProgressScreen(api, {}, {}) }),
-    // The target's card (issue 800) with too few full days logged, in both languages, and with a target that fits.
+    // The target's card (issue 800) with too few full days logged and with a measurement that is not sure enough, in both languages,
+    // and with a target that fits.
     PROGRESS_FEW_DAYS(heightDp = 1500, setup = { it.weights = tooFewDays }, content = { api, _ -> ProgressScreen(api, {}, {}) }),
     PROGRESS_FEW_DAYS_NL(dutch = true, heightDp = 1500, setup = { it.weights = tooFewDays }, content = { api, _ -> ProgressScreen(api, {}, {}) }),
+    PROGRESS_UNSURE(heightDp = 1500, setup = { it.weights = notSure }, content = { api, _ -> ProgressScreen(api, {}, {}) }),
+    PROGRESS_UNSURE_NL(dutch = true, heightDp = 1500, setup = { it.weights = notSure }, content = { api, _ -> ProgressScreen(api, {}, {}) }),
     PROGRESS_FITS(heightDp = 1500, setup = { it.weights = targetFits }, content = { api, _ -> ProgressScreen(api, {}, {}) }),
     // After the only weigh-in was removed (issue 196): the note that the profile keeps its weight, and the undo snackbar, in both languages.
     PROGRESS_KEPT(heightDp = 360, content = { _, _ -> removedWeighIn() }),

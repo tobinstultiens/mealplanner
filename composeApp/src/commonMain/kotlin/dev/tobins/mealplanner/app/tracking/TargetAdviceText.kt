@@ -15,17 +15,18 @@ internal class TargetAdviceText(val text: String, val keep: String? = null) {
 
         /**
          * What [log] says about the target, now [kcalTarget]: what was eaten, what the weight did and what the body uses, with the
-         * target that fits; or what is missing to tell. A server from before issue 800 sends no [WeightLog.basis], and
+         * target that fits or how unsure that is; or what is missing to tell. A server from before issue 800 sends no [WeightLog.basis], and
          * its advice is said as it was then.
          */
         fun of(log: WeightLog, kcalTarget: Int?, t: Strings): TargetAdviceText {
             val basis = log.basis ?: return withoutBasis(log, kcalTarget, t)
             val measured = measured(log, basis, t) ?: return TargetAdviceText(missing(basis, t))
             val suggestion = log.suggestion
-            return if (suggestion != null) {
-                TargetAdviceText("$measured ${t(TrackingMsg.TARGET_FITS_BETTER, suggestion.suggestedKcal, suggestion.currentKcal)}")
-            } else {
-                TargetAdviceText(measured, kcalTarget?.let { t(TrackingMsg.KEEP_FOR_NOW, it) })
+            val keep = kcalTarget?.let { t(TrackingMsg.KEEP_FOR_NOW, it) }
+            return when {
+                suggestion != null -> TargetAdviceText("$measured ${t(TrackingMsg.TARGET_FITS_BETTER, suggestion.suggestedKcal, suggestion.currentKcal)}")
+                basis.unsure -> TargetAdviceText("$measured ${t(TrackingMsg.NOT_SURE_YET, toTen(basis.marginKcal ?: 0))}", keep)
+                else -> TargetAdviceText(measured, keep)
             }
         }
 

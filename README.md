@@ -1056,6 +1056,12 @@ assumes that the target was eaten.
   is not used for it, as it runs behind.
 - What the body uses a day is what was eaten plus 7700 kcal for each kg lost (minus, for each kg gained). That minus the goal is
   the target that fits, in whole fifties.
+- How far off the use may be is worked out too: two standard errors, by how much the account's own weighings jump around
+  their line (at least 0.2 kg, as a few can lie on it by chance) and by the days not logged. Another target is suggested only when
+  it differs by more than that. With a weight that jumps by 0.3 to 1 kg from day to day, fewer than one in ten people whose
+  target is right see a suggestion on a given day, and most of those whose target is 350 kcal off see the right one within four
+  weeks (`TargetAdviceTest` simulates it). When a change worth making may be hidden in it, the card says how far off the use can be
+  and to keep the target for now.
 - A suggestion changes the target in use by 100 to 250 kcal, never goes past the target that fits and never below the
   minimum (1500 kcal for a man, 1200 for a woman). A lower one is also no more than 250 kcal below what was eaten: after
   accepting one the next waits until the diary shows it is followed, and who ate well over the target is not told a lower one.
@@ -1063,10 +1069,10 @@ assumes that the target was eaten.
   weighing are at most three days old, so a suggestion goes away when either stops. Otherwise the card says what is missing.
 
 `GET /api/weights` answers it: `suggestion`, `lossKgPerWeek` and `basis` (`TargetBasis`: the full days and how many it takes,
-from how many kcal a day is full, what was eaten and used a day, and whether food or weighings are missing). `?today=` is the
+from how many kcal a day is full, what was eaten and used a day, how far off that may be and whether it is too unsure, and whether food or weighings are missing). `?today=` is the
 app's own day, also on `PUT` and `DELETE /api/weights/{date}`; without it the server's counts. `actualKgPerWeek` is for apps up to
 v0.1.24, which say "the trend matches your goal, keep the target" to a rate without a suggestion: they get the rate only with a
-suggestion or when the weight is on the goal and enough was logged, and otherwise say that the advice comes later.
+suggestion or when the weight is on the goal and that is sure enough, and otherwise say that the advice comes later.
 
 ### The scanner
 

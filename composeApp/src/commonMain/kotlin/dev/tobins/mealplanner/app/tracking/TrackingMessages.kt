@@ -72,6 +72,10 @@ enum class TrackingMsg(override val english: String, override val dutch: String)
         "De afgelopen twee weken at je {0} kcal per dag en bleef je gewicht gelijk, dus je verbruikt ongeveer {2} kcal per dag.",
     ),
     TARGET_FITS_BETTER("A target of {0} kcal fits your goal better than {1}.", "Een caloriedoel van {0} kcal past beter bij wat je wilt bereiken dan {1}."),
+    NOT_SURE_YET(
+        "That can be {0} kcal off, which is not sure enough to change your target.",
+        "Dat kan er {0} kcal naast zitten: niet zeker genoeg om je doel te veranderen.",
+    ),
     KEEP_FOR_NOW("Keep {0} kcal for now.", "Houd voorlopig {0} kcal aan."),
     FOOD_MISSING(
         "{0} of the {1} full days needed for advice are logged in the last two weeks. A day counts from {2} kcal, once it is over.",

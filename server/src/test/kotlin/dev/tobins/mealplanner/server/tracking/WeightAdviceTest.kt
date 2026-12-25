@@ -121,6 +121,20 @@ class WeightAdviceTest {
         assertEquals(listOf<Any?>(null, null), listOf<Any?>(overeating.actualKgPerWeek, overeating.suggestion))
     }
 
+    /** A weight that jumps by a kg is not sure enough to go by: no suggestion, and nothing for an older app to call on the goal. */
+    @Test
+    fun aWeightThatJumpsTooMuchGivesNoAdviceYet() = testApplication {
+        val http = start()
+        http.put("/api/profile") { setBody(profile) }
+        http.eat(2300.0, first = 14, last = 1)
+        for (ago in 14L downTo 0L) http.put("/api/weights/${today.minusDays(ago)}") { setBody(80.0 + 0.4 / 7 * ago + if (ago % 2 == 0L) 1.0 else -1.0) }
+        val log = http.log()
+        assertEquals(true, log.basis?.unsure)
+        assertTrue(assertNotNull(log.basis?.marginKcal) > 500)
+        assertNotNull(log.basis?.usedKcal)
+        assertEquals(listOf<Any?>(null, null), listOf<Any?>(log.suggestion, log.actualKgPerWeek))
+    }
+
     @Test
     fun theTwoWeeksEndBeforeTheAppsOwnDay() = testApplication {
         val http = start()
