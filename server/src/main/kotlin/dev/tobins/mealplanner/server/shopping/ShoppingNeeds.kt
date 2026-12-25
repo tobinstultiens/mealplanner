@@ -37,8 +37,8 @@ class ShoppingNeed(val key: ShoppingKey, val ingredient: Ingredient?, val name: 
     var gramsKnown = true
 
     /**
-     * Whether a line counts a part ([countedPart]) of a food whose weight per piece is not that part's: what an offer saves
-     * on this row is then not known and not said (issue 799).
+     * Whether a line counts a part the food has no weight for ([countedPart]): what an offer saves on this row is then not
+     * known and not said (issue 799).
      */
     var partUnweighed = false
     var pieces = 0.0
@@ -225,10 +225,10 @@ private fun ShoppingNeed.addLine(line: IngredientLine, factor: Double, namesFood
     val part = ingredient?.takeUnless { inAnyPortion }?.let { partToSay(line, it) }
     val weight = gramsOf(line, ingredient)
     if (weight != null) grams += weight * factor else gramsKnown = false
+    if (part != null && weight == null) partUnweighed = true
     // A part of a food whose weight per piece is a whole one's is no piece of it, to be counted or packed as one.
-    val unweighedPart = part != null && weight == null && ingredient.gramsPerPiece != null
-    if (unweighedPart) partUnweighed = true
-    if (line.dimension == Dimension.COUNT && !inPortion && !unweighedPart) pieces += amount * factor
+    val lessThanAPiece = part != null && weight == null && ingredient.gramsPerPiece != null
+    if (line.dimension == Dimension.COUNT && !inPortion && !lessThanAPiece) pieces += amount * factor
     val bare = part == null && !inPortion && line.isBareCount(namesFood, askedByWeight)
     if (!bare) addOtherThanBare(countsPacks = part == null && !inPortion && line.isContainerCount())
     // Only a count that adds no weight: one with a weight per piece is in the grams already.

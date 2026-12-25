@@ -92,9 +92,41 @@ class PartsTest {
         assertGrams(500.0, food("Leaf lettuce", 500.0), "1 leaf lettuce")
     }
 
+    /** Real wordings of a number of parts: what describes them stands anywhere, and notes follow. */
     @Test
-    fun aWholeFoodThatIsCutIntoPartsIsAWholeOne() {
-        assertGrams(350.0, cucumber, "1 cucumber in slices", "1 komkommer in dunne plakjes", "1 cucumber, in slices", "1 cucumber cut into sticks", "1 cucumber (10 slices)")
+    fun theNumberCountsThePartWhereverItsWordStands() {
+        val cucumberSlices = arrayOf(
+            "2 thin slices cucumber", "2 thin slices of cucumber", "2 dunne plakjes komkommer", "2 dikke plakken van een komkommer",
+            "2 very thin cucumber slices", "2 long, thin slices cucumber", "2 lange, dunne plakjes komkommer", "2 slices, thin, of cucumber",
+            "2 cucumber slices, thin", "2 cucumber slices to serve", "2 plakjes komkommer voor erbij", "2 slices of peeled cucumber for garnish",
+            "2 thick cut cucumber slices", "2 extra thin slices cucumber", "2 slices or wedges of cucumber", "2 slices/sticks cucumber",
+            "2 (thin) slices cucumber", "2 komkommerplakjes", "2 dunne komkommerplakjes, gezouten", "2 | thin slices | cucumber", "2 | thin | slices cucumber",
+            "2 | large | thin slices cucumber", "2 slices cucumber in vinegar", "2 slices of 1 cucumber", "2 | dunne plakjes | komkommer",
+        )
+        assertGrams(null, cucumber, *cucumberSlices, "10 1 in thick slices cucumber", "10 1 cm slices cucumber", "3 2 to 3 cm sticks cucumber")
+        assertGrams(10.0, cucumber.copy(portions = listOf(Portion("slice", grams = 5.0))), *cucumberSlices)
+        assertGrams(null, celery, "3 long sticks of celery", "3 lange stengels bleekselderij", "3 bleekselderijstengels", "3 crisp inner celery stalks with leaves", "3 celery sticks and leaves")
+        assertGrams(null, food("Lemon", 100.0, "Fruits"), "4 lemon wedges to serve", "4 citroenpartjes", "4 partjes citroen om te serveren", "4 small lemon wedges, for serving", "4 lemon and lime wedges")
+        assertGrams(null, food("Mozzarella", 125.0, "Cheese"), "2 thick slices of mozzarella", "2 thick cut mozzarella slices", "2 dikke plakken mozzarella")
+        assertGrams(null, food("Lettuce", 300.0), "3 large leaves of lettuce", "3 mooie slablaadjes", "3 crisp lettuce leaves")
+        // Described or not, a piece that is the part still weighs.
+        assertGrams(70.0, bread, "2 thick slices of bread", "2 dikke sneetjes brood", "2 slices of toasted bread, to serve", "2 broodsneetjes")
+        assertGrams(12.0, garlic, "3 large cloves of garlic, crushed", "3 fijngehakte teentjes knoflook", "3 knoflookteentjes", "3 garlic cloves in slices")
+    }
+
+    @Test
+    fun theNumberCountsTheWholeFoodThatPartsAreMadeOfOrGoWith() {
+        assertGrams(
+            350.0, cucumber, "1 cucumber in slices", "1 cucumber, in slices", "1 komkommer in dunne plakjes", "1 komkommer, in dunne plakjes", "1 cucumber cut into sticks",
+            "1 cucumber, cut into thin slices", "1 large cucumber thinly sliced into sticks", "1 in plakjes gesneden komkommer", "1 komkommer gesneden in plakjes",
+            "1 cucumber (10 slices)", "1 cucumber about 10 slices", "1 cucumber or 10 slices", "1 komkommer of 10 plakjes", "1 cucumber/10 slices", "1 cucumber - in slices",
+            "1 cucumber; slices", "1 cucumber plus extra slices", "1 | cucumber | in slices", "1 | cucumber | large, cut into slices", "1 | large | cucumber in slices", "1 cucumber, sliced",
+        )
+        assertGrams(500.0, celery, "1 celery with leaves", "1 bleekselderij met blad", "1 celery without the leaves", "1 celery and leaves", "1 bleekselderij zonder blad")
+        assertGrams(100.0, food("Lemon", 100.0, "Fruits"), "1 lemon for wedges", "1 citroen voor partjes", "1 lemon cut in 8 wedges", "1 bottle of lemon slices")
+        assertGrams(300.0, food("Lettuce", 300.0), "1 green leaf lettuce", "1 loose leaf lettuce", "1 oak leaf lettuce, washed")
+        assertGrams(20.0, food("Bay leaf", 10.0), "2 dried bay leaves", "2 gedroogde laurierblaadjes", "2 large bay leaves, to serve")
+        assertGrams(40.0, food("Kaasplakken", 20.0, "Cheese"), "2 kaasplakken")
     }
 
     @Test

@@ -107,6 +107,16 @@ class ShoppingNeedsTest {
     }
 
     @Test
+    fun aRowWithAPartWithoutAWeightSaysNoSavingWhateverElseTheFoodKnows() {
+        val cheese = Ingredient(9, "Cheese", null, null, null, null, null, isStaple = false)
+        val slice = count(1.0, "slice", "cheese")
+        for (food in listOf(cheese, cheese.copy(gramsPerPiece = 500.0))) {
+            assertEquals(true, need(food, ShopSection.DAIRY, grams(200.0, "cheese"), slice).partUnweighed)
+        }
+        assertEquals(false, need(cheese.copy(gramsPerPiece = 20.0), ShopSection.DAIRY, slice).partUnweighed)
+    }
+
+    @Test
     fun meatAndFishAreAskedForByWeight() {
         val ham = Ingredient(7, "Ham", null, 20.0, null, null, null, isStaple = false)
 

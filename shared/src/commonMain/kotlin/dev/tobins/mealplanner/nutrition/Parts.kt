@@ -87,33 +87,96 @@ val wholeUnits = setOf(
 val IngredientLine.unitWord: String get() = unit.orEmpty().trim().trimEnd('.').lowercase()
 
 /**
- * The part of [food] this line counts: its unit (`3 | sticks | celery`), or else the word its text starts or ends with
- * ("3 sticks celery" and "3 celery sticks", which a line without a unit keeps in its text). Null when it counts whole ones,
+ * The part of [food] this line counts: its unit (`3 | sticks | celery`), or else the one its text counts ([partCountedIn]:
+ * "3 sticks celery" and "3 celery sticks", which a line without a unit keeps in its text). Null when it counts whole ones,
  * something else ("1 bag") or nothing; and when the food's own name has the part: "2 bay leaves" are whole ones of Bay leaf.
  */
 fun IngredientLine.countedPart(food: Ingredient): CountedPart? {
     if (dimension != Dimension.COUNT) return null
     val written = unit?.takeIf { PartOfFood.of(it) != null }
         ?: when {
-            unitWord in wholeUnits -> partNamedIn(item)
-            unitIsTheIngredient -> partNamedIn(ingredientText)
+            unitWord in wholeUnits -> partCountedIn(item)
+            unitIsTheIngredient -> partCountedIn(ingredientText)
             else -> null
         }
         ?: return null
-    val part = PartOfFood.of(written)!!
-    return CountedPart(part, written).takeIf { food.name.split(notLetters).none { PartOfFood.of(it) == part } }
+    val part = partIn(written)!!
+    return CountedPart(part, written).takeIf { food.name.split(notLetters).none { partIn(it) == part } }
 }
 
-/** The word for a part that [text] starts or ends with, next to the food's; not where it says how the food is cut ("1 cucumber in slices"). */
-private fun partNamedIn(text: String): String? {
-    val words = IngredientLine.withoutDescriptors(IngredientLine.coreText(text)).split(' ')
-    if (words.size < 2) return null
-    if (PartOfFood.of(words.first()) != null) return words.first()
-    return words.last().takeIf { PartOfFood.of(it) != null && words.none(cutInto::contains) }
+/**
+ * The word for the part that the number before [text] counts; null when it counts something else. That is the first word
+ * for a part, wherever it stands among the food and what describes either ("thin slices cucumber", "thick cut ham slices"),
+ * as long as nothing before it ends what is counted ([endsTheCount]): of "cucumber in thin slices" the cucumber is counted,
+ * and the slices are what becomes of it. A container before it is counted itself ("bottle of lemon slices").
+ */
+private fun partCountedIn(text: String): String? {
+    val words = countedPhrase(text).split(' ')
+    for ((at, word) in words.withIndex()) {
+        if (endsTheCount(words, at)) return null
+        if (partIn(word) != null && !namesAKindOfLeaf(words, at)) return word
+        if (BuyingUnit.of(word)?.part == false) return null
+    }
+    return null
 }
 
-/** Words between a whole food and what is made of it: "1 komkommer in plakjes", "2 carrots cut into sticks", "1 lemon for wedges". */
-private val cutInto = setOf("in", "into", "to", "tot", "for", "voor", "as", "als", "cut", "gesneden")
+/** [text] up to the note after it, past a comma that only parts what describes ("long, thin sticks celery"). */
+private fun countedPhrase(text: String): String {
+    val notes = text.lowercase().replace(brackets, " ").replace(slash, " or ").split(noteMarks).map { it.trim().replace(spaces, " ") }
+    val counted = notes.indexOfFirst { note -> note.split(' ').any { it !in describing } }
+    return notes.take(counted + 1).joinToString(" ")
+}
+
+/** Whether what the number counts ends at the word [at]: what follows says what it is made into, for or with, or is a second amount. */
+private fun endsTheCount(words: List<String>, at: Int): Boolean {
+    val word = words[at]
+    val before = words.getOrNull(at - 1)
+    val next = words.getOrNull(at + 1).orEmpty()
+    return when (word) {
+        // "1 in thick slices" are inches, and "2 to 3 cm sticks" a length.
+        in madeInto -> before == null || !before.first().isDigit()
+        // "2 extra thin slices" are slices, "1 lemon plus extra slices" and "1 cucumber about 10 slices" a whole one.
+        in andMore -> before != null
+        // "1 cucumber or 10 slices", "1 celery and leaves"; but "lemon and lime wedges" are wedges.
+        in joining -> before != null && (next.firstOrNull()?.isDigit() == true || partIn(next) != null)
+        else -> false
+    }
+}
+
+/** "1 green leaf lettuce" and "flat leaf parsley" are kinds of the food, not leaves of it. */
+private fun namesAKindOfLeaf(words: List<String>, at: Int): Boolean =
+    words[at] == "leaf" && words.getOrNull(at - 1) in kindsOfLeaf && words.getOrNull(at + 1).let { it != null && it != "of" }
+
+/** The part [word] writes, also as the end of a Dutch compound ("komkommerplakjes", "selderijstengels"); null for none. */
+private fun partIn(word: String): PartOfFood? =
+    PartOfFood.of(word) ?: compoundEnds.firstOrNull { word.lowercase().endsWith(it) }?.let(PartOfFood::of)
+
+/** Dutch words for parts that end a compound with the food; only those that end no other word for something to eat. */
+private val compoundEnds = listOf(
+    "plakje", "plakjes", "plakken", "schijfje", "schijfjes", "schijven", "sneetje", "sneetjes", "partje", "partjes",
+    "teentje", "teentjes", "stengel", "stengels", "blad", "blaadje", "blaadjes", "bladeren", "takje", "takjes", "stokje", "stokjes",
+)
+
+private val madeInto = setOf(
+    "in", "into", "to", "tot", "for", "voor", "as", "als", "with", "met", "without", "zonder", "from", "uit", "on", "op", "per",
+    "including", "inclusief", "incl",
+)
+private val andMore = setOf("plus", "extra", "about", "approx", "approximately", "ca", "circa", "ongeveer", "makes", "=")
+private val joining = setOf("and", "en", "or", "of", "&", "+")
+private val kindsOfLeaf = setOf("loose", "oak", "green", "red", "flat", "curly", "baby", "broad", "young")
+
+/** Words that only describe, so that a comma after them is not the start of a note. */
+private val describing = setOf(
+    "thin", "thick", "long", "short", "wide", "large", "big", "medium", "small", "fresh", "ripe", "nice",
+    "dun", "dunne", "dik", "dikke", "lang", "lange", "kort", "korte", "brede", "groot", "grote", "klein", "kleine", "vers", "verse", "rijpe", "mooie",
+)
+
+private val brackets = Regex("\\(.*?\\)")
+private val noteMarks = Regex("[,;:]| [-–—] ")
+private val spaces = Regex("\\s+")
+
+/** A slash between words, not the one of a fraction. */
+private val slash = Regex("(?<!\\d)/|/(?!\\d)")
 
 private val notLetters = Regex("[^\\p{L}]+")
 

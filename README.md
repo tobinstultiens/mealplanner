@@ -533,9 +533,12 @@ the texts to link do not ask a weight per piece for it; given again (in any case
 and the unit "piece" are as before.
 
 **A part of a food.** "3 sticks celery" is not three celeries (issue 804). A line counts a part of its food when its unit is
-a word for one (`3 | sticks | celery`) or its text starts or ends with one ("3 sticks celery", "3 celery sticks"), in
-English or Dutch: a clove, slice, stick, stalk, sprig, leaf, knob, wedge or sheet. Not when the food's own name has the word
-(two bay leaves are two of Bay leaf), nor when it says how a whole one is cut ("1 cucumber in slices"). Such a line weighs:
+a word for one (`3 | sticks | celery`), or when that is what the number in its text counts, in English or Dutch: a clove,
+slice, stick, stalk, sprig, leaf, knob, wedge or sheet. The word may stand anywhere among the food and what describes it ("3
+celery sticks", "2 thin slices of cucumber", "4 lemon wedges to serve", "2 dunne komkommerplakjes"). A whole one is counted
+when the part comes after a word or a comma that says what is made of it or goes with it ("1 cucumber in thin slices",
+"1 lemon, cut into wedges", "1 celery with leaves", "1 cucumber or 10 slices"), and when the food's own name has the word
+(two bay leaves are two of Bay leaf). Such a line weighs:
 
 1. what the food's portion of that name does, in any word for the part (a portion `plakje` serves "10 slices");
 2. else the food's weight per piece, when that can be the part's: at most 10 g for a clove, 5 g for a sprig, 30 g for a leaf,
@@ -1371,7 +1374,7 @@ so do what a tick keeps and what an offer saves.
   knoflook whose piece weighs
   10 g at most, as the start catalogue's ("whole garlic", "1 bulb garlic" and "1 | garlic |" stay a count of bulbs). A part
   without a weight counts no packs, is said beside the known weight of other lines ("500 g + 3 sticks"), and the row says
-  no saving when the food has a weight per piece. A line of no ingredient stays a row of its own ("Celery sticks, 3").
+  no saving. A line of no ingredient stays a row of its own ("Celery sticks, 3").
 - `measure` (`ShoppingMeasure`: `amount`, not rounded, `unit`, `drink` and `asWritten`; issue 793) says what all of the row's amounts
   have in common besides their weight: a count of one kind of container or part (`can`, `jar`, `bottle`, `pack`, `bag`,
   `clove`, `slice`, `sprig`, `sheet`, `bunch`, `stalk`, `handful`, `pinch`, `stick`, `knob`, `leaf`, `tub`, `box`,
