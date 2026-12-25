@@ -1,6 +1,7 @@
 package dev.tobins.mealplanner.server.tracking
 
 import dev.tobins.mealplanner.server.user
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
@@ -13,9 +14,11 @@ import java.time.LocalDate
  */
 fun Route.notificationRoutes() {
     get("/api/notifications") {
-        val phoneDay = call.request.queryParameters["today"]?.let {
-            runCatching { LocalDate.parse(it) }.getOrNull() ?: throw IllegalArgumentException("Query parameter today must be a date, like 2026-12-09")
-        }
-        call.respond(call.user.notifications.facts(phoneDay))
+        call.respond(call.user.notifications.facts(call.appDay()))
     }
+}
+
+/** The day on the app's own clock, `?today=` (ISO), which the days of the diary and the weighings go by; null when the app does not say. */
+internal fun ApplicationCall.appDay(): LocalDate? = request.queryParameters["today"]?.let {
+    runCatching { LocalDate.parse(it) }.getOrNull() ?: throw IllegalArgumentException("Query parameter today must be a date, like 2026-12-09")
 }

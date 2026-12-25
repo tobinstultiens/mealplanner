@@ -23,6 +23,7 @@ import dev.tobins.mealplanner.api.ShoppingRow
 import dev.tobins.mealplanner.api.ShopsSetting
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.SyncResult
+import dev.tobins.mealplanner.api.TargetBasis
 import dev.tobins.mealplanner.api.TargetSuggestion
 import dev.tobins.mealplanner.api.WeightEntry
 import dev.tobins.mealplanner.api.WeightLog
@@ -470,7 +471,9 @@ class FakeBackend(
     var weights = WeightLog(
         entries = (0..9).map { WeightEntry(plusDays("2026-11-09", it), 82.4 - it * 0.08 + (it % 3) * 0.15, 82.4 - it * 0.09) },
         actualKgPerWeek = 0.2,
-        suggestion = TargetSuggestion(2100, 1950, 0.2, 0.5),
+        suggestion = TargetSuggestion(2100, 1850, 0.2, 0.5),
+        lossKgPerWeek = 0.2,
+        basis = TargetBasis(fullDays = 12, fullDaysNeeded = 10, fullDayKcal = 1240, eatenKcal = 2084, usedKcal = 2304),
     )
 
     /** The days of the week the fake diary has entries on, from Monday: their totals; the days after them have none. */

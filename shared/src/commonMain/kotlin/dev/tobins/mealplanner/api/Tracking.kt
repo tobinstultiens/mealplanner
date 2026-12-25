@@ -136,21 +136,49 @@ data class WeightEntry(
     val trendKg: Double = kg,
 )
 
-/** A proposed change of the calorie target, from comparing the weight trend with the goal. */
+/** A proposed change of the calorie target, from what was eaten and what the weight did (issue 800). */
 @Serializable
 data class TargetSuggestion(
     val currentKcal: Int,
     val suggestedKcal: Int,
-    /** Loss per week over the measured period according to the trend; negative when gaining. */
+    /** Loss per week over the last two weeks; negative when gaining. */
     val actualKgPerWeek: Double,
     val goalKgPerWeek: Double,
+)
+
+/**
+ * What the advice on the calorie target rests on (issue 800): the last two weeks of the diary and of the weighings. With
+ * [foodMissing] or [weighingsMissing] there is too little of it, and so no advice.
+ */
+@Serializable
+data class TargetBasis(
+    /** The full days among the last two weeks, today not among them, and how many the advice takes. */
+    val fullDays: Int,
+    val fullDaysNeeded: Int,
+    /** From how many kcal a day of the diary is a full one. */
+    val fullDayKcal: Int,
+    /** Too few full days, or none of the last three days is one. */
+    val foodMissing: Boolean = false,
+    /** Too few weighings to say what the weight did, or none lately. */
+    val weighingsMissing: Boolean = false,
+    /** What was eaten a day, on average over the full days; null without one. */
+    val eatenKcal: Int? = null,
+    /** What the body uses a day, by what was eaten and what the weight did; null while something is missing. */
+    val usedKcal: Int? = null,
 )
 
 @Serializable
 data class WeightLog(
     val entries: List<WeightEntry>,
-    /** Trend change per week over the last two weeks; null with too little data. */
+    /**
+     * What the weight loses a week, for apps up to v0.1.24, which read a rate without a [suggestion] as "on your goal, keep
+     * the target": so null too when that would be untrue. Newer apps read [lossKgPerWeek] and [basis].
+     */
     val actualKgPerWeek: Double?,
-    /** Null when the trend matches the goal or there is too little data. */
+    /** Null when the target fits what was measured, or when there is too little to go by. */
     val suggestion: TargetSuggestion?,
+    /** What the weight loses a week over the last two weeks, negative when gaining; null with too few weighings, or from a server before issue 800. */
+    val lossKgPerWeek: Double? = null,
+    /** What the advice on the target rests on; null without a profile, or from a server before issue 800. */
+    val basis: TargetBasis? = null,
 )

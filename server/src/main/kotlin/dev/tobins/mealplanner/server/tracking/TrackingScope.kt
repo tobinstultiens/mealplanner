@@ -6,6 +6,7 @@ import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.server.recipes.MyRecipes
 import dev.tobins.mealplanner.server.recipes.Picks
 import dev.tobins.mealplanner.server.recipes.RecipeServings
+import java.time.LocalDate
 
 /**
  * What one account ate and weighed: its store ([TrackingStore]) and the classes with its rules. The account's id goes to
@@ -24,6 +25,7 @@ class TrackingScope(
     mine: MyRecipes,
     /** The entries the account removed lately, which "Undo" brings back ([RemovedEntries]). */
     removed: RemovedEntries.Of,
+    today: () -> LocalDate,
 ) {
     val store = TrackingStore(db, userId)
     val diary = Diary(store, profiles)
@@ -31,7 +33,7 @@ class TrackingScope(
     val diaryWeeks = DiaryWeeks(diary, profiles)
     val combos = Combos(store, ingredients)
     val foodLog = FoodLogging(store, ingredients, diary, combos)
-    val weights = Weights(store, profiles)
+    val weights = Weights(store, profiles, today)
     val eaten = EatenServings(store, diary, servings, picks)
     val scanning = Scanning(store, ingredients)
     val changes = DiaryChanges(store, diary, removed)

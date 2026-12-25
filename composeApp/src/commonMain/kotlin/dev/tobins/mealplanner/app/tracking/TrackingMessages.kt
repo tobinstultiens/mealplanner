@@ -11,8 +11,8 @@ enum class TrackingMsg(override val english: String, override val dutch: String)
     WEIGHT_LOAD_FAILED("Could not load your weight log", "Je gewichtslogboek kon niet worden geladen"),
     TODAYS_WEIGHT("Today's weight, kg", "Gewicht vandaag, kg"),
     WEIGH_HINT(
-        "Weigh yourself at the same time each day, for example after getting up. After two weeks the trend shows whether the calorie target fits.",
-        "Weeg jezelf elke dag op hetzelfde moment, bijvoorbeeld na het opstaan. Na twee weken zie je aan de trend of je caloriedoel past.",
+        "Weigh yourself at the same time each day, for example after getting up. After two weeks of that and of logging your food you see whether your calorie target fits.",
+        "Weeg jezelf elke dag op hetzelfde moment, bijvoorbeeld na het opstaan. Als je twee weken weegt en je eten logt, zie je of je caloriedoel past.",
     ),
     TARGET_NOW("Calorie target is now {0} kcal", "Je caloriedoel is nu {0} kcal"),
     TARGET_CHANGE_FAILED("Could not change the target", "Het doel kon niet worden aangepast"),
@@ -55,9 +55,37 @@ enum class TrackingMsg(override val english: String, override val dutch: String)
     ADVICE_ON_GOAL("The trend matches your goal.", "De trend past bij je doel."),
     ADVICE_KEEP("Keep {0} kcal.", "Houd {0} kcal aan."),
     ADVICE_LATER(
-        "The advice on your target appears after two weeks of regular weighings.",
-        "Het advies over je doel verschijnt na twee weken regelmatig wegen.",
+        "The advice on your target appears after two weeks of logging your food and weighing yourself.",
+        "Het advies over je doel verschijnt als je twee weken je eten logt en jezelf weegt.",
     ),
+    // What the advice rests on (issue 800). {0} is eaten a day, {1} the kg a week and {2} used a day.
+    MEASURED_LOSS(
+        "In the last two weeks you ate {0} kcal a day and lost {1} kg a week, so you use about {2} kcal a day.",
+        "De afgelopen twee weken at je {0} kcal per dag en viel je {1} kg per week af, dus je verbruikt ongeveer {2} kcal per dag.",
+    ),
+    MEASURED_GAIN(
+        "In the last two weeks you ate {0} kcal a day and gained {1} kg a week, so you use about {2} kcal a day.",
+        "De afgelopen twee weken at je {0} kcal per dag en kwam je {1} kg per week aan, dus je verbruikt ongeveer {2} kcal per dag.",
+    ),
+    MEASURED_SAME(
+        "In the last two weeks you ate {0} kcal a day and your weight stayed the same, so you use about {2} kcal a day.",
+        "De afgelopen twee weken at je {0} kcal per dag en bleef je gewicht gelijk, dus je verbruikt ongeveer {2} kcal per dag.",
+    ),
+    TARGET_FITS_BETTER("A target of {0} kcal fits your goal better than {1}.", "Een caloriedoel van {0} kcal past beter bij wat je wilt bereiken dan {1}."),
+    KEEP_FOR_NOW("Keep {0} kcal for now.", "Houd voorlopig {0} kcal aan."),
+    FOOD_MISSING(
+        "{0} of the {1} full days needed for advice are logged in the last two weeks. A day counts from {2} kcal, once it is over.",
+        "{0} van de {1} volle dagen die nodig zijn voor advies zijn gelogd in de afgelopen twee weken. Een dag telt mee vanaf {2} kcal, als hij voorbij is.",
+    ),
+    FOOD_STOPPED(
+        "You logged no full day in the last three days. Log your food again to get advice on your target.",
+        "Je hebt de laatste drie dagen geen volle dag gelogd. Log je eten weer om advies over je doel te krijgen.",
+    ),
+    WEIGHINGS_MISSING(
+        "To get advice on your target, weigh yourself at least every other day for two weeks.",
+        "Weeg jezelf twee weken lang minstens om de dag om advies over je doel te krijgen.",
+    ),
+    WEIGHINGS_MISSING_TOO("Also weigh yourself at least every other day.", "Weeg jezelf ook minstens om de dag."),
     CHANGE_TARGETS("Change goal and targets", "Pas doel en streefwaarden aan"),
     CHART_SELECTED("{0}: weighed {1}, trend {2}", "{0}: gewogen {1}, trend {2}"),
     // --- The diary (issue 466)

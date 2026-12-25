@@ -1042,6 +1042,32 @@ and `kcal` and `proteinG` may be NULL. Every entry kept its id and everything it
 carried over, so an id once removed is not given again. `DiaryRealDataTest` checks this on a copy of a real database:
 `DIARY_DB=/path/to/mealplanner.db ./gradlew :server:test --tests '*DiaryRealDataTest*' -i` (the file is copied, not opened).
 
+### The suggested calorie target
+
+The Progress tab suggests another calorie target from what was measured (issue 800, `TargetAdvice` in `shared`). It never
+assumes that the target was eaten.
+
+- It looks at the last two weeks up to yesterday. What was eaten a day is the average of the full days: those with at
+  least half of the calories the profile's formula says keep the weight. An entry without known calories adds nothing to its
+  day, as in the diary's totals. A day logged by half and today do not count.
+- What the weight did over those two weeks is the straight line that fits its weighings best, this morning's among them (it
+  shows what yesterday did). The weighings of the two weeks before count a quarter, as far as they go on without a pause of
+  more than three days: they keep the water in the body from swinging the answer. The trend weight on the card and in the chart
+  is not used for it, as it runs behind.
+- What the body uses a day is what was eaten plus 7700 kcal for each kg lost (minus, for each kg gained). That minus the goal is
+  the target that fits, in whole fifties.
+- A suggestion changes the target in use by 100 to 250 kcal, never goes past the target that fits and never below the
+  minimum (1500 kcal for a man, 1200 for a woman). A lower one is also no more than 250 kcal below what was eaten: after
+  accepting one the next waits until the diary shows it is followed, and who ate well over the target is not told a lower one.
+- It takes 10 full days and 7 weighings that reach from the first to the last days of the two weeks. The last full day and the last
+  weighing are at most three days old, so a suggestion goes away when either stops. Otherwise the card says what is missing.
+
+`GET /api/weights` answers it: `suggestion`, `lossKgPerWeek` and `basis` (`TargetBasis`: the full days and how many it takes,
+from how many kcal a day is full, what was eaten and used a day, and whether food or weighings are missing). `?today=` is the
+app's own day, also on `PUT` and `DELETE /api/weights/{date}`; without it the server's counts. `actualKgPerWeek` is for apps up to
+v0.1.24, which say "the trend matches your goal, keep the target" to a rate without a suggestion: they get the rate only with a
+suggestion or when the weight is on the goal and enough was logged, and otherwise say that the advice comes later.
+
 ### The scanner
 
 Beside "Log food" on the diary, a round button with a barcode and no word (its spoken name is "Scan a barcode") opens the
@@ -2175,7 +2201,7 @@ and the list), `/api/shopping/{weekStart}` (the shopping list of the picks with 
 stock up, foods to buy though probably at home, foods always at home or always to buy and the products taken for its foods, see "The shopping list of the picks"), `/api/diary` and `/api/combos` (what was eaten, see "The diary"),
 `/api/diary/week/{date}` (a week for Progress),
 `/api/notifications` (the weigh-in that is due, see "Android app", "Notifications"),
-`/api/weights` (weight log, trend and target suggestion; the newest weighing is the profile's weight, so the targets follow it:
+`/api/weights` (weight log, trend and target suggestion, see "The suggested calorie target"; the newest weighing is the profile's weight, so the targets follow it:
 a weighing for an earlier day leaves the profile alone, and removing the newest one gives the profile the weight of the newest
 one left. Removing the only one keeps the profile's weight, as what it was before is not stored), `/api/offers` (weekly store offers;
 `POST /api/offers/refresh` fetches them now; today's offers carry whether each of the

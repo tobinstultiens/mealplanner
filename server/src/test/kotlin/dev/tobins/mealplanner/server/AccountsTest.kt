@@ -213,6 +213,32 @@ class AccountsTest {
         assertEquals(HttpStatusCode.BadRequest, alice.put("/api/ingredients/${onion.id}/section") { setBody(SectionChoice("AISLE_42")) }.status)
     }
 
+    /** Issue 800: the advice on the target goes by the account's own diary and weighings: another's never complete them. */
+    @Test
+    fun theAdviceOnTheTargetReadsNoOtherAccountsDiaryOrWeighings() = testApplication {
+        start()
+        val alice = clientFor("alice")
+        val bob = clientFor("bob")
+        val body = Profile(weightKg = 70.0, heightCm = 170.0, ageYears = 30, sex = Sex.FEMALE, activity = ActivityLevel.LIGHT, kcalOverride = 1900)
+        for (client in listOf(alice, bob)) client.put("/api/profile") { setBody(body) }
+        // Alice logs and Bob weighs: together it would be enough, for each alone it is not.
+        for (ago in 1L..12L) alice.post("/api/diary/typed") { setBody(LogTypedInput(today.minusDays(ago).toString(), "12:00", TypedEntry("Food", 1900.0))) }
+        for (ago in 0L..14L) bob.put("/api/weights/${today.minusDays(ago)}") { setBody(70.0) }
+
+        val hers = alice.get("/api/weights").body<WeightLog>()
+        assertEquals(12, hers.basis?.fullDays)
+        assertNull(hers.lossKgPerWeek)
+        val his = bob.get("/api/weights").body<WeightLog>()
+        assertEquals<Pair<Int, Int?>?>(0 to null, his.basis?.let { it.fullDays to it.eatenKcal })
+        assertNotNull(his.lossKgPerWeek)
+        assertEquals(listOf(null, null), listOf(hers.suggestion, his.suggestion))
+
+        // His own days are his alone: hers stays as it was.
+        for (ago in 1L..12L) bob.post("/api/diary/typed") { setBody(LogTypedInput(today.minusDays(ago).toString(), "12:00", TypedEntry("Food", 1900.0))) }
+        assertNotNull(bob.get("/api/weights").body<WeightLog>().suggestion)
+        assertEquals(hers, alice.get("/api/weights").body<WeightLog>())
+    }
+
     /** Issue 578: a login of the server's own is one account's, on one device: it reads, changes and ends nothing of another's. */
     @Test
     fun aLoginOfTheServerReadsAndEndsNothingOfAnotherAccount() = testApplication {

@@ -92,6 +92,6 @@ class UserScope(
         )
     }
     /** The tracking's store and the classes with its rules ([TrackingScope]). */
-    val tracking by lazy { TrackingScope(db, accountId, profiles, ingredients, recipes.servings, recipes.picks, recipes.mine, removedEntries.of(accountId)) }
+    val tracking by lazy { TrackingScope(db, accountId, profiles, ingredients, recipes.servings, recipes.picks, recipes.mine, removedEntries.of(accountId), today) }
     val notifications by lazy { DueNotifications(tracking.weights::lastWeighed, tracking.weights::weighedOn, profiles, today) }
 }

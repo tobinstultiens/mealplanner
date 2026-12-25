@@ -1,0 +1,148 @@
+package dev.tobins.mealplanner.server.tracking
+
+import dev.tobins.mealplanner.api.ActivityLevel
+import dev.tobins.mealplanner.api.Ingredient
+import dev.tobins.mealplanner.api.IngredientInput
+import dev.tobins.mealplanner.api.LogFoodsInput
+import dev.tobins.mealplanner.api.LogTypedInput
+import dev.tobins.mealplanner.api.MealFoodInput
+import dev.tobins.mealplanner.api.Profile
+import dev.tobins.mealplanner.api.Sex
+import dev.tobins.mealplanner.api.TypedEntry
+import dev.tobins.mealplanner.api.WeightLog
+import dev.tobins.mealplanner.server.ServerConfig
+import dev.tobins.mealplanner.server.TestTokens
+import dev.tobins.mealplanner.server.module
+import dev.tobins.mealplanner.server.openDatabase
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.get
+import io.ktor.client.request.post
+import io.ktor.client.request.put
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
+import io.ktor.serialization.kotlinx.json.json
+import io.ktor.server.testing.ApplicationTestBuilder
+import io.ktor.server.testing.testApplication
+import java.time.LocalDate
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** The advice on the calorie target (issue 800), from the diary's entries and the weighings to the weight log the app reads. */
+class WeightAdviceTest {
+    private val today = LocalDate.parse("2026-11-18")
+
+    private val profile = Profile(80.0, 180.0, 30, Sex.MALE, ActivityLevel.LIGHT, goalKgPerWeek = 0.5, kcalOverride = 2300)
+
+    private fun ApplicationTestBuilder.start(): HttpClient {
+        val config = ServerConfig(port = 0, databaseUrl = "jdbc:sqlite::memory:", cookingRepo = null)
+        val (_, db) = openDatabase(config.databaseUrl)
+        application { module(config, db, offerSources = emptyList(), priceSource = null, verifier = TestTokens, today = { today }) }
+        return createClient {
+            install(ContentNegotiation) { json() }
+            defaultRequest {
+                bearerAuth("alice")
+                contentType(ContentType.Application.Json)
+            }
+        }
+    }
+
+    /** Logs [kcal] in two meals on each day from [first] to [last], counted back from today. */
+    private suspend fun HttpClient.eat(kcal: Double, first: Long, last: Long) {
+        for (ago in first downTo last) {
+            for (time in listOf("08:00", "18:00")) {
+                val response = post("/api/diary/typed") { setBody(LogTypedInput(today.minusDays(ago).toString(), time, TypedEntry("Meal", kcal / 2))) }
+                assertEquals(HttpStatusCode.Created, response.status)
+            }
+        }
+    }
+
+    /** Weighs every day from [first] to [last], counted back from today, losing [perWeek] kg a week down to 80 kg. */
+    private suspend fun HttpClient.weigh(perWeek: Double, first: Long, last: Long) {
+        for (ago in first downTo last) put("/api/weights/${today.minusDays(ago)}") { setBody(80.0 + perWeek / 7 * ago) }
+    }
+
+    private suspend fun HttpClient.log(query: String = "") = get("/api/weights$query").body<WeightLog>()
+
+    @Test
+    fun theDiaryAndTheWeighingsOfTheSameTwoWeeksSuggestATarget() = testApplication {
+        val http = start()
+        http.put("/api/profile") { setBody(profile) }
+        http.eat(2300.0, first = 12, last = 1)
+        http.weigh(0.2, first = 14, last = 0)
+        // Today is not over, and a food without known calories adds nothing.
+        http.eat(600.0, first = 0, last = 0)
+        val spice = http.post("/api/ingredients") { setBody(IngredientInput("Mystery spice")) }.body<Ingredient>()
+        http.post("/api/diary/foods") { setBody(LogFoodsInput(today.minusDays(1).toString(), "19:00", listOf(MealFoodInput(spice.id, 5.0, "g")))) }
+
+        val log = http.log()
+        val basis = assertNotNull(log.basis)
+        assertEquals(listOf<Any?>(12, 10, 2300, 2520), listOf(basis.fullDays, basis.fullDaysNeeded, basis.eatenKcal, basis.usedKcal))
+        assertTrue(!basis.foodMissing && !basis.weighingsMissing)
+        assertEquals(0.2, assertNotNull(log.lossKgPerWeek), 1e-6)
+        assertEquals(log.lossKgPerWeek, log.actualKgPerWeek)
+        assertEquals(2300 to 2050, log.suggestion?.let { it.currentKcal to it.suggestedKcal })
+
+        // Accepted: the same two weeks do not walk the target down further, and the diary's next days decide.
+        http.put("/api/profile") { setBody(profile.copy(kcalOverride = 2050)) }
+        assertNull(http.log().suggestion)
+    }
+
+    /** An app up to v0.1.24 says "the trend matches your goal, keep the target" to a rate without a suggestion. */
+    @Test
+    fun theInstalledAppGetsARateWithoutASuggestionOnlyWhenTheWeightIsOnTheGoal() = testApplication {
+        val http = start()
+        http.put("/api/profile") { setBody(profile) }
+        http.weigh(0.5, first = 14, last = 0)
+        http.eat(2300.0, first = 9, last = 1)
+        val nine = http.log()
+        assertEquals(listOf<Any?>(null, null), listOf<Any?>(nine.actualKgPerWeek, nine.suggestion), "nine days are too few, on the goal or not")
+        assertEquals(0.5, assertNotNull(nine.lossKgPerWeek), 1e-6)
+        assertEquals(listOf<Any?>(9, true, null), nine.basis?.let { listOf<Any?>(it.fullDays, it.foodMissing, it.usedKcal) })
+
+        http.eat(2300.0, first = 10, last = 10)
+        val ten = http.log()
+        assertEquals(0.5, assertNotNull(ten.actualKgPerWeek), 1e-6)
+        assertNull(ten.suggestion)
+
+        // Losing 0.25 kg a week with a target that fits all the same, as more than the target was eaten.
+        http.weigh(0.25, first = 14, last = 0)
+        http.put("/api/profile") { setBody(profile.copy(kcalOverride = 2000)) }
+        val overeating = http.log()
+        assertNotNull(overeating.basis?.usedKcal)
+        assertEquals(listOf<Any?>(null, null), listOf<Any?>(overeating.actualKgPerWeek, overeating.suggestion))
+    }
+
+    @Test
+    fun theTwoWeeksEndBeforeTheAppsOwnDay() = testApplication {
+        val http = start()
+        http.put("/api/profile") { setBody(profile) }
+        http.eat(2300.0, first = 9, last = 0)
+        http.weigh(0.2, first = 14, last = 0)
+        assertEquals(9, http.log().basis?.fullDays, "the server's today is not over")
+        val tomorrow = "?today=${today.plusDays(1)}"
+        assertEquals(10, http.log(tomorrow).basis?.fullDays)
+        val saved = http.put("/api/weights/$today$tomorrow") { setBody(80.0) }.body<WeightLog>()
+        assertEquals(10, saved.basis?.fullDays, "a saved weighing answers for the same day")
+        assertNull(http.log("?today=${today.plusDays(9)}").lossKgPerWeek, "stopped since")
+        assertEquals(HttpStatusCode.BadRequest, http.get("/api/weights?today=now").status)
+    }
+
+    @Test
+    fun withoutAProfileThereIsARateButNoAdvice() = testApplication {
+        val http = start()
+        http.weigh(0.3, first = 14, last = 0)
+        http.eat(2300.0, first = 14, last = 1)
+        val log = http.log()
+        assertEquals(0.3, assertNotNull(log.lossKgPerWeek), 1e-6)
+        assertEquals(listOf<Any?>(null, null, null), listOf<Any?>(log.basis, log.suggestion, log.actualKgPerWeek))
+    }
+}

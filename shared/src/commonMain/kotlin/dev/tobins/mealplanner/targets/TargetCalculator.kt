@@ -7,7 +7,7 @@ import kotlin.math.roundToInt
 
 object TargetCalculator {
     /** Energy in a kilogram of body fat, the usual rule of thumb. */
-    private const val KCAL_PER_KG = 7700.0
+    const val KCAL_PER_KG = 7700.0
 
     /** Protein per kilogram of body weight that helps keep muscle while losing weight. */
     private const val PROTEIN_G_PER_KG = 1.8

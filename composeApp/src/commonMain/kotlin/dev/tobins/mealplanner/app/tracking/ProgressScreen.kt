@@ -155,9 +155,7 @@ fun ProgressScreen(api: ApiClient, onOpenProfile: () -> Unit, onOpenServer: () -
                         WeekCard(state.week) { state.reload() }
                         TargetCard(
                             log.suggestion?.takeIf { it != dismissed },
-                            suggestionShown = log.suggestion,
-                            rateKnown = log.actualKgPerWeek != null,
-                            kcalTarget = (state.week as? Load.Ready)?.value?.kcalTarget,
+                            advice = TargetAdviceText.of(log, (state.week as? Load.Ready)?.value?.kcalTarget, t),
                             onAccept = { state.accept(it) },
                             onDismiss = { dismissed = log.suggestion },
                             onOpenProfile = onOpenProfile,
@@ -211,7 +209,7 @@ private fun WeightCard(
             } else {
                 TrendRow(log, last.trendKg)
                 if (log.entries.size >= 2) WeightChart(log.entries)
-                if (log.actualKgPerWeek == null) Text(t(TrackingMsg.RATE_LATER), style = smallPrint())
+                if (log.kgPerWeek == null) Text(t(TrackingMsg.RATE_LATER), style = smallPrint())
             }
             HorizontalDivider(color = MaterialTheme.appColors.divider)
             val value = weightText.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in 30.0..300.0 }
@@ -233,6 +231,9 @@ private fun WeightCard(
     }
 }
 
+/** What the weight loses a week; a server from before issue 800 has it in the older field alone. */
+private val WeightLog.kgPerWeek: Double? get() = lossKgPerWeek ?: actualKgPerWeek
+
 /** "Trend weight" and its number on the left, what the trend does a week on the right. */
 @Composable
 private fun TrendRow(log: WeightLog, trendKg: Double) {
@@ -248,7 +249,7 @@ private fun TrendRow(log: WeightLog, trendKg: Double) {
                 softWrap = false,
             )
         }
-        log.actualKgPerWeek?.let { rate ->
+        log.kgPerWeek?.let { rate ->
             val amount = formatAmount(abs((rate * 100).roundToInt() / 100.0), t.locale)
             Text(
                 buildAnnotatedString {
@@ -283,16 +284,13 @@ internal fun KeptWeightNote(onOpenProfile: () -> Unit) {
 }
 
 /**
- * The advice on the calorie target and the way to the targets. A [suggestion] that is still open comes with the button
- * that takes it and one that puts it aside; after that its sentence stays, as it is still true. Without one the trend
- * matches the goal ([rateKnown]) or there is too little to tell.
+ * The [advice] on the calorie target and the way to the targets. A [suggestion] that is still open comes with the button
+ * that takes it and one that puts it aside; after that its sentence stays, as it is still true.
  */
 @Composable
 private fun TargetCard(
     suggestion: TargetSuggestion?,
-    suggestionShown: TargetSuggestion?,
-    rateKnown: Boolean,
-    kcalTarget: Int?,
+    advice: TargetAdviceText,
     onAccept: (TargetSuggestion) -> Unit,
     onDismiss: () -> Unit,
     onOpenProfile: () -> Unit,
@@ -301,35 +299,21 @@ private fun TargetCard(
     AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Spacing.InsideCard), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(t(TrackingMsg.TARGET_TITLE), style = cardLabel())
-            val body = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp)
-            when {
-                suggestionShown != null -> {
-                    val rate = formatAmount((abs(suggestionShown.actualKgPerWeek) * 100).roundToInt() / 100.0, t.locale)
-                    Text(
-                        t(
-                            if (suggestionShown.actualKgPerWeek >= 0) TrackingMsg.SUGGESTION_LOSS else TrackingMsg.SUGGESTION_GAIN,
-                            formatAmount(suggestionShown.goalKgPerWeek, t.locale), rate, suggestionShown.currentKcal, suggestionShown.suggestedKcal,
-                        ),
-                        style = body,
-                    )
-                    if (suggestion != null) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Related), verticalAlignment = Alignment.CenterVertically) {
-                            PrimaryButton(onClick = { onAccept(suggestion) }) { Text(t(TrackingMsg.USE_KCAL, suggestion.suggestedKcal)) }
-                            TextButton(onClick = onDismiss) { Text(t(TrackingMsg.NOT_NOW)) }
-                        }
+            Text(
+                buildAnnotatedString {
+                    append(advice.text)
+                    advice.keep?.let {
+                        append(" ")
+                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(it) }
                     }
+                },
+                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
+            )
+            if (suggestion != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Related), verticalAlignment = Alignment.CenterVertically) {
+                    PrimaryButton(onClick = { onAccept(suggestion) }) { Text(t(TrackingMsg.USE_KCAL, suggestion.suggestedKcal)) }
+                    TextButton(onClick = onDismiss) { Text(t(TrackingMsg.NOT_NOW)) }
                 }
-                rateKnown -> Text(
-                    buildAnnotatedString {
-                        append(t(TrackingMsg.ADVICE_ON_GOAL))
-                        kcalTarget?.let {
-                            append(" ")
-                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(t(TrackingMsg.ADVICE_KEEP, it)) }
-                        }
-                    },
-                    style = body,
-                )
-                else -> Text(t(TrackingMsg.ADVICE_LATER), style = body)
             }
             Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(role = Role.Button, onClick = onOpenProfile), contentAlignment = Alignment.CenterStart) {
                 Text(
