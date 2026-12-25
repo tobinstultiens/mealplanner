@@ -3,6 +3,7 @@ package dev.tobins.mealplanner.tracking
 import dev.tobins.mealplanner.api.ActivityLevel
 import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.Sex
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.random.Random
 import kotlin.test.Test
@@ -22,7 +23,7 @@ class TargetAdviceSimulationTest {
      * standard deviation).
      */
     private inner class Person(
-        random: Random, days: Int, noiseKg: Double, logsFrom: Int = 0, uses: (Int) -> Double = { 2500.0 }, eats: (Int) -> Double,
+        random: Random, days: Int, noiseKg: Double, logsFrom: Int = 0, uses: (Int) -> Double = { 2500.0 }, eats: Person.(Int) -> Double,
     ) {
         private val eaten = HashMap<Long, Double>()
         private val weighings = mutableListOf<Weighing>()
@@ -37,11 +38,16 @@ class TargetAdviceSimulationTest {
             }
         }
 
-        /** The change suggested to them on the morning of [day] with [target] in use; 0 for none. */
-        fun change(day: Int, target: Int): Int {
-            val advice = TargetAdvice.of(profile.copy(kcalOverride = target), eaten, weighings.filter { it.day <= day }, day.toLong())
+        /** The change suggested to them on the morning of [day] with [target] in use, moved on day [movedOn]; 0 for none. */
+        fun change(day: Int, target: Int, movedOn: Int? = null): Int {
+            val advice = TargetAdvice.of(
+                profile.copy(kcalOverride = target), eaten, weighings.filter { it.day <= day }, day.toLong(), movedOn?.toLong(),
+            )
             return advice.suggestion?.suggestedKcal?.minus(target) ?: 0
         }
+
+        /** How many days after [day] and before [until] they logged. */
+        fun loggedBetween(day: Int, until: Int): Int = eaten.keys.count { it > day && it < until }
 
         private fun gaussian(random: Random): Double {
             var sum = -6.0
@@ -118,6 +124,36 @@ class TargetAdviceSimulationTest {
 
     @Test
     fun aTargetFarTooLowIsFoundWithinFourWeeks() = assertMostToldRight(1600)
+
+    /**
+     * Who takes every suggestion on the morning it is there, and eats it from then on, gets the next one only after seven
+     * days of it in the diary, and is walked near the 1950 they need from a target far too high or too low (issue 826).
+     */
+    @Test
+    fun whoAcceptsEverySuggestionGetsTheNextAfterAWeekOfIt() {
+        for (start in listOf(2300, 1600)) {
+            val targets = HashMap<Person, Int>()
+            val moves = HashMap<Person, MutableList<Int>>()
+            forEachNoise({ random, noise ->
+                var target = start
+                val movedOn = mutableListOf<Int>()
+                Person(random, 56, noise) { day ->
+                    val change = if (day >= 14) change(day, target, movedOn.lastOrNull()) else 0
+                    if (change != 0) {
+                        target += change
+                        movedOn += day
+                    }
+                    targets[this] = target
+                    target.toDouble()
+                }.also { moves[it] = movedOn }
+            }) { people, noise ->
+                val soonest = people.flatMap { person -> moves.getValue(person).zipWithNext { last, next -> person.loggedBetween(last, next) } }.min()
+                assertTrue(soonest >= 7, "another target after $soonest logged days, from $start, $noise")
+                val near = share(people) { abs(targets.getValue(it) - 1950) <= 200 }
+                assertTrue(near > 0.8, "$near ended near 1950, from $start, $noise")
+            }
+        }
+    }
 
     private companion object {
         /** Enough to tell 5 told wrong in a hundred from 15. */

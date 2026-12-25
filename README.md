@@ -1066,15 +1066,19 @@ assumes that the target was eaten.
   target for now.
 - A suggestion changes the target in use by 100 to 250 kcal, never goes past the target that fits and never below the
   minimum (1500 kcal for a man, 1200 for a woman). A lower one is also no more than 250 kcal below what was eaten in the last
-  two weeks: after accepting one the next waits until the diary shows it is followed, and who ate well over the target is not
-  told a lower one. The minimum comes first: a target of one's own under it goes to it at once, also when that is more than
-  250 kcal and a higher target fits, and the card then says that it is the lowest the app advises.
+  two weeks, as who ate well over the target is not helped by a lower one. The minimum comes first: a target of one's own
+  under it goes to it at once, also when that is more than 250 kcal and a higher target fits, and the card then says that it
+  is the lowest the app advises.
+- After the target in use has moved, up or down, no other one is suggested until 7 full days were logged after that day
+  (today never counts), so that accepting a step does not bring the next one from the same weeks. It never takes more than
+  two weeks, as the advice itself needs 10 full days of the last 14. Only the way up to the minimum does not wait. A target
+  of which it is not known when it moved does not wait either. The target is new after any save of the profile that moves it
+  (goal, activity, height, weight, age or sex, a target of one's own set, changed or removed, and the first profile); a
+  weighing that nudges the formula's target does not make it new.
 - A suggestion that is only a step says the target that fits and why the step is no bigger: the 250 kcal a change can be,
   or what was eaten. What was eaten in the last two weeks is one figure, in the step and on the card: a day not logged in
-  full counts as the days around it. A lower target that waits says why: it is new and the diary does not show it yet (it
-  is new for two weeks, unless the days since were eaten more than 150 kcal over it), or more was eaten than it. The target
-  is new after any save of the profile that moves it (goal, activity, height, weight, age or sex, a target of one's own set,
-  changed or removed, and the first profile); a weighing that nudges the formula's target does not make it new. When the goal asks for
+  full counts as the days around it. A target that waits says why: it is new and the diary does not show it yet, or, for a
+  lower one, more was eaten than it (for a new target: the days since were eaten more than 150 kcal over it). When the goal asks for
   less than the minimum the card says that the minimum is the lowest there is, and without a profile that one is needed. It
   is never more than three sentences.
 - It takes 10 full days and 7 weighings that reach from the first to the last days of the two weeks. The last full day and the last
@@ -1083,7 +1087,7 @@ assumes that the target was eaten.
 `GET /api/weights` answers it: `suggestion`, `lossKgPerWeek` (the last two weeks of weighings alone) and `basis`
 (`TargetBasis`: the full days and how many it takes, from how many kcal a day is full, over how many weeks it measured, what was
 eaten, lost and used in them, how far off that may be and whether it is too unsure, whether food or weighings are missing,
-why a lower target waits (`wait`) and the minimum when that stops it (`minimumKcal`)). A `suggestion` that is a step has the
+why another target waits (`wait`) and the minimum when that stops it (`minimumKcal`)). A `suggestion` that is a step has the
 target that fits (`fittingKcal`) and, when what was eaten holds it back, that (`eatenLatelyKcal`); `profileMissing` says
 that there is no profile. `?today=` is the
 app's own day, also on `PUT` and `DELETE /api/weights/{date}`; without it the server's counts. `actualKgPerWeek` is for apps up to

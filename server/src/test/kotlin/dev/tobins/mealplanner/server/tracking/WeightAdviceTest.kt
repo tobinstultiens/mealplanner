@@ -48,12 +48,14 @@ class WeightAdviceTest {
         val config = ServerConfig(port = 0, databaseUrl = "jdbc:sqlite::memory:", cookingRepo = null)
         val (_, db) = openDatabase(config.databaseUrl)
         application { module(config, db, offerSources = emptyList(), priceSource = null, verifier = TestTokens, today = day) }
-        return createClient {
-            install(ContentNegotiation) { json() }
-            defaultRequest {
-                bearerAuth("alice")
-                contentType(ContentType.Application.Json)
-            }
+        return client("alice")
+    }
+
+    private fun ApplicationTestBuilder.client(login: String): HttpClient = createClient {
+        install(ContentNegotiation) { json() }
+        defaultRequest {
+            bearerAuth(login)
+            contentType(ContentType.Application.Json)
         }
     }
 
@@ -76,8 +78,10 @@ class WeightAdviceTest {
 
     @Test
     fun theDiaryAndTheWeighingsOfTheSameTwoWeeksSuggestATarget() = testApplication {
-        val http = start()
+        var day = today.minusDays(20)
+        val http = start { day }
         http.put("/api/profile") { setBody(profile) }
+        day = today
         http.eat(2300.0, first = 12, last = 1)
         http.weigh(0.2, first = 14, last = 0)
         // Today is not over, and a food without known calories adds nothing.
@@ -95,9 +99,28 @@ class WeightAdviceTest {
         assertEquals(log.lossKgPerWeek, log.actualKgPerWeek)
         assertEquals(2300 to 2050, log.suggestion?.let { it.currentKcal to it.suggestedKcal })
 
-        // Accepted: the same two weeks do not walk the target down further, and the diary's next days decide.
-        http.put("/api/profile") { setBody(profile.copy(kcalOverride = 2050)) }
-        assertNull(http.log().suggestion)
+    }
+
+    /** The case of issue 826, down and up: accepting a step does not bring the next one from the same weeks. */
+    @Test
+    fun anAcceptedSuggestionIsNotFollowedByAnotherBeforeSevenDaysOfIt() = testApplication {
+        var day = today
+        val alice = start { day }
+        for ((login, loss, target) in listOf(Triple("alice", 0.0, 2170), Triple("bob", 1.3, 1800))) {
+            day = today.minusDays(20)
+            val http = if (login == "alice") alice else client(login)
+            val own = profile.copy(kcalOverride = target)
+            http.put("/api/profile") { setBody(own) }
+            day = today
+            http.eat(2100.0, first = 14, last = 1)
+            http.weigh(loss, first = 14, last = 0)
+            val step = assertNotNull(http.log().suggestion, login).suggestedKcal
+
+            http.put("/api/profile") { setBody(own.copy(kcalOverride = step)) }
+            val after = http.log()
+            assertNull(after.suggestion, login)
+            assertEquals(TargetWait.NOT_IN_DIARY_YET, after.basis?.wait, login)
+        }
     }
 
     /** Saving the profile with the same target leaves it as old as it was; only another one is new. */
@@ -116,7 +139,7 @@ class WeightAdviceTest {
         assertEquals(TargetWait.NOT_IN_DIARY_YET, http.log().basis?.wait)
     }
 
-    /** The formula's target moved by the goal, before a day could be eaten on it. */
+    /** The formula's target moved by the goal, which holds back the step the weeks before it ask for. */
     @Test
     fun aTargetMovedByTheGoalIsNotInTheDiaryYet() = testApplication {
         var day = today.minusDays(20)

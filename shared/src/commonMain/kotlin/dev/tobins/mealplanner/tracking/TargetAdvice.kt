@@ -39,6 +39,12 @@ object TargetAdvice {
     /** The most the target goes up or down at a time. */
     const val MAX_STEP_KCAL = 250
 
+    /**
+     * How many days must be logged in full after the target moved before another one is suggested: until then the weeks
+     * measured are those that led to the move, and would lead to the next one (issue 826).
+     */
+    private const val FULL_DAYS_AFTER_A_MOVE = 7
+
     /** A smaller change than this is not worth making, however sure the measurement is. */
     private const val MIN_CHANGE_KCAL = 100
 
@@ -85,7 +91,8 @@ object TargetAdvice {
      * has entries; an entry without known calories adds nothing to its day, as everywhere in the diary. A day is full from
      * half of the calories the formula says keep the weight: less is a day that was logged in part. [targetSetOn] is the
      * day the account's own save of the profile last moved the calorie target in use, whatever it changed (the goal, the
-     * weight, a target of one's own); null when that is not known.
+     * weight, a target of one's own); null when that is not known. For the two weeks after it, another target waits for
+     * [FULL_DAYS_AFTER_A_MOVE] full days, but for the way up to the minimum.
      */
     fun of(profile: Profile, eatenByDay: Map<Long, Double>, weighings: List<Weighing>, today: Long, targetSetOn: Long? = null): Advice {
         val fullDayKcal = ceil(TargetCalculator.maintenanceKcal(profile) / 2.0).toInt()
@@ -114,11 +121,16 @@ object TargetAdvice {
         val towards = (fitting / STEP_KCAL).roundToInt() * STEP_KCAL
         // The figure the card shows for these two weeks, days not logged guessed, so that a step held by it adds up.
         val eatenLately = measured.eatenLatelyKcal
-        val step = step(current, towards, eatenLately, profile).takeIf { sure && abs(it - current) >= MIN_CHANGE_KCAL }
+        val due = step(current, towards, eatenLately, profile).takeIf { sure && abs(it - current) >= MIN_CHANGE_KCAL }
+        val movedLately = targetSetOn?.takeIf { it > today - PERIOD_DAYS }
+        val sinceMove = movedLately?.let { moved -> full.filterKeys { it > moved }.values }
+        val waits = sinceMove != null && sinceMove.size < FULL_DAYS_AFTER_A_MOVE
+        // Under the minimum nothing waits, but only the way up to it.
+        val step = if (waits) minimum.takeIf { due != null && current < minimum } else due
         // The minimum comes before the size of a step, so from a target under it this can be more than one: it is not called one.
         val raisedToMinimum = current < minimum && step == minimum
-        // Only what was eaten can hold back a lower target that is worth it and sure.
-        val held = sure && step == null && current - towards >= MIN_CHANGE_KCAL
+        // A suggestion that waits, or a lower target that is worth it and sure but held back by what was eaten.
+        val held = step == null && (due != null || sure && current - towards >= MIN_CHANGE_KCAL)
         return Advice(
             counted.copy(
                 weeks = weeks,
@@ -128,7 +140,7 @@ object TargetAdvice {
                 marginKcal = margin.roundToInt(),
                 // Unsure when a change worth making is lost in the margin, or when even a whole step would be.
                 unsure = !sure && (off >= MIN_CHANGE_KCAL || margin > MAX_STEP_KCAL),
-                wait = if (held) waitReason(current, full, targetSetOn, today) else null,
+                wait = if (held) waitReason(current, lower = towards < current, sinceMove) else null,
                 minimumKcal = minimum.takeIf { wanted < it || raisedToMinimum },
             ),
             step?.let {
@@ -142,17 +154,15 @@ object TargetAdvice {
     }
 
     /**
-     * Why a lower target waits. A target set within the last two weeks is not yet in what was measured, unless the days
-     * since were eaten over it as well: by as much as holds back a lower one.
+     * Why another target waits, with [sinceMove] the full days since a target that moved in the last two weeks, null
+     * when it did not. Such a target is not yet in what was measured, unless a [lower] one waits and those days were eaten
+     * over it: by as much as holds back a lower one. A target that did not move lately only holds back a lower one, which
+     * is for what was eaten.
      */
-    private fun waitReason(current: Int, full: Map<Long, Double>, targetSetOn: Long?, today: Long): TargetWait {
-        if (targetSetOn == null || targetSetOn <= today - PERIOD_DAYS) return TargetWait.EATING_MORE
-        val since = full.filterKeys { it > targetSetOn }.values
-        return if (since.isEmpty() || since.average() <= current + MAX_STEP_KCAL - MIN_CHANGE_KCAL) {
-            TargetWait.NOT_IN_DIARY_YET
-        } else {
-            TargetWait.EATING_MORE
-        }
+    private fun waitReason(current: Int, lower: Boolean, sinceMove: Collection<Double>?): TargetWait {
+        if (sinceMove == null) return TargetWait.EATING_MORE
+        val eatenOver = sinceMove.isNotEmpty() && sinceMove.average() > current + MAX_STEP_KCAL - MIN_CHANGE_KCAL
+        return if (lower && eatenOver) TargetWait.EATING_MORE else TargetWait.NOT_IN_DIARY_YET
     }
 
     /**
@@ -216,9 +226,9 @@ object TargetAdvice {
      * [MAX_STEP_KCAL], never past what was measured and never below the minimum for the profile. The minimum wins: a target
      * of one's own under it goes to it at once, however far that is.
      *
-     * A lower one is also no more than [MAX_STEP_KCAL] below what was [eaten] in the last two weeks. Who ate well over the
-     * target is not helped by a lower one, and who just took a lower one gets the next step once the diary shows it is
-     * followed, instead of being walked down in one evening by the same weeks.
+     * A lower one is also no more than [MAX_STEP_KCAL] below what was [eaten] in the last two weeks: who ate well over the
+     * target is not helped by a lower one. That does not keep the same weeks from giving one step after another, which is
+     * what the wait after a move is for (see [of]).
      */
     private fun step(current: Int, measured: Int, eaten: Double, profile: Profile): Int {
         // The limits are rounded towards the target in use, so that a whole fifty never goes past them.

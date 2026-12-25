@@ -150,13 +150,15 @@ class AccountsTest {
      * recipe's link (issue 537), on pages a test writes; null, as by default, links are not read. Gives the database, for a
      * test to look at what is stored.
      */
-    private fun ApplicationTestBuilder.start(group: String? = null, links: RecipeLinks? = null, productSources: List<ProductSource> = emptyList()): SqlDriver {
+    private fun ApplicationTestBuilder.start(
+        group: String? = null, links: RecipeLinks? = null, productSources: List<ProductSource> = emptyList(), day: () -> java.time.LocalDate = { today },
+    ): SqlDriver {
         val config = ServerConfig(port = 0, databaseUrl = "jdbc:sqlite::memory:", cookingRepo = null, oidcGroup = group)
         val (driver, db) = openDatabase(config.databaseUrl)
         application {
             module(
                 config, db, offerSources = emptyList(), priceSource = null,
-                verifier = TestTokens, today = { today }, links = links, productSources = productSources,
+                verifier = TestTokens, today = day, links = links, productSources = productSources,
             )
         }
         return driver
@@ -216,11 +218,14 @@ class AccountsTest {
     /** Issue 800: the advice on the target goes by the account's own diary and weighings: another's never complete them. */
     @Test
     fun theAdviceOnTheTargetReadsNoOtherAccountsDiaryOrWeighings() = testApplication {
-        start()
+        var day = today.minusDays(20)
+        start(day = { day })
         val alice = clientFor("alice")
         val bob = clientFor("bob")
         val body = Profile(weightKg = 70.0, heightCm = 170.0, ageYears = 30, sex = Sex.FEMALE, activity = ActivityLevel.LIGHT, kcalOverride = 1900)
         for (client in listOf(alice, bob)) client.put("/api/profile") { setBody(body) }
+        // The targets are old by now, so that no advice waits for them (issue 826).
+        day = today
         // Alice logs and Bob weighs: together it would be enough, for each alone it is not.
         for (ago in 1L..12L) alice.post("/api/diary/typed") { setBody(LogTypedInput(today.minusDays(ago).toString(), "12:00", TypedEntry("Food", 1900.0))) }
         for (ago in 0L..14L) bob.put("/api/weights/${today.minusDays(ago)}") { setBody(70.0) }

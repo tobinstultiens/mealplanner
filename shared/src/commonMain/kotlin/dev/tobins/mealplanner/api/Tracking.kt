@@ -159,7 +159,7 @@ data class TargetSuggestion(
 /** Why a target that does not fit what was measured has no suggestion yet (issue 817). */
 @Serializable
 enum class TargetWait {
-    /** The target is new, and the days measured do not show it yet. */
+    /** The target is new, and the days measured do not show it yet: a lower or a higher one waits (issue 826). */
     NOT_IN_DIARY_YET,
 
     /** More was eaten than the target, so a lower one would not help. */
@@ -193,7 +193,7 @@ data class TargetBasis(
     val marginKcal: Int? = null,
     /** The target may be off by more than is worth changing, but within [marginKcal]: too unsure to suggest another or to say this one fits. */
     val unsure: Boolean = false,
-    /** Why a lower target waits; null when none does (issue 817). */
+    /** Why another target waits; null when none does (issue 817). */
     val wait: TargetWait? = null,
     /**
      * The lowest target advised, when it is what holds the advice: the goal asks for less, so nothing below it is suggested

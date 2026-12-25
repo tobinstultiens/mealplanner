@@ -183,6 +183,20 @@ class TargetAdviceTextTest {
         log(gaining.copy(wait = TargetWait.NOT_IN_DIARY_YET)),
     )
 
+    /** The case of issue 826: the step from 2170 to 1950 is accepted, and the card says to keep it, not to take the next one. */
+    @Test
+    fun anAcceptedStepIsKeptForNow() {
+        val profile = Profile(90.0, 180.0, 30, Sex.MALE, ActivityLevel.LIGHT, goalKgPerWeek = 0.5, kcalOverride = 1950)
+        val today = 100L
+        val advice = TargetAdvice.of(profile, (86L..99L).associateWith { 2100.0 }, (86L..100L).map { Weighing(it, 90.0) }, today, targetSetOn = today)
+        val card = TargetAdviceText.of(WeightLog(emptyList(), null, advice.suggestion, basis = advice.basis), 1950, Strings.English)
+        assertEquals(
+            "In the last 2 weeks you ate 2100 kcal a day and your weight stayed the same, so you use about 2100 kcal a day. " +
+                "Your diary does not show the new target yet." to "Keep 1950 kcal for now.",
+            card.text to card.keep,
+        )
+    }
+
     @Test
     fun waitingForWhoAteMoreSaysWhatHelps() = saysInBoth(
         "You ate more than your target; getting closer to it will help more than lowering it. Keep 2100 kcal for now.",
