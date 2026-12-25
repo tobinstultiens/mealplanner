@@ -61,6 +61,8 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.tobins.mealplanner.api.ActivityLevel
 import dev.tobins.mealplanner.api.PlanPriority
 import dev.tobins.mealplanner.api.TargetBasis
+import dev.tobins.mealplanner.api.TargetSuggestion
+import dev.tobins.mealplanner.api.TargetWait
 import dev.tobins.mealplanner.api.WeightEntry
 import dev.tobins.mealplanner.api.WeightLog
 import dev.tobins.mealplanner.api.Profile
@@ -209,6 +211,20 @@ private val targetFits = tooFewDays.copy(
     lossKgPerWeek = 0.47,
     basis = TargetBasis(fullDays = 13, fullDaysNeeded = 10, fullDayKcal = 1240, weeks = 3, eatenKcal = 2084, lossKgPerWeek = 0.47, usedKcal = 2601, marginKcal = 150),
 )
+
+/** The same weighings of who gained a little on 2200 kcal a day: the target that fits is 1600, and what was eaten holds the step back. */
+private val firstStep = tooFewDays.copy(
+    suggestion = TargetSuggestion(2100, 1950, -0.05, 0.5, fittingKcal = 1600, eatenLatelyKcal = 2200),
+    lossKgPerWeek = -0.05,
+    basis = TargetBasis(fullDays = 12, fullDaysNeeded = 10, fullDayKcal = 1240, weeks = 2, eatenKcal = 2200, lossKgPerWeek = -0.05, usedKcal = 2145, marginKcal = 160),
+)
+
+/** The same without a suggestion, as the target is new, and as more than it is eaten. */
+private val newTarget = firstStep.copy(suggestion = null, basis = firstStep.basis?.copy(wait = TargetWait.NOT_IN_DIARY_YET))
+private val ateMore = firstStep.copy(suggestion = null, basis = firstStep.basis?.copy(wait = TargetWait.EATING_MORE))
+
+/** The same weighings of an account without a profile. */
+private val noProfile = tooFewDays.copy(basis = null, profileMissing = true)
 
 /** One way of looking at a screen: light or dark, how wide the phone is, and the font scale in the settings. */
 data class Look(val dark: Boolean, val widthDp: Int, val fontScale: Float) {
@@ -1355,6 +1371,15 @@ enum class Shot(
     PROGRESS_UNSURE(heightDp = 1500, setup = { it.weights = notSure }, content = { api, _ -> ProgressScreen(api, {}, {}) }),
     PROGRESS_UNSURE_NL(dutch = true, heightDp = 1500, setup = { it.weights = notSure }, content = { api, _ -> ProgressScreen(api, {}, {}) }),
     PROGRESS_FITS(heightDp = 1500, setup = { it.weights = targetFits }, content = { api, _ -> ProgressScreen(api, {}, {}) }),
+    // A step towards the target that fits, the two reasons to wait and no profile (issue 817), in both languages.
+    PROGRESS_STEP(heightDp = 1500, setup = { it.weights = firstStep }, content = { api, _ -> ProgressScreen(api, {}, {}) }),
+    PROGRESS_STEP_NL(dutch = true, heightDp = 1500, setup = { it.weights = firstStep }, content = { api, _ -> ProgressScreen(api, {}, {}) }),
+    PROGRESS_NEW_TARGET(heightDp = 1500, setup = { it.weights = newTarget }, content = { api, _ -> ProgressScreen(api, {}, {}) }),
+    PROGRESS_NEW_TARGET_NL(dutch = true, heightDp = 1500, setup = { it.weights = newTarget }, content = { api, _ -> ProgressScreen(api, {}, {}) }),
+    PROGRESS_ATE_MORE(heightDp = 1500, setup = { it.weights = ateMore }, content = { api, _ -> ProgressScreen(api, {}, {}) }),
+    PROGRESS_ATE_MORE_NL(dutch = true, heightDp = 1500, setup = { it.weights = ateMore }, content = { api, _ -> ProgressScreen(api, {}, {}) }),
+    PROGRESS_NO_PROFILE(heightDp = 1500, setup = { it.weights = noProfile }, content = { api, _ -> ProgressScreen(api, {}, {}) }),
+    PROGRESS_NO_PROFILE_NL(dutch = true, heightDp = 1500, setup = { it.weights = noProfile }, content = { api, _ -> ProgressScreen(api, {}, {}) }),
     // After the only weigh-in was removed (issue 196): the note that the profile keeps its weight, and the undo snackbar, in both languages.
     PROGRESS_KEPT(heightDp = 360, content = { _, _ -> removedWeighIn() }),
     PROGRESS_KEPT_NL(dutch = true, heightDp = 400, content = { _, _ -> removedWeighIn() }),

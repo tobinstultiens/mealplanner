@@ -4,8 +4,7 @@ import dev.tobins.mealplanner.api.ActivityLevel
 import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.Sex
 import dev.tobins.mealplanner.api.TargetBasis
-import kotlin.math.roundToInt
-import kotlin.random.Random
+import dev.tobins.mealplanner.api.TargetWait
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -101,6 +100,44 @@ class TargetAdviceTest {
         assertEquals(listOf(2050, 2300), steps(1800, 1800.0, 1.0), "up to the 2350 that fits, within a hundred")
         // Two weeks of eating the lower target later the next step comes, as far as those two weeks allow.
         assertEquals(2100, suggested(2350, eating(2600.0, 72L..85L) + eating(2350.0, twoWeeks), balanced(uses = 2600.0) { if (it < 86) 2600.0 else 2350.0 }))
+    }
+
+    // --- What the words go by (issue 817)
+
+    @Test
+    fun aStepSaysWhatFitsAndWhatHoldsItBack() {
+        fun step(target: Int, eaten: Double, loss: Double) =
+            assertNotNull(adviceFor(target, eating(eaten), losing(loss)).suggestion).let { Triple(it.suggestedKcal, it.fittingKcal, it.eatenLatelyKcal) }
+
+        // They use 1780, so 1500 (the minimum, as 1230 is asked) fits.
+        assertEquals(Triple(1750, 1500, null), step(2000, 2000.0, -0.2), "a whole step")
+        // They use 2150, so 1600 fits, and 2200 was eaten.
+        assertEquals(Triple(1950, 1600, 2200), step(2100, 2200.0, -0.05), "no more than a step below what was eaten")
+        assertEquals(Triple(2000, null, null), step(2100, 2000.0, 0.5), "what fits")
+        assertEquals(Triple(2250, 2350, null), step(2000, 1800.0, 1.0), "a step up")
+    }
+
+    @Test
+    fun aLowerTargetThatWaitsSaysWhy() {
+        // Used 2150 with 2200 eaten: 1600 fits, and at 1950 no lower one is suggested.
+        fun wait(setOn: Long?, eatenSince: Double = 2200.0): TargetWait? {
+            val eaten = eating(2200.0) + eating(eatenSince, (setOn ?: today) + 1 until today)
+            val advice = TargetAdvice.of(profile.copy(kcalOverride = 1950), eaten, balanced(2150.0) { eaten[it] ?: 2200.0 }, today, setOn)
+            assertNull(advice.suggestion)
+            return advice.basis.wait
+        }
+        assertEquals(TargetWait.EATING_MORE, wait(null), "not known to be new")
+        assertEquals(TargetWait.NOT_IN_DIARY_YET, wait(today), "set today")
+        assertEquals(TargetWait.NOT_IN_DIARY_YET, wait(today - 3, eatenSince = 1950.0), "followed since, not yet on average")
+        assertEquals(TargetWait.EATING_MORE, wait(today - 3, eatenSince = 2200.0), "not followed since")
+        assertEquals(TargetWait.EATING_MORE, wait(today - 14), "two weeks on, all that was measured is after it")
+        assertNull(adviceFor(2000, eating(2000.0), losing(0.5)).basis.wait, "a target that fits waits for nothing")
+    }
+
+    @Test
+    fun theMinimumIsNamedWhenTheGoalAsksForLess() {
+        assertEquals(1500, adviceFor(1500, eating(1500.0), losing(0.0)).basis.minimumKcal)
+        assertNull(adviceFor(2000, eating(2000.0), losing(0.5)).basis.minimumKcal)
     }
 
     // --- Which days count
@@ -260,113 +297,5 @@ class TargetAdviceTest {
         // Two weeks of weighing by who jumps a lot: a whole step could hide in the margin, so nothing is said to fit.
         val jumping = losing(0.5, 86L..100L).map { it.copy(kg = it.kg + if (it.day % 2 == 0L) 0.6 else -0.6) }
         assertTrue(adviceFor(2040, eating(2000.0), jumping).let { it.suggestion == null && it.basis.unsure })
-    }
-
-    // --- Made-up people (issue 800)
-
-    /**
-     * A made-up person: what they [eats] and [uses] on each day, give or take 200 kcal, which days they logged (nine in ten,
-     * from day [logsFrom] on), and their weight each morning, which jumps by [noiseKg] with the water in the body (one
-     * standard deviation).
-     */
-    private inner class Person(
-        random: Random, days: Int, noiseKg: Double, logsFrom: Int = 0, uses: (Int) -> Double = { 2500.0 }, eats: (Int) -> Double,
-    ) {
-        private val eaten = HashMap<Long, Double>()
-        private val weighings = mutableListOf<Weighing>()
-
-        init {
-            var kg = 90.0
-            for (day in 0..days) {
-                weighings += Weighing(day.toLong(), ((kg + noiseKg * gaussian(random)) * 10).roundToInt() / 10.0)
-                val kcal = eats(day) + 200 * gaussian(random)
-                if (random.nextDouble() < 0.9 && day >= logsFrom) eaten[day.toLong()] = kcal
-                kg += (kcal - uses(day)) / 7700
-            }
-        }
-
-        /** The change suggested to them on the morning of [day] with [target] in use; 0 for none. */
-        fun change(day: Int, target: Int): Int =
-            suggested(target, eaten, weighings.filter { it.day <= day }, today = day.toLong())?.minus(target) ?: 0
-
-        private fun gaussian(random: Random): Double {
-            var sum = -6.0
-            repeat(12) { sum += random.nextDouble() }
-            return sum
-        }
-    }
-
-    /** [PEOPLE] of them for each noise, the same ones every time. */
-    private fun forEachNoise(make: (Random, Double) -> Person, check: (List<Person>, String) -> Unit) {
-        for (noiseKg in listOf(0.3, 0.5, 1.0)) check(Random(800).let { random -> List(PEOPLE) { make(random, noiseKg) } }, "$noiseKg kg of noise")
-    }
-
-    private fun share(people: List<Person>, holds: (Person) -> Boolean) = people.count(holds) / PEOPLE.toDouble()
-
-    private fun assertFewToldWrong(people: List<Person>, days: List<Int>, case: String, most: Double = 0.15) {
-        for (day in days) {
-            val told = share(people) { it.change(day, target = 1950) != 0 }
-            assertTrue(told <= most, "$told told wrong on day $day, $case")
-        }
-    }
-
-    /**
-     * Who uses 2500 kcal and wants to lose half a kg a week needs 1950. Eating that with it as the target, few are told
-     * otherwise on any one day: after the first two weeks, three, four or eight, however much their weight jumps.
-     */
-    @Test
-    fun aRightTargetIsRarelyCalledWrong() = forEachNoise({ random, noise -> Person(random, 56, noise) { 1950.0 } }) { people, noise ->
-        assertFewToldWrong(people, listOf(14, 21, 28, 56), noise)
-    }
-
-    /** Nor are those who began to eat the right target on day 30, whatever they ate [before] and whether they logged it. */
-    private fun assertFewToldWrongAfter(before: Double) {
-        for (logsFrom in listOf(0, 30)) {
-            forEachNoise({ random, noise -> Person(random, 65, noise, logsFrom) { if (it < 30) before else 1950.0 } }) { people, noise ->
-                assertFewToldWrong(people, listOf(44, 47, 51, 58, 65), "after $before logged from day $logsFrom, $noise")
-            }
-        }
-    }
-
-    @Test
-    fun whoJustTookALowerTargetIsRarelyToldAnother() = assertFewToldWrongAfter(2200.0)
-
-    @Test
-    fun whoJustBeganToLoseWeightIsRarelyToldAnother() = assertFewToldWrongAfter(2500.0)
-
-    @Test
-    fun whoJustStoppedGainingIsRarelyToldAnother() = assertFewToldWrongAfter(2800.0)
-
-    /**
-     * What four weeks cost: they run behind when the use itself changes, here by 100 kcal in that time, by about half of it. The
-     * margin covers that but for the steadiest weights, of whom some 16 in a hundred are told another target instead of 6.
-     */
-    @Test
-    fun aUseThatChangesSlowlyMovesTheAnswerLittle() {
-        for (change in listOf(-100, 100)) {
-            forEachNoise({ random, noise -> Person(random, 56, noise, uses = { 2500.0 - change * (56 - it) / 28.0 }) { 1950.0 } }) { people, noise ->
-                assertFewToldWrong(people, listOf(56), "the use changing by $change, $noise", most = 0.2)
-            }
-        }
-    }
-
-    /** With [target], 350 kcal too high or too low, most are told so within four weeks, and hardly anyone the wrong way. */
-    private fun assertMostToldRight(target: Int) = forEachNoise({ random, noise -> Person(random, 28, noise) { target.toDouble() } }) { people, noise ->
-        val right = if (target > 1950) -1 else 1
-        val changes = people.map { person -> (14..28).map { person.change(it, target) * right } }
-        val found = changes.count { days -> days.any { it > 0 } } / PEOPLE.toDouble()
-        val wrong = changes.count { days -> days.any { it < 0 } } / PEOPLE.toDouble()
-        assertTrue(found > 0.5 && wrong < 0.05, "$found found and $wrong told the wrong way, from $target, $noise")
-    }
-
-    @Test
-    fun aTargetFarTooHighIsFoundWithinFourWeeks() = assertMostToldRight(2300)
-
-    @Test
-    fun aTargetFarTooLowIsFoundWithinFourWeeks() = assertMostToldRight(1600)
-
-    private companion object {
-        /** Enough to tell 5 told wrong in a hundred from 15, and few enough for the browser, where a test may take two seconds. */
-        const val PEOPLE = 200
     }
 }

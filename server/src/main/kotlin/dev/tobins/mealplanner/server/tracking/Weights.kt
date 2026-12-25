@@ -23,7 +23,7 @@ class Weights(private val store: TrackingStore, private val profiles: Profiles, 
         val weighings = entries.map { Weighing(LocalDate.parse(it.date).toEpochDay(), it.kg) }
         val loss = TargetAdvice.lossPerWeek(weighings, day.toEpochDay())
         val profile = profiles.profile()
-        val advice = profile?.let { TargetAdvice.of(it, eatenBefore(day), weighings, day.toEpochDay()) }
+        val advice = profile?.let { TargetAdvice.of(it, eatenBefore(day), weighings, day.toEpochDay(), profiles.targetSetOn()?.toEpochDay()) }
         // An app up to v0.1.24 says "on your goal, keep the target" to a rate without a suggestion: it gets one only when that is so.
         val onGoal = loss != null && advice?.basis?.usedKcal != null && !advice.basis.unsure && TargetAdvice.isOnGoal(profile, loss)
         return WeightLog(
@@ -32,6 +32,7 @@ class Weights(private val store: TrackingStore, private val profiles: Profiles, 
             suggestion = advice?.suggestion,
             lossKgPerWeek = loss,
             basis = advice?.basis,
+            profileMissing = profile == null,
         )
     }
 
@@ -82,6 +83,6 @@ class Weights(private val store: TrackingStore, private val profiles: Profiles, 
     /** Makes the newest weighing the profile's weight, when there is one and a profile. */
     private fun followNewestWeighing() {
         val newest = store.weighings().lastOrNull() ?: return
-        profiles.profile()?.takeIf { it.weightKg != newest.kg }?.let { profiles.save(it.copy(weightKg = newest.kg)) }
+        profiles.followWeight(newest.kg)
     }
 }

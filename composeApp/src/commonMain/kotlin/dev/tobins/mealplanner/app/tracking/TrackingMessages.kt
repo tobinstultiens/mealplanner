@@ -77,6 +77,34 @@ enum class TrackingMsg(override val english: String, override val dutch: String)
         "Dat kan er {0} kcal naast zitten: niet zeker genoeg om je doel te veranderen.",
     ),
     KEEP_FOR_NOW("Keep {0} kcal for now.", "Houd voorlopig {0} kcal aan."),
+    // A step towards the target that fits (issue 817): {0} is that target, {1} the step and {2} the target now; one of the
+    // reasons ends the sentence, {0} of which is the most a step can be and {1} what was eaten a day.
+    STEP_TOWARDS("A step towards about {0}: {1} kcal instead of {2}", "Een stap richting ongeveer {0}: {1} kcal in plaats van {2}"),
+    STEP_TO_MINIMUM(
+        "A step towards {0} kcal, the lowest the app advises: {1} instead of {2}",
+        "Een stap richting {0} kcal, het laagste dat de app aanraadt: {1} in plaats van {2}",
+    ),
+    STEP_AT_MOST(", as one change is at most {0} kcal.", ", want je doel verandert hooguit {0} kcal per keer."),
+    STEP_NEAR_EATEN(", at most {0} below what you ate.", ", hooguit {0} onder wat je at."),
+    STEP_NEAR_EATEN_LATELY(
+        ", at most {0} below the {1} a day you ate in the last two weeks.",
+        ", hooguit {0} onder de {1} per dag die je de afgelopen twee weken at.",
+    ),
+    TARGET_AT_MINIMUM(
+        "A target of {0} kcal, the lowest the app advises, fits your goal better than {1}.",
+        "Een caloriedoel van {0} kcal, het laagste dat de app aanraadt, past beter bij wat je wilt bereiken dan {1}.",
+    ),
+    WAIT_FOR_DIARY("Your diary does not show the new target yet.", "Je dagboek laat je nieuwe doel nog niet zien."),
+    WAIT_EATING_MORE(
+        "You ate more than your target; getting closer to it will help more than lowering it.",
+        "Je at meer dan je doel; er dichterbij komen helpt meer dan het verlagen.",
+    ),
+    NOTHING_BELOW("The app advises no target below {0} kcal.", "De app raadt geen doel onder {0} kcal aan."),
+    FILL_IN_PROFILE("Fill in your profile", "Vul je profiel in"),
+    ADVICE_NEEDS_PROFILE(
+        "Fill in your profile below to get advice on your calorie target.",
+        "Vul hieronder je profiel in om advies over je caloriedoel te krijgen.",
+    ),
     FOOD_MISSING(
         "{0} of the {1} full days needed for advice are logged in the last two weeks. A day counts from {2} kcal, once it is over.",
         "{0} van de {1} volle dagen die nodig zijn voor advies zijn gelogd in de afgelopen twee weken. Een dag telt mee vanaf {2} kcal, als hij voorbij is.",

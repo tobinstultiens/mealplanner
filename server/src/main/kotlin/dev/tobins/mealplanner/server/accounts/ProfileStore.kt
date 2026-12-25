@@ -4,6 +4,7 @@ import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.server.db.Database
 import dev.tobins.mealplanner.server.writing
 import kotlinx.serialization.json.Json
+import java.time.LocalDate
 
 /**
  * What [Profiles] reads and writes in the database for one account: its profile, stored as one JSON value among the
@@ -29,7 +30,13 @@ class ProfileStore(private val db: Database, private val userId: Long) {
 
     fun save(profile: Profile) = db.userQueries.upsertUserMeta(userId, KEY, json.encodeToString(profile))
 
+    fun targetSetOn(): LocalDate? =
+        db.userQueries.selectUserMeta(userId, TARGET_SET_KEY).executeAsOneOrNull()?.let(LocalDate::parse)
+
+    fun saveTargetSetOn(day: LocalDate) = db.userQueries.upsertUserMeta(userId, TARGET_SET_KEY, day.toString())
+
     private companion object {
         const val KEY = "profile"
+        const val TARGET_SET_KEY = "kcalTargetSetOn"
     }
 }

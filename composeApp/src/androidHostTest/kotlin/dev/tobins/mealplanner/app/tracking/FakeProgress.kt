@@ -21,7 +21,7 @@ internal fun FakeBackend.diaryWeekRoute(date: String): String {
         val logged = diaryWeekLogged.getOrNull(offset)
         DiaryWeekDay(plusDays(monday, offset), logged?.let { 3 } ?: 0, logged ?: DiaryTotals())
     }
-    return json.encodeToString(DiaryWeek(monday, targets.copy(fibreG = 30), days))
+    return json.encodeToString(DiaryWeek(monday, targets.copy(fibreG = 30).takeUnless { weights.profileMissing }, days))
 }
 
 /** What the fake diary holds for Monday to Sunday: kcal, protein and fibre of the days with entries, null for a day without. */

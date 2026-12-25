@@ -144,7 +144,27 @@ data class TargetSuggestion(
     /** Loss per week over the weeks measured ([TargetBasis.weeks]); negative when gaining. */
     val actualKgPerWeek: Double,
     val goalKgPerWeek: Double,
+    /**
+     * The target that fits, when [suggestedKcal] is only a step on the way there (issue 817). Null when it is that target,
+     * or from a server before issue 817.
+     */
+    val fittingKcal: Int? = null,
+    /**
+     * What was eaten a day in the last two weeks, when that is why the step is no bigger: a lower target stays close to it.
+     * Null when the step is as big as one change can be, or is none.
+     */
+    val eatenLatelyKcal: Int? = null,
 )
+
+/** Why a target that does not fit what was measured has no suggestion yet (issue 817). */
+@Serializable
+enum class TargetWait {
+    /** The target is new, and the days measured do not show it yet. */
+    NOT_IN_DIARY_YET,
+
+    /** More was eaten than the target, so a lower one would not help. */
+    EATING_MORE,
+}
 
 /**
  * What the advice on the calorie target rests on (issue 800): the last [weeks] of the diary and of the weighings. With
@@ -173,6 +193,10 @@ data class TargetBasis(
     val marginKcal: Int? = null,
     /** The target may be off by more than is worth changing, but within [marginKcal]: too unsure to suggest another or to say this one fits. */
     val unsure: Boolean = false,
+    /** Why a lower target waits; null when none does (issue 817). */
+    val wait: TargetWait? = null,
+    /** The lowest target advised, when the goal asks for less than that: nothing below it is suggested (issue 817). */
+    val minimumKcal: Int? = null,
 )
 
 @Serializable
@@ -192,4 +216,6 @@ data class WeightLog(
     val lossKgPerWeek: Double? = null,
     /** What the advice on the target rests on; null without a profile, or from a server before issue 800. */
     val basis: TargetBasis? = null,
+    /** There is no profile, which any advice on the target needs; false from a server before issue 817. */
+    val profileMissing: Boolean = false,
 )

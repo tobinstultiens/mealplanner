@@ -3,6 +3,7 @@ package dev.tobins.mealplanner.tracking
 import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.TargetBasis
 import dev.tobins.mealplanner.api.TargetSuggestion
+import dev.tobins.mealplanner.api.TargetWait
 import dev.tobins.mealplanner.targets.TargetCalculator
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -36,7 +37,7 @@ object TargetAdvice {
     private const val WEEK = 7
 
     /** The most the target goes up or down at a time. */
-    private const val MAX_STEP_KCAL = 250
+    const val MAX_STEP_KCAL = 250
 
     /** A smaller change than this is not worth making, however sure the measurement is. */
     private const val MIN_CHANGE_KCAL = 100
@@ -44,7 +45,7 @@ object TargetAdvice {
     /**
      * How many standard errors off the use may be: a smaller change than that is not suggested. Two leave a right
      * target alone on some 93 days of a hundred, however much the weight jumps, and still find one that is 350 kcal off within
-     * four weeks for most people (`TargetAdviceTest`).
+     * four weeks for most people (`TargetAdviceSimulationTest`).
      */
     private const val STANDARD_ERRORS = 2.0
 
@@ -60,8 +61,11 @@ object TargetAdvice {
     /** What the last weeks say of the target: what that rests on, and another target if there is one to suggest. */
     data class Advice(val basis: TargetBasis, val suggestion: TargetSuggestion?)
 
-    /** What was eaten and used a day over the same days, and the standard error of the use: how far off it typically is. */
-    private class Measured(val eatenKcal: Double, val usedKcal: Double, val errorKcal: Double)
+    /**
+     * What was eaten and used a day over the same days, what was eaten a day in the last two weeks of them, and the standard
+     * error of the use: how far off it typically is.
+     */
+    private class Measured(val eatenKcal: Double, val eatenLatelyKcal: Double, val usedKcal: Double, val errorKcal: Double)
 
     /**
      * What the weight lost a week over the last two weeks, negative when it gained: the straight line that fits the weighings
@@ -79,9 +83,10 @@ object TargetAdvice {
     /**
      * What the weeks before [today] say of the target of [profile]. [eatenByDay] is the kcal of each day of the diary that
      * has entries; an entry without known calories adds nothing to its day, as everywhere in the diary. A day is full from
-     * half of the calories the formula says keep the weight: less is a day that was logged in part.
+     * half of the calories the formula says keep the weight: less is a day that was logged in part. [targetSetOn] is the
+     * day the calorie target was last set by hand or from a suggestion, null when that is not known.
      */
-    fun of(profile: Profile, eatenByDay: Map<Long, Double>, weighings: List<Weighing>, today: Long): Advice {
+    fun of(profile: Profile, eatenByDay: Map<Long, Double>, weighings: List<Weighing>, today: Long, targetSetOn: Long? = null): Advice {
         val fullDayKcal = ceil(TargetCalculator.maintenanceKcal(profile) / 2.0).toInt()
         val full = eatenByDay.filter { (day, kcal) -> day < today && kcal >= fullDayKcal }
         val lately = full.filterKeys { it >= today - PERIOD_DAYS }
@@ -100,9 +105,17 @@ object TargetAdvice {
 
         val current = TargetCalculator.targets(profile).kcal
         val margin = STANDARD_ERRORS * measured.errorKcal
-        val fitting = max(measured.usedKcal - kcalPerDay(profile.goalKgPerWeek), TargetCalculator.minimumKcal(profile.sex).toDouble())
+        val wanted = measured.usedKcal - kcalPerDay(profile.goalKgPerWeek)
+        val minimum = TargetCalculator.minimumKcal(profile.sex)
+        val fitting = max(wanted, minimum.toDouble())
         val off = abs(fitting - current)
         val sure = off >= margin
+        val towards = (fitting / STEP_KCAL).roundToInt() * STEP_KCAL
+        // The figure the card shows for these two weeks, days not logged guessed, so that a step held by it adds up.
+        val eatenLately = measured.eatenLatelyKcal
+        val step = step(current, towards, eatenLately, profile).takeIf { sure && abs(it - current) >= MIN_CHANGE_KCAL }
+        // Only what was eaten can hold back a lower target that is worth it and sure.
+        val held = sure && step == null && current - towards >= MIN_CHANGE_KCAL
         return Advice(
             counted.copy(
                 weeks = weeks,
@@ -112,10 +125,31 @@ object TargetAdvice {
                 marginKcal = margin.roundToInt(),
                 // Unsure when a change worth making is lost in the margin, or when even a whole step would be.
                 unsure = !sure && (off >= MIN_CHANGE_KCAL || margin > MAX_STEP_KCAL),
+                wait = if (held) waitReason(current, full, targetSetOn, today) else null,
+                minimumKcal = minimum.takeIf { wanted < it },
             ),
-            step(current, fitting, lately.values.average(), profile).takeIf { sure && abs(it - current) >= MIN_CHANGE_KCAL }
-                ?.let { TargetSuggestion(current, it, loss, profile.goalKgPerWeek) },
+            step?.let {
+                TargetSuggestion(
+                    current, it, loss, profile.goalKgPerWeek,
+                    fittingKcal = towards.takeIf { _ -> it != towards },
+                    eatenLatelyKcal = eatenLately.roundToInt().takeIf { _ -> it != towards && towards < current && eatenLately > current },
+                )
+            },
         )
+    }
+
+    /**
+     * Why a lower target waits. A target set within the last two weeks is not yet in what was measured, unless the days
+     * since were eaten over it as well: by as much as holds back a lower one.
+     */
+    private fun waitReason(current: Int, full: Map<Long, Double>, targetSetOn: Long?, today: Long): TargetWait {
+        if (targetSetOn == null || targetSetOn <= today - PERIOD_DAYS) return TargetWait.EATING_MORE
+        val since = full.filterKeys { it > targetSetOn }.values
+        return if (since.isEmpty() || since.average() <= current + MAX_STEP_KCAL - MIN_CHANGE_KCAL) {
+            TargetWait.NOT_IN_DIARY_YET
+        } else {
+            TargetWait.EATING_MORE
+        }
     }
 
     /**
@@ -164,7 +198,7 @@ object TargetAdvice {
         // A day's kcal is in every weighing after it, so it has their shares in the slope.
         val guessed = days.indices.filter { days[it] !in full }
             .sumOf { index -> guess[index] * square(period.indices.filter { period[it].day > days[index] }.sumOf { shares[it] }) }
-        return Measured(eaten.average(), -slope * TargetCalculator.KCAL_PER_KG, hypot(weighingError, sqrt(guessed * daySpread)))
+        return Measured(eaten.average(), eaten.takeLast(PERIOD_DAYS).average(), -slope * TargetCalculator.KCAL_PER_KG, hypot(weighingError, sqrt(guessed * daySpread)))
     }
 
     /** What each of the weighings adds to the slope (a day) of the straight line closest to them, for each unit of its value. */
@@ -175,15 +209,14 @@ object TargetAdvice {
     }
 
     /**
-     * The target one step from [current] towards the [fitting] one: at most [MAX_STEP_KCAL], never past what was measured
-     * and never below the minimum for the profile.
+     * The target one step from [current] towards the [measured] one, which is the one that fits in whole fifties: at most
+     * [MAX_STEP_KCAL], never past what was measured and never below the minimum for the profile.
      *
      * A lower one is also no more than [MAX_STEP_KCAL] below what was [eaten] in the last two weeks. Who ate well over the
      * target is not helped by a lower one, and who just took a lower one gets the next step once the diary shows it is
      * followed, instead of being walked down in one evening by the same weeks.
      */
-    private fun step(current: Int, fitting: Double, eaten: Double, profile: Profile): Int {
-        val measured = (fitting / STEP_KCAL).roundToInt() * STEP_KCAL
+    private fun step(current: Int, measured: Int, eaten: Double, profile: Profile): Int {
         // The limits are rounded towards the target in use, so that a whole fifty never goes past them.
         val stepped = if (measured < current) {
             val lowest = max(current.toDouble(), eaten) - MAX_STEP_KCAL
