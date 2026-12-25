@@ -754,6 +754,7 @@ figure for that part:
 - the store of that saving counts only for one of the account's stores that was recorded in the price history with an
   offer for the row's ingredient valid from a day before to a day after the tick's day; otherwise the saving is kept
   without a store. It counts only with a saving above 0, and another account's stores never count;
+- a row ticked again never remembers less than it did;
 - a tick that is there already stays as it is, but for one ticked again, so of two phones ticking the same row the first one to arrive decides,
   and each account's ticks are its own.
 

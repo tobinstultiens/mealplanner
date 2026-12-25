@@ -62,8 +62,8 @@ class WeekShoppingView(
     private val compareWords: () -> Map<Long, String> = { emptyMap() },
 ) {
     /**
-     * A row of the list: [item] says it with its amounts, recipes, tick and regular price, which a tick remembers and a
-     * late tick is bounded by ([Ticking.insertTick]); with the [offer] it shows, what that
+     * A row of the list: [item] says it with its amounts, recipes, tick and regular price, which a tick remembers and what
+     * the phone showed is bounded by ([Ticking.insertTick]); with the [offer] it shows, what that
      * saves on it ([saving]), the [store] whose group it is in, whether no pick needs it any more ([noLongerNeeded]),
      * the [product] the account takes for its food, the packs to [pickUp] for it ([packsToPickUp]),
      * what its amounts share ([measure]), what it takes of a pack sold by volume ([neededMillilitres]), whether it is probably at home ([atHome]), and whether it would be, or

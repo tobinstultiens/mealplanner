@@ -82,8 +82,8 @@ class ShoppingCache(private val storage: SettingsStorage) {
      * Records a tick before it is sent, so it survives the app being closed or the connection
      * dropping. Only over a stored list: every list the user can tick was stored first, and after
      * [clear] (logging out) nothing of the previous account may be written back. Ticking off a row of what
-     * the picks need records what the row shows on [today] too ([shown]), with the offer's saving: a tick sent late
-     * has the offer's end behind it, and the server could no longer tell what it saved.
+     * the picks need records what the row shows on [today] too ([shown]), with the offer's saving: the
+     * row may need more by the time the tick arrives, and one sent late may have the offer's end behind it.
      */
     fun choose(weekStart: String, key: String, checked: Boolean, today: String = todayIso()) {
         val entry = entry(weekStart) ?: return

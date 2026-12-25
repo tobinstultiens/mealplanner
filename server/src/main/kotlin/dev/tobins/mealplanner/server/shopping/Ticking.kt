@@ -26,12 +26,14 @@ class Ticking(
      * ([gramsFor], [piecesFor], [savingFor]); the row's name is always the server's. Without a row it remembers nothing.
      *
      * With [again] the tick takes the place of an earlier one, which [row] still says ([ShoppingItem.boughtGrams]): the rest
-     * is bought too, so it keeps what the earlier one saved and adds what is saved on the rest.
+     * is bought too, so it keeps what the earlier one saved and adds what is saved on the rest. It never remembers less than
+     * the earlier one, as when a phone sends what it showed before the row was ticked elsewhere for more.
      */
     internal fun insertTick(start: LocalDate, key: ShoppingKey, row: WeekShoppingView.ListedRow?, shown: ShoppingCheck.Shown?, again: Boolean = false) {
         val item = row?.item
-        val grams = item?.let { shown?.gramsFor(it) ?: it.grams ?: it.knownGrams }
-        val pieces = item?.let { shown?.piecesFor(it) ?: it.pieces }
+        val earlier = item?.takeIf { again }
+        val grams = mostOf(item?.let { shown?.gramsFor(it) ?: it.grams ?: it.knownGrams }, earlier?.boughtGrams)
+        val pieces = mostOf(item?.let { shown?.piecesFor(it) ?: it.pieces }, earlier?.boughtPieces)
         val saving = row?.let {
             val kept = it.item.share(grams, pieces) ?: 1.0
             val before = if (again) it.item.share(it.item.boughtGrams, it.item.boughtPieces) else null
@@ -55,6 +57,8 @@ class Ticking(
 
     /** What [rest] saves with what the row's earlier tick saved, under the store of the rest's offer when that saves anything. */
     private fun ShoppingItem.withEarlier(rest: Saving): Saving = Saving((boughtSaving ?: 0.0) + rest.euros, if (rest.euros > 0) rest.store else boughtOfferStore)
+
+    private fun mostOf(now: Double?, earlier: Double?): Double? = listOfNotNull(now, earlier).maxOrNull()
 
     /** What share [grams], else [pieces], is of what the row says now; null when neither can be told. */
     private fun ShoppingItem.share(grams: Double?, pieces: Double?): Double? {

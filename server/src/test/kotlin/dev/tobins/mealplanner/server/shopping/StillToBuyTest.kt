@@ -168,6 +168,29 @@ class StillToBuyTest {
         assertRest(null, beef())
     }
 
+    /** A phone that ticked the row offline at an older, smaller amount, and has the newer list when that goes out. */
+    @Test
+    fun tickingTheRestNeverRemembersLessThanWasBought() = testApplication {
+        pickServer()
+        val http = pickClient("alice")
+        val kitchen = http.pickKitchen()
+        val eggs = http.food("Egg")
+        val dish = http.newRecipe("Dish", 1, "200 | g | beef\n2 | egg |")
+        http.pick(dish.id, 2)
+        for (id in listOf(kitchen.beef.id, eggs.id)) http.tick("i$id")
+        http.pick(dish.id, 4)
+        suspend fun again(id: Long, shown: ShoppingCheck.Shown): ShoppingRow =
+            answer(http.put("/api/shopping/$PICK_WEEK/again") { setBody(ShoppingRowKey("i$id", shown)) }, HttpStatusCode.OK)
+                .body<WeekShopping>().groups.flatMap { it.rows }.single { it.key == "i$id" }
+
+        val beef = again(kitchen.beef.id, ShoppingCheck.Shown(grams = 100.0))
+        assertEquals(400.0 to 2.0, beef.boughtGrams to rounded(beef.boughtSaving), "nor a saving on what was not bought")
+        val egg = again(eggs.id, ShoppingCheck.Shown(pieces = 1.0))
+        assertEquals(4.0, egg.boughtPieces)
+        assertRest(ShoppingRest(pieces = 4.0), egg)
+        assertEquals(6.0, again(eggs.id, ShoppingCheck.Shown(pieces = 6.0)).boughtPieces, "more than before counts")
+    }
+
     private fun Database.price(name: String, pack: String) =
         priceQueries.upsertPrice(name, "AH", "AH $name", pack, 2.5, 10.0, "2026-11-15T00:00:00Z", null, null, null)
 

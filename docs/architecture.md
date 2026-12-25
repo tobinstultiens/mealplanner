@@ -129,7 +129,7 @@ The shopping list (`shopping`), as its classes came out of `ShoppingListReposito
 | `ChosenProducts` | The products the account takes for its foods (issue 711): one per food, of those the comparison stored, kept every week; brings a choice's copy up to date as the list shows it; what a row costs at its product (`ChosenProduct.on`) |
 | `AlwaysChoices` | The foods the account always has at home or always buys (issue 784), kept every week and apart from the ingredient; an ingredient marked as a staple is always at home while nothing is set for it |
 | `EatenOften` | What the account eats often (issue 475): the foods the diary has on at least 8 of the last 30 days, suggested to stock up on when the list of the picks has an offer for them and no row |
-| `Ticking` | What a tick remembers of its row: what the row said and what its offer saved, or for a tick sent late what the phone showed, within bounds (`LateTick.kt`) |
+| `Ticking` | What a tick remembers of its row: what the phone showed of it as it was ticked, within bounds (`LateTick.kt`), else what the row says; and what its offer saved, by the phone only for a tick of an earlier day |
 | `OwnItems` | Adds an own item, ticks it off as bought in a week, deletes it |
 | `ShopChoice` | The stores the account shops at, which every feature's offers go by: at least one, or all of them |
 | `ShoppingScope` | Builds these classes for one account on its store, as they call each other; `UserScope` builds it |

@@ -1632,7 +1632,7 @@ follows the product, also when another product would be cheaper.
   chosen product is not known. Its price is the product's regular price; the store's `promotion` is named, not counted.
   So the groups' and the list's `saving` leave out the offers of foods with a chosen product, and `productsPrice` of a
   group and of the list adds up the `price` of their rows with a chosen product, ticked ones too, as the savings do. The
-  other rows have no price on the list, so it is not what the whole list costs. A tick sent late is bounded by the
+  other rows have no price on the list, so it is not what the whole list costs. The saving a phone sends with a tick is bounded by the
   chosen product's price.
 - The price is the stored product's while the stored products hold it: each fetch of a word that lists it (a person's or
   the night's) writes its price, and `priceKnownAt` is the latest such fetch, or the fetch of its values when that came
