@@ -1465,9 +1465,9 @@ A row with a taken product is named by the product, with how many of its packs t
 its need the same way. Loose fruit and vegetables counted in whole ones always say their pieces there ("2 needed"). Where
 the packs could not be counted, the need is what a row without a pack says: the rounded weight or the count.
 
-A bought row no pick needs says what was bought. A food under "Probably at home" says its small exact amount, in what
-its row would say once on the list: its parts ("2 cloves"), its containers when no pack stands for them, the volume of a
-drink or of a pack sold by it ("15 ml"), else as the recipes have it ("2 g").
+A bought row no pick needs says what was bought. A food under "Probably at home" says its small exact amount, in the
+measure its row would have on the list, where it is rounded up as every row is: its parts ("2 cloves"), its containers
+when no pack stands for them, the volume of a drink or of a pack sold by it ("15 ml"), else as the recipes have it ("2 g").
 
 #### A ticked row that needs more
 

@@ -716,7 +716,7 @@ enum class Shot(
     ),
     SHOPPING_ALWAYS_SHEET(content = { _, _ -> alwaysSheet() }),
     SHOPPING_ALWAYS_SHEET_NL(dutch = true, content = { _, _ -> alwaysSheet() }),
-    SHOPPING_ALWAYS_SHEET_NL_X2(dutch = true, fontScale = 2.0f, heightDp = 1000, content = { _, _ -> alwaysSheet() }),
+    SHOPPING_ALWAYS_SHEET_NL_X2(dutch = true, fontScale = 2.0f, heightDp = 1150, content = { _, _ -> alwaysSheet() }),
     SHOPPING_ALWAYS_SHEET_AT_HOME(content = { _, _ -> alwaysSheet(sugarAtHome) }),
     SHOPPING_ALWAYS_SHEET_AT_HOME_NL(dutch = true, content = { _, _ -> alwaysSheet(sugarAtHome) }),
     SHOPPING_ALWAYS_SHEET_LONG_NL(dutch = true, heightDp = 800, content = { _, _ -> alwaysSheet(sugarAtHome.copy(name = longFood.name)) }),
@@ -741,7 +741,7 @@ enum class Shot(
     SHOPPING_WHICH_FOOD_SHEET_FAILED(content = { _, _ -> foodChoice(foods = Load.Failed("The server is busy", 503)) }),
     SHOPPING_WHICH_FOOD_CHOSEN(content = { _, _ -> foodChoice(chosen = mayoFoods.last()) }),
     SHOPPING_WHICH_FOOD_CHOSEN_NL(dutch = true, content = { _, _ -> foodChoice(chosen = mayoFoods.last()) }),
-    SHOPPING_WHICH_FOOD_CHOSEN_LONG_NL_X2(dutch = true, fontScale = 2.0f, heightDp = 1100, content = { _, _ -> foodChoice(chosen = longFood, row = longRow) }),
+    SHOPPING_WHICH_FOOD_CHOSEN_LONG_NL_X2(dutch = true, fontScale = 2.0f, heightDp = 1200, content = { _, _ -> foodChoice(chosen = longFood, row = longRow) }),
     SHOPPING_WHICH_FOOD_DONE(
         heightDp = 1950, setup = ::lightMayo,
         taps = listOf("Which food is this?" to "Likely", "Mayonnaise" to "Choose this food", "Choose this food" to "Counts as Mayonnaise"),
