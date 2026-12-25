@@ -562,7 +562,7 @@ private fun FoodAtHome(food: ShoppingRow, session: ShoppingSession, onSet: (Long
                     Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(onClickLabel = t(ShoppingMsg.ALWAYS_SET), role = Role.Button) { onSet(id) },
                     verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                 ) {
-                    Text(food.nameWithLittle(t.locale), style = text(15, FontWeight.Medium))
+                    Text(food.nameWithLittle(t), style = text(15, FontWeight.Medium))
                     food.alwaysText(t)?.let { AlwaysLine(it) }
                 }
                 if (narrow) add()

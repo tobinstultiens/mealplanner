@@ -1431,8 +1431,9 @@ so do what a tick keeps and what an offer saves.
   `carton`, `tube`; English and Dutch ways of writing one are the same, `shared`, `shopping/BuyingUnit.kt`), a count in a
   word that is none of these, as the recipe writes it (`asWritten`: "2 florps"), or `ml` when every line measures by volume (spoons and cups too). None as soon
   as one line differs or has no amount, and none in the meat and fish sections. `drink` is true for a volume in the drinks
-  section, and in the dairy section for a food with a label giving its values per 100 ml: NEVO gives milk per 100 g, which
-  does not say that it pours. It changes nothing in how a line is read, weighed or priced.
+  section, and in the dairy section for a food that pours (`Pouring.kt`): one with values per 100 ml; else one with a
+  density of 1 g/ml or more (milk, cream, yoghurt; butter, flour and cheese weigh less); and without a density one of
+  NEVO's milk and milk products. It changes nothing in how a line is read, weighed or priced.
   A count that could not be weighed in a word that is not the food itself is in `otherAmounts` ("2 handvol") and not in
   `ownPieces`.
 
@@ -1447,8 +1448,9 @@ The app words a row by the first of these that holds (the rounding and the rule 
 1. Loose fruit and vegetables counted bare say their pieces alone, rounded up: "Onion, 2".
 2. A row with a pack says the packs: "Butter, 1 × 250 g". A pack of one piece ("per stuk") is the count alone, and a size
    that counts several itself stands apart: "2 × (3 x 7 g)".
-3. Else a count of a container or part in the app's language (a word nobody knows as written), rounded up: "Sweetcorn (canned), 1 can". Else a drink's
-   volume, rounded up by the steps of a weight below, from 1000 ml in l: "Red wine, 150 ml".
+3. Else a count of a container or part in the app's language (a word nobody knows as written), rounded up: "Sweetcorn
+   (canned), 1 can". In Dutch the sticks of celery, rhubarb and lemongrass are "stengels", other sticks (cinnamon)
+   "stokjes". Else a drink's volume, rounded up by the steps of a weight below, from 1000 ml in l: "Red wine, 150 ml".
 4. Else the weight rounded up, to 10 g under 100 g, to 50 g under 1 kg and to 100 g above: "Tomato puree, 40 g". A row
    counted in whole ones says its count instead, with the weight beside it in the meat and fish sections. What could not be
    weighed keeps its words ("200 g + 1 bag").
@@ -1463,7 +1465,9 @@ A row with a taken product is named by the product, with how many of its packs t
 its need the same way. Loose fruit and vegetables counted in whole ones always say their pieces there ("2 needed"). Where
 the packs could not be counted, the need is what a row without a pack says: the rounded weight or the count.
 
-A bought row no pick needs says what was bought, and a food under "Probably at home" its small exact amount.
+A bought row no pick needs says what was bought. A food under "Probably at home" says its small exact amount, in what
+its row would say once on the list: its parts ("2 cloves"), its containers when no pack stands for them, the volume of a
+drink or of a pack sold by it ("15 ml"), else as the recipes have it ("2 g").
 
 #### A ticked row that needs more
 

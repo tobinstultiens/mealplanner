@@ -24,7 +24,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.tobins.mealplanner.app.LocalStrings
@@ -60,12 +59,12 @@ internal fun SheetColumn(content: @Composable ColumnScope.() -> Unit) {
     )
 }
 
-/** A sheet's [title] in [style], and "Cancel" at its end ([onCancel]). */
+/** A sheet's [title] in [style], and "Cancel" at its end ([onCancel]). The title wraps and is never cut off: it names what the choices are about. */
 @Composable
 internal fun SheetHeader(title: String, onCancel: () -> Unit, style: TextStyle) {
     val t = LocalStrings.current
     Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), style = style, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(title, Modifier.weight(1f), style = style)
         TextButton(onClick = onCancel, modifier = Modifier.heightIn(min = 44.dp), colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.appColors.greenText)) {
             Text(t(CommonMsg.CANCEL), fontWeight = FontWeight.SemiBold)
         }

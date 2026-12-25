@@ -717,7 +717,8 @@ were. Taking a text's link away again (`DELETE /api/mappings`) moves the tick ba
 what it remembers, when it was made on the text's row, which the name it remembers says (issue 795), or can only have been
 that text's: no line of my recipes makes the ingredient's row any more, no line anywhere is saved with the ingredient
 itself, and the text's lines make one row. Otherwise it stays with the ingredient (issue 424). Ticks from before version 12 of the database remember nothing either: they stay plain ticks and
-never show as needing more. What is remembered is the list as the server has it when the tick arrives.
+never show as needing more. What a tick remembers is what the phone showed, within bounds (below, "A tick keeps what the
+phone showed"), else what the list says when the tick arrives.
 
 **Ticking again.** A ticked row whose need grew since it was bought is ticked again with `PUT
 /api/shopping/{weekStart}/again` and `{"key": "i12"}`, so the server remembers the new amount, or the one the phone showed

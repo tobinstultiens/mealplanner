@@ -1,6 +1,5 @@
 package dev.tobins.mealplanner.server.shopping
 
-import dev.tobins.mealplanner.api.FoodBasis
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.Offer
 import dev.tobins.mealplanner.api.ShoppingItem
@@ -12,7 +11,6 @@ import dev.tobins.mealplanner.nutrition.NutritionCalculator
 import dev.tobins.mealplanner.nutrition.countedPart
 import dev.tobins.mealplanner.nutrition.inPortionOf
 import dev.tobins.mealplanner.nutrition.unitWord
-import dev.tobins.mealplanner.nutrition.values
 import dev.tobins.mealplanner.nutrition.wholeUnits
 import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.server.ingredients.Catalogue
@@ -69,9 +67,8 @@ class ShoppingNeed(val key: ShoppingKey, val ingredient: Ingredient?, val name: 
             return ShoppingMeasure(measureAmount, unit, drink = unit == MILLILITRES && !measureWritten && isDrink(), asWritten = measureWritten)
         }
 
-    /** A drink by its section; milk and its like are with the dairy, where only a label's values per 100 ml say it pours. */
-    private fun isDrink(): Boolean =
-        section == ShopSection.DRINKS || (section == ShopSection.DAIRY && ingredient?.values?.basis == FoodBasis.PER_100_ML)
+    /** A drink by its section; milk and its like are with the dairy, among butter and cheese, where only what pours is one. */
+    private fun isDrink(): Boolean = section == ShopSection.DRINKS || (section == ShopSection.DAIRY && ingredient?.pours() == true)
 
     /** Whether [pieces] says all that is needed: every amount is a bare count of the food ([ShoppingRow.allPieces]). */
     val allPieces: Boolean get() = !otherThanBare && pieces > 0

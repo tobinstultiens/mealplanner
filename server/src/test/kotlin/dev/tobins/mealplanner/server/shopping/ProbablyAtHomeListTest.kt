@@ -3,8 +3,11 @@ package dev.tobins.mealplanner.server.shopping
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
 import dev.tobins.mealplanner.api.SectionChoice
+import dev.tobins.mealplanner.api.ShoppingAlways
+import dev.tobins.mealplanner.api.ShoppingAlwaysInput
 import dev.tobins.mealplanner.api.ShoppingCheck
 import dev.tobins.mealplanner.api.ShoppingExtraInput
+import dev.tobins.mealplanner.api.ShoppingMeasure
 import dev.tobins.mealplanner.api.ShoppingRow
 import dev.tobins.mealplanner.api.ShoppingRowKey
 import dev.tobins.mealplanner.api.ShoppingSeasoning
@@ -68,6 +71,23 @@ class ProbablyAtHomeListTest {
         val list = http.list()
         assertEquals(foods.associate { it.name to it.atHome }, list.rows().associate { it.name to it.atHome }, "every food has its row, and water none")
         assertEquals(emptyList(), list.seasonings)
+    }
+
+    /** Issue 818: milk and mirin are measured by volume as a row and at home alike, as both pour. */
+    @Test
+    fun aPouredFoodKeepsItsVolumeAsARowAndAtHome() = testApplication {
+        pickServer()
+        val http = pickClient("alice")
+        http.food("Milk", ShopSection.DAIRY, gramsPerMl = 1.03)
+        val mirin = http.food("Mirin", ShopSection.DRINKS, gramsPerMl = 1.1)
+        http.pick(http.newRecipe("Custard", 1, "250 | ml | milk\n200 | ml | milk\n15 | ml | mirin").id, 1)
+        val measures = mapOf("Milk" to ShoppingMeasure(450.0, "ml", drink = true), "Mirin" to ShoppingMeasure(15.0, "ml", drink = true))
+        assertEquals(measures, http.list().rows().associate { it.name to it.measure })
+
+        answer(http.put("/api/shopping/$PICK_WEEK/always/${mirin.id}") { setBody(ShoppingAlwaysInput(ShoppingAlways.AT_HOME)) }, HttpStatusCode.OK)
+
+        val row = http.row("Mirin")
+        assertEquals(true to measures["Mirin"], row.atHome to row.measure)
     }
 
     @Test
@@ -298,8 +318,8 @@ class ProbablyAtHomeListTest {
     /** A food of [section] priced with a [pack], of which a pick needs [grams]. */
     private class Case(val name: String, val section: ShopSection, val pack: String?, val grams: Double, val atHome: Boolean)
 
-    private suspend fun HttpClient.food(name: String, section: ShopSection, negligible: Boolean = false): Ingredient {
-        val food = answer(post("/api/ingredients") { setBody(IngredientInput(name, negligible = negligible)) }, HttpStatusCode.Created).body<Ingredient>()
+    private suspend fun HttpClient.food(name: String, section: ShopSection, negligible: Boolean = false, gramsPerMl: Double? = null): Ingredient {
+        val food = answer(post("/api/ingredients") { setBody(IngredientInput(name, negligible = negligible, gramsPerMl = gramsPerMl)) }, HttpStatusCode.Created).body<Ingredient>()
         answer(put("/api/ingredients/${food.id}/section") { setBody(SectionChoice(section.name)) }, HttpStatusCode.OK)
         return food
     }

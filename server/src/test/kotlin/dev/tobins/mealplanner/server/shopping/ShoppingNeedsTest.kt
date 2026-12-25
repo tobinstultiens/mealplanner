@@ -1,5 +1,6 @@
 package dev.tobins.mealplanner.server.shopping
 
+import dev.tobins.mealplanner.api.Food
 import dev.tobins.mealplanner.api.FoodBasis
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.LabelNutrition
@@ -15,7 +16,9 @@ import dev.tobins.mealplanner.shopping.ShopSection
 import dev.tobins.mealplanner.units.Dimension
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class ShoppingNeedsTest {
     private val onion = Ingredient(2, "Onion", null, null, null, null, null, isStaple = false)
@@ -64,7 +67,7 @@ class ShoppingNeedsTest {
     fun aFoodByVolumeOnlySaysItsMillilitres() {
         val need = need(milk, ShopSection.DAIRY, millilitres(40.0, "milk"), IngredientLine(1.0, "tbsp", Dimension.VOLUME, 15.0, "milk", null))
 
-        assertEquals(ShoppingMeasure(110.0, MILLILITRES), need.measure, "not a drink: its values are per 100 g")
+        assertEquals(ShoppingMeasure(110.0, MILLILITRES, drink = true), need.measure, "it pours: a millilitre weighs more than a gram")
         assertEquals(113.3, need.totalGrams!!, 1e-9)
     }
 
@@ -77,6 +80,36 @@ class ShoppingNeedsTest {
         assertEquals(ShoppingMeasure(150.0, MILLILITRES, drink = true), measureOf(wine, ShopSection.DRINKS, line))
         assertEquals(ShoppingMeasure(150.0, MILLILITRES, drink = true), measureOf(milk.copy(label = label), ShopSection.DAIRY, line))
         assertEquals(ShoppingMeasure(150.0, MILLILITRES), measureOf(milk.copy(label = label), ShopSection.SAUCES, line))
+    }
+
+    @Test
+    fun ofTheDairyWhatPoursIsADrink() {
+        fun food(name: String, density: Double?, group: String? = null) = Ingredient(
+            10, name, group?.let { Food(1, name, name, null, it, FoodBasis.PER_100_G, Nutrition(1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0)) },
+            null, density, null, null, isStaple = false,
+        )
+        val cups = IngredientLine(1.0, "cup", Dimension.VOLUME, 240.0, "food", null)
+        fun drink(food: Ingredient, section: ShopSection = ShopSection.DAIRY) = measureOf(food, section, cups)!!.drink
+
+        val pouring = listOf(
+            food("Milk", 1.03), food("Whipping cream", 1.0), food("Full-fat yoghurt", 1.03, "Milk and milk products"),
+            food("Buttermilk", null, "Milk and milk products"),
+        )
+        for (food in pouring) assertTrue(drink(food), food.name)
+        val solid = listOf(
+            food("Butter", 0.95, "Fats and oils"), food("Margarine", null, "Fats and oils"), food("Gouda cheese", null, "Cheese"),
+            food("Flour", 0.53), food("Grated cheese", 0.4, "Milk and milk products"), food("Spread of my own", null),
+        )
+        for (food in solid) assertFalse(drink(food), food.name)
+        assertFalse(drink(food("Milk", 1.03), ShopSection.SAUCES), "only of the dairy")
+    }
+
+    @Test
+    fun milkPartlyByWeightAndPartlyByVolumeIsOneWeight() {
+        val need = need(milk, ShopSection.DAIRY, millilitres(100.0, "milk"), grams(50.0, "milk"))
+
+        assertNull(need.measure)
+        assertEquals(2 * (100.0 * 1.03 + 50.0), need.totalGrams!!, 1e-9)
     }
 
     @Test
