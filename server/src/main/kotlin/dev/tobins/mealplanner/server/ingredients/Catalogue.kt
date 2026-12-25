@@ -9,6 +9,9 @@ import dev.tobins.mealplanner.api.LabelSource
 import dev.tobins.mealplanner.api.Nutrition
 import dev.tobins.mealplanner.api.Portion
 import dev.tobins.mealplanner.api.Store
+import dev.tobins.mealplanner.nutrition.PIECE_UNIT
+import dev.tobins.mealplanner.nutrition.PartOfFood
+import dev.tobins.mealplanner.nutrition.countedPart
 import dev.tobins.mealplanner.recipes.IngredientLine
 import dev.tobins.mealplanner.server.NotFoundException
 import dev.tobins.mealplanner.server.db.SelectMyLines
@@ -177,19 +180,33 @@ class Catalogue(private val store: IngredientStore, private val foods: NevoFoods
      * exact text, a link for its core text ("garlic, minced" -> "garlic"), then an ingredient
      * whose name is the core text, ignoring a plural s; the last two are then retried
      * without leading preparation words ("chopped green onion" -> "green onion") and
-     * for each alternative of an "a or b" text. Every reader of a recipe's lines goes through this.
+     * for each alternative of an "a or b" text.
+     *
+     * A line that starts with the word for a part (`2 | tenen | garlic`, the plain "2 ribs celery") is the food the rest
+     * of it names, where there is one and no food is named by all of it ("rib roast"): before its text is looked up, as
+     * "ribs" alone is meat (issue 797). Only the food is found so; the line stays as written, and [countedPart] reads its
+     * part. A container ("2 cans tomatoes") is not read so (issue 814). Every reader of a recipe's lines goes through this.
      */
     fun resolver(): (IngredientLine) -> Ingredient? {
         val all = list()
         val byId = all.associateBy { it.id }
         val byName = all.associateBy { singular(it.name.lowercase()) }
         val aliases = store.aliases().associate { it.text to it.ingredientId }
+        fun named(core: String) = (aliases[core] ?: aliases[singular(core)])?.let(byId::get) ?: byName[singular(core)]
+        fun ofText(text: String) = IngredientLine.lookupTexts(text).firstNotNullOfOrNull(::named)
+
+        /** The food behind the word for a part that [line] starts with; null when the line is not to be read so. */
+        fun behindPart(line: IngredientLine): Ingredient? {
+            val (word, text) = line.partAndText() ?: return null
+            if (named(IngredientLine.coreText("$word $text")) != null) return null
+            // Not where the word is no part of that food: a rib of beef, or a food with the word in its name.
+            return ofText(text)?.takeIf { line.countedPart(it) != null }
+        }
         return { line ->
             line.ingredientId?.let(byId::get)
                 ?: aliases[normalise(line.ingredientText)]?.let(byId::get)
-                ?: IngredientLine.lookupTexts(line.ingredientText).firstNotNullOfOrNull { text ->
-                    (aliases[text] ?: aliases[singular(text)])?.let(byId::get) ?: byName[singular(text)]
-                }
+                ?: behindPart(line)
+                ?: ofText(line.ingredientText)
         }
     }
 
@@ -272,6 +289,19 @@ class Catalogue(private val store: IngredientStore, private val foods: NevoFoods
         fun normalise(text: String): String = text.trim().lowercase().replace(Regex("\\s+"), " ")
     }
 }
+
+/**
+ * The word for a part ([PartOfFood]) that this count starts with, as its unit or as the first word of a plain line in
+ * pieces, and the text behind it, without an "of" between them; null for any other line.
+ */
+internal fun IngredientLine.partAndText(): Pair<String, String>? {
+    if (dimension != Dimension.COUNT) return null
+    val said = if (unit == PIECE_UNIT) item else "$unit $item"
+    val (word, text) = wordAndText.matchEntire(said.trim())?.destructured ?: return null
+    return (word to text).takeIf { PartOfFood.of(word) != null }
+}
+
+private val wordAndText = Regex("(\\S+)\\s+(?:(?:of|van)\\s+)?(.+)", RegexOption.IGNORE_CASE)
 
 /** The line of my recipes this row is, without its recipe's title. */
 internal fun SelectMyLines.toLine() =

@@ -296,6 +296,12 @@ link all read a line's ingredient through that one lookup (`Catalogue.resolver`)
 link. A line's ingredient is one of the account's own: another account's is refused (404). Lines read from the
 cooking site carry none.
 
+A line that starts with the word for a part of a food (a clove, sprig, rib, floret, stick, slice, bunch and the like, in
+the spellings of `nutrition/Parts.kt`) is the food that the text behind the word names: `2 | tenen | garlic`, the plain "2
+ribs celery" and "2 sprigs of thyme" (issue 797). That is only so where the account has such a food and no food is named
+by the word and the text together ("rib roast"); in every other case the line is looked up as any other. The line is kept
+as written, so recipes saved before are read so too. A container ("2 cans tomatoes") is not read so (issue 814).
+
 `POST /api/recipes` and `PUT /api/recipes/{id}` take a recipe's ingredients in either of two ways (`RecipeInput`):
 
 - `"lines": [{"amount": 400, "unit": "g", "text": "stewing beef", "ingredientId": 12, "group": "Stew"}, ...]`, each
