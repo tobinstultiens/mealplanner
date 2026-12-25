@@ -162,6 +162,97 @@ class TargetAdviceTest {
         assertNull(advice.basis.minimumKcal)
     }
 
+    // --- After the target moved (issue 826)
+
+    /**
+     * The seen case, down: 2100 kcal eaten a day with a flat weight and a target of 2170. And up: 1800 eaten, losing a kg
+     * a week, with that as the target. Both suggest a step, and from the same weeks another one after it.
+     */
+    private inner class Accepted(val first: Int, val eatenBefore: Double, val loss: Double) {
+        /**
+         * The advice with [first] accepted [daysAgo] days ago and eaten since, as far as those days are logged. Without
+         * [moveKnown] it is the same weeks with no day the target moved on, so nothing waits.
+         */
+        fun after(
+            daysAgo: Int, notLogged: Set<Long> = emptySet(), eatenSince: Double = first.toDouble(), moveKnown: Boolean = true,
+        ): TargetAdvice.Advice {
+            val movedOn = today - daysAgo
+            val eaten = eating(eatenBefore, 72L..movedOn) + eating(eatenSince, movedOn + 1..today) - notLogged
+            return TargetAdvice.of(profile.copy(kcalOverride = first), eaten, losing(loss), today, movedOn.takeIf { moveKnown })
+        }
+
+        /** That the step the same weeks give without a move is suggested, [daysAgo] days after it. */
+        fun assertNotWaiting(daysAgo: Int, notLogged: Set<Long> = emptySet(), case: String) {
+            val unwaited = assertNotNull(after(daysAgo, notLogged, moveKnown = false).suggestion, case)
+            assertEquals(unwaited, after(daysAgo, notLogged).suggestion, case)
+        }
+    }
+
+    private val down = Accepted(first = 1950, eatenBefore = 2100.0, loss = 0.0)
+    private val up = Accepted(first = 2050, eatenBefore = 1800.0, loss = 1.0)
+
+    private fun assertWaits(advice: TargetAdvice.Advice, case: String) {
+        assertNull(advice.suggestion, case)
+        assertEquals(TargetWait.NOT_IN_DIARY_YET, advice.basis.wait, case)
+    }
+
+    @Test
+    fun noSecondStepRightAfterAccepting() {
+        assertEquals(1950, suggested(2170, eating(2100.0), losing(0.0)))
+        assertEquals(2050, suggested(1800, eating(1800.0), losing(1.0)))
+        // Without a day it moved on, the same weeks give the next step at once, as before.
+        assertEquals(1850, suggested(1950, eating(2100.0), losing(0.0)))
+        assertEquals(2300, suggested(2050, eating(1800.0), losing(1.0)))
+        assertWaits(down.after(daysAgo = 0), "down")
+        assertWaits(up.after(daysAgo = 0), "up")
+    }
+
+    @Test
+    fun theNextStepTakesSevenFullDaysAfterTheMove() {
+        for (accepted in listOf(down, up)) {
+            // The day it moved and today do not count: eight days ago leaves seven full ones.
+            assertWaits(accepted.after(daysAgo = 7), "six full days to ${accepted.first}")
+            accepted.assertNotWaiting(daysAgo = 8, case = "seven full days")
+            assertWaits(accepted.after(daysAgo = 8, notLogged = setOf(today - 3)), "a day of them not logged")
+        }
+    }
+
+    /** An advice takes ten full days of the last fourteen, so two weeks on there are always seven since the move. */
+    @Test
+    fun twoWeeksAfterTheMoveNothingWaitsForIt() {
+        for (accepted in listOf(down, up)) {
+            accepted.assertNotWaiting(daysAgo = 14, notLogged = (today - 13..today - 10).toSet(), case = "nine full days since")
+            val fewer = accepted.after(daysAgo = 14, notLogged = (today - 13..today - 7).toSet()).basis
+            assertTrue(fewer.foodMissing && fewer.wait == null, "six since: too few for any advice")
+        }
+    }
+
+    @Test
+    fun whoAteMoreSinceTheMoveIsToldThatWhenALowerTargetWaits() {
+        assertEquals(TargetWait.EATING_MORE, down.after(daysAgo = 4, eatenSince = 2150.0).basis.wait)
+        // Its words are about lowering the target, which a raise that waits is not about.
+        assertWaits(up.after(daysAgo = 4, eatenSince = 2300.0), "a raise")
+    }
+
+    @Test
+    fun aTargetThatFitsOrAnUnsureMeasurementIsSaidAsAlways() {
+        val fits = TargetAdvice.of(profile.copy(kcalOverride = 2000), eating(2000.0), losing(0.5), today, today)
+        assertEquals(null to false, fits.basis.wait to fits.basis.unsure)
+        val unsure = TargetAdvice.of(profile.copy(kcalOverride = 2250), eating(2000.0), losing(0.5, 87L..99L step 2), today, today)
+        assertEquals(null to true, unsure.basis.wait to unsure.basis.unsure)
+    }
+
+    @Test
+    fun aTargetBelowTheMinimumGoesUpToItWithoutWaiting() {
+        fun advice(target: Int, profile: Profile) =
+            TargetAdvice.of(profile.copy(kcalOverride = target), eating(2000.0), losing(0.5), today, today)
+        assertEquals(1500, advice(1200, profile).suggestion?.suggestedKcal)
+        // A step from 1000 would pass a woman's 1200: what does not wait is only the way to the minimum.
+        val woman = advice(1000, profile.copy(sex = Sex.FEMALE))
+        assertEquals(1200 to null, woman.suggestion?.suggestedKcal to woman.suggestion?.fittingKcal)
+        assertEquals(1200, woman.basis.minimumKcal)
+    }
+
     // --- Which days count
 
     @Test

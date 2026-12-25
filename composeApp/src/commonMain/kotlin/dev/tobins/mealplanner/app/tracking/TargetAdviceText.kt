@@ -56,7 +56,7 @@ internal class TargetAdviceText(val text: String, val keep: String? = null, val 
             return step + why
         }
 
-        /** Why the target stays although the numbers before it may ask for less; null when it simply fits. */
+        /** Why the target stays although the numbers before it may ask for another; null when it simply fits. */
         private fun whyKept(basis: TargetBasis, kcalTarget: Int?, t: Strings): String? = when (basis.wait) {
             TargetWait.NOT_IN_DIARY_YET -> t(TrackingMsg.WAIT_FOR_DIARY)
             TargetWait.EATING_MORE -> t(TrackingMsg.WAIT_EATING_MORE)
