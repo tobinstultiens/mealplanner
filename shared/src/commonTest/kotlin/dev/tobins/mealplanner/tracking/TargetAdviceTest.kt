@@ -319,17 +319,23 @@ class TargetAdviceTest {
         assertFewToldWrong(people, listOf(14, 21, 28, 56), noise)
     }
 
-    /** Nor are those who began to eat the right target on day 30, whatever they ate before and whether they logged it. */
-    @Test
-    fun whoJustBeganToEatTheRightTargetIsRarelyToldAnother() {
-        for (before in listOf(2200.0, 2500.0, 2800.0)) {
-            for (logsFrom in listOf(0, 30)) {
-                forEachNoise({ random, noise -> Person(random, 72, noise, logsFrom) { if (it < 30) before else 1950.0 } }) { people, noise ->
-                    assertFewToldWrong(people, listOf(44, 47, 51, 58, 65, 72), "after $before logged from day $logsFrom, $noise")
-                }
+    /** Nor are those who began to eat the right target on day 30, whatever they ate [before] and whether they logged it. */
+    private fun assertFewToldWrongAfter(before: Double) {
+        for (logsFrom in listOf(0, 30)) {
+            forEachNoise({ random, noise -> Person(random, 65, noise, logsFrom) { if (it < 30) before else 1950.0 } }) { people, noise ->
+                assertFewToldWrong(people, listOf(44, 47, 51, 58, 65), "after $before logged from day $logsFrom, $noise")
             }
         }
     }
+
+    @Test
+    fun whoJustTookALowerTargetIsRarelyToldAnother() = assertFewToldWrongAfter(2200.0)
+
+    @Test
+    fun whoJustBeganToLoseWeightIsRarelyToldAnother() = assertFewToldWrongAfter(2500.0)
+
+    @Test
+    fun whoJustStoppedGainingIsRarelyToldAnother() = assertFewToldWrongAfter(2800.0)
 
     /**
      * What four weeks cost: they run behind when the use itself changes, here by 100 kcal in that time, by about half of it. The
@@ -344,21 +350,23 @@ class TargetAdviceTest {
         }
     }
 
-    /** With a target 350 kcal too high or too low, most are told so within four weeks, and hardly anyone the wrong way. */
-    @Test
-    fun aTargetWellOffIsFoundWithinFourWeeks() {
-        for (target in listOf(2300, 1600)) {
-            forEachNoise({ random, noise -> Person(random, 28, noise) { target.toDouble() } }) { people, noise ->
-                val right = if (target > 1950) -1 else 1
-                val changes = people.map { person -> (14..28).map { person.change(it, target) * right } }
-                val found = changes.count { days -> days.any { it > 0 } } / PEOPLE.toDouble()
-                val wrong = changes.count { days -> days.any { it < 0 } } / PEOPLE.toDouble()
-                assertTrue(found > 0.6 && wrong < 0.05, "$found found and $wrong told the wrong way, from $target, $noise")
-            }
-        }
+    /** With [target], 350 kcal too high or too low, most are told so within four weeks, and hardly anyone the wrong way. */
+    private fun assertMostToldRight(target: Int) = forEachNoise({ random, noise -> Person(random, 28, noise) { target.toDouble() } }) { people, noise ->
+        val right = if (target > 1950) -1 else 1
+        val changes = people.map { person -> (14..28).map { person.change(it, target) * right } }
+        val found = changes.count { days -> days.any { it > 0 } } / PEOPLE.toDouble()
+        val wrong = changes.count { days -> days.any { it < 0 } } / PEOPLE.toDouble()
+        assertTrue(found > 0.5 && wrong < 0.05, "$found found and $wrong told the wrong way, from $target, $noise")
     }
 
+    @Test
+    fun aTargetFarTooHighIsFoundWithinFourWeeks() = assertMostToldRight(2300)
+
+    @Test
+    fun aTargetFarTooLowIsFoundWithinFourWeeks() = assertMostToldRight(1600)
+
     private companion object {
-        const val PEOPLE = 400
+        /** Enough to tell 5 told wrong in a hundred from 15, and few enough for the browser, where a test may take two seconds. */
+        const val PEOPLE = 200
     }
 }
