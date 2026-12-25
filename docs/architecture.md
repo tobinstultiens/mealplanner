@@ -213,7 +213,7 @@ The accounts (`accounts`), as their classes came out of `UserRepository` and `Pr
 | Class | What it does |
 |---|---|
 | `AccountStore` | The accounts' store: reads and writes the accounts (`appUser`) and their small settings by account (`userMeta`, both `User.sq`); shared by every account |
-| `ProfileStore` | The profile's store: reads and writes the account's profile, one JSON value in `userMeta`, for one account |
+| `ProfileStore` | The profile's store: reads and writes, for one account, its profile (one JSON value in `userMeta`) and the day its own save last moved the calorie target in use |
 | `Logins` | Logging in: the account of an identity the provider vouched for, made or claimed (the data from before accounts) on its first login, its names kept as the provider says them; whether an identity is an account already; which account is the owner's |
 | `ServerLoginStore` | The store of the server's own logins (`serverLogin`, `ServerLogin.sq`, issue 578): finds one by its selector, writes, renews and deletes them; shared by every account |
 | `ServerLogins` | The server's own login of a device (issue 578): made from a fresh access token of the provider, the account a token logs in while it was used in the last 90 days (renewing it), "Log out", and the expiry |

@@ -140,6 +140,28 @@ class TargetAdviceTest {
         assertNull(adviceFor(2000, eating(2000.0), losing(0.5)).basis.minimumKcal)
     }
 
+    /** A target of one's own can be set below the lowest advised one, further than one change is (issue 822). */
+    @Test
+    fun aTargetBelowTheMinimumGoesToItAtOnceAndCallsItTheLowest() {
+        fun said(eaten: Double, loss: Double) = adviceFor(1200, eating(eaten), losing(loss)).let {
+            assertEquals(1500, it.suggestion?.suggestedKcal)
+            it.suggestion?.fittingKcal to it.basis.minimumKcal
+        }
+        // They use 1800, so less than the minimum is asked.
+        assertEquals(null to 1500, said(1800.0, 0.0), "the minimum is what fits")
+        // They use 2550, so 2000 fits: 1500 is no step "of at most 250", but the lowest there is.
+        assertEquals(null to 1500, said(2000.0, 0.5), "a higher target fits")
+    }
+
+    /** From 1000, the lowest that can be set, a whole step already passes the 1200 of a woman: it stays a step. */
+    @Test
+    fun aWomansTargetBelowTheMinimumNeverGoesUpByMoreThanAStep() {
+        val woman = profile.copy(sex = Sex.FEMALE)
+        val advice = adviceFor(1000, eating(2000.0), losing(0.5), woman)
+        assertEquals(1250 to 2000, advice.suggestion?.let { it.suggestedKcal to it.fittingKcal })
+        assertNull(advice.basis.minimumKcal)
+    }
+
     // --- Which days count
 
     @Test

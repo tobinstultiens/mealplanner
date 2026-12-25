@@ -84,7 +84,8 @@ object TargetAdvice {
      * What the weeks before [today] say of the target of [profile]. [eatenByDay] is the kcal of each day of the diary that
      * has entries; an entry without known calories adds nothing to its day, as everywhere in the diary. A day is full from
      * half of the calories the formula says keep the weight: less is a day that was logged in part. [targetSetOn] is the
-     * day the calorie target was last set by hand or from a suggestion, null when that is not known.
+     * day the account's own save of the profile last moved the calorie target in use, whatever it changed (the goal, the
+     * weight, a target of one's own); null when that is not known.
      */
     fun of(profile: Profile, eatenByDay: Map<Long, Double>, weighings: List<Weighing>, today: Long, targetSetOn: Long? = null): Advice {
         val fullDayKcal = ceil(TargetCalculator.maintenanceKcal(profile) / 2.0).toInt()
@@ -114,6 +115,8 @@ object TargetAdvice {
         // The figure the card shows for these two weeks, days not logged guessed, so that a step held by it adds up.
         val eatenLately = measured.eatenLatelyKcal
         val step = step(current, towards, eatenLately, profile).takeIf { sure && abs(it - current) >= MIN_CHANGE_KCAL }
+        // The minimum comes before the size of a step, so from a target under it this can be more than one: it is not called one.
+        val raisedToMinimum = current < minimum && step == minimum
         // Only what was eaten can hold back a lower target that is worth it and sure.
         val held = sure && step == null && current - towards >= MIN_CHANGE_KCAL
         return Advice(
@@ -126,12 +129,12 @@ object TargetAdvice {
                 // Unsure when a change worth making is lost in the margin, or when even a whole step would be.
                 unsure = !sure && (off >= MIN_CHANGE_KCAL || margin > MAX_STEP_KCAL),
                 wait = if (held) waitReason(current, full, targetSetOn, today) else null,
-                minimumKcal = minimum.takeIf { wanted < it },
+                minimumKcal = minimum.takeIf { wanted < it || raisedToMinimum },
             ),
             step?.let {
                 TargetSuggestion(
                     current, it, loss, profile.goalKgPerWeek,
-                    fittingKcal = towards.takeIf { _ -> it != towards },
+                    fittingKcal = towards.takeIf { _ -> it != towards && !raisedToMinimum },
                     eatenLatelyKcal = eatenLately.roundToInt().takeIf { _ -> it != towards && towards < current && eatenLately > current },
                 )
             },
@@ -210,7 +213,8 @@ object TargetAdvice {
 
     /**
      * The target one step from [current] towards the [measured] one, which is the one that fits in whole fifties: at most
-     * [MAX_STEP_KCAL], never past what was measured and never below the minimum for the profile.
+     * [MAX_STEP_KCAL], never past what was measured and never below the minimum for the profile. The minimum wins: a target
+     * of one's own under it goes to it at once, however far that is.
      *
      * A lower one is also no more than [MAX_STEP_KCAL] below what was [eaten] in the last two weeks. Who ate well over the
      * target is not helped by a lower one, and who just took a lower one gets the next step once the diary shows it is
