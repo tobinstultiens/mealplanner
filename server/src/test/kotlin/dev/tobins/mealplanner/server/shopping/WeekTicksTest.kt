@@ -199,6 +199,37 @@ class WeekTicksTest {
         assertEquals(false, list.rows.single { it.key == "t:tahini" }.checked)
     }
 
+    /** Issue 795: a food chosen for a row whose food has a row of its own, and that undone. */
+    @Test
+    fun aTickedTextRowJoinedWithAFoodsRowIsTickedAndUndoneBothRowsAreAsTheyWere() = testApplication {
+        val http = start()
+        val mayonnaise = http.post("/api/ingredients") { setBody(IngredientInput("Mayonnaise")) }.body<Ingredient>()
+        // One recipe has the text with words after it that the row leaves out, another in capitals.
+        http.pickNew("Burgers", 1, "30 | g | Light mayo, to serve\n300 | g | mayonnaise")
+        http.pickNew("Sandwich", 1, "20 | g | LIGHT mayo (cold)")
+        val text = http.list().row("Light mayo")
+        assertEquals(Triple("t:light mayo", 50.0, listOf("Burgers", "Sandwich")), Triple(text.key, text.grams, text.recipes))
+        http.tick(text.key)
+        val before = http.list()
+
+        // What the app sends: the text of the row's key.
+        val link = MappingRequest(text.key.removePrefix("t:"), ingredientId = mayonnaise.id)
+        assertEquals(HttpStatusCode.OK, http.put("/api/mappings") { setBody(link) }.status)
+        val joined = http.list().rows.single()
+        assertEquals(Triple("i${mayonnaise.id}", 350.0, true), Triple(joined.key, joined.grams, joined.checked), "every line of the row is the food")
+
+        assertEquals(HttpStatusCode.NoContent, http.delete("/api/mappings?text=light%20mayo").status)
+        assertEquals(before, http.list(), "the text's row is ticked with what it remembers, the food's is not")
+
+        // A tick made on the food's own row says nothing of the text, and stays with the food.
+        http.put("/api/shopping/$week") { setBody(ShoppingCheck(text.key, false)) }
+        http.tick("i${mayonnaise.id}")
+        val foodTicked = http.list()
+        http.put("/api/mappings") { setBody(link) }
+        http.delete("/api/mappings?text=light%20mayo")
+        assertEquals(foodTicked, http.list())
+    }
+
     @Test
     fun ticksOfRowsNotOnTheListAreKeptAndRememberNothing() = testApplication {
         val http = start()

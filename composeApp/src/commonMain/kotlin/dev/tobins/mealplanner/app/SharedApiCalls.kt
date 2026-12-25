@@ -3,6 +3,7 @@ package dev.tobins.mealplanner.app
 import dev.tobins.mealplanner.api.Food
 import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.IngredientInput
+import dev.tobins.mealplanner.api.MappingRequest
 import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.ProfileState
 import io.ktor.client.call.body
@@ -29,6 +30,16 @@ suspend fun ApiClient.ingredients(): List<Ingredient> = http.get("api/ingredient
 suspend fun ApiClient.createIngredient(input: IngredientInput): Ingredient = http.post("api/ingredients") {
     contentType(ContentType.Application.Json)
     setBody(input)
+}.body()
+
+/**
+ * Links a line's text to an ingredient for the account (`PUT /api/mappings`), made for a NEVO food when the request names
+ * one: the food chosen for a word in the recipe editor (issue 534) or for a row of the shopping list (issue 795), which
+ * every later line with that text then means.
+ */
+suspend fun ApiClient.linkText(request: MappingRequest): Ingredient = http.put("api/mappings") {
+    contentType(ContentType.Application.Json)
+    setBody(request)
 }.body()
 
 suspend fun ApiClient.searchFoods(query: String): List<Food> = http.get("api/foods") { parameter("q", query) }.body()

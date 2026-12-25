@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isSelectable
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.app.ApiClient
@@ -249,6 +251,33 @@ class ShoppingScreensTest {
         waitForChange("DELETE $always/8")
         waitFor("Spinach: the app judges again")
         waitFor("1 of 5 ticked")
+    }
+
+    /** Issue 795: a row of a line linked to no food asks which one it is; choosing says what it changes, and can be undone. */
+    @Test
+    fun aRowLinkedToNoFoodIsJoinedWithTheFoodChosenForItAndUndone() {
+        backend.unlinkedLine = true
+        session.retry()
+        waitFor("Which food is this?")
+        compose.onNodeWithText("Which food is this?").performScrollTo().performClick()
+        waitFor("Which food is “Light mayo”?")
+        compose.onNode(hasContentDescription("Search your foods") and hasSetTextAction()).performTextInput("gochujang")
+        waitFor("None of your foods is called that.")
+        compose.onNode(hasContentDescription("Search your foods") and hasSetTextAction()).performTextReplacement("spin")
+        waitForNode(hasText("Spinach") and hasClickAction())
+        compose.onNode(hasText("Spinach") and hasClickAction()).performClick()
+        waitFor("Every recipe with “Light mayo” then counts Spinach too, so its calories, macros and cost change.")
+        assertTrue(backend.changes.none { "mappings" in it }, "nothing is linked before it is confirmed")
+        compose.onNodeWithText("Choose this food").performScrollTo().performClick()
+
+        waitForChange("""PUT /api/mappings {"text":"light mayo","ingredientId":8,"nevoCode":null,"name":null,"gramsPerPiece":null,"gramsPerMl":null}""")
+        waitFor("Counts as Spinach")
+        waitFor("1 of 5 ticked")
+        assertTrue(!shown("Which food is this?"))
+        compose.onNodeWithText("Undo").performClick()
+        waitForChange("DELETE /api/mappings light mayo")
+        waitFor("Which food is this?")
+        waitFor("1 of 6 ticked")
     }
 
     @Test

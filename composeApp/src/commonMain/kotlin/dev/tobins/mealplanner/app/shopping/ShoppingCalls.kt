@@ -13,9 +13,14 @@ import io.ktor.http.ContentType
 import io.ktor.http.contentType
 
 /*
- * The server calls the shopping list leaves besides the week's list (`WeekShoppingCalls.kt`): its advice setting, and the offers its account excluded.
+ * The server calls the shopping list leaves besides the week's list (`WeekShoppingCalls.kt`): the link of a line's text taken away, and the offers its account excluded.
  * They are extensions of [ApiClient], which keeps the address, the login, the errors and the retries for all of them.
  */
+
+/** Takes the link of a line's [text] to a food away: the undo of `linkText` (issue 795). */
+suspend fun ApiClient.unlinkText(text: String) {
+    http.delete("api/mappings") { parameter("text", text) }
+}
 
 /** The offers the account said are not one of its ingredients ("Not this ingredient", issue 316), the latest first. */
 suspend fun ApiClient.offerExclusions(): OfferExclusions = http.get("api/offers/exclusions").body()

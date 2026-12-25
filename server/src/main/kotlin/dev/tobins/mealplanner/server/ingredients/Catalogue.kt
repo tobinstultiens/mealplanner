@@ -101,7 +101,8 @@ class Catalogue(private val store: IngredientStore, private val foods: NevoFoods
      * transaction with moving back the ticks that linking it moved ([linking]). Left under the ingredient's key (issue 424), a
      * tick would be listed as bought and no longer needed, while the text's row starts un-ticked. In every week it moves to
      * the row the text's lines then make, as the shopping list keys a line no ingredient is linked to ([ShoppingKey.Text]),
-     * only when the tick can have been for that row alone: the lines of my recipes no longer make the ingredient's row,
+     * when it was made on that row, which the name it remembers says (issue 795), or can have been for that row alone: the
+     * lines of my recipes no longer make the ingredient's row,
      * no line anywhere is saved with the ingredient itself (my recipes, the foods of the plan's slots, the log), and the
      * text's lines make one row. Otherwise what was bought is not known to be the text's, and the tick stays; where the
      * text's row is ticked already, both stay, as for [linking].
@@ -109,9 +110,9 @@ class Catalogue(private val store: IngredientStore, private val foods: NevoFoods
     fun <T> unlinking(text: String, change: () -> T): T = store.writing {
         val id = store.aliases().firstOrNull { it.text == text }?.ingredientId
         val key = id?.let { ShoppingKey.Ingredient(it).toString() }
-        val weeks = key?.let(store::tickWeeks).orEmpty()
+        val ticks = key?.let(store::ticksOf).orEmpty()
         // The resolver reads the whole catalogue: only when there is a tick to move.
-        if (key == null || weeks.isEmpty()) return@writing change()
+        if (key == null || ticks.isEmpty()) return@writing change()
         val lines = store.myLines().map { it.toLine() }
         val before = resolver()
         val result = change()
@@ -119,8 +120,10 @@ class Catalogue(private val store: IngredientStore, private val foods: NevoFoods
         val rows = lines.filter { before(it)?.id == id && after(it) == null }
             .mapTo(HashSet()) { ShoppingKey.Text(normalise(IngredientLine.coreText(it.ingredientText))) }
         val alone = lines.none { after(it)?.id == id } && store.linkedUnits().none { it.ingredientId == id }
-        val row = rows.singleOrNull()
-        if (alone && row != null) weeks.forEach { store.moveTick(it, key, row.toString()) }
+        for (tick in ticks) {
+            val row = tick.name?.let { ShoppingKey.Text(normalise(it)) }?.takeIf { it in rows } ?: rows.singleOrNull().takeIf { alone } ?: continue
+            store.moveTick(tick.weekStart, key, row.toString())
+        }
         result
     }
 

@@ -1,5 +1,6 @@
 package dev.tobins.mealplanner.app
 
+import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.OfferExclusions
 import dev.tobins.mealplanner.api.ShoppingAlways
 import dev.tobins.mealplanner.api.ShoppingCheck
@@ -74,6 +75,9 @@ class PageVisibilityTest {
         override suspend fun setAlways(weekStart: String, ingredientId: Long, always: ShoppingAlways?) = noItems(weekStart)
         override suspend fun chooseProduct(weekStart: String, ingredientId: Long, product: ShoppingProductInput) = noItems(weekStart)
         override suspend fun clearProduct(weekStart: String, ingredientId: Long) = noItems(weekStart)
+        override suspend fun foods(): Load<List<Ingredient>> = Load.Ready(emptyList())
+        override suspend fun linkText(text: String, ingredientId: Long): Load<Ingredient> = Load.Failed("no foods")
+        override suspend fun unlinkText(text: String): Load<Unit> = Load.Ready(Unit)
         override suspend fun setExcluded(change: ExclusionChange): Load<OfferExclusions> = Load.Ready(OfferExclusions(emptyList()))
         override suspend fun exclusions(): Load<OfferExclusions> = Load.Ready(OfferExclusions(emptyList()))
     }

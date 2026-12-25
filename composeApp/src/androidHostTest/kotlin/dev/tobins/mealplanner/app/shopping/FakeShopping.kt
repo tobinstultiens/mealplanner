@@ -108,6 +108,18 @@ private fun FakeBackend.pinchRows(): List<ShoppingRow> {
     )
 }
 
+/** 50 g of light mayo, a line linked to no food (issue 795). */
+private val unlinkedRow = ShoppingRow("t:light mayo", "Light mayo", ShopSection.OTHER.title, grams = 50.0, recipes = listOf(CHICKPEA))
+
+/** [rows] with [unlinkedRow] when the picks need it: its own row, or once its text is linked the food's, joined with the row the food has. */
+private fun FakeBackend.withUnlinkedLine(rows: List<ShoppingRow>): List<ShoppingRow> {
+    if (!unlinkedLine) return rows
+    val food = linkedTexts["light mayo"] ?: return rows + unlinkedRow.copy(checked = unlinkedRow.key in shoppingChecked)
+    val own = rows.firstOrNull { it.key == "i$food" }
+        ?: return rows + unlinkedRow.copy(key = "i$food", name = catalogue.single { it.id == food }.name, category = ShopSection.SAUCES.title, checked = "i$food" in shoppingChecked)
+    return rows.map { if (it == own) own.copy(grams = own.grams?.plus(50.0), recipes = own.recipes + CHICKPEA) else it }
+}
+
 /** Whether the garam masala is a row to buy: put on this week's list, or always bought. */
 private val FakeBackend.masalaIsRow: Boolean get() = 44L in toBuy || shoppingAlways[44L] == ShoppingAlways.BUY
 
@@ -123,7 +135,7 @@ internal fun sampleShoppingProduct(store: Store, id: String): ShoppingProduct? =
 /** The list of [weekStart] as the server answers it now: the rows grouped, the own items last, what is suggested left. */
 internal fun FakeBackend.weekShopping(weekStart: String): WeekShopping {
     if (emptyWeek) return WeekShopping(weekStart, emptyList())
-    val picked = if (buyingWords) wordRows() else pickedRows()
+    val picked = withUnlinkedLine(if (buyingWords) wordRows() else pickedRows())
     val rows = (if (onlyPinches) emptyList() else picked) + pinchRows() + ownItems.map { it.copy(checked = it.key in shoppingChecked) }
     val groups = (Store.entries + null).mapNotNull { store ->
         val inGroup = rows.filter { (it.product?.store ?: it.offer?.store) == store }

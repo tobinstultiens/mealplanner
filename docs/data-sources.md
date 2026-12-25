@@ -713,9 +713,9 @@ text row is linked to an ingredient later (a link, an alias, a new or renamed in
 on a sync), the row's key becomes the ingredient's (`i<id>`) and its tick moves with it, in every week, with what it
 remembers, so the row stays ticked. Where that ingredient's row is ticked already in the week, both ticks stay as they
 were. Taking a text's link away again (`DELETE /api/mappings`) moves the tick back to the text's row, in every week, with
-what it remembers, when it can only have been that text's: no line of my recipes makes the ingredient's row any more, no
-line anywhere is saved with the ingredient itself, and the text's lines make one row. Otherwise it stays with the
-ingredient (issue 424). Ticks from before version 12 of the database remember nothing either: they stay plain ticks and
+what it remembers, when it was made on the text's row, which the name it remembers says (issue 795), or can only have been
+that text's: no line of my recipes makes the ingredient's row any more, no line anywhere is saved with the ingredient
+itself, and the text's lines make one row. Otherwise it stays with the ingredient (issue 424). Ticks from before version 12 of the database remember nothing either: they stay plain ticks and
 never show as needing more. What is remembered is the list as the server has it when the tick arrives.
 
 **Ticking again.** A ticked row whose need grew since it was bought is ticked again with `PUT

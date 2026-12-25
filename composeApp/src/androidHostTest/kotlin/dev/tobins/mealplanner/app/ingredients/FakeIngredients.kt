@@ -136,6 +136,13 @@ internal fun FakeBackend.linkText(sent: String): Ingredient {
     return ingredient
 }
 
+/** `DELETE /api/mappings`: takes the link of [text] away; the answer has no body. */
+internal fun FakeBackend.unlinkText(text: String): String {
+    changes += "DELETE /api/mappings $text"
+    linkedTexts.remove(text)
+    return ""
+}
+
 /** The ingredient [line] means: the one it was saved with, else its text's link, else the one of that name. */
 internal fun FakeBackend.resolve(line: IngredientLine): Ingredient? {
     val text = IngredientLine.coreText(line.ingredientText)

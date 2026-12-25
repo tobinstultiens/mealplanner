@@ -1,5 +1,6 @@
 package dev.tobins.mealplanner.app.shopping
 
+import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.ShoppingGroup
 import dev.tobins.mealplanner.api.ShoppingRow
 import dev.tobins.mealplanner.api.WeekShopping
@@ -20,3 +21,9 @@ internal fun WeekShopping.withExtra(row: ShoppingRow): WeekShopping {
 
 /** The list with [change] made to every row, wherever it is. */
 internal fun WeekShopping.mapRows(change: (ShoppingRow) -> ShoppingRow) = copy(groups = groups.map { group -> group.copy(rows = group.rows.map(change)) })
+
+/** A food of the account named [name], without values. */
+internal fun food(id: Long, name: String) = Ingredient(id, name, null, null, null, null, null, false)
+
+/** The food a row "Light mayo" is (issue 795). */
+internal val mayonnaise = food(21, "Mayonnaise")

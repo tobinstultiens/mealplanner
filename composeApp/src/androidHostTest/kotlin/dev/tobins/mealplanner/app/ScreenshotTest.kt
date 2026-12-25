@@ -63,6 +63,7 @@ import dev.tobins.mealplanner.api.PlanPriority
 import dev.tobins.mealplanner.api.WeightLog
 import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.ProductVerdict
+import dev.tobins.mealplanner.api.Ingredient
 import dev.tobins.mealplanner.api.RecipeDetail
 import dev.tobins.mealplanner.api.RecipeSummary
 import dev.tobins.mealplanner.api.Sex
@@ -138,6 +139,8 @@ import dev.tobins.mealplanner.app.recipes.announceAdded
 import dev.tobins.mealplanner.app.recipes.recipe
 import dev.tobins.mealplanner.app.recipes.recipes
 import dev.tobins.mealplanner.app.shopping.AlwaysChoice
+import dev.tobins.mealplanner.app.shopping.FoodChoice
+import dev.tobins.mealplanner.app.shopping.FoodChosen
 import dev.tobins.mealplanner.app.shopping.ShoppingCache
 import dev.tobins.mealplanner.app.shopping.ShoppingMsg
 import dev.tobins.mealplanner.app.shopping.ShoppingScreen
@@ -278,6 +281,31 @@ private fun alwaysSheet(
         Surface(color = MaterialTheme.colorScheme.surfaceContainer) { AlwaysChoice(row, online, enabled = online, {}, {}, {}) }
     }
 }
+
+/** The picks need light mayo, a line linked to no food (issue 795), and the account has the foods the sheet offers for it. */
+private fun lightMayo(backend: FakeBackend) {
+    backend.unlinkedLine = true
+    backend.catalogue += mayoFoods.takeLast(2)
+}
+
+private val lightMayoRow = ShoppingRow("t:light mayo", "Light mayo", "Other", grams = 50.0)
+private val mayoFoods = listOf("Chicken thigh fillet", "Greek yoghurt", "Milk, light", "Mayonnaise").mapIndexed { index, name ->
+    Ingredient(60L + index, name, null, null, null, null, null, isStaple = false)
+}
+
+/** The sheet "Which food is …?" (issue 795) with [query] typed, or with [chosen] picked and to be confirmed, as it opens over the list. */
+@Composable
+private fun foodChoice(query: String = "", chosen: Ingredient? = null, row: ShoppingRow = lightMayoRow, online: Boolean = true, foods: Load<List<Ingredient>> = Load.Ready(mayoFoods)) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+            if (chosen == null) FoodChoice(row, foods, query, {}, online, {}, {}, {}) else FoodChosen(row, chosen, online, {}, {}, {})
+        }
+    }
+}
+
+/** A long text and a long name, as recipes and stores have them. */
+private val longRow = lightMayoRow.copy(key = "t:sun-dried tomatoes in oil or roasted red peppers", name = "Sun-dried tomatoes in oil or roasted red peppers")
+private val longFood = Ingredient(70, "Zongedroogde tomaten in zonnebloemolie met knoflook en oregano", null, null, null, null, null, isStaple = false)
 
 /** The sugar, always at home, as "Probably at home" opens its sheet. */
 private val sugarAtHome = ShoppingRow("i43", "Sugar", "Baking", grams = 2.0, atHome = true, always = ShoppingAlways.AT_HOME)
@@ -651,6 +679,31 @@ enum class Shot(
     SHOPPING_ALWAYS_DONE(
         heightDp = 1800, setup = ::withPinches,
         taps = listOf("Probably at home" to "Sugar, 2\u00A0g", "Sugar, 2\u00A0g" to "Always buy", "Always at home" to "Sugar: always at home"), content = { api, _ -> shopping(api) },
+    ),
+    // A row of a line linked to no food (issue 795): it asks which food it is, in English, Dutch and at the largest font; the
+    // sheet with the likely foods, a search that finds none, what a choice changes, with long names, without a connection and
+    // when the foods could not be loaded; the bar after.
+    SHOPPING_WHICH_FOOD(heightDp = 1950, shows = "Which food is this?", setup = ::lightMayo, content = { api, _ -> shopping(api) }),
+    SHOPPING_WHICH_FOOD_NL(dutch = true, heightDp = 2400, shows = "Welk voedingsmiddel is dit?", setup = ::lightMayo, content = { api, _ -> shopping(api) }),
+    SHOPPING_WHICH_FOOD_NL_X2(dutch = true, fontScale = 2.0f, heightDp = 4250, shows = "Welk voedingsmiddel is dit?", setup = ::lightMayo, content = { api, _ -> shopping(api) }),
+    SHOPPING_WHICH_FOOD_SHEET(content = { _, _ -> foodChoice() }),
+    SHOPPING_WHICH_FOOD_SHEET_NL(dutch = true, content = { _, _ -> foodChoice() }),
+    SHOPPING_WHICH_FOOD_SHEET_NONE(content = { _, _ -> foodChoice("gochujang") }),
+    SHOPPING_WHICH_FOOD_SHEET_NONE_NL(dutch = true, content = { _, _ -> foodChoice("gochujang") }),
+    SHOPPING_WHICH_FOOD_SHEET_OFFLINE(content = { _, _ -> foodChoice(online = false) }),
+    SHOPPING_WHICH_FOOD_SHEET_FAILED(content = { _, _ -> foodChoice(foods = Load.Failed("The server is busy", 503)) }),
+    SHOPPING_WHICH_FOOD_CHOSEN(content = { _, _ -> foodChoice(chosen = mayoFoods.last()) }),
+    SHOPPING_WHICH_FOOD_CHOSEN_NL(dutch = true, content = { _, _ -> foodChoice(chosen = mayoFoods.last()) }),
+    SHOPPING_WHICH_FOOD_CHOSEN_LONG_NL_X2(dutch = true, fontScale = 2.0f, heightDp = 1100, content = { _, _ -> foodChoice(chosen = longFood, row = longRow) }),
+    SHOPPING_WHICH_FOOD_DONE(
+        heightDp = 1950, setup = ::lightMayo,
+        taps = listOf("Which food is this?" to "Likely", "Mayonnaise" to "Choose this food", "Choose this food" to "Counts as Mayonnaise"),
+        content = { api, _ -> shopping(api) },
+    ),
+    SHOPPING_WHICH_FOOD_DONE_NL(
+        dutch = true, heightDp = 2400, setup = ::lightMayo,
+        taps = listOf("Welk voedingsmiddel is dit?" to "Waarschijnlijk", "Mayonnaise" to "Kies dit voedingsmiddel", "Kies dit voedingsmiddel" to "Telt als Mayonnaise"),
+        content = { api, _ -> shopping(api) },
     ),
     SHOPPING_ALWAYS_DONE_NL(
         dutch = true, heightDp = 2150, setup = ::withPinches,

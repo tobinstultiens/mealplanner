@@ -9,6 +9,7 @@ import dev.tobins.mealplanner.server.db.SelectLinkedUnits
 import dev.tobins.mealplanner.server.db.SelectMyLines
 import dev.tobins.mealplanner.server.db.SelectProductFoods
 import dev.tobins.mealplanner.server.db.SelectSectionsByHand
+import dev.tobins.mealplanner.server.db.SelectChecksOfKey
 import dev.tobins.mealplanner.server.db.SelectTextChecks
 import dev.tobins.mealplanner.server.writing
 import dev.tobins.mealplanner.shopping.ShopSection
@@ -149,8 +150,8 @@ class IngredientStore(private val db: Database, private val userId: Long) {
     /** The ticks of the shopping list's text rows (`t:<text>`), in any week. */
     fun textTicks(): List<SelectTextChecks> = db.shoppingQueries.selectTextChecks(userId).executeAsList()
 
-    /** The weeks in which the shopping list's row [key] is ticked. */
-    fun tickWeeks(key: String): List<String> = db.shoppingQueries.selectCheckWeeks(userId, key).executeAsList()
+    /** The ticks of the shopping list's row [key], in any week, with the name each remembers. */
+    fun ticksOf(key: String): List<SelectChecksOfKey> = db.shoppingQueries.selectChecksOfKey(userId, key).executeAsList()
 
     /** The tick of row [from] in the week starting [week] moves to row [to]; where [to] has a tick already, both stay. */
     fun moveTick(week: String, from: String, to: String) = db.shoppingQueries.moveCheck(to, userId, week, from)
