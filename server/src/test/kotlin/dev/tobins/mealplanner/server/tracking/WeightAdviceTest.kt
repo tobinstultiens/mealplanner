@@ -15,6 +15,7 @@ import dev.tobins.mealplanner.server.ServerConfig
 import dev.tobins.mealplanner.server.TestTokens
 import dev.tobins.mealplanner.server.module
 import dev.tobins.mealplanner.server.openDatabase
+import dev.tobins.mealplanner.targets.TargetCalculator
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -43,10 +44,10 @@ class WeightAdviceTest {
 
     private val profile = Profile(80.0, 180.0, 30, Sex.MALE, ActivityLevel.LIGHT, goalKgPerWeek = 0.5, kcalOverride = 2300)
 
-    private fun ApplicationTestBuilder.start(): HttpClient {
+    private fun ApplicationTestBuilder.start(day: () -> LocalDate = { today }): HttpClient {
         val config = ServerConfig(port = 0, databaseUrl = "jdbc:sqlite::memory:", cookingRepo = null)
         val (_, db) = openDatabase(config.databaseUrl)
-        application { module(config, db, offerSources = emptyList(), priceSource = null, verifier = TestTokens, today = { today }) }
+        application { module(config, db, offerSources = emptyList(), priceSource = null, verifier = TestTokens, today = day) }
         return createClient {
             install(ContentNegotiation) { json() }
             defaultRequest {
@@ -102,14 +103,30 @@ class WeightAdviceTest {
     /** Saving the profile with the same target leaves it as old as it was; only another one is new. */
     @Test
     fun aLowerTargetWaitsForTheDiaryOnlyWhenItIsNew() = testApplication {
-        val http = start()
+        var day = today.minusDays(20)
+        val http = start { day }
         http.put("/api/profile") { setBody(profile.copy(kcalOverride = 2050)) }
+        day = today
         http.put("/api/profile") { setBody(profile.copy(kcalOverride = 2050, goalKgPerWeek = 0.5)) }
         http.eat(2300.0, first = 12, last = 1)
         http.weigh(0.0, first = 14, last = 0)
         assertEquals(TargetWait.EATING_MORE, http.log().basis?.wait)
 
         http.put("/api/profile") { setBody(profile.copy(kcalOverride = 2060)) }
+        assertEquals(TargetWait.NOT_IN_DIARY_YET, http.log().basis?.wait)
+    }
+
+    /** The formula's target moved by the goal, before a day could be eaten on it. */
+    @Test
+    fun aTargetMovedByTheGoalIsNotInTheDiaryYet() = testApplication {
+        var day = today.minusDays(20)
+        val http = start { day }
+        val slowly = profile.copy(goalKgPerWeek = 0.25, kcalOverride = null)
+        http.put("/api/profile") { setBody(slowly) }
+        day = today
+        http.eat(TargetCalculator.targets(slowly).kcal.toDouble(), first = 12, last = 1)
+        http.weigh(0.0, first = 14, last = 0)
+        http.put("/api/profile") { setBody(slowly.copy(goalKgPerWeek = 0.5)) }
         assertEquals(TargetWait.NOT_IN_DIARY_YET, http.log().basis?.wait)
     }
 

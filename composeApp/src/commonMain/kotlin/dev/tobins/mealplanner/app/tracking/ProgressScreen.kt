@@ -289,7 +289,7 @@ internal fun KeptWeightNote(onOpenProfile: () -> Unit) {
 }
 
 /**
- * The [advice] on the calorie target and the way to the targets. A [suggestion] that is still open comes with the button
+ * The [advice] on the calorie target and the way to the targets, or to the profile when there is none. A [suggestion] that is still open comes with the button
  * that takes it and one that puts it aside; after that its sentence stays, as it is still true.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -324,7 +324,7 @@ private fun TargetCard(
             }
             Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(role = Role.Button, onClick = onOpenProfile), contentAlignment = Alignment.CenterStart) {
                 Text(
-                    t(TrackingMsg.CHANGE_TARGETS),
+                    t(advice.link),
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, color = MaterialTheme.appColors.greenText),
                 )
             }

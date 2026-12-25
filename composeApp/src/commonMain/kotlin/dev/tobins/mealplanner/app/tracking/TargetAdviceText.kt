@@ -14,7 +14,7 @@ import kotlin.math.roundToInt
  * What the target card says (issue 800): the [text], and after it, in bold, the target to [keep] when there is nothing to
  * change. No more than three sentences together (issue 817).
  */
-internal class TargetAdviceText(val text: String, val keep: String? = null) {
+internal class TargetAdviceText(val text: String, val keep: String? = null, val link: TrackingMsg = TrackingMsg.CHANGE_TARGETS) {
     companion object {
         /** A week's change below this (kg) shows as "stayed the same". It is no more than the rounding of the kcal, so what was eaten and used still agree. */
         private const val SAME_WEIGHT_KG = 0.01
@@ -25,7 +25,7 @@ internal class TargetAdviceText(val text: String, val keep: String? = null) {
          * issue 800 sends no [WeightLog.basis], and its advice is said as it was then.
          */
         fun of(log: WeightLog, kcalTarget: Int?, t: Strings): TargetAdviceText {
-            if (log.profileMissing) return TargetAdviceText(t(TrackingMsg.ADVICE_NEEDS_PROFILE))
+            if (log.profileMissing) return TargetAdviceText(t(TrackingMsg.ADVICE_NEEDS_PROFILE), link = TrackingMsg.FILL_IN_PROFILE)
             val basis = log.basis ?: return withoutBasis(log, kcalTarget, t)
             val measured = measured(basis, t) ?: return TargetAdviceText(missing(basis, t))
             val suggestion = log.suggestion

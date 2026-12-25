@@ -96,10 +96,11 @@ enum class TrackingMsg(override val english: String, override val dutch: String)
     ),
     WAIT_FOR_DIARY("Your diary does not show the new target yet.", "Je dagboek laat je nieuwe doel nog niet zien."),
     WAIT_EATING_MORE(
-        "Getting closer to your target will help more than lowering it.",
-        "Dichter bij je doel eten helpt nu meer dan het verlagen.",
+        "You ate more than your target; getting closer to it will help more than lowering it.",
+        "Je at meer dan je doel; er dichterbij komen helpt meer dan het verlagen.",
     ),
     NOTHING_BELOW("The app advises no target below {0} kcal.", "De app raadt geen doel onder {0} kcal aan."),
+    FILL_IN_PROFILE("Fill in your profile", "Vul je profiel in"),
     ADVICE_NEEDS_PROFILE(
         "Fill in your profile below to get advice on your calorie target.",
         "Vul hieronder je profiel in om advies over je caloriedoel te krijgen.",

@@ -1069,8 +1069,11 @@ assumes that the target was eaten.
   two weeks: after accepting one the next waits until the diary shows it is followed, and who ate well over the target is not
   told a lower one.
 - A suggestion that is only a step says the target that fits and why the step is no bigger: the 250 kcal a change can be,
-  or what was eaten. A lower target that waits says why: it is new and the diary does not show it yet (it was changed within
-  the last two weeks, and the days since were eaten within 150 kcal of it), or more was eaten than it. When the goal asks for
+  or what was eaten. What was eaten in the last two weeks is one figure, in the step and on the card: a day not logged in
+  full counts as the days around it. A lower target that waits says why: it is new and the diary does not show it yet (it
+  is new for two weeks, unless the days since were eaten more than 150 kcal over it), or more was eaten than it. The target
+  is new after any save of the profile that moves it (goal, activity, height, weight, age or sex, a target of one's own set,
+  changed or removed, and the first profile); a weighing that nudges the formula's target does not make it new. When the goal asks for
   less than the minimum the card says that the minimum is the lowest there is, and without a profile that one is needed. It
   is never more than three sentences.
 - It takes 10 full days and 7 weighings that reach from the first to the last days of the two weeks. The last full day and the last

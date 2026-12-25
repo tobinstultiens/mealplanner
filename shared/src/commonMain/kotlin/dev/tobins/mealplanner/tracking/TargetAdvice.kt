@@ -61,8 +61,11 @@ object TargetAdvice {
     /** What the last weeks say of the target: what that rests on, and another target if there is one to suggest. */
     data class Advice(val basis: TargetBasis, val suggestion: TargetSuggestion?)
 
-    /** What was eaten and used a day over the same days, and the standard error of the use: how far off it typically is. */
-    private class Measured(val eatenKcal: Double, val usedKcal: Double, val errorKcal: Double)
+    /**
+     * What was eaten and used a day over the same days, what was eaten a day in the last two weeks of them, and the standard
+     * error of the use: how far off it typically is.
+     */
+    private class Measured(val eatenKcal: Double, val eatenLatelyKcal: Double, val usedKcal: Double, val errorKcal: Double)
 
     /**
      * What the weight lost a week over the last two weeks, negative when it gained: the straight line that fits the weighings
@@ -108,7 +111,8 @@ object TargetAdvice {
         val off = abs(fitting - current)
         val sure = off >= margin
         val towards = (fitting / STEP_KCAL).roundToInt() * STEP_KCAL
-        val eatenLately = lately.values.average()
+        // The figure the card shows for these two weeks, days not logged guessed, so that a step held by it adds up.
+        val eatenLately = measured.eatenLatelyKcal
         val step = step(current, towards, eatenLately, profile).takeIf { sure && abs(it - current) >= MIN_CHANGE_KCAL }
         // Only what was eaten can hold back a lower target that is worth it and sure.
         val held = sure && step == null && current - towards >= MIN_CHANGE_KCAL
@@ -194,7 +198,7 @@ object TargetAdvice {
         // A day's kcal is in every weighing after it, so it has their shares in the slope.
         val guessed = days.indices.filter { days[it] !in full }
             .sumOf { index -> guess[index] * square(period.indices.filter { period[it].day > days[index] }.sumOf { shares[it] }) }
-        return Measured(eaten.average(), -slope * TargetCalculator.KCAL_PER_KG, hypot(weighingError, sqrt(guessed * daySpread)))
+        return Measured(eaten.average(), eaten.takeLast(PERIOD_DAYS).average(), -slope * TargetCalculator.KCAL_PER_KG, hypot(weighingError, sqrt(guessed * daySpread)))
     }
 
     /** What each of the weighings adds to the slope (a day) of the straight line closest to them, for each unit of its value. */

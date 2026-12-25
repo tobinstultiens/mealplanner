@@ -83,6 +83,6 @@ class Weights(private val store: TrackingStore, private val profiles: Profiles, 
     /** Makes the newest weighing the profile's weight, when there is one and a profile. */
     private fun followNewestWeighing() {
         val newest = store.weighings().lastOrNull() ?: return
-        profiles.profile()?.takeIf { it.weightKg != newest.kg }?.let { profiles.save(it.copy(weightKg = newest.kg)) }
+        profiles.followWeight(newest.kg)
     }
 }
