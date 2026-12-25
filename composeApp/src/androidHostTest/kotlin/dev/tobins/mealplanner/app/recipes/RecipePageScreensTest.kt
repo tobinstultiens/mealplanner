@@ -8,6 +8,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -122,6 +124,58 @@ class RecipePageScreensTest {
         compose.onNodeWithContentDescription("More for this recipe").performClick()
         waitFor(choice)
         compose.onAllNodesWithText(choice).onLast().performClick()
+    }
+
+    /** A narrow phone with the largest of Android's usual font sizes. */
+    private fun smallPhoneWithLargeText() {
+        RuntimeEnvironment.setQualifiers("en-rGB-w360dp-h640dp")
+        RuntimeEnvironment.setFontScale(2f)
+    }
+
+    /** The header's Back that is on screen: the one of the page, or the one that stays at the upper edge once that scrolled away. */
+    private fun assertBackAtHand() = compose.onAllNodesWithContentDescription("Back").onLast().assertIsDisplayed()
+
+    @Test
+    fun aLongNameAtALargeFontLeavesTheWholePageWithinReach() {
+        assertEquals(130, LONG_NAME.length)
+        backend.withTitle(4, LONG_NAME)
+        smallPhoneWithLargeText()
+        showApp(4)
+        waitFor("Ingredients for")
+        assertBackAtHand()
+
+        compose.onNodeWithText("Serve with rice or flatbread.", substring = true).performScrollTo().assertIsDisplayed()
+
+        assertBackAtHand()
+        compose.onAllNodesWithText("Edit").onLast().assertIsDisplayed()
+        compose.onAllNodesWithContentDescription("More for this recipe").onLast().assertIsDisplayed()
+    }
+
+    @Test
+    fun theHeaderOfAShortNameStaysWhereItIsWhenThePageIsScrolled() {
+        backend.withTitle(4, "Chicken stew")
+        RuntimeEnvironment.setQualifiers("en-rGB-w411dp-h640dp")
+        showApp(4)
+        waitFor("Ingredients for")
+        val before = compose.onNodeWithContentDescription("Back").getBoundsInRoot()
+
+        compose.onNodeWithText("Serve with rice or flatbread.", substring = true).performScrollTo()
+
+        assertBackAtHand()
+        assertEquals(before, compose.onAllNodesWithContentDescription("Back").onLast().getBoundsInRoot())
+    }
+
+    @Test
+    fun aRecipeOfTheBankWithALongNameKeepsAddWithinReachWhenScrolled() {
+        backend.withTitle(9, LONG_NAME)
+        smallPhoneWithLargeText()
+        showApp(9)
+        waitFor("Ingredients for")
+
+        compose.onNodeWithText("Serve with rice or flatbread.", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onAllNodesWithText("Add to my recipes").onLast().assertIsDisplayed().performClick()
+
+        waitForStars()
     }
 
     @Test

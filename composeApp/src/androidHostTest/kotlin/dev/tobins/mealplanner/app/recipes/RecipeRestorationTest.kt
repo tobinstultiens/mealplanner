@@ -4,6 +4,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -19,6 +22,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.CountDownLatch
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -50,6 +54,27 @@ class RecipeRestorationTest {
         CompositionLocalProvider(LocalStrings provides Strings.English, LocalRecreation provides { true }) {
             RecipePageScreen(api, id, null, onBack = {}, onEdit = {}, onOpen = {}, onDeleted = {})
         }
+    }
+
+    @Test
+    fun thePlaceOnAPageWithALongNameIsKeptThroughARecreatedScreen() {
+        backend.withTitle(4, LONG_NAME)
+        RuntimeEnvironment.setQualifiers("en-rGB-w360dp-h640dp")
+        RuntimeEnvironment.setFontScale(2f)
+        val restoration = StateRestorationTester(compose)
+        showRecipe(restoration, 4)
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Ingredients for", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        val lastStep = compose.onNodeWithText("Serve with rice or flatbread.", substring = true)
+        lastStep.performScrollTo()
+        val before = lastStep.getBoundsInRoot()
+        lastStep.assertIsDisplayed()
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Ingredients for", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
+        lastStep.assertIsDisplayed()
+        assertEquals(before, lastStep.getBoundsInRoot())
     }
 
     @Test

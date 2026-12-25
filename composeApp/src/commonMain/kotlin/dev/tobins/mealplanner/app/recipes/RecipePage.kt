@@ -33,11 +33,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -50,6 +53,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -60,6 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -185,8 +191,9 @@ fun RecipePageScreen(
         },
         floatingActionButtonPosition = FabPosition.Center,
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
-            Header(summary?.title.orEmpty(), onBack) {
+        // What stands above the recipe: the header, with the name in at most [titleLines] lines.
+        val top: @Composable (titleLines: Int) -> Unit = { titleLines ->
+            Header(summary?.title.orEmpty(), titleLines, onBack) {
                 when {
                     summary == null -> Unit
                     summary.added -> {
@@ -198,10 +205,18 @@ fun RecipePageScreen(
             }
             // The one thing a recipe of the bank asks for stands under the title, where its wording fits on one line.
             if (summary != null && !summary.added) AddToMineButton(t(RecipesMsg.ADD_TO_MY_RECIPES), enabled = !state.acting) { state.add(undo::offer) }
+        }
+        Column(Modifier.padding(padding).fillMaxSize()) {
             when (current) {
-                Load.Loading -> LoadingState()
-                is Load.Failed -> ErrorMessage(t(RecipesMsg.RECIPE_LOAD_FAILED), current) { scope.launch { state.refresh() } }
-                is Load.Ready -> {
+                Load.Loading -> {
+                    top(PINNED_TITLE_LINES)
+                    LoadingState()
+                }
+                is Load.Failed -> {
+                    top(PINNED_TITLE_LINES)
+                    ErrorMessage(t(RecipesMsg.RECIPE_LOAD_FAILED), current) { scope.launch { state.refresh() } }
+                }
+                is Load.Ready -> ScrollingPage(top) {
                     // A photo is taken or chosen on the phone; where it cannot be ([picker] null, the browser), the page shows the picture alone.
                     val onPhoto = { photoMenuOpen = true }.takeIf { picker != null && state.mine }
                     Body(state, current.value, nutritionSource, onPhoto) { cooking = true }
@@ -259,9 +274,47 @@ private class PageVoice(private val snackbar: SnackbarHostState) : PicksVoice {
     }
 }
 
-/** The bare back arrow, the recipe's title, and what the recipe has at the end ([actions]). */
+/**
+ * The page scrolling as one, [top] included, so that a long name at a large font takes no room from the rest (issue 828).
+ * Once [top] has scrolled up as far as its own height with the name cut to [PINNED_TITLE_LINES] lines, that shorter one
+ * stays at the upper edge, so Back, "Edit" and the menu stay at hand. A name no longer than that looks as if its header
+ * never moved, and every length goes by the same rule.
+ */
 @Composable
-private fun Header(title: String, onBack: () -> Unit, actions: @Composable () -> Unit) {
+private fun ScrollingPage(top: @Composable (titleLines: Int) -> Unit, body: @Composable () -> Unit) {
+    val scroll = rememberScrollState()
+    var topHeight by remember { mutableIntStateOf(0) }
+    val scrolled by remember { derivedStateOf { scroll.value > 0 } }
+    Box {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+            Column(Modifier.onSizeChanged { topHeight = it.height }) { top(Int.MAX_VALUE) }
+            body()
+        }
+        // Composed only once the page has moved, so that a page at rest has each of its buttons once.
+        if (scrolled) {
+            // A surface, so that nothing shows through it and no press reaches what is under it.
+            Surface(
+                Modifier.layout { measurable, constraints ->
+                    val pinned = measurable.measure(constraints)
+                    // Not placed until then: neither drawn nor pressed.
+                    layout(pinned.width, pinned.height) {
+                        if (scroll.value > topHeight - pinned.height) pinned.place(0, 0)
+                    }
+                },
+                color = MaterialTheme.colorScheme.background,
+            ) {
+                Column { top(PINNED_TITLE_LINES) }
+            }
+        }
+    }
+}
+
+/** How many lines of the name the header keeps while the page is scrolled down. */
+private const val PINNED_TITLE_LINES = 2
+
+/** The bare back arrow, the recipe's title in at most [titleLines] lines, and what the recipe has at the end ([actions]). */
+@Composable
+private fun Header(title: String, titleLines: Int, onBack: () -> Unit, actions: @Composable () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 16.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         BarAction(AppIcons.Back, LocalStrings.current(CommonMsg.BACK), onBack)
         // 20 sp, as `docs/design/recipes-ux/Recipe.dc.html` draws it beside "Edit" and the menu; a long word is broken after
@@ -272,6 +325,8 @@ private fun Header(title: String, onBack: () -> Unit, actions: @Composable () ->
             style = MaterialTheme.typography.titleLarge.copy(
                 fontSize = 20.sp, lineHeight = 24.sp, letterSpacing = (-0.02).em, lineBreak = LineBreak.Heading, hyphens = Hyphens.Auto,
             ),
+            maxLines = titleLines,
+            overflow = TextOverflow.Ellipsis,
         )
         actions()
     }
@@ -321,7 +376,7 @@ private fun Body(state: RecipePageState, data: RecipePageData, nutritionSource: 
     val t = LocalStrings.current
     val serving = state.oneServing
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         PhotoPlace(recipePicture(data.detail.summary.imageUrl), state.sendingPhoto, onPhoto)

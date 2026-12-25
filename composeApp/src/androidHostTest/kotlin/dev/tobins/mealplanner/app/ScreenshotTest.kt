@@ -134,6 +134,8 @@ import dev.tobins.mealplanner.app.recipes.AnswersOpened
 import dev.tobins.mealplanner.app.recipes.AskAssistantScreen
 import dev.tobins.mealplanner.recipes.pasted.RecipeReader
 import dev.tobins.mealplanner.app.recipes.RecipePageScreen
+import dev.tobins.mealplanner.app.recipes.LONG_NAME
+import dev.tobins.mealplanner.app.recipes.withTitle
 import dev.tobins.mealplanner.app.recipes.RecipesTab
 import dev.tobins.mealplanner.app.recipes.withUnlinkedLine
 import dev.tobins.mealplanner.app.recipes.copied
@@ -895,6 +897,11 @@ enum class Shot(
     RECIPE_PAGE(heightDp = 2100, setup = { it.withUnlinkedLine(4) }, shows = "If you eat it today", content = { api, _ -> recipePage(api, 4) }),
     RECIPE_PAGE_PICKED(heightDp = 2100, setup = { it.withUnlinkedLine(4); it.pickedRecipes += 4L to 2 }, shows = "Picked for this week", content = { api, _ -> recipePage(api, 4) }),
     RECIPE_PAGE_NL(dutch = true, heightDp = 2200, setup = { it.withUnlinkedLine(4) }, shows = "Als je het vandaag eet", content = { api, _ -> recipePage(api, 4) }),
+    // A name of 130 characters on a narrow phone at the largest font (issue 828): the whole page, whose name takes many lines;
+    // the first screen of it; and scrolled to the last step, with the header that stays, its name cut to two lines.
+    RECIPE_PAGE_LONG_NAME(widthDp = 360, fontScale = 2.0f, heightDp = 3300, setup = { it.withTitle(4, LONG_NAME) }, shows = "If you eat it today", content = { api, _ -> recipePage(api, 4) }),
+    RECIPE_PAGE_LONG_NAME_FIRST(widthDp = 360, fontScale = 2.0f, setup = { it.withTitle(4, LONG_NAME) }, shows = "If you eat it today", content = { api, _ -> recipePage(api, 4) }),
+    RECIPE_PAGE_LONG_NAME_END(widthDp = 360, fontScale = 2.0f, setup = { it.withTitle(4, LONG_NAME) }, shows = "If you eat it today", scrolledToEnd = true, content = { api, _ -> recipePage(api, 4) }),
     RECIPES_EMPTY(emptyRecipes = true, heightDp = 800, shows = "Bank\u00A0·\u00A05", content = { api, _ -> recipesTab(api, RecipesPart.MINE) }),
     // One of my recipes without a photo (issue 538): the place of one says "Add a photo", which opens the photo's choices;
     // in both languages. Those choices are a sheet, Material's own window: their body, with "Remove the photo" for a recipe
