@@ -83,6 +83,7 @@ enum class AccountsMsg(override val english: String, override val dutch: String)
 
     // --- Shopping
     SHOPS_SAVE_FAILED_TITLE("Could not save the stores", "Winkels opslaan is niet gelukt"),
+    LEAST_SAVING_SAVE_FAILED_TITLE("Could not save the amount", "Het bedrag opslaan is niet gelukt"),
 
     // --- Profile
     PROFILE_LOAD_FAILED("Could not load your profile", "Je profiel kon niet worden geladen"),

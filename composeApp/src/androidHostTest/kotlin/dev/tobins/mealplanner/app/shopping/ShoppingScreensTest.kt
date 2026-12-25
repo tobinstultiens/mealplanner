@@ -97,6 +97,33 @@ class ShoppingScreensTest {
         waitFor("Skyr")
     }
 
+    /** Issue 786: the stops say what they save, and an offer of another store is named with that store under "Any store". */
+    @Test
+    fun aStopSaysWhatItSavesAndAnOfferElsewhereNamesItsStore() {
+        waitFor("Saves €3.50")
+        waitFor("Saves €2.30")
+        waitFor("€6.55 saved")
+        assertTrue(!shown("elsewhere"))
+
+        backend.stops = setOf(Store.JUMBO)
+        session.retry()
+        waitFor("€3.50 saved")
+        waitFor("At Lidl: 1+1 gratis, €1.79")
+        waitFor("At AH: 25% korting, €2.24")
+        waitFor("What is on offer elsewhere saves too little for an extra store.")
+        assertEquals(1, compose.onAllNodesWithText("Saves", substring = true).fetchSemanticsNodes().size, "only the stop")
+
+        // Ticked, the row keeps its offer in view, so that nothing moves, and saves nothing.
+        compose.onNodeWithText("Feta", substring = true).performScrollTo().performClick()
+        waitForChange("""PUT /api/shopping/${FakeBackend.WEEK_START} {"key":"i2","checked":true,"shown":{"grams":400.0,"saving":0.0,"tickedOn":"${FakeBackend.TODAY}"}}""")
+        assertTrue(shown("At Lidl: 1+1 gratis, €1.79"))
+        assertTrue(shown("€3.50 saved"))
+
+        // The comparison opens for such a row as for any other.
+        compose.onNodeWithContentDescription("Compare Feta at the stores").performScrollTo().performClick()
+        assertEquals(listOf(RowComparison(2, "feta")), compared)
+    }
+
     @Test
     fun aTickedRowReachesTheServerAndCountsAtOnce() {
         waitFor("1 of 5 ticked")

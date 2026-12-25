@@ -6,6 +6,7 @@ import dev.tobins.mealplanner.api.ShoppingProduct
 import dev.tobins.mealplanner.api.ShoppingRow
 import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.FormatLocale
+import dev.tobins.mealplanner.app.ui.dealText
 import dev.tobins.mealplanner.app.ui.formatAmount
 import dev.tobins.mealplanner.app.ui.formatEuro
 import dev.tobins.mealplanner.app.ui.shortName
@@ -333,6 +334,13 @@ internal fun ShoppingRow.productLine(strings: Strings): String? {
     val price = stillToBuy?.pickUp?.let { packs -> chosen.packPrice?.times(packs.count) }
     return listOfNotNull(chosen.store?.shortName(), rest, price?.let { formatEuro(it, strings.locale) }).dotted()
 }
+
+/**
+ * `At Jumbo: 25% korting, €2.24`: the offer of a row whose offers are all at stores that are no stop (issue 786), with the
+ * store first, as the row is under "Any store". Null for any other row.
+ */
+internal fun ShoppingRow.elsewhereText(strings: Strings): String? =
+    offerElsewhere?.let { strings(ShoppingMsg.OFFER_ELSEWHERE, it.store.shortName(), it.dealText(strings)) }
 
 /** What is set for the row's food for every week, and that it is to buy this week all the same; null when the app judges, or it cannot be set. */
 internal fun ShoppingRow.alwaysText(strings: Strings): String? = when (always.takeIf { canSetAlways }) {

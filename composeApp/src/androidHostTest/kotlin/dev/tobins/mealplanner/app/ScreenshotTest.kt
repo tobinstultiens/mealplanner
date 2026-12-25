@@ -86,6 +86,7 @@ import dev.tobins.mealplanner.app.accounts.LoginScreen
 import dev.tobins.mealplanner.app.accounts.NotificationsCard
 import dev.tobins.mealplanner.app.accounts.ProfileScreen
 import dev.tobins.mealplanner.app.accounts.ServerSettingsScreen
+import dev.tobins.mealplanner.app.accounts.ShoppingCard
 import dev.tobins.mealplanner.app.accounts.Session
 import dev.tobins.mealplanner.app.accounts.saveSession
 import dev.tobins.mealplanner.app.ingredients.BarcodeScanner
@@ -250,6 +251,29 @@ private fun shopping(api: ApiClient) {
     val scope = rememberCoroutineScope()
     val session = remember { ShoppingSession(scope, api.shoppingServer(), ShoppingCache(MemorySettingsStorage())) }
     ShoppingScreen(session, onCompare = {})
+}
+
+/**
+ * The Shopping card of Settings of an account that shops at every store, where an extra one must save [least] (issue 786). A
+ * change is not saved: the server can't be reached.
+ */
+@Composable
+private fun shoppingCard(least: Double) {
+    val storage = MemorySettingsStorage().also { it.saveLeastSaving(least) }
+    val shops = remember { AccountShops(storage, { throw java.io.IOException("offline") }, { it }) }
+    Column(Modifier.padding(16.dp)) { ShoppingCard(shops, remember { SnackbarHostState() }, exclusions = null) }
+}
+
+/** One stop, Jumbo: what is on offer at the other stores is under "Any store" (issue 786). Nothing is suggested, so that the picture is of the list. */
+private fun oneStop(backend: FakeBackend) {
+    backend.stockedUp += listOf(31L, 32L, 33L)
+    backend.stops = setOf(Store.JUMBO)
+}
+
+/** Two stops, Jumbo and Lidl. */
+private fun twoStops(backend: FakeBackend) {
+    oneStop(backend)
+    backend.stops += Store.LIDL
 }
 
 /** The comparison with "tortilla wraps" asked, both stores switched on. */
@@ -678,7 +702,13 @@ enum class Shot(
     // the chicken ticked, and "Any store" with an own item; in Dutch, at the largest font, and a week with nothing picked.
     SHOPPING(heightDp = 1500, content = { api, _ -> shopping(api) }),
     SHOPPING_NL(dutch = true, heightDp = 1500, content = { api, _ -> shopping(api) }),
-    SHOPPING_X2(fontScale = 2.0f, heightDp = 3100, content = { api, _ -> shopping(api) }),
+    SHOPPING_X2(fontScale = 2.0f, heightDp = 3350, content = { api, _ -> shopping(api) }),
+    // What each stop saves, and the offers of stores that are no stop, named under "Any store" (issue 786).
+    SHOPPING_ONE_STOP(heightDp = 1450, shows = "At Lidl", setup = ::oneStop, content = { api, _ -> shopping(api) }),
+    SHOPPING_ONE_STOP_NL(dutch = true, heightDp = 1550, shows = "Bij Lidl", setup = ::oneStop, content = { api, _ -> shopping(api) }),
+    SHOPPING_ONE_STOP_NL_X2(dutch = true, fontScale = 2.0f, heightDp = 2900, shows = "Bij Lidl", setup = ::oneStop, content = { api, _ -> shopping(api) }),
+    SHOPPING_TWO_STOPS(heightDp = 1450, shows = "At AH", setup = ::twoStops, content = { api, _ -> shopping(api) }),
+    SHOPPING_TWO_STOPS_NL(dutch = true, heightDp = 1600, shows = "Bij AH", setup = ::twoStops, content = { api, _ -> shopping(api) }),
     SHOPPING_EMPTY(emptyWeek = true, content = { api, _ -> shopping(api) }),
     // A product taken for a food (issue 683): the spinach goes by AH's, under AH, with its pack and what the row costs by it,
     // in English and Dutch; and the oats by a product Jumbo no longer lists, with the day of its last price.
@@ -696,22 +726,22 @@ enum class Shot(
     // What is probably at home (issue 782): closed, naming the foods; open, with "Add" on each, also in Dutch and in Dutch at the
     // largest font; two of them put on the list, with the way back; and picks that need nothing else.
     SHOPPING_AT_HOME(heightDp = 1500, shows = "Probably at home", setup = ::withPinches, content = { api, _ -> shopping(api) }),
-    SHOPPING_AT_HOME_OPEN(heightDp = 1700, setup = ::withPinches, taps = listOf("Probably at home" to "Sugar, 2\u00A0g"), content = { api, _ -> shopping(api) }),
-    SHOPPING_AT_HOME_OPEN_NL(dutch = true, heightDp = 2050, setup = ::withPinches, taps = listOf("Waarschijnlijk in huis" to "Sugar, 2\u00A0g"), content = { api, _ -> shopping(api) }),
+    SHOPPING_AT_HOME_OPEN(heightDp = 1800, setup = ::withPinches, taps = listOf("Probably at home" to "Sugar, 2\u00A0g"), content = { api, _ -> shopping(api) }),
+    SHOPPING_AT_HOME_OPEN_NL(dutch = true, heightDp = 2150, setup = ::withPinches, taps = listOf("Waarschijnlijk in huis" to "Sugar, 2\u00A0g"), content = { api, _ -> shopping(api) }),
     SHOPPING_AT_HOME_OPEN_NL_X2(
-        dutch = true, fontScale = 2.0f, heightDp = 3200, setup = ::withPinches,
+        dutch = true, fontScale = 2.0f, heightDp = 3450, setup = ::withPinches,
         taps = listOf("Waarschijnlijk in huis" to "Sugar, 2\u00A0g"), content = { api, _ -> shopping(api) },
     ),
-    SHOPPING_AT_HOME_ADDED(heightDp = 1700, shows = "Probably at home", setup = ::pinchesAdded, content = { api, _ -> shopping(api) }),
+    SHOPPING_AT_HOME_ADDED(heightDp = 1800, shows = "Probably at home", setup = ::pinchesAdded, content = { api, _ -> shopping(api) }),
     SHOPPING_ALL_AT_HOME(
         heightDp = 900, shows = "Probably at home", setup = { withPinches(it); it.onlyPinches = true }, content = { api, _ -> shopping(api) },
     ),
     // Foods set for every week (issue 784): what is set on the rows and under "Probably at home", in English, Dutch and Dutch at
     // the largest font; the sheet to choose, from a row with a product and from "Probably at home", and offline; the bar after.
-    SHOPPING_ALWAYS(heightDp = 1950, setup = ::alwaysSet, taps = listOf("Probably at home" to "Rolled oats, 350\u00A0g"), content = { api, _ -> shopping(api) }),
-    SHOPPING_ALWAYS_NL(dutch = true, heightDp = 2250, setup = ::alwaysSet, taps = listOf("Waarschijnlijk in huis" to "Rolled oats, 350\u00A0g"), content = { api, _ -> shopping(api) }),
+    SHOPPING_ALWAYS(heightDp = 2050, setup = ::alwaysSet, taps = listOf("Probably at home" to "Rolled oats, 350\u00A0g"), content = { api, _ -> shopping(api) }),
+    SHOPPING_ALWAYS_NL(dutch = true, heightDp = 2350, setup = ::alwaysSet, taps = listOf("Waarschijnlijk in huis" to "Rolled oats, 350\u00A0g"), content = { api, _ -> shopping(api) }),
     SHOPPING_ALWAYS_NL_X2(
-        dutch = true, fontScale = 2.0f, heightDp = 3700, setup = ::alwaysSet,
+        dutch = true, fontScale = 2.0f, heightDp = 3950, setup = ::alwaysSet,
         taps = listOf("Waarschijnlijk in huis" to "Rolled oats, 350\u00A0g"), content = { api, _ -> shopping(api) },
     ),
     SHOPPING_ALWAYS_SHEET(content = { _, _ -> alwaysSheet() }),
@@ -722,15 +752,15 @@ enum class Shot(
     SHOPPING_ALWAYS_SHEET_LONG_NL(dutch = true, heightDp = 800, content = { _, _ -> alwaysSheet(sugarAtHome.copy(name = longFood.name)) }),
     SHOPPING_ALWAYS_SHEET_OFFLINE(content = { _, _ -> alwaysSheet(sugarAtHome, online = false) }),
     SHOPPING_ALWAYS_DONE(
-        heightDp = 1800, setup = ::withPinches,
+        heightDp = 1900, setup = ::withPinches,
         taps = listOf("Probably at home" to "Sugar, 2\u00A0g", "Sugar, 2\u00A0g" to "Always buy", "Always at home" to "Sugar: always at home"), content = { api, _ -> shopping(api) },
     ),
     // A row of a line linked to no food (issue 795): it asks which food it is, in English, Dutch and at the largest font; the
     // sheet with the likely foods, a search that finds none, what a choice changes, with long names, without a connection and
     // when the foods could not be loaded; the bar after.
-    SHOPPING_WHICH_FOOD(heightDp = 1950, shows = "Which food is this?", setup = ::lightMayo, content = { api, _ -> shopping(api) }),
-    SHOPPING_WHICH_FOOD_NL(dutch = true, heightDp = 2400, shows = "Welk voedingsmiddel is dit?", setup = ::lightMayo, content = { api, _ -> shopping(api) }),
-    SHOPPING_WHICH_FOOD_NL_X2(dutch = true, fontScale = 2.0f, heightDp = 4250, shows = "Welk voedingsmiddel is dit?", setup = ::lightMayo, content = { api, _ -> shopping(api) }),
+    SHOPPING_WHICH_FOOD(heightDp = 2050, shows = "Which food is this?", setup = ::lightMayo, content = { api, _ -> shopping(api) }),
+    SHOPPING_WHICH_FOOD_NL(dutch = true, heightDp = 2500, shows = "Welk voedingsmiddel is dit?", setup = ::lightMayo, content = { api, _ -> shopping(api) }),
+    SHOPPING_WHICH_FOOD_NL_X2(dutch = true, fontScale = 2.0f, heightDp = 4500, shows = "Welk voedingsmiddel is dit?", setup = ::lightMayo, content = { api, _ -> shopping(api) }),
     SHOPPING_WHICH_FOOD_SHEET(content = { _, _ -> foodChoice() }),
     SHOPPING_WHICH_FOOD_SHEET_NL(dutch = true, content = { _, _ -> foodChoice() }),
     // A title of several lines is whole, also the longest at 360 dp with font scale 1.3 (issue 818).
@@ -743,7 +773,7 @@ enum class Shot(
     SHOPPING_WHICH_FOOD_CHOSEN_NL(dutch = true, content = { _, _ -> foodChoice(chosen = mayoFoods.last()) }),
     SHOPPING_WHICH_FOOD_CHOSEN_LONG_NL_X2(dutch = true, fontScale = 2.0f, heightDp = 1200, content = { _, _ -> foodChoice(chosen = longFood, row = longRow) }),
     SHOPPING_WHICH_FOOD_DONE(
-        heightDp = 1950, setup = ::lightMayo,
+        heightDp = 2050, setup = ::lightMayo,
         taps = listOf("Which food is this?" to "Likely", "Mayonnaise" to "Choose this food", "Choose this food" to "Counts as Mayonnaise"),
         content = { api, _ -> shopping(api) },
     ),
@@ -1453,7 +1483,7 @@ enum class Shot(
             error = "Could not start the login: Connection refused", busy = false, onLogin = {}, onOpenSettings = {},
         )
     }),
-    SETTINGS(heightDp = 1700, content = { _, _ ->
+    SETTINGS(heightDp = 1950, content = { _, _ ->
         ServerSettingsScreen(
             current = ServerSettings("https://mealplanner.example.nl"),
             account = "Anna",
@@ -1469,13 +1499,22 @@ enum class Shot(
             onLanguage = {},
             systemColors = false,
             onSystemColors = {},
-            accountShops = AccountShops(MemorySettingsStorage().also { it.saveShops(setOf(Store.AH, Store.LIDL)) }, { ShopsSetting() }, { it }),
+            accountShops = AccountShops(MemorySettingsStorage().also { it.saveShops(setOf(Store.AH, Store.LIDL)); it.saveLeastSaving(5.0) }, { ShopsSetting() }, { it }),
             onSave = {},
             onBack = {},
             notifications = NotificationSettings(MemorySettingsStorage(), notificationAccess(allowed = true)),
             healthWeights = HealthWeightSettings(MemorySettingsStorage(), healthSource(HealthAccess.NotAllowed)),
         )
     }),
+    // From what saving an extra store is worth the trip (issue 786): the €5 it starts at, every offer, an amount that is none of
+    // the choices, and a change that could not be saved.
+    SETTINGS_EXTRA_STORE(heightDp = 480, content = { _, _ -> shoppingCard(5.0) }),
+    SETTINGS_EXTRA_STORE_NL(dutch = true, heightDp = 600, content = { _, _ -> shoppingCard(5.0) }),
+    SETTINGS_EXTRA_STORE_NL_X2(dutch = true, fontScale = 2.0f, heightDp = 1150, content = { _, _ -> shoppingCard(5.0) }),
+    SETTINGS_EXTRA_STORE_ANY_NL(dutch = true, heightDp = 560, content = { _, _ -> shoppingCard(0.0) }),
+    SETTINGS_EXTRA_STORE_OTHER_NL(dutch = true, heightDp = 660, content = { _, _ -> shoppingCard(7.5) }),
+    SETTINGS_EXTRA_STORE_FAILED(heightDp = 600, taps = listOf("From €10" to "Could not save the amount"), content = { _, _ -> shoppingCard(5.0) }),
+    SETTINGS_EXTRA_STORE_FAILED_NL(dutch = true, heightDp = 680, taps = listOf("Vanaf €10" to "Het bedrag opslaan"), content = { _, _ -> shoppingCard(5.0) }),
     // The "Not this ingredient" list of the Shopping card (issue 316): two offers set apart, each with "Take back"; in Dutch
     // and at font scale 2.
     SETTINGS_EXCLUSIONS(shows = "Hela curry", heightDp = 360, content = { api, _ -> excludedOffers(api) }),

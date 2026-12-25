@@ -15,6 +15,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlin.math.roundToLong
 
 /** Every row the server sent, store by store, "Any store" last; those probably at home too, which are not shown to buy ([rowsToBuy]). */
 internal val WeekShopping.rows: List<ShoppingRow> get() = groups.flatMap { it.rows }
@@ -32,8 +33,16 @@ internal val WeekShopping.groupsToBuy: List<ShoppingGroup>
 /** The rows of the stores' cards, for the counts. */
 internal val WeekShopping.rowsToBuy: List<ShoppingRow> get() = rows.filter { it.isToBuy }
 
-/** What this week's offers save on the rows to buy; the list's own [WeekShopping.saving] counts what is at home too. */
-internal val WeekShopping.savingToBuy: Double get() = rowsToBuy.sumOf { it.saving ?: 0.0 }
+/**
+ * What going to the group's store saves (issue 786), in whole cents: the week's offers on its rows to buy, ticked or not. The
+ * group's own [ShoppingGroup.saving] counts what is at home too. 0 for a group that is no stop, with only bought rows or
+ * under "Any store", as none of its rows has a saving.
+ */
+internal val ShoppingGroup.savingToBuy: Double
+    get() = (rows.filter { it.isToBuy }.sumOf { it.saving ?: 0.0 } * 100).roundToLong() / 100.0
+
+/** What this week's offers save on the list: the sum of what its cards say, so that the two agree to the cent. */
+internal val WeekShopping.savingToBuy: Double get() = groups.sumOf { it.savingToBuy }
 
 /** Whether the row is done: ticked off, and nothing more is needed of it than was bought ([ShoppingRow.stillToBuy], issue 816). */
 internal val ShoppingRow.isDone: Boolean get() = checked && stillToBuy == null

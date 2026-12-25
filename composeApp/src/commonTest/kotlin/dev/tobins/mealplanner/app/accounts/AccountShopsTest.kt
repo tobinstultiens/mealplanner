@@ -2,8 +2,10 @@ package dev.tobins.mealplanner.app.accounts
 
 import dev.tobins.mealplanner.api.ShopsSetting
 import dev.tobins.mealplanner.api.Store
+import dev.tobins.mealplanner.app.ui.AppError
 import dev.tobins.mealplanner.app.MemorySettingsStorage
 import dev.tobins.mealplanner.app.SettingsStorage
+import dev.tobins.mealplanner.app.leastSaving
 import dev.tobins.mealplanner.app.logOut
 import dev.tobins.mealplanner.app.saveShops
 import dev.tobins.mealplanner.app.shops
@@ -27,13 +29,16 @@ class AccountShopsTest {
 
     /**
      * The account's setting on the server; each request takes [latency] ms, and fails while [down]. With [tooLate] a choice
-     * is kept but answered after the client's limit, which fails it as it does on every platform, and the server is [down]
+     * is kept (an amount that is not sent stays, as on the server) but answered after the client's limit, which fails it as it does on every platform, and the server is [down]
      * from then on when [downAfter].
      */
     private class FakeServer(var setting: ShopsSetting = ShopsSetting(), var latency: Long = 0, var down: Boolean = false) {
         val sent = mutableListOf<List<Store>>()
         var tooLate = false
         var downAfter = false
+
+        /** Why a change is refused; null when it is taken. */
+        var refuse: String? = null
 
         suspend fun get(): ShopsSetting {
             delay(latency)
@@ -45,7 +50,8 @@ class AccountShopsTest {
             delay(latency)
             check(!down) { "offline" }
             sent += new.stores.orEmpty()
-            setting = new
+            refuse?.let { throw AppError(it) }
+            setting = ShopsSetting(new.stores, new.leastSaving ?: setting.leastSaving)
             if (tooLate) {
                 down = downAfter
                 throw HttpRequestTimeoutException("http://server/api/shops", 30_000)
@@ -212,5 +218,117 @@ class AccountShopsTest {
         shared.choose(setOf(Store.LIDL))
         assertEquals(setOf(Store.LIDL), shared.stores)
         assertEquals(listOf(listOf(Store.LIDL)), server.sent)
+    }
+
+    // What an extra store must save (issue 786).
+
+    @Test
+    fun theAmountIsReadChangedAndKeptWithTheAccountsStores() = runTest {
+        val storage = MemorySettingsStorage()
+        val server = FakeServer(ShopsSetting(listOf(Store.AH, Store.LIDL), 5.0), latency = 1000)
+        val shops = shops(storage, server)
+        assertNull(shops.leastSaving, "not known before the server answered")
+        shops.sync()
+        assertEquals(5.0, shops.leastSaving)
+
+        val saving = launch { shops.chooseLeastSaving(10.0) }
+        runCurrent()
+        assertEquals(10.0, shops.leastSaving, "before the server answered")
+        saving.join()
+        assertEquals(ShopsSetting(listOf(Store.AH, Store.LIDL), 10.0), server.setting)
+        assertEquals(setOf(Store.AH, Store.LIDL), shops.stores)
+        assertEquals(10.0, shops(storage, FakeServer(down = true)).leastSaving, "kept for the settings without a connection")
+
+        shops.choose(setOf(Store.AH))
+        assertEquals(ShopsSetting(listOf(Store.AH), 10.0), server.setting, "a choice of stores leaves the amount as it is")
+        assertEquals(10.0, shops.leastSaving)
+    }
+
+    @Test
+    fun theAmountGoesWithTheStoresTheAccountHasNow() = runTest {
+        val storage = MemorySettingsStorage()
+        val server = FakeServer(ShopsSetting(listOf(Store.AH), 5.0))
+        val shops = shops(storage, server)
+        shops.sync()
+
+        // Another device chose other stores since, which this one does not know.
+        server.setting = ShopsSetting(listOf(Store.JUMBO, Store.LIDL), 5.0)
+        shops.chooseLeastSaving(2.0)
+        assertEquals(ShopsSetting(listOf(Store.JUMBO, Store.LIDL), 2.0), server.setting)
+        assertEquals(setOf(Store.JUMBO, Store.LIDL), shops.stores)
+
+        // An account that never chose its stores still has not.
+        server.setting = ShopsSetting(null, 2.0)
+        shops.chooseLeastSaving(0.0)
+        assertEquals(ShopsSetting(null, 0.0), server.setting)
+        assertEquals(all, shops.stores)
+    }
+
+    @Test
+    fun anAmountChosenWhileAChoiceOfStoresIsOnItsWayKeepsThatChoice() = runTest {
+        val server = FakeServer(ShopsSetting(listOf(Store.AH), 5.0), latency = 1000)
+        val shops = shops(MemorySettingsStorage(), server)
+        shops.sync()
+
+        launch { shops.choose(setOf(Store.AH, Store.JUMBO)) }
+        runCurrent()
+        launch { shops.chooseLeastSaving(10.0) }
+        runCurrent()
+        launch { shops.choose(setOf(Store.AH, Store.LIDL)) }
+        launch { shops.chooseLeastSaving(2.0) }
+        runCurrent()
+        assertEquals(setOf(Store.AH, Store.LIDL) to 2.0, shops.stores to shops.leastSaving)
+        advanceUntilIdle()
+
+        assertEquals(ShopsSetting(listOf(Store.AH, Store.LIDL), 2.0), server.setting)
+        assertEquals(setOf(Store.AH, Store.LIDL) to 2.0, shops.stores to shops.leastSaving)
+    }
+
+    @Test
+    fun anAmountThatIsRefusedOrCannotBeSentGoesBackAndLeavesTheStores() = runTest {
+        val storage = MemorySettingsStorage()
+        val server = FakeServer(ShopsSetting(listOf(Store.AH, Store.LIDL), 5.0))
+        val shops = shops(storage, server)
+        shops.sync()
+
+        server.refuse = "The amount a store must save is from €0 to €100"
+        assertFailsWith<AppError> { shops.chooseLeastSaving(200.0) }
+        assertEquals(5.0 to setOf(Store.AH, Store.LIDL), shops.leastSaving to shops.stores)
+
+        server.refuse = null
+        server.down = true
+        assertFailsWith<IllegalStateException> { shops.chooseLeastSaving(10.0) }
+        assertEquals(5.0 to setOf(Store.AH, Store.LIDL), shops.leastSaving to shops.stores)
+        assertEquals(5.0, storage.leastSaving())
+        assertEquals(ShopsSetting(listOf(Store.AH, Store.LIDL), 5.0), server.setting)
+    }
+
+    @Test
+    fun anAmountKeptWithoutAnAnswerInTimeIsShownAndSaid() = runTest {
+        val server = FakeServer(ShopsSetting(listOf(Store.AH, Store.LIDL), 5.0))
+        val shops = shops(MemorySettingsStorage(), server)
+        shops.sync()
+        server.tooLate = true
+
+        assertEquals("No answer from the server. This page shows what is saved now.", shops.chooseLeastSaving(10.0))
+        assertEquals(10.0 to setOf(Store.AH, Store.LIDL), shops.leastSaving to shops.stores)
+    }
+
+    @Test
+    fun aServerWithoutTheAmountAndTheNextAccountHaveNoneToShow() = runTest {
+        val storage = MemorySettingsStorage()
+        val server = FakeServer(ShopsSetting(listOf(Store.AH, Store.LIDL), 5.0))
+        val shops = shops(storage, server)
+        shops.sync()
+
+        server.setting = ShopsSetting(listOf(Store.AH, Store.LIDL))
+        shops.sync()
+        assertNull(shops.leastSaving)
+        assertNull(storage.leastSaving())
+
+        server.setting = ShopsSetting(listOf(Store.AH, Store.LIDL), 5.0)
+        shops.sync()
+        storage.logOut()
+        assertNull(shops(storage, FakeServer(down = true)).leastSaving)
     }
 }
