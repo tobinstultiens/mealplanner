@@ -1067,7 +1067,8 @@ assumes that the target was eaten.
 - A suggestion changes the target in use by 100 to 250 kcal, never goes past the target that fits and never below the
   minimum (1500 kcal for a man, 1200 for a woman). A lower one is also no more than 250 kcal below what was eaten in the last
   two weeks: after accepting one the next waits until the diary shows it is followed, and who ate well over the target is not
-  told a lower one.
+  told a lower one. The minimum comes first: a target of one's own under it goes to it at once, also when that is more than
+  250 kcal and a higher target fits, and the card then says that it is the lowest the app advises.
 - A suggestion that is only a step says the target that fits and why the step is no bigger: the 250 kcal a change can be,
   or what was eaten. What was eaten in the last two weeks is one figure, in the step and on the card: a day not logged in
   full counts as the days around it. A lower target that waits says why: it is new and the diary does not show it yet (it

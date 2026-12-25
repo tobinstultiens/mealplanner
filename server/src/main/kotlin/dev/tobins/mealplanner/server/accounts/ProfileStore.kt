@@ -8,7 +8,8 @@ import java.time.LocalDate
 
 /**
  * What [Profiles] reads and writes in the database for one account: its profile, stored as one JSON value among the
- * account's small settings (`userMeta`). Values in, values out, and no rule. Unlike [AccountStore] it is built for the
+ * account's small settings (`userMeta`), and beside it the day the account's own save of the profile last moved the
+ * calorie target in use. Values in, values out, and no rule. Unlike [AccountStore] it is built for the
  * account [userId], so a caller never names one, and every statement it runs names that account.
  */
 class ProfileStore(private val db: Database, private val userId: Long) {

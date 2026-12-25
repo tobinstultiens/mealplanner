@@ -146,7 +146,7 @@ data class TargetSuggestion(
     val goalKgPerWeek: Double,
     /**
      * The target that fits, when [suggestedKcal] is only a step on the way there (issue 817). Null when it is that target,
-     * or from a server before issue 817.
+     * when it is the minimum that a target under it goes to at once (issue 822), or from a server before issue 817.
      */
     val fittingKcal: Int? = null,
     /**
@@ -195,7 +195,10 @@ data class TargetBasis(
     val unsure: Boolean = false,
     /** Why a lower target waits; null when none does (issue 817). */
     val wait: TargetWait? = null,
-    /** The lowest target advised, when the goal asks for less than that: nothing below it is suggested (issue 817). */
+    /**
+     * The lowest target advised, when it is what holds the advice: the goal asks for less, so nothing below it is suggested
+     * (issue 817), or the target in use is under it and the suggestion goes up to it (issue 822).
+     */
     val minimumKcal: Int? = null,
 )
 
