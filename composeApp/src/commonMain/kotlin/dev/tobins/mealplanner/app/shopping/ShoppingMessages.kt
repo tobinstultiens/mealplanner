@@ -118,6 +118,8 @@ enum class ShoppingMsg(override val english: String, override val dutch: String)
     ANY_STORE("Any store", "Elke winkel"),
     TO_GET("{0} to get", "{0} te halen"),
     NEEDED("{0} needed", "{0} nodig"),
+    MORE("{0} more", "nog {0}"),
+    PARTLY_BOUGHT("Partly bought", "Deels gekocht"),
     ALL_DONE("All done", "Alles gehaald"),
     NO_LONGER_NEEDED("Bought, no pick needs it now", "Gekocht, geen gekozen recept heeft het nog nodig"),
     NOTHING_TO_BUY("Nothing to buy: no dinners are picked for this week.", "Niets te kopen: er zijn deze week geen avondmaaltijden gekozen."),

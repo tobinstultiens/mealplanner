@@ -672,7 +672,7 @@ internal class ShoppingSession(
             // Ticks of this session that are still to go are sent in their own turn.
             val waiting = cache.pending(week) - ticks[week]?.unsent.orEmpty()
             for ((key, checked) in waiting) {
-                when (val result = sendLate(week, key, checked)) {
+                when (val result = sendTick(week, key, checked)) {
                     is Load.Ready -> cache.confirm(result.value, nowIso(), key, checked)
                     is Load.Failed -> when {
                         result.refused -> {
@@ -695,14 +695,22 @@ internal class ShoppingSession(
     }
 
     /**
-     * Sends a tick that waited (made offline, or not answered at the time), with what the row showed
+     * Sends a tick, at once or after it waited (made offline, or not answered at the time), with what the row showed
      * when it was ticked ([ShoppingCache.shown]), for the server to remember in place of what the row
-     * says now: the weight, and the saving of an offer that may have ended since. A server from before
-     * that refuses the field it does not know (400): the tick goes again without it, as the server
-     * took ticks before.
+     * says now: the weight, which may have grown since the list shown was fetched, and the saving of an offer that may have
+     * ended since. A server from before that refuses the field it does not know (400): the tick goes again without it, as
+     * the server took ticks before.
+     *
+     * A tick of a row that is ticked already and needs more ([ShoppingCache.needsMore]) says that the rest is bought too.
+     * When the server refuses that, the row was un-ticked elsewhere or no pick needs it any more: a plain tick then has it
+     * ticked, or leaves it as it is.
      */
-    private suspend fun sendLate(week: String, key: String, checked: Boolean): Load<WeekShopping> {
+    private suspend fun sendTick(week: String, key: String, checked: Boolean): Load<WeekShopping> {
         val shown = if (checked) cache.shown(week, key) else null
+        if (checked && cache.needsMore(week, key)) {
+            val again = timed { server.tickAgain(week, key, shown) }
+            if (again !is Load.Failed || !again.refused) return again
+        }
         val result = timed { server.check(week, key, checked, shown) }
         if (shown == null || result !is Load.Failed || result.status != 400) return result
         return timed { server.check(week, key, checked) }
@@ -714,7 +722,7 @@ internal class ShoppingSession(
             scope,
             week,
             cache,
-            send = { key, checked -> timed { server.check(week, key, checked) } },
+            send = { key, checked -> sendTick(week, key, checked) },
             isOffline = { offlineSince != null },
             today = today,
             show = { display(week, it) },

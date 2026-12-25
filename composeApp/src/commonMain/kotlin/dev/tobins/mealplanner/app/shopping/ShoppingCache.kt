@@ -110,6 +110,9 @@ class ShoppingCache(private val storage: SettingsStorage) {
     /** What the row [key] showed when its waiting tick was made ([choose]); null if unknown, and for an un-tick and an own item. */
     fun shown(weekStart: String, key: String): ShoppingCheck.Shown? = entry(weekStart)?.shown?.get(key)
 
+    /** Whether the server's last list has the row [key] ticked with more still to buy, so that a tick of it is of the rest (issue 816). */
+    fun needsMore(weekStart: String, key: String): Boolean = entry(weekStart)?.list?.rows?.any { it.key == key && it.stillToBuy != null } == true
+
     /** The ticks of [weekStart] the server has not confirmed yet, by item key. */
     fun pending(weekStart: String): Map<String, Boolean> = entry(weekStart)?.pending.orEmpty()
 

@@ -8,6 +8,7 @@ import dev.tobins.mealplanner.api.ShoppingItem
 import dev.tobins.mealplanner.api.ShoppingMeasure
 import dev.tobins.mealplanner.api.ShoppingPacks
 import dev.tobins.mealplanner.api.ShoppingProduct
+import dev.tobins.mealplanner.api.ShoppingRest
 import dev.tobins.mealplanner.api.ShoppingRow
 import dev.tobins.mealplanner.api.ShoppingSeasoning
 import dev.tobins.mealplanner.api.StockUpSuggestion
@@ -66,7 +67,7 @@ class WeekShoppingView(
      * saves on it ([saving]), the [store] whose group it is in, whether no pick needs it any more ([noLongerNeeded]),
      * the [product] the account takes for its food, the packs to [pickUp] for it ([packsToPickUp]),
      * what its amounts share ([measure]), what it takes of a pack sold by volume ([neededMillilitres]), whether it is probably at home ([atHome]), and whether it would be, or
-     * would be no row, had the account not put it on the list as to buy ([addedToBuy]).
+     * would be no row, had the account not put it on the list as to buy ([addedToBuy]), and what is [stillToBuy] of it once ticked.
      */
     internal class ListedRow(
         val item: ShoppingItem,
@@ -81,6 +82,7 @@ class WeekShoppingView(
         val allPieces: Boolean = false,
         val measure: ShoppingMeasure? = null,
         val neededMillilitres: Double? = null,
+        val stillToBuy: ShoppingRest? = null,
     ) {
         /** The id of the row's food; null for an own item and a line linked to no food. */
         val foodId: Long? get() = (ShoppingKey.parseOrNull(item.key) as? ShoppingKey.Ingredient)?.id
@@ -192,6 +194,9 @@ class WeekShoppingView(
                 atHome = leftAtHome && id !in toBuy, addedToBuy = leftAtHome && id in toBuy,
                 pickUp = pickUp, allPieces = need.allPieces, measure = need.measure,
                 neededMillilitres = millilitresNeeded(need, taken, product?.packSize ?: pickUp?.size),
+                stillToBuy = ticks[need.key]?.let { tick ->
+                    stillToBuy(need, tick, product != null) { part -> packsToPickUp(part, taken?.on(part), offer, id?.let { packs[it] }) }
+                },
             )
         }
         val rows = needed + bought(ticks, needed.mapTo(HashSet()) { it.item.key }, sectionOf)
@@ -297,5 +302,6 @@ class WeekShoppingView(
         measure = measure,
         neededMillilitres = neededMillilitres,
         always = foodId?.let { always[it] },
+        stillToBuy = stillToBuy,
     )
 }

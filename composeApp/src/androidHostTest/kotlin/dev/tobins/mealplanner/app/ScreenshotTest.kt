@@ -688,6 +688,11 @@ enum class Shot(
     // What nobody weighs (issue 793): a tin and a drink by their count and volume, and cloves and millilitres needed of packs.
     SHOPPING_BUYING_WORDS(heightDp = 1300, shows = "Sweetcorn", setup = { it.buyingWords = true }, content = { api, _ -> shopping(api) }),
     SHOPPING_BUYING_WORDS_NL(dutch = true, heightDp = 1600, shows = "Sweetcorn", setup = { it.buyingWords = true }, content = { api, _ -> shopping(api) }),
+    // Ticked rows that have come to need more than was bought (issue 816), each saying what is still to buy, and one that the
+    // pack covers; in English, Dutch and Dutch at the largest font.
+    SHOPPING_STILL_TO_BUY(heightDp = 2150, shows = "more", setup = { it.grownNeeds = true }, content = { api, _ -> shopping(api) }),
+    SHOPPING_STILL_TO_BUY_NL(dutch = true, heightDp = 2400, shows = "Deels gekocht", setup = { it.grownNeeds = true }, content = { api, _ -> shopping(api) }),
+    SHOPPING_STILL_TO_BUY_NL_X2(dutch = true, fontScale = 2.0f, heightDp = 4350, shows = "Deels gekocht", setup = { it.grownNeeds = true }, content = { api, _ -> shopping(api) }),
     // What is probably at home (issue 782): closed, naming the foods; open, with "Add" on each, also in Dutch and in Dutch at the
     // largest font; two of them put on the list, with the way back; and picks that need nothing else.
     SHOPPING_AT_HOME(heightDp = 1500, shows = "Probably at home", setup = ::withPinches, content = { api, _ -> shopping(api) }),

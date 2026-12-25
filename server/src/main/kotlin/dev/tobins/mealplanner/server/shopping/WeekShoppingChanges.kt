@@ -5,6 +5,7 @@ import dev.tobins.mealplanner.api.ShoppingAlwaysInput
 import dev.tobins.mealplanner.api.ShoppingCheck
 import dev.tobins.mealplanner.api.ShoppingExtraInput
 import dev.tobins.mealplanner.api.ShoppingProductInput
+import dev.tobins.mealplanner.api.ShoppingRow
 import dev.tobins.mealplanner.api.ShoppingRowKey
 import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.server.ConflictException
@@ -32,7 +33,7 @@ class WeekShoppingChanges(
 ) {
     /**
      * Ticks a row off, or back on. A row of what the picks need remembers what it says as it is ticked and what its offer
-     * saves then, or what the app [ShoppingCheck.shown] for a tick it sent late, within bounds; an own item is bought in
+     * saves then, or what the app [ShoppingCheck.shown] of it, within bounds; an own item is bought in
      * this week ([OwnItems.setBought]). A key that names no row of the list (an app's list from before a pick changed) is
      * ticked all the same and remembers nothing; any other kind of key is refused (400).
      */
@@ -53,8 +54,9 @@ class WeekShoppingChanges(
     }
 
     /**
-     * Ticks a ticked row of what the picks need again, so that it remembers what the row says and saves now: a pick came
-     * to need more since it was bought. In one step, so that no failed request can leave the row un-ticked with what was
+     * Ticks a ticked row of what the picks need again, so that it remembers what the row says now: a pick came to need more
+     * since it was bought, and the rest is bought too ([ShoppingRow.stillToBuy]). It keeps what the first tick saved, with what
+     * the rest saves now. What the app showed ([ShoppingRowKey.shown]) counts as in [setChecked]. In one step, so that no failed request can leave the row un-ticked with what was
      * bought forgotten, as un-ticking and ticking it could. Own items are refused (400); a key
      * the account has no tick of in that week is a 404, which keeps another account's ticks out of reach; one no pick
      * needs any more a 409, as ticking it again would forget what was bought of it.
@@ -64,9 +66,11 @@ class WeekShoppingChanges(
         val key = ShoppingKey.parse(input.key)
         require(key is ShoppingKey.Ingredient || key is ShoppingKey.Text) { "Only rows of what the picks need are ticked again, not ${input.key}" }
         store.writing {
+            // The row as it is with its tick, which says what was bought before.
+            val row = view.neededRow(start, key)
             if (store.deleteCheck(start, key) == 0L) throw NotFoundException("No tick of ${input.key} in the week of $start")
-            val row = view.neededRow(start, key) ?: throw ConflictException("No pick of the week of $start needs ${input.key} any more")
-            ticking.insertTick(start, key, row, shown = null)
+            if (row == null) throw ConflictException("No pick of the week of $start needs ${input.key} any more")
+            ticking.insertTick(start, key, row, input.shown, again = true)
         }
         return view.get(start)
     }

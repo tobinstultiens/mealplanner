@@ -1371,8 +1371,9 @@ The week's shopping list holds what the picks need (issue 474). It took the plac
   account took a product for goes by that product instead (below, "The product taken for a food").
 - Ticks and own items are the rows of `shoppingCheck` and `shoppingExtra` the list of the plan's days had, under the same
   keys, so what was ticked there stays ticked. A tick remembers what the row said and
-  what its offer saved, and a tick an app sends late keeps what the phone showed within the same bounds
-  (`docs/data-sources.md`, "What a tick remembers" and "A tick sent late keeps what the phone showed").
+  what its offer saved, and a tick keeps what the phone showed within the same bounds
+  (`docs/data-sources.md`, "What a tick remembers" and "A tick keeps what the phone showed"). A ticked row that has come to
+  need more than was bought is one to buy again (below, "A ticked row that needs more").
 - The Shopping tab shows this list (issue 476): the header with how many rows are ticked, a card to stock up on (the
   suggestions, each with "Add"), a card per store with the rows under it (each saying what to pick up, below) and "Any
   store" last, what is probably at home
@@ -1386,14 +1387,14 @@ The week's shopping list holds what the picks need (issue 474). It took the plac
 
 Routes, each answering the `WeekShopping` (`groups` of `ShoppingGroup`, each a `store` or null for "Any store", its
 `rows` of `ShoppingRow`, its `saving` and its `productsPrice`; `toTaste`, `seasonings`, the list's `saving` and its
-`productsPrice`; a row's `pickUp`, `measure` and `neededMillilitres`, see "What to pick up", `atHome` and `always`, see "What is probably at home", and `product`, see "The product taken for a food" below):
+`productsPrice`; a row's `pickUp`, `measure` and `neededMillilitres`, see "What to pick up", `atHome` and `always`, see "What is probably at home", `product`, see "The product taken for a food", and `stillToBuy`, see "A ticked row that needs more" below):
 
 - `GET /api/shopping/{weekStart}`; a week is named by its Monday, any other date is a 400.
-- `PUT /api/shopping/{weekStart}` with a `ShoppingCheck` (`{"key": "i12", "checked": true}`, with `shown` for a tick sent
-  late) ticks a row off or on; the keys of the old list's advice (`ahead:`, `stock:`, `dismissed:`) and of a dismissed
+- `PUT /api/shopping/{weekStart}` with a `ShoppingCheck` (`{"key": "i12", "checked": true}`, with `shown`, what the
+  phone showed of the row) ticks a row off or on; the keys of the old list's advice (`ahead:`, `stock:`, `dismissed:`) and of a dismissed
   suggestion (`stock-up-dismissed:`) or a food to buy (`to-buy:`) are a 400.
-- `PUT /api/shopping/{weekStart}/again` with `{"key": "i12"}` ticks a ticked row again for what it needs now (404 without a
-  tick, 409 when no pick needs it).
+- `PUT /api/shopping/{weekStart}/again` with `{"key": "i12"}` (and `shown`, as above) ticks a ticked row again for what it needs
+  now: the rest is bought too (404 without a tick, 409 when no pick needs it).
 - `POST /api/shopping/{weekStart}/extras` with `{"name": "Coffee"}` (201) and `DELETE /api/shopping/{weekStart}/extras/{id}`
   add and delete an own item (`docs/data-sources.md`, "Own items on the shopping list").
 
@@ -1462,6 +1463,29 @@ its need the same way. Loose fruit and vegetables counted in whole ones always s
 the packs could not be counted, the need is what a row without a pack says: the rounded weight or the count.
 
 A bought row no pick needs says what was bought, and a food under "Probably at home" its small exact amount.
+
+#### A ticked row that needs more
+
+Another recipe picked or more servings can make a ticked row need more than was bought (issue 816). It then has
+`stillToBuy` (`ShoppingRest`, `StillToBuy.kt`), what is left to buy in what the row says its own amount in: `pickUp`,
+`measure`, `pieces` or `grams`. It stays `checked`, so an app from before this shows it as it did.
+
+- What was bought is what the row said for the amount the tick remembers: its packs, whole pieces, or weight rounded up. A
+  pack with enough left covers the new need: one litre of milk bought for 200 ml holds 650 ml, and asks nothing.
+- A tick keeps the need and not the pack. The packs are counted in the pack the row has now, so when that has changed since
+  (another offer, another product taken) the one bought is taken to have been like it.
+- A weight or volume that grew by less than 5% of the need asks nothing, nor does a need that shrank. A count is exact: 21
+  after 20 is one more.
+- Of a row of which a part has no weight ("200 g + 1 bag") the weight that grew is said. When its counts grew, all fields are
+  null: more is needed, and the tick can't tell how much.
+- Nothing is asked when the tick remembers no amount: one from before ticks did, or of a row that had neither a weight nor a
+  count (a volume of a line linked to no food, a part of a food without a weight).
+
+The app shows such a row un-ticked, among the rows to buy, with what is left to buy in its title ("Tomato, 800 g more") and
+"Partly bought" before the whole need under it ("Partly bought · 2 kg needed"). With a taken product the store's line says it
+("AH · 1 × 6 stuks more · €2.49"). Where the amount can't be told the title has the whole amount. "x of y ticked" and "n to
+get" count it as still to get. A tap ticks the rest off (`PUT .../again`), offline as any tick; a second tap takes the tick
+off, and then all of it is to buy.
 
 #### What is probably at home
 
@@ -1917,7 +1941,7 @@ wallpaper's (not yet decided, issue 464); the other roles, the type and the corn
 
 Layout is checked without an emulator: `ScreenshotTest` (`composeApp/src/androidHostTest`) renders the
 the diary (a day of three groups, also in Dutch, an empty day, the sheet of an entry with "Edit food", the sheet of an entry
-also in Dutch and at font scale 2, a meal's menu also in Dutch, and the bar after a copy), the log-food screen on each of its three lists with something picked (Recent also in Dutch and at font scale 2, and a search with the pencil of "Edit food") and its amount sheet (also in Dutch and at font scale 2), Shopping (the short list with suggestions and a card per store, also in Dutch and at font scale 2, with nothing picked, with "Probably at home" closed and open, with foods set for every week, the sheet that sets them and the bar after, also in Dutch, and with a row that asks which food it is, its sheet and the bar after, also in Dutch), Recipes (on each choice, selecting several, and in Dutch), the recipe bank, a recipe's page from it (also in Dutch) and the cooking-site dialog's choices, a recipe's page (also in Dutch, and picked; and one of mine without a photo, with "Add a photo", also in Dutch), its menu (also in Dutch, and of a recipe that is not a meal), the choices of its photo (also in Dutch), the bar with "Undo" after "Duplicate" and after "Delete" (each also in Dutch), "Copy one of mine" (also in Dutch), cook mode (also in Dutch, and with rows ticked), the request to Claude or ChatGPT (as a phone shows it, whole in English and Dutch, and at font scale 2, with the offers of the foods I use; and with "All offers" and with "None", each in English and Dutch), the recipe editor (a recipe taken from the cooking site with a row that is not counted, also in Dutch and at font scale 2; empty, for a new recipe, also in Dutch; on "Whole recipe" and scrolled down to the slim bar, each also in Dutch; the sheet "Which food is …?" of that row, also in Dutch, and the dialog of a group's heading with "Remove group", also in Dutch, and of "New group"; adding an ingredient: the search with the foods used lately, with an amount and a food typed and with nothing found, and the amount sheet of a food picked, of a counted row and of a row with a unit of its own (both with the field of the recipe's own words, and that field emptied), and "Another food" over it, each also in Dutch), the new-food form (a barcode found at AH with the fibre to check, one nobody knows, the label typed also in Dutch, a photo of the label before, read (also in Dutch) and with nothing read, what keeps saving off, its two buttons with only a name and the kcal typed (also in Dutch, and at font scale 2 in English and Dutch), the question about a barcode another of my foods has (also in Dutch), the amount sheet "Save and log" opens on Log food (also in Dutch), and a saved food being edited, also in Dutch), the product form (also in Dutch and at font scale 2, and new with what keeps Save off; and its lookup at AH, what it found and the form filled with the one picked, each also in Dutch and at font scale 2), the comparison of products (the list under Best mix with each score, a product's sheet and the side-by-side table, both with the "Score", in English and Dutch), Progress, the profile (in English and Dutch),
+also in Dutch and at font scale 2, a meal's menu also in Dutch, and the bar after a copy), the log-food screen on each of its three lists with something picked (Recent also in Dutch and at font scale 2, and a search with the pencil of "Edit food") and its amount sheet (also in Dutch and at font scale 2), Shopping (the short list with suggestions and a card per store, also in Dutch and at font scale 2, with nothing picked, with "Probably at home" closed and open, with foods set for every week, the sheet that sets them and the bar after, also in Dutch, with a row that asks which food it is, its sheet and the bar after, also in Dutch, and with ticked rows that need more, also in Dutch and at font scale 2), Recipes (on each choice, selecting several, and in Dutch), the recipe bank, a recipe's page from it (also in Dutch) and the cooking-site dialog's choices, a recipe's page (also in Dutch, and picked; and one of mine without a photo, with "Add a photo", also in Dutch), its menu (also in Dutch, and of a recipe that is not a meal), the choices of its photo (also in Dutch), the bar with "Undo" after "Duplicate" and after "Delete" (each also in Dutch), "Copy one of mine" (also in Dutch), cook mode (also in Dutch, and with rows ticked), the request to Claude or ChatGPT (as a phone shows it, whole in English and Dutch, and at font scale 2, with the offers of the foods I use; and with "All offers" and with "None", each in English and Dutch), the recipe editor (a recipe taken from the cooking site with a row that is not counted, also in Dutch and at font scale 2; empty, for a new recipe, also in Dutch; on "Whole recipe" and scrolled down to the slim bar, each also in Dutch; the sheet "Which food is …?" of that row, also in Dutch, and the dialog of a group's heading with "Remove group", also in Dutch, and of "New group"; adding an ingredient: the search with the foods used lately, with an amount and a food typed and with nothing found, and the amount sheet of a food picked, of a counted row and of a row with a unit of its own (both with the field of the recipe's own words, and that field emptied), and "Another food" over it, each also in Dutch), the new-food form (a barcode found at AH with the fibre to check, one nobody knows, the label typed also in Dutch, a photo of the label before, read (also in Dutch) and with nothing read, what keeps saving off, its two buttons with only a name and the kcal typed (also in Dutch, and at font scale 2 in English and Dutch), the question about a barcode another of my foods has (also in Dutch), the amount sheet "Save and log" opens on Log food (also in Dutch), and a saved food being edited, also in Dutch), the product form (also in Dutch and at font scale 2, and new with what keeps Save off; and its lookup at AH, what it found and the form filled with the one picked, each also in Dutch and at font scale 2), the comparison of products (the list under Best mix with each score, a product's sheet and the side-by-side table, both with the "Score", in English and Dutch), Progress, the profile (in English and Dutch),
 the Recipes tab (also in Dutch, without a store chosen, and with no recipes) and a recipe's page (also picked, and in Dutch),
 Settings and login screens (the login with a known server, refused as outside the group (also in Dutch), and with the address asked for), the "Not this ingredient" list of Settings (also in Dutch and at font scale 2), the Notifications card (in English and Dutch, with notifications refused by Android, at font scale 2 in both languages), the empty state of Recipes, and the whole app shell (with the bottom bar, logged in
 with a fake session) on the JVM with Robolectric and Roborazzi, and compares each with its picture in

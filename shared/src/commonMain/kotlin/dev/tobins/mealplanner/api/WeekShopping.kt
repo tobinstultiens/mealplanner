@@ -207,6 +207,27 @@ data class ShoppingRow(
      * on this week's list as to buy ([addedToBuy]), are not at home though the food is set to be always there.
      */
     val always: ShoppingAlways? = null,
+    /**
+     * What is still to buy of a ticked row (issue 816): the picks have come to need more than was bought of it. Null when what
+     * was bought covers the need, as far as the tick remembers it, and for a row that is not ticked, an own item and a row no
+     * pick needs any more. The row stays [checked], as an app from before this shows it; one that knows it counts the row as
+     * still to get, and ticks the rest off with a [ShoppingRowKey] (`PUT .../again`).
+     */
+    val stillToBuy: ShoppingRest? = null,
+)
+
+/**
+ * What is still to buy of a ticked row ([ShoppingRow.stillToBuy]), in what the row says its own amount in: packs ([pickUp]),
+ * a count or a volume ([measure]), [pieces], beside their weight for meat and fish, or [grams], none of them rounded but the
+ * packs and the counts, which are whole ones. All null when more is needed but how much can't be told, as part of the row's
+ * amount has no weight ("200 g + 2 bags" after "200 g + 1 bag"): an app then says the row's whole amount.
+ */
+@Serializable
+data class ShoppingRest(
+    val pickUp: ShoppingPacks? = null,
+    val measure: ShoppingMeasure? = null,
+    val pieces: Double? = null,
+    val grams: Double? = null,
 )
 
 /**

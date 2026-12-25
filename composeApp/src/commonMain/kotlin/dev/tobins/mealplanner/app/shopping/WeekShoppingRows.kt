@@ -35,8 +35,11 @@ internal val WeekShopping.rowsToBuy: List<ShoppingRow> get() = rows.filter { it.
 /** What this week's offers save on the rows to buy; the list's own [WeekShopping.saving] counts what is at home too. */
 internal val WeekShopping.savingToBuy: Double get() = rowsToBuy.sumOf { it.saving ?: 0.0 }
 
-/** How many rows to buy are ticked, for the header's count. */
-internal val WeekShopping.tickedCount: Int get() = rowsToBuy.count { it.checked }
+/** Whether the row is done: ticked off, and nothing more is needed of it than was bought ([ShoppingRow.stillToBuy], issue 816). */
+internal val ShoppingRow.isDone: Boolean get() = checked && stillToBuy == null
+
+/** How many rows to buy are done, for the header's count. */
+internal val WeekShopping.tickedCount: Int get() = rowsToBuy.count { it.isDone }
 
 /**
  * What is probably at home (issue 782), in walking order: the rows of a little, and the foods that only season as rows
@@ -147,14 +150,15 @@ internal val ShoppingRow.comparison: RowComparison?
 internal val ShoppingRow.extraId: Long? get() = if (key.startsWith("x:")) key.removePrefix("x:").toLongOrNull() else null
 
 /** How many rows of the group are still to get, for the line at its right. */
-internal val ShoppingGroup.toGet: Int get() = rows.count { !it.checked }
+internal val ShoppingGroup.toGet: Int get() = rows.count { !it.isDone }
 
 /** How many different recipes the list is for: the picks, also one of which everything is probably at home. */
 internal val WeekShopping.pickCount: Int get() = (rows.flatMap { it.recipes } + seasonings.flatMap { it.recipes }).toSet().size
 
 /**
  * The list with [ticks] (checked or not, by row key) laid over its rows. A bought row no pick needs any more goes at once
- * when it is un-ticked, as the server takes it off, and a group left without rows goes with it.
+ * when it is un-ticked, as the server takes it off, and a group left without rows goes with it. A tick of a row of which more
+ * was needed says that the rest is bought too.
  */
 internal fun WeekShopping.withTicks(ticks: Map<String, Boolean>): WeekShopping {
     if (ticks.isEmpty()) return this
@@ -164,7 +168,7 @@ internal fun WeekShopping.withTicks(ticks: Map<String, Boolean>): WeekShopping {
             when {
                 tick == null -> row
                 row.noLongerNeeded && !tick -> null
-                else -> row.copy(checked = tick)
+                else -> row.copy(checked = tick, stillToBuy = null)
             }
         })
     }

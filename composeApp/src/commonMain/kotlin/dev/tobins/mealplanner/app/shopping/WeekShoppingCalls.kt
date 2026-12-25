@@ -5,6 +5,7 @@ import dev.tobins.mealplanner.api.ShoppingAlwaysInput
 import dev.tobins.mealplanner.api.ShoppingCheck
 import dev.tobins.mealplanner.api.ShoppingExtraInput
 import dev.tobins.mealplanner.api.ShoppingProductInput
+import dev.tobins.mealplanner.api.ShoppingRowKey
 import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.app.ApiClient
 import io.ktor.client.call.body
@@ -24,11 +25,18 @@ import io.ktor.http.contentType
 
 suspend fun ApiClient.weekShopping(weekStart: String): WeekShopping = http.get("api/shopping/$weekStart").body()
 
-/** Ticks a row off or back on; [shown] is what the phone showed of the row, for a tick that is sent late. */
+/** Ticks a row off or back on; [shown] is what the phone showed of the row as it was ticked. */
 suspend fun ApiClient.setWeekShoppingChecked(weekStart: String, key: String, checked: Boolean, shown: ShoppingCheck.Shown? = null): WeekShopping =
     http.put("api/shopping/$weekStart") {
         contentType(ContentType.Application.Json)
         setBody(ShoppingCheck(key, checked, shown = shown))
+    }.body()
+
+/** Ticks a ticked row again for what it needs now (issue 816): the rest is bought too; [shown] is what the phone showed of the row. */
+suspend fun ApiClient.tickWeekShoppingAgain(weekStart: String, key: String, shown: ShoppingCheck.Shown? = null): WeekShopping =
+    http.put("api/shopping/$weekStart/again") {
+        contentType(ContentType.Application.Json)
+        setBody(ShoppingRowKey(key, shown))
     }.body()
 
 /** Puts an own item such as "Coffee" on the list from [weekStart] on. */

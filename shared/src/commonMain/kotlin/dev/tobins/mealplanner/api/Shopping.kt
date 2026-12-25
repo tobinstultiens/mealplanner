@@ -139,10 +139,10 @@ data class ShoppingCheck(
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val grams: Double? = null,
     /**
-     * For a tick that is sent late (made offline, sent later; issue 116): what the phone showed of the
+     * For a tick that may arrive after the row changed (issues 116 and 816): what the phone showed of the
      * row when it was ticked. The server remembers these in place of what the row says when the tick
-     * arrives, within the bounds of [Shown]. Never sent for a tick that goes out at once, nor when
-     * null, so that a server from before it, which refuses fields it does not know, still takes
+     * arrives, within the bounds of [Shown]. An app from before issue 816 sends it only with a tick that
+     * goes out late. Never sent when null, so that a server from before it, which refuses fields it does not know, still takes
      * every other tick; the app sends the tick again without it when such a server refuses it.
      */
     @EncodeDefault(EncodeDefault.Mode.NEVER)
@@ -207,9 +207,16 @@ data class ShoppingCheck(
  * bought item no meal needs any more (`POST /api/plans/{weekStart}/shopping/use-up`). Routes of their
  * own rather than a field of [ShoppingCheck], so that an app can tell a server from before them by
  * its 404, where it would refuse an unknown field with the same 400 as a bad tick.
+ *
+ * [shown] is what the phone showed of the row as its rest was ticked off (issue 816), counted as with a [ShoppingCheck]: the
+ * list may have come to need more still by the time the tick arrives.
  */
 @Serializable
-data class ShoppingRowKey(val key: String)
+data class ShoppingRowKey(
+    val key: String,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val shown: ShoppingCheck.Shown? = null,
+)
 
 /**
  * An own item to put on the shopping list (`POST /api/plans/{weekStart}/shopping/extras`), such as

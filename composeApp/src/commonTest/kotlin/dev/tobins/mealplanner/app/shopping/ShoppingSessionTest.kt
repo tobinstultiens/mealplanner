@@ -9,6 +9,7 @@ import dev.tobins.mealplanner.api.ShoppingCheck
 import dev.tobins.mealplanner.api.ShoppingGroup
 import dev.tobins.mealplanner.api.ShoppingProduct
 import dev.tobins.mealplanner.api.ShoppingProductInput
+import dev.tobins.mealplanner.api.ShoppingRest
 import dev.tobins.mealplanner.api.ShoppingRow
 import dev.tobins.mealplanner.api.StockUpSuggestion
 import dev.tobins.mealplanner.api.WeekShopping
@@ -97,7 +98,21 @@ class ShoppingSessionTest {
             sentShown += key to shown
             ticks += Triple(weekStart, key, checked)
             answer?.let { return it(key, checked) }
-            lists[weekStart] = listFor(weekStart).withTicks(mapOf(key to checked))
+            // A tick that is there already stays as it is, also when more is needed since.
+            if (!checked || listFor(weekStart).rows.none { it.key == key && it.checked }) tickElsewhere(weekStart, key, checked)
+            return Load.Ready(listFor(weekStart))
+        }
+
+        /** Answers a tick of the rest of a row in place of making it, as a refusal. */
+        var againAnswer: Load<WeekShopping>? = null
+
+        override suspend fun tickAgain(weekStart: String, key: String, shown: ShoppingCheck.Shown?): Load<WeekShopping> {
+            asked += "again $weekStart $key"
+            if (unreachable) return Load.Failed("Unable to resolve host")
+            delay(latency)
+            againAnswer?.let { return it }
+            sentShown += key to shown
+            tickElsewhere(weekStart, key, true)
             return Load.Ready(listFor(weekStart))
         }
 
@@ -440,15 +455,110 @@ class ShoppingSessionTest {
         assertNull(ShoppingCache(storage).shown(monday, "i1"), "forgotten once the server has the tick")
     }
 
+    /** Issue 816: the list may have come to need more since it was fetched, and what was bought is what the phone said. */
     @Test
-    fun aTickSentAtOnceSendsNothingOfWhatItShowed() = runTest {
+    fun aTickSentAtOnceSaysWhatTheRowShowed() = runTest {
         server.lists[monday] = listWith(chicken)
         val session = session(today = { monday })
         session.resume()
         settle()
         session.tick("i1", true)
         settle()
-        assertEquals(listOf<Pair<String, ShoppingCheck.Shown?>>("i1" to null), server.sentShown)
+        assertEquals(1000.0, server.sentShown.single().second?.grams)
+    }
+
+    /** Tomatoes ticked off at 1.2 kg, of which the picks need 2 kg now (issue 816). */
+    private val tomato = row("i1").copy(grams = 2000.0, checked = true, boughtGrams = 1200.0, stillToBuy = ShoppingRest(grams = 800.0))
+
+    private fun ShoppingSession.tomato() = shown().rows.single { it.key == "i1" }
+
+    private val shoppingAsked get() = server.asked.filter { !it.startsWith("list") }
+
+    @Test
+    fun aTickOfARowThatNeedsMoreSaysTheRestIsBoughtAndAnotherTakesTheTickOff() = runTest {
+        server.lists[monday] = listWith(tomato)
+        val session = session(today = { monday })
+        session.resume()
+        settle()
+        assertFalse(session.tomato().isDone)
+
+        session.tick("i1", true)
+        runCurrent()
+        assertTrue(session.tomato().isDone, "at once")
+        settle()
+        assertEquals(listOf("again $monday i1"), shoppingAsked)
+        assertEquals(2000.0, server.sentShown.single().second?.grams, "all of what the row needed, not the rest alone")
+        assertTrue(session.tomato().isDone)
+
+        session.tick("i1", false)
+        settle()
+        assertEquals(false to null, session.tomato().let { it.checked to it.stillToBuy })
+        // Un-ticked, it is a row like any other.
+        session.tick("i1", true)
+        settle()
+        assertEquals(listOf("again $monday i1", "check $monday i1", "check $monday i1"), shoppingAsked)
+    }
+
+    @Test
+    fun theRestTickedOfflineIsKeptOverAClosedAppAndSentAsTheRest() = runTest {
+        server.lists[monday] = listWith(tomato)
+        val session = session(today = { monday })
+        session.resume()
+        settle()
+        server.unreachable = true
+        session.tick("i1", true)
+        settle()
+        assertTrue(session.tomato().isDone)
+        session.close()
+
+        // The app is opened again, still without a connection, and has one later.
+        val reopened = session(today = { monday })
+        reopened.resume()
+        settle()
+        assertTrue(reopened.tomato().isDone)
+        server.unreachable = false
+        server.asked.clear()
+        reopened.retry()
+        settle()
+        assertEquals(listOf("again $monday i1"), shoppingAsked)
+        assertEquals(2000.0, server.sentShown.single().second?.grams)
+        assertEquals(emptyMap(), pending())
+        assertTrue(reopened.tomato().isDone)
+    }
+
+    @Test
+    fun aRestThatGrewAgainWhileItsTickWaitedIsToBuyOnceMore() = runTest {
+        server.lists[monday] = listWith(tomato)
+        val session = session(today = { monday })
+        session.resume()
+        settle()
+        server.unreachable = true
+        session.tick("i1", true)
+        settle()
+        server.unreachable = false
+        // Another phone made it 3 kg: the server keeps the 2 kg this one showed.
+        val more = listWith(tomato.copy(grams = 3000.0, boughtGrams = 2000.0, stillToBuy = ShoppingRest(grams = 1000.0)))
+        server.againAnswer = Load.Ready(more)
+        server.lists[monday] = more
+        session.retry()
+        settle()
+        assertEquals(ShoppingRest(grams = 1000.0), session.tomato().stillToBuy)
+        assertEquals(emptyMap(), pending())
+    }
+
+    @Test
+    fun theRestOfARowUntickedElsewhereMeanwhileIsAPlainTick() = runTest {
+        server.lists[monday] = listWith(tomato)
+        val session = session(today = { monday })
+        session.resume()
+        settle()
+        server.lists[monday] = listWith(tomato.copy(checked = false, stillToBuy = null))
+        server.againAnswer = Load.Failed("No tick of i1", 404)
+        session.tick("i1", true)
+        settle()
+        assertEquals(listOf("again $monday i1", "check $monday i1"), shoppingAsked)
+        assertTrue(session.tomato().isDone)
+        assertTrue(session.notices.isEmpty())
     }
 
     @Test

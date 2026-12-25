@@ -129,6 +129,13 @@ class FakeBackend(
     /** The picks need what nobody asks for in grams (issue 793) instead: a tin, a drink, cloves and millilitres of milk. */
     internal var buyingWords = false
 
+    /** The picks need more than was bought of most rows (issue 816) instead; [restBought] has the ones whose rest is ticked off. */
+    internal var grownNeeds = false
+    internal val restBought: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** The rows un-ticked since the server started, for those that start ticked. */
+    internal val shoppingUnticked: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     /** The picks need [unlinkedRow] too: a line linked to no food (issue 795), which is the food's once its text is linked. */
     internal var unlinkedLine = false
     internal val toBuy: MutableSet<Long> = ConcurrentHashMap.newKeySet()
