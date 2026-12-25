@@ -74,7 +74,7 @@ class UserScope(
         deleted = deletedRecipes,
     )
     /** The account's profile, with the targets and portions every feature reads ([Profiles]). */
-    val profiles = Profiles(ProfileStore(db, accountId))
+    val profiles = Profiles(ProfileStore(db, accountId), today)
     val pictures = RecipePictures(recipes.store, imageDir, accountId)
     val sections = ShopSections(ingredients, prices)
     val dealVerdicts = DealVerdictRepository(PriceStore(db), offers, ingredients, shops::inUse)

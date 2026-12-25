@@ -4,10 +4,11 @@ import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.ProfileState
 import dev.tobins.mealplanner.planner.PortionRange
 import dev.tobins.mealplanner.targets.TargetCalculator
+import java.time.LocalDate
 import kotlin.reflect.KProperty1
 
 /** One account's profile, with the targets and the portion range it gives, as every feature reads it; and saving it. */
-class Profiles(private val store: ProfileStore) {
+class Profiles(private val store: ProfileStore, private val today: () -> LocalDate) {
     fun profile(): Profile? = store.profile()
 
     fun state(): ProfileState = profile().let { profile ->
@@ -22,9 +23,19 @@ class Profiles(private val store: ProfileStore) {
     fun save(profile: Profile): ProfileState {
         val problems = TargetCalculator.problems(profile) + PortionRange.of(profile).problems()
         require(problems.isEmpty()) { problems.joinToString("; ") }
-        store.writing { store.save(profile) }
+        store.writing {
+            val before = store.profile()
+            store.save(profile)
+            if (before != null && before.kcalOverride != profile.kcalOverride) store.saveTargetSetOn(today())
+        }
         return state()
     }
+
+    /**
+     * The day the calorie target was last changed, by hand or from a suggestion, which the advice on it needs to tell a
+     * new target from one that is not followed. Null when it never was since issue 817.
+     */
+    fun targetSetOn(): LocalDate? = store.targetSetOn()
 
     /**
      * Saves [profile] as `PUT /api/profile` sent it, [sent] being the fields its body had. An app from

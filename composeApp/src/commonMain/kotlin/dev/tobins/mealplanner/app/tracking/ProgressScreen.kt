@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -290,6 +292,7 @@ internal fun KeptWeightNote(onOpenProfile: () -> Unit) {
  * The [advice] on the calorie target and the way to the targets. A [suggestion] that is still open comes with the button
  * that takes it and one that puts it aside; after that its sentence stays, as it is still true.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TargetCard(
     suggestion: TargetSuggestion?,
@@ -313,7 +316,8 @@ private fun TargetCard(
                 style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
             )
             if (suggestion != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Related), verticalAlignment = Alignment.CenterVertically) {
+                // "Not now" goes below the other button where the two have no room: broken over two lines it reads badly.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Related), itemVerticalAlignment = Alignment.CenterVertically) {
                     PrimaryButton(onClick = { onAccept(suggestion) }) { Text(t(TrackingMsg.USE_KCAL, suggestion.suggestedKcal)) }
                     TextButton(onClick = onDismiss) { Text(t(TrackingMsg.NOT_NOW)) }
                 }

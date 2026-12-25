@@ -4,6 +4,7 @@ import dev.tobins.mealplanner.api.ActivityLevel
 import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.Sex
 import dev.tobins.mealplanner.api.TargetBasis
+import dev.tobins.mealplanner.api.TargetWait
 import kotlin.math.roundToInt
 import kotlin.random.Random
 import kotlin.test.Test
@@ -101,6 +102,44 @@ class TargetAdviceTest {
         assertEquals(listOf(2050, 2300), steps(1800, 1800.0, 1.0), "up to the 2350 that fits, within a hundred")
         // Two weeks of eating the lower target later the next step comes, as far as those two weeks allow.
         assertEquals(2100, suggested(2350, eating(2600.0, 72L..85L) + eating(2350.0, twoWeeks), balanced(uses = 2600.0) { if (it < 86) 2600.0 else 2350.0 }))
+    }
+
+    // --- What the words go by (issue 817)
+
+    @Test
+    fun aStepSaysWhatFitsAndWhatHoldsItBack() {
+        fun step(target: Int, eaten: Double, loss: Double) =
+            assertNotNull(adviceFor(target, eating(eaten), losing(loss)).suggestion).let { Triple(it.suggestedKcal, it.fittingKcal, it.eatenLatelyKcal) }
+
+        // They use 1780, so 1500 (the minimum, as 1230 is asked) fits.
+        assertEquals(Triple(1750, 1500, null), step(2000, 2000.0, -0.2), "a whole step")
+        // They use 2150, so 1600 fits, and 2200 was eaten.
+        assertEquals(Triple(1950, 1600, 2200), step(2100, 2200.0, -0.05), "no more than a step below what was eaten")
+        assertEquals(Triple(2000, null, null), step(2100, 2000.0, 0.5), "what fits")
+        assertEquals(Triple(2250, 2350, null), step(2000, 1800.0, 1.0), "a step up")
+    }
+
+    @Test
+    fun aLowerTargetThatWaitsSaysWhy() {
+        // Used 2150 with 2200 eaten: 1600 fits, and at 1950 no lower one is suggested.
+        fun wait(setOn: Long?, eatenSince: Double = 2200.0): TargetWait? {
+            val eaten = eating(2200.0) + eating(eatenSince, (setOn ?: today) + 1 until today)
+            val advice = TargetAdvice.of(profile.copy(kcalOverride = 1950), eaten, balanced(2150.0) { eaten[it] ?: 2200.0 }, today, setOn)
+            assertNull(advice.suggestion)
+            return advice.basis.wait
+        }
+        assertEquals(TargetWait.EATING_MORE, wait(null), "not known to be new")
+        assertEquals(TargetWait.NOT_IN_DIARY_YET, wait(today), "set today")
+        assertEquals(TargetWait.NOT_IN_DIARY_YET, wait(today - 3, eatenSince = 1950.0), "followed since, not yet on average")
+        assertEquals(TargetWait.EATING_MORE, wait(today - 3, eatenSince = 2200.0), "not followed since")
+        assertEquals(TargetWait.EATING_MORE, wait(today - 14), "two weeks on, all that was measured is after it")
+        assertNull(adviceFor(2000, eating(2000.0), losing(0.5)).basis.wait, "a target that fits waits for nothing")
+    }
+
+    @Test
+    fun theMinimumIsNamedWhenTheGoalAsksForLess() {
+        assertEquals(1500, adviceFor(1500, eating(1500.0), losing(0.0)).basis.minimumKcal)
+        assertNull(adviceFor(2000, eating(2000.0), losing(0.5)).basis.minimumKcal)
     }
 
     // --- Which days count

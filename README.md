@@ -1068,12 +1068,20 @@ assumes that the target was eaten.
   minimum (1500 kcal for a man, 1200 for a woman). A lower one is also no more than 250 kcal below what was eaten in the last
   two weeks: after accepting one the next waits until the diary shows it is followed, and who ate well over the target is not
   told a lower one.
+- A suggestion that is only a step says the target that fits and why the step is no bigger: the 250 kcal a change can be,
+  or what was eaten. A lower target that waits says why: it is new and the diary does not show it yet (it was changed within
+  the last two weeks, and the days since were eaten within 150 kcal of it), or more was eaten than it. When the goal asks for
+  less than the minimum the card says that the minimum is the lowest there is, and without a profile that one is needed. It
+  is never more than three sentences.
 - It takes 10 full days and 7 weighings that reach from the first to the last days of the two weeks. The last full day and the last
   weighing are at most three days old, so a suggestion goes away when either stops. Otherwise the card says what is missing.
 
 `GET /api/weights` answers it: `suggestion`, `lossKgPerWeek` (the last two weeks of weighings alone) and `basis`
 (`TargetBasis`: the full days and how many it takes, from how many kcal a day is full, over how many weeks it measured, what was
-eaten, lost and used in them, how far off that may be and whether it is too unsure, and whether food or weighings are missing). `?today=` is the
+eaten, lost and used in them, how far off that may be and whether it is too unsure, whether food or weighings are missing,
+why a lower target waits (`wait`) and the minimum when that stops it (`minimumKcal`)). A `suggestion` that is a step has the
+target that fits (`fittingKcal`) and, when what was eaten holds it back, that (`eatenLatelyKcal`); `profileMissing` says
+that there is no profile. `?today=` is the
 app's own day, also on `PUT` and `DELETE /api/weights/{date}`; without it the server's counts. `actualKgPerWeek` is for apps up to
 v0.1.24, which say "the trend matches your goal, keep the target" to a rate without a suggestion: they get the rate only with a
 suggestion or when the weight is on the goal and that is sure enough, and otherwise say that the advice comes later.

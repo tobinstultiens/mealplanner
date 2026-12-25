@@ -471,7 +471,7 @@ class FakeBackend(
     var weights = WeightLog(
         entries = (0..9).map { WeightEntry(plusDays("2026-11-09", it), 82.4 - it * 0.08 + (it % 3) * 0.15, 82.4 - it * 0.09) },
         actualKgPerWeek = 0.2,
-        suggestion = TargetSuggestion(2100, 1850, 0.2, 0.5),
+        suggestion = TargetSuggestion(2100, 1850, 0.2, 0.5, fittingKcal = 1750),
         lossKgPerWeek = 0.2,
         basis = TargetBasis(fullDays = 12, fullDaysNeeded = 10, fullDayKcal = 1240, weeks = 4, eatenKcal = 2084, lossKgPerWeek = 0.2, usedKcal = 2304, marginKcal = 160),
     )

@@ -8,6 +8,7 @@ import dev.tobins.mealplanner.api.LogTypedInput
 import dev.tobins.mealplanner.api.MealFoodInput
 import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.Sex
+import dev.tobins.mealplanner.api.TargetWait
 import dev.tobins.mealplanner.api.TypedEntry
 import dev.tobins.mealplanner.api.WeightLog
 import dev.tobins.mealplanner.server.ServerConfig
@@ -98,6 +99,20 @@ class WeightAdviceTest {
         assertNull(http.log().suggestion)
     }
 
+    /** Saving the profile with the same target leaves it as old as it was; only another one is new. */
+    @Test
+    fun aLowerTargetWaitsForTheDiaryOnlyWhenItIsNew() = testApplication {
+        val http = start()
+        http.put("/api/profile") { setBody(profile.copy(kcalOverride = 2050)) }
+        http.put("/api/profile") { setBody(profile.copy(kcalOverride = 2050, goalKgPerWeek = 0.5)) }
+        http.eat(2300.0, first = 12, last = 1)
+        http.weigh(0.0, first = 14, last = 0)
+        assertEquals(TargetWait.EATING_MORE, http.log().basis?.wait)
+
+        http.put("/api/profile") { setBody(profile.copy(kcalOverride = 2060)) }
+        assertEquals(TargetWait.NOT_IN_DIARY_YET, http.log().basis?.wait)
+    }
+
     /** The days before the last two weeks count with what was eaten on them, so eating less than before is not taken for using less. */
     @Test
     fun olderWeeksCountWithWhatWasEatenOnThem() = testApplication {
@@ -177,5 +192,6 @@ class WeightAdviceTest {
         val log = http.log()
         assertEquals(0.3, assertNotNull(log.lossKgPerWeek), 1e-6)
         assertEquals(listOf<Any?>(null, null, null), listOf<Any?>(log.basis, log.suggestion, log.actualKgPerWeek))
+        assertTrue(log.profileMissing)
     }
 }
