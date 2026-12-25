@@ -162,6 +162,48 @@ class TargetAdviceTest {
         assertNull(advice.basis.minimumKcal)
     }
 
+    // --- A target below the lowest advised one (issue 824)
+
+    /** Two weeks of weighings without loss that jump too much to tell a few hundred kcal apart. */
+    private val jumpingFlat = (86L..100L).map { Weighing(it, 90.0 + if (it % 2 == 0L) 1.2 else -1.2) }
+
+    /** However small the change: nothing was measured that it rests on. */
+    @Test
+    fun aTargetJustBelowTheMinimumIsSentToItAtOnce() {
+        // They use 1500, so less than the minimum is asked, and 1450 is nearer to that than 1500 is.
+        val advice = adviceFor(1450, eating(1500.0), losing(0.0))
+        assertEquals(1450 to 1500, advice.toMinimum?.let { it.currentKcal to it.suggestedKcal })
+        assertNull(advice.suggestion, "nothing for an older app to say fits the goal better")
+    }
+
+    @Test
+    fun aTargetBelowTheMinimumIsSentToItWhenTheMeasurementIsUnsure() {
+        // By these 2000 fits, which would back the way up if it were sure.
+        val advice = adviceFor(1200, eating(2550.0), jumpingFlat)
+        assertTrue(advice.basis.unsure)
+        assertEquals(1500, advice.toMinimum?.suggestedKcal)
+        assertNull(advice.suggestion)
+        assertNull(advice.basis.wait)
+    }
+
+    /** A sure measurement backs the step only when the goal asks for something nearer to it than to the target in use. */
+    @Test
+    fun aMinimumThatFitsBetterIsTheSuggestionItself() {
+        fun ways(eaten: Double, loss: Double) = adviceFor(1200, eating(eaten), losing(loss)).let { it.suggestion?.suggestedKcal to it.toMinimum?.suggestedKcal }
+        assertEquals(1500 to null, ways(2000.0, 0.5), "a higher target fits")
+        // They use 1800, so 1250 is asked: 1500 is further from that than 1200.
+        assertEquals(1500 to 1500, ways(1800.0, 0.0))
+    }
+
+    @Test
+    fun aTargetAtOrAboveTheMinimumHasNoWayUpToIt() {
+        assertNull(adviceFor(1500, eating(1500.0), losing(0.0)).toMinimum)
+        assertNull(adviceFor(2000, eating(2300.0), losing(0.0)).toMinimum)
+        assertNull(adviceFor(1450, eating(2000.0, 91L..99L), losing(0.0)).toMinimum, "too little logged for any advice")
+        // Who eats well above a target under it: up to it all the same.
+        assertEquals(1500, adviceFor(1450, eating(2300.0), jumpingFlat).toMinimum?.suggestedKcal)
+    }
+
     // --- After the target moved (issue 826)
 
     /**

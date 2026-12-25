@@ -28,9 +28,11 @@ internal class TargetAdviceText(val text: String, val keep: String? = null, val 
             if (log.profileMissing) return TargetAdviceText(t(TrackingMsg.ADVICE_NEEDS_PROFILE), link = TrackingMsg.FILL_IN_PROFILE)
             val basis = log.basis ?: return withoutBasis(log, kcalTarget, t)
             val measured = measured(basis, t) ?: return TargetAdviceText(missing(basis, t))
+            val toMinimum = log.toMinimum
             val suggestion = log.suggestion
             val keep = kcalTarget?.let { t(TrackingMsg.KEEP_FOR_NOW, it) }
             return when {
+                toMinimum != null -> TargetAdviceText("$measured ${t(TrackingMsg.RAISE_TO_MINIMUM, toMinimum.suggestedKcal, toMinimum.currentKcal)}")
                 suggestion != null -> TargetAdviceText("$measured ${change(suggestion, basis, t)}")
                 basis.unsure -> TargetAdviceText("$measured ${t(TrackingMsg.NOT_SURE_YET, toTen(basis.marginKcal ?: 0))}", keep)
                 else -> TargetAdviceText(listOfNotNull(measured, whyKept(basis, kcalTarget, t)).joinToString(" "), keep)

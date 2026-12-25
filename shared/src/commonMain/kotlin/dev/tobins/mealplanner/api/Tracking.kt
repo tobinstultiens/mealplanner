@@ -207,7 +207,8 @@ data class WeightLog(
     val entries: List<WeightEntry>,
     /**
      * What the weight loses a week, for apps up to v0.1.24, which read a rate without a [suggestion] as "on your goal, keep
-     * the target": so null too when that would be untrue. Newer apps read [lossKgPerWeek] and [basis].
+     * the target": so null too when that would be untrue, as with a target under the minimum ([toMinimum]). Newer apps
+     * read [lossKgPerWeek] and [basis].
      */
     val actualKgPerWeek: Double?,
     /** Null when the target fits what was measured, or when that is too little or too unsure to go by. */
@@ -221,4 +222,11 @@ data class WeightLog(
     val basis: TargetBasis? = null,
     /** There is no profile, which any advice on the target needs; false from a server before issue 817. */
     val profileMissing: Boolean = false,
+    /**
+     * The way up to the lowest target advised from one under it, to be said without "fits your goal better": the
+     * measurement is too unsure for that, or the goal asks for something nearer to the target in use (issue 824). It comes
+     * before [suggestion], which may then hold the same change for apps before this field. Null otherwise, when too
+     * little is logged or weighed, and from an older server.
+     */
+    val toMinimum: TargetSuggestion? = null,
 )
