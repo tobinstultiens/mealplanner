@@ -352,24 +352,31 @@ private fun ThisWeek(list: WeekShopping, session: ShoppingSession, onCompareRow:
     groups.forEach { group -> StoreCard(group, session, onCompareRow, onSet, onChoose) }
 }
 
-/** One store's card: its name and how many rows are still to get, then its rows. */
+/**
+ * One store's card: its name with what going there saves (issue 786), and how many rows are still to get, then its rows. A
+ * group that saves nothing known says nothing of it. "Any store" says once why the offers its rows name are not gone for.
+ */
 @Composable
 private fun StoreCard(group: ShoppingGroup, session: ShoppingSession, onCompareRow: (RowComparison) -> Unit, onSet: (Long) -> Unit, onChoose: (String) -> Unit) {
     val t = LocalStrings.current
     AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    group.store?.shortName() ?: t(ShoppingMsg.ANY_STORE),
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp),
-                )
+                Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                    Text(group.store?.shortName() ?: t(ShoppingMsg.ANY_STORE), style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp))
+                    group.savingToBuy.takeIf { it > 0 }?.let {
+                        Text(t(ShoppingMsg.SAVES, formatEuro(it, t.locale)), style = text(12, FontWeight.SemiBold), color = MaterialTheme.appColors.offer)
+                    }
+                }
                 Text(
                     if (group.toGet == 0) t(ShoppingMsg.ALL_DONE) else t(ShoppingMsg.TO_GET, group.toGet),
                     Modifier.padding(start = Spacing.Related),
                     style = text(12),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            if (group.rows.any { it.offerElsewhere != null }) {
+                Text(t(ShoppingMsg.OFFERS_ELSEWHERE), Modifier.padding(bottom = 6.dp), style = text(12), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             group.rows.forEach { row -> RowOfList(row, session, onCompareRow, onSet, onChoose) }
         }
@@ -443,6 +450,8 @@ private fun RowOfList(row: ShoppingRow, session: ShoppingSession, onCompareRow: 
                     Text(it, style = text(12), color = muted, maxLines = lines, overflow = TextOverflow.Ellipsis)
                 }
                 row.offer?.let { Text(it.dealText(t), style = text(12, FontWeight.SemiBold), color = MaterialTheme.appColors.offer) }
+                // Quiet, in the colour of the row's other lines: this is no store to go to.
+                row.elsewhereText(t)?.let { Text(it, style = text(12), color = muted) }
                 row.alwaysText(t)?.let { AlwaysLine(it) }
                 if (row.addedToBuy && !row.checked && food != null) HaveAtHome(row.name, enabled = !session.isMoving(food)) { session.setToBuy(food, false) }
                 if (row.unlinkedText != null) {

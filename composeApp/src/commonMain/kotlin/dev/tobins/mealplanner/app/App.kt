@@ -33,6 +33,7 @@ import coil3.compose.LocalPlatformContext
 import dev.tobins.mealplanner.api.Me
 import dev.tobins.mealplanner.api.ShoppingExtraInput
 import dev.tobins.mealplanner.recipes.pasted.PastedRecipe
+import dev.tobins.mealplanner.app.accounts.SHOPS_CHANGES
 import dev.tobins.mealplanner.app.accounts.LoginExchange
 import dev.tobins.mealplanner.app.accounts.LoginLauncher
 import dev.tobins.mealplanner.app.accounts.LoginProgress
@@ -201,9 +202,6 @@ fun App(
     val appServer = remember(api) { api.appServer() }
     val app = remember(appServer, storage) { AppState(appServer, storage) }
     val accountShops = remember(app) { app.accountShops() }
-    // On start, so a device's choice of stores from before they were an account setting reaches
-    // the server even before the shopping list is opened.
-    LaunchedEffect(accountShops) { if (session != null) load { accountShops.sync() } }
     DisposableEffect(appServer) { onDispose { appServer.close() } }
 
     // What a tapped notification asked for when it started the app; else what was open when the page was loaded (a reload
@@ -259,6 +257,9 @@ fun App(
     // client is going, and so does all of it.
     val recreating = rememberRecreation()
     DisposableEffect(changeQueues) { onDispose { if (recreating()) changeQueues.release() else changeQueues.close() } }
+    // On start, so a device's choice of stores from before they were an account setting reaches
+    // the server even before the shopping list is opened; behind a choice still on its way as Android made the activity again.
+    LaunchedEffect(accountShops) { if (session != null) load { changeQueues.of(SHOPS_CHANGES).afterThoseMade { accountShops.sync() } } }
     // A screen that was closed (as opposed to covered) forgets its state: opening it again starts afresh.
     val openKeys = buildSet {
         editing?.let { add("editor:$it") }

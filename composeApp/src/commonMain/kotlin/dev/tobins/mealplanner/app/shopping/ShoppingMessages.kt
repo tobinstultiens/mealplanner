@@ -117,6 +117,9 @@ enum class ShoppingMsg(override val english: String, override val dutch: String)
     FOR_THE_PICKS("For this week's picks", "Voor de recepten van deze week"),
     ANY_STORE("Any store", "Elke winkel"),
     TO_GET("{0} to get", "{0} te halen"),
+    SAVES("Saves {0}", "Bespaart {0}"),
+    OFFER_ELSEWHERE("At {0}: {1}", "Bij {0}: {1}"),
+    OFFERS_ELSEWHERE("What is on offer elsewhere saves too little for an extra store.", "Wat elders in de aanbieding is, bespaart te weinig voor een extra winkel."),
     NEEDED("{0} needed", "{0} nodig"),
     MORE("{0} more", "nog {0}"),
     PARTLY_BOUGHT("Partly bought", "Deels gekocht"),
@@ -143,6 +146,17 @@ enum class ShoppingMsg(override val english: String, override val dutch: String)
     SHOPS_NOTE(
         "Only these stores' offers count, in the order of Cook this week and on the shopping list. Savings are measured against Albert Heijn's regular prices.",
         "Alleen de aanbiedingen van deze winkels tellen mee, in de volgorde van Kook deze week en op de boodschappenlijst. Besparingen zijn vergeleken met de reguliere prijzen van Albert Heijn.",
+    ),
+    EXTRA_STORE_FROM("Extra store worth the trip", "Extra winkel de moeite waard"),
+    EXTRA_STORE_ANY("Every offer", "Elke aanbieding"),
+    EXTRA_STORE_AMOUNT("From {0}", "Vanaf {0}"),
+    EXTRA_STORE_NOTE(
+        "The store that saves you most always counts. Another one counts when going there too saves at least this much more, or when it sells a product you chose.",
+        "De winkel die je het meest bespaart, telt altijd mee. Een andere telt mee als je daar minstens dit bedrag extra bespaart, of als een product dat je koos daar te koop is.",
+    ),
+    EXTRA_STORE_ANY_NOTE(
+        "Every store with the best offer for something on your list counts, however little it saves.",
+        "Elke winkel met de beste aanbieding voor iets op je lijst telt mee, hoe weinig je er ook bespaart.",
     ),
     SHOPS_SAVE_FAILED("Could not save the stores: {0}", "Winkels opslaan is niet gelukt: {0}"),
     ;

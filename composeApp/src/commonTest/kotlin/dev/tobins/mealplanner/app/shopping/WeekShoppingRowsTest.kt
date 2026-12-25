@@ -47,6 +47,35 @@ class WeekShoppingRowsTest {
         assertNull(list.rows.first().extraId)
     }
 
+    private val melk = Offer(Store.JUMBO, "Halfvolle melk 1 l", "25% KORTING", 2.24, null, null, null, "2026-11-16", "2026-11-22", paidShare = 0.75)
+
+    /** Issue 786: a card says what its store saves on the rows to buy, ticked or not, and the header the sum of the cards to the cent. */
+    @Test
+    fun aStopSavesWhatItsRowsToBuySaveAndTheListTheSumOfItsStops() {
+        val list = WeekShopping(
+            "2026-11-16",
+            listOf(
+                ShoppingGroup(Store.AH, listOf(row("i1", checked = true).copy(saving = 1.004), row("i2").copy(saving = 1.0), pinch), saving = 2.404),
+                ShoppingGroup(Store.JUMBO, listOf(row("i3").copy(saving = 0.504), row("i4")), saving = 0.504),
+                ShoppingGroup(Store.LIDL, listOf(row("i5", checked = true).copy(noLongerNeeded = true, boughtSaving = 3.0))),
+                ShoppingGroup(null, listOf(row("i6", checked = true).copy(offerElsewhere = melk, boughtSaving = 0.0))),
+            ),
+            saving = 2.908,
+        )
+        assertEquals(listOf(2.0, 0.5, 0.0, 0.0), list.groupsToBuy.map { it.savingToBuy })
+        assertEquals(2.5, list.savingToBuy)
+        assertEquals(2.5, list.withTicks(mapOf("i1" to false, "i2" to true, "i6" to false)).savingToBuy, "ticking changes nothing")
+    }
+
+    @Test
+    fun anOfferAtAStoreThatIsNoStopIsNamedWithItsStoreAndSavesNothingWhenTicked() {
+        val milk = row("i1").copy(offerElsewhere = melk)
+        assertEquals("At Jumbo: 25% korting, €2.24", milk.elsewhereText(Strings.English))
+        assertEquals("Bij Jumbo: 25% korting, €2,24", milk.elsewhereText(Strings.Dutch))
+        assertNull(row("i1").copy(offer = melk).elsewhereText(Strings.English), "at a stop, whose card names the store")
+        assertEquals(0.0 to null, milk.shownAtTick("2026-11-18").let { it.saving to it.savingStore })
+    }
+
     private val pinch = row("i12").copy(name = "Sugar", category = "Baking", grams = 2.0, atHome = true, saving = 0.4, recipes = listOf("Cake"))
     private val masala = ShoppingSeasoning(44, "Garam masala", listOf("Curry"))
 

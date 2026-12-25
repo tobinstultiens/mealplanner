@@ -288,8 +288,8 @@ Only offers at the stores the account shops at count ("Stores I shop at", an acc
 picks' savings and the list of the picks all leave the other stores out. The list also leaves out an extra
 store that saves too little to go there (README, "Which stores are a stop"). The shopping list still carries every store's offers, and the app
 leaves out those of stores not in use, with their pictures, in every view of the list. The stores can be
-chosen on the per-store list and under Settings, Shopping (one shared setting); logging out forgets the
-stores shown until the next account's answer arrives.
+chosen under Settings, Shopping, with from what saving an extra store is worth the trip; logging out forgets the
+stores and the amount shown until the next account's answer arrives.
 
 The shopping list gives each item's regular price for the amount needed (`ShoppingItem.regularPrice`)
 and each offer's share (`Offer.paidShare`, as above), so the app can show what a store's offers save:

@@ -292,7 +292,7 @@ work, not as a rule:
   the ingredient search's `Found` of `recipes`), `shopping` and `prices`.
 - `tracking` (`LogFoodState`) uses `recipes` for the ingredient search it shares with the recipe editor (`FoodSearchState`, `found`),
   a food's starting amount and a NEVO food's name, as the server's `tracking` uses `recipes`.
-- `accounts` (`ServerSettingsScreen`) uses `prices` and `shopping`, and `prices` uses `ShoppingSession`,
+- `accounts` (`ServerSettingsScreen`, `ShoppingCard`) uses `prices` and `shopping`, and `prices` uses `ShoppingSession`,
   `ShoppingServer` and `ShoppingCache` of `shopping`.
 
 Adding a use is a reason to ask where the thing belongs instead.

@@ -161,7 +161,8 @@ internal fun sampleShoppingProduct(store: Store, id: String): ShoppingProduct? =
 internal fun FakeBackend.weekShopping(weekStart: String): WeekShopping {
     if (emptyWeek) return WeekShopping(weekStart, emptyList())
     val picked = withUnlinkedLine(if (grownNeeds) grownRows() else if (buyingWords) wordRows() else pickedRows())
-    val rows = (if (onlyPinches) emptyList() else picked) + pinchRows() + ownItems.map { it.copy(checked = it.key in shoppingChecked) }
+    val rows = ((if (onlyPinches) emptyList() else picked) + pinchRows() + ownItems.map { it.copy(checked = it.key in shoppingChecked) })
+        .map { row -> if (row.offer == null || row.offer?.store in stops) row else row.copy(offer = null, offerElsewhere = row.offer, saving = null) }
     val groups = (Store.entries + null).mapNotNull { store ->
         val inGroup = rows.filter { (it.product?.store ?: it.offer?.store) == store }
         if (inGroup.isEmpty()) null else ShoppingGroup(store, inGroup, saving = inGroup.sumOf { it.saving ?: 0.0 })

@@ -52,17 +52,13 @@ import dev.tobins.mealplanner.app.prices.OfferExclusionQueue
 import dev.tobins.mealplanner.app.prices.chooseWithUndo
 import dev.tobins.mealplanner.app.ui.SwitchRow
 import dev.tobins.mealplanner.app.saveNotificationOn
-import dev.tobins.mealplanner.app.shopping.ShopsInUse
 import dev.tobins.mealplanner.app.ui.Typing
-import dev.tobins.mealplanner.app.ui.failureSentence
 import dev.tobins.mealplanner.app.ui.shortName
 import dev.tobins.mealplanner.app.systemColorsAvailable
 import dev.tobins.mealplanner.app.ui.CommonMsg
 import dev.tobins.mealplanner.app.ui.ErrorBanner
-import dev.tobins.mealplanner.app.ui.Load
 import dev.tobins.mealplanner.app.ui.Spacing
 import dev.tobins.mealplanner.app.ui.SubScreen
-import dev.tobins.mealplanner.app.ui.load
 import dev.tobins.mealplanner.app.ui.warning
 import dev.tobins.mealplanner.app.updateCheckFailure
 import kotlinx.coroutines.launch
@@ -180,30 +176,7 @@ internal fun ServerSettingsScreen(
                     SwitchRow(t(AccountsMsg.SYSTEM_COLORS), t(AccountsMsg.SYSTEM_COLORS_HINT), systemColors, onChange = onSystemColors)
                 }
             }
-            if (loggedIn) {
-                var shopsError by remember { mutableStateOf<String?>(null) }
-                SettingsCard(t(AccountsMsg.CARD_SHOPPING)) {
-                    ShopsInUse(
-                        accountShops.stores,
-                        onChange = { chosen ->
-                            scope.launch {
-                                when (val result = load { accountShops.choose(chosen) }) {
-                                    // No answer in time: the stores as the server has them are shown, and that is said.
-                                    is Load.Ready -> {
-                                        shopsError = null
-                                        result.value?.let { snackbar.showSnackbar(it) }
-                                    }
-                                    is Load.Failed -> shopsError = failureSentence(result)
-                                    Load.Loading -> Unit
-                                }
-                            }
-                        },
-                        modifier = Modifier,
-                    )
-                    shopsError?.let { ErrorBanner(t(AccountsMsg.SHOPS_SAVE_FAILED_TITLE), it) }
-                    exclusions?.let { ExcludedOffers(it, snackbar) }
-                }
-            }
+            if (loggedIn) ShoppingCard(accountShops, snackbar, exclusions)
             healthWeights?.let { HealthWeightCard(it) }
             notifications?.let { NotificationsCard(it) }
             if (updater != null) AppVersionSection(updater)
