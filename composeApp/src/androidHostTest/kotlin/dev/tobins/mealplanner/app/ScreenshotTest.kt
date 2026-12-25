@@ -685,7 +685,7 @@ enum class Shot(
     // when the foods could not be loaded; the bar after.
     SHOPPING_WHICH_FOOD(heightDp = 1950, shows = "Which food is this?", setup = ::lightMayo, content = { api, _ -> shopping(api) }),
     SHOPPING_WHICH_FOOD_NL(dutch = true, heightDp = 2400, shows = "Welk voedingsmiddel is dit?", setup = ::lightMayo, content = { api, _ -> shopping(api) }),
-    SHOPPING_WHICH_FOOD_NL_X2(dutch = true, fontScale = 2.0f, heightDp = 3500, shows = "Welk voedingsmiddel is dit?", setup = ::lightMayo, content = { api, _ -> shopping(api) }),
+    SHOPPING_WHICH_FOOD_NL_X2(dutch = true, fontScale = 2.0f, heightDp = 4250, shows = "Welk voedingsmiddel is dit?", setup = ::lightMayo, content = { api, _ -> shopping(api) }),
     SHOPPING_WHICH_FOOD_SHEET(content = { _, _ -> foodChoice() }),
     SHOPPING_WHICH_FOOD_SHEET_NL(dutch = true, content = { _, _ -> foodChoice() }),
     SHOPPING_WHICH_FOOD_SHEET_NONE(content = { _, _ -> foodChoice("gochujang") }),

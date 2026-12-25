@@ -55,6 +55,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.collapse
@@ -458,14 +459,21 @@ private fun RowOfList(row: ShoppingRow, session: ShoppingSession, onCompareRow: 
 
 /** "Which food is this?" under the texts of the row [name], a line linked to no food. */
 @Composable
-private fun WhichFood(name: String, onClick: () -> Unit) {
-    val t = LocalStrings.current
-    TextButton(
-        onClick,
-        Modifier.heightIn(min = 44.dp).semantics { contentDescription = t(ShoppingMsg.WHICH_FOOD_NAMED, name) },
-        contentPadding = PaddingValues(0.dp),
-    ) { Text(t(ShoppingMsg.WHICH_FOOD), style = text(13, FontWeight.Bold)) }
-}
+private fun WhichFood(name: String, onClick: () -> Unit) =
+    RowAction(LocalStrings.current(ShoppingMsg.WHICH_FOOD), LocalStrings.current(ShoppingMsg.WHICH_FOOD_NAMED, name), onClick = onClick)
+
+/**
+ * A quiet button under a row's texts and in line with them, so without padding beside [label]. Its shape has no round
+ * corners: those of a button cut letters off a label on two lines.
+ */
+@Composable
+private fun RowAction(label: String, description: String, enabled: Boolean = true, onClick: () -> Unit) = TextButton(
+    onClick,
+    Modifier.heightIn(min = 44.dp).semantics { contentDescription = description },
+    enabled = enabled,
+    shape = RectangleShape,
+    contentPadding = PaddingValues(0.dp),
+) { Text(label, style = text(13, FontWeight.Bold)) }
 
 /** What is set for a food for every week, or being chosen for a row, under its texts. */
 @Composable
@@ -473,15 +481,8 @@ private fun AlwaysLine(set: String) = Text(set, style = text(12, FontWeight.Semi
 
 /** "I have it at home": takes the food [name] off the rows to buy, back to what is probably at home. */
 @Composable
-private fun HaveAtHome(name: String, enabled: Boolean, onClick: () -> Unit) {
-    val t = LocalStrings.current
-    TextButton(
-        onClick,
-        Modifier.heightIn(min = 44.dp).semantics { contentDescription = t(ShoppingMsg.AT_HOME_UNDO_NAMED, name) },
-        enabled = enabled,
-        contentPadding = PaddingValues(0.dp),
-    ) { Text(t(ShoppingMsg.AT_HOME_UNDO), style = text(13, FontWeight.Bold)) }
-}
+private fun HaveAtHome(name: String, enabled: Boolean, onClick: () -> Unit) =
+    RowAction(LocalStrings.current(ShoppingMsg.AT_HOME_UNDO), LocalStrings.current(ShoppingMsg.AT_HOME_UNDO_NAMED, name), enabled, onClick)
 
 /**
  * "Probably at home" (issue 782): the [foods] the picks need only a little of and those that only season, which are not rows to
