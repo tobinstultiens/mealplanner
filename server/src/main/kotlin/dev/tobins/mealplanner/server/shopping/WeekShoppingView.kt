@@ -34,6 +34,7 @@ import java.time.LocalDate
  * Nothing is known of what is at home, so nothing is taken off for it: a row of so little that it is probably there says so
  * ([ProbablyAtHome], issue 782), and stays in its group, as an app from before then shows it there. What the account set
  * for a food, that it always has it at home or always buys it ([AlwaysChoices], issue 784), goes before that guess.
+ * Each row to buy says what it costs by the stored prices ([priceOf], issue 787), and the groups and the list the sum.
  */
 class WeekShoppingView(
     private val store: ShoppingStore,
@@ -70,6 +71,8 @@ class WeekShoppingView(
      * the [product] the account takes for its food, the packs to [pickUp] for it ([packsToPickUp]),
      * what its amounts share ([measure]), what it takes of a pack sold by volume ([neededMillilitres]), whether it is probably at home ([atHome]), and whether it would be, or
      * would be no row, had the account not put it on the list as to buy ([addedToBuy]), and what is [stillToBuy] of it once ticked.
+     * [toBuy] says whether it counts towards the list's price, which [price] is its part of: not what is probably at home,
+     * ticked or not, so that a tick leaves the sum as it is.
      */
     internal class ListedRow(
         val item: ShoppingItem,
@@ -86,6 +89,8 @@ class WeekShoppingView(
         val neededMillilitres: Double? = null,
         val stillToBuy: ShoppingRest? = null,
         val offerElsewhere: Offer? = null,
+        val toBuy: Boolean = false,
+        val price: RowPrice? = null,
     ) {
         /** The id of the row's food; null for an own item and a line linked to no food. */
         val foodId: Long? get() = (ShoppingKey.parseOrNull(item.key) as? ShoppingKey.Ingredient)?.id
@@ -204,16 +209,20 @@ class WeekShoppingView(
                 .withBought(ticks[need.key])
             // A ticked row is bought, whatever its amount.
             val leftAtHome = need.key !in ticked && row.probablyAtHome
-            val pickUp = packsToPickUp(need, product, offer, id?.let { packs[it] })
+            val regular = id?.let { packs[it] }
+            val pickUp = packsToPickUp(need, product, offer, regular)
+            val toBuy = !row.probablyAtHome || row.addedToBuy
             ListedRow(
                 item, offer, offer?.let { week.prices.savingOn(need, it) }, product?.store ?: offer?.store, noLongerNeeded = false, product,
                 atHome = leftAtHome && !row.addedToBuy, addedToBuy = leftAtHome && row.addedToBuy,
                 pickUp = pickUp, allPieces = need.allPieces, measure = need.measure,
                 neededMillilitres = millilitresNeeded(need, row.taken, product?.packSize ?: pickUp?.size),
                 stillToBuy = ticks[need.key]?.let { tick ->
-                    stillToBuy(need, tick, product != null) { part -> packsToPickUp(part, row.taken?.on(part), offer, id?.let { packs[it] }) }
+                    stillToBuy(need, tick, product != null) { part -> packsToPickUp(part, row.taken?.on(part), offer, regular) }
                 },
                 offerElsewhere = if (offer == null) bestOffer(row.offers) else null,
+                toBuy = toBuy,
+                price = if (toBuy) priceOf(need, product, offer, pickUp, regular, id?.let { week.prices.perKg[it] }) else null,
             )
         }
         val rows = needed + bought(ticks, needed.mapTo(HashSet()) { it.item.key }, sectionOf)
@@ -272,12 +281,17 @@ class WeekShoppingView(
         val byStore = rows.groupBy { it.store }
         val groups = (Store.entries + null).mapNotNull { store ->
             byStore[store]?.let { rows ->
-                ShoppingGroup(store, rows.map { it.answer(words, always) }, rows.sumOf { it.saving ?: 0.0 }, rows.sumOf { it.product?.price ?: 0.0 })
+                ShoppingGroup(
+                    store, rows.map { it.answer(words, always) }, rows.sumOf { it.saving ?: 0.0 }, rows.sumOf { it.product?.price ?: 0.0 },
+                    price = sumOfPrices(rows.mapNotNull { it.price?.euros }), unpriced = rows.count { it.toBuy && it.price == null },
+                )
             }
         }
         return WeekShopping(
             start.toString(), groups, toTaste = toTaste, saving = groups.sumOf { it.saving }, stockUp = stockUp,
             productsPrice = groups.sumOf { it.productsPrice },
+            price = sumOfPrices(groups.mapNotNull { it.price }),
+            unpriced = groups.sumOf { it.unpriced },
             seasonings = seasonings.mapNotNull { need ->
                 need.ingredient?.let { ShoppingSeasoning(it.id, it.name, need.recipes.toList(), always[it.id]) }
             },
@@ -318,5 +332,8 @@ class WeekShoppingView(
         neededMillilitres = neededMillilitres,
         always = foodId?.let { always[it] },
         stillToBuy = stillToBuy,
+        price = price?.euros,
+        priceAbout = price?.about == true,
+        priceStore = price?.store,
     )
 }

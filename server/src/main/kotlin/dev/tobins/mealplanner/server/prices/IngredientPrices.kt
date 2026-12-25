@@ -12,8 +12,11 @@ import dev.tobins.mealplanner.server.ingredients.Catalogue
 import dev.tobins.mealplanner.shopping.bestOffer
 import java.time.LocalDate
 
-/** The pack of the product a food's regular price comes from: [store]'s, its [size] as written there and its weight in [grams]. */
-class RegularPack(val store: Store, val size: String?, val grams: Double?)
+/**
+ * The pack of the product a food's regular price comes from: [store]'s, its [size] as written there, its weight in [grams]
+ * and what it costs in [euros], null for a product the store sells by weight.
+ */
+class RegularPack(val store: Store, val size: String?, val grams: Double?, val euros: Double?)
 
 /**
  * What one account's ingredients cost: their regular prices, looked up ([PriceLookup]) or set by hand, and the
@@ -77,7 +80,7 @@ class IngredientPrices(private val stored: PriceStore, private val offers: Weekl
         return ingredients.list().filter { it.pricePerKg == null }.mapNotNull { i ->
             val price = looked[i.name.lowercase()] ?: return@mapNotNull null
             val grams = PackSize.grams(price.packSize, i.gramsPerPiece, i.gramsPerMl) ?: price.packPrice?.let { it / price.eurosPerKg * 1000 }
-            i.id to RegularPack(Store.valueOf(price.store), price.packSize, grams?.takeIf { it.isFinite() && it > 0 })
+            i.id to RegularPack(Store.valueOf(price.store), price.packSize, grams?.takeIf { it.isFinite() && it > 0 }, price.packPrice)
         }.toMap()
     }
 
