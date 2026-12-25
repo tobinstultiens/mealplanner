@@ -158,22 +158,42 @@ class TargetAdviceTextTest {
         assertEquals(gained, TargetAdviceText.of(log(basis), 1450, Strings.English).text, "1500 is not the lowest there is then")
     }
 
+    /** The card of who has [own] in use, ate [eaten] a day and weighed the same all along, give or take [jump] kg. */
+    private fun underMinimum(own: Int, eaten: Double, t: Strings, jump: Double = 0.0): TargetAdviceText {
+        val profile = Profile(90.0, 180.0, 30, Sex.MALE, ActivityLevel.LIGHT, goalKgPerWeek = 0.5, kcalOverride = own)
+        val weighings = (86L..100L).map { Weighing(it, 90.0 + if (it % 2 == 0L) jump else -jump) }
+        val advice = TargetAdvice.of(profile, (72L..99L).associateWith { eaten }, weighings, 100L)
+        assertEquals(jump > 0, advice.basis.unsure)
+        return TargetAdviceText.of(WeightLog(emptyList(), null, advice.suggestion, basis = advice.basis, toMinimum = advice.toMinimum), own, t)
+    }
+
+    private fun assertRaises(own: Int, eaten: Double, jump: Double = 0.0) {
+        val english = underMinimum(own, eaten, Strings.English, jump)
+        val dutch = underMinimum(own, eaten, Strings.Dutch, jump)
+        assertTrue(english.text.endsWith(" The app advises no target below 1500 kcal, so raise yours from $own to 1500 kcal."), english.text)
+        assertTrue(dutch.text.endsWith(" De app raadt geen doel onder 1500 kcal aan: verhoog je doel van $own naar 1500 kcal."), dutch.text)
+        assertEquals(null to null, english.keep to dutch.keep)
+    }
+
+    @Test
+    fun aTargetJustUnderTheMinimumIsNotKept() = assertRaises(own = 1450, eaten = 1500.0)
+
+    @Test
+    fun anUnsureMeasurementSendsATargetUnderTheMinimumUpWithoutSayingItFitsBetter() =
+        assertRaises(own = 1200, eaten = 2550.0, jump = 1.2)
+
+    /** They use 1800, so 1250 is asked, which 1200 is nearer to than 1500. */
+    @Test
+    fun aMinimumFurtherFromTheGoalIsNotSaidToFitItBetter() = assertRaises(own = 1200, eaten = 1800.0)
+
     /** An own target of 1200, under the 1500 advised at least: going there is more than one change, so it is not called one. */
     @Test
     fun aTargetUnderTheMinimumIsSentToTheLowestAdvised() {
-        val profile = Profile(90.0, 180.0, 30, Sex.MALE, ActivityLevel.LIGHT, goalKgPerWeek = 0.5, kcalOverride = 1200)
-        val today = 100L
-        fun card(eaten: Double, t: Strings): String {
-            val advice = TargetAdvice.of(profile, (72L..99L).associateWith { eaten }, (72L..100L).map { Weighing(it, 90.0) }, today)
-            return TargetAdviceText.of(WeightLog(emptyList(), null, advice.suggestion, basis = advice.basis), 1200, t).text
-        }
-        // What was eaten kept the weight, so 1500 fits with 1800 eaten and 2000 with 2550.
-        for (eaten in listOf(1800.0, 2550.0)) {
-            val english = card(eaten, Strings.English)
-            val dutch = card(eaten, Strings.Dutch)
-            assertTrue(english.endsWith(" A target of 1500 kcal, the lowest the app advises, fits your goal better than 1200."), english)
-            assertTrue(dutch.endsWith(" Een caloriedoel van 1500 kcal, het laagste dat de app aanraadt, past beter bij wat je wilt bereiken dan 1200."), dutch)
-        }
+        // What was eaten kept the weight, so 2000 fits with 2550 eaten.
+        val english = underMinimum(1200, 2550.0, Strings.English).text
+        val dutch = underMinimum(1200, 2550.0, Strings.Dutch).text
+        assertTrue(english.endsWith(" A target of 1500 kcal, the lowest the app advises, fits your goal better than 1200."), english)
+        assertTrue(dutch.endsWith(" Een caloriedoel van 1500 kcal, het laagste dat de app aanraadt, past beter bij wat je wilt bereiken dan 1200."), dutch)
     }
 
     @Test

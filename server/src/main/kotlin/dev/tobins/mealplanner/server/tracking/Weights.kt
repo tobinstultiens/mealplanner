@@ -25,7 +25,9 @@ class Weights(private val store: TrackingStore, private val profiles: Profiles, 
         val profile = profiles.profile()
         val advice = profile?.let { TargetAdvice.of(it, eatenBefore(day), weighings, day.toEpochDay(), profiles.targetSetOn()?.toEpochDay()) }
         // An app up to v0.1.24 says "on your goal, keep the target" to a rate without a suggestion: it gets one only when that is so.
-        val onGoal = loss != null && advice?.basis?.usedKcal != null && !advice.basis.unsure && TargetAdvice.isOnGoal(profile, loss)
+        // A target under the lowest advised one is never one to keep.
+        val onGoal = loss != null && advice?.basis?.usedKcal != null && !advice.basis.unsure && advice.toMinimum == null &&
+            TargetAdvice.isOnGoal(profile, loss)
         return WeightLog(
             entries = entries,
             actualKgPerWeek = loss.takeIf { advice?.suggestion != null || onGoal },
@@ -33,6 +35,7 @@ class Weights(private val store: TrackingStore, private val profiles: Profiles, 
             lossKgPerWeek = loss,
             basis = advice?.basis,
             profileMissing = profile == null,
+            toMinimum = advice?.toMinimum,
         )
     }
 

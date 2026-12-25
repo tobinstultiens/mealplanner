@@ -94,6 +94,10 @@ enum class TrackingMsg(override val english: String, override val dutch: String)
         "A target of {0} kcal, the lowest the app advises, fits your goal better than {1}.",
         "Een caloriedoel van {0} kcal, het laagste dat de app aanraadt, past beter bij wat je wilt bereiken dan {1}.",
     ),
+    RAISE_TO_MINIMUM(
+        "The app advises no target below {0} kcal, so raise yours from {1} to {0} kcal.",
+        "De app raadt geen doel onder {0} kcal aan: verhoog je doel van {1} naar {0} kcal.",
+    ),
     WAIT_FOR_DIARY("Your diary does not show the new target yet.", "Je dagboek laat je nieuwe doel nog niet zien."),
     WAIT_EATING_MORE(
         "You ate more than your target; getting closer to it will help more than lowering it.",
