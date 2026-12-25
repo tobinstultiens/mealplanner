@@ -1429,6 +1429,8 @@ until the account sets it (`leastSaving` of `PUT /api/shops`, €0 to €100; 0 
   beside them when it is another. It is not shown for an account that shops at one store, nor when the server does not send
   `leastSaving`. The last one known shows without a connection; a change then, or one the server refuses, goes back with a
   line that says so. A change is sent with the stores the account has at that moment, asked for just before.
+  A choice of the amount or of the stores is saved also when Settings is left at once; one that fails after that is back at
+  what the server has, and Settings says so when it is opened again. Settings asks for both each time it opens.
 - A row goes to its best offer at a stop. One whose offers are all at other stores is under "Any store" as a row without an
   offer: no `offer`, no `saving`, and the regular price's pack in `pickUp`; a tick of it remembers no saving. Its best offer
   is in `offerElsewhere`, with its `store`: the app names it in the colour of the row's other lines ("At Jumbo: 25%

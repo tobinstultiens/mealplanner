@@ -12,8 +12,10 @@ import dev.tobins.mealplanner.app.shops
 import dev.tobins.mealplanner.app.shopsMoved
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -330,5 +332,62 @@ class AccountShopsTest {
         shops.sync()
         storage.logOut()
         assertNull(shops(storage, FakeServer(down = true)).leastSaving)
+    }
+
+    /** The server is reached in two steps for an amount (its settings asked for, then the change) and in one for the stores. */
+    @Test
+    fun aChoiceCancelledOnItsWayIsLetGoSoThatTheServersValueShows() = runTest {
+        suspend fun cancelledAfter(millis: Long, choose: suspend AccountShops.() -> Unit) {
+            val storage = MemorySettingsStorage()
+            val server = FakeServer(ShopsSetting(listOf(Store.AH, Store.LIDL), 5.0), latency = 1000)
+            val shops = shops(storage, server)
+            shops.sync()
+            val saving = launch { shops.choose() }
+            advanceTimeBy(millis)
+            saving.cancelAndJoin()
+            assertEquals(setOf(Store.AH, Store.LIDL) to 5.0, shops.stores to shops.leastSaving, "at once, after $millis ms")
+            server.setting = ShopsSetting(listOf(Store.JUMBO, Store.LIDL), 2.0)
+            shops.sync()
+            assertEquals(setOf(Store.JUMBO, Store.LIDL) to 2.0, shops.stores to shops.leastSaving, "after $millis ms")
+        }
+        cancelledAfter(500) { chooseLeastSaving(10.0) }
+        cancelledAfter(1500) { chooseLeastSaving(10.0) }
+        cancelledAfter(500) { choose(setOf(Store.AH)) }
+    }
+
+    @Test
+    fun aChoiceCancelledWhileItWaitsItsTurnIsLetGoToo() = runTest {
+        val server = FakeServer(ShopsSetting(listOf(Store.AH, Store.LIDL), 5.0), latency = 1000)
+        val shops = shops(MemorySettingsStorage(), server)
+        shops.sync()
+        launch { shops.choose(setOf(Store.AH, Store.JUMBO)) }
+        runCurrent()
+        val waiting = launch { shops.chooseLeastSaving(10.0) }
+        runCurrent()
+        waiting.cancelAndJoin()
+        assertEquals(5.0, shops.leastSaving)
+        advanceUntilIdle()
+        assertEquals(ShopsSetting(listOf(Store.AH, Store.JUMBO), 5.0), server.setting)
+    }
+
+    @Test
+    fun aLogOutWhileAChoiceIsOnItsWayLeavesNothingToTheNextAccount() = runTest {
+        for (after in listOf(500L, 1500L)) {
+            val storage = MemorySettingsStorage()
+            val server = FakeServer(ShopsSetting(listOf(Store.AH, Store.LIDL), 5.0), latency = 1000)
+            val shops = shops(storage, server)
+            shops.sync()
+            // Not cancelled, as when the answer comes just before the app ends the account's requests.
+            launch { shops.chooseLeastSaving(10.0) }
+            launch { shops.choose(setOf(Store.LIDL)) }
+            advanceTimeBy(after)
+            storage.logOut()
+            advanceUntilIdle()
+
+            assertEquals(all to null, storage.shops() to storage.leastSaving(), "nothing stored, logged out after $after ms")
+            assertEquals(if (after < 1000) 0 else 1, server.sent.size, "nothing sent after the log-out")
+            val next = shops(storage, FakeServer(down = true))
+            assertEquals(all to null, next.stores to next.leastSaving)
+        }
     }
 }

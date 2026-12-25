@@ -106,8 +106,14 @@ fun SettingsStorage.leastSaving(): Double? = get(LEAST_SAVING_KEY)?.toDoubleOrNu
 /** Null, from a server without the setting, forgets it. */
 fun SettingsStorage.saveLeastSaving(euros: Double?) = set(LEAST_SAVING_KEY, euros?.toString().orEmpty())
 
+private const val SHOPS_GENERATION_KEY = "shops.generation"
+
+/** Changes each time the stores are cleared ([clearShops]), so that what an account's request answers after its log-out is told apart. */
+fun SettingsStorage.shopsGeneration(): String = get(SHOPS_GENERATION_KEY).orEmpty()
+
 /** Forgets the stores shown and what an extra one must save, for when another account may log in on this device; all stores until the server answers. */
 fun SettingsStorage.clearShops() {
+    set(SHOPS_GENERATION_KEY, ((shopsGeneration().toIntOrNull() ?: 0) + 1).toString())
     set(SHOPS_KEY, "")
     saveLeastSaving(null)
 }

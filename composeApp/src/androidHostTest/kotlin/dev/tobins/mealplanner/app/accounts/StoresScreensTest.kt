@@ -37,6 +37,18 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Instant
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import dev.tobins.mealplanner.app.leastSaving
+import dev.tobins.mealplanner.app.logOut
+import dev.tobins.mealplanner.app.shops
+import dev.tobins.mealplanner.app.ui.ChangeQueues
+import dev.tobins.mealplanner.app.ui.LocalChangeQueues
+import kotlinx.coroutines.CompletableDeferred
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * What an extra store must save, in Settings (issue 786); and the stores there when the server keeps a choice but its answer comes after the app's 30 seconds (issue 437):
@@ -60,11 +72,27 @@ class StoresScreensTest {
 
     /** What a choice of that amount fails with, unlike one of stores nothing being kept then; null when it is saved and answered. */
     private var amountFails: Exception? = null
-    private val shops = AccountShops(storage, { ShopsSetting(stores, least) }, { sent ->
+
+    /** Whether a choice of stores is answered; else its answer comes too late. */
+    private var storesAnswered = false
+
+    /** What an asking and a change wait for on the server, when set. */
+    private var holdAsking: CompletableDeferred<Unit>? = null
+    private var holdChange: CompletableDeferred<Unit>? = null
+
+    /** The requests the server got, `GET` or `PUT`. */
+    private val requests = CopyOnWriteArrayList<String>()
+    private val shops = AccountShops(storage, {
+        requests += "GET"
+        holdAsking?.await()
+        ShopsSetting(stores, least)
+    }, { sent ->
+        requests += "PUT"
+        holdChange?.await()
         if (sent.leastSaving != null) amountFails?.let { throw it }
         stores = sent.stores.orEmpty()
         least = sent.leastSaving ?: least
-        if (sent.leastSaving == null) throw tooLate()
+        if (sent.leastSaving == null && !storesAnswered) throw tooLate()
         ShopsSetting(stores, least)
     })
 
@@ -90,9 +118,15 @@ class StoresScreensTest {
 
     private fun waitFor(text: String) = compose.waitUntil(timeoutMillis = 10_000) { shown(text) }
 
+    /** Whether Settings is open, and the app's queue of changes, which goes on when it is left. */
+    private var open by mutableStateOf(true)
+    private lateinit var queues: ChangeQueues
+
     private fun showSettings() = compose.setContent {
-        CompositionLocalProvider(LocalStrings provides Strings.English) {
-            ServerSettingsScreen(
+        val scope = rememberCoroutineScope()
+        val queues = remember { ChangeQueues(scope).also { queues = it } }
+        CompositionLocalProvider(LocalStrings provides Strings.English, LocalChangeQueues provides queues) {
+            if (open) ServerSettingsScreen(
                 current = ServerSettings("https://mealplanner.example.nl"),
                 account = "Anna",
                 loggedIn = true,
@@ -195,5 +229,114 @@ class StoresScreensTest {
         shopAt(Store.AH, Store.LIDL)
         compose.waitUntil(timeoutMillis = 10_000) { !shown("Extra store") }
         assertTrue(shown("Stores I shop at"))
+    }
+
+    private fun waitUntil(condition: () -> Boolean) = compose.waitUntil(timeoutMillis = 10_000) { condition() }
+
+    /** Settings open with what the server has shown, and the asking of its opening answered. */
+    private fun openSettings() {
+        requests.clear()
+        showSettings()
+        waitUntil { "GET" in requests }
+        compose.waitForIdle()
+        requests.clear()
+    }
+
+    private fun leave() {
+        open = false
+        compose.waitForIdle()
+        assertTrue(!shown("Stores I shop at"))
+    }
+
+    private fun comeBack() {
+        open = true
+        waitFor("Stores I shop at")
+    }
+
+    @Test
+    fun anAmountIsSavedThoughSettingsIsLeftWhileTheStoresAreAskedFor() {
+        shopAt(Store.AH, Store.LIDL)
+        openSettings()
+        holdAsking = CompletableDeferred()
+        compose.onNodeWithText("From €10").performScrollTo().performClick()
+        waitUntil { requests == listOf("GET") }
+        leave()
+        holdAsking!!.complete(Unit)
+
+        waitUntil { least == 10.0 }
+        assertEquals(listOf(Store.AH, Store.LIDL), stores)
+        comeBack()
+        waitUntil { selected("From €10") }
+    }
+
+    @Test
+    fun anAmountIsSavedThoughSettingsIsLeftWhileItIsSent() {
+        shopAt(Store.AH, Store.LIDL)
+        openSettings()
+        holdChange = CompletableDeferred()
+        compose.onNodeWithText("From €10").performScrollTo().performClick()
+        waitUntil { requests == listOf("GET", "PUT") }
+        leave()
+        holdChange!!.complete(Unit)
+
+        waitUntil { least == 10.0 }
+        comeBack()
+        waitUntil { selected("From €10") }
+    }
+
+    @Test
+    fun theStoresAreSavedThoughSettingsIsLeftAtOnce() {
+        storesAnswered = true
+        shopAt(Store.AH, Store.LIDL)
+        openSettings()
+        holdChange = CompletableDeferred()
+        compose.onNodeWithText("Jumbo").performScrollTo().performClick()
+        waitUntil { requests == listOf("PUT") }
+        leave()
+        holdChange!!.complete(Unit)
+
+        waitUntil { stores == listOf(Store.AH, Store.JUMBO, Store.LIDL) }
+        comeBack()
+        waitUntil { selected("Jumbo") }
+    }
+
+    /** What the server has is selected again, and the failure is said, once: on the next visit it is gone. */
+    @Test
+    fun anAmountThatFailsAfterSettingsWasLeftIsSaidOnComingBack() {
+        shopAt(Store.AH, Store.LIDL)
+        openSettings()
+        holdChange = CompletableDeferred()
+        amountFails = IOException("offline")
+        compose.onNodeWithText("From €10").performScrollTo().performClick()
+        waitUntil { "PUT" in requests }
+        leave()
+        holdChange!!.complete(Unit)
+        waitUntil { shops.leastSavingFailure != null }
+
+        comeBack()
+        assertTrue(shown("Could not save the amount") && selected("From €5"))
+        leave()
+        comeBack()
+        assertTrue(!shown("Could not save the amount") && selected("From €5"))
+    }
+
+    /** The log-out clears the device before the app ends the account's requests, and the choice waits for its first answer. */
+    @Test
+    fun aLogOutWhileAnAmountIsOnItsWaySendsAndStoresNothing() {
+        shopAt(Store.AH, Store.LIDL)
+        openSettings()
+        holdAsking = CompletableDeferred()
+        compose.onNodeWithText("From €10").performScrollTo().performClick()
+        waitUntil { requests == listOf("GET") }
+        storage.logOut()
+        leave()
+        compose.runOnUiThread { queues.close() }
+        holdAsking!!.complete(Unit)
+        compose.waitForIdle()
+
+        assertEquals(listOf("GET"), requests.toList())
+        assertEquals(5.0, least)
+        assertEquals(Store.entries.toSet() to null, storage.shops() to storage.leastSaving())
+        assertEquals(5.0, shops.leastSaving, "the choice is let go")
     }
 }

@@ -11,6 +11,7 @@ import dev.tobins.mealplanner.app.markShopsMoved
 import dev.tobins.mealplanner.app.saveLeastSaving
 import dev.tobins.mealplanner.app.saveShops
 import dev.tobins.mealplanner.app.shops
+import dev.tobins.mealplanner.app.shopsGeneration
 import dev.tobins.mealplanner.app.shopsMoved
 import dev.tobins.mealplanner.app.ui.changeFailure
 import dev.tobins.mealplanner.app.ui.failedFrom
@@ -27,6 +28,9 @@ import kotlinx.coroutines.sync.withLock
  * the server after the update, its own choice goes to the account if the account has none yet;
  * from then on the server's value wins, also over what this device chose before. A device that
  * never narrowed the stores sends nothing, so another device's choice can still be the one kept.
+ *
+ * It belongs to one login: once that ended it sends nothing more, and what is still answered is not stored, so that it never
+ * reaches whoever logs in next.
  */
 class AccountShops(
     private val storage: SettingsStorage,
@@ -44,12 +48,21 @@ class AccountShops(
     var leastSaving: Double? by mutableStateOf(storage.leastSaving())
         private set
 
+    /**
+     * Why the last choice of each could not be saved, for the settings to say. Kept here and not on the screen, as a choice
+     * can fail after the screen was left; it is then said when the screen is opened again.
+     */
+    var storesFailure: String? by mutableStateOf(null)
+    var leastSavingFailure: String? by mutableStateOf(null)
+
     /** The user's latest choice of each while it is not saved yet. */
     private var wanted: Set<Store>? = null
     private var wantedLeast: Double? = null
 
     private var confirmed = stores
     private var confirmedLeast = leastSaving
+
+    private val generation = storage.shopsGeneration()
 
     // One request at a time, so an answer never overtakes a later one.
     private val turn = Mutex()
@@ -60,7 +73,9 @@ class AccountShops(
     /** What the account has, with this device's choice from before the setting moved there if it is the first. */
     private suspend fun account(): ShopsSetting {
         val there = fetch()
-        val moved = if (there.stores == null) deviceChoice()?.let { send(ShopsSetting(it.sortedBy(Store::ordinal))) } else null
+        ensureLoggedIn()
+        val moved = if (there.stores == null) deviceChoice()?.let { change(ShopsSetting(it.sortedBy(Store::ordinal))) } else null
+        ensureLoggedIn()
         storage.markShopsMoved()
         return moved ?: there
     }
@@ -75,11 +90,7 @@ class AccountShops(
     suspend fun choose(chosen: Set<Store>): String? {
         wanted = chosen
         stores = chosen
-        return turn.withLock {
-            // The user chose again meanwhile; that call sends the newer choice.
-            if (wanted != chosen) return@withLock null
-            saved(settled = { if (wanted == chosen) wanted = null }) { send(ShopsSetting(chosen.sortedBy(Store::ordinal))) }
-        }
+        return saved(isWanted = { wanted == chosen }, letGo = { wanted = null }) { change(ShopsSetting(chosen.sortedBy(Store::ordinal))) }
     }
 
     /**
@@ -90,31 +101,51 @@ class AccountShops(
     suspend fun chooseLeastSaving(euros: Double): String? {
         wantedLeast = euros
         leastSaving = euros
-        return turn.withLock {
-            if (wantedLeast != euros) return@withLock null
-            saved(settled = { if (wantedLeast == euros) wantedLeast = null }) { send(ShopsSetting(account().stores, euros)) }
-        }
+        return saved(isWanted = { wantedLeast == euros }, letGo = { wantedLeast = null }) { change(ShopsSetting(account().stores, euros)) }
     }
 
     /**
-     * Makes a [change] and shows what the server then has: its answer, else what it last confirmed. [settled] lets go of the
-     * choice, unless a newer one was made meanwhile.
+     * Makes a [change] in its turn and shows what the server then has: its answer, else what it last confirmed. A choice that
+     * is no longer the one wanted is not sent, as a newer call sends the newer one. However it ends, also when it is
+     * cancelled, the choice is let go ([letGo]): kept, it would go on showing in place of what the server says.
      */
-    private suspend fun saved(settled: () -> Unit, change: suspend () -> ShopsSetting): String? {
-        val setting = try {
-            change()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            settled()
+    private suspend fun saved(isWanted: () -> Boolean, letGo: () -> Unit, change: suspend () -> ShopsSetting): String? {
+        fun end() {
+            if (isWanted()) letGo()
             show()
-            val failed = failedFrom(e)
-            if (!failed.timedOut) throw e
-            return changeFailure(failed) { showSaved() }
         }
-        settled()
-        confirm(setting)
-        return null
+        return try {
+            turn.withLock {
+                if (!isWanted()) return@withLock null
+                val setting = try {
+                    change()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    end()
+                    val failed = failedFrom(e)
+                    if (!failed.timedOut) throw e
+                    return@withLock changeFailure(failed) { showSaved() }
+                }
+                end()
+                confirm(setting)
+                null
+            }
+        } catch (e: CancellationException) {
+            end()
+            throw e
+        }
+    }
+
+    /** Sends [setting], unless the login ended meanwhile. */
+    private suspend fun change(setting: ShopsSetting): ShopsSetting {
+        ensureLoggedIn()
+        return send(setting)
+    }
+
+    /** Ends what runs once the account logged out: the device may be another's by now. */
+    private fun ensureLoggedIn() {
+        if (storage.shopsGeneration() != generation) throw CancellationException("The account logged out")
     }
 
     /**
@@ -130,8 +161,9 @@ class AccountShops(
         false
     }
 
-    /** The server's answer. */
+    /** The server's answer; not taken once the account logged out ([ensureLoggedIn]). */
     private fun confirm(setting: ShopsSetting) {
+        ensureLoggedIn()
         confirmed = setting.storesInUse()
         confirmedLeast = setting.leastSaving
         storage.saveShops(confirmed)

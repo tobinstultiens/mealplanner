@@ -1499,7 +1499,7 @@ enum class Shot(
             onLanguage = {},
             systemColors = false,
             onSystemColors = {},
-            accountShops = AccountShops(MemorySettingsStorage().also { it.saveShops(setOf(Store.AH, Store.LIDL)); it.saveLeastSaving(5.0) }, { ShopsSetting() }, { it }),
+            accountShops = AccountShops(MemorySettingsStorage().also { it.saveShops(setOf(Store.AH, Store.LIDL)); it.saveLeastSaving(5.0) }, { ShopsSetting(listOf(Store.AH, Store.LIDL), 5.0) }, { it }),
             onSave = {},
             onBack = {},
             notifications = NotificationSettings(MemorySettingsStorage(), notificationAccess(allowed = true)),
@@ -1508,12 +1508,12 @@ enum class Shot(
     }),
     // From what saving an extra store is worth the trip (issue 786): the €5 it starts at, every offer, an amount that is none of
     // the choices, and a change that could not be saved.
-    SETTINGS_EXTRA_STORE(heightDp = 480, content = { _, _ -> shoppingCard(5.0) }),
+    SETTINGS_EXTRA_STORE(heightDp = 560, content = { _, _ -> shoppingCard(5.0) }),
     SETTINGS_EXTRA_STORE_NL(dutch = true, heightDp = 600, content = { _, _ -> shoppingCard(5.0) }),
     SETTINGS_EXTRA_STORE_NL_X2(dutch = true, fontScale = 2.0f, heightDp = 1150, content = { _, _ -> shoppingCard(5.0) }),
     SETTINGS_EXTRA_STORE_ANY_NL(dutch = true, heightDp = 560, content = { _, _ -> shoppingCard(0.0) }),
     SETTINGS_EXTRA_STORE_OTHER_NL(dutch = true, heightDp = 660, content = { _, _ -> shoppingCard(7.5) }),
-    SETTINGS_EXTRA_STORE_FAILED(heightDp = 600, taps = listOf("From €10" to "Could not save the amount"), content = { _, _ -> shoppingCard(5.0) }),
+    SETTINGS_EXTRA_STORE_FAILED(heightDp = 640, taps = listOf("From €10" to "Could not save the amount"), content = { _, _ -> shoppingCard(5.0) }),
     SETTINGS_EXTRA_STORE_FAILED_NL(dutch = true, heightDp = 680, taps = listOf("Vanaf €10" to "Het bedrag opslaan"), content = { _, _ -> shoppingCard(5.0) }),
     // The "Not this ingredient" list of the Shopping card (issue 316): two offers set apart, each with "Take back"; in Dutch
     // and at font scale 2.
