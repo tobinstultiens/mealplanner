@@ -175,6 +175,8 @@ enum class ShoppingPlural(
     STICKS("{0} stick", "{0} sticks", "{0} stokje", "{0} stokjes"),
     KNOBS("{0} knob", "{0} knobs", "{0} klontje", "{0} klontjes"),
     LEAVES("{0} leaf", "{0} leaves", "{0} blaadje", "{0} blaadjes"),
+    RIBS("{0} rib", "{0} ribs", "{0} rib", "{0} ribben"),
+    FLORETS("{0} floret", "{0} florets", "{0} roosje", "{0} roosjes"),
     TUBS("{0} tub", "{0} tubs", "{0} bakje", "{0} bakjes"),
     BOXES("{0} box", "{0} boxes", "{0} doos", "{0} dozen"),
     CARTONS("{0} carton", "{0} cartons", "{0} pak", "{0} pakken"),

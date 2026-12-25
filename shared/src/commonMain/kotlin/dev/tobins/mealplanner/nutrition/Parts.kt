@@ -40,6 +40,12 @@ enum class PartOfFood(
     SPRIG(BuyingUnit.SPRIG, 5.0),
     LEAF(BuyingUnit.LEAF, 30.0),
 
+    /** A rib of celery is 40 to 60 g. The ribs of meat are no part of one ([countedPart]). */
+    RIB(BuyingUnit.RIB, 60.0),
+
+    /** A floret of broccoli or cauliflower is 10 to 30 g. */
+    FLORET(BuyingUnit.FLORET, 30.0),
+
     /** A knob of ginger is 15 g; a pack of butter is no knob. */
     KNOB(BuyingUnit.KNOB, 40.0),
 
@@ -90,6 +96,7 @@ val IngredientLine.unitWord: String get() = unit.orEmpty().trim().trimEnd('.').l
  * The part of [food] this line counts: its unit (`3 | sticks | celery`), or else the one its text counts ([partCountedIn]:
  * "3 sticks celery" and "3 celery sticks", which a line without a unit keeps in its text). Null when it counts whole ones,
  * something else ("1 bag") or nothing; and when the food's own name has the part: "2 bay leaves" are whole ones of Bay leaf.
+ * A rib of meat is what is sold, so of meat none is a part.
  */
 fun IngredientLine.countedPart(food: Ingredient): CountedPart? {
     if (dimension != Dimension.COUNT) return null
@@ -101,6 +108,7 @@ fun IngredientLine.countedPart(food: Ingredient): CountedPart? {
         }
         ?: return null
     val part = partIn(written)!!
+    if (part == PartOfFood.RIB && food.food?.groupEn in meat) return null
     return CountedPart(part, written).takeIf { food.name.split(notLetters).none { partIn(it) == part } }
 }
 
@@ -114,7 +122,7 @@ private fun partCountedIn(text: String): String? {
     val words = countedPhrase(text).split(' ')
     for ((at, word) in words.withIndex()) {
         if (endsTheCount(words, at)) return null
-        if (partIn(word) != null && !namesAKindOfLeaf(words, at)) return word
+        if (partIn(word) != null && !isSomethingElse(words, at)) return word
         if (BuyingUnit.of(word)?.part == false) return null
     }
     return null
@@ -147,6 +155,20 @@ private fun endsTheCount(words: List<String>, at: Int): Boolean {
 private fun namesAKindOfLeaf(words: List<String>, at: Int): Boolean =
     words[at] == "leaf" && words.getOrNull(at - 1) in kindsOfLeaf && words.getOrNull(at + 1).let { it != null && it != "of" }
 
+/** Whether the part's word at [at] is here no part that the number counts. */
+private fun isSomethingElse(words: List<String>, at: Int): Boolean =
+    namesAKindOfLeaf(words, at) || namesACutOfMeat(words, at) || countsTheHead(words, at)
+
+/** "spare ribs", "rib eye" and "rib of beef" are cuts of meat, also where the food does not say that it is meat. */
+private fun namesACutOfMeat(words: List<String>, at: Int): Boolean =
+    partIn(words[at]) == PartOfFood.RIB &&
+        (words.getOrNull(at - 1) in cutBefore || words.getOrNull(at + 1) in cutAfter ||
+            (words.getOrNull(at + 1) == "of" && words.getOrNull(at + 2) in animals))
+
+/** "1 head broccoli florets" counts the head, which its florets are. */
+private fun countsTheHead(words: List<String>, at: Int): Boolean =
+    partIn(words[at]) == PartOfFood.FLORET && words.take(at).any { it in heads }
+
 /** The part [word] writes, also as the end of a Dutch compound ("komkommerplakjes", "selderijstengels"); null for none. */
 private fun partIn(word: String): PartOfFood? =
     PartOfFood.of(word) ?: compoundEnds.firstOrNull { word.lowercase().endsWith(it) }?.let(PartOfFood::of)
@@ -155,6 +177,7 @@ private fun partIn(word: String): PartOfFood? =
 private val compoundEnds = listOf(
     "plakje", "plakjes", "plakken", "schijfje", "schijfjes", "schijven", "sneetje", "sneetjes", "partje", "partjes",
     "teentje", "teentjes", "stengel", "stengels", "blad", "blaadje", "blaadjes", "bladeren", "takje", "takjes", "stokje", "stokjes",
+    "roosje", "roosjes",
 )
 
 private val madeInto = setOf(
@@ -164,6 +187,13 @@ private val madeInto = setOf(
 private val andMore = setOf("plus", "extra", "about", "approx", "approximately", "ca", "circa", "ongeveer", "makes", "=")
 private val joining = setOf("and", "en", "or", "of", "&", "+")
 private val kindsOfLeaf = setOf("loose", "oak", "green", "red", "flat", "curly", "baby", "broad", "young")
+
+/** NEVO's groups whose ribs are the thing that is sold. */
+private val meat = setOf("Meat and poultry", "Cold meat cuts")
+private val animals = setOf("beef", "pork", "lamb", "veal")
+private val cutBefore = animals + setOf("spare", "short", "back", "prime")
+private val cutAfter = setOf("eye", "chop", "chops", "steak", "steaks", "roast")
+private val heads = setOf("head", "heads", "crown", "crowns")
 
 /** Words that only describe, so that a comma after them is not the start of a note. */
 private val describing = setOf(

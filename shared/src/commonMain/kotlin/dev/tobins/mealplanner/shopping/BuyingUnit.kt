@@ -35,6 +35,8 @@ enum class BuyingUnit(val key: String, private val words: Set<String>, val part:
     STICK("stick", setOf("stick", "sticks", "stokje", "stokjes"), part = true),
     KNOB("knob", setOf("knob", "knobs", "klontje", "klontjes"), part = true),
     LEAF("leaf", setOf("leaf", "leaves", "blaadje", "blaadjes", "blad", "bladeren"), part = true),
+    RIB("rib", setOf("rib", "ribs", "ribbe", "ribben"), part = true),
+    FLORET("floret", setOf("floret", "florets", "roosje", "roosjes"), part = true),
     TUB("tub", setOf("tub", "tubs", "bak", "bakken", "bakje", "bakjes")),
     BOX("box", setOf("box", "boxes", "doos", "dozen", "doosje", "doosjes")),
     CARTON("carton", setOf("carton", "cartons")),
