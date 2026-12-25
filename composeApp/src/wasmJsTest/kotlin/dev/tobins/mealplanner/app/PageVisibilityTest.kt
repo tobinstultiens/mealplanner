@@ -68,6 +68,7 @@ class PageVisibilityTest {
         private fun noItems(week: String) = Load.Ready(WeekShopping(week, listOf()))
         override suspend fun list(weekStart: String): Load<WeekShopping> = noItems(weekStart).also { lists++ }
         override suspend fun check(weekStart: String, key: String, checked: Boolean, shown: ShoppingCheck.Shown?) = noItems(weekStart)
+        override suspend fun tickAgain(weekStart: String, key: String, shown: ShoppingCheck.Shown?) = noItems(weekStart)
         override suspend fun addExtra(weekStart: String, name: String) = noItems(weekStart)
         override suspend fun removeExtra(weekStart: String, id: Long) = noItems(weekStart)
         override suspend fun addStockUp(weekStart: String, ingredientId: Long) = noItems(weekStart)
