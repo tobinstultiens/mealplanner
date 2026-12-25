@@ -267,6 +267,12 @@ internal fun FakeBackend.setAdded(ids: List<Long>, added: Boolean, inRotation: B
     rows.replaceAll { if (it.id !in ids) it else if (added) it.copy(added = true, inRotation = inRotation) else it.copy(added = false, inRotation = false) }
 }
 
+/** A name of 130 characters, as a recipe taken from a site can have (issue 828). */
+internal const val LONG_NAME = "Slow-cooked chicken thighs with coconut, lemon and spinach, roasted sweet potatoes, pickled red onion, coriander and toasted seeds"
+
+/** Gives recipe [id] the name [title]. */
+internal fun FakeBackend.withTitle(id: Long, title: String) = rows.replaceAll { if (it.id == id) it.copy(title = title) else it }
+
 internal fun FakeBackend.recipeDetail(id: Long) = RecipeDetail(
     summary = row(id),
     ingredients = listOf(
