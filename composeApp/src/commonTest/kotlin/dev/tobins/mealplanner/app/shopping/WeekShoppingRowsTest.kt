@@ -6,6 +6,7 @@ import dev.tobins.mealplanner.api.ShoppingGroup
 import dev.tobins.mealplanner.api.ShoppingMeasure
 import dev.tobins.mealplanner.api.ShoppingPacks
 import dev.tobins.mealplanner.api.ShoppingProduct
+import dev.tobins.mealplanner.api.ShoppingRest
 import dev.tobins.mealplanner.api.ShoppingRow
 import dev.tobins.mealplanner.api.ShoppingSeasoning
 import dev.tobins.mealplanner.api.Store
@@ -14,6 +15,7 @@ import dev.tobins.mealplanner.app.Strings
 import dev.tobins.mealplanner.app.ui.FormatLocale
 import dev.tobins.mealplanner.shopping.BuyingUnit
 import dev.tobins.mealplanner.shopping.MILLILITRES
+import dev.tobins.mealplanner.shopping.ShopSection
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -427,6 +429,55 @@ class WeekShoppingRowsTest {
         assertEquals(Strings.English(ShoppingMsg.NO_LONGER_NEEDED), bought.forWhat(Strings.English))
         assertEquals("Soup", row("a").forWhat(Strings.English))
         assertEquals("a, 100 g", row("a").nameWithAmount(Strings.English).plain())
+    }
+
+    /** Issue 816: the row says what is still to buy, in the words of a row of just that, and its whole need under it. */
+    @Test
+    fun aTickedRowThatNeedsMoreSaysWhatIsStillToBuy() {
+        fun ShoppingRow.short(rest: ShoppingRest) = copy(checked = true, stillToBuy = rest)
+        fun title(row: ShoppingRow, strings: Strings = Strings.English) = row.nameWithAmount(strings).plain().removePrefix("${row.name}, ")
+
+        val tomato = amount(grams = 2000.0).short(ShoppingRest(grams = 800.0))
+        assertEquals("800 g more" to "nog 800 g", title(tomato) to title(tomato, Strings.Dutch))
+        assertEquals("Partly bought · 2 kg needed", tomato.under())
+        assertEquals("Deels gekocht · 2 kg nodig", tomato.under(Strings.Dutch))
+
+        val lime = ShoppingRow("k", "Lime", ShopSection.FRUIT_VEG.title, pieces = 3.0, allPieces = true).short(ShoppingRest(pieces = 1.0))
+        assertEquals("1 more" to "Partly bought · 3 needed", title(lime) to lime.under())
+        val garlic = measured(4.0, BuyingUnit.CLOVE.key).short(ShoppingRest(measure = ShoppingMeasure(2.0, BuyingUnit.CLOVE.key)))
+        assertEquals("nog 2 tenen" to "Deels gekocht · 4 tenen nodig", title(garlic, Strings.Dutch) to garlic.under(Strings.Dutch))
+        val wine = measured(400.0, MILLILITRES, drink = true).short(ShoppingRest(measure = ShoppingMeasure(250.0, MILLILITRES, drink = true)))
+        assertEquals("250 ml more" to "Partly bought · 400 ml needed", title(wine) to wine.under())
+
+        // The whole need is said also when the packs hold just that, as the title no longer says it.
+        val feta = packed(2, "200 g", grams = 400.0).short(ShoppingRest(pickUp = ShoppingPacks(1, "200 g")))
+        assertEquals("1 × 200 g more" to "Partly bought · 400 g needed · Soup", title(feta) to feta.under())
+        val chicken = ShoppingRow("k", "Chicken", ShopSection.MEAT.title, pieces = 3.0, allPieces = true, grams = 450.0).short(ShoppingRest(pieces = 1.0, grams = 150.0))
+        assertEquals("1 · 150 g more", title(chicken))
+
+        // How much more can't be told: the whole amount, and that some of it was bought.
+        val kale = amount(known = 200.0, pieces = 2.0, other = arrayOf("2 bag")).short(ShoppingRest())
+        assertEquals("200 g + 2 bag" to "Partly bought", title(kale) to kale.under())
+    }
+
+    @Test
+    fun aTickedRowThatNeedsMoreCountsAsStillToGetUntilItsRestIsTicked() {
+        val list = weekList("2026-11-16", row("a", checked = true).copy(stillToBuy = ShoppingRest(grams = 50.0)), row("b", checked = true), row("c"))
+        assertEquals(1 to 2, list.tickedCount to list.groups.single().toGet)
+        val bought = list.withTicks(mapOf("a" to true))
+        assertEquals(2 to 1, bought.tickedCount to bought.groups.single().toGet)
+        val off = list.withTicks(mapOf("a" to false)).rows.first()
+        assertEquals(false to null, off.checked to off.stillToBuy)
+    }
+
+    @Test
+    fun aRowWithATakenProductSaysWhatIsStillToBuyOfItOnTheProductsLine() {
+        val wraps = ShoppingProduct(Store.AH, "441215", "AH Protein wraps", "6 stuks", 2.49, packs = 3, price = 7.47)
+        val row = ShoppingRow("i1", "Wraps", "Bread", pieces = 14.0, allPieces = true, checked = true, product = wraps)
+        fun line(rest: ShoppingRest?, strings: Strings = Strings.English) = row.copy(stillToBuy = rest).productLine(strings)?.plain()
+        assertEquals("AH · 3 × 6 stuks · €7.47", line(null))
+        assertEquals("AH · 1 × 6 stuks more · €2.49", line(ShoppingRest(pickUp = ShoppingPacks(1, "6 stuks"))))
+        assertEquals("AH · nog 2", line(ShoppingRest(pieces = 2.0), Strings.Dutch), "packs that can't be counted have no price")
     }
 
     @Test

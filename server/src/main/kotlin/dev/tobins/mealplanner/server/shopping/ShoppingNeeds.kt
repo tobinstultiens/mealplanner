@@ -91,6 +91,23 @@ class ShoppingNeed(val key: ShoppingKey, val ingredient: Ingredient?, val name: 
     /** `1 bag`, `250 ml`: [others] rounded up to whole units, in the order first met. */
     val otherAmounts: List<String> get() = others.map { (unit, amount) -> "${ceil(amount - 1e-9).toInt()} $unit" }
 
+    /** This need with [share] of each of its amounts. */
+    operator fun times(share: Double): ShoppingNeed = ShoppingNeed(key, ingredient, name, section).also {
+        it.grams = grams * share
+        it.gramsKnown = gramsKnown
+        it.partUnweighed = partUnweighed
+        it.pieces = pieces * share
+        it.ownPieces = ownPieces * share
+        others.mapValuesTo(it.others) { (_, amount) -> amount * share }
+        it.recipes += recipes
+        it.otherThanBare = otherThanBare
+        it.otherThanPacks = otherThanPacks
+        it.measureAmount = measureAmount * share
+        it.measureUnit = measureUnit
+        it.measureWritten = measureWritten
+        it.mixed = mixed
+    }
+
     /** Adds a count of the ingredient itself, which [pieces] counts too. */
     fun addOwnPieces(amount: Double) {
         ownPieces += amount

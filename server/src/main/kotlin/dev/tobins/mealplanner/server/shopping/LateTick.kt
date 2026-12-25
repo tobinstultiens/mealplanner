@@ -6,8 +6,8 @@ import dev.tobins.mealplanner.api.Store
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
-// What a tick sent late (made offline, sent after the list moved on) may take from what the phone showed
-// (issue 116). The phone is trusted only within bounds that the server's own row sets, and a figure out
+// What a tick may take from what the phone showed (issues 116 and 816), as the list may have moved on by the time it
+// arrives: the app sends it with every tick, and before issue 816 only with one made offline. The phone is trusted only within bounds that the server's own row sets, and a figure out
 // of bounds is left out, so the tick is stored all the same with what the server works out itself.
 
 /** The weight the row says: [ShoppingItem.grams], or what is known of it when not all could be weighed. */

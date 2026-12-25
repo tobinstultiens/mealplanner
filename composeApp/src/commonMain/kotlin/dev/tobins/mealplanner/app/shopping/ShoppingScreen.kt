@@ -386,7 +386,8 @@ private fun Dp.isNarrow(): Boolean = this / LocalDensity.current.fontScale < 210
 /**
  * One row: a tick box, the food with what to pick up of it, what is needed and what for, and its deal under them;
  * "Compare" at its end for a row of a food (issue 683), an own item's way to remove it there instead. Ticking strikes it
- * through. A row whose food has a product taken for it names the product in place of the food, with its store, its pack and
+ * through. A ticked row that has come to need more than was bought (issue 816) is one to buy again, un-ticked, saying what is
+ * still to buy; a tap on it says that the rest is bought too. A row whose food has a product taken for it names the product in place of the food, with its store, its pack and
  * what the row costs by it, and, when the stores no longer list it, from when its price is. A long press on a row of a food
  * opens its sheet ([onSet]: [AlwaysSheet]); what is set for every week is a line of the row. A row that is there only because of "Add" under "Probably at home" has the way back under its texts, until it
  * is ticked. A row of a line linked to no food asks which food it is there ([onChoose]), and cannot be ticked while one is
@@ -398,12 +399,13 @@ private fun RowOfList(row: ShoppingRow, session: ShoppingSession, onCompareRow: 
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val product = row.product
     val food = row.foodId
+    val done = row.isDone
     // A row with a long press stays a check box to a screen reader.
     val press = if (food != null && row.canSetAlways) {
-        Modifier.combinedClickable(role = Role.Checkbox, onLongClickLabel = t(ShoppingMsg.ALWAYS_SET), onLongClick = { onSet(food) }) { session.tick(row.key, !row.checked) }
-            .semantics { toggleableState = ToggleableState(row.checked) }
+        Modifier.combinedClickable(role = Role.Checkbox, onLongClickLabel = t(ShoppingMsg.ALWAYS_SET), onLongClick = { onSet(food) }) { session.tick(row.key, !done) }
+            .semantics { toggleableState = ToggleableState(done) }
     } else {
-        Modifier.toggleable(row.checked, enabled = row.key !in session.linking, role = Role.Checkbox, onValueChange = { session.tick(row.key, it) })
+        Modifier.toggleable(done, enabled = row.key !in session.linking, role = Role.Checkbox, onValueChange = { session.tick(row.key, it) })
     }
     HorizontalDivider(color = MaterialTheme.appColors.rowDivider)
     val compare: (@Composable () -> Unit)? = row.comparison?.let { compared ->
@@ -422,22 +424,22 @@ private fun RowOfList(row: ShoppingRow, session: ShoppingSession, onCompareRow: 
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TickBox(row.checked)
+            TickBox(done)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 // Whole, as the amount ends it. A product's name is the store's, often long and in Dutch: hyphenated where it must be.
                 Text(
                     product?.name ?: row.nameWithAmount(t),
                     style = if (product != null) text(15, FontWeight.Medium).copy(hyphens = Hyphens.Auto, localeList = LocaleList("nl")) else text(15, FontWeight.Medium),
-                    color = if (row.checked) muted else MaterialTheme.colorScheme.onSurface,
-                    textDecoration = if (row.checked) TextDecoration.LineThrough else null,
+                    color = if (done) muted else MaterialTheme.colorScheme.onSurface,
+                    textDecoration = if (done) TextDecoration.LineThrough else null,
                 )
                 product?.let { chosen ->
-                    chosen.line(t.locale).takeIf { it.isNotEmpty() }?.let { Text(it, style = text(12, FontWeight.SemiBold), color = muted) }
+                    row.productLine(t)?.takeIf { it.isNotEmpty() }?.let { Text(it, style = text(12, FontWeight.SemiBold), color = muted) }
                     chosen.lastPriceDay(t.locale)?.let { Text(t(ShoppingMsg.PRODUCT_GONE, it), style = text(12), color = muted) }
                 }
                 row.forWhat(t).takeIf { it.isNotEmpty() }?.let {
                     // A line more when the need starts it, so that it does not push the picks' names off.
-                    val lines = if (row.need(t) != null) 3 else 2
+                    val lines = if (row.need(t) != null || row.stillToBuy != null) 3 else 2
                     Text(it, style = text(12), color = muted, maxLines = lines, overflow = TextOverflow.Ellipsis)
                 }
                 row.offer?.let { Text(it.dealText(t), style = text(12, FontWeight.SemiBold), color = MaterialTheme.appColors.offer) }

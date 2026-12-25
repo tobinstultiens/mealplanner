@@ -230,9 +230,36 @@ internal fun ShoppingRow.need(strings: Strings): String? {
     return amount?.ifEmpty { null }
 }
 
-/** The row as the list names it: `Butter, 1 × 250 g`, or the name alone when no amount is known. */
+/**
+ * What is still to buy of a ticked row (issue 816), in the words of a row of just that: `0.8 kg more`, `1 × 1 l more`. Null
+ * when nothing is, or when how much can't be told.
+ */
+internal fun ShoppingRow.restText(strings: Strings): String? {
+    val rest = stillToBuy ?: return null
+    val alone = copy(
+        pickUp = rest.pickUp, measure = rest.measure, pieces = rest.pieces, grams = rest.grams,
+        knownGrams = null, ownPieces = null, otherAmounts = emptyList(), product = null,
+    )
+    return alone.amountText(strings).ifEmpty { null }?.let { strings(ShoppingMsg.MORE, it).unbroken() }
+}
+
+/** The whole need of a row of which [restText] says what is still to buy, as its line under the title says it. */
+private fun ShoppingRow.wholeNeed(strings: Strings): String {
+    val count = pieces
+    val size = product?.let { chosen -> chosen.packSize?.takeIf { chosen.packs != null } } ?: pickUp?.size
+    return when {
+        count != null && saysPiecesAlone() -> piecesText(count)
+        size != null -> needAgainst(size, strings)
+        else -> roundedAmount(strings)
+    }
+}
+
+/**
+ * The row as the list names it: `Butter, 1 × 250 g`, or the name alone when no amount is known; what is still to buy of a
+ * ticked row that needs more ([restText]).
+ */
 internal fun ShoppingRow.nameWithAmount(strings: Strings): String =
-    amountText(strings).let { if (it.isEmpty()) name else "$name, $it" }
+    (restText(strings) ?: amountText(strings)).let { if (it.isEmpty()) name else "$name, $it" }
 
 /**
  * For a food under "Probably at home": the small exact amount (`2 g`), which helps to judge whether what is in the cupboard
@@ -243,12 +270,14 @@ internal fun ShoppingRow.nameWithLittle(locale: FormatLocale): String =
 
 /**
  * The line under the row's name: what the picks need when the row says packs, then the picks that use it, or that it was
- * bought and no pick needs it now; empty for an own item.
+ * bought and no pick needs it now; empty for an own item. A row of which more is needed than was bought says so first.
  */
 internal fun ShoppingRow.forWhat(strings: Strings): String {
     if (noLongerNeeded) return strings(ShoppingMsg.NO_LONGER_NEEDED)
-    val needed = need(strings)?.let { strings(ShoppingMsg.NEEDED, it) }
-    return listOfNotNull(needed, recipes.joinToString(", ").ifEmpty { null }).dotted()
+    val whole = if (restText(strings) != null) wholeNeed(strings).ifEmpty { null } else need(strings)
+    val needed = whole?.let { strings(ShoppingMsg.NEEDED, it) }
+    val partly = if (stillToBuy != null) strings(ShoppingMsg.PARTLY_BOUGHT) else null
+    return listOfNotNull(partly, needed, recipes.joinToString(", ").ifEmpty { null }).dotted()
 }
 
 /**
@@ -264,6 +293,17 @@ internal fun ShoppingProduct.line(locale: FormatLocale): String {
         else -> size.takeUnless { onePiece.containsMatchIn(it) }
     }
     return listOfNotNull(store?.shortName(), pack, price?.let { formatEuro(it, locale) }).map { it.trim().unbroken() }.dotted()
+}
+
+/**
+ * [ShoppingProduct.line] of the row's product, null without one; of a row of which more is needed than was bought, what is
+ * still to buy (`AH · 1 × 6 stuks more · €2.49`), with what that costs when it is in packs.
+ */
+internal fun ShoppingRow.productLine(strings: Strings): String? {
+    val chosen = product ?: return null
+    val rest = restText(strings) ?: return chosen.line(strings.locale)
+    val price = stillToBuy?.pickUp?.let { packs -> chosen.packPrice?.times(packs.count) }
+    return listOfNotNull(chosen.store?.shortName(), rest, price?.let { formatEuro(it, strings.locale) }).dotted()
 }
 
 /** What is set for the row's food for every week, and that it is to buy this week all the same; null when the app judges, or it cannot be set. */

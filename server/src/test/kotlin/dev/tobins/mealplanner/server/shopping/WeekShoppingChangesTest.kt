@@ -24,8 +24,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Ticks and own items on the list of the week's picks (issue 474), with what a row says and saves as it is ticked, a tick
- * sent late within bounds and a row ticked again.
+ * Ticks and own items on the list of the week's picks (issue 474), with what a row says and saves as it is ticked, what
+ * the phone showed within bounds and a row ticked again.
  */
 class WeekShoppingChangesTest {
     @Test

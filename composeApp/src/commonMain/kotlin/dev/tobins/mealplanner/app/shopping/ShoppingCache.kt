@@ -82,8 +82,8 @@ class ShoppingCache(private val storage: SettingsStorage) {
      * Records a tick before it is sent, so it survives the app being closed or the connection
      * dropping. Only over a stored list: every list the user can tick was stored first, and after
      * [clear] (logging out) nothing of the previous account may be written back. Ticking off a row of what
-     * the picks need records what the row shows on [today] too ([shown]), with the offer's saving: a tick sent late
-     * has the offer's end behind it, and the server could no longer tell what it saved.
+     * the picks need records what the row shows on [today] too ([shown]), with the offer's saving: the
+     * row may need more by the time the tick arrives, and one sent late may have the offer's end behind it.
      */
     fun choose(weekStart: String, key: String, checked: Boolean, today: String = todayIso()) {
         val entry = entry(weekStart) ?: return
@@ -109,6 +109,9 @@ class ShoppingCache(private val storage: SettingsStorage) {
 
     /** What the row [key] showed when its waiting tick was made ([choose]); null if unknown, and for an un-tick and an own item. */
     fun shown(weekStart: String, key: String): ShoppingCheck.Shown? = entry(weekStart)?.shown?.get(key)
+
+    /** Whether the server's last list has the row [key] ticked with more still to buy, so that a tick of it is of the rest (issue 816). */
+    fun needsMore(weekStart: String, key: String): Boolean = entry(weekStart)?.list?.rows?.any { it.key == key && it.stillToBuy != null } == true
 
     /** The ticks of [weekStart] the server has not confirmed yet, by item key. */
     fun pending(weekStart: String): Map<String, Boolean> = entry(weekStart)?.pending.orEmpty()

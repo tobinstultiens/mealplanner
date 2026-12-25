@@ -10,7 +10,9 @@ import dev.tobins.mealplanner.api.ShoppingMeasure
 import dev.tobins.mealplanner.api.ShoppingPacks
 import dev.tobins.mealplanner.api.ShoppingProduct
 import dev.tobins.mealplanner.api.ShoppingProductInput
+import dev.tobins.mealplanner.api.ShoppingRest
 import dev.tobins.mealplanner.api.ShoppingRow
+import dev.tobins.mealplanner.api.ShoppingRowKey
 import dev.tobins.mealplanner.api.ShoppingSeasoning
 import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.StockUpSuggestion
@@ -86,6 +88,29 @@ private fun FakeBackend.wordRows(): List<ShoppingRow> {
 }
 
 /**
+ * Rows ticked before the picks came to need more (issue 816), in place of the others ([FakeBackend.grownNeeds]): a weight,
+ * pieces, cloves, packs, packs of a taken product, and one of which nobody can tell how much more. The oat milk is covered by
+ * the litre that was bought.
+ */
+private fun FakeBackend.grownRows(): List<ShoppingRow> {
+    fun ShoppingRow.with(rest: ShoppingRest?): ShoppingRow {
+        val ticked = key !in shoppingUnticked
+        return copy(checked = ticked, stillToBuy = rest.takeIf { ticked && key !in restBought }, compareWord = name.lowercase())
+    }
+    fun row(id: Long, name: String, section: ShopSection, vararg recipes: String) = ShoppingRow("i$id", name, section.title, recipes = recipes.toList())
+    val wraps = ShoppingProduct(Store.AH, "441215", "AH Protein wraps", "6 stuks", 2.49, "2026-11-18T09:00:00Z", packs = 3, price = 7.47)
+    return listOf(
+        row(61, "Tomato", ShopSection.FRUIT_VEG, CHICKEN, CHICKPEA).copy(grams = 2000.0, boughtGrams = 1200.0).with(ShoppingRest(grams = 800.0)),
+        row(62, "Lime", ShopSection.FRUIT_VEG, CHICKEN).copy(pieces = 3.0, allPieces = true, boughtPieces = 2.0).with(ShoppingRest(pieces = 1.0)),
+        row(63, "Garlic", ShopSection.FRUIT_VEG, CHICKEN).copy(grams = 20.0, measure = ShoppingMeasure(4.0, BuyingUnit.CLOVE.key)).with(ShoppingRest(measure = ShoppingMeasure(2.0, BuyingUnit.CLOVE.key))),
+        row(64, "Kale", ShopSection.FRUIT_VEG, CHICKPEA).copy(knownGrams = 200.0, pieces = 2.0, otherAmounts = listOf("2 bag")).with(ShoppingRest()),
+        row(65, "Milk", ShopSection.DAIRY, CHICKEN, OATS).copy(grams = 1339.0, neededMillilitres = 1300.0, pickUp = ShoppingPacks(2, "1 l"), offer = deal(Store.JUMBO, "Halfvolle melk 1 l", "25% korting", 0.99, 0.75)).with(ShoppingRest(pickUp = ShoppingPacks(1, "1 l"))),
+        row(66, "Oat milk", ShopSection.DAIRY, OATS).copy(grams = 650.0, neededMillilitres = 650.0, pickUp = ShoppingPacks(1, "1 l")).with(null),
+        row(67, "Tortilla wraps", ShopSection.BREAD, CHICKPEA).copy(pieces = 14.0, allPieces = true, pickUp = ShoppingPacks(3, "6 stuks"), product = wraps).with(ShoppingRest(pickUp = ShoppingPacks(1, "6 stuks"))),
+    )
+}
+
+/**
  * The pinches of the picks ([FakeBackend.pinches]) as rows: each at home until it is put on the list as to buy or ticked. The
  * garam masala only seasons, so it is a row only then ([seasonings] names it otherwise). The soy sauce is on offer at Jumbo.
  */
@@ -135,7 +160,7 @@ internal fun sampleShoppingProduct(store: Store, id: String): ShoppingProduct? =
 /** The list of [weekStart] as the server answers it now: the rows grouped, the own items last, what is suggested left. */
 internal fun FakeBackend.weekShopping(weekStart: String): WeekShopping {
     if (emptyWeek) return WeekShopping(weekStart, emptyList())
-    val picked = withUnlinkedLine(if (buyingWords) wordRows() else pickedRows())
+    val picked = withUnlinkedLine(if (grownNeeds) grownRows() else if (buyingWords) wordRows() else pickedRows())
     val rows = (if (onlyPinches) emptyList() else picked) + pinchRows() + ownItems.map { it.copy(checked = it.key in shoppingChecked) }
     val groups = (Store.entries + null).mapNotNull { store ->
         val inGroup = rows.filter { (it.product?.store ?: it.offer?.store) == store }
@@ -165,7 +190,12 @@ internal fun FakeBackend.shoppingRoute(method: String, parts: List<String>, sent
         method == "PUT" && parts.size == 3 -> {
             val check = json.decodeFromString<ShoppingCheck>(sent)
             if (check.checked) shoppingChecked += check.key else shoppingChecked -= check.key
+            if (check.checked) shoppingUnticked -= check.key else shoppingUnticked += check.key
             changes += "PUT /api/shopping/$week $sent"
+        }
+        method == "PUT" && parts.getOrNull(3) == "again" -> {
+            restBought += json.decodeFromString<ShoppingRowKey>(sent).key
+            changes += "PUT /api/shopping/$week/again $sent"
         }
         method == "POST" && parts.getOrNull(3) == "extras" -> {
             val name = json.decodeFromString<ShoppingExtraInput>(sent).name

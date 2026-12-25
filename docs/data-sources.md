@@ -705,7 +705,8 @@ put there and took from; issue 479 removed those with their routes and tables (d
 `{"key": "i12", "checked": true}`, keys `i<id>` and `t:<text>`) keeps what the row said then with the tick
 (`shoppingCheck.name`, `grams`, `pieces`; the known weight when not all of it could be weighed), so the list can tell when
 the picks changed since. The row stays ticked (`checked`) and says what was bought (`ShoppingRow.boughtGrams`,
-`boughtPieces`), so when a pick comes to need more than that, the app can say more is needed. Ticking a ticked row again
+`boughtPieces`), so when a pick comes to need more than that, it says what is still to buy (`stillToBuy`; README, "A ticked row
+that needs more"). Ticking a ticked row again
 keeps what it said first; un-ticking forgets it. A ticked row no pick needs any more stays on the list with
 `noLongerNeeded`, saying what was bought; un-ticking it takes it off. Own items are ticked on the item itself (below). A
 tick of a key that is no row of the week's list at that moment is kept, and remembers nothing. When the text of a ticked
@@ -719,7 +720,8 @@ itself, and the text's lines make one row. Otherwise it stays with the ingredien
 never show as needing more. What is remembered is the list as the server has it when the tick arrives.
 
 **Ticking again.** A ticked row whose need grew since it was bought is ticked again with `PUT
-/api/shopping/{weekStart}/again` and `{"key": "i12"}`, so the server remembers the new amount. That is one step in one
+/api/shopping/{weekStart}/again` and `{"key": "i12"}`, so the server remembers the new amount, or the one the phone showed
+(`shown`, below). That is one step in one
 transaction, so a failed request never leaves the row un-ticked with what was bought forgotten; only a ticked row of what
 the picks need can be ticked again (another key is a 400, one without a tick of the account in that week a 404, one no
 pick needs any more a 409).
@@ -727,14 +729,16 @@ pick needs any more a 409).
 **What a tick saves.** Once ticked, a row keeps the saving it had at the tick (`ShoppingRow.boughtSaving`, kept with the
 tick since version 16 of the database), with the store of that offer, so a store's group says what the shop saved and
 does not shrink as the offer ends: the server works it out on the week's offers at the account's stores when it stores
-the tick. A tick that saved nothing (no offer at a store in use) keeps 0. Un-ticking gives the saving up; ticking it
-again, or ticking a row that needs more again, keeps what it saves at that moment. An offer the account says is not the
+the tick, on the part of the need the tick keeps. A tick that saved nothing (no offer at a store in use) keeps 0. Un-ticking
+gives the saving up, and ticking it then keeps what it saves at that moment. Ticking a row that needs more again keeps what
+the first tick saved, also when that offer has ended, and adds what the rest saves at that moment, under the store of the
+rest's offer when it saves anything. An offer the account says is not the
 ingredient (above) leaves a stored tick's saving as it was.
 
-**A tick sent late keeps what the phone showed** (issue 116). A row ticked while the phone had no connection (or without
-an answer) is sent later with `ShoppingCheck.shown`: the weight and pieces the row said, the saving of its offer as the
-phone counted it at the account's stores, the store of that offer, and the day it was ticked (`tickedOn`). A tick that
-goes out at once sends none of it, and the server works the tick out as always. The server keeps these for the row's tick
+**A tick keeps what the phone showed** (issues 116 and 816). A tick is sent with `ShoppingCheck.shown`, at once or later when
+the phone had no connection (or got no answer), as the list may have come to need more since the phone fetched it: the weight and pieces the row said, the saving of its offer as the
+phone counted it at the account's stores, the store of that offer, and the day it was ticked (`tickedOn`). A tick without it
+(an app before issue 816 sent none at once) is worked out by the server. The server keeps these for the row's tick
 instead of what the row says on arrival, for a row its list still has (the row's name is always the server's), and only
 within bounds; a figure out of bounds is left out, not refused, so the tick is stored all the same with the server's own
 figure for that part:
@@ -750,10 +754,13 @@ figure for that part:
 - the store of that saving counts only for one of the account's stores that was recorded in the price history with an
   offer for the row's ingredient valid from a day before to a day after the tick's day; otherwise the saving is kept
   without a store. It counts only with a saving above 0, and another account's stores never count;
-- a tick that is there already stays as it is, so of two phones ticking the same row the first one to arrive decides,
+- a row ticked again never remembers less than it did;
+- a tick that is there already stays as it is, but for one ticked again, so of two phones ticking the same row the first one to arrive decides,
   and each account's ticks are its own.
 
-**Ticks in the app.** A tick shows at once and is stored on the device before it is sent (`ShoppingCache`); it is taken
+**Ticks in the app.** A waiting tick of a row that the stored list has ticked with more still to buy says that the rest is
+bought, and goes to `.../again`; when the server refuses that (un-ticked elsewhere, or no pick needs it now) it goes as a
+plain tick. A tick shows at once and is stored on the device before it is sent (`ShoppingCache`); it is taken
 off when the server has it. The app keeps the list's state for as long as it is logged in (`ShoppingSession`), so leaving
 the Shopping screen cancels nothing. Requests go out one at a time, each with 10 seconds to answer. Without an answer or
 with a server error (5xx) the tick stays stored and the list says it is offline. Stored ticks of every week go out, oldest

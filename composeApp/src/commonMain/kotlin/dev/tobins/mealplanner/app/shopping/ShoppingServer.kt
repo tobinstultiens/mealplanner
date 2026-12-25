@@ -21,8 +21,11 @@ import dev.tobins.mealplanner.app.ui.plainReason
 internal interface ShoppingServer {
     suspend fun list(weekStart: String): Load<WeekShopping>
 
-    /** [shown]: what the phone showed of the row, for a tick sent late. */
+    /** [shown]: what the phone showed of the row as it was ticked. */
     suspend fun check(weekStart: String, key: String, checked: Boolean, shown: ShoppingCheck.Shown? = null): Load<WeekShopping>
+
+    /** Says that the rest of a ticked row that needs more is bought too (issue 816); [shown] as in [check]. */
+    suspend fun tickAgain(weekStart: String, key: String, shown: ShoppingCheck.Shown?): Load<WeekShopping>
 
     suspend fun addExtra(weekStart: String, name: String): Load<WeekShopping>
 
@@ -64,6 +67,8 @@ internal fun ApiClient.shoppingServer(): ShoppingServer = object : ShoppingServe
 
     override suspend fun check(weekStart: String, key: String, checked: Boolean, shown: ShoppingCheck.Shown?) =
         load { setWeekShoppingChecked(weekStart, key, checked, shown) }
+
+    override suspend fun tickAgain(weekStart: String, key: String, shown: ShoppingCheck.Shown?) = load { tickWeekShoppingAgain(weekStart, key, shown) }
 
     override suspend fun addExtra(weekStart: String, name: String) = load { addWeekShoppingExtra(weekStart, name) }
 

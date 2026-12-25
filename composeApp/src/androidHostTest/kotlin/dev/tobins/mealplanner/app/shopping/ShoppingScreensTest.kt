@@ -7,6 +7,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -101,7 +103,7 @@ class ShoppingScreensTest {
         compose.onNodeWithText("Feta", substring = true).performScrollTo().performClick()
 
         waitFor("2 of 5 ticked")
-        waitForChange("""PUT /api/shopping/${FakeBackend.WEEK_START} {"key":"i2","checked":true}""")
+        waitForChange("""PUT /api/shopping/${FakeBackend.WEEK_START} {"key":"i2","checked":true,"shown":{"grams":400.0,"saving":2.3,"savingStore":"LIDL","tickedOn":"${FakeBackend.TODAY}"}}""")
     }
 
     @Test
@@ -141,6 +143,23 @@ class ShoppingScreensTest {
         assertTrue(!shown("400\u00A0g needed"), "two packs of 200 g are just the 400 g")
         waitFor("Spinach, 450\u00A0g")
         assertTrue(!shown("430"), "no known pack: the rounded weight alone")
+    }
+
+    /** Issue 816: a ticked row that needs more is one to buy, for the rest of it; one tap ticks that off, and another un-ticks the row. */
+    @Test
+    fun aTickedRowThatNeedsMoreIsToBuyAgainUntilItsRestIsTicked() {
+        backend.grownNeeds = true
+        session.retry()
+        waitFor("1 of 7 ticked")
+        waitFor("Partly bought\u00A0· 2\u00A0kg needed")
+        compose.onNodeWithText("Tomato, 800\u00A0g\u00A0more", substring = true).performScrollTo().assertIsOff().performClick()
+
+        waitFor("2 of 7 ticked")
+        waitFor("Tomato, 2\u00A0kg")
+        waitForChange("""PUT /api/shopping/${FakeBackend.WEEK_START}/again {"key":"i61","shown":{"grams":2000.0,"saving":0.0,"tickedOn":"${FakeBackend.TODAY}"}}""")
+        compose.onNodeWithText("Tomato, 2\u00A0kg", substring = true).assertIsOn().performClick()
+        waitFor("1 of 7 ticked")
+        waitForChange("""PUT /api/shopping/${FakeBackend.WEEK_START} {"key":"i61","checked":false}""")
     }
 
     /** Issue 793: a tin and a drink say so, cloves and millilitres are what is needed of their packs. */
