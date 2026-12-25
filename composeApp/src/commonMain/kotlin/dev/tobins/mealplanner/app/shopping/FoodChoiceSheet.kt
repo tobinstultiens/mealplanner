@@ -79,8 +79,13 @@ internal fun FoodChoice(
     val t = LocalStrings.current
     SheetColumn {
         Title(t(ShoppingMsg.WHICH_FOOD_NAMED, row.name), onDismiss)
-        Explanation(t(if (online) ShoppingMsg.WHICH_FOOD_WHY else ShoppingMsg.LINK_NEEDS_CONNECTION))
-        if (!online) return@SheetColumn
+        val typed = query.trim().length >= 2
+        if (!online) {
+            Explanation(t(ShoppingMsg.LINK_NEEDS_CONNECTION))
+            return@SheetColumn
+        }
+        // Gone once a name is typed: on a small phone with a large font what is found would be behind the keyboard.
+        if (!typed) Explanation(t(ShoppingMsg.WHICH_FOOD_WHY))
         when (foods) {
             Load.Loading -> Explanation(t(CommonMsg.LOADING))
             is Load.Failed -> {
@@ -88,7 +93,6 @@ internal fun FoodChoice(
                 TextButton(onRetry, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(t(ShoppingMsg.RETRY)) }
             }
             is Load.Ready -> {
-                val typed = query.trim().length >= 2
                 val found = if (typed) foods.value.named(query).take(MAX_FOUND) else likelyFoods(row.unlinkedText.orEmpty(), foods.value)
                 AppTextField(
                     query, onQuery,
