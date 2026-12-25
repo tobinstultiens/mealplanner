@@ -76,6 +76,8 @@ private fun BuyingUnit.words(): ShoppingPlural = when (this) {
     BuyingUnit.STICK -> ShoppingPlural.STICKS
     BuyingUnit.KNOB -> ShoppingPlural.KNOBS
     BuyingUnit.LEAF -> ShoppingPlural.LEAVES
+    BuyingUnit.RIB -> ShoppingPlural.RIBS
+    BuyingUnit.FLORET -> ShoppingPlural.FLORETS
     BuyingUnit.TUB -> ShoppingPlural.TUBS
     BuyingUnit.BOX -> ShoppingPlural.BOXES
     BuyingUnit.CARTON -> ShoppingPlural.CARTONS

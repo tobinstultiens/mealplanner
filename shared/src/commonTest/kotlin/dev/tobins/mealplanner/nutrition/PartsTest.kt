@@ -58,6 +58,50 @@ class PartsTest {
         assertGrams(null, food("Celery", 500.0, group = null), "3 sticks celery")
     }
 
+    private val ribs = arrayOf("2 ribs celery", "2 celery ribs", "2 ribs of celery", "2 | ribs | celery", "2 ribben bleekselderij", "2 | ribbe | bleekselderij")
+    private val florets = arrayOf(
+        "5 florets of broccoli", "5 broccoli florets", "5 | florets | broccoli", "5 roosjes broccoli", "5 broccoliroosjes", "5 | roosjes | broccoli",
+        "5 bloemkoolroosjes", "1 broccoliroosje",
+    )
+
+    @Test
+    fun aRibOrFloretIsNeverWeighedAsAWholeOne() {
+        assertGrams(null, celery, *ribs)
+        assertGrams(null, food("Broccoli", 300.0), *florets)
+        assertGrams(null, food("Cauliflower", 700.0, group = null), "5 cauliflower florets", "5 bloemkoolroosjes")
+    }
+
+    @Test
+    fun aRibOrFloretWeighsByItsPortionOrAPieceThatLight() {
+        val portioned = food("Celery", 500.0, "Vegetables", Portion("rib", grams = 50.0))
+        assertGrams(100.0, portioned, *ribs)
+        assertGrams(100.0, food("Celery", 50.0), *ribs)
+        assertGrams(75.0, food("Broccoli", 300.0, "Vegetables", Portion("roosje", grams = 15.0)), "5 florets of broccoli", "5 roosjes broccoli", "5 broccoliroosjes")
+        assertGrams(100.0, food("Broccoli", 20.0), "5 florets of broccoli", "5 bloemkoolroosjes")
+    }
+
+    @Test
+    fun meatSoldAsRibsStaysWhatItIs() {
+        val spareRibs = arrayOf("4 spare ribs", "4 spareribs", "4 krabbetjes", "4 runderribben", "4 rib-eye", "4 ribeye steak")
+        assertGrams(1200.0, food("Spare ribs", 300.0, "Meat and poultry"), *spareRibs)
+        assertGrams(1200.0, food("Pork", 300.0, "Meat and poultry"), *spareRibs, "4 ribs", "4 | ribs | pork", "4 varkens ribben")
+        // Also where nothing says that the food is meat.
+        assertGrams(1200.0, food("Krabbetjes", 300.0, group = null), *spareRibs, "4 short ribs", "4 rib eye steaks", "4 ribs of beef", "4 prime rib")
+        assertGrams(300.0, food("Beef", 300.0, "Meat and poultry"), "1 rib of beef", "1 | rib | beef")
+    }
+
+    @Test
+    fun floretsThatAreAWeightOrTheFoodOrCutFromAWholeOneStayThat() {
+        val broccoli = food("Broccoli", 300.0)
+        assertGrams(200.0, broccoli, "200 | g | broccoli florets", "200 g broccoli florets", "200 g broccoliroosjes")
+        assertGrams(
+            300.0, broccoli, "1 broccoli in roosjes", "1 broccoli, in roosjes", "1 broccoli in kleine roosjes", "1 broccoli, cut into florets",
+            "1 broccoli cut into small florets", "1 broccoli (florets)", "1 head broccoli florets", "1 crown of broccoli florets",
+        )
+        assertGrams(100.0, food("Broccoli florets", 20.0), "5 broccoli florets", "5 roosjes broccoli")
+        assertGrams(400.0, food("Broccoliroosjes", 400.0), "1 broccoliroosjes", "1 | bag | broccoli florets")
+    }
+
     @Test
     fun aPortionOfThatNameInAnyWordForItGivesTheWeight() {
         assertGrams(120.0, food("Celery", 500.0, "Vegetables", Portion("stick", grams = 40.0), Portion("stengel", grams = 40.0)), *sticks)

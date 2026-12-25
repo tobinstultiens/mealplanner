@@ -266,6 +266,8 @@ class WeekShoppingRowsTest {
             BuyingUnit.CLOVE to ("2 cloves" to "2 tenen"),
             BuyingUnit.SPRIG to ("2 sprigs" to "2 takjes"),
             BuyingUnit.BUNCH to ("2 bunches" to "2 bossen"),
+            BuyingUnit.RIB to ("2 ribs" to "2 ribben"),
+            BuyingUnit.FLORET to ("2 florets" to "2 roosjes"),
         )
         for ((unit, said) in words) {
             val (english, dutch) = said

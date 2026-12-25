@@ -534,7 +534,7 @@ and the unit "piece" are as before.
 
 **A part of a food.** "3 sticks celery" is not three celeries (issue 804). A line counts a part of its food when its unit is
 a word for one (`3 | sticks | celery`), or when that is what the number in its text counts, in English or Dutch: a clove,
-slice, stick, stalk, sprig, leaf, knob, wedge or sheet. The word may stand anywhere among the food and what describes it ("3
+slice, stick, stalk, rib, floret, sprig, leaf, knob, wedge or sheet. The word may stand anywhere among the food and what describes it ("3
 celery sticks", "2 thin slices of cucumber", "4 lemon wedges to serve", "2 dunne komkommerplakjes"). A whole one is counted
 when the part comes after a word or a comma that says what is made of it or goes with it ("1 cucumber in thin slices",
 "1 lemon, cut into wedges", "1 celery with leaves", "1 cucumber or 10 slices"), and when the food's own name has the word
@@ -542,7 +542,7 @@ when the part comes after a word or a comma that says what is made of it or goes
 
 1. what the food's portion of that name does, in any word for the part (a portion `plakje` serves "10 slices");
 2. else the food's weight per piece, when that can be the part's: at most 10 g for a clove, 5 g for a sprig, 30 g for a leaf,
-   40 g for a knob and 200 g for a stalk (a leek's; a celery is 500 g); for a slice 10 g of vegetables, fruit, potatoes and
+   40 g for a knob, 60 g for a rib, 30 g for a floret and 200 g for a stalk (a leek's; a celery is 500 g); for a slice 10 g of vegetables, fruit, potatoes and
    herbs (NEVO's groups) and 80 g of any other food, for a stick 60 and 120 g, for a wedge 25 and 60 g. A sheet is always the
    piece. So garlic (4 g), bacon (15 g), nori and the account's own "Bread" of 35 g count by their piece, and a slice of
    mozzarella (125 g a piece), of cucumber (350 g) or of a gherkin (30 g) does not;
@@ -550,7 +550,8 @@ when the part comes after a word or a comma that says what is made of it or goes
 
 Its weight is given by writing the line in grams in the recipe editor, or for every recipe by a portion of that name
 (`PUT /api/ingredients/{id}`). Nutrition, cost, the editor's totals and the shopping list share the rule (`shared`,
-`nutrition/Parts.kt`). A bunch, a handful and a pinch are no part of one, and count by the weight per piece, as before.
+`nutrition/Parts.kt`). A bunch, a handful and a pinch are no part of one, and count by the weight per piece, as before. A rib of meat is no part
+either: of a food in NEVO's meat groups, and in words such as "spare ribs", "rib eye" or "rib of beef", it counts as before.
 What was logged of a recipe keeps the numbers it was logged with.
 
 `POST /api/ingredients` and `PUT /api/ingredients/{id}` take `label` (null: none, counted by the NEVO food) and
@@ -1377,7 +1378,7 @@ so do what a tick keeps and what an offer saves.
   no saving. A line of no ingredient stays a row of its own ("Celery sticks, 3").
 - `measure` (`ShoppingMeasure`: `amount`, not rounded, `unit`, `drink` and `asWritten`; issue 793) says what all of the row's amounts
   have in common besides their weight: a count of one kind of container or part (`can`, `jar`, `bottle`, `pack`, `bag`,
-  `clove`, `slice`, `sprig`, `sheet`, `bunch`, `stalk`, `handful`, `pinch`, `stick`, `knob`, `leaf`, `tub`, `box`,
+  `clove`, `slice`, `sprig`, `sheet`, `bunch`, `stalk`, `handful`, `pinch`, `stick`, `knob`, `leaf`, `rib`, `floret`, `tub`, `box`,
   `carton`, `tube`; English and Dutch ways of writing one are the same, `shared`, `shopping/BuyingUnit.kt`), a count in a
   word that is none of these, as the recipe writes it (`asWritten`: "2 florps"), or `ml` when every line measures by volume (spoons and cups too). None as soon
   as one line differs or has no amount, and none in the meat and fish sections. `drink` is true for a volume in the drinks
