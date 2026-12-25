@@ -85,7 +85,9 @@ class TextMappings(
             val needsWeight = ingredient != null && line.dimension == Dimension.COUNT && !line.inPortionOf(ingredient) && NutritionCalculator.quantityOf(line, ingredient) == null
             if (ingredient != null && !needsWeight) continue
             // Unlinked variants of one ingredient ("garlic, minced", "garlic, crushed") are one entry.
-            val text = IngredientLine.withoutDescriptors(IngredientLine.coreText(line.ingredientText))
+            // A food found behind the word for a part is listed by the text that named it, not as "tenen".
+            val behind = line.partAndText()?.second?.takeIf { resolve(IngredientLine(null, null, null, null, it, null))?.id == ingredient?.id }
+            val text = IngredientLine.withoutDescriptors(IngredientLine.coreText(behind?.takeIf { ingredient != null } ?: line.ingredientText))
             // Keyed without the plural s, so "chicken thigh" and "chicken thighs" are one entry.
             val use = uses.getOrPut(singular(text)) { Use(text) }
             use.recipes += row.title
