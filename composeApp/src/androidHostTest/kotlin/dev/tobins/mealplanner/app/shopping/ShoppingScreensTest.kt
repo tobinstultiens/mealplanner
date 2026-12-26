@@ -124,6 +124,30 @@ class ShoppingScreensTest {
         assertEquals(listOf(RowComparison(2, "feta")), compared)
     }
 
+    /** Issue 787: a row's price is read as what it costs, and the sums are of the rows shown, also before the server has the price of a new one. */
+    @Test
+    fun theRowsSayWhatTheyCostAndTheListTheSumWithoutTheRowsThatHaveNoPrice() {
+        waitFor("1 of 5 ticked")
+        assertTrue(!shown("Total") && !shown("without a price"), "a server from before prices")
+
+        backend.prices = true
+        backend.pinches = true
+        session.retry()
+        waitFor("Total about\u00A0€22.11 +\u00A01\u00A0without\u00A0a\u00A0price")
+        compose.onNode(hasContentDescription("Costs €3.58") and hasText("Feta", substring = true)).assertExists("read with its row, no store as the card names it")
+        compose.onNode(hasContentDescription("Costs €1.29 at\u00A0AH") and hasText("Rolled oats", substring = true)).assertExists()
+        assertTrue(compose.onAllNodes(hasContentDescription("Costs about\u00A0€22.11, not counting 1\u00A0without\u00A0a\u00A0price")).fetchSemanticsNodes().isNotEmpty())
+
+        compose.onNodeWithText("Feta", substring = true).performScrollTo().performClick()
+        waitFor("2 of 5 ticked")
+        assertTrue(shown("Total about\u00A0€22.11"), "a tick changes no sum")
+
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Expand)).performScrollTo().performClick()
+        waitForNode(adds)
+        compose.onNode(adds).performScrollTo().performClick()
+        waitFor("Total about\u00A0€23.30")
+    }
+
     @Test
     fun aTickedRowReachesTheServerAndCountsAtOnce() {
         waitFor("1 of 5 ticked")

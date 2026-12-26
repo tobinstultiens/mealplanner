@@ -143,6 +143,9 @@ class FakeBackend(
     /** The stores that are a stop (issue 786): a row on offer at another one is under "Any store" and names its offer there. */
     internal var stops: Set<dev.tobins.mealplanner.api.Store> = dev.tobins.mealplanner.api.Store.entries.toSet()
 
+    /** Whether the list says what its rows cost (issue 787); without, it is as from a server before that. */
+    internal var prices = false
+
     /** What is set for foods for every week (issue 784), by ingredient id. */
     internal val shoppingAlways: MutableMap<Long, dev.tobins.mealplanner.api.ShoppingAlways> = ConcurrentHashMap()
 

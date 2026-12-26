@@ -157,12 +157,32 @@ internal fun sampleShoppingProduct(store: Store, id: String): ShoppingProduct? =
         )
     }
 
+/** What a row costs by its key, at its offer and without one ([FakeBackend.prices]): euros, whether that is about, and whose price it is. */
+private class Cost(val euros: Double, val store: Store? = Store.AH, val about: Boolean = false)
+
+private val offerCosts = mapOf("i9" to Cost(2.24, about = true), "i1" to Cost(15.0), "i2" to Cost(3.58, Store.LIDL), "i65" to Cost(1.98, Store.JUMBO))
+
+/** Not in it are the spinach, which has no price, as own items have none. The soy sauce's one pack does not meet Jumbo's "1+1 gratis". */
+private val regularCosts = mapOf(
+    "i9" to Cost(2.99, about = true), "i1" to Cost(18.0), "i2" to Cost(5.18), "i6" to Cost(1.29), "i41" to Cost(2.69), "i43" to Cost(1.19), "i42" to Cost(1.99),
+    "i61" to Cost(5.98, about = true), "i62" to Cost(1.35, store = null, about = true), "i65" to Cost(2.58), "i66" to Cost(1.79),
+)
+
+/** The row with what it costs as the server says it: a taken product's price, else its offer's, else the regular one; none for what is not to buy. */
+private fun ShoppingRow.priced(): ShoppingRow {
+    if (atHome || noLongerNeeded) return this
+    product?.let { return copy(price = it.price, priceAbout = it.packs == null, priceStore = it.store) }
+    val cost = offerCosts[key].takeIf { offer != null } ?: regularCosts[key] ?: return this
+    return copy(price = cost.euros, priceAbout = cost.about, priceStore = cost.store)
+}
+
 /** The list of [weekStart] as the server answers it now: the rows grouped, the own items last, what is suggested left. */
 internal fun FakeBackend.weekShopping(weekStart: String): WeekShopping {
     if (emptyWeek) return WeekShopping(weekStart, emptyList())
     val picked = withUnlinkedLine(if (grownNeeds) grownRows() else if (buyingWords) wordRows() else pickedRows())
     val rows = ((if (onlyPinches) emptyList() else picked) + pinchRows() + ownItems.map { it.copy(checked = it.key in shoppingChecked) })
         .map { row -> if (row.offer == null || row.offer?.store in stops) row else row.copy(offer = null, offerElsewhere = row.offer, saving = null) }
+        .map { if (prices) it.priced() else it }
     val groups = (Store.entries + null).mapNotNull { store ->
         val inGroup = rows.filter { (it.product?.store ?: it.offer?.store) == store }
         if (inGroup.isEmpty()) null else ShoppingGroup(store, inGroup, saving = inGroup.sumOf { it.saving ?: 0.0 })

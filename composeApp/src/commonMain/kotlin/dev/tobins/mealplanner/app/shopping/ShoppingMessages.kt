@@ -133,6 +133,15 @@ enum class ShoppingMsg(override val english: String, override val dutch: String)
         "Offline: de lijst van {0}. Afgevinkte producten worden bewaard en later verstuurd.",
     ),
 
+    // --- What it costs (issue 787)
+    PRICE_ABOUT("about {0}", "ca. {0}"),
+    PRICE_WHOLE("{0} in\u00A0all", "{0} in\u00A0totaal"),
+    PRICE_AT("at {0}", "bij {0}"),
+    PRICE_TOTAL("Total {0}", "Totaal {0}"),
+    UNPRICED("{0} without a price", "{0} zonder prijs"),
+    PRICE_SPOKEN("Costs {0}", "Kost {0}"),
+    PRICE_WITHOUT_SPOKEN("{0}, not counting {1}", "{0}, niet meegeteld: {1}"),
+
     // --- Own items
     EXTRA_FIELD("Something else to buy", "Nog iets anders kopen"),
     EXTRA_PLACEHOLDER("coffee, dish soap", "koffie, afwasmiddel"),

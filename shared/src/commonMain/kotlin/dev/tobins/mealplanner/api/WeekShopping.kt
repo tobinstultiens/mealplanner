@@ -57,8 +57,8 @@ data class WeekShopping(
     /** What the account eats often that is on offer this week and not on the list, the most days first, then by name. */
     val stockUp: List<StockUpSuggestion> = emptyList(),
     /**
-     * Euros the rows with a chosen product cost at it, the sum of [ShoppingGroup.productsPrice]; 0 without one. The other
-     * rows have no price on the list, so this is not what the whole list costs.
+     * Euros the rows with a chosen product cost at it, the sum of [ShoppingGroup.productsPrice]; 0 without one. It
+     * is not what the whole list costs, which is [price].
      */
     val productsPrice: Double = 0.0,
     /**

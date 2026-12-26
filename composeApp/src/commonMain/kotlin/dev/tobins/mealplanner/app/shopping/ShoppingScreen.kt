@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -71,6 +72,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -82,6 +84,7 @@ import dev.tobins.mealplanner.api.ShoppingGroup
 import dev.tobins.mealplanner.api.ShoppingRow
 import dev.tobins.mealplanner.api.ShoppingExtraInput
 import dev.tobins.mealplanner.api.StockUpSuggestion
+import dev.tobins.mealplanner.api.Store
 import dev.tobins.mealplanner.api.WeekShopping
 import dev.tobins.mealplanner.app.AppMsg
 import dev.tobins.mealplanner.app.LocalStrings
@@ -194,7 +197,7 @@ internal fun ShoppingScreen(session: ShoppingSession, onCompare: () -> Unit, onC
 private fun text(size: Int, weight: FontWeight = FontWeight.Normal): TextStyle =
     MaterialTheme.typography.bodyMedium.numeric().copy(fontSize = size.sp, fontWeight = weight, lineHeight = (size * 1.3f).sp)
 
-/** The title, how many rows are ticked, and one line of what the list is and what the week's offers save on it. */
+/** The title, how many rows are ticked, one line of what the list is and what the week's offers save on it, and what it costs. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Header(list: WeekShopping) {
@@ -221,7 +224,29 @@ private fun Header(list: WeekShopping) {
             style = text(13).copy(lineHeight = 1.45.em),
             color = muted,
         )
+        list.priceToBuy?.let { SumText(it, ShoppingMsg.PRICE_TOTAL, 13) }
     }
+}
+
+/**
+ * What rows cost together (issue 787), of [size] sp: the sum, worded by [wording] when it has one, and quieter how many rows
+ * have no price, so that the sum is not taken for the whole bill.
+ */
+@Composable
+private fun SumText(sum: PriceSum, wording: ShoppingMsg? = null, size: Int = 12) {
+    val t = LocalStrings.current
+    val spoken = sum.spoken(t)
+    Text(
+        buildAnnotatedString {
+            sum.euroText(t)?.let { euros ->
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)) { append(wording?.let { t(it, euros) } ?: euros) }
+            }
+            sum.unpricedText(t)?.let { append(if (sum.euros == null) it else " +\u00A0$it") }
+        },
+        Modifier.semantics { contentDescription = spoken },
+        style = text(size),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 /** What the list says about itself when it is not the server's latest: that it was saved earlier, and ticks that wait to be sent. */
@@ -349,36 +374,44 @@ private fun ThisWeek(list: WeekShopping, session: ShoppingSession, onCompareRow:
             Text(t(ShoppingMsg.ALWAYS_HINT), style = text(13).copy(lineHeight = 1.45.em), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    groups.forEach { group -> StoreCard(group, session, onCompareRow, onSet, onChoose) }
+    val priced = list.priceToBuy != null
+    groups.forEach { group -> StoreCard(group, priced, session, onCompareRow, onSet, onChoose) }
 }
 
 /**
- * One store's card: its name with what going there saves (issue 786), and how many rows are still to get, then its rows. A
- * group that saves nothing known says nothing of it. "Any store" says once why the offers its rows name are not gone for.
+ * One store's card: its name and how many rows are still to get, what going there saves (issue 786) and, on a [priced] list,
+ * what its rows cost (issue 787), above their prices; then its rows. A group that saves nothing known says nothing of it. "Any store" says once why the offers its rows name are not gone for.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun StoreCard(group: ShoppingGroup, session: ShoppingSession, onCompareRow: (RowComparison) -> Unit, onSet: (Long) -> Unit, onChoose: (String) -> Unit) {
+private fun StoreCard(group: ShoppingGroup, priced: Boolean, session: ShoppingSession, onCompareRow: (RowComparison) -> Unit, onSet: (Long) -> Unit, onChoose: (String) -> Unit) {
     val t = LocalStrings.current
     AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-                    Text(group.store?.shortName() ?: t(ShoppingMsg.ANY_STORE), style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp))
-                    group.savingToBuy.takeIf { it > 0 }?.let {
-                        Text(t(ShoppingMsg.SAVES, formatEuro(it, t.locale)), style = text(12, FontWeight.SemiBold), color = MaterialTheme.appColors.offer)
-                    }
+            val saving = group.savingToBuy.takeIf { it > 0 }
+            val sum = group.priceToBuy.takeIf { priced && (it.euros != null || it.unpriced > 0) }
+            Column(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(vertical = 4.dp), verticalArrangement = Arrangement.Center) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(group.store?.shortName() ?: t(ShoppingMsg.ANY_STORE), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp))
+                    Text(
+                        if (group.toGet == 0) t(ShoppingMsg.ALL_DONE) else t(ShoppingMsg.TO_GET, group.toGet),
+                        Modifier.padding(start = Spacing.Related),
+                        style = text(12),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                Text(
-                    if (group.toGet == 0) t(ShoppingMsg.ALL_DONE) else t(ShoppingMsg.TO_GET, group.toGet),
-                    Modifier.padding(start = Spacing.Related),
-                    style = text(12),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                // On one line where both fit; the sum at the end, above the rows' prices.
+                if (saving != null || sum != null) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = if (saving == null) Arrangement.End else Arrangement.SpaceBetween) {
+                    saving?.let {
+                        Text(t(ShoppingMsg.SAVES, formatEuro(it, t.locale)), Modifier.padding(end = Spacing.Related), style = text(12, FontWeight.SemiBold), color = MaterialTheme.appColors.offer)
+                    }
+                    sum?.let { SumText(it) }
+                }
             }
             if (group.rows.any { it.offerElsewhere != null }) {
                 Text(t(ShoppingMsg.OFFERS_ELSEWHERE), Modifier.padding(bottom = 6.dp), style = text(12), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            group.rows.forEach { row -> RowOfList(row, session, onCompareRow, onSet, onChoose) }
+            group.rows.forEach { row -> RowOfList(row, group.store, session, onCompareRow, onSet, onChoose) }
         }
     }
 }
@@ -392,7 +425,7 @@ private fun Dp.isNarrow(): Boolean = this / LocalDensity.current.fontScale < 210
 
 /**
  * One row: a tick box, the food with what to pick up of it, what is needed and what for, and its deal under them;
- * "Compare" at its end for a row of a food (issue 683), an own item's way to remove it there instead. Ticking strikes it
+ * at its end what it costs (issue 787), and "Compare" under that for a row of a food (issue 683), an own item's way to remove it there instead. Ticking strikes it
  * through. A ticked row that has come to need more than was bought (issue 816) is one to buy again, un-ticked, saying what is
  * still to buy; a tap on it says that the rest is bought too. A row whose food has a product taken for it names the product in place of the food, with its store, its pack and
  * what the row costs by it, and, when the stores no longer list it, from when its price is. A long press on a row of a food
@@ -400,8 +433,9 @@ private fun Dp.isNarrow(): Boolean = this / LocalDensity.current.fontScale < 210
  * is ticked. A row of a line linked to no food asks which food it is there ([onChoose]), and cannot be ticked while one is
  * being chosen.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RowOfList(row: ShoppingRow, session: ShoppingSession, onCompareRow: (RowComparison) -> Unit, onSet: (Long) -> Unit, onChoose: (String) -> Unit) {
+private fun RowOfList(row: ShoppingRow, store: Store?, session: ShoppingSession, onCompareRow: (RowComparison) -> Unit, onSet: (Long) -> Unit, onChoose: (String) -> Unit) {
     val t = LocalStrings.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val product = row.product
@@ -424,6 +458,7 @@ private fun RowOfList(row: ShoppingRow, session: ShoppingSession, onCompareRow: 
             ) { Text(t(ShoppingMsg.ROW_COMPARE), style = text(13, FontWeight.Bold)) }
         }
     }
+    val price: (@Composable () -> Unit)? = row.priceText(t)?.let { euros -> { RowPrice(euros, row.priceStoreText(store, t), done) } }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val narrow = maxWidth.isNarrow()
         Row(
@@ -449,7 +484,11 @@ private fun RowOfList(row: ShoppingRow, session: ShoppingSession, onCompareRow: 
                     val lines = if (row.need(t) != null || row.stillToBuy != null) 3 else 2
                     Text(it, style = text(12), color = muted, maxLines = lines, overflow = TextOverflow.Ellipsis)
                 }
-                row.offer?.let { Text(it.dealText(t), style = text(12, FontWeight.SemiBold), color = MaterialTheme.appColors.offer) }
+                row.offer?.let {
+                    // In the colour of a saving only where the row's price has the deal in it.
+                    if (row.dealIsInPrice) Text(it.dealText(t), style = text(12, FontWeight.SemiBold), color = MaterialTheme.appColors.offer)
+                    else Text(it.dealText(t), style = text(12), color = muted)
+                }
                 // Quiet, in the colour of the row's other lines: this is no store to go to.
                 row.elsewhereText(t)?.let { Text(it, style = text(12), color = muted) }
                 row.alwaysText(t)?.let { AlwaysLine(it) }
@@ -458,14 +497,44 @@ private fun RowOfList(row: ShoppingRow, session: ShoppingSession, onCompareRow: 
                     val chosen = session.linking[row.key]
                     if (chosen != null) AlwaysLine(t(ShoppingMsg.LINK_UNDERWAY, chosen)) else WhichFood(row.name) { onChoose(row.key) }
                 }
-                if (narrow) compare?.let { Box(Modifier.padding(top = 4.dp)) { it() } }
+                if (narrow && (compare != null || price != null)) {
+                    FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+                        compare?.invoke()
+                        price?.invoke()
+                    }
+                }
             }
-            if (!narrow) compare?.invoke()
+            // As wide as the button, or as a price that cannot break: a longer one goes on two lines and leaves the texts their room.
+            if (!narrow && (compare != null || price != null)) {
+                Column(Modifier.width(IntrinsicSize.Min), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    price?.invoke()
+                    compare?.invoke()
+                }
+            }
             row.extraId?.let { id ->
                 IconButton(onClick = { session.remove(id) }) { Icon(AppIcons.Close, t(ShoppingMsg.EXTRA_REMOVE, row.name)) }
             }
         }
     }
+}
+
+/** What a row costs (issue 787), [euros], and quieter whose price that is where it is not the card's store ([at]); quiet too once [done]. */
+@Composable
+private fun RowPrice(euros: String, at: String?, done: Boolean) {
+    val t = LocalStrings.current
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val spoken = t(ShoppingMsg.PRICE_SPOKEN, listOfNotNull(euros, at).joinToString(" "))
+    Text(
+        buildAnnotatedString {
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = if (done) muted else MaterialTheme.colorScheme.onSurface)) { append(euros) }
+            at?.let { append(" $it") }
+        },
+        // After the row's texts a bare amount would sound like the offer's.
+        Modifier.semantics { contentDescription = spoken },
+        style = text(13),
+        color = muted,
+        textAlign = TextAlign.End,
+    )
 }
 
 /** "Which food is this?" under the texts of the row [name], a line linked to no food. */

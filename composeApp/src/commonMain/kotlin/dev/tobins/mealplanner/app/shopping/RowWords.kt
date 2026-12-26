@@ -311,9 +311,10 @@ internal fun ShoppingRow.forWhat(strings: Strings): String {
 
 /**
  * `AH · 2 × 6 stuks · €4.98`: the store of the row's product, how many of its packs the row takes, also when that is one,
- * and what the row costs by it as the server counts it; what is not known is left out.
+ * and what the row costs by it as the server counts it, unless the row says that itself ([withPrice] false); what is not known
+ * is left out.
  */
-internal fun ShoppingProduct.line(locale: FormatLocale): String {
+internal fun ShoppingProduct.line(locale: FormatLocale, withPrice: Boolean = true): String {
     val count = packs
     val size = packSize?.takeIf { it.isNotBlank() }
     val pack = when {
@@ -321,18 +322,18 @@ internal fun ShoppingProduct.line(locale: FormatLocale): String {
         count != null -> packsText(count, size)
         else -> size.takeUnless { onePiece.containsMatchIn(it) }
     }
-    return listOfNotNull(store?.shortName(), pack, price?.let { formatEuro(it, locale) }).map { it.trim().unbroken() }.dotted()
+    return listOfNotNull(store?.shortName(), pack, price?.takeIf { withPrice }?.let { formatEuro(it, locale) }).map { it.trim().unbroken() }.dotted()
 }
 
 /**
- * [ShoppingProduct.line] of the row's product, null without one; of a row of which more is needed than was bought, what is
+ * [ShoppingProduct.line] of the row's product, null without one, without its price where the row says one ([priceText]); of a row of which more is needed than was bought, what is
  * still to buy (`AH · 1 × 6 stuks more · €2.49`), with what that costs when it is in packs.
  */
 internal fun ShoppingRow.productLine(strings: Strings): String? {
     val chosen = product ?: return null
-    val rest = restText(strings) ?: return chosen.line(strings.locale)
-    val price = stillToBuy?.pickUp?.let { packs -> chosen.packPrice?.times(packs.count) }
-    return listOfNotNull(chosen.store?.shortName(), rest, price?.let { formatEuro(it, strings.locale) }).dotted()
+    val rest = restText(strings) ?: return chosen.line(strings.locale, withPrice = price == null)
+    val restPrice = stillToBuy?.pickUp?.let { packs -> chosen.packPrice?.times(packs.count) }
+    return listOfNotNull(chosen.store?.shortName(), rest, restPrice?.let { formatEuro(it, strings.locale) }).dotted()
 }
 
 /**
