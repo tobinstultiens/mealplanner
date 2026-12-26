@@ -36,10 +36,10 @@ internal val WeekShopping.rowsToBuy: List<ShoppingRow> get() = rows.filter { it.
 /**
  * What going to the group's store saves (issue 786), in whole cents: the week's offers on its rows to buy, ticked or not. The
  * group's own [ShoppingGroup.saving] counts what is at home too. 0 for a group that is no stop, with only bought rows or
- * under "Any store", as none of its rows has a saving.
+ * under "Any store", as none of its rows has a saving. A deal the row's price does not have ([dealIsInPrice]) saves nothing.
  */
 internal val ShoppingGroup.savingToBuy: Double
-    get() = (rows.filter { it.isToBuy }.sumOf { it.saving ?: 0.0 } * 100).roundToLong() / 100.0
+    get() = (rows.filter { it.isToBuy && it.dealIsInPrice }.sumOf { it.saving ?: 0.0 } * 100).roundToLong() / 100.0
 
 /** What this week's offers save on the list: the sum of what its cards say, so that the two agree to the cent. */
 internal val WeekShopping.savingToBuy: Double get() = groups.sumOf { it.savingToBuy }

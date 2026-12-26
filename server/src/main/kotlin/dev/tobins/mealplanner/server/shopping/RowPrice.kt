@@ -99,7 +99,7 @@ private class FoodPrices(private val need: ShoppingNeed, private val regular: Re
      */
     private fun pack(size: String): RowPrice? {
         val own = regular?.euros?.takeIf { regular.size != null && sameSize(regular.size, size) }
-        if (own != null) return RowPrice(own, regular?.store)
+        if (own != null) return RowPrice(own, regular.store)
         return grams(size)?.let { ofWeight(it) }
     }
 

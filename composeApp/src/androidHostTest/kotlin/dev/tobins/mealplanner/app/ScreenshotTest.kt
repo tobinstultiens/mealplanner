@@ -314,6 +314,27 @@ private fun spinachTaken(backend: FakeBackend) {
     backend.shoppingProducts[9] = ShoppingProduct(Store.AH, "200302", "AH Rode paprika", "3 stuks", 2.29, "2026-11-18T09:00:00Z", packs = 2, price = 4.58)
 }
 
+/** The list says what it costs (issue 787), with two foods added from "Probably at home" and an own item, which has no price. */
+private fun priced(backend: FakeBackend) {
+    pinchesAdded(backend)
+    backend.prices = true
+    backend.ownItems += ShoppingRow("x:1", "Coffee", "Other")
+}
+
+/** The list says what it costs, and every row has a price: the spinach that of the product taken for it. The oats' offers are elsewhere. */
+private fun allPriced(backend: FakeBackend) {
+    spinachTaken(backend)
+    twoStops(backend)
+    backend.prices = true
+}
+
+/** Ticked rows that need more (issue 816), on a list that says what it costs. */
+private fun pricedStillToBuy(backend: FakeBackend) {
+    backend.grownNeeds = true
+    backend.prices = true
+    backend.stockedUp += listOf(31L, 32L, 33L)
+}
+
 /** The picks need pinches too, which are probably at home (issue 782); nothing is suggested, so that the picture is of the list. */
 private fun withPinches(backend: FakeBackend) {
     backend.pinches = true
@@ -711,6 +732,15 @@ enum class Shot(
     SHOPPING_ONE_STOP_NL_X2(dutch = true, fontScale = 2.0f, heightDp = 2900, shows = "Bij Lidl", setup = ::oneStop, content = { api, _ -> shopping(api) }),
     SHOPPING_TWO_STOPS(heightDp = 1450, shows = "At AH", setup = ::twoStops, content = { api, _ -> shopping(api) }),
     SHOPPING_TWO_STOPS_NL(dutch = true, heightDp = 1600, shows = "Bij AH", setup = ::twoStops, content = { api, _ -> shopping(api) }),
+    // What the rows and the list cost (issue 787): with rows that have no price, one with too few packs for its offer, and one
+    // at a price set by hand; where every row has a price; and ticked rows that need more.
+    SHOPPING_PRICES(heightDp = 2000, shows = "Total", setup = ::priced, content = { api, _ -> shopping(api) }),
+    SHOPPING_PRICES_NL(dutch = true, heightDp = 2300, shows = "Totaal", setup = ::priced, content = { api, _ -> shopping(api) }),
+    SHOPPING_PRICES_NL_X2(dutch = true, fontScale = 2.0f, heightDp = 4100, shows = "Totaal", setup = ::priced, content = { api, _ -> shopping(api) }),
+    SHOPPING_PRICES_ALL(heightDp = 1500, shows = "Total", setup = ::allPriced, content = { api, _ -> shopping(api) }),
+    SHOPPING_PRICES_ALL_NL(dutch = true, heightDp = 1600, shows = "Totaal", setup = ::allPriced, content = { api, _ -> shopping(api) }),
+    SHOPPING_PRICES_STILL_TO_BUY(heightDp = 1800, shows = "in\u00A0all", setup = ::pricedStillToBuy, content = { api, _ -> shopping(api) }),
+    SHOPPING_PRICES_STILL_TO_BUY_NL(dutch = true, heightDp = 2000, shows = "in\u00A0totaal", setup = ::pricedStillToBuy, content = { api, _ -> shopping(api) }),
     SHOPPING_EMPTY(emptyWeek = true, content = { api, _ -> shopping(api) }),
     // A product taken for a food (issue 683): the spinach goes by AH's, under AH, with its pack and what the row costs by it,
     // in English and Dutch; and the oats by a product Jumbo no longer lists, with the day of its last price.

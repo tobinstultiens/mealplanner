@@ -1446,6 +1446,43 @@ class ShoppingSessionTest {
         assertTrue(restarted.notices.isEmpty())
     }
 
+    /** Issue 787: the sum is of the rows shown: while an answer is awaited, after a refusal, and of the stored list with its waiting ticks. */
+    @Test
+    fun theSumIsOfTheRowsShownWhileAFoodMovesAndOffline() = runTest {
+        server.lists[monday] = listWith(row("a").copy(price = 4.0), sugar)
+        val session = session()
+        fun sum(of: ShoppingSession = session) = of.shown().priceToBuy?.let { it.euros to it.unpriced }
+        session.resume()
+        settle()
+        assertEquals(4.0 to 0, sum())
+        session.setToBuy(12, true)
+        assertEquals(4.0 to 1, sum(), "the server has not said the sugar's price yet")
+        settle()
+        server.lists[monday] = server.listFor(monday).mapRows { if (it.key == "i12") it.copy(price = 1.19) else it }
+        session.retry()
+        settle()
+        assertEquals(5.19 to 0, sum())
+
+        server.unreachable = true
+        val offline = session()
+        offline.resume()
+        settle()
+        assertEquals(5.19 to 0, sum(offline))
+        offline.tick("a", true)
+        settle()
+        assertEquals(5.19 to 0, sum(offline))
+        assertEquals(1, offline.shown().tickedCount)
+        offline.setToBuy(12, false)
+        settle()
+        assertEquals(5.19 to 0, sum(offline), "it stays on the list, which needs a connection")
+
+        server.unreachable = false
+        offline.retry()
+        settle()
+        offline.setToBuy(12, false)
+        assertEquals(4.0 to 0, sum(offline))
+    }
+
     @Test
     fun withoutAConnectionAFoodAtHomeStaysThereAndANoticeSaysWhy() = runTest {
         server.lists[monday] = listWith(row("a"), sugar)
