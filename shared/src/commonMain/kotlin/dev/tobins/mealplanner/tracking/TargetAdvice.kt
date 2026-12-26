@@ -4,6 +4,7 @@ import dev.tobins.mealplanner.api.Profile
 import dev.tobins.mealplanner.api.TargetBasis
 import dev.tobins.mealplanner.api.TargetSuggestion
 import dev.tobins.mealplanner.api.TargetWait
+import dev.tobins.mealplanner.api.WeightLog
 import dev.tobins.mealplanner.targets.TargetCalculator
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -64,8 +65,11 @@ object TargetAdvice {
     /** Suggested targets are whole fifties. */
     private const val STEP_KCAL = 50
 
-    /** What the last weeks say of the target: what that rests on, and another target if there is one to suggest. */
-    data class Advice(val basis: TargetBasis, val suggestion: TargetSuggestion?)
+    /**
+     * What the last weeks say of the target: what that rests on, another target if there is one to suggest, and the way
+     * up to the minimum where that suggestion cannot be said to fit the goal better ([WeightLog.toMinimum]).
+     */
+    data class Advice(val basis: TargetBasis, val suggestion: TargetSuggestion?, val toMinimum: TargetSuggestion? = null)
 
     /**
      * What was eaten and used a day over the same days, what was eaten a day in the last two weeks of them, and the standard
@@ -92,7 +96,8 @@ object TargetAdvice {
      * half of the calories the formula says keep the weight: less is a day that was logged in part. [targetSetOn] is the
      * day the account's own save of the profile last moved the calorie target in use, whatever it changed (the goal, the
      * weight, a target of one's own); null when that is not known. For the two weeks after it, another target waits for
-     * [FULL_DAYS_AFTER_A_MOVE] full days, but for the way up to the minimum.
+     * [FULL_DAYS_AFTER_A_MOVE] full days, but for the way up to the minimum. That way up is there for any target under the
+     * minimum once enough is logged and weighed, however small or unsure the difference: the app never advises a lower one.
      */
     fun of(profile: Profile, eatenByDay: Map<Long, Double>, weighings: List<Weighing>, today: Long, targetSetOn: Long? = null): Advice {
         val fullDayKcal = ceil(TargetCalculator.maintenanceKcal(profile) / 2.0).toInt()
@@ -131,6 +136,9 @@ object TargetAdvice {
         val raisedToMinimum = current < minimum && step == minimum
         // A suggestion that waits, or a lower target that is worth it and sure but held back by what was eaten.
         val held = step == null && (due != null || sure && current - towards >= MIN_CHANGE_KCAL)
+        // "Fits your goal better" takes a sure measurement, and a goal that asks for something nearer to the minimum than to the target.
+        val fitsBetter = due != null && wanted > (current + minimum) / 2.0
+        val toMinimum = TargetSuggestion(current, minimum, loss, profile.goalKgPerWeek).takeIf { current < minimum && !fitsBetter }
         return Advice(
             counted.copy(
                 weeks = weeks,
@@ -150,6 +158,7 @@ object TargetAdvice {
                     eatenLatelyKcal = eatenLately.roundToInt().takeIf { _ -> it != towards && towards < current && eatenLately > current },
                 )
             },
+            toMinimum,
         )
     }
 

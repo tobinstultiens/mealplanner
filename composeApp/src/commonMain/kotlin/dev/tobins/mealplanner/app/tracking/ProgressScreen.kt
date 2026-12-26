@@ -155,11 +155,13 @@ fun ProgressScreen(api: ApiClient, onOpenProfile: () -> Unit, onOpenServer: () -
                             keyboard?.hide()
                         }
                         WeekCard(state.week) { state.reload() }
+                        // The way up to the lowest target advised comes before a suggestion, which is for older apps then.
+                        val offered = log.toMinimum ?: log.suggestion
                         TargetCard(
-                            log.suggestion?.takeIf { it != dismissed },
+                            offered?.takeIf { it != dismissed },
                             advice = TargetAdviceText.of(log, (state.week as? Load.Ready)?.value?.kcalTarget, t),
                             onAccept = { state.accept(it) },
-                            onDismiss = { dismissed = log.suggestion },
+                            onDismiss = { dismissed = offered },
                             onOpenProfile = onOpenProfile,
                         )
                         if (log.entries.isNotEmpty()) SectionHeader(t(TrackingMsg.WEIGHINGS))

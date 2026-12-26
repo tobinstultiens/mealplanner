@@ -209,6 +209,24 @@ class WeightAdviceTest {
         assertEquals(listOf<Any?>(null, null), listOf<Any?>(log.suggestion, log.actualKgPerWeek))
     }
 
+    /** An app before issue 824 would call the way up one that fits the goal better, so it is in a field of its own. */
+    @Test
+    fun aTargetBelowTheMinimumHasAWayUpToItWhateverWasMeasured() = testApplication {
+        val http = start()
+        http.put("/api/profile") { setBody(profile.copy(kcalOverride = 1450)) }
+        http.eat(1500.0, first = 14, last = 1)
+        http.weigh(0.0, first = 14, last = 0)
+        val log = http.log()
+        assertEquals(1450 to 1500, log.toMinimum?.let { it.currentKcal to it.suggestedKcal })
+        assertNull(log.suggestion)
+
+        // On the goal by the weighings, which an app up to v0.1.24 would take as "keep the target".
+        http.weigh(0.5, first = 14, last = 0)
+        val onGoal = http.log()
+        assertNotNull(onGoal.toMinimum)
+        assertNull(onGoal.actualKgPerWeek)
+    }
+
     @Test
     fun theTwoWeeksEndBeforeTheAppsOwnDay() = testApplication {
         val http = start()
